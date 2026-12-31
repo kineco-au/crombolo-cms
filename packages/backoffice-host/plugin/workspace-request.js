@@ -29,6 +29,7 @@ import {
   onlyToAccept,
   PUBLISH_LABEL,
   READ_ONLY_LINE,
+  REQUESTED_READ_ONLY_LINE,
   reasonTyped,
   refusalOf,
   requestModel,
@@ -204,8 +205,8 @@ export const readOnlyBanner = (workspace, before = () => {}, line = READ_ONLY_LI
   html`<div class="sent" role="status">
     <span>${line}</span>
     ${
-      // Story 788: one with a time may have no request.
-      line === GO_LIVE_WORDS.readOnly
+      // Story 788: one with a time may have no request; story 1138: one asked for has its own page.
+      line === GO_LIVE_WORDS.readOnly || line === REQUESTED_READ_ONLY_LINE
         ? nothing
         : html`<button
             type="button"
@@ -843,7 +844,7 @@ if (!customElements.get('crombolo-workspace-request'))
  * where it is sent, or covered and so may have been sent back.
  */
 export async function requestOf(view) {
-  if (!view || (!view.sent && !view.covered) || (view.goLive && !view.approvedAt))
+  if (!view || view.requested || (!view.sent && !view.covered) || (view.goLive && !view.approvedAt))
     return { state: requestState(view, undefined) }
   const answer = await workspacesApi.request(view.key).catch(() => undefined)
   return { state: requestState(view, answer), request: answer?.request ?? undefined }

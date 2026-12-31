@@ -36,6 +36,7 @@ import {
   mediaStorage,
   mediaStoreFor,
   type ReferencePage,
+  runInWorkspace,
   setMediaAccess,
   showMedia,
   siteMediaOperations,
@@ -46,7 +47,8 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { commandActor as actingAs, approvalHint } from './acting.ts'
-import { workspaceHere } from './in-workspace.ts'
+import { laterPlace, type PlaceOptions } from './hosted-workspace.ts'
+import { workspaceHere, workspaceUnopened } from './in-workspace.ts'
 import { type KindFlags, settingWhere } from './kinds.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
@@ -148,16 +150,16 @@ export async function languageOf(db: Db, culture: string | undefined): Promise<s
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
 export async function withMediaLibrary<T>(
-  flags: ProfileFlagValues & KindFlags,
+  flags: ProfileFlagValues & KindFlags & { 'dry-run'?: boolean },
   needs: keyof typeof CAPABILITIES,
   work: (site: MediaSite) => Promise<T>,
+  { reading = false }: { reading?: boolean } = {},
 ): Promise<T> {
+  const dryRun = flags['dry-run'] === true
   const hosted = hostedOrHere(flags)
   try {
     if (hosted) {
-      if (flags.workspace !== undefined)
-        throw new CliError('usage', '--workspace is for this site; a hosted site has its own.')
-      return await work(await hostedMedia(hosted, needs))
+      return await work(await hostedMedia(hosted, needs, flags.workspace, { reading, dryRun }))
     }
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
@@ -170,7 +172,9 @@ export async function withMediaLibrary<T>(
     const placeOf = async (options: { reading?: boolean } = {}) =>
       flags.workspace === undefined
         ? undefined
-        : workspaceHere(db, config, flags.workspace, options)
+        : dryRun && !options.reading
+          ? (await workspaceUnopened(db, flags.workspace)).workspace
+          : workspaceHere(db, config, flags.workspace, options)
     const files = async () => new MediaFileStore(await mediaStoreFor(config))
     const writer = async (options: { reading?: boolean } = {}) => {
       const workspace = await placeOf(options)
@@ -187,8 +191,12 @@ export async function withMediaLibrary<T>(
         hosted: false,
         list: (query) => listMedia(db, commandActor(), query),
         find: (query) => findMedia(db, commandActor(), query),
-        show: (ref, references, paging) =>
-          showMedia(db, commandActor(), ref, { references, ...paging }),
+        show: async (ref, references, paging) =>
+          showMedia(db, commandActor(), ref, {
+            references,
+            ...paging,
+            workspace: await placeOf({ reading: true }),
+          }),
         update: async (ref, edit, dryRun) =>
           updateMedia(
             await writer(),
@@ -206,7 +214,11 @@ export async function withMediaLibrary<T>(
             { dryRun },
           ),
         folders: async (path) => makeFolders(await writer(), commandActor(), path),
-        access: (ref) => mediaAccess(access, commandActor(), ref),
+        access: async (ref) => {
+          const workspace = await placeOf({ reading: true })
+          const read = () => mediaAccess(access, commandActor(), ref)
+          return workspace ? runInWorkspace(workspace, read) : read()
+        },
         setAccess: async (ref, change) =>
           (
             await settingWhere(
@@ -276,8 +288,13 @@ export async function withMediaLibrary<T>(
 
 const scopeOf = (cultures: readonly string[]) => (cultures.length > 0 ? { cultures } : {})
 
-async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): Promise<MediaSite> {
-  const { discovery, client, environment } = await connectSite(site)
+async function hostedMedia(
+  site: HostedSite,
+  needs: keyof typeof CAPABILITIES,
+  workspace: string | undefined,
+  options: PlaceOptions,
+): Promise<MediaSite> {
+  const { discovery, client: connected, environment } = await connectSite(site)
   if (!discovery.capabilities?.includes(needs))
     throw new CliError('refused', `This site needs a newer crombolo to ${CAPABILITIES[needs]}.`, {
       hint: `${discovery.name} has to be upgraded first.`,
@@ -290,6 +307,22 @@ async function hostedMedia(site: HostedSite, needs: keyof typeof CAPABILITIES): 
       })
   }
   const place = `environments/${needEnvironment(environment, discovery)}`
+  const inIt = await laterPlace(
+    discovery,
+    (path, method, body) =>
+      connected.json(`${place}/${path}`, {
+        method,
+        ...(body === undefined
+          ? {}
+          : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      }),
+    workspace,
+    options,
+  )
+  const client = {
+    json: <T>(path: string, init: { method?: string; headers?: object; body?: BodyInit } = {}) =>
+      connected.json<T>(path, { ...init, headers: { ...init.headers, ...inIt } }),
+  }
   const env = `${place}/media-items`
   const item = (ref: string) => `${env}/${encodeURIComponent(ref)}`
   const send = <T>(path: string, method: string, body: unknown) =>

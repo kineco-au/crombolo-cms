@@ -12,13 +12,14 @@ export default class TypesPropertyRemove extends TypesCommand {
     property: Args.string({ required: true, description: "the property's alias" }),
   }
   static override flags = { ...editFlags }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyRemove)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     return commitTypeEdit(
       this,
       found,

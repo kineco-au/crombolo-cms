@@ -1,6 +1,7 @@
 import { usedByWords } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import {
   cultureFlag,
   namedOf,
@@ -33,6 +34,7 @@ export default class MediaShow extends BaseCommand {
       max: 100,
       default: 25,
     }),
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -106,38 +108,43 @@ export default class MediaShow extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(MediaShow)
-    return withMediaLibrary(flags, 'media-library', async (site) => {
-      const item = await site.show(args.item, flags.references, {
-        skip: flags.skip,
-        take: flags.take,
-        culture: flags.culture,
-      })
-      this.say(`${item.path}  (${item.folder ? 'folder' : item.type.name})`)
-      this.say(`  key        ${item.key}`)
-      this.say(`  folder     ${item.parent?.path ?? 'the top of the library'}`)
-      if (item.file) this.say(`  file       ${item.file}`)
-      if (item.size !== null) this.say(`  size       ${sizeWords(item.size)}`)
-      if (item.width !== null && item.height !== null)
-        this.say(`  dimensions ${item.width} × ${item.height}`)
-      if (item.alt) this.say(`  alt text   ${item.alt}`)
-      if (item.focal) this.say(`  focal      ${item.focal.left},${item.focal.top}`)
-      if (item.culture) {
-        this.say(`  language   ${item.culture}`)
-        for (const each of item.languages)
-          this.say(`    ${each.culture.padEnd(9)}${each.name}${each.file ? '' : '  (no file)'}`)
-      }
-      this.say(`  access     ${item.access}`)
-      if (item.references) {
-        this.say(`\n  ${usedByWords(item.references)}`)
-        for (const line of referenceLines(item.references)) this.say(line)
-        const showing = showingWords(
-          flags.skip,
-          item.references.items.length,
-          namedOf(item.references),
-        )
-        if (showing) this.say(`\n  ${showing}`)
-      }
-      return item
-    })
+    return withMediaLibrary(
+      flags,
+      'media-library',
+      async (site) => {
+        const item = await site.show(args.item, flags.references, {
+          skip: flags.skip,
+          take: flags.take,
+          culture: flags.culture,
+        })
+        this.say(`${item.path}  (${item.folder ? 'folder' : item.type.name})`)
+        this.say(`  key        ${item.key}`)
+        this.say(`  folder     ${item.parent?.path ?? 'the top of the library'}`)
+        if (item.file) this.say(`  file       ${item.file}`)
+        if (item.size !== null) this.say(`  size       ${sizeWords(item.size)}`)
+        if (item.width !== null && item.height !== null)
+          this.say(`  dimensions ${item.width} × ${item.height}`)
+        if (item.alt) this.say(`  alt text   ${item.alt}`)
+        if (item.focal) this.say(`  focal      ${item.focal.left},${item.focal.top}`)
+        if (item.culture) {
+          this.say(`  language   ${item.culture}`)
+          for (const each of item.languages)
+            this.say(`    ${each.culture.padEnd(9)}${each.name}${each.file ? '' : '  (no file)'}`)
+        }
+        this.say(`  access     ${item.access}`)
+        if (item.references) {
+          this.say(`\n  ${usedByWords(item.references)}`)
+          for (const line of referenceLines(item.references)) this.say(line)
+          const showing = showingWords(
+            flags.skip,
+            item.references.items.length,
+            namedOf(item.references),
+          )
+          if (showing) this.say(`\n  ${showing}`)
+        }
+        return item
+      },
+      { reading: true },
+    )
   }
 }

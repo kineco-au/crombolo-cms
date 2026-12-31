@@ -20,13 +20,14 @@ export default class TypesTabMove extends TypesCommand {
     after: Flags.string({ summary: 'the tab it goes after', helpValue: '<tab>' }),
     ...editFlags,
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesTabMove)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     const where = flags.before ? `before "${flags.before}"` : `after "${flags.after}"`
     return commitTypeEdit(
       this,

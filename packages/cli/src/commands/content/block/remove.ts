@@ -23,6 +23,6 @@ export default class ContentBlockRemove extends BaseCommand {
       ...blocksOf(args, flags),
       block: args.block,
     })
-    return sayBlocks(this, removed, args.property, `block "${args.block}" taken off`, flags.publish)
+    return sayBlocks(this, removed, args.property, `block "${args.block}" taken off`)
   }
 }

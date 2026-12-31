@@ -18,6 +18,7 @@ import {
   waitingRefusal,
 } from '../packages/cli/src/support/linked-workspaces.ts'
 import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const HOME = seedKey('content/home')
@@ -42,6 +43,11 @@ function cli(site: string, args: string[]) {
   const [out, err] = [proc.out, proc.err]
   return { code: proc.code, out, err, all: out + err }
 }
+/** The same, live once it is done. */
+const live = (site: string, args: string[]) => {
+  const { code, out, err } = commandLive(args, { cwd: at(site), env: env() })
+  return { code, all: out + err }
+}
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)
   expect(run.code, `${args.join(' ')}\n${run.all}`).toBe(0)
@@ -59,6 +65,7 @@ const edit = (site: string, workspace: string, ...sets: string[]) =>
     ...sets.flatMap((s) => ['--set', s]),
     '--workspace',
     workspace,
+    '--new',
   )
 const valueIn = (site: string, workspace: string, alias: string) =>
   json<{ values: Array<{ property: string; value: unknown }> }>(
@@ -127,7 +134,7 @@ export const contentPage = pageType({
   })
   const synced = cli('a', ['types', 'sync'])
   expect(synced.code, synced.all).toBe(0)
-  const made = cli('a', [
+  const made = live('a', [
     'content',
     'new',
     '/Home',
@@ -135,7 +142,6 @@ export const contentPage = pageType({
     'contentPage',
     '--set',
     'title=Welcome',
-    '--publish',
   ])
   expect(made.code, made.all).toBe(0)
   for (const other of ['b', 'c']) {

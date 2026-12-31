@@ -36,7 +36,7 @@ export default class ContentHistoryCompare extends BaseCommand {
       summary: 'one language by its code, or `shared` for what every language shares',
     }),
     all: Flags.boolean({ summary: 'list what is the same too, not only what differs' }),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const

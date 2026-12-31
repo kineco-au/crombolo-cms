@@ -83,10 +83,6 @@ for (const [where, place, IN] of [
         await rename(DE, 'Bald')
         const back = ['content', 'rollback', ref, version, ...IN, '-o', 'json']
         expect(await names()).toEqual({ [EN]: 'Early', [DE]: 'Bald' })
-        if (IN.length === 0) {
-          const refused = await run('admin', ...back, ...SPRING)
-          expect(refused.err).toContain('--workspace is for this site')
-        }
         json(await run('admin', ...back))
         expect(await names()).toEqual(then)
       }

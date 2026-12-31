@@ -38,20 +38,25 @@ export default class MediaList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(MediaList)
-    return withMediaLibrary(flags, 'media-library', async (site) => {
-      const found = await site.list({
-        under: flags.under,
-        type: flags.type,
-        culture: flags.culture,
-        skip: flags.skip,
-        take: flags.take,
-      })
-      if (found.items.length === 0)
-        this.say(flags.under ? '  This folder is empty.' : '  Nothing here.')
-      for (const item of found.items) this.say(mediaLine(item))
-      const showing = showingWords(flags.skip, found.items.length, found.total)
-      if (showing) this.say(`\n  ${showing}`)
-      return found
-    })
+    return withMediaLibrary(
+      flags,
+      'media-library',
+      async (site) => {
+        const found = await site.list({
+          under: flags.under,
+          type: flags.type,
+          culture: flags.culture,
+          skip: flags.skip,
+          take: flags.take,
+        })
+        if (found.items.length === 0)
+          this.say(flags.under ? '  This folder is empty.' : '  Nothing here.')
+        for (const item of found.items) this.say(mediaLine(item))
+        const showing = showingWords(flags.skip, found.items.length, found.total)
+        if (showing) this.say(`\n  ${showing}`)
+        return found
+      },
+      { reading: true },
+    )
   }
 }

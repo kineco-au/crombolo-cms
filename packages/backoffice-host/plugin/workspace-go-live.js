@@ -26,12 +26,12 @@ export async function unschedule(workspace) {
 }
 
 /** Its tag, on its screen and in the lists. */
-export const goLiveTagged = (goLive) => {
-  const tag = goLiveTag(goLive)
-  return tag
+export const goLiveTagged = (goLive) => stateTagged(goLiveTag(goLive))
+
+export const stateTagged = (tag) =>
+  tag
     ? html`<span
         style=${`padding:3px 12px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;background:${tag.background};color:${tag.color}`}
         >${tag.says}</span
       >`
     : nothing
-}

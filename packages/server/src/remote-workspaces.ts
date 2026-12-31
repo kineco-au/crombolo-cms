@@ -6,6 +6,7 @@
  * as the person, by the same rules as the back office.
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import type { PublishRequests } from './publish-requests.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import type { WorkspaceRequests } from './workspace-requests.ts'
@@ -37,6 +38,8 @@ export interface WorkspaceRouteOptions {
         }
         /** Story 664: workspaces sent for approval, decided through the approval routes. */
         requests?: WorkspaceRequests
+        /** Story 1138: those requested, for the inbox. */
+        asking?: PublishRequests
         /** Story 785: one publishing action in one request. */
         publishing?(
           request: Request,
@@ -79,7 +82,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   }
 
   const routes = routeTable<RemoteContext>([
-    // Story 785: the command line's `--to-main` and `--dry-run`, in one request. Classified inside.
+    // Story 785: what the command line before 0.118.0 asks in a dry run straight to Main, in one request. Classified inside.
     any('publishing/:action', 'allowed', async ({ request, principal }, { action }) => {
       const publishing = options.workspaces()?.publishing
       if (!publishing || !action) return undefined
@@ -123,7 +126,14 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   return {
     capabilities(): string[] {
       return options.atLeast('content') && options.workspaces()
-        ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspace-until', 'workspaces']
+        ? [
+            'publish-requests',
+            'releases',
+            'workspace-publish',
+            'workspace-schedules',
+            'workspace-until',
+            'workspaces',
+          ]
         : []
     },
 

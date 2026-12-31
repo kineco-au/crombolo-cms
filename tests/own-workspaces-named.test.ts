@@ -22,12 +22,12 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
-  movedFromMainMigration,
   NodeRepository,
   ownWorkspaceName,
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
@@ -154,7 +154,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        movedFromMainMigration.to,
+        publishRequestsMigration.to,
       ],
     )
     await db.q

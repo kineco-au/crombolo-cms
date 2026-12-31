@@ -3,8 +3,9 @@
  * element or a folder, through the Library operations. The page operations hand
  * over here when they are given `library:/…`.
  */
+import { FOLDER_HOLDS_ITEMS } from '@crombolo/content'
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
-import { NodeRepository, type NodeRow, pathSegments } from '@crombolo/data'
+import { FolderRepository, NodeRepository, type NodeRow, pathSegments } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { segmentOf } from '../seed/export.ts'
 import { seedKey } from '../seed/keys.ts'
@@ -27,7 +28,7 @@ import {
 } from './library.ts'
 import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { languageNamed, languagesPublished, variantsNamed, withValuesSet } from './pages.ts'
-import type { BroughtBack, PublishContent, Published } from './publish.ts'
+import { type BroughtBack, type PublishContent, type Published, standingOf } from './publish.ts'
 import { needTop, resolveWithin } from './reach.ts'
 import type { Copied, CopyContent, Moved, NodeNamed, Selected } from './tree.ts'
 
@@ -106,7 +107,10 @@ export function moveLibrary(
     }
     await refuseBinned(asked, site, items)
     const out: Selected['items'] = []
-    const answer = (): Moved => ({ ...selected(out, dryRun), target: nodeNamed(target) })
+    const answer = (): Moved => ({
+      ...selected(out, dryRun, site, items),
+      target: nodeNamed(target),
+    })
     for (const node of items) {
       const already = node.parentId === parentId
       if (!already && !dryRun) {
@@ -121,15 +125,26 @@ export function moveLibrary(
   })
 }
 
-function selected(items: Selected['items'], dryRun: boolean): Selected {
+/** The Library's folders are Main's and every workspace's alike. */
+export const SHARED_FOLDERS =
+  'Library folders are the same in every workspace, so that part is changed now.'
+
+function selected(
+  items: Selected['items'],
+  dryRun: boolean,
+  { place }: Pick<LibrarySite, 'place'>,
+  nodes: readonly NodeRow[],
+): Selected {
+  const folders = new Set(nodes.filter(isFolder).map((node) => node.key))
+  const moved = items.some((item) => item.changed && folders.has(item.key))
   const count = items.filter((item) => item.changed).length
   return {
     library: true,
     items,
     changed: !dryRun && count > 0,
     count,
-    warnings: [],
-    workspace: null,
+    warnings: moved && !dryRun && place.name !== null ? [SHARED_FOLDERS] : [],
+    workspace: place.name,
   }
 }
 
@@ -149,17 +164,23 @@ export function trashLibrary(
         site,
         items.filter((node) => node.trashed),
       )
+    // A folder goes for every workspace at once, so never with the items in it.
+    const folders = new FolderRepository(site.db, ObjectTypes.ElementContainer, ObjectTypes.Element)
+    if (site.place.name !== null)
+      for (const node of items)
+        if (!node.trashed && isFolder(node) && (await folders.holdsItems(node.key)))
+          throw new CommandRefusal('refused', FOLDER_HOLDS_ITEMS)
     const out: Selected['items'] = []
     for (const node of items) {
       if (!node.trashed && !dryRun) {
         const trashed = isFolder(node)
           ? await site.items.trashFolder(asked.libraryActor(), node.key)
           : await site.items.trash(asked.libraryActor(), node.key)
-        if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun))
+        if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
       }
       out.push({ key: node.key, name: nameOf(node), changed: !node.trashed })
     }
-    return selected(out, dryRun)
+    return selected(out, dryRun, site, items)
   })
 }
 
@@ -182,7 +203,7 @@ export function copyElement(
       name: nameOf(element.node),
       target: nodeNamed(target),
       changed: false,
-      workspace: null,
+      workspace: site.place.name,
     }
     if (dryRun) {
       try {
@@ -314,7 +335,7 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       path,
       changed: false,
       published: false,
-      workspace: null,
+      workspace: site.place.name,
       type: type.name,
       values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
       named: [],
@@ -370,7 +391,7 @@ export async function updateElement(
       changed: input.dryRun !== true,
       published: false,
       cultures: [],
-      workspace: null,
+      workspace: site.place.name,
       named: [],
     }
     const { sets, unset = [] } = input
@@ -382,7 +403,7 @@ export async function updateElement(
         )
       const renamed = await items.renameFolder(asked.libraryActor(), found.node.key, input.name)
       if (!renamed.ok) throw refusedInLibrary(renamed)
-      return { ...answer, folder: true }
+      return { ...answer, folder: true, workspace: null }
     }
     const { doc, type } = found
     const asCulture = input.culture === undefined ? undefined : languageNamed(site, input.culture)
@@ -448,12 +469,15 @@ export function bringBackElement(
       name: nameOf(node),
       path,
       cultures: [...cultures],
-      workspace: null,
+      workspace: site.place.name,
     }
   })
 }
 
-/** One element published or taken down, now; a menu changes the site once published. */
+/**
+ * One element published or taken down: in a workspace, live or down once that is published; in
+ * Main, now. A menu changes the site once published.
+ */
 export function publishElement(
   asked: ContentAsked,
   { ref, publishing, descendants, cultures, dryRun }: PublishContent,
@@ -472,25 +496,25 @@ export function publishElement(
         `${element.path} is a folder: ${publishing ? 'publish' : 'unpublish'} the elements in it.`,
       )
     const { key } = element.doc
-    const named = cultures.length > 0 ? [...cultures] : null
-    needLibraryVerb(asked.person, publishing ? 'publish' : 'unpublish')
-    const result = dryRun
-      ? ((await site.items.languagesRefused(
-          asked.libraryActor(),
-          key,
-          publishing ? 'publish' : 'unpublish',
-          named,
-        )) ?? { ok: true as const })
-      : publishing
-        ? await site.items.publish(asked.libraryActor(), key, named)
-        : await site.items.unpublish(asked.libraryActor(), key, named)
-    if (!result.ok) throw refusedInLibrary(result)
-    return {
+    const done = (pages: Published['pages']): Published => ({
       library: true,
-      pages: [{ key, name: nameOf(element.node), changed: true }],
+      pages,
       path: element.path,
       cultures: [...cultures],
-      workspace: null,
-    }
+      workspace: site.place.name,
+    })
+    const named = cultures.length > 0 ? [...cultures] : null
+    needLibraryVerb(asked.person, publishing ? 'publish' : 'unpublish')
+    const held =
+      site.place.name === null
+        ? undefined
+        : site.elements.inWorkspace(site.place.workspace?.id ?? 0)
+    const standing = held && publishing ? await standingOf(held, key, named) : undefined
+    if (standing) return done([{ key, name: nameOf(element.node), changed: false, standing }])
+    const items = dryRun ? (await site.place.tried()).library : site.items
+    const does = publishing ? (held ? 'bringBack' : 'publish') : 'unpublish'
+    const result = await items[does](asked.libraryActor(), key, named)
+    if (!result.ok) throw refusedInLibrary(result)
+    return done([{ key, name: nameOf(element.node), changed: true }])
   })
 }

@@ -1,7 +1,12 @@
 import { BaseCommand } from '../../base.ts'
 import { changeArg, changeField, onChange } from '../../support/change-commands.ts'
-import { publishChosen, publishFields, publishFlags } from '../../support/publish-command.ts'
-import { needsSchedules, timeAsked } from '../../support/workspace-requests.ts'
+import {
+  publishChosen,
+  publishFields,
+  publishFlags,
+  publishTime,
+} from '../../support/publish-command.ts'
+import { needsSchedules } from '../../support/workspace-requests.ts'
 
 /** Publishes a change that has no workspace (story 1148). */
 export default class ChangesPublish extends BaseCommand {
@@ -30,9 +35,9 @@ export default class ChangesPublish extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ChangesPublish)
-    const at = flags.at === undefined ? undefined : timeAsked(flags.at)
+    const at = publishTime(flags.at)
     return onChange(this, flags, args.change, 'publish', async (site, { key }) => {
-      if (at) needsSchedules(site)
+      if (at && at !== 'now') needsSchedules(site)
       const { outcome, changedNothing, ...published } = await publishChosen(
         this,
         site,

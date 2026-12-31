@@ -137,9 +137,10 @@ export function createMcpEndpoint(options: McpEndpointOptions) {
         running.set(userId, (running.get(userId) ?? 0) + 1)
         try {
           const env: Record<string, string | undefined> = { ...process.env, CROMBOLO_TOKEN: bearer }
-          // It acts on this site, in its folder, whatever profile the server was started with.
+          // It acts on this site, in its folder, whatever profile or workspace the server was started with.
           delete env.CROMBOLO_PROFILE
           delete env.CROMBOLO_PROFILE_URL
+          delete env.CROMBOLO_WORKSPACE
           return await run({ command: command(), argv, cwd: options.siteDir, env })
         } finally {
           const left = (running.get(userId) ?? 1) - 1

@@ -95,7 +95,14 @@ describe('an agent', () => {
     try {
       const answer = await client.callTool({
         name: 'content_update',
-        arguments: { page: PAGE, culture: FR, name: 'Bulletin', set: ['title=Salut'] },
+        arguments: {
+          page: PAGE,
+          culture: FR,
+          name: 'Bulletin',
+          set: ['title=Salut'],
+          workspace: 'French',
+          new: true,
+        },
       })
       expect(answer.isError).toBe(true)
       expect(JSON.stringify(answer.content)).toContain('The site has no language')

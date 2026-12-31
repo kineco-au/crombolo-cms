@@ -6,10 +6,12 @@ import {
   fieldArgDescription,
   fieldJson,
   fieldLines,
+  heldByWorkspace,
   sayAside,
   seoField,
   withSeo,
 } from '../../support/seo.ts'
+import { workspaceNamed } from '../../support/workspace-name.ts'
 
 /** A saved search and sharing value removed, so the configuration or the default applies (story 360). */
 export default class SeoUnset extends BaseCommand {
@@ -28,6 +30,7 @@ export default class SeoUnset extends BaseCommand {
     action: 'Save',
     entityType: 'SeoSettings',
   } as const
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -40,6 +43,12 @@ export default class SeoUnset extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(SeoUnset)
     const field = seoField(args.field)
+    if (heldByWorkspace(field)) {
+      const command = this.id ?? ''
+      const named = workspaceNamed(flags, { reading: false, command, argv: this.argv })
+      this.workIn(named)
+      flags.workspace = named.workspace
+    }
     this.auditKey = field
     return withSeo(this, flags, async (site) => {
       this.auditedElsewhere = site.hosted

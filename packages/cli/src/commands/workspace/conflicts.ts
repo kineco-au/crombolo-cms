@@ -1,11 +1,16 @@
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspaceConflicts extends BaseCommand {
   static override summary =
     'each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to'
   static override examples = ['<%= config.bin %> workspace conflicts "Spring sale" -o json']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
   static override section = 'site' as const

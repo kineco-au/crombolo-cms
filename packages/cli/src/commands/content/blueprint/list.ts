@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { contentSite } from '../../../support/content-site.ts'
+import { workspaceFlag } from '../../../support/in-workspace.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
 /** The site's blueprints (story 358), as the Settings tree lists them. */
@@ -14,6 +15,7 @@ export default class ContentBlueprintList extends BaseCommand {
   ]
   static override flags = {
     type: Flags.string({ summary: "only this page type's", helpValue: '<type>' }),
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const

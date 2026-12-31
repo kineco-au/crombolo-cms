@@ -33,7 +33,7 @@ export default class ContentHistory extends BaseCommand {
     culture: Flags.string({
       summary: 'follow one language by its code, or `shared` for what every language shares',
     }),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const

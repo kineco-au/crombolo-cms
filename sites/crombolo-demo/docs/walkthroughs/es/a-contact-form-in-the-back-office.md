@@ -12,7 +12,9 @@ Indicarás qué pregunta un formulario, lo crearás, lo pondrás en la página d
 Una página muestra un formulario a través de su vista, que es código. Detén el sitio con Ctrl+C, dale a la página un campo para elegir un formulario y vuelve a arrancarlo.
 
 ```sh
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/contentPage.tsx

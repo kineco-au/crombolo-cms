@@ -35,7 +35,8 @@ bunx crombolo workspace send "Opening hours" --without-approval signOff
 Una importación con páginas cubiertas por un flujo de trabajo va a un espacio de trabajo y se envía a aprobación. Para escribirla directamente en Main:
 
 ```sh
-bunx crombolo site apply site.tgz --skip-workflows
+bunx crombolo site apply site.tgz --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --without-approval --reason "The spring menu starts today" --yes
 ```
 
 > Verás las páginas que cubre un flujo de trabajo y después `Everything is written to Main without approval.`

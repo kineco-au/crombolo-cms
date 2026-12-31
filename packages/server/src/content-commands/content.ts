@@ -299,7 +299,7 @@ async function plannedIn(site: PageSite, asked: UpdateContent) {
 export function needChange(input: UpdateContent): void {
   if (input.sets.length > 0 || input.unset?.length || input.name !== undefined || input.publish)
     return
-  throw new CommandRefusal('usage', 'Say what to change: --set, --unset, --name or --publish.')
+  throw new CommandRefusal('usage', 'Say what to change: --set, --unset or --name.')
 }
 
 /** `content update`: a page's or Library element's values and name, or a Library folder's name. */

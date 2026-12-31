@@ -162,19 +162,9 @@ describe('database move onto Postgres (the Postgres run)', () => {
     async () => {
       const made = site('db-move')
       ok(made, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-      ok(
-        made,
-        'content',
-        'new',
-        '/Home',
-        '--type',
-        'contentPage',
-        '--set',
-        'title=Home',
-        '--publish',
-      )
-      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome', '--publish')
-      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome home', '--publish')
+      ok(made, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
+      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome')
+      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome home')
       cpSync(join(ROOT, 'tests/fixtures/pixel.png'), join(made.dir, 'pixel.png'))
       ok(made, 'media', 'import', join(made.dir, 'pixel.png'))
       ok(made, 'members', 'new', 'ada@example.com', '--type', 'Member', '--password')
@@ -247,7 +237,7 @@ describe('database move onto Postgres (the Postgres run)', () => {
       }
       const about = cli(
         made,
-        ['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About', '--publish'],
+        ['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About'],
         { CROMBOLO_DB: 'postgres', CROMBOLO_POSTGRES_URL: URL },
       )
       expect(about.code, about.err).toBe(0)

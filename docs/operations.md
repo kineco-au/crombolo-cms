@@ -993,6 +993,9 @@ store in the pipeline.
    with nobody approving it. Leave it out to keep that for people.
    `apply-types` is what a whole-site push needs on top; a job that only
    applies bundles of content can do without it.
+   A job that runs `site deploy` needs `apply-types`, `install-code` and
+   `apply-changes`: the deploy makes a change and publishes it. Without
+   `apply-changes` the change waits, and the job ends with an error.
 2. **GitHub Actions:** give the job `permissions: id-token: write`, name the
    site with `CROMBOLO_PROFILE_URL`, then run the CLI as usual:
 
@@ -1210,7 +1213,7 @@ worked example. CI runs it, one step per test, in this order:
 | Step | Command |
 | --- | --- |
 | Scaffold | `crombolo init --name "Hello"` |
-| A page type and its view | `crombolo types new content-type contentPage --at-root` |
+| A page type and its view | `crombolo types new content-type contentPage --at-root --workspace Start --new` |
 | Another property | `crombolo types property add contentPage body --type textarea` |
 | Check | `crombolo types check` |
 | The home page | `content/pages/home.ts`, then `crombolo site build --check` and `site apply` |
@@ -1352,15 +1355,12 @@ item already where it was asked to go is reported unchanged.
 **One language of a page** (story 862): `content update` and `content block add`, `move`, `remove`
 and `update` with `--culture` change that language and leave the others as they were.
 
-- **`--publish`** publishes that language alone, and every language the page has where no
-  `--culture` is given. The command says which, and `-o json` lists them as `cultures`.
 - **Someone whose groups allow only some languages** can change a page that has others. Another
-  language is refused, and so is a publish of every one. A value every language shares is refused
+  language is refused. A value every language shares is refused
   where their groups leave those alone, and another language's words in a shared block always.
 - **A mandatory language** not yet published has to be published first, as in the back office.
 - **`content publish`, `unpublish` and `bring-back`** without `--culture` act on every
-  language too, so someone limited to some has to name one (story 887). `content rollback --publish`
-  publishes the languages they name, and every one for anyone else.
+  language too, so someone limited to some has to name one (story 887).
 - **`content rollback`** is refused where it would change a field you may not, naming it, `--dry-run` too. The rest goes back alone (story 991).
 
 **What you may read** (stories 831, 863, 894, 905): signed in, these commands name only what you may open, in a site's own
@@ -1403,7 +1403,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 | --- | --- |
 | `crombolo content history <page> [--workspace <name>]` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept; with `--workspace`, Main's and the workspace's own, each marked *Main* or *This workspace* (story 691) |
 | `crombolo content history show <page> <version> [--diff]` | that version's name, in each language it had, and its values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
-| `crombolo content rollback <page> <version> [--dry-run] [--publish] [--workspace <name>]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included. A page or Library item a workflow covers is refused in Main, naming the workflow and `--workspace <name>`; with it, the rollback is made in that workspace, opened if there is none, as its newest version (story 691) |
+| `crombolo content rollback <page> <version> [--dry-run] [--workspace <name>]` | makes the version what the page has in the workspace, saying first what else that changes where the page type has changed since; `--dry-run` stops there. It goes live as the workspace is published (stories 691, 1120) |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
 | `crombolo recycle-bin list [--content\|--media\|--library] [--older-than <days>]` | what is in the bin: name, when, by whom, where it came from, and what it would come back without: its type, or what it uses that is in the bin too (story 1041) |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it. What was deleted with something else is refused, naming what to restore |
@@ -1432,8 +1432,6 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   `--to` names another (`/` for the top level). Restoring a large media branch
   happens in the background on a hosted site, and the command follows it to the
   end.
-- **Rolling back with `--publish`** rolls back first: a publish then refused,
-  for an approval say, leaves the rollback as a draft, and the error says so.
 - **On a hosted site** a page, a version's place and `--to` are named by uuid.
   The site needs the `content-history` and `recycle-bin` capabilities
   ([`remote-protocol.md`](remote-protocol.md)); one from before them is refused,

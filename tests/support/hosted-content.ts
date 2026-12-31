@@ -2,6 +2,7 @@
  * The site of `content-site.ts` served as a hosted one (story 831): people with tokens and CI
  * jobs asking its routes, and `crombolo` run against it with a profile.
  */
+
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,9 +15,10 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { type CromboloConfig, GITHUB_ISSUER, REMOTE_API_PATH } from '@crombolo/server'
-import { commandBeside, type Ran } from './command.ts'
+import type { Ran } from './command.ts'
 import { contentSite } from './content-site.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup } from './harness.ts'
+import { commandBesideLive } from './published.ts'
 
 export const SITE = 'Riverside'
 
@@ -94,8 +96,8 @@ export async function hostedContent(
     await group(alias, over)
     return tokenOf(await signInAsGroup(h, alias))
   }
-  /** The token a CI job of a group is given. */
-  const ci = async (name: string, over: Given = {}) => {
+  /** The token a CI job of a group is given, its rule allowing `more` besides a pull and a push. */
+  const ci = async (name: string, over: Given = {}, more: string[] = []) => {
     const rules = new RemoteTrustRepository(db)
     const rule = await rules.create(
       {
@@ -104,7 +106,7 @@ export async function hostedContent(
         repository: 'acme/site',
         refKind: 'branch',
         refValue: name,
-        permissions: [RemotePermissions.Pull, RemotePermissions.Push],
+        permissions: [RemotePermissions.Pull, RemotePermissions.Push, ...more],
         groups: [await group(name, over)],
       } as never,
       null,
@@ -146,7 +148,7 @@ export async function hostedContent(
   }
 
   const runAs = (as: string, ...args: string[]): Promise<Ran> =>
-    commandBeside([...args, '--profile', 'prod'], {
+    commandBesideLive([...args, '--profile', 'prod'], {
       cwd: dir,
       env: { ...process.env, ...env, CROMBOLO_TOKEN: as },
     })

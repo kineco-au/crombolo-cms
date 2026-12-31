@@ -1032,7 +1032,7 @@ export const card = blockType({
       const other = await site({ sqliteFile: join(dir, 'other.sqlite') }, CARD)
       other.h.server.config.mainWorkspaceOnly = true
       await giveAdminsInstallCode(other.h)
-      const stager = importStager(other.h.server.config, { toMain: true })
+      const stager = importStager(other.h.server.config, { publishes: true })
       try {
         const { staged } = await contentImport(other.h.server.config, {
           bundle: file,

@@ -218,11 +218,11 @@ describe(`a dry run says what the command would (${dialectUnderTest})`, () => {
     const token = await site.person('drafter', {
       permissions: (admins?.permissions ?? []).filter((v) => v !== D.Publish),
     })
-    const args = ['content', 'update', '/Home', '--set', 'title=x', '--publish']
+    const args = ['content', 'publish', '/Home', '--workspace', 'Drafts', '--new']
     const dry = await site.runAs(token, ...args, '--dry-run')
     const real = await site.runAs(token, ...args)
     expect(real.code).not.toBe(0)
     expect(real.err).toContain(NOT_THIS)
-    expect([dry.code, dry.err]).toEqual([real.code, real.err])
+    expect([dry.code, dry.out + dry.err]).toEqual([real.code, real.out + real.err])
   })
 })

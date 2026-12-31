@@ -1,7 +1,8 @@
 /** What the synonyms commands share (story 596), loading no site package until one runs. */
-import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import type { ProfileFlagValues } from '../profiles/choose.ts'
+import { hostedWorkspace } from './hosted-workspace.ts'
+import { changeFlags } from './in-workspace.ts'
 import { profileFlags } from './remote.ts'
 
 export interface Synonyms {
@@ -10,13 +11,7 @@ export interface Synonyms {
   culture: string | null
 }
 
-export const synonymFlags = {
-  workspace: Flags.string({
-    summary: 'the workspace to work in, by name or key',
-    helpValue: '<name>',
-  }),
-  ...profileFlags,
-}
+export const synonymFlags = { ...changeFlags, ...profileFlags }
 
 export const groupFields = [
   { name: 'id', type: 'string' },
@@ -43,8 +38,9 @@ export interface SynonymSite {
 export async function withSynonyms<T>(
   flags: ProfileFlagValues & { workspace?: string },
   work: (site: SynonymSite) => Promise<T>,
+  { reading = false }: { reading?: boolean } = {},
 ): Promise<T> {
-  const { workSite, workspaceNamed, jsonOf } = await import('./work-site.ts')
+  const { workSite, jsonOf } = await import('./work-site.ts')
   const { synonymWord } = await import('@crombolo/data')
   const site = await workSite(flags)
   try {
@@ -52,8 +48,16 @@ export async function withSynonyms<T>(
       throw new CliError('refused', 'This site needs a newer crombolo for synonyms.', {
         hint: `${site.site} has to be upgraded first.`,
       })
-    const chosen = flags.workspace ? await workspaceNamed(site, flags.workspace) : undefined
-    const inOne = chosen && chosen.key !== 'main' ? chosen : undefined
+    const inOne =
+      flags.workspace === undefined || flags.workspace.toLowerCase() === 'main'
+        ? undefined
+        : await hostedWorkspace(
+            (path, method, body) => site.json(method, path, body),
+            flags.workspace,
+            {
+              reading,
+            },
+          )
     const ask = async <A>(method: string, path = '', body?: unknown): Promise<A> =>
       jsonOf<A>(
         await site.call(

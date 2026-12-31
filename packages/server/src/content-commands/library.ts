@@ -190,16 +190,20 @@ export interface LibrarySite extends PageSite {
 export async function withLibrary<T>(
   asked: ContentAsked,
   work: (site: LibrarySite) => Promise<T>,
+  options: { reading?: boolean } = {},
 ): Promise<T> {
-  return withPages(asked, async (site) =>
-    work({
-      ...site,
-      items: await site.place.library(),
-      elements: site.operations.repository.ofKind('element'),
-      get workspace() {
-        return site.workspace
-      },
-    }),
+  return withPages(
+    asked,
+    async (site) =>
+      work({
+        ...site,
+        items: await site.place.library(),
+        elements: site.operations.repository.ofKind('element'),
+        get workspace() {
+          return site.workspace
+        },
+      }),
+    options,
   )
 }
 
@@ -263,11 +267,15 @@ export function refusedInLibrary(result: Refusal): CommandRefusal {
 }
 
 /** Whether a command's reference is in the Library, opening the site only to look a key up. */
-export async function refersToLibrary(asked: ContentAsked, ref: string): Promise<boolean> {
+export async function refersToLibrary(
+  asked: ContentAsked,
+  ref: string,
+  options: { reading?: boolean } = {},
+): Promise<boolean> {
   if (libraryPath(ref) !== undefined) return true
   if (!looksLikeKey(ref.trim())) return false
   return asked.withSite(async (site) => {
-    const { workspace } = await placeOf(site, asked)
+    const { workspace } = await placeOf(site, asked, options)
     return inLibrary(site.db, asked.person, ref, workspace?.id)
   })
 }

@@ -14,6 +14,7 @@ import { hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { commandActor } from './acting.ts'
 import { type AskedFlags, askedHere } from './asked.ts'
 import { namedCommand, needsSection } from './gate.ts'
+import { placeInBody } from './hosted-workspace.ts'
 import { hostedRefusal } from './refusals.ts'
 import { hostedWorkSite, isCutOff, sameSite, type WorkSite } from './work-site.ts'
 
@@ -288,6 +289,18 @@ const SAVES_AS_NAMED: ReadonlySet<Name> = new Set([
   'updateBlock',
 ])
 
+/** What a site takes in a workspace since it opens one only when asked (story 1120). */
+const WORKSPACE_LATER: ReadonlySet<string> = new Set(['content-menus', 'content-blueprints'])
+
+/** A request with no body, made in its place. */
+const placed = (path: string, place: { workspace?: string; new?: true }): string =>
+  place.workspace === undefined
+    ? path
+    : `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({
+        workspace: place.workspace,
+        ...(place.new ? { new: 'true' } : {}),
+      })}`
+
 /** The content operations on the site the flags name. */
 export async function contentSite(
   command: BaseCommand,
@@ -407,12 +420,14 @@ async function hostedAt(
         name === 'planEmptyBin' ||
         name === 'plannedUpdate' ||
         (input as { dryRun?: boolean }).dryRun === true
+      // A site from before 0.118.0 takes these in Main alone.
+      if (inIt && WORKSPACE_LATER.has(route.capability)) needs('workspace-new')
+      const place = await placeInBody(site, workspace, { nothing })
+      const path = typeof route.path === 'string' ? route.path : route.path(input)
       const response = await send({
         method,
-        path: typeof route.path === 'string' ? route.path : route.path(input),
-        ...(method === 'POST'
-          ? { body: { ...input, ...(workspace === undefined ? {} : { workspace }) } }
-          : {}),
+        path: method === 'POST' ? path : placed(path, place),
+        ...(method === 'POST' ? { body: { ...input, ...place } } : {}),
         headers,
         nothing,
         again: nothing || route.again?.(input) === true,

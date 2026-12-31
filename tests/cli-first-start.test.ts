@@ -1,7 +1,7 @@
 /**
  * Story 537: a site made from a template is started with a plain `crombolo start`. Its first
- * start applies the content files, published, as `--bundle .  --publish` would; after that only
- * `--bundle .` applies them, so a site edited in the back office is never written over.
+ * start applies the content files, published; after that
+ * only `--bundle .` brings them, as a change, so a site edited in the back office is never written over.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

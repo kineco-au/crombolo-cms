@@ -36,17 +36,17 @@ import {
   sayWouldKeep,
   stagedResult,
 } from './import-staging.ts'
-import { SAYS_PUBLISH, siteTooOld } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
 import type { Io } from './site.ts'
+import { opensNew } from './workspace-name.ts'
 
 type ApplyFlags = TransferFlagValues & {
   'dry-run'?: boolean
-  'skip-workflows'?: boolean
   workspace?: string
   editable?: boolean
-  'to-main'?: boolean
+  /** Its change is published at once: `site deploy`'s. */
+  deploys?: boolean
   structure?: boolean
   label?: string
   /** Story 837: the files it deletes there. */
@@ -59,7 +59,10 @@ interface RemoteReport extends Partial<StagedAnswer> {
   dryRun: boolean
   /** Story 695: what a workflow covers there; written without approval when skipped. */
   covered?: Covered[]
-  withoutApproval?: Covered[]
+  /** Story 1120: a deploy's change, published. */
+  publishedToMain?: { changeId: string } | null
+  /** Story 1120: what of a deploy no change holds. */
+  rest?: { runId: string | null; code: { written: number } | null; problems: string[] }
   /** Story 695: staged into a workspace there and sent for approval. */
   staged?: boolean
   structural: boolean
@@ -155,8 +158,14 @@ export async function applyToRemote(
     )
   const { site, client, discovery, environment } = await connectSite(remote)
   const env = needEnvironment(environment, discovery)
-  if (flags['to-main'] && !discovery.capabilities.includes(SAYS_PUBLISH))
-    throw siteTooOld(site.name)
+  const stages = discovery.capabilities.includes('import-into-change')
+  // Story 1120: a site from before 0.118.0 is deployed to as it was, or nothing could upgrade it.
+  if (!stages && !(flags.deploys && !flags.workspace))
+    throw new CliError(
+      'refused',
+      `${site.name} needs a newer crombolo to take a package into a workspace, or has workspaces turned off, so nothing was sent.`,
+      { hint: 'Upgrade it first: `crombolo site deploy`.' },
+    )
   const deleteFiles = flags.deleteFiles ?? []
   if (deleteFiles.length > 0 && !discovery.capabilities.includes('import-deletes-files'))
     throw new CliError(
@@ -173,13 +182,13 @@ export async function applyToRemote(
   const input = transferInput(source, flags)
   const asked = headerJson({
     dryRun: flags['dry-run'] === true,
-    publish: flags.publish === true,
+    ...(stages ? { aside: true } : { publish: true }),
+    ...(stages && flags.deploys ? { deploys: true } : {}),
+    ...(opensNew() ? { new: true } : {}),
     replaceFiles: flags['replace-files'] === true,
     allowDowngrade: flags['allow-downgrade'] === true,
-    skipWorkflows: flags['skip-workflows'] === true,
     ...(flags.workspace ? { workspace: flags.workspace } : {}),
     editable: flags.editable === true,
-    ...(flags['to-main'] ? { toMain: true } : {}),
     label: flags.label,
     resolutions: input.resolutions,
     resolveAll: input.resolveAll,
@@ -212,24 +221,22 @@ export async function applyToRemote(
   printMediaReplaced(io, report.mediaReplaced)
   if (report.provenance) io.say(`  signed   ${describeProvenance(report.provenance)}`)
   for (const finding of report.findings) io.say(`  [${finding.kind.padEnd(8)}] ${finding.message}`)
-  const skip = flags['skip-workflows'] === true
-  sayCovered(
-    io,
-    report.dryRun || report.staged ? (report.covered ?? []) : (report.withoutApproval ?? []),
-    !report.dryRun && !report.staged ? true : skip,
-    report.edits ?? report.staging,
-  )
+  sayCovered(io, report.covered ?? [], report.edits ?? report.staging)
   sayDeletes(io, report.deletes)
   const c = report.counts
   const staging = report.problems?.length ? undefined : report.staging
-  if (report.staged) {
+  const live = report.publishedToMain?.changeId
+  if (live) {
+    io.say(`\n  Published on ${site.name} as the change ${live}.`)
+  } else if (report.staged) {
     sayStaged(io, {
       workspace: report.workspace ?? null,
       request: report.request ?? null,
       notSent: report.notSent,
       notStaged: report.notStaged,
       notes: report.notes,
-      publishedToMain: report.publishedToMain,
+      change: report.change,
+      staysDown: report.staysDown,
       edits: report.edits,
     })
   } else if (report.dryRun) {
@@ -263,14 +270,14 @@ export async function applyToRemote(
       )
     io.say(`\nDone. \`crombolo site revert ${report.runId}${profileArg(site)}\` puts it back.`)
   }
+  for (const problem of report.rest?.problems ?? []) io.warning(`  ${problem}`)
+  if (report.rest?.code) io.say(`  code     ${report.rest.code.written} file(s) installed`)
   const result = {
-    runId: report.runId ?? null,
+    runId: report.runId ?? report.rest?.runId ?? null,
     bundle: report.bundle ?? null,
     counts: c,
     findings: report.findings,
     outstanding: report.outstanding,
-    backup: null,
-    published: report.published ?? 0,
     saved: null,
     remote: site.name,
     ...stagedResult(report.staged ? (report as StagedAnswer) : null),
@@ -280,6 +287,9 @@ export async function applyToRemote(
   }
   return {
     result,
+    /** The change a deploy published, and what could not be written beside it. */
+    published: live ?? null,
+    unwritten: report.rest?.problems ?? [],
     dryRun: report.dryRun,
     blocked: report.dryRun && report.outstanding > 0 && !staging,
   }

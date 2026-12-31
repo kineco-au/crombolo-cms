@@ -81,11 +81,13 @@ export * from './busy.ts'
 export { areaOfFile, type FileArea } from './change-areas.ts'
 export { inOneStep, type OneStep, type OneStepDeps } from './change-only.ts'
 export {
+  noSuchHint,
   openNamed,
   type SettingAsked,
   saveSettingAsked,
   type WorkspaceAsker,
   workspaceAsked,
+  workspaceIfOpen,
 } from './command-place.ts'
 export { CommandRefusal, type RefusalKind, refusalIn } from './command-refusal.ts'
 export * from './commerce-cache.ts'

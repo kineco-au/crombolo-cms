@@ -91,7 +91,7 @@ async function apart(place: Place, config: CromboloConfig) {
 }
 
 const NOTHING = [undefined, ['Secret plans']]
-const INTO = ['--workspace', 'Winter', '--keep-edits']
+const INTO = ['--workspace', 'Winter', '--new', '--keep-edits']
 
 test(`in the site's folder (${dialectUnderTest})`, async () => {
   const at = await folderSite(cleanup, {}, false)

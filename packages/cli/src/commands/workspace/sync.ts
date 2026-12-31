@@ -1,5 +1,10 @@
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 
 /** The files an update left in conflict, by path, as the site lists them. */
 export const conflictPaths = (conflicts: ReadonlyArray<{ path: string }> = []): string[] =>
@@ -9,7 +14,7 @@ export default class WorkspaceSync extends BaseCommand {
   static override summary =
     'bring Main’s latest into a workspace: what merges is merged, the rest is a conflict'
   static override examples = ['<%= config.bin %> workspace sync "Spring sale"']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
   static override section = 'site' as const

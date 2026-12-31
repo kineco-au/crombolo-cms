@@ -3,6 +3,7 @@
  * `upgrade` in a site folder: what each changes on the site, what it says, and
  * how it refuses bad input or an extension that is not installed.
  */
+
 import {
   afterAll,
   afterEach,
@@ -19,8 +20,8 @@ import { AuditLog, ExtensionSettingRepository } from '@crombolo/data'
 import { bootstrapDatabase, VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { integrityOf, packDirectory } from './support/bundles.ts'
-import { commandBeside } from './support/command.ts'
-import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 
 // Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
 setDefaultTimeout(60_000)
@@ -122,10 +123,13 @@ function publish(version: string, permissions: Record<string, string>, needs?: s
 }
 
 let here: LocalSite
-const run = (...args: string[]) => cli(here, args)
+const run = (...args: string[]) => cliLive(here, args)
 /** The CLI run without blocking, so the registry in this process can answer it. */
 async function runAsync(...args: string[]) {
-  return commandBeside(args, { cwd: here.dir, env: here.env({ CROMBOLO_NPM_REGISTRY: REGISTRY }) })
+  return commandBesideLive(args, {
+    cwd: here.dir,
+    env: here.env({ CROMBOLO_NPM_REGISTRY: REGISTRY }),
+  })
 }
 const ok = (...args: string[]) => {
   const done = run(...args)

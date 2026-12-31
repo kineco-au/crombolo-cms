@@ -268,7 +268,7 @@ export function createLinkedWorkspaces(options: {
     if (!link || link.otherKey !== asked.workspace)
       throw new LinkRefused(409, 'not-linked', `"${found.name}" is not linked to that workspace`)
     if (found.sent) {
-      const request = await new WorkspaceRequestRepository(db).openFor(found.id)
+      const request = found.asks ?? (await new WorkspaceRequestRepository(db).openFor(found.id))
       const by = request?.sentBy ?? found.ownerKey
       const sender = await new UserRepository(db).byKey(by)
       throw new LinkRefused(409, 'waiting-for-approval', sentWords(found), {

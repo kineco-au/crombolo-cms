@@ -10,7 +10,9 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
+import { PAGE_WORDS } from './change-page-model.js'
 import { changesApi } from './changes-client.js'
+import { CHANGE_TAGS } from './changes-list-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { filterPillStyles } from './filter-pills.js'
 import { middlewareSection } from './middleware-changes.js'
@@ -48,7 +50,7 @@ import './callout.js'
 import './workspace-request.js'
 import { personOf } from './person.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
-import { goLiveTagged } from './workspace-go-live.js'
+import { goLiveTagged, stateTagged } from './workspace-go-live.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import {
   APPROVED_LABEL,
@@ -56,7 +58,9 @@ import {
   PUBLISH_LABEL,
   VIEW_REQUEST,
 } from './workspace-request-model.js'
+import './workspace-notifications.js'
 import './workspace-scheduling.js'
+import { readsAsk, withAsk } from './workspace-scheduling-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   atWorkspaces,
@@ -65,9 +69,11 @@ import {
   chosenView,
   chosenWhen,
   chosenWorkspace,
+  inboxAddress,
   keepForApproval,
   leadToChange,
   showChange,
+  showInbox,
   showTab,
   showWorkspace,
   watchWorkspaces,
@@ -220,7 +226,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #view() {
-    return this.#workspaces.find((w) => w.key === this._chosen)
+    return withAsk(
+      this.#workspaces.find((w) => w.key === this._chosen),
+      this._detail?.alone,
+    )
   }
 
   async #choose(key) {
@@ -241,12 +250,13 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     if (change) return atWorkspaces() ? showChange(change, true) : undefined
     if (chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
-    const [members, changes, files, records, link] = await Promise.all([
+    const [members, changes, files, records, link, alone] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
       workspacesApi.changes(view.key).catch(() => ({ items: [] })),
       workspacesApi.listedFiles(view.key).catch(() => ({ changes: [] })),
       workspacesApi.records(view.key).catch(() => ({ items: [], kinds: [] })),
       view.linked ? workspacesApi.link(view.key).catch(() => ({ link: null })) : { link: null },
+      workspacesApi.view(view.key).catch(() => undefined),
     ])
     if (this._chosen === view.key)
       this._detail = {
@@ -257,6 +267,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         held: heldCount(changes, files),
         records: { items: records.items ?? [], kinds: records.kinds ?? [] },
         link: link.link ?? null,
+        alone,
       }
   }
 
@@ -301,7 +312,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 <strong>${change.name}</strong>
                 <span class="hint">${changeWords(change)}</span>
                 ${
-                  view.member && change.key
+                  view.member && !view.requested && change.key
                     ? html`<button
                         type="button"
                         class="link"
@@ -376,6 +387,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
 
   /** What was done in *Scheduling*: once published, the change's page; else its page as it is now. */
   #scheduled(view, { did, changeId, forApproval = [] }) {
+    if (did === 'declined') return showInbox()
     if (did !== 'published') return showWorkspace(view.key)
     if (changeId) {
       keepForApproval(changeId, forApproval)
@@ -654,7 +666,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       holds > 0
         ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'changes')}>View all changes</button>`
         : nothing
-    return html`<section class="detail"><div class="head">
+    const asked = readsAsk(view)
+    return html`<section class="detail">${asked ? html`<a class="back" href=${inboxAddress()}>${PAGE_WORDS.inbox}</a>` : nothing}<div class="head">
         ${owner ? this.#colourPicker(view) : html`<span class="dot" style=${`background:${colourOf(view.key)}`}></span>`}
         ${
           owner
@@ -667,8 +680,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               />`
             : html`<h2>${view.name}</h2>`
         }
-        ${view.goLive ? goLiveTagged(view.goLive) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
+        ${view.goLive ? goLiveTagged(view.goLive) : view.requested ? stateTagged(CHANGE_TAGS.requested) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
+      ${asked ? html`<crombolo-publish-request .asks=${view.asks}></crombolo-publish-request>` : nothing}
       ${view.release ? html`<div class="in-release">In release ${this._opensReleases ? html`<a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a>` : view.release.name}</div>` : nothing}
       ${view.approvedAt && !view.goLive ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
@@ -726,7 +740,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       ></crombolo-scheduling></section>
       <span slot="footer-info" class="hint" role="status">${this._status || (inIt ? 'This tab is in this workspace.' : '')}</span>
       ${actionButtons(
-        {
+        !view.requested && {
           kind: 'danger',
           label: 'Delete',
           title: remove.why ?? `Delete ${view.name}`,
@@ -734,11 +748,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           onClick: () => this.#delete(view),
         },
         // Story 668: once sent for approval, its request is followed.
-        view.sent && {
-          kind: 'secondary',
-          label: VIEW_REQUEST,
-          onClick: () => showWorkspace(view.key, 'request'),
-        },
+        view.sent &&
+          !view.requested && {
+            kind: 'secondary',
+            label: VIEW_REQUEST,
+            onClick: () => showWorkspace(view.key, 'request'),
+          },
         // Story 790: put in a release, or taken out of the one it is in.
         view.mayRelease && {
           kind: 'secondary',

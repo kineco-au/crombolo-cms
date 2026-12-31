@@ -3,6 +3,7 @@
  * recycle bin's commands, undoing an import, replacing the site's content and an extension's
  * root. None leaves a page without its sign-in and no-access pages.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,7 +22,8 @@ import { type AccessSite, accessSite } from './support/access-site.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 const open: AccessSite[] = []
 const dirs: string[] = []
@@ -159,7 +161,7 @@ describe(`replacing the site's content (${dialectUnderTest}, story 816)`, () => 
 
 describe('from the command line, in a site folder (story 816)', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)

@@ -1,4 +1,5 @@
 /** Story 1108: a site's own content files are applied to it once media was uploaded to it. */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { picture } from './support/media-languages.ts'
+import { commandLive } from './support/published.ts'
 
 setDefaultTimeout(90_000)
 afterEach(closeSites)
@@ -22,18 +24,17 @@ afterAll(dropBesides, 120_000)
 
 const HARBOUR = 'harbour.png'
 
+const envOf = (s: ContentFilesSite) => ({
+  ...process.env,
+  CROMBOLO_SQLITE_FILE: join(s.root, 'site.sqlite'),
+  CROMBOLO_SCHEMA_DIR: join(s.root, 'schema'),
+  CROMBOLO_COMPONENTS_DIR: join(s.root, 'components'),
+  CROMBOLO_MEDIA_DIR: join(s.root, 'media'),
+  CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+})
+
 function crombolo(s: ContentFilesSite, ...args: string[]) {
-  const ran = command(args, {
-    cwd: s.root,
-    env: {
-      ...process.env,
-      CROMBOLO_SQLITE_FILE: join(s.root, 'site.sqlite'),
-      CROMBOLO_SCHEMA_DIR: join(s.root, 'schema'),
-      CROMBOLO_COMPONENTS_DIR: join(s.root, 'components'),
-      CROMBOLO_MEDIA_DIR: join(s.root, 'media'),
-      CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
-    },
-  })
+  const ran = commandLive(args, { cwd: s.root, env: envOf(s) })
   expect(ran.code, `${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
   return ran.out
 }
@@ -119,12 +120,12 @@ describe(`content files after an upload (story 1108, ${dialectUnderTest})`, () =
     expect(was).toHaveLength(4)
 
     crombolo(s, 'content', 'export', '--all')
-    const said = crombolo(s, 'site', 'apply', '--publish', '--backup-taken')
-    expect(said).toContain('0 created, 0 updated')
+    const said = crombolo(s, 'site', 'apply', '--backup-taken')
+    expect(said).toContain('Nothing to import: this site has it already.')
     expect(await media(s, true)).toEqual(was)
     expect(stored(s)).toEqual(files)
     // A second time what the first remembered is compared with.
-    expect(crombolo(s, 'site', 'apply', '--backup-taken')).toContain('0 created, 0 updated')
+    expect(crombolo(s, 'site', 'apply', '--backup-taken')).toContain('Nothing to import')
     expect(await media(s, true)).toEqual(was)
 
     const other = await contentFilesSite()
@@ -195,13 +196,17 @@ describe(`content files after an upload (story 1108, ${dialectUnderTest})`, () =
     const s = await contentFilesSite()
     await uploaded(s, 'Image', HARBOUR, picture(5, 3), inBackOffice)
     await s.writeOut()
-    const staging = ['site', 'apply', '--workspace', 'Deploy', '--keep-edits']
-    crombolo(s, ...staging)
+    const staged = () => {
+      const args = ['site', 'apply', '--workspace', 'Deploy', '--new', '--keep-edits']
+      const ran = command(args, { cwd: s.root, env: envOf(s) })
+      expect(ran.code, ran.out + ran.err).toBe(0)
+    }
+    staged()
     expect(crombolo(s, 'workspace', 'list')).not.toContain('Deploy')
     const was = await media(s, true)
     const sidecar = s.read(`media/${HARBOUR}.ts`)
     s.write(`media/${HARBOUR}.ts`, sidecar.replace(/left: 0?\.25/, 'left: 0.5'))
-    crombolo(s, ...staging)
+    staged()
     expect(await media(s, true)).toEqual(was)
     crombolo(s, 'workspace', 'publish', 'Deploy', '--yes')
     const text = JSON.stringify(was).replace('"left":0.25', '"left":0.5')

@@ -166,7 +166,7 @@ export interface ImportResult {
   applied: NodePlan[]
   /** Nodes published, by key. */
   published: string[]
-  /** Set when `--publish` was asked for and a business rule refused one. */
+  /** Set when publishing was asked for and a business rule refused one. */
   publishFailures: Array<{ key: string; reason: string }>
   /** Protected pages and redirects written. */
   rules: { access: number; redirects: number }
@@ -229,7 +229,7 @@ class Rehearsed extends Error {
 }
 
 /**
- * Which pages `--publish` would refuse, and why, found by doing the import and
+ * Which pages a publish would refuse, and why, found by doing the import and
  * rolling it back: the rules and their wording are the import's own. Media
  * files are not placed, since that happens outside the database. Undefined
  * while the check has something outstanding, because the import would stop

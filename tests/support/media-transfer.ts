@@ -3,14 +3,16 @@
  * English, German and French with a media type in each language, reached through a listener
  * that keeps what was asked of it and may answer in the site's place.
  */
+
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CliTokenPermissions, MediaPermissions, RemotePermissions } from '@crombolo/core'
 import type { CromboloConfig } from '@crombolo/server'
-import { commandBeside, type Ran } from './command.ts'
+import type { Ran } from './command.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './harness.ts'
 import { mediaLanguageSite } from './media-languages.ts'
+import { commandBesideLive } from './published.ts'
 
 export const MEDIA_TRANSFER_TYPES = {
   'components/data-types/guideFile.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
@@ -109,7 +111,7 @@ export async function hostedMedia(
   }
   const own = await tokenFor(s.h)
   const runAs = (token: string, args: readonly string[]): Promise<Ran> =>
-    commandBeside([...args, '--profile', 'prod'], {
+    commandBesideLive([...args, '--profile', 'prod'], {
       cwd: dir,
       env: {
         ...process.env,

@@ -77,6 +77,18 @@ type Item =
       state: string
       at: string
     }
+  | {
+      kind: 'request'
+      key: string
+      workspace: { key: string; name: string }
+      by: { key: string; name: string }
+      state: string
+      does?: string
+      outcome?: 'published' | 'scheduled' | 'sent-back'
+      note: string | null
+      goLiveAt?: string
+      at: string
+    }
   | ToldGoLive<'cannot-publish'>
   | ToldGoLive<'not-published'>
   | ToldGoLive<'time-removed'>
@@ -150,6 +162,20 @@ function itemLine(item: Item, states = false): string {
     const read = states && item.state === 'read' ? '  (read)' : ''
     return `  ${item.subject.name}  Not approved: published by ${item.by.name} without ${item.workflows.map((w) => `"${w}"`).join(', ')}: ${item.reason}, ${when(item.at)}${read}`
   }
+  if (item.kind === 'request') {
+    // Story 1138: asked of them, or how theirs was answered.
+    const note = item.note ? `: ${item.note}` : ''
+    if (item.state === 'waiting')
+      return `  ${item.workspace.name}  Request to publish${item.does ? `: ${item.does}` : ''}  requested by ${item.by.name}, ${when(item.at)}${note}`
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    const what =
+      item.outcome === 'scheduled'
+        ? `scheduled for ${when(item.goLiveAt ?? '')} UTC`
+        : item.outcome === 'sent-back'
+          ? 'sent back'
+          : 'published'
+    return `  ${item.workspace.name}  ${what} by ${item.by.name}${note}, ${when(item.at)}${read}`
+  }
   if (item.kind === 'ready') {
     const read = states && item.state === 'read' ? '  (read)' : ''
     return `  ${item.workspace.name} is approved and ready to publish, ${when(item.at)}${read}`
@@ -183,9 +209,9 @@ function itemLine(item: Item, states = false): string {
 /** What waits on the person signed in (story 595). */
 export default class Inbox extends BaseCommand {
   static override summary =
-    'what is waiting for you: approvals, form entries, comments and translations to review'
+    'what is waiting for you: approvals, requests to publish, form entries, comments and translations to review'
   static override description =
-    'The page approvals and the workspaces sent for approval at a stage you can decide, the form entries you can review, the mentions and replies you have not read, and the translations back for you to review, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
+    'The page approvals and the workspaces sent for approval at a stage you can decide, the requests to publish made to your groups, the form entries you can review, the mentions and replies you have not read, and the translations back for you to review, newest first, as the Inbox lists them under For you. `inbox read` marks comments read. --show lists everything you may read, or what is done, instead; --kind and --form narrow it.'
   static override examples = [
     '<%= config.bin %> inbox',
     '<%= config.bin %> inbox --kind entry --form contact --show everything',
@@ -195,13 +221,14 @@ export default class Inbox extends BaseCommand {
     ...profileFlags,
     kind: Flags.string({
       summary:
-        'only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, those you scheduled that can’t be, or were not, published, or the times taken off pages',
+        'only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, those you scheduled that can’t be, or were not, published, or the times taken off pages',
       options: [
         'approval',
         'entry',
         'comment',
         'translation',
         'handover',
+        'request',
         'not-approved',
         'ready',
         'cannot-publish',
@@ -244,6 +271,7 @@ export default class Inbox extends BaseCommand {
                 'comment',
                 'translation',
                 'handover',
+                'request',
                 'not-approved',
                 'ready',
                 'cannot-publish',
@@ -284,6 +312,12 @@ export default class Inbox extends BaseCommand {
         throw new CliError(
           'refused',
           'This site needs a newer crombolo to list translations in its inbox.',
+          { hint: `${site.site} has to be upgraded first.` },
+        )
+      if (flags.kind === 'request' && !site.offers('publish-requests'))
+        throw new CliError(
+          'refused',
+          'This site needs a newer crombolo to list requests to publish in its inbox.',
           { hint: `${site.site} has to be upgraded first.` },
         )
       if (flags.form !== undefined && flags.kind !== undefined && flags.kind !== 'entry')

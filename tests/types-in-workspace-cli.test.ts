@@ -2,13 +2,15 @@
  * Story 923: `crombolo types … --workspace` reads the workspace's own types, so one made only
  * there is found, shown, changed and removed by name.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PAGE = 'components/content-types/contentPage.type.ts'
@@ -26,7 +28,7 @@ const file = (alias: string) => `components/content-types/${alias}.type.ts`
 
 describe(`types only a workspace has, from the command line (${dialectUnderTest})`, () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
+  const run = (...args: string[]) => cliLive(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)

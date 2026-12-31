@@ -156,10 +156,13 @@ export function createWorkspaceHandover(options: WorkspaceHandoverOptions): Work
       out.push({
         workspace,
         state:
-          latest && latest.state !== 'merged' && latest.state !== 'withdrawn'
+          latest &&
+          latest.state !== 'merged' &&
+          latest.state !== 'withdrawn' &&
+          latest.state !== 'scheduled'
             ? latest.state
             : 'open',
-        waiting: latest && requestOpen(latest) ? latest : undefined,
+        waiting: workspace.asks ?? (latest && requestOpen(latest) ? latest : undefined),
         plan,
         approved: approvedActs(await workspaceCoverage(db, workspace, plan)),
         files: (await options.schema()?.plan(workspace.id))?.writes,
@@ -236,7 +239,7 @@ export function createWorkspaceHandover(options: WorkspaceHandoverOptions): Work
           entityType: 'Workspace',
           entityKey: owned.workspace.key,
           entityName: owned.workspace.name,
-          detail: `Reassigned from ${from.owner.name} to ${to.name}${owned.waiting ? ', with its request for approval' : ''}`,
+          detail: `Reassigned from ${from.owner.name} to ${to.name}${owned.waiting ? `, with its request ${owned.waiting.asks ? 'to publish' : 'for approval'}` : ''}`,
         })
       }
   }

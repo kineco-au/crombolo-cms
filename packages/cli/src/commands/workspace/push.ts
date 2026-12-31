@@ -24,7 +24,7 @@ import {
   sayActions,
   siteFlags,
   whereField,
-  workspaceArg,
+  workspaceOrEnvironmentArg,
 } from '../../support/workspace-commands.ts'
 
 export default class WorkspacePush extends BaseCommand {
@@ -37,7 +37,7 @@ export default class WorkspacePush extends BaseCommand {
     '<%= config.bin %> workspace push "Spring sale" --to riverside --editable --yes',
     '<%= config.bin %> workspace push "Spring sale" --yes',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     to: Flags.string({

@@ -6,6 +6,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
+import { askedBack, askedFirst } from './operation-asked.ts'
 import { DAYS_PASS, daysPass } from './operation-days.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
@@ -671,12 +672,14 @@ export async function playedMixed(
     ahead,
     once,
     until,
+    asked,
   }: {
     between?: readonly [DialectName, DialectName] | undefined
     alone: boolean
     ahead: boolean
     once: boolean
     until: boolean
+    asked: boolean
   },
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
@@ -738,11 +741,17 @@ export async function playedMixed(
     ]
     if (once) await asOnlyAChange(s.h, workspace)
     if (ahead && !late.has(place)) await second?.takeOpen(workspace)
+    const requested = asked ? await askedFirst(s, workspace) : undefined
+    if (requested) {
+      said.push(`${place}, ${requested.says}`)
+      faults.push(...breaks('meant', requested.faults))
+    }
     const comes = await withUntil(s, workspace, down)
     const [answer, changes] = await inMain(() =>
       s.send('POST', `${at}/publish`, { accept, ...comes.body }),
     )
     if (!(await tell(`${place}, publish`, answer))) {
+      if (requested?.asked) await askedBack(s, workspace)
       if (once) await editedInWorkspace(s.h, workspace)
       if (second && ahead) second.parted = true
       return []

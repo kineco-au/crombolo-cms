@@ -10,9 +10,10 @@ import {
 
 /** Takes back a change with no workspace sent for approval (story 1148). */
 export default class ChangesWithdraw extends BaseCommand {
-  static override summary = 'take back a change with no workspace you sent for approval'
+  static override summary =
+    'take back a change with no workspace you sent for approval or requested'
   static override description =
-    'Only whoever sent it, while it waits or once it is approved and not published. The change stays as it was, and its approvers have nothing more to decide.'
+    'Only whoever sent it, while it waits or once it is approved and not published. The change stays as it was, and nobody has anything more to decide.'
   static override examples = ['<%= config.bin %> changes withdraw "Spring offer"']
   static override args = { change: changeArg }
   static override flags = { ...siteFlags }

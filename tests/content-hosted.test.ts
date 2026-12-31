@@ -2,6 +2,7 @@
  * Story 831: every command that changes content does the same on a hosted site, with `--profile`,
  * as in a site's own folder: the same answers, refusals and exit codes, as text and as JSON.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { ADMIN } from './support/harness.ts'
 import { hostedContent, SITE } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(300_000)
@@ -40,6 +42,7 @@ function plain(dirs: string[]) {
           if (!keys.has(key)) keys.set(key, `<key ${keys.size}>`)
           return keys.get(key) as string
         })
+        .replace(/^( *)(Riverside › local|prod › production)/gm, '$1<site>')
         .replace(/20[23]\d-\d\d-\d\dT[\d:.]+Z/g, (at) => (at.startsWith('2098') ? at : '<when>'))
     return { code, out: said(out), err: said(err) }
   }
@@ -56,7 +59,7 @@ async function twice(config: Record<string, unknown> = {}, files: Record<string,
     join(here.dir, 'crombolo.config.ts'),
     `export default ${JSON.stringify({ workspaces: true, siteName: SITE, ...config })}\n`,
   )
-  const folder = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
+  const folder = (...args: string[]) => commandBesideLive(args, { cwd: here.dir, env: here.env() })
   const synced = await folder('types', 'sync')
   expect(synced.code, synced.err).toBe(0)
   await keepSignIn(here, await sessionFor(here, ADMIN.username))
@@ -152,9 +155,8 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       ['content', 'publish', '/Home', '--dry-run'],
       ['content', 'publish', '/Home', '--descendants'],
       ['content', 'publish', '/Home', ...json],
-      ['content', 'publish', '/Home', '--to-main', ...json],
       ['content', 'publish', '/Gone'],
-      ['content', 'publish', '/Home', '--at', 'soon'],
+      ['content', 'publish', '/Home', '--at', '2098-01-04T09:00:00Z'],
       ['content', 'unschedule', '/Home'],
       ['content', 'unpublish', '/Home/Press', '--dry-run', ...json],
       ['content', 'unpublish', '/Home/Press'],
@@ -191,12 +193,12 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       block('remove', 'two', ...json),
       // The Library and its menus.
       ['content', 'new', 'library:/Menus/Main', '--type', 'menu', '--set', 'alias=main'],
-      ['content', 'update', 'library:/Menus/Main', '--name', 'Top', '--publish', ...json],
+      ['content', 'update', 'library:/Menus/Main', '--name', 'Top', ...json],
       ['content', 'publish', 'library:/Menus/Top', '--dry-run'],
-      ['content', 'publish', 'library:/Menus/Top', '--to-main'],
+      ['content', 'publish', 'library:/Menus/Top'],
       ['content', 'copy', 'library:/Menus/Top', '--to', 'library:/'],
       menu('add', '/Home', '--label', 'Start'),
-      menu('add', 'https://example.com', '--label', 'Out', '--publish', ...json),
+      menu('add', 'https://example.com', '--label', 'Out', ...json),
       menu('add', '/Gone'),
       menu('add', '/Home', '--dry-run'),
       menu('move', 'Out', '--first'),
@@ -282,73 +284,50 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
     }
   })
 
-  test('where Main takes changes only from a workspace, it is refused there and --to-main goes through one', async () => {
-    const { hosted, alike, folder } = await twice({ mainWorkspaceOnly: true })
-    await alike([
-      page('/Home'),
-      page('/Home', '--workspace', 'Set up'),
-      page('/Home/Team', '--workspace', 'Set up'),
-    ])
-    await hosted.ok('workspace', 'publish', 'Set up', '--yes')
-    expect((await folder('workspace', 'publish', 'Set up', '--yes')).code).toBe(0)
-    await alike([['content', 'update', '/Home', '--set', 'title=x', '--workspace', 'Next']])
-    const refused = await hosted.run('content', 'publish', '/Home')
-    expect(refused.code).not.toBe(0)
-    expect(refused.err).toContain('Main takes changes only from a workspace')
-    expect(refused.err).toContain('Add --workspace <name>')
-    const dry = await hosted.run('content', 'unpublish', '/Home', '--dry-run')
-    expect(dry.err).toContain('Main takes changes only from a workspace')
-
-    const changes = async () =>
-      (await hosted.audit()).filter((entry) => entry.entityType !== 'User').length
-    const before = await changes()
-    const planned = await hosted.ok('content', 'unpublish', '/Home', '--to-main', '--dry-run')
-    expect(planned.out).toContain('would take down "Home"')
-    expect(planned.out).toContain('It would go into Main from a workspace.')
-    expect(await changes()).toBe(before)
-    const down = JSON.parse(
-      (await hosted.ok('content', 'unpublish', '/Home', '--to-main', ...json)).out,
-    )
-    expect(down.published).toMatchObject({ workspace: expect.stringContaining('Home') })
-    const up = await hosted.ok('content', 'publish', '/Home', '--to-main')
-    expect(up.out).toContain('was published.')
-    const saved = JSON.parse(
-      (
-        await hosted.ok(
-          ...['content', 'update', '/Home', '--name', 'Start', '--publish', '--to-main'],
-          ...json,
-        )
-      ).out,
-    )
-    expect(saved).toMatchObject({ path: '/Start', name: 'Start', published: true })
-    expect(saved.publishedToMain).toMatchObject({ workspace: expect.any(String) })
-    expect(await hosted.workspaces()).toEqual(['Next'])
+  test('a change names its workspace, there as here, and Main is none to name', async () => {
+    const { hosted, folder } = await twice()
+    const both = async (...args: string[]) =>
+      Promise.all([
+        commandBeside([...args, '--profile', 'prod'], {
+          cwd: hosted.dir,
+          env: {
+            ...process.env,
+            CROMBOLO_PROFILES_FILE: join(hosted.dir, 'profiles'),
+            CROMBOLO_TOKEN: hosted.token,
+          },
+        }),
+        folder(...args, '--workspace', 'main'),
+      ])
+    const [none, main] = await both('content', 'new', '/Home', '--type', 'contentPage')
+    expect([none?.code, main?.code]).toEqual([2, 2])
+    expect(none?.err).toContain('Name a workspace to make this change in')
+    expect(main?.err).toContain('Main changes only when a workspace is published.')
+    expect((await hosted.audit()).filter((entry) => entry.entityType !== 'User')).toEqual([])
   })
 
-  test('a page a workflow covers is refused there, in the same words, until an administrator goes past it', async () => {
+  test('a page a workflow covers is held in its workspace, in the same words, until an administrator goes past it', async () => {
     const { hosted, alike, folder } = await twice({}, WORKFLOW)
     await alike([
       page('/Home'),
-      page('/Home', '--without-approval', '--reason', 'Set up'),
-      ['content', 'publish', '/Home'],
-      ['content', 'publish', '/Home', ...json],
-      ['content', 'publish', '/Home', '--dry-run'],
-      ['content', 'publish', '/Home', '--dry-run', '--to-main'],
-      ['content', 'publish', '/Home', '--without-approval'],
-      ['content', 'publish', '/Home', '--reason', 'x'],
-      ['content', 'update', '/Home', '--set', 'title=x', '--publish'],
-      ['content', 'publish', '/Home', '--without-approval', '--reason', 'Åbning i dag'],
+      page('/Home', '--workspace', 'Set up'),
+      ['workspace', 'publish', 'Set up', '--yes'],
+      ['workspace', 'publish', 'Set up', '--without-approval', '--yes'],
+    ])
+    const why = ['--without-approval', '--reason', 'Åbning i dag', '--yes']
+    await hosted.ok('workspace', 'publish', 'Set up', ...why)
+    expect((await folder('workspace', 'publish', 'Set up', ...why)).code).toBe(0)
+    await alike([
+      ['content', 'update', '/Home', '--set', 'title=x'],
       ['content', 'delete', '/Home'],
       ['content', 'unpublish', '/Home', '--workspace', 'Down'],
     ])
-    expect((await folder('content', 'publish', '/Home')).code).not.toBe(0)
     expect(JSON.stringify(await hosted.audit())).toContain('Åbning i dag')
   })
 
-  test('what is in the way of a scheduled workspace is refused, then made with --accept scheduled', async () => {
+  test('what is in the way of a scheduled workspace is held, then live with --accept scheduled', async () => {
     const { hosted, alike, folder } = await twice()
     await alike([
-      page('/Home', '--publish'),
+      page('/Home'),
       ['content', 'update', '/Home', '--set', 'title=Sale', '--workspace', 'Autumn'],
       ['dictionary', 'set', 'Hi', 'Hi', '--culture', 'en-US'],
     ])

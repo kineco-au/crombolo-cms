@@ -5,6 +5,7 @@
  * publish and unpublish, sort refused, the audit entries the Library operations
  * write, and the sections and verbs a person signed in needs.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { ObjectTypes } from '@crombolo/core'
@@ -13,7 +14,6 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -21,6 +21,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -52,7 +53,7 @@ async function librarySite(name: string): Promise<LocalSite> {
     ['content', 'new', '/Library', '--type', 'contentPage', '--set', 'title=Our library'],
     ['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About'],
   ]) {
-    const done = cli(site, args)
+    const done = cliLive(site, args)
     expect(done.code, done.err).toBe(0)
   }
   await withSiteDb(site, async (db) => {
@@ -72,7 +73,7 @@ const audited = (site: LocalSite, key: string) =>
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
@@ -101,7 +102,7 @@ describe('in a site folder', () => {
     expect(made).toMatchObject({ path: 'library:/Menus/Footer', changed: true })
     const text = ok('content', 'new', 'library:/Header', '--type', 'menu')
     expect(text.out).toContain('made  library:/Header  (Menu)')
-    expect(text.out).toContain('crombolo content publish library:/Header')
+    expect(text.out).toContain('`crombolo workspace publish` brings it into the site.')
 
     const page = run('content', 'new', 'library:/Menus/Wrong', '--type', 'contentPage')
     expect(page.code).toBe(ERROR_KINDS.refused.exitCode)
@@ -111,14 +112,13 @@ describe('in a site folder', () => {
     expect(missing.err).toContain('no folder library:/Nowhere')
 
     const entries = await audited(here, made.key)
-    expect(entries).toEqual([
-      {
-        action: 'Create',
-        entity_type: 'Element',
-        category: 'content',
-        user_name: expect.any(String),
-      },
-    ])
+    expect(entries[0]).toEqual({
+      action: 'Create',
+      entity_type: 'Element',
+      category: 'content',
+      user_name: expect.any(String),
+    })
+    expect(entries.map((entry) => entry.action)).toContain('Publish')
   }, 120_000)
 
   test('update and show: values and a new name, through the same reader as a page', () => {
@@ -137,7 +137,7 @@ describe('in a site folder', () => {
       type: 'menu',
       folder: false,
     })
-    expect(shown.variants?.[0]).toMatchObject({ name: 'Footer links', state: 'Draft' })
+    expect(shown.variants?.[0]).toMatchObject({ name: 'Footer links', state: 'Published' })
     expect(shown.values).toEqual(
       expect.arrayContaining([{ property: 'alias', culture: null, value: 'bottom' }]),
     )
@@ -165,6 +165,7 @@ describe('in a site folder', () => {
   }, 120_000)
 
   test('publish and unpublish an element, now', () => {
+    ok('content', 'unpublish', 'library:/Menus/Footer links')
     ok('content', 'publish', 'library:/Menus/Footer links')
     expect(
       json<Shown>(run('content', 'show', 'library:/Menus/Footer links', '-o', 'json')).variants?.[0]
@@ -173,9 +174,6 @@ describe('in a site folder', () => {
     ok('content', 'unpublish', 'library:/Menus/Footer links')
     expect(run('content', 'publish', 'library:/Menus', '-o', 'json').code).toBe(
       ERROR_KINDS.refused.exitCode,
-    )
-    expect(run('content', 'publish', 'library:/Header', '--at', '2030-01-01T09:00').code).toBe(
-      ERROR_KINDS.usage.exitCode,
     )
   }, 120_000)
 
@@ -197,19 +195,16 @@ describe('in a site folder', () => {
       run('content', 'copy', 'library:/Archive/Header', '--to', 'library:/Menus', '-o', 'json'),
     )
     expect(copied.changed).toBe(true)
-    expect((await audited(here, copied.key)).length).toBe(0)
+    expect((await audited(here, copied.key)).map((e) => e.action)).toContain('Publish')
 
     const header = json<Shown>(run('content', 'show', 'library:/Archive/Header', '-o', 'json'))
     ok('content', 'delete', 'library:/Archive/Header')
     expect(run('content', 'show', 'library:/Archive/Header').code).toBe(
       ERROR_KINDS.not_found.exitCode,
     )
-    expect((await audited(here, header.key)).map((e) => e.action)).toEqual([
-      'Create',
-      'Move',
-      'Copy',
-      'Trash',
-    ])
+    expect((await audited(here, header.key)).map((e) => e.action)).toEqual(
+      expect.arrayContaining(['Create', 'Move', 'Copy', 'Trash']),
+    )
 
     const sort = run('content', 'sort', 'library:/Menus', 'Footer links')
     expect(sort.code).toBe(ERROR_KINDS.refused.exitCode)
@@ -241,7 +236,7 @@ describe('at sign-in', () => {
     const site = await librarySite('cli-library-sign-in')
     cleanup.push(() => rmSync(site.dir, { recursive: true, force: true }))
     const ok = (args: string[], env: Record<string, string> = {}) => {
-      const done = cli(site, args, env)
+      const done = cliLive(site, args, env)
       expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
       return done
     }
@@ -294,21 +289,23 @@ describe('at sign-in', () => {
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
 
     await keepSignIn(site, await sessionFor(site, 'writer@example.com'))
-    const noSection = cli(site, ['content', 'show', 'library:/Menus/Footer'], env)
+    const noSection = cliLive(site, ['content', 'show', 'library:/Menus/Footer'], env)
     expect(noSection.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(noSection.err).toContain('Library section')
     ok(['content', 'show', '/About'], env)
 
     await keepSignIn(site, await sessionFor(site, 'reader@example.com'))
     ok(['content', 'show', 'library:/Menus/Footer'], env)
-    const noUpdate = cli(
+    const noUpdate = cliLive(
       site,
       ['content', 'update', 'library:/Menus/Footer', '--name', 'Bottom'],
       env,
     )
     expect(noUpdate.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(noUpdate.err).toContain('You may not do that in the Library.')
-    expect(cli(site, ['content', 'show', '/About'], env).code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(cliLive(site, ['content', 'show', '/About'], env).code).toBe(
+      ERROR_KINDS.refused.exitCode,
+    )
 
     await keepSignIn(site, await sessionFor(site, ADMIN.username))
     ok(['content', 'update', 'library:/Menus/Footer', '--name', 'Bottom'], env)

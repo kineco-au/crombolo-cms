@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type MediaOperations, userActor } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure } from '@crombolo/data'
+import { type Db, describeRefFailure, type Workspace } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { PAGES_NEEDED } from './content-commands/library.ts'
 import { resolveWithin } from './content-commands/reach.ts'
@@ -23,6 +23,7 @@ import {
   findMedia,
   listMedia,
   MediaLibraryError,
+  type MediaWriter,
   makeFolders,
   mediaAccess,
   mediaNode,
@@ -62,11 +63,13 @@ export interface MediaLibraryRouteOptions {
   gate?: Gate
   /** The largest file taken, in bytes. */
   maxUploadBytes?: number
-  /** Story 845: the workspace an import's request names, with its media, or why not. */
+  /** Story 845: the workspace a request names, with its media, or why not. */
   inWorkspace?(
     request: Request,
     principal: Principal,
-  ): Promise<{ id: number; media: MediaOperations } | Response | undefined>
+  ): Promise<{ id: number; media: MediaOperations; workspace: Workspace } | Response | undefined>
+  /** Story 1120: the workspace a page's request names, or why not. */
+  pageWorkspace?(request: Request, principal: Principal): Promise<Workspace | Response | undefined>
   /** Story 544: where an item's permissions are read and set, Main or the workspace named. */
   settingsScope?: SettingsScope
 }
@@ -170,22 +173,37 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     )
   }
 
-  async function folders({ request }: RemoteContext, actor: Actor): Promise<Response> {
+  /** Where a request changes media: the workspace its header names, or Main. */
+  async function writer({ request, principal }: RemoteContext): Promise<MediaWriter | Response> {
+    const named = await options.inWorkspace?.(request, principal)
+    if (named instanceof Response) return named
+    return {
+      db,
+      media: named?.media ?? options.media,
+      files: await options.files(),
+      workspace: named?.workspace,
+    }
+  }
+
+  async function folders(context: RemoteContext, actor: Actor): Promise<Response> {
+    const { request } = context
     if (request.method !== 'POST') return notAllowed()
     const path = (await body(request))?.path
     if (typeof path !== 'string')
       return problem(400, { code: 'bad-request', title: 'Send the path of the folder to make' })
-    return Response.json(await makeFolders({ db, media: options.media }, actor, path))
+    const into = await writer(context)
+    if (into instanceof Response) return into
+    return Response.json(await makeFolders(into, actor, path))
   }
 
-  async function item(
-    { request, url }: RemoteContext,
-    actor: Actor,
-    ref: string,
-  ): Promise<Response> {
+  async function item(context: RemoteContext, actor: Actor, ref: string): Promise<Response> {
+    const { request, url } = context
+    const into = await writer(context)
+    if (into instanceof Response) return into
     if (request.method === 'GET')
       return Response.json(
         await showMedia(db, actor, ref, {
+          workspace: into.workspace,
           references: url.searchParams.get('references') === 'true',
           culture: url.searchParams.get('culture') || undefined,
           ...paging(url),
@@ -208,7 +226,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
       return problem(400, { code: 'bad-request', title: 'set is text by property' })
     return Response.json(
       await updateMedia(
-        { db, media: options.media, files: await options.files() },
+        into,
         actor,
         ref,
         {
@@ -224,12 +242,11 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     )
   }
 
-  async function file(
-    { request, url }: RemoteContext,
-    actor: Actor,
-    ref: string,
-  ): Promise<Response> {
+  async function file(context: RemoteContext, actor: Actor, ref: string): Promise<Response> {
+    const { request, url } = context
     if (request.method !== 'PUT') return notAllowed()
+    const into = await writer(context)
+    if (into instanceof Response) return into
     const name = decodeURIComponent(request.headers.get(FILE_NAME_HEADER) ?? '').trim()
     if (!name)
       return problem(400, { code: 'bad-request', title: `${FILE_NAME_HEADER} names the file` })
@@ -249,7 +266,7 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
       const file = new File([await Bun.file(local).bytes()], name)
       return Response.json(
         await updateMedia(
-          { db, media: options.media, files: await options.files() },
+          into,
           actor,
           ref,
           { file, culture: url.searchParams.get('culture') || undefined },
@@ -297,16 +314,20 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     return Response.json(set)
   }
 
-  const versions = createMediaHistoryAnswers({
-    db,
-    media: options.media,
-    files: options.files,
-    problem,
-  })
-  const ofItem = (answer: (typeof versions)['history']) =>
-    media(async (context, actor, ref, params) =>
-      answer(context, actor, await mediaNode(db, actor, ref), params),
-    )
+  const ofItem = (answer: keyof ReturnType<typeof createMediaHistoryAnswers>) =>
+    media(async (context, actor, ref, params) => {
+      const place = await writer(context)
+      if (place instanceof Response) return place
+      const workspace = place.workspace?.id
+      const answers = createMediaHistoryAnswers({
+        db,
+        media: place.media,
+        files: options.files,
+        problem,
+        workspace: () => workspace,
+      })
+      return answers[answer](context, actor, await mediaNode(db, actor, ref, workspace), params)
+    })
 
   async function contentRoute(
     request: Request,
@@ -324,15 +345,18 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     if (!hasSection(principal, 'pages'))
       return problem(403, { code: 'forbidden', title: PAGES_NEEDED })
     const ref = named
+    const place = await options.pageWorkspace?.(request, principal)
+    if (place instanceof Response) return place
     // One they may not open is answered as one that is not there.
-    const resolved = await resolveWithin(db, principal, [ObjectTypes.Document], ref)
+    const resolved = await resolveWithin(db, principal, [ObjectTypes.Document], ref, place?.id)
     if (!resolved.ok)
       return problem(404, { code: 'not-found', title: describeRefFailure(ref, resolved) })
     const { node } = resolved
-    const page = await pageShown(db, node.key)
+    const page = await pageShown(db, node.key, place)
     if (!page) return problem(404, { code: 'not-found', title: `"${ref}" is not a page.` })
     return Response.json({
       ...page,
+      workspace: place?.name ?? null,
       ...(url.searchParams.get('references') === 'true'
         ? { references: await referencesTo(db, node.key, principal, paging(url)) }
         : {}),
@@ -355,11 +379,11 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     any('media-items/:ref/file', 'content', media(file)),
     // Every write sets the item's rule, which a change carries.
     any('media-items/:ref/access', 'content', media(access)),
-    any('media-items/:ref/history', 'content', ofItem(versions.history)),
-    any('media-items/:ref/compare', 'content', ofItem(versions.compare)),
-    any('media-items/:ref/versions/:id', 'content', ofItem(versions.version)),
-    any('media-items/:ref/versions/:id/plan', 'content', ofItem(versions.plan)),
-    any('media-items/:ref/versions/:id/rollback', 'content', ofItem(versions.rollback)),
+    any('media-items/:ref/history', 'content', ofItem('history')),
+    any('media-items/:ref/compare', 'content', ofItem('compare')),
+    any('media-items/:ref/versions/:id', 'content', ofItem('version')),
+    any('media-items/:ref/versions/:id/plan', 'content', ofItem('plan')),
+    any('media-items/:ref/versions/:id/rollback', 'content', ofItem('rollback')),
     any(
       'media-storage',
       'content',

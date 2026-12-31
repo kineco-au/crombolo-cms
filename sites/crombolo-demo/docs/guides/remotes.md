@@ -175,15 +175,15 @@ To change part of a running site rather than replace it, apply a bundle there:
 
 ```sh
 bunx crombolo site apply ./bundles/campaign --profile staging --dry-run
-bunx crombolo site apply ./bundles/campaign --profile staging --publish
-bunx crombolo site apply --profile staging --publish     # this site's own content files
+bunx crombolo site apply ./bundles/campaign --profile staging
+bunx crombolo site apply --profile staging     # this site's own content files
 ```
 
 The remote checks the bundle and applies it as [Content transfer](/docs/guides/content-transfer/) describes. From a site directory it sends the content alone; `--structure` sends its schema, views, styles and code too, which needs the remote at `all` and the structure permission. Every apply is a run there:
 
 ```sh
-bunx crombolo site runs --profile staging
-bunx crombolo site revert 5192ca80-… --profile staging
+bunx crombolo changes --profile staging
+bunx crombolo revert 5192ca80-… --profile staging
 ```
 
 ## Deploying a site

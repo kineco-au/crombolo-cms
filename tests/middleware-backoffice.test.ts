@@ -25,7 +25,6 @@ import {
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
 import { aboutMain } from './support/about-main.ts'
-import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -35,7 +34,8 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { cli, type LocalSite, localSite, serveSite } from './support/local-site.ts'
+import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -540,7 +540,7 @@ export default defineConfig({
     return made
   }
   const json = (made: LocalSite, args: string[], extra: Record<string, string> = {}) => {
-    const ran = cli(made, [...args, '-o', 'json'], extra)
+    const ran = cliLive(made, [...args, '-o', 'json'], extra)
     const text = ran.out || ran.err
     return { ...ran, said: text.trim().startsWith('{') ? JSON.parse(text) : text }
   }
@@ -557,11 +557,13 @@ export default defineConfig({
     const text = (name: string) =>
       readFileSync(join(made.config.componentsDir, 'middleware', `${name}.ts`), 'utf8')
     expect(text('oldShop')).toContain('defineRequestMiddleware(')
-    const paged = cli(made, ['components', 'new', 'middleware/shop/views', '--stage', 'page'])
+    const paged = cliLive(made, ['components', 'new', 'middleware/shop/views', '--stage', 'page'])
     expect(paged.code, paged.err).toBe(0)
     expect(paged.out).toContain('lists componentMiddleware() in middleware.page')
     expect(text('shop/views')).toContain('definePageMiddleware(')
-    expect(cli(made, ['components', 'new', 'middleware/legacy', '--stage', 'route']).code).toBe(0)
+    expect(cliLive(made, ['components', 'new', 'middleware/legacy', '--stage', 'route']).code).toBe(
+      0,
+    )
     expect(text('legacy')).toContain("stage: 'route'")
     const { middleware, problems } = await loadMiddleware(made.config.componentsDir)
     expect(problems).toEqual([])
@@ -570,7 +572,7 @@ export default defineConfig({
     expect(checked.said.problems).toEqual([])
     expect(checked.said.middlewareNotRun).toHaveLength(2)
 
-    const refused = (...args: string[]) => cli(made, ['components', 'new', ...args]).err
+    const refused = (...args: string[]) => cliLive(made, ['components', 'new', ...args]).err
     expect(refused('middleware/oldShop')).toContain('There is already a middleware oldShop.ts.')
     expect(refused('middleware/a.b')).toContain(ACTION_NAME_SAID)
     expect(refused('--folder', 'middleware/x')).toContain('one file, not a folder')
@@ -598,7 +600,7 @@ export default defineConfig({
       }),
       expect.objectContaining({ middleware: ['Legacy paths'], stage: 'route', notRun: 'stage' }),
     ])
-    const { out } = cli(made, ['components', 'list', '--middleware'])
+    const { out } = cliLive(made, ['components', 'list', '--middleware'])
     expect(out).toContain('RUNS FOR')
     expect(out).toContain('Not run')
     expect(json(made, ['components', 'list']).said.items).toContainEqual(
@@ -609,7 +611,7 @@ export default defineConfig({
       }),
     )
     const none = here({ 'crombolo.config.ts': 'export default {}\n' })
-    expect(cli(none, ['components', 'list', '--middleware']).out).toContain('has no middleware')
+    expect(cliLive(none, ['components', 'list', '--middleware']).out).toContain('has no middleware')
   }, 60_000)
 
   test('components check and upgrade check name ordinary code kept there, and what to do', () => {
@@ -681,7 +683,7 @@ export default defineConfig({
         await s.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'ci' })
       ).json()) as { token: string }
       const run = (profile: string, does: string, name: string) =>
-        commandBeside(
+        commandBesideLive(
           ['components', 'middleware', does, name, '--profile', profile, '-o', 'json'],
           {
             cwd: s.root,

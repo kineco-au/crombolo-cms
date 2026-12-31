@@ -25,8 +25,10 @@ In the back office, open **Site**, then **Translation**, and choose the plus bes
 Which fields vary by language, each language's address, and the switcher on each page are code. Stop the site with Ctrl+C, and set them up for the new languages.
 
 ```sh
-bunx crombolo types update contentPage --vary-by-culture
-bunx crombolo types property update contentPage title --vary-by-culture
+bunx crombolo types update contentPage --vary-by-culture --workspace "My changes" --new
+bunx crombolo types property update contentPage title --vary-by-culture \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
 ```
 

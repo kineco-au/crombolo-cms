@@ -7,7 +7,14 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
-import { FolderRepository, NodeRepository, type NodeRow } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  currentSchemaState,
+  DocumentRepository,
+  FolderRepository,
+  NodeRepository,
+  type NodeRow,
+} from '@crombolo/data'
 import { readBundle, VERSION } from '@crombolo/server'
 import { exportBundle, writeBundle, writeBundlePackage, writeResolutions } from '@crombolo/transfer'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -26,7 +33,7 @@ const IN_BIN = 'What it is imported into is in the recycle bin.'
 const NAMED = '"Shelf", which it is imported into, is in the recycle bin.'
 const { exitCode } = ERROR_KINDS.refused
 
-/** A Library folder in the bin, inside another, and packages with a folder the site has not. */
+/** A Library folder in the bin, inside another, and packages with a folder of one item the site has not. */
 async function shelved(place: Place) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'into-the-bin-'))
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
@@ -39,6 +46,19 @@ async function shelved(place: Place) {
     const top = await made('Top', null)
     const shelf = await made('Shelf', top)
     const winter = await made('Winter', null)
+    const type = await new ContentTypeRepository(db).byAlias('menu')
+    const { version, revision } = await currentSchemaState(db)
+    const items = new DocumentRepository(db, {
+      kind: 'element',
+      nodeState: { version, revision },
+    })
+    const item = await items.create({
+      key: crypto.randomUUID(),
+      contentTypeKey: type?.key as string,
+      parentKey: winter,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Coats' }],
+    })
     const { set } = await exportBundle(db, {
       roots: [(await new NodeRepository(db).byKey(winter)) as NodeRow],
       asGiven: [winter],
@@ -49,6 +69,7 @@ async function shelved(place: Place) {
       siteName: 'source',
       nodeId: 'source',
     })
+    await items.delete(item.key)
     await folders.delete(winter)
     await folders.toRecycleBin(top, SystemNodes.ElementRecycleBin)
     return { top, shelf, winter, set }
@@ -82,7 +103,7 @@ async function shelved(place: Place) {
 const REFUSED: Array<[string, string[]]> = [
   ['into Main', []],
   ['every finding answered', ['--resolve-all', 'skip']],
-  ['into a workspace', ['--workspace', 'Winter', '--keep-edits']],
+  ['into a workspace', ['--workspace', 'Winter', '--new', '--keep-edits']],
 ]
 
 test(`in the site's folder (${dialectUnderTest})`, async () => {

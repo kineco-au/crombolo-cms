@@ -18,6 +18,7 @@ import {
 import { checkComponents } from '@crombolo/server'
 import { ROOT } from '../scripts/packages.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 setDefaultTimeout(120_000)
 
@@ -169,7 +170,7 @@ describe('a template and its type’s file', () => {
 
   test('`types new` on a site that keeps its types in TypeScript writes both, the template typed', () => {
     const site = typed()
-    const run = cli(site, ['types', 'new', 'content-type', 'newsItem', '--name', 'News item'])
+    const run = cliLive(site, ['types', 'new', 'content-type', 'newsItem', '--name', 'News item'])
     expect(run.code, run.out + run.err).toBe(0)
     const view = readFileSync(join(site.dir, 'components/content-types/newsItem.tsx'), 'utf8')
     expect(view).toContain("import type { newsItem } from './newsItem.type.ts'")

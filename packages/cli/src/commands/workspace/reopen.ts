@@ -1,6 +1,11 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 import {
   needsHolds,
   requestCall,
@@ -15,7 +20,7 @@ export default class WorkspaceReopen extends BaseCommand {
   static override description =
     'For one that is approved and not published, by anyone working in it. Every approval it has is taken away, so it is sent again before it is published.'
   static override examples = ['<%= config.bin %> workspace reopen "Spring sale" --yes']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     yes: Flags.boolean({ summary: 'open it, rather than only saying what would happen' }),

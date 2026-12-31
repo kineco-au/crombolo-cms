@@ -4,10 +4,11 @@
  * where both changed the same field it refuses, naming it, unless `--keep` says whose.
  * `workspace status` names what Main changed.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
@@ -26,7 +27,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 const ok = (args: string[]) => {
   const run = cli(args)

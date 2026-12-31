@@ -310,7 +310,7 @@ calls the functions directly.
   publisher's skip allowed and refused; an administrator's publish without approval, refused
   without a reason; a media workflow over a workspace of media only; a group's permission taken
   away, refused until `--new-owner`, the waiting workspace then published as the new owner; and an
-  import carrying a covered page sent for approval in a workspace, written with `--skip-workflows`
+  import carrying a covered page sent for approval as a change
   (story 695). The approval webhook hears each
   step.
 - `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
@@ -1483,6 +1483,9 @@ The sequences below carry every change they make (story `1049`).
 **In one step.** `tests/operation-one-step.test.ts` does each operation as a change with no workspace (story `1148`), publishes it as it is, or once it is made a workspace and changed again, has the second site take it, and undoes it.
 One seed in four of the sequences below publishes each of its workspaces as such a change (`onceOf`), and is kept with `once: true`.
 
+**Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
+One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
+
 **The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
@@ -1790,9 +1793,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/preview-link.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/publish-alone.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/publish-reads-no-addresses.test.ts` | `1119` | What a change made straight to Main does, records or refuses (7 tests) |
-| `tests/publish-to-main-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/published-validator.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
-| `tests/publishing-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/publishing.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/read-only-group.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/releases-scheduled.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
@@ -2037,6 +2038,8 @@ files, where the database plays no part.
 | `tests/workspace-islands.test.ts` | with no process, as a database in memory has, they are built and served the same | sqlite | only a SQLite database in memory leaves a workspace with no process of its own; on Postgres each has one |
 | `tests/workspace-requests.test.ts` | the last stages of two workflows approved at the same moment merge it exactly once | postgres | row locks taken by decisions at the same moment are Postgres's; SQLite has one writer, so two decisions already run one after the other, and the outcome is proven on both by the shapes tests beside it |
 | `tests/workspace-requests.test.ts` | the last approval and a withdraw at the same moment: one wins, merged or withdrawn and never both | postgres | row locks taken by decisions at the same moment are Postgres's; SQLite has one writer, so two decisions already run one after the other, and the outcome is proven on both by the shapes tests beside it |
+| `tests/workspace-publish-request.test.ts` | two publishers: one publishes it, and it is told once | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
+| `tests/workspace-publish-request.test.ts` | published against withdrawn: one of the two happens, whole | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
 | `tests/workspace-holds.test.ts` | a merge by hand and an opening: one wins, merged or opened and never both | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
 | `tests/integration/first-boot.integration.ts` | a database the previous release left is upgraded by `crombolo upgrade`, and then starts | sqlite | the rewind to the last release edits SQLite's file; on Postgres the same upgrade is `tests/upgrade-from-release.test.ts`, from a real release's database |
 | `tests/integration/server-roles.integration.ts` | a worker is refused on a database it cannot share | sqlite | the refusal is SQLite's: a worker needs a database other processes share, which on Postgres it has, as the row below shows |

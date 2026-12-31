@@ -1,6 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { sendChosen, sendFields, sendFlags } from '../../support/send-command.ts'
-import { onSite, workspaceArg } from '../../support/workspace-commands.ts'
+import { onSite, workspaceOrEnvironmentArg } from '../../support/workspace-commands.ts'
 import { timeAsked } from '../../support/workspace-requests.ts'
 
 /** Sends a workspace for approval as one request (story 664). */
@@ -16,7 +16,7 @@ export default class WorkspaceSend extends BaseCommand {
     '<%= config.bin %> workspace send "Spring sale" --dry-run',
     '<%= config.bin %> workspace send "Spring sale" --without-approval "Editorial review"',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = sendFlags
   static override access = 'site' as const
   static override section = 'site' as const

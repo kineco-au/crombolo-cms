@@ -82,17 +82,18 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 </code></pre>
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/documentation/guides/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
-<pre><code class="language-sh">bunx crombolo site apply bundles/campaign --publish --label &quot;autumn campaign&quot;
+<pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
+bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 </code></pre>
 <p>Values are laid over what is there, so a bundle carrying a page&#39;s title cannot empty its summary. Importing the same bundle twice writes nothing the second time.</p>
 <p>Going live can also be a step of its own:</p>
-<pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants
-bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --at 2026-11-01T09:00
+<pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
 <p>Every import is recorded as a run, and every run can be undone:</p>
-<pre><code class="language-sh">bunx crombolo site runs
-bunx crombolo site revert 5192ca80-…
+<pre><code class="language-sh">bunx crombolo changes
+bunx crombolo revert 5192ca80-…
 </code></pre>
 <p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
 <p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
@@ -188,17 +189,18 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 </code></pre>
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/es/documentacion/guias/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
-<pre><code class="language-sh">bunx crombolo site apply bundles/campaign --publish --label &quot;autumn campaign&quot;
+<pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
+bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 </code></pre>
 <p>Values are laid over what is there, so a bundle carrying a page&#39;s title cannot empty its summary. Importing the same bundle twice writes nothing the second time.</p>
 <p>Going live can also be a step of its own:</p>
-<pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants
-bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --at 2026-11-01T09:00
+<pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
 <p>Every import is recorded as a run, and every run can be undone:</p>
-<pre><code class="language-sh">bunx crombolo site runs
-bunx crombolo site revert 5192ca80-…
+<pre><code class="language-sh">bunx crombolo changes
+bunx crombolo revert 5192ca80-…
 </code></pre>
 <p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
 <p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>

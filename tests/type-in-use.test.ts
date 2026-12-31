@@ -13,7 +13,8 @@ import { aboutMain } from './support/about-main.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { resumed, V1 } from './support/harness.ts'
-import { cli, localSite } from './support/local-site.ts'
+import { localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { secondServer } from './support/second-server.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -258,8 +259,8 @@ describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, 
     const forced = await syncSchemaDirectory(s.db, config, node, { forceRetireTypes: true })
     expect(forced.action).toBe('applied')
     const body = { alias, name: s.fresh('Another') }
-    // The server running is behind now, and may not write (story 1001).
-    await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('the database is at')
+    // The server running is behind now, and may not write until it is restarted (stories 1001, 1109).
+    await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('has to be restarted to take')
     const deployed = await secondServer(s.h.server, {
       siteDir: s.root,
       schemaDir: config.schemaDir,
@@ -305,11 +306,11 @@ test('the command line gives the answer the back office does', async () => {
     const answer = await site.send('DELETE', `/document-type/${shared}`)
     const { detail } = (await answer.json()) as { detail: string }
     expect(detail).toContain(name)
-    const refused = cli(folder, ['types', 'remove', alias, '-o', 'json'])
+    const refused = cliLive(folder, ['types', 'remove', alias, '-o', 'json'])
     expect(refused.code).not.toBe(0)
     expect(refused.out + refused.err).toContain(JSON.stringify(detail).slice(1, -1))
     // Retiring keeps items, and never what a type is composed of.
-    expect(cli(folder, ['types', 'remove', alias, '--retire']).code).not.toBe(0)
+    expect(cliLive(folder, ['types', 'remove', alias, '--retire']).code).not.toBe(0)
   } finally {
     await site.close()
   }

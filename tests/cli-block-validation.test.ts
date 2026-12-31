@@ -4,6 +4,7 @@
  * would be refused. Driven through the CLI against a SQLite site of its own; the
  * rules themselves are tested on both dialects in block-editors.test.ts.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +17,7 @@ import {
   DocumentRepository,
 } from '@crombolo/data'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CARD = 'c4a9d1f0-0456-4000-8000-0000000000c1'
@@ -35,7 +36,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 
 async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {

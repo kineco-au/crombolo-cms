@@ -142,7 +142,7 @@ describe('media import on a hosted site', () => {
       [['pixel.png', '--name', '../out.png'], usage, "can't be a name"],
       [['nothing.png'], not_found, 'nothing at'],
       [['pixel.png', '--focal', '2,0'], usage, 'from 0 to 1'],
-      [['pixel.png', '--without-approval'], usage, 'not a hosted one'],
+      [['pixel.png', '--without-approval'], usage, '--without-approval has gone'],
     ] as const) {
       h.asked()
       const run = await h.run('media', 'import', ...args)
@@ -161,11 +161,12 @@ describe('media import on a hosted site', () => {
     let sent = 0
     h.state.instead = (_, asked) =>
       asked.startsWith('PUT ') && ++sent > 2 ? new Response('gone', { status: 502 }) : undefined
-    const stopped = await h.run('media', 'import', 'files')
+    const into = ['media', 'import', 'files', '--workspace', 'Files', '-o', 'json']
+    const stopped = await h.run(...into)
     expect(stopped.code).toBe(unavailable.exitCode)
     h.state.instead = undefined
     h.asked()
-    expect(json(await h.run('media', 'import', 'files', '-o', 'json'))).toMatchObject({
+    expect(json(await h.run(...into))).toMatchObject({
       created: 2,
       skipped: 2,
     })
@@ -200,20 +201,17 @@ describe('media import on a hosted site', () => {
     ['a workflow covers media', { covered: true }],
     ['Main takes changes only from a workspace', { config: { mainWorkspaceOnly: true } }],
   ] as const)(
-    '%s: refused in Main before anything is sent, and made in a workspace',
+    '%s: made in a workspace, and refused in Main',
     async (_, options) => {
       const h = await hostedMedia(cleanup, options)
       h.put('files/trips/lake.txt', 'lake')
       h.put('files/cove.guide', 'cove')
       h.put('files/cove.de-DE.guide', 'bucht')
-      for (const more of [[], ['--dry-run'], ['--workspace', 'main']]) {
-        h.asked()
-        const main = await h.run('media', 'import', 'files', ...more)
-        expect(main.code).toBe(refused.exitCode)
-        expect(main.err).toContain('Add --workspace <name>')
-        expect(main.err).toContain('Nothing was changed.')
-        expect(h.asked().filter((each) => !each.startsWith('GET '))).toEqual(['POST media-import'])
-      }
+      h.asked()
+      const main = await h.run('media', 'import', 'files', '--workspace', 'main')
+      expect(main.code).toBe(usage.exitCode)
+      expect(main.err).toContain('Main changes only when a workspace is published.')
+      expect(h.asked()).toEqual([])
       const into = ['media', 'import', 'files', '--workspace', 'Photos']
       const done = await h.run(...into)
       expect(done.code, done.err).toBe(0)
@@ -226,7 +224,7 @@ describe('media import on a hosted site', () => {
     120_000,
   )
 
-  test('a person’s rights and start folder hold, in Main and in a workspace', async () => {
+  test('a person’s rights and start folder hold', async () => {
     const h = await hostedMedia(cleanup)
     const made = json<{ key: string }>(
       await h.run('media', 'folder', 'new', '/Brand', '-o', 'json'),
@@ -239,7 +237,7 @@ describe('media import on a hosted site', () => {
       h.asked()
       const kind = args[0] === '--under' ? not_found : refused
       expect((await hers(...args)).code, args.join(' ')).toBe(kind.exitCode)
-      expect(h.asked().filter((each) => !each.startsWith('GET '))).toEqual(['POST media-import'])
+      expect(uploads(h.asked())).toEqual([])
     }
     expect(json(await hers('--under', '/Brand', '-o', 'json'))).toMatchObject({
       created: 1,

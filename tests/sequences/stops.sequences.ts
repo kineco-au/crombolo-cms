@@ -15,10 +15,17 @@ import { dialectUnderTest } from '../support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from '../support/harness.ts'
 import { mediaMaker } from '../support/media-commands.ts'
 import type { Cleanup } from '../support/one-language-sites.ts'
+import { published } from '../support/published.ts'
 import { otherSite, siteOf } from '../support/replaced-site.ts'
 import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
 import { stoppable } from '../support/stops.ts'
 import { BULLETIN, bulletinLive } from '../support/two-languages.ts'
+
+/** Runs a command that changes the site, and publishes what it changed. */
+const changedLive = (on: Site, ...args: string[]) => {
+  const ran = published(args, (each) => on.run(...each))
+  expect(ran.code, `${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
+}
 
 const number = (name: string, or: number) => Number(Bun.env[`CROMBOLO_SEQUENCES_${name}`] ?? or)
 const FIRST = number('SEED', 1)
@@ -257,13 +264,13 @@ let folder: { s: Site; backup: string } | undefined
 async function restored(afterMs: (most: number) => number) {
   if (!folder) {
     const s = await site()
-    ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home', '--publish')
+    changedLive(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+    changedLive(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
     folder = { s, backup: s.json<{ name: string }>('backup').name }
   }
   const { s, backup } = folder
   const title = () => JSON.stringify(s.json('content', 'show', '/Home'))
-  ok(s, 'content', 'update', '/Home', '--set', 'title=Closed', '--publish')
+  changedLive(s, 'content', 'update', '/Home', '--set', 'title=Closed')
   const child = Bun.spawn(
     [
       process.execPath,

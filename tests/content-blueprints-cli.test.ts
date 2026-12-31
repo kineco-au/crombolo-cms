@@ -4,6 +4,7 @@
  * as one, its name refused twice for a type, a blueprint of one type refused for
  * another, the audit entries, and the sign-in rules the back office keeps.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { PublicAccessRepository } from '@crombolo/data'
@@ -11,7 +12,6 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -19,6 +19,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const NEWS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -63,7 +64,7 @@ function blueprintSite(name: string): LocalSite {
     ['languages', 'add', 'fr-FR'],
     ['types', 'sync'],
   ]) {
-    const done = cli(site, args)
+    const done = cliLive(site, args)
     expect(done.code, done.err).toBe(0)
   }
   return site
@@ -78,7 +79,7 @@ const audited = (site: LocalSite, action: string) =>
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)
@@ -276,7 +277,7 @@ describe('at sign-in', () => {
     const site = blueprintSite('blueprints-cli-sign-in')
     cleanup.push(() => rmSync(site.dir, { recursive: true, force: true }))
     const ok = (args: string[], env: Record<string, string> = {}) => {
-      const done = cli(site, args, env)
+      const done = cliLive(site, args, env)
       expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
       return done
     }
@@ -310,14 +311,17 @@ describe('at sign-in', () => {
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
 
     await keepSignIn(site, await sessionFor(site, 'reader@example.com'))
-    const refused = cli(site, ['content', 'blueprint', 'new', 'Mine', '--from', '/About'], env)
+    const refused = cliLive(site, ['content', 'blueprint', 'new', 'Mine', '--from', '/About'], env)
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.err).toContain('You may not make a blueprint from this page.')
     ok(['content', 'blueprint', 'list'], env)
 
     await keepSignIn(site, await sessionFor(site, 'editor@example.com'))
-    ok(['content', 'blueprint', 'new', 'Editors page', '--from', '/About'], env)
-    const removal = cli(site, ['content', 'blueprint', 'remove', 'Landing page', '--yes'], env)
+    ok(
+      ['content', 'blueprint', 'new', 'Editors page', '--from', '/About', '--workspace', 'Theirs'],
+      env,
+    )
+    const removal = cliLive(site, ['content', 'blueprint', 'remove', 'Landing page', '--yes'], env)
     expect(removal.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(removal.err).toContain('section')
     const made = (await audited(site, 'Create')).filter(

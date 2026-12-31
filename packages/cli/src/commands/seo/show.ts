@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { fieldLines, SEO_FIELDS, seoJson, seoOutputFields, withSeo } from '../../support/seo.ts'
 
@@ -12,7 +13,7 @@ export default class SeoShow extends BaseCommand {
     '<%= config.bin %> seo show',
     '<%= config.bin %> seo show --profile production -o json',
   ]
-  static override flags = { ...profileFlags }
+  static override flags = { workspace: workspaceFlag, ...profileFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -26,7 +27,7 @@ export default class SeoShow extends BaseCommand {
     const { flags } = await this.parse(SeoShow)
     return withSeo(this, flags, async (site) => {
       const settings = await site.show()
-      const where = site.where()
+      const where = site.where(settings.workspace)
       this.say(where)
       for (const field of SEO_FIELDS.filter((f) => f !== 'robotsTxt'))
         for (const line of fieldLines(settings, field)) this.say(line)

@@ -1,11 +1,12 @@
 /** Story 1109: a command that leaves a running server waiting for a restart names it, and so do status and health. */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import { loadConfig, type ServerHandle } from '@crombolo/server'
 import { ok, removeSites, type Site, site } from './support/backup-site.ts'
-import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer } from './support/harness.ts'
+import { commandBesideLive } from './support/published.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
@@ -40,7 +41,7 @@ describe(`a server left waiting for a restart (${dialectUnderTest}, story 1109)`
     ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
     return s
   }
-  const run = (s: Site, ...args: string[]) => commandBeside(args, { cwd: s.dir, env: s.env })
+  const run = (s: Site, ...args: string[]) => commandBesideLive(args, { cwd: s.dir, env: s.env })
   const json = async <T>(s: Site, ...args: string[]) => {
     const ran = await run(s, ...args, '-o', 'json')
     return { ...ran, answer: JSON.parse(ran.out) as T }
@@ -76,15 +77,12 @@ describe(`a server left waiting for a restart (${dialectUnderTest}, story 1109)`
     await newVersion(s, '4.0.0')
     const said = await run(s, 'types', 'sync')
     expect(said.out).toContain('Restart these servers: web-1 (all)')
-    const edited = await json<{ applied: boolean; servers: string[] }>(
-      s,
-      'types',
-      'update',
-      'contentPage',
-      '--name',
-      'Another',
-    )
-    expect(edited.answer, edited.err).toMatchObject({ applied: true, servers: ['web-1'] })
+    const into = ['--workspace', 'Rename', '--new']
+    const edited = await run(s, 'types', 'update', 'contentPage', '--name', 'Another', ...into)
+    expect(edited.code, edited.err).toBe(0)
+    const live = await run(s, 'workspace', 'publish', 'Rename', '--yes')
+    expect(live.code, live.err).toBe(0)
+    expect(live.out + live.err).toContain('web-1')
   })
 
   test('one in development takes the files by itself, and is not named', async () => {

@@ -65,8 +65,11 @@ export const CONTENT_TOPICS: ReadonlySet<string> = new Set([
 export const CONTENT_COMMANDS: ReadonlySet<string> = new Set([
   'workspace send',
   'workspace withdraw',
+  'workspace request',
+  'workspace send-back',
   'changes send',
   'changes withdraw',
+  'changes request',
 ])
 
 /**
@@ -121,6 +124,7 @@ export const UNDOABLE_VERBS: ReadonlySet<string> = new Set([
   'import',
   'export',
   'send',
+  'request',
   'collect',
   'mark',
   'merge',

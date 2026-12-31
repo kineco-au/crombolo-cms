@@ -11,7 +11,8 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Job, JobDetail } from '../../packages/cli/src/support/translation.ts'
 import { ROOT } from '../../scripts/packages.ts'
-import { cli, type LocalSite, localSite } from '../support/local-site.ts'
+import { type LocalSite, localSite } from '../support/local-site.ts'
+import { cliLive } from '../support/published.ts'
 import { writeFiles } from '../support/schema-files.ts'
 
 const ENV = { CROMBOLO_WORKSPACES: 'true', CROMBOLO_CLI_ACCESS: 'open' }
@@ -34,7 +35,7 @@ let served: ReturnType<typeof Bun.spawn> | undefined
 let origin = ''
 
 const run = (...args: string[]) => {
-  let ran = cli(here, args, ENV)
+  let ran = cliLive(here, args, ENV)
   // The running site may still hold the database after a merge; the command says to try again.
   for (
     let tries = 0;
@@ -42,7 +43,7 @@ const run = (...args: string[]) => {
     tries++
   ) {
     Bun.sleepSync(2_000)
-    ran = cli(here, args, ENV)
+    ran = cliLive(here, args, ENV)
   }
   expect(ran.code, `crombolo ${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
   return ran.out
@@ -59,7 +60,6 @@ beforeAll(async () => {
   run('types', 'sync')
   run('languages', 'add', 'fr-FR')
   run('content', 'new', '/Plan', '--type', 'note', '--set', 'title=Harbour')
-  run('content', 'publish', '/Plan')
   const proc = Bun.spawn(['bun', join(ROOT, 'packages/cli/bin/crombolo.ts'), 'start'], {
     cwd: here.dir,
     env: here.env({ ...ENV, PORT: '0', CROMBOLO_LOG_TO_CONSOLE: 'false' }),

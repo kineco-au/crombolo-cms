@@ -141,11 +141,19 @@ export function createWorkspaceUntil(options: UntilOptions) {
       workspace: Workspace,
       principal: Principal,
       until: Date | null | undefined,
-      /** `past`: the workflows covering it are asked with it, or gone past. */
-      { at, past = false }: { at?: Date | null | undefined; past?: boolean } = {},
+      /**
+       * `past`: the workflows covering it are asked with it, or gone past. `asking`: set by someone
+       * who may not publish it, so neither they nor their rights are asked of.
+       */
+      {
+        at,
+        past = false,
+        asking = false,
+      }: { at?: Date | null | undefined; past?: boolean; asking?: boolean } = {},
     ): Promise<WorkspaceUntil | null | undefined> {
       if (until === null) return null
-      const kept = workspace.until
+      // Story 1138: whoever publishes one asked for gives its time as theirs.
+      const kept = workspace.asks ? undefined : workspace.until
       const when = until ?? kept?.at
       if (!when) return undefined
       if (when.getTime() <= Date.now()) throw new ApprovalRefused(UNTIL_SAID.past, 400)
@@ -157,6 +165,7 @@ export function createWorkspaceUntil(options: UntilOptions) {
       const plan = await options.preview(workspace)
       const pages = putUpBy(plan)
       if (pages.length === 0) throw new ApprovalRefused(UNTIL_SAID.nothing, 409)
+      if (asking) return { at: until, by: normaliseUuid(principal.id) }
       const down = takingDown(plan, pages)
       // Approved until then, it may stay up for longer.
       const later = workspace.approvedAt && kept && until.getTime() > kept.at.getTime()

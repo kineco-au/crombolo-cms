@@ -3,7 +3,7 @@ import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { dryRun } from '../../support/flags.ts'
-import { workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { changeFlags, workspaceField } from '../../support/in-workspace.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { placeField, sayCopied } from '../../support/tree.ts'
 
@@ -32,7 +32,7 @@ export default class ContentCopy extends BaseCommand {
     }),
     descendants: Flags.boolean({ summary: 'the pages below it too' }),
     'dry-run': dryRun,
-    workspace: workspaceFlag,
+    ...changeFlags,
     ...profileFlags,
   }
   static override access = 'site' as const

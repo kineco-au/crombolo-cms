@@ -3617,6 +3617,7 @@ export async function createServer(
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
+    askerEmail: () => ({ email, backOfficeUrl: backOfficeUrl(config) }),
     tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     recoverPublishes: async () => {
       try {
@@ -3836,6 +3837,10 @@ export async function createServer(
     media: mediaFiles,
     schema: () => workspaceSchema,
   })
+  /** Whether an import may carry code: in a site's own folder, whoever its commands are open to writes it already. */
+  const mayBringCode = (principal: Principal) =>
+    (serverOptions.besideSite === true && config.cliAccess === 'open') ||
+    may(principal, RemotePermissions.InstallCode)
   /** Story 695: why this person may not send or merge an import's locked workspace, if not. */
   const importRights = async (principal: Principal, workspace: Workspace) => {
     if (!mayApplyChanges(principal, config.applyChangesBy, may))
@@ -3843,7 +3848,7 @@ export async function createServer(
     const code = (await new WorkspaceFileRepository(db).changes(workspace.id)).some(
       (change) => change.path.startsWith('components/') || change.path.startsWith('site/'),
     )
-    if (code && !may(principal, RemotePermissions.InstallCode))
+    if (code && !mayBringCode(principal))
       return 'It carries code, which needs "Install code on this site".'
     return undefined
   }
@@ -3853,7 +3858,7 @@ export async function createServer(
     config,
     transfer: () => changeTransfer,
     requests: () => workspacesApi.requests,
-    mayInstallCode: (principal) => may(principal, RemotePermissions.InstallCode),
+    mayInstallCode: mayBringCode,
     findings: async (workspace) =>
       ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
   })
@@ -3999,6 +4004,7 @@ export async function createServer(
   })
   const waitingChanges = createWaitingChanges(db, {
     looksRound: workspacesApi.looksRound,
+    seesAll: workspacesApi.seesAll,
     mayAct: workspacesApi.mayAct,
     passedOver: workspacesApi.passedOver,
   })
@@ -5267,7 +5273,11 @@ export async function createServer(
     if (!named) {
       const place = await previewPlaceOf(request)
       if (place && 'workspace' in place)
-        return inWorkspaceOf(place.workspace, path, next, { drafts: true, poster: place.poster })
+        return inWorkspaceOf(place.workspace, path, next, {
+          drafts: true,
+          poster: place.poster,
+          byLink: place.byLink,
+        })
     }
     if (hosts && !named) return next()
     // Story 447: Main's way in is swapped for its cookie at the site's own address.
@@ -5324,6 +5334,7 @@ export async function createServer(
     return inWorkspaceOf(workspace, path, next, {
       hosted: Boolean(named),
       poster: () => posterOf(visitor),
+      byLink: 'link' in visitor,
     })
   }
 
@@ -5360,7 +5371,12 @@ export async function createServer(
     workspace: { id: number; key: string },
     path: string,
     next: () => Promise<Response>,
-    options: { drafts?: boolean; hosted?: boolean; poster?: () => Promise<SitePoster> } = {},
+    options: {
+      drafts?: boolean
+      hosted?: boolean
+      poster?: () => Promise<SitePoster>
+      byLink?: boolean
+    } = {},
   ): Promise<Response> {
     const site = await workspaceSites.siteFor({ id: workspace.id, key: workspace.key })
     const scope = {
@@ -5368,6 +5384,7 @@ export async function createServer(
       ...(options.drafts ? { drafts: true } : {}),
       ...(options.hosted ? { hosted: true } : {}),
       ...(options.poster ? { poster: options.poster } : {}),
+      ...(options.byLink ? { byLink: true } : {}),
     }
     const response = await workspaceSiteScope.run(scope, async () => {
       if (path === '/robots.txt')
@@ -5434,6 +5451,20 @@ export async function createServer(
       if (rows.length > 0) return true
     }
     return false
+  }
+
+  /** Whether a workspace's site serves a file only its values name: a link's holder, as a visitor will be. */
+  async function servedThere(
+    request: Request,
+    site: { workspace?: { id: number }; byLink?: boolean },
+    urls: readonly string[],
+  ): Promise<boolean> {
+    const id = site.workspace?.id
+    if (id === undefined || !(await heldByWorkspace(id, urls))) return false
+    if (!site.byLink) return true
+    const items = await new MediaAccessRepository(db).inWorkspaces(urls)
+    const nodeIds = items.flatMap((item) => (item.workspaceId === id ? [item.nodeId] : []))
+    return mediaAccess.mayReadByLink(request, id, nodeIds)
   }
 
   /** Whether a workspace shows one of these files on a media item, its own or as it started from Main. */
@@ -5646,7 +5677,7 @@ export async function createServer(
     (a ? normaliseUuid(a) : null) === (b ? normaliseUuid(b) : null)
 
   type PreviewPlace =
-    | { workspace: Workspace; poster: () => Promise<SitePoster> }
+    | { workspace: Workspace; poster: () => Promise<SitePoster>; byLink: boolean }
     | { gone: true }
     | undefined
   const previewPlaces = new WeakMap<Request, Promise<PreviewPlace>>()
@@ -5692,7 +5723,7 @@ export async function createServer(
       link
         ? { userKey: null, userName: null, through: `a preview link made by ${principal.name}` }
         : { userKey: principal.id, userName: principal.name }
-    return { workspace, poster }
+    return { workspace, poster, byLink: link === true }
   }
 
   /** Story 721: the cookie naming the workspace a preview entered in the request's workspace shows. */
@@ -8713,6 +8744,7 @@ export async function createServer(
     db,
     approvals: core.operations.approvals,
     workspaceRequests: () => workspacesApi.requests,
+    publishRequests: () => workspacesApi.asking,
     comments: core.operations.comments,
     translations: core.operations.translations,
     forms: entryDeps.entryForms,
@@ -8802,7 +8834,7 @@ export async function createServer(
   const apiNotApprovedRead: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    const id = Number(/\/(?:not-approved|ready)\/(\d+)\/read$/.exec(pathname)?.[1])
+    const id = Number(/\/(?:not-approved|ready|request)\/(\d+)\/read$/.exec(pathname)?.[1])
     if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
     const done = await new ApprovalNoticeRepository(db).markRead(id, principal.id)
     return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
@@ -9277,6 +9309,7 @@ export async function createServer(
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/ready/:id/read', 'allowed', apiNotApprovedRead),
+    write('POST', 'inbox/request/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/go-live/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
@@ -9608,10 +9641,8 @@ export async function createServer(
     // Story 390: on a workspace's site, a file only its own media names is served too;
     // on Main's, an unmerged file is as missing as one that is not there.
     const site = workspaceSiteScope.getStore()
-    const unowned =
-      !owner &&
-      !(await owners.ownedElsewhere(urls)) &&
-      !(site?.workspace && (await heldByWorkspace(site.workspace.id, urls)))
+    const own = !owner && !(await owners.ownedElsewhere(urls))
+    const unowned = own && !(site?.workspace && (await servedThere(request, site, urls)))
     // Story 866: anywhere else, for whoever may open its item in the workspace, as its Details do.
     const opened = unowned ? await openedInWorkspace(request, urls) : undefined
     if (unowned && !opened) return new Response('Not Found', { status: 404 })

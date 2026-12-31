@@ -3,6 +3,7 @@
  * workspace's own form; entries are listed and exported by the page they were sent from; and
  * `forms show` says what a form takes from its page.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,13 +11,13 @@ import { FormEntryRepository, WorkspaceFileRepository, WorkspaceRepository } fro
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ADMIN } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const KEY = '9c4a7d1e-0750-4b2a-9f31-6d8e2c5a7b40'
@@ -28,7 +29,7 @@ export const ${name} = defineForm({ name: '${name}', type: enquiry${more} })
 
 describe('forms an editor picks, from the command line (story 749)', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+  const run = (...args: string[]) => cliLive(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
   const ok = <T>(...args: string[]): T => {
     const done = run(...args, '-o', 'json')
     expect(done.code, done.err + done.out).toBe(0)
@@ -67,7 +68,7 @@ export const formsPage = pageType({
       ),
       'components/forms/callbacks.tsx': FORM('Callbacks'),
     })
-    const synced = cli(here, ['types', 'sync'])
+    const synced = cliLive(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     await keepSignIn(here, await sessionFor(here, ADMIN.username))
   }, 120_000)

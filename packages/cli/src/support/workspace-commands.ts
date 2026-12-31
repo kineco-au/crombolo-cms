@@ -16,7 +16,7 @@ const EVERY = 'all'
 /** A minute as a person reads it, in UTC. Pure. */
 export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
-export { siteFlags, whereField, workspaceArg } from './site-flags.ts'
+export { siteFlags, whereField, workspaceArg, workspaceOrEnvironmentArg } from './site-flags.ts'
 
 /** Opens the site, says where it acts, runs `work`, and closes the site whatever happens. */
 export async function onSite<T>(
@@ -482,6 +482,8 @@ export async function publishWorkspaces(
     settle?: string[]
     /** Story 1117: when the pages it puts up are unpublished again; null for never. */
     until?: Date | null | undefined
+    /** Story 1138: now, though it was requested for a time. */
+    now?: boolean
   },
   /** Story 788: scheduled for then, rather than published now. */
   at?: Date,
@@ -494,7 +496,7 @@ export async function publishWorkspaces(
     accept: flags['accept-lossy'] ?? [],
     rehearse,
     ...(release ? {} : { workspaces: keys }),
-    ...(goesLiveAt ? { at: goesLiveAt } : {}),
+    ...(goesLiveAt || flags.now ? { at: goesLiveAt } : {}),
     ...(flags.until === undefined ? {} : { until: flags.until?.toISOString() ?? null }),
   }
   // One published on its approvals answers with its request, not with the pages.

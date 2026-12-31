@@ -15,7 +15,7 @@ test('two that undo each other are refused together, in a dry run and with --yes
     expect(out.code, out.err).toBe(0)
     return out
   }
-  await ran('content', 'new', '/Hours', '--type', 'contentPage', '--set', 'title=Nine', '--publish')
+  await ran('content', 'new', '/Hours', '--type', 'contentPage', '--set', 'title=Nine')
   const items = await site.h.json<{ items: Array<{ id: string }> }>(
     `${V1}/tree/document/root?skip=0&take=10`,
   )
@@ -65,7 +65,7 @@ test('a release says what one of its workspaces changes of the other, to accept 
     return out.out
   }
   for (const path of ['/First', '/Last'])
-    await ok('content', 'new', path, '--type', 'contentPage', '--set', 'title=Here', '--publish')
+    await ok('content', 'new', path, '--type', 'contentPage', '--set', 'title=Here')
   const { items } = await site.h.json<{
     items: Array<{ id: string; variants: Array<{ name: string }> }>
   }>(`${V1}/tree/document/root?skip=0&take=10`)

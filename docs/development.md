@@ -507,8 +507,7 @@ What the commands that make, change and publish content do is in `packages/serve
 | `dictionary.ts` | `dictionary` |
 | `check.ts`, `recycle-bin.ts` | `content check`, `recycle-bin empty` |
 
-`--to-main` and a page's `--dry-run` are not here: the command asks for them with the site's one publishing request
-(story `785`).
+`content publish` and `unpublish` bring a page back or take it down in the workspace (story `1120`).
 
 ### Loaded when first needed
 

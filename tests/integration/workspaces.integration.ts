@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path'
 import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { publishedBeside } from '../support/published.ts'
 import {
   dropSiteDatabases,
   postgresEnv,
@@ -89,7 +90,7 @@ function environment(): Record<string, string> {
   }
 }
 
-async function ok(...args: string[]) {
+async function ran(args: string[]) {
   const proc = Bun.spawn(['bun', CLI, ...args], {
     cwd: site(),
     env: environment(),
@@ -101,7 +102,12 @@ async function ok(...args: string[]) {
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ])
-  expect(await proc.exited, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
+  return { code: await proc.exited, out, err }
+}
+
+async function ok(...args: string[]) {
+  const { code, out, err } = await publishedBeside(args, (each) => ran(each))
+  expect(code, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
   return `${out}${err}`
 }
 
@@ -227,7 +233,7 @@ beforeAll(async () => {
   mkdirSync(join(site(), 'components', 'parts'), { recursive: true })
   writeFileSync(join(site(), 'components', 'content-types', 'textPage.tsx'), TEMPLATE)
   writeFileSync(join(site(), 'components', 'parts', 'banner.tsx'), BANNER)
-  await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home', '--publish')
+  await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home')
   await start()
   await signIn()
 }, 180_000)

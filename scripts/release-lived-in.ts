@@ -276,14 +276,19 @@ async function applyFiles(trial: Trial, release: Release, lived: Lived): Promise
       if (what.startsWith('content files') && ran.code !== 0)
         return trial.fault(`${what} are refused by the site they were written from`, said(ran))
       if (!didOrSaid(trial, what, ran)) return
+      const [, change] = /changes publish ([\w-]+)/.exec(said(ran)) ?? []
+      if (change) {
+        const live = await accepting(release, 'changes', 'publish', change, '--yes')
+        if (!didOrSaid(trial, `${what}, published`, live)) return
+      }
       await undamaged(trial, release, `${what} were applied`)
       const others = differences(lived.held, await held(release))
       if (others.length > 0) trial.fault(`${what} leave the site otherwise`, others.join('\n'))
     })
   await apply('its users file', 'users', 'import', FILES.users, '--update')
-  await apply(EARLIER_FILES, 'site', 'apply', '--publish')
+  await apply(EARLIER_FILES, 'site', 'apply')
   await release.crombolo('content', 'export', '--all')
-  await apply('content files written again', 'site', 'apply', '--publish')
+  await apply('content files written again', 'site', 'apply')
   await apply('its whole-site file', 'site', 'import', FILES.site, '--replace', '--yes')
 }
 

@@ -17,9 +17,16 @@ import { type WorkspaceUntil, WorkspaceUntilRepository } from './workspace-until
 /**
  * `waiting` until it is decided: `merged` by its last approval, `sent-back` to whoever
  * works in it, or `withdrawn` by its sender. Story 787: `approved` and not merged yet, where
- * it was held or its time had passed.
+ * it was held or its time had passed. Story 1138: `scheduled` for one asked to be published that
+ * whoever was asked gave a time.
  */
-export type WorkspaceRequestState = 'waiting' | 'approved' | 'merged' | 'sent-back' | 'withdrawn'
+export type WorkspaceRequestState =
+  | 'waiting'
+  | 'approved'
+  | 'merged'
+  | 'sent-back'
+  | 'withdrawn'
+  | 'scheduled'
 
 /** The states of a request that has not ended: its workspace is read only. */
 export const OPEN_REQUEST_STATES = [
@@ -57,6 +64,13 @@ export interface WorkspaceRequest {
   passedAt: Date | null
   /** Story 788: what the workspace held as it was approved (`workspaceHolds`). */
   approvedHolds: string | null
+  /**
+   * Story 1138: asked of the people who may publish it, not sent for approval. Kept by
+   * `PublishRequestRepository`: every reader here but `byKey`, `byId` and `locked` passes it over.
+   */
+  asks: 'publish' | null
+  /** The keys of the groups asked. */
+  told: string[]
 }
 
 /** Whom requests are listed for: a person, and the groups they are in. */
@@ -65,7 +79,7 @@ export interface RequestReader {
   groupKeys?: readonly string[]
 }
 
-const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
+export const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   id: Number(row.id),
   key: normaliseUuid(String(row.key)),
   workspaceId: Number(row.workspace_id),
@@ -82,6 +96,8 @@ const requestFrom = (row: Record<string, unknown>): WorkspaceRequest => ({
   approvedAt: DbDate.fromDb(row.approved_at) ?? null,
   passedAt: DbDate.fromDb(row.passed_at) ?? null,
   approvedHolds: row.approved_holds ? String(row.approved_holds) : null,
+  asks: row.asks ? 'publish' : null,
+  told: row.told ? (JSON.parse(String(row.told)) as string[]).map(normaliseUuid) : [],
 })
 
 export class WorkspaceRequestRepository {
@@ -166,6 +182,7 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .selectAll()
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .where('state', '=', 'waiting')
       .orderBy('id', 'desc')
@@ -179,6 +196,7 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .selectAll()
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .where('state', 'in', [...OPEN_REQUEST_STATES])
       .orderBy('id', 'desc')
@@ -193,6 +211,7 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .select('workspace_id')
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('workspace_id', 'in', [...new Set(workspaceIds)])
       .where('state', '=', 'waiting')
       .execute()
@@ -205,6 +224,7 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .selectAll()
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('workspace_id', '=', workspaceId)
       .orderBy('id', 'desc')
       .limit(limit)
@@ -218,6 +238,7 @@ export class WorkspaceRequestRepository {
       .selectFrom('workspace_request')
       .selectAll()
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('state', '=', 'waiting')
       .orderBy('id')
       .execute()
@@ -258,6 +279,7 @@ export class WorkspaceRequestRepository {
     return this.#db.q
       .selectFrom('workspace_request')
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where((eb) =>
         eb.or([
           eb('sent_by', '=', user),
@@ -312,7 +334,10 @@ export class WorkspaceRequestRepository {
     const ended = () =>
       (who
         ? this.#involving(who)
-        : this.#db.q.selectFrom('workspace_request').where('stands_in', 'is', null)
+        : this.#db.q
+            .selectFrom('workspace_request')
+            .where('stands_in', 'is', null)
+            .where('asks', 'is', null)
       ).where('state', 'not in', [...OPEN_REQUEST_STATES])
     const counted = await ended()
       .select((eb) => eb.fn.countAll<number>().as('n'))
@@ -397,6 +422,7 @@ export class WorkspaceRequestRepository {
       .selectAll()
       .where('workspace_id', '=', from)
       .where('stands_in', 'is', null)
+      .where('asks', 'is', null)
       .where('state', 'in', [...OPEN_REQUEST_STATES, 'merged'])
       .orderBy('id', 'desc')
       .executeTakeFirst()

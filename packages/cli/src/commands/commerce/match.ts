@@ -13,7 +13,7 @@ import {
   shopSkus,
   withProducts,
 } from '../../support/commerce-match.ts'
-import { workspaceFlag, workspaceHere } from '../../support/in-workspace.ts'
+import { changeFlags, workspaceHere } from '../../support/in-workspace.ts'
 import { pageActor, refusedPage } from '../../support/pages.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -54,7 +54,7 @@ export default class CommerceMatch extends BaseCommand {
     }),
     type: Flags.string({ summary: 'only pages of this type', helpValue: '<alias>' }),
     replace: Flags.boolean({ summary: 'set a picker already holding other products too' }),
-    workspace: workspaceFlag,
+    ...changeFlags,
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
   }
   static override access = 'site' as const
@@ -195,7 +195,6 @@ export default class CommerceMatch extends BaseCommand {
     if (dryRun) this.say('Nothing was changed (--dry-run).')
     else if (changing > 0 && workspace)
       this.say(`Saved in the workspace "${workspace}", to be looked at and published.`)
-    else if (changing > 0) this.say('Saved as drafts: `crombolo content publish` takes them live.')
     if (!dryRun && results.some((r) => r.outcome === 'differs'))
       this.say('A page already holding other products was kept: --replace sets those too.')
   }

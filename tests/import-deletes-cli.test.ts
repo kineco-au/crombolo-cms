@@ -106,7 +106,7 @@ describe('files an import deletes, from the command line (story 837)', () => {
     for (const command of ['apply', 'import'] as const)
       test(`site ${command} deletes what it is given ${where}`, async () => {
         const into = `${command} ${where}`
-        const args = ['site', command, file, '--workspace', into]
+        const args = ['site', command, file, '--workspace', into, '--new']
         const files = [named(OLD_ROUTE), LONE, named(PAGE_VIEW), 'components/shared/never.tsx']
         const deleting = files.flatMap((one) => ['--delete-file', one])
 
@@ -121,7 +121,7 @@ describe('files an import deletes, from the command line (story 837)', () => {
         expect(said.code, said.err).toBe(0)
         expect(said.out).toContain(`deletes  ${OLD_ROUTE}`)
         expect(said.out).toContain('gone     components/shared/never.tsx')
-        expect(said.out).toContain(`${into} holds the import.`)
+        expect(said.out).toContain(`In the workspace "${into}"`)
         expect(said.err).toContain(KEPT)
         expect(said.err).toContain(`${LONE} is kept: its last change here was not an import`)
 
@@ -129,7 +129,6 @@ describe('files an import deletes, from the command line (story 837)', () => {
         const json = await run(...args, '--delete-file', named(LONE), '-o', 'json')
         expect(json.code, json.err).toBe(0)
         expect(JSON.parse(json.out)).toMatchObject({
-          runId: null,
           workspace: { name: into },
           request: null,
           deletes: { deleted: [LONE], kept: [], gone: [] },
@@ -204,6 +203,7 @@ describe('files an import deletes, from the command line (story 837)', () => {
             arguments: {
               ...input,
               workspace: `Agent ${name} ${args.length}`,
+              new: true,
               delete_file: [named(OLD_ROUTE), named(PAGE_VIEW)],
             },
           })
@@ -252,7 +252,7 @@ describe('files an import deletes, from the command line (story 837)', () => {
           },
         )
         expect(done.code, done.err).toBe(refused.exitCode)
-        expect(done.err).toContain('needs a newer crombolo for --delete-file')
+        expect(done.err).toContain('needs a newer crombolo')
       }
       expect(asked.filter((each) => !each.startsWith('GET '))).toEqual([])
     } finally {

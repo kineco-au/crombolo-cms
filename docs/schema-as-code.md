@@ -662,13 +662,16 @@ write each kind of file, rather than leaving a new site to copy one out of the
 documentation (story 161):
 
 ```bash
-crombolo types new content-type feature --element
-crombolo types new data-type pageBlocks --editor block-list --block feature
-crombolo types new content-type blog --at-root --allow-child article --list-view --vary-by-culture
-crombolo types new tableBooking --kind form
-crombolo types property add blog blocks --type pageBlocks
+crombolo types new content-type feature --element --workspace "My changes" --new
+crombolo types new data-type pageBlocks --editor block-list --block feature \
+  --workspace "My changes" --new
+crombolo types new content-type blog --at-root --allow-child article --list-view --vary-by-culture \
+  --workspace "My changes" --new
+crombolo types new tableBooking --kind form --workspace "My changes" --new
+crombolo types property add blog blocks --type pageBlocks --workspace "My changes" --new
 crombolo languages add fr-FR --fallback en-US
-crombolo forms new tableBookings --type tableBooking
+crombolo forms new tableBookings --type tableBooking --workspace "My changes" --new
+crombolo workspace publish "My changes" --yes
 crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo workflows new mediaReview --kind media --approver editor
 ```
@@ -1252,7 +1255,7 @@ person before the publish goes ahead: by its id (`property-retired:page.summary`
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
 
-Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). A name or a removal is still accepted by name, as code may use it.
+Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). The same holds for the type or a field of it renamed or removed, and for the type's template going with it: nothing is accepted. A template or component that still uses the old name isn't warned of at the publish.
 
 ### A field given another editor
 
@@ -1737,9 +1740,12 @@ syncs them into the database under a distributed lock, version-gated:
   database runs in compatibility mode: reads only, writes refused with 409.
 
 ```bash
-bunx crombolo types new content-type article --at-root   # the type and its template
-bunx crombolo types new data-type pageBlocks --editor block-list --block feature
-bunx crombolo types property add article summary --type textarea --mandatory
+bunx crombolo types new content-type article --at-root --workspace "My changes" --new   # the type and its template
+bunx crombolo types new data-type pageBlocks --editor block-list --block feature \
+  --workspace "My changes" --new
+bunx crombolo types property add article summary --type textarea --mandatory \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo types check --static   # parse and validate, no database
 bunx crombolo types check            # …and report what a sync would do
 bunx crombolo types sync             # apply (a deploy step, or leave it to boot)

@@ -3,6 +3,7 @@
  * compositions, a property whose alias a composition already has is refused
  * everywhere, and `types new` gives a type a title only where it wants one.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,7 +14,7 @@ import {
   validateSchemaSet,
 } from '@crombolo/schema'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CONTENT_PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -125,7 +126,7 @@ describe('the commands', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const ok = (...args: string[]) => {

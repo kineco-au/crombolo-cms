@@ -8,7 +8,7 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   migrate,
-  movedFromMainMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   UserGroupRepository,
   UserRepository,
@@ -473,7 +473,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       await s.db.exec(statement)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
-      movedFromMainMigration.to,
+      publishRequestsMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'
     await s.db.exec('UPDATE workspace_mark SET marked_at = ?', [at])
@@ -489,6 +489,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       'AddChangesOnly',
       'AddWorkspaceUntil',
       'AddMovedFromMain',
+      'AddPublishRequests',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([

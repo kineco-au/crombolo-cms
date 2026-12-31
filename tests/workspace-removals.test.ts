@@ -3,6 +3,7 @@
  * the workspace opened: a field, a type, a data type, a language and a file, from the command
  * line and in the back office. And a second change from the command line keeps the first.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,10 +14,11 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { editInWorkspace } from '@crombolo/server'
-import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE = 'components/content-types/contentPage.type.ts'
@@ -39,7 +41,7 @@ type Row = { base: string | null; now: string | null; class: string | null }
 
 describe('from the command line', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
+  const run = (...args: string[]) => cliLive(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
@@ -75,10 +77,8 @@ describe('from the command line', () => {
     expect(change?.base).toContain('strapline')
     expect(change?.now).not.toContain('strapline')
     expect(diffed('Fields')).toEqual([PAGE])
-    const asked = run('workspace', 'publish', 'Fields', '--yes')
-    expect(asked.code).toBe(OUTCOMES.lossy_unaccepted.code)
-    expect(asked.out + asked.err).toContain('"Strapline" is removed from "Page"')
-    ok('workspace', 'publish', 'Fields', '--yes', '--accept-lossy', 'property-retired')
+    // Nothing is made of the type, so there is nothing to accept (story 1166).
+    ok('workspace', 'publish', 'Fields', '--yes')
     expect(main(PAGE)).not.toContain('strapline')
     expect(main(PAGE)).toContain('title')
   }, 120_000)

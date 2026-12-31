@@ -6,6 +6,7 @@ import { expect, test } from 'bun:test'
 import { dialectUnderTest } from '../support/db.ts'
 import {
   aheadOf,
+  askedOf,
   betweenOf,
   causeOf,
   daysOf,
@@ -36,8 +37,8 @@ const SAY = Bun.env.CROMBOLO_SEQUENCES === 'say'
 const MOST = 20
 
 /** As `operation-sequences-kept.ts` has it, to be kept there under a name. */
-const told = ({ tree, steps, between, ahead, once, until }: Sequence) =>
-  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}${once ? '  once: true,\n' : ''}${until ? '  until: true,\n' : ''}  steps: [\n${inWords(
+const told = ({ tree, steps, between, ahead, once, until, asked }: Sequence) =>
+  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}${once ? '  once: true,\n' : ''}${until ? '  until: true,\n' : ''}${asked ? '  asked: true,\n' : ''}  steps: [\n${inWords(
     steps,
   )
     .map((step) => `    '${step}',`)
@@ -56,6 +57,7 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
       ahead: aheadOf(seed),
       once: onceOf(seed),
       until: untilOf(seed),
+      asked: askedOf(seed),
       ...(between ? { between } : {}),
     }
     if (TREE && sequence.tree !== TREE) continue

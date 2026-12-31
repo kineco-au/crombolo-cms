@@ -4,6 +4,7 @@
  * update`, `content show` and `content block` through the CLI on a SQLite site,
  * and a page they made exported to a content file and read back.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,8 +13,9 @@ import { duplicateBlockAlias } from '@crombolo/content'
 import { type BlockListValue, convertValue } from '@crombolo/render'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { command, commandBeside } from './support/command.ts'
+import { command } from './support/command.ts'
 import { ADMIN, BACKOFFICE, bootServer, ORIGIN, signIn } from './support/harness.ts'
+import { commandBesideLive, commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const blockValue = (...aliases: Array<string | undefined>) => ({
@@ -91,7 +93,7 @@ describe('the commands, on a site with page types and a block list', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const ok = (...args: string[]) => {
@@ -173,7 +175,7 @@ export const pageBlocks = dataType({
   }, 120_000)
   afterAll(() => rmSync(site, { recursive: true, force: true }))
 
-  test('a page made with its values, a draft, with the key its content file would have', () => {
+  test('a page made with its values, live once published, with the key its content file would have', () => {
     const made = ok(
       'content',
       'new',
@@ -191,7 +193,7 @@ export const pageBlocks = dataType({
     )
     expect(JSON.parse(made.out).key).toBe(seedKey('content/home'))
     const home = shown('/Home')
-    expect(home.variants).toEqual([{ culture: null, name: 'Home', state: 'Draft' } as never])
+    expect(home.variants).toEqual([{ culture: null, name: 'Home', state: 'Published' } as never])
     expect(valueIn('/Home', 'title')).toBe('Welcome')
     expect(valueIn('/Home', 'body')).toEqual({
       html: '<p>Bread, <strong>daily</strong>.</p>\n',
@@ -199,21 +201,8 @@ export const pageBlocks = dataType({
     expect(valueIn('/Home', 'featured')).toBe(true)
   }, 30_000)
 
-  test('a page under another, a picked page by its path, and --publish', () => {
-    // Not while the page above it is a draft: nothing is made.
-    const early = cli('content', 'new', '/Home/Visit us', '--type', 'contentPage', '--publish')
-    expect(early.code).toBe(ERROR_KINDS.refused.exitCode)
-    ok('content', 'publish', '/Home')
-    ok(
-      'content',
-      'new',
-      '/Home/Visit us',
-      '--type',
-      'contentPage',
-      '--set',
-      'related=/Home',
-      '--publish',
-    )
+  test('a page under another, and a picked page by its path', () => {
+    ok('content', 'new', '/Home/Visit us', '--type', 'contentPage', '--set', 'related=/Home')
     expect(valueIn('/Home/Visit us', 'related')).toBe('/Home')
     expect(shown('/Home/Visit us').variants[0]?.state).toBe('Published')
   }, 30_000)
@@ -373,9 +362,13 @@ export const pageBlocks = dataType({
     expect(file).toContain("alias: 'sourdough'")
     expect(file).not.toMatch(/^ {2}key: /m)
     ok('content', 'block', 'update', '/Home', 'blocks', 'sourdough', '--set', 'heading=Changed')
-    // Changed here since: the file wins only when told to.
-    expect(cli('site', 'apply').code).toBe(ERROR_KINDS.refused.exitCode)
-    ok('site', 'apply', '--resolve-all=take-bundle')
+    // Changed here since: what the file puts in its place is named, and nothing is live yet.
+    const waits = command(['site', 'apply'], { cwd: site, env: env() })
+    expect(waits.code, waits.err).toBe(0)
+    expect(waits.out + waits.err).toContain('"Home" has the bundle\'s')
+    expect(blocksOf('/Home')[0]?.values).toMatchObject({ heading: 'Changed' })
+    const id = /changes publish ([\w-]+)/.exec(waits.out)?.[1] as string
+    ok('changes', 'publish', id, '--yes')
     expect(blocksOf('/Home')[0]).toMatchObject({
       alias: 'sourdough',
       values: { heading: 'Sourdough' },
@@ -414,10 +407,8 @@ export const pageBlocks = dataType({
     ]) {
       const refused = cli('content', ...args)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
-      expect(refused.out).toContain(
-        'A workspace is what is published at a time. Nothing was changed.',
-      )
-      expect(refused.out).toContain('crombolo workspace publish <name> --at <time>')
+      expect(refused.out).toContain('Nothing was changed.')
+      expect(refused.out).toMatch(/crombolo workspace publish <name> --(at|until) <time>/)
     }
     const gone = cli('content', 'unschedule', '/Home')
     expect(gone.code).not.toBe(0)
@@ -458,7 +449,7 @@ export const pageBlocks = dataType({
       writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
       // Spawned, not spawnSync: the site answering it runs in this process.
       const hosted = async (...args: string[]) => {
-        return commandBeside([...args, '--profile', 'prod'], {
+        return commandBesideLive([...args, '--profile', 'prod'], {
           cwd: dir,
           env: {
             ...process.env,

@@ -1,8 +1,9 @@
 /** Story 1018 from the command line: a version made in a workspace is shown, compared and kept there. */
+
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
@@ -20,7 +21,7 @@ const env = {
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 }
 const ok = (...args: string[]) => {
-  const run = command(args, { cwd: site, env })
+  const run = commandLive(args, { cwd: site, env })
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
   return run.out
 }
@@ -44,7 +45,7 @@ export const contentPage = pageType({
   })
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   ok('types', 'sync')
-  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
+  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome')
   ok('content', 'update', '/Home', '--set', 'title=Spring', ...IN)
   ok('content', 'update', '/Home', '--set', 'title=Summer', ...IN)
 }, 120_000)

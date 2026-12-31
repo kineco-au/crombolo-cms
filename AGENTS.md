@@ -18,6 +18,15 @@
 - An idea not yet decided on is a proposal, not a story: one file in `docs/proposals`, listed in its README with its status. Write stories from it only once it is accepted
 - Any work requiring significant new interface elements should be drawn up on a design board and the design approved as part of planning
 
+## Code shape
+
+- Read, decide, write: a function that reads, decides and writes keeps the order, the transaction and every
+  read and write, and what it decides is a function of what was read, exported from its own file and tried
+  with a table of cases and no site (`docs/proposals/decisions-apart-from-reads-and-writes.md`)
+- A story that opens a long function leaves its decisions apart in that way, and new code is written so
+- A function of 150 lines or more of its own is listed with its length, and may not grow or arrive unlisted
+  (story 1186, `tests/long-functions.test.ts` once it is built)
+
 ## Boundaries
 
 - Do not store lengthy commentary in code files, prefer storing implementation details in md files in the docs directory

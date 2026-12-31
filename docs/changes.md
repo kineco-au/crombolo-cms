@@ -58,6 +58,7 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 | `crombolo changes publish <change>` | publishes it, or schedules it with `--at`; `--accept` and `--without-approval` as for a workspace |
 | `crombolo changes unschedule <change>` | takes its time off |
 | `crombolo changes send <change>` · `withdraw <change>` | sends it for approval, and takes that back |
+| `crombolo changes request <change>` · `send-back <change> --note <text>` | asks the groups that may to publish it, and sends one asked for back (story `1138`); `withdraw` takes a request back too |
 | `crombolo changes discard <change>` | discards it |
 | `crombolo changes edit <change>` | makes it a workspace |
 
@@ -107,6 +108,7 @@ A page taken down in one language is unpublished, and one to be put up again is 
 
 - **Not published yet:** what it changes, then *Scheduling* ([workspaces](workspaces.md)), then *Edit in workspace* and *Discard* for whoever may act on it. *Discard* asks first, naming all it holds. A scheduled one has no *Edit in workspace* until it is unscheduled,
   and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
+- **For someone who may not publish it:** *Notifications* and *Request to publish* below *Scheduling* ([workspaces](workspaces.md#request-to-publish-story-1138)). Requested, it says so in the list and on its page.
 - **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
 - **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
   *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
@@ -536,7 +538,7 @@ were open together, which names the other. A definition only laid out differentl
 work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. Whoever had the workspace that was published has this one too (see [Who has reopened work](#who-has-reopened-work)). It holds what undoing the
 undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
 in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
-(`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
+(`?toWorkspace=true`). An import a command makes is a change too, undone here (story `1120`); one written straight into Main, by a release before 0.118.0 or as a new site's first content, is reverted with `crombolo site revert`.
 
 ### Who has reopened work
 

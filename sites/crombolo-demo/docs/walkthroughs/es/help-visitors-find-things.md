@@ -72,7 +72,8 @@ bunx crombolo restart
 ### Añade las palabras
 
 ```sh
-bunx crombolo synonyms add rolls home
+bunx crombolo synonyms add rolls home --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo synonyms check
 ```
 
@@ -89,8 +90,9 @@ bunx crombolo search rolls
 ### Cambia de idea
 
 ```sh
-bunx crombolo synonyms update rolls --add buns
-bunx crombolo synonyms remove rolls --yes
+bunx crombolo synonyms update rolls --add buns --workspace "My changes" --new
+bunx crombolo synonyms remove rolls --yes --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes --accept-lossy file-removed
 ```
 
 > Verás las palabras como `saved` y después como `removed`.

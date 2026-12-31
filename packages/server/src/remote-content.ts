@@ -24,6 +24,9 @@ import type { RemoteContext } from './remote-context.ts'
 import { type Route, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { BIN_KINDS } from './undo.ts'
 
+/** Offered by a site that opens a workspace for a command only where it says `new` (story 1120). */
+export const WORKSPACE_NEW = 'workspace-new'
+
 /** What a site offers these under, a group of commands each. */
 export const CONTENT_CAPABILITIES = [
   'content-changes',
@@ -41,6 +44,8 @@ export const CONTENT_CAPABILITIES = [
   'recycle-bin-empty',
   // Story 944: the kind `library`.
   'recycle-bin-empty-library',
+  // Story 1120: a workspace is opened only for `new`.
+  WORKSPACE_NEW,
   // Story 943: `permanently` deletes the files of media at once.
   'recycle-bin-permanently',
 ] as const
@@ -265,6 +270,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
   function askedBy(
     { request, principal }: Context,
     workspace: string | undefined,
+    opens = false,
   ): commands.ContentAsked {
     const from = { source: 'request' as const, ...options.clientAddress(request) }
     return {
@@ -273,6 +279,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
       actor: () => options.actorOf(request, principal, true),
       libraryActor: () => options.actorOf(request, principal, false),
       ...given('workspace', workspace),
+      opens,
       hosted: true,
       withSite: (work) =>
         work({
@@ -335,7 +342,16 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
             needsSection(
               context.principal,
               typeof sections === 'function' ? sections(context.url) : sections,
-            ) ?? saying(() => work(askedBy(context, undefined), params, context.url)),
+            ) ??
+            saying(() => {
+              const asked = context.url.searchParams
+              const place = askedBy(
+                context,
+                asked.get('workspace') ?? undefined,
+                asked.get('new') === 'true',
+              )
+              return work(place, params, context.url)
+            }),
         )
 
       const changes = (
@@ -365,9 +381,17 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
             saying(async () => {
               const body =
                 method === 'DELETE'
-                  ? new Asked({})
+                  ? new Asked({
+                      ...Object.fromEntries(context.url.searchParams),
+                      new: context.url.searchParams.get('new') === 'true',
+                    })
                   : await bodyOf(request, config.maxRequestBodyBytes)
-              return work(askedBy(context, body.maybe('workspace')), body, context, params)
+              return work(
+                askedBy(context, body.maybe('workspace'), body.flag('new')),
+                body,
+                context,
+                params,
+              )
             })
           )
         })
@@ -533,14 +557,14 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
         changes('DELETE', 'content-blueprints/:key', ['settings'], async (asked, _, context, p) => {
           const key = p.key ?? ''
           if (!looksLikeKey(key)) throw new CommandRefusal('usage', 'The key is not a uuid.')
-          await commands.removeBlueprint(asked, { key, named: key })
+          const { workspace } = await commands.removeBlueprint(asked, { key, named: key })
           await record(context, {
             category: 'content',
             action: 'Delete',
             entityType: 'DocumentBlueprint',
             entityKey: normaliseUuid(key),
           })
-          return { key: normaliseUuid(key) }
+          return { key: normaliseUuid(key), workspace }
         }),
 
         reads('content-check', CONTENT, (asked) => commands.checkContent(asked)),

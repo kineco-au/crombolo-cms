@@ -4,14 +4,15 @@
  * code (stories 520 and 527), so the type commands' `--to` is refused: a type
  * reaches a hosted site only with a deploy.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { laterVersion, schemaDiff } from '../packages/cli/src/support/hosted-schema.ts'
-import { commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE, bootServer, type Harness, signIn } from './support/harness.ts'
+import { commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -54,7 +55,7 @@ describe('a hosted site and the files, together (story 374)', () => {
 
   /** Spawned, not spawnSync: the hosted site answering it runs in this process. */
   const cli = async (...args: string[]) => {
-    const { out, err, code } = await commandBeside(args, {
+    const { out, err, code } = await commandBesideLive(args, {
       cwd: local,
       env: {
         ...process.env,

@@ -42,8 +42,10 @@ export interface ContentAsked {
   actor(): Actor
   /** The same for a Library item: no workflow covers one, so none is gone past. */
   libraryActor(): Actor
-  /** The place: a workspace by its name or key, opened if there is none; Main without one. */
+  /** The place: a workspace by its name or key; Main without one. */
   workspace?: string
+  /** Whether one that no open workspace is named as is opened (story 1120). */
+  opens?: boolean
   /** Set where it is asked of a hosted site, over the remote protocol. */
   hosted?: true
   withSite<T>(work: (site: CommandSite) => Promise<T>): Promise<T>
@@ -55,6 +57,8 @@ export interface Place {
   readonly workspace: Workspace | undefined
   /** The workspace's name; null in Main. */
   readonly name: string | null
+  /** The workspace, opened now if it is still to be; undefined in Main. */
+  open(): Promise<Workspace | undefined>
   documents(): Promise<DocumentOperations>
   media(): Promise<MediaOperations>
   library(): Promise<ElementOperations>
@@ -87,7 +91,7 @@ function openedByWriting<T extends object>(checks: T, opened: () => Promise<T>):
   })
 }
 
-/** The place asked for. One no workspace is named as is opened by its first write (story 831). */
+/** The place asked for. One to be opened is opened by its first write (story 831). */
 export async function placeOf(
   site: CommandSite,
   asked: ContentAsked,
@@ -102,12 +106,16 @@ export async function placeOf(
           asked.workspace,
           {
             person: asked.person,
-            async open(name) {
-              needWorkspaceName(name)
-              site.mayOpenWorkspace?.()
-              toOpen = name
-              return { name } as Workspace
-            },
+            ...(asked.opens
+              ? {
+                  async open(name: string) {
+                    needWorkspaceName(name)
+                    site.mayOpenWorkspace?.()
+                    toOpen = name
+                    return { name } as Workspace
+                  },
+                }
+              : {}),
           },
           options,
         )
@@ -115,6 +123,7 @@ export async function placeOf(
     return {
       workspace,
       name: workspace?.name ?? null,
+      open: async () => workspace,
       documents: () => site.documents(workspace),
       media: () => site.media(workspace),
       library: () => site.library(workspace),
@@ -134,6 +143,7 @@ export async function placeOf(
       return workspace
     },
     name,
+    open,
     documents: async () =>
       openedByWriting(checks.documents, async () => site.documents(await open())),
     media: async () => openedByWriting(checks.media, async () => site.media(await open())),

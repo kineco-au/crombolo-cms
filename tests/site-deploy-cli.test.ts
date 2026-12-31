@@ -1,0 +1,164 @@
+/**
+ * Story 1120: `site deploy` makes a change on the hosted site, publishes it and says its id; into
+ * a workspace, or where it cannot be published, it stops with that waiting and nothing live.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { RemotePermissions } from '@crombolo/core'
+import { changeKeyOf, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
+import { seedKey } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { commandBeside } from './support/command.ts'
+import { signInAsGroup } from './support/harness.ts'
+import { hostedContent } from './support/hosted-content.ts'
+import { writeFiles } from './support/schema-files.ts'
+
+const HOME = (title: string) => `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Deployed', values: { title: '${title}' } })
+`
+
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../content-types/contentPage.type.ts'
+
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { contentTypes: [contentPage] },
+  stages: [{ alias: 'editors', approvers: ['editor'] }],
+})
+`
+
+type Deployed = { change: string | null; workspace: string | null; restarted: boolean }
+
+const KEY = seedKey('content/deployed')
+let site: Awaited<ReturnType<typeof hostedContent>>
+let laptop: string
+
+const git = (...args: string[]) => {
+  const ran = Bun.spawnSync(
+    ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+    {
+      cwd: laptop,
+    },
+  )
+  expect(ran.exitCode, ran.stderr.toString()).toBe(0)
+}
+
+/** Commits the page as saying `title`, with `files` beside it. */
+const commit = (title: string, files: Record<string, string> = {}) => {
+  writeFiles(laptop, { 'content/pages/deployed.ts': HOME(title), ...files })
+  git('add', '-A')
+  git('commit', '--quiet', '--allow-empty', '-m', title)
+}
+
+const run = (token: string, args: string[], env: Record<string, string> = {}) =>
+  commandBeside([...args, '--profile', 'prod'], {
+    cwd: laptop,
+    env: {
+      ...process.env,
+      CROMBOLO_PROFILES_FILE: join(site.dir, 'profiles'),
+      CROMBOLO_TOKEN: token,
+      ...env,
+    },
+  })
+const deploy = (token: string, args: string[] = [], env: Record<string, string> = {}) =>
+  run(token, ['site', 'deploy', '--yes', '--no-restart', ...args, '-o', 'json'], env)
+
+const live = async () => {
+  const page = await new DocumentRepository(site.db, {
+    nodeState: { version: '1.0.0', revision: '0' },
+  }).byKey(KEY)
+  return page?.published ? page.values.find((v) => v.alias === 'title')?.value : undefined
+}
+
+beforeAll(async () => {
+  site = await hostedContent({ runtimeInstalls: true }, { access: 'all' })
+  laptop = mkdtempSync(join(process.cwd(), 'output', 'site-deploy-'))
+  for (const part of ['schema', 'components'])
+    cpSync(join(site.root, part), join(laptop, part), { recursive: true })
+  git('init', '--quiet', '--initial-branch', 'main')
+}, 60_000)
+afterAll(async () => {
+  rmSync(laptop, { recursive: true, force: true })
+  await site.close()
+})
+
+describe('site deploy (story 1120)', () => {
+  test('a CI job publishes what it deploys, by the rights of its rule', async () => {
+    commit('From CI')
+    const token = await site.ci('deploys', {}, [
+      RemotePermissions.ApplyTypes,
+      RemotePermissions.InstallCode,
+      RemotePermissions.ApplyChanges,
+    ])
+    const ran = await deploy(token)
+    expect(ran.code, ran.out + ran.err).toBe(0)
+    const { change, workspace } = JSON.parse(ran.out) as Deployed
+    expect(change).toBeTruthy()
+    expect(workspace).toBeNull()
+    expect(await live(), ran.out + ran.err).toBe('From CI')
+  }, 60_000)
+
+  test('a CI job whose rule may not apply changes leaves it waiting, and says so', async () => {
+    commit('Not published')
+    const token = await site.ci('sends', {}, [
+      RemotePermissions.ApplyTypes,
+      RemotePermissions.InstallCode,
+    ])
+    const ran = await deploy(token)
+    expect(ran.code, ran.out + ran.err).toBe(ERROR_KINDS.refused.exitCode)
+    expect(ran.err).toContain('This needs "Apply changes from another copy of the site".')
+    expect(ran.err).toMatch(/The change [\w-]+ holds it\./)
+    expect(await live()).toBe('From CI')
+  }, 60_000)
+
+  test('a person’s is published too, says its change, and is undone by it', async () => {
+    commit('By hand')
+    const ran = await deploy(site.token)
+    expect(ran.code, ran.out + ran.err).toBe(0)
+    const { change } = JSON.parse(ran.out) as Deployed
+    expect(await live()).toBe('By hand')
+    const undone = await run(site.token, ['revert', change as string, '--yes'])
+    expect(undone.code, undone.out + undone.err).toBe(0)
+    expect(await live()).toBe('From CI')
+  }, 60_000)
+
+  test('with a workspace named, by flag or environment, it goes there and stops', async () => {
+    commit('For later')
+    const refused = await deploy(site.token, ['--workspace', 'Later'])
+    expect(refused.code).toBe(ERROR_KINDS.not_found.exitCode)
+    for (const [args, env] of [
+      [['--workspace', 'Later', '--new'], {}],
+      [[], { CROMBOLO_WORKSPACE: 'Later' }],
+    ] as const) {
+      const ran = await deploy(site.token, [...args], env)
+      expect(ran.code, ran.out + ran.err).toBe(0)
+      expect(JSON.parse(ran.out)).toMatchObject({
+        change: null,
+        workspace: 'Later',
+        restarted: false,
+      })
+      expect(await live()).toBe('From CI')
+    }
+    const discarded = await run(site.token, ['workspace', 'discard', 'Later', '--yes'])
+    expect(discarded.code, discarded.err).toBe(0)
+  }, 60_000)
+
+  test('what a workflow covers waits as a change, and the deploy ends with an error', async () => {
+    await signInAsGroup(site.h, 'editor', 'editor@example.com')
+    const signOff = { 'components/workflows/signOff.ts': WORKFLOW }
+    commit('With a workflow', signOff)
+    const first = await deploy(site.token)
+    expect(first.code, first.out + first.err).toBe(0)
+    commit('To approve')
+    const ran = await deploy(site.token)
+    expect(ran.code, ran.out + ran.err).toBe(ERROR_KINDS.refused.exitCode)
+    expect(ran.err).toContain('It needs approval, so nothing is live on prod')
+    const id = /The change ([\w-]+) waits for Sign-off/.exec(ran.err)?.[1] as string
+    const waiting = await new WorkspaceRepository(site.db).all()
+    expect(waiting.find((w) => changeKeyOf(w) === id)?.state).toBe('open')
+    expect(await live()).toBe('With a workflow')
+  }, 60_000)
+})

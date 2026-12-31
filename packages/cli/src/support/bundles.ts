@@ -20,6 +20,7 @@ import {
 import { CliError } from '../errors.ts'
 import type { HostedSite } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
+import { laterPlace, type PlaceOptions } from './hosted-workspace.ts'
 import { confirm, interactive } from './prompt.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
@@ -70,7 +71,22 @@ export async function remoteBundles(remote: HostedSite) {
   return {
     name: site.name,
     site,
-    installed: () => client.json<InstalledBundles>(base),
+    /** What a request says to be answered in a workspace. */
+    placeOf: (workspace: string | undefined, options: PlaceOptions) =>
+      laterPlace(
+        discovery,
+        (path, method, body) =>
+          client.json(`environments/${id}/${path}`, {
+            method,
+            ...(body === undefined
+              ? {}
+              : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+          }),
+        workspace,
+        options,
+      ),
+    installed: (place: Record<string, string> = {}) =>
+      client.json<InstalledBundles>(base, { headers: place }),
     /** What it would install (story 871); undefined from a site too old to say. */
     offer: async (name: string, version?: string) =>
       offers
@@ -126,12 +142,16 @@ export async function remoteBundles(remote: HostedSite) {
         { method: 'POST' },
       ),
     /** Sets its settings; a locked site takes secret ones only (story 544). */
-    setSettings: (name: string, values: Record<string, unknown>) =>
+    setSettings: (
+      name: string,
+      values: Record<string, unknown>,
+      place: Record<string, string> = {},
+    ) =>
       client.json<{ ok: boolean; message: string }>(
         `${base}/${encodeURIComponent(name)}/settings`,
         {
           method: 'PUT',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...place },
           body: JSON.stringify({ values }),
         },
       ),

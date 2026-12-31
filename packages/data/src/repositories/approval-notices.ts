@@ -9,12 +9,22 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 
-export type ApprovalNoticeKind = 'ready' | 'cannot-publish' | 'not-published' | 'time-removed'
+export type ApprovalNoticeKind =
+  | 'ready'
+  | 'cannot-publish'
+  | 'not-published'
+  | 'published'
+  | 'scheduled'
+  | 'sent-back'
+  | 'time-removed'
 
-const KINDS: ReadonlySet<unknown> = new Set([
+const KINDS: ReadonlySet<unknown> = new Set<ApprovalNoticeKind>([
   'ready',
   'cannot-publish',
   'not-published',
+  'published',
+  'scheduled',
+  'sent-back',
   'time-removed',
 ])
 
@@ -23,7 +33,8 @@ export interface ApprovalNotice {
   /**
    * Null for a publish without approval; `ready` for a workspace approved and waiting; story
    * 788: `cannot-publish` for a scheduled one with something in its way, `not-published` for
-   * one its time passed. Story 1122: `time-removed`, for a time a page had that was taken off.
+   * one its time passed. Story 1138: `published`, `scheduled` or `sent-back` for one they asked to
+   * be published. Story 1122: `time-removed`, for a time a page had that was taken off.
    */
   kind: ApprovalNoticeKind | null
   /** Story 788: the time a scheduled workspace was to go live at. */
@@ -142,6 +153,11 @@ export class ApprovalNoticeRepository {
   /** Story 788: what stood in the way of a scheduled workspace no longer does, or its time is off. */
   async goLiveSettled(workspaceKey: string): Promise<void> {
     await this.#settled(workspaceKey, ['cannot-publish', 'not-published'])
+  }
+
+  /** Story 1138: asked for again, so how it ended before is no news. */
+  async askedAgain(workspaceKey: string): Promise<void> {
+    await this.#settled(workspaceKey, ['published', 'scheduled', 'sent-back'])
   }
 
   async #settled(workspaceKey: string, kinds: readonly ApprovalNoticeKind[]): Promise<void> {

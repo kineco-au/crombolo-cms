@@ -7,6 +7,7 @@ import { WITHOUT_APPROVAL_HEADER, WITHOUT_APPROVAL_REASON_HEADER } from '@crombo
 import { looksLikeKey } from '@crombolo/data'
 import {
   bootstrapDatabase,
+  CARRIED_SEO_FIELDS,
   changeSeo,
   hasScopedRules,
   type NotFoundRule,
@@ -21,8 +22,9 @@ import {
 import type { BaseCommand, OutputField } from '../base.ts'
 import { CliError } from '../errors.ts'
 import { hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
-import { commandActor } from './acting.ts'
+import { commandActor, signedInPerson } from './acting.ts'
 import { namedCommand, needsSection } from './gate.ts'
+import { placeInBody } from './hosted-workspace.ts'
 import { heldIn } from './in-workspace.ts'
 import { type KindFlags, settingAsked } from './kinds.ts'
 import { asCliError, hostedRefusal } from './refusals.ts'
@@ -49,11 +51,15 @@ export function seoField(name: string): SeoField {
   }
 }
 
+/** Whether a workspace holds it; the rest is the site's own, and changed there at once. */
+export const heldByWorkspace = (field: SeoField): boolean =>
+  CARRIED_SEO_FIELDS.some((one) => one === field)
+
 export interface SeoSite {
   hosted: boolean
   /** `riverside › production (main)`, or the workspace there. */
   where(workspace?: string | null): string
-  show(): Promise<SeoShown>
+  show(): Promise<SeoShown & { workspace?: string | null }>
   /** Saves a value as it is typed, or with `null` removes the saved one. */
   change(field: SeoField, value: string | null): Promise<SeoChanged>
 }
@@ -73,7 +79,7 @@ export async function withSeo<T>(
     return await work({
       hosted: false,
       where: (workspace) => where(workspace ?? undefined),
-      show: () => showSeo(db, config),
+      show: () => showSeo(db, config, placeOf(flags.workspace)),
       change: (field, value) =>
         changeSeo(db, config, settingAsked(db, config, flags), field, value),
     })
@@ -83,6 +89,9 @@ export async function withSeo<T>(
     await db.close()
   }
 }
+
+const placeOf = (workspace: string | undefined) =>
+  workspace === undefined ? {} : { workspace, person: signedInPerson() }
 
 async function hostedSeo(
   command: BaseCommand,
@@ -108,13 +117,21 @@ async function hostedSeo(
   return {
     hosted: true,
     where: (workspace) => site.where(workspace ?? undefined),
-    show: async () => answered(await site.call('GET', 'seo-settings')),
+    show: async () => {
+      if (workspace === undefined || workspace.toLowerCase() === 'main')
+        return answered(await site.call('GET', 'seo-settings'))
+      if (!site.offers('workspace-new'))
+        throw new CliError('refused', 'This site needs a newer crombolo to show a workspace’s.', {
+          hint: `${site.site} has to be upgraded first.`,
+        })
+      return answered(await site.call('GET', `seo-settings?${new URLSearchParams({ workspace })}`))
+    },
     change: async (field, value) =>
       answered(
         await site.call(
           'PUT',
           `seo-settings/${field}`,
-          { value, ...(workspace !== undefined ? { workspace } : {}) },
+          { value, ...(await placeInBody(site, workspace)) },
           {
             ...(withoutApproval ? { [WITHOUT_APPROVAL_HEADER]: 'true' } : {}),
             ...(reason !== undefined

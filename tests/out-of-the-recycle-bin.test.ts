@@ -263,6 +263,7 @@ for (const kind of ['document', 'element'] as const)
         'AddChangesOnly',
         'AddWorkspaceUntil',
         'AddMovedFromMain',
+        'AddPublishRequests',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)
       expect(await s.states(restored, workspace)).toEqual(DRAFT)

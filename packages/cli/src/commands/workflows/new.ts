@@ -50,6 +50,7 @@ export default class WorkflowsNew extends BaseCommand {
     }),
     ...workflowWorkspaceFlag,
   }
+  static override workspaceUse = 'flag' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {

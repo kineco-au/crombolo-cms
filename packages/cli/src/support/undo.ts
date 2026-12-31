@@ -35,7 +35,8 @@ import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { RemoteError } from '../remote/client.ts'
 import { approvalHint, commandActor, signedInPerson } from './acting.ts'
-import { refusalWords, workspaceForPages } from './in-workspace.ts'
+import { laterPlace } from './hosted-workspace.ts'
+import { refusalWords, workspaceForPages, workspaceUnopened } from './in-workspace.ts'
 import { inLibrary, isLibraryTop, resolveLibrary } from './library.ts'
 import { historyNow } from './names-before.ts'
 import { connectSite, needEnvironment } from './remote.ts'
@@ -125,6 +126,7 @@ function refusal(result: Refusal & { blocked?: Array<{ key: string; reasons: str
 export interface UndoWorkspace {
   named: string
   reading: boolean
+  dryRun?: boolean
 }
 
 /** Of the recycle bins asked for, those whoever is signed in may see; refused with none. */
@@ -147,22 +149,22 @@ export async function withUndo<T>(
   inWorkspace?: UndoWorkspace,
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
-  if (hosted && inWorkspace)
-    throw new CliError('usage', '--workspace is for this site; a hosted site has its own.')
-  if (hosted) return work(await hostedUndo(hosted, needs))
+  if (hosted) return work(await hostedUndo(hosted, needs, inWorkspace))
   const config = await siteConfig()
   const { db } = await bootstrapDatabase(config)
   try {
     const workspace = inWorkspace
-      ? await workspaceForPages(db, config, inWorkspace.named, { reading: inWorkspace.reading })
+      ? inWorkspace.dryRun
+        ? (await workspaceUnopened(db, inWorkspace.named)).workspace
+        : await workspaceForPages(db, config, inWorkspace.named, { reading: inWorkspace.reading })
       : undefined
     const scoped = workspace ? { workspace } : {}
     return await work({
       workspace: workspace ? { name: workspace.name } : undefined,
       async history(ref, show = 'all') {
         // Story 592: a Library item, named library:/…, has a history as a page has.
-        const node = (await inLibrary(db, ref))
-          ? await resolveLibrary(db, ref)
+        const node = (await inLibrary(db, ref, workspace?.id))
+          ? await resolveLibrary(db, ref, workspace?.id)
           : await resolveItem(db, 'content', ref, workspace?.id)
         const found = node
           ? await itemHistory(db, node.key, { show, workspace: workspace?.id })
@@ -276,8 +278,12 @@ export async function withUndo<T>(
 
 const POLL_MS = 2_000
 
-async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): Promise<UndoSite> {
-  const { discovery, client, environment } = await connectSite(site)
+async function hostedUndo(
+  site: HostedSite,
+  needs: keyof typeof CAPABILITIES,
+  inWorkspace?: UndoWorkspace,
+): Promise<UndoSite> {
+  const { discovery, client: connected, environment } = await connectSite(site)
   if (!discovery.capabilities?.includes(needs))
     throw new CliError(
       'refused',
@@ -285,12 +291,21 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       { hint: `${discovery.name} has to be upgraded first.` },
     )
   const env = `environments/${needEnvironment(environment, discovery)}`
-  const send = async <T>(path: string, method: string, body: unknown): Promise<T> => {
+  let place: Record<string, string> = {}
+  const client = {
+    json: <T>(path: string, init: RequestInit = {}) =>
+      connected.json<T>(path, {
+        ...init,
+        headers: { ...(init.headers as Record<string, string> | undefined), ...place },
+      }),
+  }
+  const send = async <T>(path: string, method: string, body?: unknown): Promise<T> => {
     try {
       return await client.json<T>(`${env}/${path}`, {
         method,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        ...(body === undefined
+          ? {}
+          : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       })
     } catch (error) {
       if (error instanceof RemoteError && error.problem.code === 'needs-approval')
@@ -300,6 +315,8 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       throw error
     }
   }
+  place = await laterPlace(discovery, send, inWorkspace?.named, inWorkspace)
+  const isMain = inWorkspace?.named.trim().toLowerCase() === 'main'
   const byKey = (ref: string, what: string) => {
     if (!looksLikeKey(ref.trim()))
       throw new CliError('usage', `On a hosted site, name ${what} by its uuid.`, {
@@ -308,6 +325,7 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
     return ref.trim().toLowerCase()
   }
   return {
+    workspace: inWorkspace && !isMain ? { name: inWorkspace.named } : undefined,
     history: async (ref, show = 'all') =>
       historyNow(
         await client.json<History>(

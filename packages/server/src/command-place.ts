@@ -34,8 +34,8 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 export interface WorkspaceAsker {
   /** Undefined for the command line itself, which may use any. */
   person: Principal | undefined
-  /** Opens one of this name for whoever asks, or refuses. */
-  open(name: string): Promise<Workspace>
+  /** Opens one of this name for whoever asks, or refuses. Left out where none is to be opened. */
+  open?(name: string): Promise<Workspace>
 }
 
 async function called(db: Db, named: string, person: Principal | undefined) {
@@ -62,9 +62,22 @@ export async function workspaceIfOpen(
   return (await called(db, named, person)).found
 }
 
+/** What to do about a name no open workspace has: `--new` where the command could open it. */
+export const noSuchHint = (open: ReadonlyArray<{ name: string }>, opens: boolean): string =>
+  [
+    opens ? 'Add --new to make it.' : undefined,
+    open.length > 0
+      ? `Open ones: ${open.map((w) => w.name).join(', ')}.`
+      : opens
+        ? undefined
+        : '`crombolo workspace open <name>` opens one.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
 /**
- * The open workspace a name or key names, or undefined for `main`. A change naming one that
- * no open workspace has opens it (story 669).
+ * The open workspace a name or key names, or undefined for `main`. One that no open workspace has
+ * is refused, unless whoever asks said to open it (story 1120).
  */
 export async function workspaceAsked(
   db: Db,
@@ -76,13 +89,13 @@ export async function workspaceAsked(
   if (wanted === MAIN) return undefined
   const { found, open, taken } = await called(db, named, asker.person)
   if (!found) {
-    if (!options.reading && !taken && !UUID_SHAPE.test(wanted)) return asker.open(named.trim())
+    const mayBeOpened = !taken && !UUID_SHAPE.test(wanted)
+    // What is read before the first write to one still to open is as Main has it.
+    if (mayBeOpened && asker.open) return options.reading ? undefined : asker.open(named.trim())
     throw new CommandRefusal(
       'not_found',
       `There is no open workspace "${named}".`,
-      open.length > 0
-        ? `Open ones: ${open.map((w) => w.name).join(', ')}.`
-        : '`crombolo workspace open <name>` opens one.',
+      noSuchHint(open, !options.reading && mayBeOpened),
     )
   }
   if (found.sent && !options.reading) throw new CommandRefusal('refused', sentReadOnly(found))

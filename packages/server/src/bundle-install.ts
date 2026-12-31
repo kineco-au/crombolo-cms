@@ -101,6 +101,7 @@ import {
 } from './bundle-code-install.ts'
 import {
   keepMedia,
+  mediaApart,
   mediaAsHere,
   mediaBack,
   notePut,
@@ -144,6 +145,7 @@ import {
   swappedSections,
   typesAfter,
 } from './bundle-sections.ts'
+import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
@@ -195,8 +197,10 @@ import {
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
 import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 
 /** The trees a content selector or placement may name. */
+
 export const CONTENT_OBJECT_TYPES = [
   ObjectTypes.Document,
   ObjectTypes.Media,
@@ -394,6 +398,10 @@ export const bundleHere = (
   bundle: ResolvedBundle,
 ): Promise<ResolvedBundle> => mediaAsHere(db, () => mediaStoreFor(config), bundle)
 
+/** The same, to be staged. */
+export const bundleApart = (config: CromboloConfig, bundle: ResolvedBundle) =>
+  mediaApart(() => mediaStoreFor(config), bundle)
+
 /**
  * The check an install that never reached the content reports.
  *
@@ -481,6 +489,13 @@ export interface TransferInput extends SectionOptions {
    * this one doesn't goes back to Main's. Staged whatever covers it.
    */
   keepEdits?: boolean
+  /** Story 1120: staged whatever covers it, as every import a command makes is. */
+  aside?: boolean
+  /**
+   * Story 1120: only what no change holds, for a deploy whose change is published: its code, its
+   * member types and its workflows.
+   */
+  unheld?: boolean
   /**
    * Story 695: stages the import whole into a workspace and sends it, when it carries what a
    * workflow covers, deletes files, or Main takes changes only from a workspace. Without it such
@@ -874,7 +889,7 @@ export async function checkBundleContent(
   input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
-  const bundle = await bundleHere(
+  const read = await bundleHere(
     db,
     config,
     readBundle(input.bundle, config.siteDir, input.passphrase, {
@@ -882,22 +897,23 @@ export async function checkBundleContent(
       before: input.read,
     }),
   )
-  const provenance = await bundleProvenance(bundle, vouch)
-  const signature = await signatureDecision(db, config, bundle, provenance, input)
+  const provenance = await bundleProvenance(read, vouch)
+  const signature = await signatureDecision(db, config, read, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
-  const prepared = await transferOptions(db, config, bundle, input)
+  const prepared = await transferOptions(db, config, read, input)
   const inBin = prepared.under?.trashed === true
-  const whole = input.replace ? keepSiteWorkflows(config, bundle.carried) : bundle.carried
-  const found = await coveredOf(db, bundle.set, prepared.under, input.replace, {
+  const whole = input.replace ? keepSiteWorkflows(config, read.carried) : read.carried
+  const found = await coveredOf(db, read.set, prepared.under, input.replace, {
     config,
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
-  const workspaceOnly = config.mainWorkspaceOnly === true
+  const workspaceOnly = config.mainWorkspaceOnly === true || input.aside === true
   const stages =
     (covered.length > 0 && !input.skipWorkflows) ||
     workspaceOnly ||
     Boolean(input.deleteFiles?.length || input.keepEdits)
+  const bundle = stages ? await bundleApart(config, read) : read
   const check = stages
     ? await stagedCheck(db, bundle.set, prepared.options, prepared.options.publish)
     : await checkBundle(db, bundle.set, prepared.options)
@@ -1190,13 +1206,43 @@ export async function installBundleContent(
   return { ...result, schema: { before, after: await state() } }
 }
 
+/** Whether a change holds a file a bundle carries, by its path there. */
+function heldByChange(path: string): boolean {
+  if (path === SITE_DICTIONARY) return true
+  const key = siteFileKey(path)
+  const problem = key ? changeFileProblem(key) : undefined
+  return key !== undefined && problem !== MEMBER_TYPE_PLACE && problem !== WORKFLOW_PLACE
+}
+
+/** Whether a bundle has something no change holds, so a deploy writes it once its change is published. */
+export const carriesUnheld = (carried: CarriedSections): boolean =>
+  Object.values(carried.carries).some((paths) => paths.some((path) => !heldByChange(path)))
+
+/** What of a bundle no change holds. */
+function unheldOf(bundle: ResolvedBundle): ResolvedBundle {
+  const carries = Object.fromEntries(
+    Object.entries(bundle.carried.carries).flatMap(([section, paths]) => {
+      const left = paths.filter((path) => !heldByChange(path))
+      return left.length > 0 ? [[section, left]] : []
+    }),
+  )
+  const files = new Map([...bundle.carried.files].filter(([path]) => !heldByChange(path)))
+  return {
+    ...bundle,
+    blobs: new Map(),
+    carried: { ...bundle.carried, carries, files },
+    set: { ...bundle.set, nodes: [] },
+  }
+}
+
 async function installBundleContentAs(
   db: Db,
   config: CromboloConfig,
-  input: ContentImportInput,
+  asked: ContentImportInput,
   vouch?: Vouch,
 ): Promise<ContentImportResult> {
-  const bundle = await bundleHere(
+  const input = asked.unheld ? { ...asked, allowMissingBlobs: true } : asked
+  const read = await bundleHere(
     db,
     config,
     readBundle(input.bundle, config.siteDir, input.passphrase, {
@@ -1204,6 +1250,7 @@ async function installBundleContentAs(
       before: input.read,
     }),
   )
+  const bundle = input.unheld ? unheldOf(read) : read
   const { blobs } = bundle
   let carried = bundle.carried
   const set = bundle.set
@@ -1311,7 +1358,10 @@ async function installBundleContentAs(
   // a workspace and sent for approval, unless an administrator skips the workflows.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
-  const workspaceOnly = config.mainWorkspaceOnly === true && input.firstContent !== true
+  const workspaceOnly =
+    (config.mainWorkspaceOnly === true || input.aside === true) &&
+    input.firstContent !== true &&
+    !input.unheld
   const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
   const deleteFiles = input.deleteFiles ?? []
   if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
@@ -1337,12 +1387,18 @@ async function installBundleContentAs(
         covered: coveredAll,
         provenance,
       }
-    const check = await stagedCheck(db, set, { ...prepared.options, takeBundle }, effective.publish)
+    const apart = await bundleApart(config, bundle)
+    const check = await stagedCheck(
+      db,
+      apart.set,
+      { ...prepared.options, takeBundle },
+      effective.publish,
+    )
     if (stopsStaging(check).length > 0)
       return { ...(await outstanding(check)), covered: coveredAll, provenance }
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
-      opened: { set, openBlob: bundle.openBlob, loaded: bundle.loaded },
+      opened: { set: apart.set, openBlob: apart.openBlob, loaded: apart.loaded },
       name: input.label ?? bundle.package.packageName ?? manifest.id,
       bundleId: manifest.id,
       replace: Boolean(replace),
@@ -1353,6 +1409,7 @@ async function installBundleContentAs(
       says: saidOfStaged(check, carried),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
+      ...(input.aside ? { always: true } : {}),
     })
     if (staged !== NOT_COVERED) {
       await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
