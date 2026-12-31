@@ -1,0 +1,47 @@
+# 1295 — An import left to finish can be finished, or cleared
+
+**Epic:** K — Moving content · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1290
+
+## Story
+
+As someone who hosts Crombolo and runs imports in a container of their own, I want an import that was cut short to be finished or cleared, so that my site isn't left with its content in, its files not, and a warning that never goes.
+
+## Context
+
+An import's content is committed first and its files are put in after. What is left to do is in the import's folder, `.crombolo/transfer/<id>` in the site's folder, and a note in the database says that there is something left. Only a server or a command with that folder can finish it.
+
+An import run in a container of its own shares the site's `components/`, `css/`, `scripts/` and `public/` with the servers, and the schema and media stores, but not `.crombolo`. If its process is killed between the two, its folder goes with the container. The note stays: `crombolo health` says to start the server that has the folder, and each server logs an error every minute. Nothing clears it.
+
+Since 1290 an import that lost its lock finishes itself, so this is left for one that is killed, or can't have its lock again.
+
+## The ways
+
+| Way | Size | What it leaves |
+| --- | --- | --- |
+| **A.** A setting for where `.crombolo/transfer` is, so that a host can share it | S to M | Hosts who don't set it. A server on another machine waits up to an hour before it takes up one whose process was killed. A site's code goes into the finishing server's folder only. It also lets any server undo an import with its files, which needs that folder |
+| **B.** What is left is kept in the database, or in the schema or media store | L | An undo still needs the copies of what was replaced, so they would have to be kept there too |
+| **C.** A later import of the same bundle, gone in whole, clears the older note | S | Somebody has to import again |
+| **D.** A command that finishes an import where its folder is, or clears the note where the folder is gone | S to M | Clearing brings no files, and has to say so and name the import |
+
+**C is decided.** A, B and D are open: where unfinished work is kept, and a new setting and command, are the maintainer's to choose. Proposed: A and D's clearing in 0.118.0, B later.
+
+## Plan for C
+
+1. The note says which bundle the import was of: its package and what the import covered.
+2. An import that has gone in whole, its files too, clears the notes of earlier imports of the same bundle. A whole replace clears every earlier import's, as nothing of theirs is left to put in.
+3. An import isn't finished where a later one that would clear its note has gone in: its note is cleared instead, and the log says so. So an old import never puts its files over a newer one's.
+4. The media and staged files of one so cleared are taken away where its folder is, except media that something names.
+
+Which notes a finished import clears is a function of the notes and the import, in a file of its own and tried with a table of cases.
+
+## Acceptance criteria
+
+- [ ] An import killed once its content is in, its folder gone, and the same bundle imported again: its files and media are in, and `crombolo health` no longer names the first.
+- [ ] An import of another bundle doesn't clear it. A whole replace does.
+- [ ] A second import that is refused, or is cut short itself, clears nothing.
+- [ ] A server that starts with the folder of an older import, a newer one of the same bundle having gone in, puts none of its files in place and clears its note.
+- [ ] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
+- [ ] A, B and D: criteria once they are decided.
+
+The commands are the ones there are: `crombolo site import`, `crombolo site apply` and `crombolo health`.
