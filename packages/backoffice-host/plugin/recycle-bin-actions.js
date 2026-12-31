@@ -7,7 +7,7 @@ import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UmbEntityRestoredFromRecycleBinEvent } from '@umbraco-cms/backoffice/recycle-bin'
 import { base } from './api.js'
 import { ask } from './ask.js'
-import { binApi } from './recycle-bin-client.js'
+import { binApi, leftBin } from './recycle-bin-client.js'
 import {
   binOf,
   binPath,
@@ -51,6 +51,7 @@ export async function restoreItem(host, item) {
     new UmbRequestReloadChildrenOfEntityEvent({ entityType: within, unique: to }),
   ])
     events?.dispatchEvent(event)
+  leftBin(item.key)
   tellWorkspacesChanged()
   await say(host, 'positive', {
     message: restoredSays(names),
@@ -79,6 +80,7 @@ export async function deleteItem(host, item) {
     return sayWhy(host, error)
   }
   history.pushState(null, '', `${base()}/${binPath(item.kind)}`)
+  leftBin(item.key)
   tellWorkspacesChanged()
 }
 

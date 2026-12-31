@@ -33,11 +33,14 @@ export const binApi = {
 }
 
 const held = new Map()
+const left = new Set()
 const listeners = new Set()
 
 for (const event of [WORKSPACES_CHANGED, WORKSPACE_CHOSEN])
   globalThis.window?.addEventListener(event, () => {
     held.clear()
+    for (const key of left) held.set(key, undefined)
+    left.clear()
     for (const listener of listeners) listener()
   })
 
@@ -50,6 +53,9 @@ export function binnedItem(key) {
     )
   return held.get(key)
 }
+
+/** One that has just left the bin: not asked for again when that is told, while its screen is still there. */
+export const leftBin = (key) => left.add(key)
 
 /** Told when an answer may have changed; answers how to stop. */
 export function watchBin(listener) {

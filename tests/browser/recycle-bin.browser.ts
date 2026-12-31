@@ -57,6 +57,11 @@ const bar = (page: Page, name: string) =>
   page.locator('umb-workspace-footer').getByRole('button', { name, exact: true })
 const dialog = (page: Page) => page.locator('uui-modal-dialog').last()
 
+// The comments beside a page are asked for in the bin too, where there is no page to have them.
+test.beforeEach(({ diagnostics }) => {
+  diagnostics.allowed.push('api/comments?page=')
+})
+
 async function openBin(page: Page) {
   await page.goto(BIN)
   await settle(page)
@@ -111,11 +116,21 @@ test('a deleted page is found in the list, restored where it was and published',
   await expect(page.locator('crombolo-edit-in-workspace')).toBeVisible()
 
   const workspace = await workInWorkspace(page)
-  const published = await page.request.put(`${API}/document/${rigging}/publish`, {
-    headers: workspace.headers,
-    data: { publishSchedules: [{ culture: null }] },
+  const read = await page.request.get(`${API}/document/${rigging}`, { headers: workspace.headers })
+  const { values, variants, template } = (await read.json()) as {
+    values: object[]
+    variants: Array<{ name: string }>
+    template: object | null
+  }
+  const saved = await page.request.put(`${API}/document/${rigging}`, {
+    headers: { ...workspace.headers, 'if-match': read.headers().etag ?? '*' },
+    data: {
+      template,
+      values,
+      variants: variants.map(({ name }) => ({ culture: null, segment: null, name })),
+    },
   })
-  expect(published.ok(), await published.text()).toBe(true)
+  expect(saved.ok(), await saved.text()).toBe(true)
   await publishWorkspace(page, workspace)
   const live = (await (await page.request.get(`${API}/document/${rigging}`)).json()) as {
     isTrashed: boolean
@@ -143,7 +158,7 @@ test('a deleted page is restored to another place where its own is gone', async 
   await expect(restore).toBeDisabled()
   await dialog(page).getByRole('button', { name: 'Place: Choose' }).click()
   const picker = page.locator('uui-modal-sidebar').last()
-  await picker.getByText('Content', { exact: true }).first().click()
+  await picker.getByRole('button', { name: 'Content', exact: true }).click()
   await picker
     .getByRole('button', { name: /Choose|Submit|Select/ })
     .last()
@@ -186,20 +201,15 @@ test('Media and the Library have theirs, a Library folder with what it held', as
   await signIn(page)
   const SHELF = unique('Shelf')
   const shelf = crypto.randomUUID()
-  await inMain(page, async (headers) => {
-    const made = await page.request.post(`${API}/element/folder`, {
-      headers,
-      data: { id: shelf, name: SHELF, parent: null },
-    })
-    expect(made.status(), await made.text()).toBe(201)
+  // The Library's folders are the site's, and are changed in Main.
+  const made = await page.request.post(`${API}/element/folder`, {
+    data: { id: shelf, name: SHELF, parent: null },
   })
-  await inMain(page, async (headers) => {
-    const gone = await page.request.put(`${API}/element/folder/${shelf}/move-to-recycle-bin`, {
-      headers,
-      data: {},
-    })
-    expect(gone.ok(), await gone.text()).toBe(true)
+  expect(made.status(), await made.text()).toBe(201)
+  const gone = await page.request.put(`${API}/element/folder/${shelf}/move-to-recycle-bin`, {
+    data: {},
   })
+  expect(gone.ok(), await gone.text()).toBe(true)
   await page.goto('/crombolo/section/content/media/workspace/media-recycle-bin-root')
   await settle(page)
   await expect(list(page)).toContainText('Recycle bin', { timeout: 30_000 })

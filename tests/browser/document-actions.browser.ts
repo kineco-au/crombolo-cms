@@ -182,6 +182,8 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
   diagnostics.allowed.push(
     'Error executing action: {type: close}',
     'Error executing action: undefined',
+    // Asked for in the recycle bin too, where there is no page to have them
+    'api/comments?page=',
   )
   const HOME = unique('Home')
   await signIn(page)
