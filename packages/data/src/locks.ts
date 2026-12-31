@@ -287,7 +287,14 @@ class PostgresLockManager implements LockManager {
           // Its lock timeout is set with the transaction's limits, in one statement. It says nothing
           // while the work under it goes on, on another connection.
           (this.#db as unknown as PostgresTransactions).transactionWith(
-            { lock_timeout: String(timeout), idle_in_transaction_session_timeout: '4h' },
+            {
+              lock_timeout: String(timeout),
+              idle_in_transaction_session_timeout: '4h',
+              // A machine that is gone is noticed in about a minute, whatever Postgres's own are.
+              tcp_keepalives_idle: '30',
+              tcp_keepalives_interval: '10',
+              tcp_keepalives_count: '3',
+            },
             async (tx) => {
               await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
               return run()

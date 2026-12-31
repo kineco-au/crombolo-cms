@@ -174,6 +174,29 @@ describe(`a lock's own transaction (${dialectUnderTest})`, () => {
       expect(await db.transaction(idle)).toBe('1min')
     },
   )
+
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'has Postgres ask after its connection within a minute, and any other as Postgres is set',
+    async () => {
+      const db = await opened({ poolSize: 1 })
+      const asks = async (tx: Db) =>
+        (
+          await tx.query<Record<string, string>>(
+            `SELECT current_setting('tcp_keepalives_idle') AS idle,
+                    current_setting('tcp_keepalives_interval') AS every,
+                    current_setting('tcp_keepalives_count') AS times`,
+          )
+        )[0]
+      const before = await asks(db)
+      const own = await db.locks.withLock(Locks.ContentTree, () =>
+        asks(ambient.getStore()?.tx as Db),
+      )
+      expect(own).toEqual({ idle: '30', every: '10', times: '3' })
+      expect(before).not.toEqual(own)
+      // The same connection, once the lock is let go.
+      expect(await asks(db)).toEqual(before)
+    },
+  )
 })
 
 describe(`a pooled connection (${dialectUnderTest})`, () => {

@@ -286,7 +286,9 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     by one `set_config` statement at its start (with the lock's `lock_timeout`
     where a lock opens it), so a transaction left open or a statement stuck in
     it cannot hold a connection for ever. A lock's own may be idle for 4 hours: it says nothing
-    while the work under it runs on another connection. Set per transaction, not on the
+    while the work under it runs on another connection. It sets `tcp_keepalives_*` for itself, which
+    are Postgres's own settings, so that Postgres notices a machine that is gone, and frees the lock,
+    in about a minute. Set per transaction, not on the
     connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
     statement outside a transaction has no database-side limit. A migration step
     lifts both for its own transaction.

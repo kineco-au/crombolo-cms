@@ -1750,6 +1750,7 @@ files, where the database plays no part.
 | `tests/concurrency.test.ts` | a read-only connection still reads in a transaction | sqlite | a read-only SQLite handle cannot take the write lock, so its transactions begin deferred; Postgres's read-only connections are proven by the held-locks tests |
 | `tests/content-checkpoint.test.ts` | it never waits for a writer, and never sees what a writer has not committed | sqlite | the reader is a SQLite snapshot of the file under WAL; Postgres's reads are MVCC, with nothing to wait for |
 | `tests/held-locks.test.ts` | may say nothing for four hours while the work under it goes on, and any other for a minute | postgres | a lock is a transaction of its own only on Postgres; SQLite's locks are in-process |
+| `tests/held-locks.test.ts` | has Postgres ask after its connection within a minute, and any other as Postgres is set | postgres | the same transaction, and a connection only Postgres has |
 | `tests/held-locks.test.ts` | with the pool exhausted, a statement answers busy in bounded time and runs once one is free | postgres | only Postgres has a connection pool to exhaust; SQLite's one connection is the in-process queue the rest of the file proves on both |
 | `tests/held-locks.test.ts` | with the pool exhausted, the token route answers busy, and answers again once it is free | postgres | the same pool, through the server |
 | `tests/held-locks.test.ts` | a merge holds two connections, not one for each lock it takes | postgres | it counts Postgres's pooled connections; SQLite has one |
