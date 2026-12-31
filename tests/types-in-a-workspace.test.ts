@@ -483,6 +483,20 @@ describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
       expect(await s.kept()).toEqual(before)
     })
 
+  for (const kind of KINDS)
+    test(`a file where a folder of ${kind.what} types goes is refused by name in Main`, async () => {
+      const s = await site()
+      writeFiles(s.root, { [`${kind.dir}/shop`]: 'in the way' })
+      const before = await s.kept()
+      const refused = await s.make(kind, 'moved', { crombolo: { folder: 'shop/new' } })
+      expect(await s.kept()).toEqual(before)
+      const said = await refused.text()
+      expect(refused.status, said).toBe(400)
+      expect(said).toContain(
+        `${kind.dir}/shop is a file, where the folder of ${kind.dir}/shop/new/moved.type.ts goes. Rename or remove the file.`,
+      )
+    })
+
   test('a stylesheet made there in a folder that isn’t is made with it', async () => {
     const s = await site()
     const w = await s.opens()
