@@ -291,14 +291,22 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect(await all()).toEqual(BINNED)
   })
 
-  test('from a workspace it is refused with items in it, and nothing goes', async () => {
+  test('from a workspace it is refused, by the API and by a command, and nothing goes', async () => {
     const s = await library()
     const { box, all } = await s.stocked()
     const { key } = (await (
       await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: 'Spring' }), 201)
     ).json()) as { key: string }
     const path = `${FOLDER}/${box}/move-to-recycle-bin`
-    expect(await s.refused(await s.call(s.admin, 'PUT', path, {}, key))).toBe(FOLDER_HOLDS_ITEMS)
+    expect(await s.refused(await s.call(s.admin, 'PUT', path, {}, key))).toBe(
+      'The Library’s folders are the site’s, and are changed in Main.',
+    )
+    const command = await s.remote(s.admin, 'POST', 'content-changes/delete', {
+      refs: ['library:/Shelf/Box'],
+      workspace: 'Spring',
+    })
+    expect(command.ok).toBe(false)
+    expect(await command.text()).toContain(FOLDER_HOLDS_ITEMS)
     expect(await all()).toEqual(OUT)
   })
 
