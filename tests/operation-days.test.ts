@@ -43,8 +43,9 @@ const AMONG: Readonly<Record<string, readonly string[]>> = {
     'Main: undo step 4',
   ],
 }
-/** In a workspace a folder of the Library stays where it is. */
+/** Folders of the Library, as all of these are, are changed in Main only. */
 const NOT_FOR: Readonly<Record<string, readonly SequenceTree[]>> = {
+  'changed in a workspace, and gone when it is published': ['library'],
   'moved into in a workspace': ['library'],
 }
 
