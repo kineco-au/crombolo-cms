@@ -42,5 +42,5 @@ The last three were refused already, by the back office's own API as a request a
 
 **Left as they are**
 
-- **Commands.** `crombolo components new`, `types update` and `seo set` with `--workspace` go ahead during a pause; tried. `1028` leaves out what a command does to types, so that an upgrade or a sync can work during one.
+- **Commands.** `crombolo components new`, `types update` and `seo set` with `--workspace` go ahead during a pause; tried. `1028` leaves out what a command does to types, so that an upgrade or a sync can work during one. **Decided by the maintainer, 2026-12-31:** all of them stay as they are, and none is refused. A wrong setting could keep the site from starting again, and has to be put right during the pause.
 - **Dictionary words a translation brings back** (`translateWorkspaceDictionary`) are asked about as the request arrives and take no lock.

@@ -396,7 +396,6 @@ it.
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
-| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | in progress | 1133 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
@@ -418,7 +417,6 @@ it.
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
-| `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
@@ -454,7 +452,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
-| `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 
