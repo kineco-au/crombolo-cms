@@ -109,6 +109,10 @@ publish, an entry for each thing done to it:
 - A publish refused, or only rehearsed, raises nothing. An event queued before the upgrade has no
   `Pages`, and is sent as it was. The site's `events` hear a publish as before.
 
+**A publish says what a direct change says** (story 1171): each page, media item and Library item a
+workspace's publish makes, changes, moves, bins or deletes raises the event of its own kind, with the same
+fields as one changed straight in Main. An undo held in a workspace is a publish too.
+
 **Every event is `Crombolo.` and Umbraco's word for it** (story 440), whatever names it: a
 webhook, the site's `events` in `crombolo.config.ts`, an extension's handlers. An old name,
 `Umbraco.ContentPublish` or Umbraco's `mediaMoved` among them, is refused where it is

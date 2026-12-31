@@ -24,7 +24,17 @@ Whoever listens for media hears nothing of it. Since `1114` the back office chan
 
 ## Acceptance criteria
 
-- [ ] For pages, media and Library items, a publish announces what a direct change does, for webhooks and for the site's own handlers.
-- [ ] No event is announced twice, and none for a page where media changed.
-- [ ] No new `crombolo` command and no operation added.
-- [ ] Tested on SQLite and Postgres. Release notes.
+- [x] For pages, media and Library items, a publish announces what a direct change does, for webhooks and for the site's own handlers.
+- [x] No event is announced twice, and none for a page where media changed.
+- [x] No new `crombolo` command and no operation added.
+- [x] Tested on SQLite and Postgres. Release notes.
+
+## Implementation
+
+The failing test, `tests/media-announced-as-media.test.ts`, showed `Crombolo.ContentSaved` for a new media item, and `Crombolo.ContentSaved` and `Crombolo.ContentPublish` for a new Library item, and the same after an undo in a workspace.
+
+- `saidOf` in `packages/server/src/content-events.ts` takes the kind that `1165` gave each event of a publish. For media and Library items it says what their own sinks say: `mediaAnnounced` and `elementAnnounced`, which both now use, so the two can't differ. A Library item's event names the published pages that show it, as a direct change's does.
+- **For each thing a publish does,** made, changed, moved, to the bin, deleted and taken down, the test compares the event, its name and its fields with what the kind's own sink writes for the same item. A site handler listens for all of them and hears each item under its own kind only.
+- **An undo** held in a workspace goes the same way, and is tried. An undo straight in Main is announced nowhere, for pages either, and so is an import: neither passes this code, and `886` has the events that are missing. An import into a workspace is a publish.
+- A Library item can't be moved between folders and compared here: a publish says it as `Crombolo.ElementMoved`, by the same code.
+- No operation changed, so nothing joins the pairs or the sequences.
