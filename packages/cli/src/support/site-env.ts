@@ -22,18 +22,26 @@ const THE_COMMANDS = [
   'CROMBOLO_BUNDLE_PASSPHRASE',
 ]
 
-/** What names one site's database, or opens what one site seals: never two sites' at once. */
-const ONE_SITES = [
-  'CROMBOLO_DB',
-  'CROMBOLO_POSTGRES_URL',
-  'DATABASE_URL',
-  'CROMBOLO_SQLITE_FILE',
-  'CROMBOLO_SECRET_KEY',
-]
+/**
+ * What names one site's database, or opens what one site seals: whether the shell's value for it
+ * may be meant for the other site. Each is a case of its own, so that one can be let through.
+ */
+const ONE_SITES: Record<string, (value: string, theirs: Env) => boolean> = {
+  CROMBOLO_DB: () => true,
+  CROMBOLO_POSTGRES_URL: () => true,
+  DATABASE_URL: () => true,
+  CROMBOLO_SQLITE_FILE: () => true,
+  CROMBOLO_SECRET_KEY: () => true,
+}
 
 /** Which of those the shell alone sets, and the other folder's files don't set the same. */
 export const nobodysOwn = (shell: Env, theirs: Env): string[] =>
-  ONE_SITES.filter((name) => shell[name] && shell[name] !== theirs[name])
+  Object.entries(ONE_SITES)
+    .filter(([name, refused]) => {
+      const value = shell[name]
+      return value && value !== theirs[name] && refused(value, theirs)
+    })
+    .map(([name]) => name)
 
 /**
  * What the shell alone gave: `env` without each value that is as this folder's files give it.
@@ -105,7 +113,7 @@ export function refuseShellsOwn(site: { name: string; path: string }): void {
   const dir = real(site.path)
   if (dir === current || clear.has(dir)) return
   const { shell } = asStarted()
-  const names = ONE_SITES.some((name) => shell[name])
+  const names = Object.keys(ONE_SITES).some((name) => shell[name])
     ? nobodysOwn(shell, filesGive(dir, shell))
     : []
   if (names.length === 0) {

@@ -98,6 +98,14 @@ describe('whose a variable is', () => {
     ['the same as theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'x' }, []],
     ['set to nothing', { DATABASE_URL: '' }, {}, []],
     ['any other variable', { CROMBOLO_PUBLIC_URL: 'x' }, {}, []],
+    ['the dialect alone', { CROMBOLO_DB: 'sqlite' }, {}, ['CROMBOLO_DB']],
+    ['a relative file', { CROMBOLO_SQLITE_FILE: 'x.db' }, {}, ['CROMBOLO_SQLITE_FILE']],
+    [
+      'another program’s address',
+      { DATABASE_URL: 'x' },
+      { CROMBOLO_DB: 'sqlite' },
+      ['DATABASE_URL'],
+    ],
     ['another than theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'y' }, ['DATABASE_URL']],
     [
       'given by the shell alone',
