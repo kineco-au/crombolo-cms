@@ -97,6 +97,7 @@ import { createPageComments, type PageComments } from './page-comments.ts'
 import type { ReadyPublicFiles } from './public-ready.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { codeWaits, publishedCode } from './published-code.ts'
+import { toldOfPublish } from './published-needs.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
@@ -105,7 +106,6 @@ import { bundlesOf, importPublishedAs } from './site-files.ts'
 import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
-import { toldOfPublish } from './published-needs.ts'
   putHeldFilesLive,
   stagedMediaRefusals,
   sweepStaged,
@@ -812,11 +812,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       : {}),
   })
-  /** Story 945: the addresses publishing these workspaces could change, as they are now. */
+  /**
+   * Story 945: the addresses publishing these workspaces could change, as they are now, and
+   * whether it leaves every page at the one it had.
+   */
   const addressesBefore = async (workspaces: readonly Workspace[]) => {
-    if (tracker === NO_REDIRECT_TRACKING) return []
+    if (tracker === NO_REDIRECT_TRACKING) return { before: [], kept: false }
     const moves = new Set<string>()
     let topLevel = false
+    let opens = false
     for (const { id } of workspaces) {
       const found = await new DocumentRepository(db, {
         ...repository,
@@ -824,9 +828,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }).workspaceAddresses()
       for (const key of found.moves) moves.add(key)
       topLevel ||= found.topLevel
+      opens ||= found.opens
     }
-    if (topLevel) return tracker.captureChildren(null)
-    return moves.size > 0 ? tracker.capture([...moves]) : []
+    if (topLevel) return { before: await tracker.captureChildren(null), kept: false }
+    if (moves.size > 0) return { before: await tracker.capture([...moves]), kept: false }
+    return { before: [], kept: !opens }
   }
   // Story 1151: what a restore is told as, its change being the publish's own.
   const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
@@ -933,7 +939,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
-      const before = run.rehearse ? [] : await addressesBefore(list)
+      const { before, kept: addressesKept } = run.rehearse
+        ? { before: [], kept: false }
+        : await addressesBefore(list)
       const bundles = await bundlesOf(
         db,
         list.map((w) => w.id),
@@ -1002,6 +1010,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             )
               await changes.setApprovals(made.id, carried)
           },
+          toldOf: toldOfPublish,
           ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
           ...(run.answers ? { answers: run.answers } : {}),
           ...(run.release ? { release: run.release } : {}),
@@ -1034,7 +1043,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             const locked = contentLocked(options.config)
             const workflows = await readWorkflows(db)
             if (workflows.length === 0) return out
-          toldOf: toldOfPublish,
             for (const key of keys) {
               if (locked && decidedElsewhere(list, key, action)) continue
               const why = coveredWordsOf(
@@ -1067,6 +1075,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
       await after(media.finishDeleting)
       await sweepStaged(db, options.mediaFiles.store)
+      noteChange(addressesKept)
       cache?.invalidate()
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
