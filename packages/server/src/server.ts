@@ -2202,6 +2202,12 @@ export async function createServer(
     ...(serverOptions.jobBeatSeconds === undefined
       ? {}
       : { beatSeconds: serverOptions.jobBeatSeconds }),
+    approved: async ({ requestedBy }, request) => {
+      const { requests } = workspacesApi
+      const person = await requests.senderOf(requestedBy)
+      const shown = person && (await requests.inFull(person, request))
+      return { status: 200, body: { ok: true, ...shown } }
+    },
     onRewritten: (from, to) => {
       const peer = peers.get(from)
       if (peer) peers.set(to, peer)

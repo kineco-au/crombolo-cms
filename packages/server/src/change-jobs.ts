@@ -13,7 +13,6 @@ import {
   type ChangeJobKind,
   ChangeJobRepository,
   type ChangeJobState,
-  ChangeRepository,
   type Db,
   type JobAnswer,
   lookNow,
@@ -105,6 +104,8 @@ export function createChangeJobs(options: {
   db: Db
   environment: string
   beatSeconds?: number
+  /** What approving this request answers its person, once it has ended. */
+  approved?(job: ChangeJob, request: string): Promise<JobAnswer>
   /** Told of the copy of a request that is answered in its place. */
   onRewritten?(from: Request, to: Request): void
 }): ChangeJobs {
@@ -147,20 +148,20 @@ export function createChangeJobs(options: {
       ({ notedAt }) => notedAt <= markedAt,
     )
 
-  /** What an approval left whose server stopped before its publish: that is the next one's. */
-  const approved = async (request: number): Promise<{ finishing: boolean; change?: string }> => {
-    const found = await new WorkspaceRequestRepository(db).byId(request)
-    const change = found?.changeKey && (await new ChangeRepository(db).idOf(found.changeKey))
-    return { finishing: found?.state === 'waiting', ...(change ? { change } : {}) }
-  }
-
   const view = async (job: ChangeJob, withAnswer: boolean): Promise<ChangeJobShown> => {
     const running = job.state === 'running'
     // What follows its commit is another server's to finish.
     const unanswered = job.state === 'done' && !job.answer
     const { request, ...made } = job.made ?? {}
-    const publish = unanswered && request !== undefined ? await approved(request) : undefined
-    const left = unanswered && (publish?.finishing || (await finishing(job)))
+    // An approval's publish is the next server's too, and then says how that went.
+    const approved =
+      unanswered && request !== undefined
+        ? await new WorkspaceRequestRepository(db).byId(request)
+        : undefined
+    const left = unanswered && (approved?.state === 'waiting' || (await finishing(job)))
+    const answer =
+      job.answer ??
+      (withAnswer && approved && !left ? await options.approved?.(job, approved.key) : undefined)
     const failed = job.state === 'failed' ? (job.answer ? FAILED : STOPPED) : undefined
     return {
       id: job.id,
@@ -172,8 +173,7 @@ export function createChangeJobs(options: {
       createdAt: job.createdAt.toISOString(),
       ...(job.key ? { key: job.key } : {}),
       ...(running ? {} : made),
-      ...(publish?.change ? { change: publish.change } : {}),
-      ...(withAnswer && job.answer ? { answer: job.answer } : {}),
+      ...(withAnswer && answer ? { answer } : {}),
       ...(failed ? { problem: failed } : {}),
       ...(running ? { pollAfter: POLL_SECONDS } : {}),
     }
