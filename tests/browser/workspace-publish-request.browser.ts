@@ -3,7 +3,15 @@
  * requested until it is withdrawn, sent back or published; whoever was told has it in their Inbox.
  */
 import type { Page } from '@playwright/test'
-import { expect, modalButton, scheduling, settle, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  modalButton,
+  scheduling,
+  settle,
+  signIn,
+  test,
+  workspaceControl,
+} from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -79,8 +87,15 @@ test('a workspace is requested, withdrawn, sent back and published', async ({
   const address = `/crombolo/section/content/workspaces?workspace=${workspace}`
   const notifications = (who: Page) => who.getByRole('region', { name: 'Notifications' })
 
-  await maya.goto(address)
+  // The button beside the workspace's name, for a tab in it, leads to where it is asked for.
+  await maya.evaluate(
+    (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
+    { key: workspace, name: NAME },
+  )
+  await maya.goto('/crombolo/section/content')
   await settle(maya)
+  await workspaceControl(maya, 'Request to publish').click()
+  await expect(maya).toHaveURL(new RegExp(`workspace=${workspace}`))
   const asking = notifications(maya)
   await expect(asking.getByRole('checkbox', { name: 'Editors' })).toBeChecked({ timeout: 30_000 })
   await expect(scheduling(maya).getByRole('button', { name: /^Publish/ })).toHaveCount(0)

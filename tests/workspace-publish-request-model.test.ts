@@ -104,6 +104,16 @@ describe('elsewhere in the back office', () => {
     expect(readOnlyLine({ sent: true, requested: true })).toBe("Requested, so it can't be changed.")
   })
 
+  test('the button beside the name says Request to publish to whoever may only ask', () => {
+    const view = { key: 'offer', member: true, mayPublish: true, mayAsk: true }
+    const request = { action: 'publish', label: 'Request to publish', enabled: true, menu: [] }
+    expect(besideName({ view, changes: 3, state: 'open' }).main).toEqual(request)
+    expect(besideName({ view, changes: 3, state: 'sent-back' }).main).toEqual(request)
+    expect(besideName({ view, changes: 0, state: 'open' }).main).toBeUndefined()
+    const may = { ...view, mayAsk: false }
+    expect(besideName({ view: may, changes: 3, state: 'open' }).main?.label).toBe('Publish')
+  })
+
   test('a change says so in the list, and its page has none of its buttons', () => {
     const change = { id: '1', stands: 'requested', name: 'Offer', changeOnly: true }
     expect(changeRow(change).tag?.says).toBe('Requested')
