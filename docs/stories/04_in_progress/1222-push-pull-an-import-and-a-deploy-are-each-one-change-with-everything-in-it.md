@@ -20,6 +20,8 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 1. **What else a push replaces today that no change holds.** The builder lists it from `copySite` first, and each item is either held by a change, left and named, or brought to the maintainer.
 2. **An extension's own content** at install or update. Proposed: it goes live in one step, as now, so that an extension never runs without its content. **Decided by the maintainer, 2026-12-31:** an extension installed on the site itself (the Marketplace, `crombolo extension install`, a host's install) puts its own content live with its code, in one step, as now. Its code is live as the install ends, and it doesn't run without its content. One that comes with the site's code is in that change, code and content, and goes live at its publish.
 
+**Workflows and member types. Decided by the maintainer, 2026-12-31:** a push, a replace and a deploy leave them as they are, say which of them differ, and name the command that brings them. One command brings only those two, at once, for an administrator, and is recorded in the audit log. No change holds them: `540` and `674` stand. It has a dry run that says what would change, a remote route with a capability name, and words for a site that is older.
+
 **People who host Crombolo** answer whole-site pushes to their sites themselves, through `contentImport()`; what they need of it is in `1119`'s plan and is not changed by this story. The design is shown to them before it is built.
 
 **From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
@@ -94,6 +96,8 @@ An outline; the builder brings a plan before building.
 
 **The call they make, which stays one act with nothing new to pass:** `contentImport({ ...config, runtimeInstalls: true }, …, { vouchedBy: 'host' })` with `replace: 'replace'`, `replaceFiles`, `resolveAll: 'take-bundle'`, `publish: true`, `installTemplates: true`, `backupTaken`, sometimes `allowMissingBlobs`, and no `stage`, `skipWorkflows` or `firstContent`. That site runs with `CROMBOLO_WORKFLOWS=false` and `mainWorkspaceOnly` off. So a replace with no `stage` makes and publishes its change itself. `1119` names the tests.
 
+**Workflows and member types** stay as the site has them in all of the above, `contentImport()` with a replace included, which brings them today. The answer names those that differ. A host brings them by a call of their own, or by the remote route the command uses; both are to be named here before they are built.
+
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 
 **Older and newer together:**
@@ -120,6 +124,7 @@ The second and third rows are to be decided by the maintainer. People who host f
 - [ ] `accept: ["whole-site@<mark>"]` publishes exactly what `toAccept` and `losing` showed, and nothing where the change, its losses or Main are another by then; each thing that counts as a change of Main, and each that doesn't, is tried.
 - [ ] Making, publishing and undoing such a change are jobs where asked, read from another server, and never failed where the change is live; a job whose server went away ends within a minute.
 - [ ] The change is made again from the file the site has, and needs approval again.
+- [ ] A push, a replace and a deploy leave workflows and member types, name those that differ and the command that brings them. The command brings only those two, for an administrator alone, is in the audit log, and says beforehand with a dry run what would change; a remote without its capability is said in words.
 - [ ] Carried to another site, it takes away only what it names and what is below that.
 - [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
