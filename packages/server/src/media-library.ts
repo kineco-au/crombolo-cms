@@ -1186,14 +1186,18 @@ const ruleLine = (nodeKey: string, rule: RuleBody): KeyedItem => ({
   memberMaxBytes: rule.memberMaxBytes,
 })
 
-/** The workspace's own copy of the media access file, by key; undefined until it holds one. */
+/** The media access file as a publish of the workspace leaves it, by key; undefined where it is Main's. */
 async function workspaceView(
   db: Db,
   workspace = currentWorkspace()?.id,
 ): Promise<Map<string, KeyedItem> | undefined> {
   if (workspace === undefined) return undefined
-  const held = await new WorkspaceFileRepository(db).held(workspace, SETTINGS_MEDIA_ACCESS_FILE)
-  return held ? readKeyedLines(held.text) : undefined
+  const files = new WorkspaceFileRepository(db)
+  const own = (await files.changes(workspace, SETTINGS_MEDIA_ACCESS_FILE)).at(0)
+  if (!own) return undefined
+  const main = await mediaAccessFile.shared(db, SETTINGS_MEDIA_ACCESS_FILE)
+  const merged = mergeKeyedLines(own.base, own.now, main, { prefer: 'mine' })
+  return readKeyedLines(merged?.text ?? own.now)
 }
 
 /** Gives media copied from one workspace to another the policies and creator it has there. */
@@ -1266,19 +1270,6 @@ function itemInView(
   }
 }
 
-/** The media access file as a publish of the workspace leaves it, by key; undefined where it is Main's. */
-async function viewOncePublished(
-  db: Db,
-  workspace: number,
-): Promise<Map<string, KeyedItem> | undefined> {
-  const files = new WorkspaceFileRepository(db)
-  const own = (await files.changes(workspace, SETTINGS_MEDIA_ACCESS_FILE)).at(0)
-  if (!own) return undefined
-  const main = await mediaAccessFile.shared(db, SETTINGS_MEDIA_ACCESS_FILE)
-  const merged = mergeKeyedLines(own.base, own.now, main, { prefer: 'mine' })
-  return readKeyedLines(merged?.text ?? own.now)
-}
-
 /** Who may read an item of a workspace's, as its settings and its place will be once it is published. */
 export async function mediaOncePublished(
   db: Db,
@@ -1291,7 +1282,7 @@ export async function mediaOncePublished(
   const place = (await placesIn(db, workspace)).of(found)
   const node = { ...found, path: place.ids.join(',') }
   const repo = new MediaAccessRepository(db, { workspace })
-  const view = await viewOncePublished(db, workspace)
+  const view = await workspaceView(db, workspace)
   const rules = view ? undefined : new Map((await repo.allRules()).map((r) => [r.nodeId, r]))
   const own = view && ruleInView(view, node)
   const over = view && (await inheritedInView(view, node, nodes))
