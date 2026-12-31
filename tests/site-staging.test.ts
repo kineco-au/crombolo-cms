@@ -25,6 +25,7 @@ import {
 } from '../packages/server/src/change-transfer.ts'
 import { packChange } from '../packages/server/src/remote-changes.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
+import { answeredBy } from './support/as-jobs.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -151,8 +152,10 @@ async function site() {
     await exportSite(db, h.server.config, { out, media: false })
     return new Uint8Array(readFileSync(out))
   }
-  const stage = async (bytes: Uint8Array, query: string, token?: string) => {
-    const response = await h.server.fetch(
+  /** With `job`, asked for as the job of that key. */
+  const stage = async (bytes: Uint8Array, query: string, token?: string, job?: string) => {
+    const response = await answeredBy(
+      h.server,
       new Request(`${ORIGIN}${FROM_SITE}?${query}`, {
         method: 'PUT',
         body: bytes as BodyInit,
@@ -162,6 +165,7 @@ async function site() {
           authorization: `Bearer ${token ?? (await h.bearer())}`,
         },
       }),
+      job,
     )
     return {
       status: response.status,
@@ -175,7 +179,8 @@ async function site() {
   /** A change, packed, sent as a host sends one. */
   const putChange = async (change: ChangeBundle, query: string, token?: string) => {
     const bytes = packChange(change, new Map())
-    const response = await h.server.fetch(
+    const response = await answeredBy(
+      h.server,
       new Request(`${ORIGIN}${BACKOFFICE}/crombolo/api/changes?${query}`, {
         method: 'PUT',
         body: bytes as BodyInit,
@@ -238,6 +243,34 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(clash.status).toBe(409)
     expect(clash.body.conflicts.length).toBeGreaterThan(0)
     expect(titleOf(await s.read(home))).toBe('Editor')
+  }, 60_000)
+
+  test('waited for as a job, it is staged, refused and checked as it is without one (story 1257)', async () => {
+    const s = await site()
+    const home = await s.page('Home', 'Welcome')
+    const bundle = await s.checkout()
+    await s.edit(home, { title: 'Draft' })
+    const kinds: unknown[] = []
+    for (const [query, status] of [
+      ['source=ci&into=CI', 409],
+      ['source=ci&into=CI&base=now&check=true', 200],
+      ['source=ci&into=CI&base=now', 200],
+    ] as const) {
+      const job = await s.stage(bundle, query, undefined, `staging-${kinds.length}-job`)
+      expect(job.status, JSON.stringify(job.body)).toBe(status)
+      if (status === 200)
+        expect(job.body.pages).toEqual([{ key: home, name: 'Home', action: 'update' }])
+      kinds.push(job.body.workspace ?? null)
+    }
+    const { items } = await s.h.json<{
+      items: Array<{ key: string; kind: string; state: string; workspace?: string }>
+    }>(`${BACKOFFICE}/crombolo/api/changes/jobs`)
+    expect(items.find(({ key }) => key === 'staging-2-job')).toMatchObject({
+      kind: 'stage',
+      state: 'done',
+      workspace: kinds[2],
+    })
+    expect(items.find(({ key }) => key === 'staging-1-job')?.workspace).toBeUndefined()
   }, 60_000)
 
   test('a check says what it would do and changes nothing; only prune deletes', async () => {

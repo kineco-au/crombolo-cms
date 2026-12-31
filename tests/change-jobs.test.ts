@@ -8,7 +8,9 @@ import { atStopPoints, type StopPoint } from '@crombolo/core'
 import { ChangeJobRepository, ContentTypeRepository, connect, DbDate } from '@crombolo/data'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, resumed, signInAsGroup, V1 } from './support/harness.ts'
+import { countingQueries } from './support/query-count.ts'
+import { secondServer } from './support/second-server.ts'
 import { meanwhile } from './support/stopped-at.ts'
 
 setDefaultTimeout(120_000)
@@ -280,6 +282,50 @@ async function elsewhere(s: Site, secondsAgo: number, marked: boolean) {
   return s.job(job)
 }
 
+describe(`beside a job (${dialectUnderTest}, story 1257)`, () => {
+  test('another server of the site shows it, and to nobody else', async () => {
+    const s = await site()
+    const second = await secondServer(s.h.server)
+    closing.push(() => second.close())
+    const there = resumed(second, s.h.cookie())
+    const spring = await s.workspace('Spring', 'Spring')
+    const began = await s.begun(await s.ask(`workspaces/${spring}/publish`))
+    expect((await s.over(began, there)).state).toBe('done')
+    expect(await s.job(began.id, there)).toEqual(await s.job(began.id))
+    const other = resumed(second, (await signInAsGroup(s.h, 'editor')).cookie())
+    expect((await other.call(`${API}/changes/jobs/${began.id}`)).status).toBe(404)
+  })
+
+  test('a request that asks for none has none, and sends what it always did', async () => {
+    const s = await site()
+    const sent = async (name: string, path: string, headers: Record<string, string>) => {
+      const statements: string[] = []
+      await countingQueries(
+        s.h.server.db,
+        async () => {
+          const answer = await s.h.call(`${API}/${path}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', ...headers },
+            body: '{}',
+          })
+          expect(answer.status, `${name}: ${await answer.clone().text()}`).toBeLessThan(300)
+          if (answer.status === 202) await s.over((await answer.json()) as Job)
+        },
+        { sending: (sql) => void statements.push(sql) },
+      )
+      return statements
+    }
+    const spring = await s.workspace('Spring', 'Spring')
+    const publish = await sent('publish', `workspaces/${spring}/publish`, {})
+    const undo = await sent('undo', `changes/${await changeNamed(s, 'Spring')}/revert`, {})
+    expect(publish.length).toBeGreaterThan(10)
+    expect([...publish, ...undo].filter((sql) => /remote_job/.test(sql))).toEqual([])
+    const summer = await s.workspace('Summer', 'Summer')
+    const asked = await sent('job', `workspaces/${summer}/publish`, { prefer: 'respond-async' })
+    expect(asked.some((sql) => /remote_job/.test(sql))).toBe(true)
+  })
+})
+
 describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
   test('is failed after a minute of silence, and done where its work was committed', async () => {
     const s = await site()
@@ -394,6 +440,35 @@ describe(`others while a job’s work holds the database (${dialectUnderTest}, s
       { headers: { 'crombolo-workspace': summer } },
     )
     expect(edited.variants[0]?.name).toBe('Summer again')
+  })
+
+  test('a visitor held by it isn’t cut off, and one who isn’t keeps the server’s limit', async () => {
+    const s = await site()
+    const spring = await s.workspace('Spring', 'Spring')
+    const serve = s.h.server.serveOptions.fetch as unknown as (
+      request: Request,
+      server: { requestIP(): null; timeout(request: Request, seconds: number): void },
+    ) => Promise<Response>
+    const visit = async (path: string) => {
+      const given: number[] = []
+      const answer = await serve(new Request(`http://localhost${path}`), {
+        requestIP: () => null,
+        timeout: (_, seconds) => void given.push(seconds),
+      })
+      return { status: answer.status, given }
+    }
+    expect(await visit('/not-there')).toEqual({ status: 404, given: [] })
+    let held: ReturnType<typeof visit> | undefined
+    heldAt(['publish:all-written'], () => {
+      held ??= visit('/not-there-either')
+    })
+    const job = await s.begun(await s.ask(`workspaces/${spring}/publish`))
+    expect((await s.over(job)).state).toBe('done')
+    // Postgres holds nobody.
+    expect(await held).toEqual({
+      status: 404,
+      given: dialectUnderTest === 'sqlite' ? [0, 30] : [],
+    })
   })
 
   test('two publishes asked for together are made one after the other', async () => {
