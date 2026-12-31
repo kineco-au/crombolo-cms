@@ -42,6 +42,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const SECURITY = `${V1}/security/back-office`
@@ -263,6 +264,7 @@ describe('the two sides', () => {
     const copy = join(dir, 'copy')
     mkdirSync(copy)
     writeFileSync(join(copy, 'crombolo.config.ts'), 'export default {}\n')
+    writeFileSync(join(copy, '.env'), ownSettings(process.env))
     // Story 386: a profile names a site; each command names the environment.
     addProfile({ name: 'default', url: 'https://live.example' }, file)
     addProfile({ name: 'staging', url: 'https://staging.example' }, file)

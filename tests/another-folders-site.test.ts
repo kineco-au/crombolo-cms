@@ -256,7 +256,7 @@ describe('a database or a secret that only the shell names', () => {
   let sites: TwoSites
   const shellsDatabase = (): Settings =>
     dialectUnderTest === 'postgres'
-      ? { CROMBOLO_POSTGRES_URL: sites.database('a') }
+      ? { CROMBOLO_POSTGRES_URL: `${sites.database('a')}_shell` }
       : { CROMBOLO_SQLITE_FILE: sites.at('shared.db') }
 
   beforeAll(async () => {
