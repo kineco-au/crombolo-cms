@@ -17,7 +17,8 @@ beforeAll(async () => {
   await closeChanges(s)
 }, 600_000)
 afterAll(async () => {
-  await s?.close()
+  // Not `s.close()`, which finds the generated items' files missing.
+  await s?.h.db.close()
 })
 
 /** How long a step takes and how far memory rose, printed and not asserted. */

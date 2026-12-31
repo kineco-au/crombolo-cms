@@ -1297,9 +1297,7 @@ export async function undoInTheWay(
         moved.push({ key: normaliseUuid(node.key), name: node.text ?? '', by: null })
   }
   for (const { kind, parentKey, after } of undo.orders) {
-    const now = (await documents.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
-      normaliseUuid(n.key),
-    )
+    const now = await documents.ofKind(kind).childOrder(parentKey)
     const left = after.filter((key) => now.includes(key))
     if (now.filter((key) => left.includes(key)).join() === left.join()) continue
     const parent = parentKey ? await nodes.byKey(parentKey) : undefined
@@ -1383,7 +1381,7 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
     const repo = own.ofKind(kind)
     const parentKey = backTo?.parentKey ?? null
     const at = new Map(beside.map((p) => [p.key, p.backTo?.sortOrder as number]))
-    const { items } = await repo.children(parentKey, 0, 10_000)
+    const items = await repo.everyChild(parentKey)
     const rows = await repo.nodes.byKeys(items.map((item) => item.key))
     const moving = await repo.waitingToMove(rows.map((row) => row.id))
     const away = new Set(

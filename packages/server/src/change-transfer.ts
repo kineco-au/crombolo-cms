@@ -4227,7 +4227,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     here: DocumentRepository,
     parentKey: string | null,
   ): Promise<NodeRow[]> {
-    const { items } = await here.children(parentKey, 0, 10_000)
+    const items = await here.everyChild(parentKey)
     const placed = await here.placedChildren(parentKey)
     const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
     return items
