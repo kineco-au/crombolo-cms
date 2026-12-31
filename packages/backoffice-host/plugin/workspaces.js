@@ -227,6 +227,9 @@ export const onInit = async (host, extensionRegistry) => {
   registerWorkspaceBar(extensionRegistry, IN_WORKSPACE)
   const { installNowLive } = await import('./workspace-now-live.js')
   installNowLive()
+  // Story 1121: once, where the drafts they had in Main are now.
+  const { sayDraftsMoved } = await import('./workspace-moved.js')
+  void sayDraftsMoved()
   // Story 682: a change taking someone's rights away hands their open workspaces over.
   const { installHandoverPrompt } = await import('./handover-prompt.js')
   installHandoverPrompt(umbHttpClient)

@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
+  STATE_MOVED_FROM_MAIN,
   STATE_SITE_FILES,
-  STATE_WORKSPACE_UNTIL,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -266,8 +266,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
       'AddWorkspaceUntil',
+      'AddMovedFromMain',
     ])
-    expect(await readState(db)).toBe(STATE_WORKSPACE_UNTIL)
+    expect(await readState(db)).toBe(STATE_MOVED_FROM_MAIN)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

@@ -88,6 +88,21 @@ point at `docs/stories/`.
 
   *Upgrading:* set no time to unpublish until every server is on this release. A workspace that a server on an earlier release publishes keeps its pages up, and whoever set the time is told in their Inbox.
 
+- **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
+  Each person publishes theirs, goes on with it or discards it.
+  - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.
+  - At their next sign-in each person is told once, with *Open* beside each workspace.
+  - A workspace that was already open, approved or scheduled over a draft has no conflict because of the move. One that had agreed to publish the draft still does.
+  - A page that isn't live stays in Main as it is. An item with a time to be published keeps its draft in Main.
+  - `GET workspaces/moved` says where the caller's drafts went, and `POST` that they have been told. A workspace's changes say whose draft an item was, as `draftOf`.
+
+  Migration 184, `AddMovedFromMain`, adds a column to `workspace` and rewrites nothing. No new command. `docs/workspaces.md`, "Drafts moved at the upgrade".
+
+  *Upgrading:*
+  - `crombolo upgrade check` and `crombolo upgrade --plan` say how many drafts move and into how many workspaces, and `crombolo upgrade` moves them as its last step.
+  - A server of 0.117.0 still running can save a draft in Main. It is moved within a minute or two of the last such server stopping, so replace them all soon.
+  - An item that can't be moved is named with the reason, keeps its draft in Main and is tried again each minute.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.

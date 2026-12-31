@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { compareVersions } from '@crombolo/data'
 import { lastReleases, publishedReleases } from './beside-versions.ts'
 import {
   freshDatabase,
@@ -26,13 +27,16 @@ import {
 import {
   accepting,
   approve,
+  draftOf,
   type Held,
   held,
   type Lived,
+  leaveDrafts,
   liveIn,
   lossOf,
   requestOf,
   siteFiles,
+  UNFINISHED,
 } from './lived-in-site.ts'
 import { administrator, answered, NPM, packAll, packedRegistry } from './packed-registry.ts'
 import { UMBRELLA_MANIFEST } from './release-compatibility.ts'
@@ -98,6 +102,26 @@ function differences(was: Held, is: Held): string[] {
       ...is[part].filter((one) => !a.has(one)).map((one) => `${part}: new  ${one.slice(0, 400)}`),
     ]
   })
+}
+
+/** Story 1121: each draft is in a workspace of whoever saved it, and Main has what was live. */
+async function draftsMoved(trial: Trial, release: Release): Promise<void> {
+  const { out } = await release.tried('workspace', 'list', '-o', 'json')
+  const { items } = JSON.parse(out) as {
+    items: Array<{ name: string }>
+  }
+  for (const { page, who, leaves } of UNFINISHED)
+    await trial.check(`the draft of ${who} is in a workspace, and is not live`, async () => {
+      const names = items
+        .map(({ name }) => name)
+        .filter((name) => name.startsWith(leaves ? 'Drafts of people who' : `${who}'s drafts, `))
+      if (names.length !== 1) throw new Error(`Its workspaces: ${names.join(', ') || 'none'}`)
+      const show = ['content', 'show', page, '-o', 'json']
+      const there = await release.crombolo(...show, '--workspace', names[0] as string)
+      if (!there.includes(draftOf(who))) throw new Error(there)
+      const main = await release.crombolo(...show)
+      if (main.includes(draftOf(who)) || !main.includes('As it was')) throw new Error(main)
+    })
 }
 
 /** What still waits is as it was, and what was due goes live. */
@@ -292,6 +316,16 @@ async function tryUpgrade(
     await new Release(work, older, NPM, env, 'files').crombolo('content', 'export', '--all')
     trial.say(`its files are written by ${older}`)
 
+    // A release from 0.118.0 on holds no draft in Main.
+    const drafts = compareVersions(older, '0.118.0') < 0
+    if (drafts) {
+      const quiet = new Release(work, older, NPM, { ...env, CROMBOLO_JOBS: 'off' }, 'site')
+      const saving = await started(quiet.start('all'))
+      await leaveDrafts(quiet, saving)
+      await saving.stop()
+      trial.say('drafts of two people, and of one who left')
+    }
+
     packAll()
     packed = packedRegistry()
     const after = new Release(work, candidate, packed.url, env, 'site')
@@ -307,6 +341,8 @@ async function tryUpgrade(
     await undamaged(trial, after, 'the upgrade')
     const same = differences(lived.held, await held(after))
     if (same.length > 0) trial.fault('the upgrade changed what the site holds', same.join('\n'))
+
+    if (drafts) await draftsMoved(trial, after)
 
     // Each part is tried on a copy of its own, so none is told apart by another.
     const copyOf = async (name: string) => {

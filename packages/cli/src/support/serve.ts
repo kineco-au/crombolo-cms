@@ -44,6 +44,7 @@ import {
   recordWorkflowsSkipped,
   type ServerHandle,
   setting,
+  settleMain,
   siteBundleTrust,
   verifyProvenance,
   type WorkerHandle,
@@ -719,6 +720,7 @@ async function importStartupBundles(
           `${target} was refused: ${result.check.outstanding.length} finding(s) outstanding. Nothing was written, and the site has not started.`,
         )
       }
+      if (isNew) await settleMain(db, { config })
       const c = result.check.counts
       const placed = describePlaced(
         resolved.blobs.size > 0

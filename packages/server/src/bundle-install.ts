@@ -172,6 +172,7 @@ import {
   type StagedImport,
 } from './import-staging.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
+import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -1182,6 +1183,8 @@ export async function installBundleContent(
       error.message,
     ])
   })
+  // Story 1121: a file of an earlier release can hold a draft beside what is live.
+  if (input.firstContent && result.runId) await settleMain(db, { config })
   return { ...result, schema: { before, after: await state() } }
 }
 
