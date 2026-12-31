@@ -10,10 +10,10 @@ import {
   cromboloPlan,
   DbDate,
   migrate,
+  movedFromMainMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
-  workspaceUntilMigration,
 } from '@crombolo/data'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
@@ -434,7 +434,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      workspaceUntilMigration.to,
+      movedFromMainMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
@@ -458,6 +458,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
       'AddWorkspaceUntil',
+      'AddMovedFromMain',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

@@ -28825,6 +28825,46 @@
           }
         },
         {
+          "name": "drafts",
+          "type": "object",
+          "nullable": true,
+          "description": "the drafts moved out of Main, the workspaces they went into, and those left, with why (story 1121)",
+          "fields": [
+            {
+              "name": "moved",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true
@@ -29391,6 +29431,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "drafts",
+          "type": "object",
+          "description": "the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)",
+          "fields": [
+            {
+              "name": "drafts",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "integer"
+            }
+          ]
         },
         {
           "name": "webhookChanges",

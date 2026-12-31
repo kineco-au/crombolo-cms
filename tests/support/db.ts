@@ -449,8 +449,15 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 183 on SQLite and Postgres (story 1117): nothing published comes down at a time. */
+/** The statements that undo 184 on SQLite and Postgres (story 1121). */
+export const MOVED_FROM_MAIN_REWIND: readonly string[] = [
+  'ALTER TABLE workspace DROP COLUMN moved_from_main',
+  "DELETE FROM migration_history WHERE name = 'AddMovedFromMain'",
+]
+
+/** The statements that undo 183, and 184 after it, on SQLite and Postgres (story 1117): nothing published comes down at a time. */
 export const WORKSPACE_UNTIL_REWIND: readonly string[] = [
+  ...MOVED_FROM_MAIN_REWIND,
   ...['at', 'by', 'with', 'pages', 'made', 'of'].map(
     (column) => `ALTER TABLE workspace DROP COLUMN until_${column}`,
   ),

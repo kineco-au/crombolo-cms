@@ -622,7 +622,8 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
     const key = one.body.workspace?.key as string
     const editor = await signInAsGroup(s.h, 'editor', 'editor@example.com')
     const userKey = (await editor.json<{ id: string }>(`${V1}/user/current`)).id
-    await s.ok(await s.send('POST', `${s.routes}/${key}/members`, { userKey }))
+    // Shared before 0.118.0, which shares no change with no workspace.
+    await new WorkspaceRepository(s.h.server.db).addMember(await s.idOf(key), userKey)
     const { contentImport, importStager } = await import('@crombolo/cli')
     const path = `${s.root}/next.tgz`
     await Bun.write(path, await s.file({ [home]: { title: 'Import 2' } }))

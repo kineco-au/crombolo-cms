@@ -4573,6 +4573,15 @@ export function createWorkspacesApi(
         (await requests.coverage(found)).workflows.map((w) => w.workflow.name),
     })
 
+  /** The workspaces that hold what someone had in Main, which they have not been told of. */
+  const movedOf = async (principal: Principal) =>
+    (await workspaces.allMovedFromMain()).filter(
+      (w) =>
+        w.ownerKey === normaliseUuid(principal.id) &&
+        mayUse(w, principal) &&
+        !w.movedFromMain?.told.includes(normaliseUuid(principal.id)),
+    )
+
   const routes = routeTable<Call>([
     // What the back office asks at sign-in (story 380). Answered for everyone: whoever may not
     // work in one is told so rather than refused.
@@ -4606,6 +4615,37 @@ export function createWorkspacesApi(
           found?.state === 'open' &&
           (mayUse(found, principal) || (await looksRound(principal, found)))
         return json({ state: open ? 'open' : 'gone', ...(previewed ? { key } : {}) })
+      }),
+    ),
+
+    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told.
+    read(
+      'moved',
+      guarded(async ({ principal }) => {
+        const mine = await movedOf(principal)
+        return json({
+          workspaces: await Promise.all(
+            mine.map(async (w) => {
+              const keys = [...new Set((await workspaces.changes(w.id)).map((c) => c.key))]
+              const nodes = await new NodeRepository(db).byKeys(keys.filter((k) => UUID.test(k)))
+              return {
+                key: w.key,
+                name: w.name,
+                items: keys.length,
+                pages: nodes.filter((n) => n.objectType === ObjectTypes.Document).length,
+              }
+            }),
+          ),
+        })
+      }),
+    ),
+    write(
+      'POST',
+      'moved',
+      'allowed',
+      guarded(async ({ principal }) => {
+        for (const w of await movedOf(principal)) await workspaces.toldOfMoved(w.id, principal.id)
+        return new Response(null, { status: 204 })
       }),
     ),
 
@@ -5108,6 +5148,10 @@ export function createWorkspacesApi(
           items: items.map((c) => ({
             ...c,
             where: above.get(c.key) ?? [],
+            // Story 1121: whose draft it was, of someone who has left.
+            ...(found.movedFromMain?.whose[c.key]
+              ? { draftOf: found.movedFromMain.whose[c.key] }
+              : {}),
             ...(c.kind === 'changed' && behind.has(c.key) ? { changedInMain: true } : {}),
           })),
         })

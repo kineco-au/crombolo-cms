@@ -243,6 +243,46 @@ export async function approve(server: Node, name: string, hold = false): Promise
   return (await answered(done, 200)).text()
 }
 
+/** Pages live with a draft over each: two people's, and one's who then leaves (story 1121). */
+export const UNFINISHED = [
+  { page: '/Unfinished/First', who: 'Priya', leaves: false },
+  { page: '/Unfinished/Second', who: 'Sam', leaves: false },
+  { page: '/Unfinished/Third', who: 'Lee', leaves: true },
+] as const
+
+export const draftOf = (who: string) => `${who} goes on`
+
+/** Each saves theirs in Main and publishes nothing. `server` runs no jobs, so nothing due goes live. */
+export async function leaveDrafts(release: Release, server: Node): Promise<void> {
+  const api = managementApiPath(DEFAULT_BACKOFFICE_PATH)
+  for (const { page, who, leaves } of UNFINISHED) {
+    const email = `${who.toLowerCase()}@example.com`
+    await release.told(PASSWORD, ...words(`users new ${email} --name ${who} --group admin --stdin`))
+    const { out } = await release.tried('content', 'show', page, '-o', 'json')
+    const { key } = JSON.parse(out) as { key: string }
+    const call = await administrator(server.url, PASSWORD, email)
+    const read = await answered(await call(`${api}/document/${key}`), 200)
+    const { values, variants, template } = (await read.json()) as {
+      values: Array<{ alias: string }>
+      variants: Array<{ culture: string | null; segment: string | null; name: string }>
+      template: unknown
+    }
+    const saved = await call(`${api}/document/${key}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'if-match': read.headers.get('etag') ?? '' },
+      body: JSON.stringify({
+        template,
+        values: values.map((one) =>
+          one.alias === 'title' ? { ...one, value: draftOf(who) } : one,
+        ),
+        variants: variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
+      }),
+    })
+    await answered(saved, 200)
+    if (leaves) await release.crombolo('users', 'disable', email)
+  }
+}
+
 /** Lives in it. `log` is told each thing done. */
 export async function liveIn(
   release: Release,
@@ -356,6 +396,10 @@ export async function liveIn(
     'content new /Archive --type article --set title=Archive --publish',
     'content new /Notices --type notice --set title=Notices --publish',
     'content new /Notices/Waits --type notice --set title=Waits --publish',
+    'content new /Unfinished --type article --set title=Unfinished --publish',
+    ...UNFINISHED.map(
+      ({ page }) => `content new ${page} --type article --set "title=As it was" --publish`,
+    ),
     'content new /Notices/Agreed --type notice --set title=Agreed --publish',
     'content new library:/Hours --type fact --set words=Hours --publish',
     'content new library:/Prices --type fact --set words=Prices --publish',
