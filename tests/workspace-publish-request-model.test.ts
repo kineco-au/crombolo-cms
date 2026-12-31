@@ -19,6 +19,7 @@ import {
 import {
   barLabel,
   besideName,
+  offersUndo,
   readOnlyLine,
   requestLabel,
   requestState,
@@ -144,6 +145,16 @@ describe('elsewhere in the back office', () => {
       { label: 'Send for approval', view: 'send' },
       { label: 'Publish…', view: 'publish' },
     ])
+  })
+
+  test('Undo change is offered only while the workspace can be changed (story 1218)', () => {
+    const change = { key: 'p1' }
+    const open = { member: true, sent: false, requested: false }
+    expect(offersUndo(open, change)).toBe(true)
+    expect(offersUndo({ ...open, sent: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, sent: true, requested: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, member: false }, change)).toBe(false)
+    expect(offersUndo(open, {})).toBe(false)
   })
 
   test('one that only takes pages down is a request to unpublish', () => {
