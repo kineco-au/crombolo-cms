@@ -76,10 +76,15 @@ describe(`a workspace shows what Main does (${dialectUnderTest}, story 1167)`, (
     const pages = async () =>
       (
         await s.read<{
-          kinds: { pages: { folders: string[]; items: { alias: string; folder: string }[] } }
+          kinds: {
+            pages: {
+              folders: string[]
+              items: { alias: string; folder: string; movable: boolean }[]
+            }
+          }
         }>(`${API}/types`, w)
       ).kinds.pages
-    const alias = (await pages()).items.find((item) => item.folder === '')?.alias
+    const alias = (await pages()).items.find((item) => item.movable)?.alias
     await s.ok('POST', `${API}/types/tree-move`, { of: 'pages', alias, folder: 'news' }, w)
     expect((await pages()).items.find((item) => item.alias === alias)?.folder).toBe('news')
     await s.publishing(w)
@@ -167,6 +172,7 @@ describe(`a workspace shows what Main does (${dialectUnderTest}, story 1167)`, (
       ),
     )
     await s.ok('PUT', `/document/${key}`, body('Hello', 'Salut'), w)
+    await s.ok('PUT', `/document/${key}`, body('Hi', 'Salut'), w)
     const history = async (query = '') =>
       s.read<{
         varies: boolean
@@ -174,7 +180,7 @@ describe(`a workspace shows what Main does (${dialectUnderTest}, story 1167)`, (
       }>(`${API}/history/content/${key}/history${query}`, w)
     const all = await history()
     expect(all.varies).toBe(true)
-    const english = await history('?culture=en-US')
+    const english = await history('?show=en-US')
     expect(english.versions.length).toBeLessThan(all.versions.length)
     expect(english.versions.flatMap((v) => v.changes).filter((c) => c.culture === 'fr-FR')).toEqual(
       [],

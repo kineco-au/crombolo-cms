@@ -8622,6 +8622,7 @@ export async function createServer(
         const response = await folderAction('forms', action, request, {
           componentsDir: place.componentsDir,
           writable: place.writable,
+          inWorkspace: place.inWorkspace,
           onChanged:
             !place.inWorkspace && config.schemaStore
               ? async () => {

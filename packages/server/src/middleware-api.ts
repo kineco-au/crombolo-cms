@@ -21,7 +21,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems } from './adapters/route-file-port.ts'
 import { writeFileAtomic } from './atomic-write.ts'
-import { type FolderResult, foldersIn } from './definition-folders.ts'
+import { type FolderResult, foldersIn, withEmptyFolders } from './definition-folders.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import {
   cannotMove,
@@ -92,7 +92,9 @@ export function readMiddleware(options: {
   )
   return {
     modules,
-    folders: held ? actionFoldersOf(modules) : foldersIn(options.componentsDir, 'middleware'),
+    folders: held
+      ? withEmptyFolders(actionFoldersOf(modules), options.componentsDir, 'middleware')
+      : foldersIn(options.componentsDir, 'middleware'),
     middleware,
     /** Every one kept as a file is off, by the server's own setting. */
     allOff: !options.site.on,

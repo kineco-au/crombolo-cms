@@ -19,6 +19,7 @@ import {
   folderPath,
   foldersIn,
   renameFolder,
+  withEmptyFolders,
 } from './definition-folders.ts'
 import { addressesLost, filesCalling } from './route-changes.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -87,7 +88,9 @@ export function readRoutes(options: {
   )
   return {
     modules,
-    folders: held ? actionFoldersOf(modules) : foldersIn(options.componentsDir, 'routes'),
+    folders: held
+      ? withEmptyFolders(actionFoldersOf(modules), options.componentsDir, 'routes')
+      : foldersIn(options.componentsDir, 'routes'),
     addresses,
     editable,
     readOnlyBecause: options.readOnlyBecause,
