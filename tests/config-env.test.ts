@@ -76,7 +76,7 @@ describe('loadConfig reads the environment', () => {
         environment: 'local',
         protected: true,
         approvals: false,
-        maxUploadBytes: 50 * 1024 ** 3,
+        maxUploadBytes: 8 * 1024 ** 3,
       },
       trackRedirects: true,
       applyBundleContentOnInstall: true,
