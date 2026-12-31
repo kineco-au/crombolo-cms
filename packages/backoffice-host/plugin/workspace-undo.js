@@ -7,6 +7,7 @@ import { ask } from './ask.js'
 import { undoOf, WORKSPACES_CHANGED, workspacesApi } from './workspace-client.js'
 import { COPY_LABEL, copyChange } from './workspace-copy.js'
 import { marksNow, watchMarks } from './workspace-marks.js'
+import { offersUndo } from './workspace-request-model.js'
 
 export const UNDO_LABEL = 'Undo change'
 
@@ -32,9 +33,16 @@ export function undoTarget(unique) {
   return target ? { workspace, target } : undefined
 }
 
+/** The same, where the workspace can be changed: none while it is sent (story 1218). */
+export function undoableTarget(unique) {
+  const found = undoTarget(unique)
+  const { sent, requested } = marksNow().marks
+  return found && offersUndo({ member: true, sent, requested }, { key: unique }) ? found : undefined
+}
+
 /**
  * The tree menu's "Copy to workspace…" (story 678) and "Undo change" for an item marked as
- * changed, none for any other; `send` runs each as the tree runs its own changes, answered
+ * changed, the first alone while the workspace is sent, and none for any other; `send` runs each as the tree runs its own changes, answered
  * `{ ok, message }`.
  */
 export function undoChoices(host, unique, send) {
@@ -49,12 +57,14 @@ export function undoChoices(host, unique, send) {
         (error) => ({ ok: false, message: error.message }),
       ),
     )
+  const copy = {
+    label: COPY_LABEL,
+    icon: 'icon-documents',
+    run: () => answered(() => copyChange(host, workspace, { name: target.name, item })),
+  }
+  if (!undoableTarget(unique)) return [copy]
   return [
-    {
-      label: COPY_LABEL,
-      icon: 'icon-documents',
-      run: () => answered(() => copyChange(host, workspace, { name: target.name, item })),
-    },
+    copy,
     {
       label: UNDO_LABEL,
       icon: 'icon-undo',

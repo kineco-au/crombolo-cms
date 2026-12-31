@@ -143,7 +143,7 @@ point at `docs/stories/`.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
-- **A workspace that waits has no *Undo change* on its page (1218).** Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
+- **A workspace that waits has no *Undo change* on its page (1218),** nor in the *Actions* and the tree menu of what it changed. Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
 
   No migration and no new command. *Upgrading:* nothing to do.
 

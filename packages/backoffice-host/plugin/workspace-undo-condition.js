@@ -1,11 +1,12 @@
 /**
  * `Crombolo.Condition.ChangedInWorkspace` (story 677): an item the tab's workspace changed,
- * which "Undo change" can put back, in its tree menu and its own Actions.
+ * which "Undo change" can put back, in its tree menu and its own Actions. With `whileOpen`,
+ * only while the workspace can be changed.
  */
 import { UMB_ENTITY_CONTEXT } from '@umbraco-cms/backoffice/entity'
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry'
 import { watchMarks } from './workspace-marks.js'
-import { undoTarget } from './workspace-undo.js'
+import { undoableTarget, undoTarget } from './workspace-undo.js'
 
 export class CromboloChangedInWorkspaceCondition extends UmbConditionBase {
   #unique
@@ -24,7 +25,8 @@ export class CromboloChangedInWorkspaceCondition extends UmbConditionBase {
   }
 
   #check() {
-    this.permitted = this.#unique !== undefined && undoTarget(this.#unique) !== undefined
+    const target = this.config?.whileOpen ? undoableTarget : undoTarget
+    this.permitted = this.#unique !== undefined && target(this.#unique) !== undefined
   }
 
   destroy() {

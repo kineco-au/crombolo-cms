@@ -28,6 +28,7 @@ Read 2026-12-31 while `1138` was built, in `packages/backoffice-host/plugin/work
 **What happened, from a run** of the new browser test before the change: sent for approval, the workspace's page still had *Undo change*. Pressed, it asked "Undo the changes to …?", and once confirmed the page said "Waiting for approval, so it can't be changed." Nothing was undone.
 
 - **Hidden** by `offersUndo` (`workspace-request-model.js`), for a workspace that is sent, which one approved, scheduled or requested is too.
+- **In the tree menu and the item's *Actions*** it was offered too, tried in a browser, and is hidden by the same rule (`undoableTarget`, `workspace-undo.js`). *Copy to workspace…* stays there: the server lets a waiting workspace be copied from (`sentRefuses`).
 - **The server's refusal** was held by a test already: `tests/workspace-requests.test.ts` undoes a change of a workspace that waits, and is answered 409 with those words.
 
 No operation or command is added.
