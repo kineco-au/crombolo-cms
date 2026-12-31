@@ -46,6 +46,9 @@ const run = (...args: string[]) =>
     cwd: laptop,
     env: {
       ...process.env,
+      // The laptop's own, apart from the database under test.
+      CROMBOLO_DB: 'sqlite',
+      CROMBOLO_SQLITE_FILE: ':memory:',
       CROMBOLO_PROFILES_FILE: join(site.dir, 'profiles'),
       CROMBOLO_TOKEN: site.token,
     },
