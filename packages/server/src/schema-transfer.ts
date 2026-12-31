@@ -36,6 +36,7 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
+  bringWorkflowsLevel,
   isSetupFile,
   loadSchemaDirectory,
   nextSchemaVersion,
@@ -44,6 +45,7 @@ import {
   type SchemaUrls,
   type SyncReport,
   stopsChange,
+  TYPE_IN_USE,
   validateSchemaSet,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
@@ -60,6 +62,7 @@ import {
 import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, importSchema, type SchemaImportResult } from './schema.ts'
+import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { type WorkflowsNow, workflowsNow } from './workflows-now.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
@@ -217,6 +220,55 @@ const FROM: Record<SchemaEditBy, string> = {
   schema: 'from the command line',
   administrator: 'from the command line',
   host: "by the site's host",
+}
+
+/** What an edit's check found. */
+export interface EditFound {
+  problems: readonly string[]
+  findings: ReadonlyArray<
+    Pick<Finding, 'kind' | 'code' | 'message'> &
+      Partial<Pick<Finding, 'subjectType' | 'subjectName'>>
+  >
+  answers: readonly AnswersLost[]
+  /** The user groups its workflows name that the site lacks. */
+  unknown: readonly string[]
+}
+
+/** Whether an edit goes ahead, by what its check found: what of members' answers may go, or why not. Pure. */
+export function editDecided(
+  asked: Pick<SchemaEdit, 'accept' | 'retire' | 'check'>,
+  { problems, findings, answers, unknown }: EditFound,
+): { accept: string[]; retire: boolean } | Extract<SchemaOutcome, { ok: false }> {
+  if (problems.length > 0)
+    return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
+  if (unknown.length > 0)
+    return refused(
+      409,
+      `There is no user group ${unknown.map((alias) => `"${alias}"`).join(', ')} on this site.`,
+      undefined,
+      'unknown-group',
+    )
+  const types = answers.filter(({ field }) => field === null)
+  const accept = [...(asked.accept ?? []), ...(asked.retire ? types.map(({ id }) => id) : [])]
+  const asks = notAccepted(answers, accept)
+  const retired = types.filter((one) => asked.check || !asks.includes(one)).map(({ type }) => type)
+  const goes = (f: EditFound['findings'][number]) =>
+    f.code === TYPE_IN_USE &&
+    (asked.retire === true ||
+      (f.subjectType === 'member-type' && retired.includes(f.subjectName ?? '')))
+  const stopping = findings.filter((f) => stopsChange(f) && !goes(f))
+  if (stopping.length > 0)
+    return refused(
+      409,
+      stopping.every((f) => f.code === 'sync-refused')
+        ? 'The site would not accept it.'
+        : "It would change the site's content.",
+      stopping.map((f) => f.message),
+      stopping.some((f) => f.code === TYPE_IN_USE) ? 'removed-with-content' : 'blocked',
+    )
+  return asks.length > 0 && !asked.check
+    ? losesAnswers(asks)
+    : { accept, retire: asked.retire === true || retired.length > 0 }
 }
 
 /** Why an edit is refused before it is read against the site, or undefined. Pure. */
@@ -621,6 +673,9 @@ export function createSchemaTransfer(
     return { ok: true, action: result.report?.action }
   }
 
+  /** Workflows as Settings has them, where the files here are from before (story 1228). */
+  const workflowsLevel = () => bringWorkflowsLevel(db, config.schemaDir, config.componentsDir)
+
   /** Those an edit removes that an open workspace changed. */
   async function heldInWorkspaces(edits: SchemaWrites): Promise<string[]> {
     const files = new WorkspaceFileRepository(db)
@@ -804,7 +859,8 @@ export function createSchemaTransfer(
     },
 
     /** Every definition by its key in the site, for a command that edits one of them (story 1256). */
-    definitions(): { version: string; files: Record<string, string> } {
+    async definitions(): Promise<{ version: string; files: Record<string, string> }> {
+      if (config.schemaWritable) await workflowsLevel()
       return {
         version: currentSettings().version,
         files: Object.fromEntries([...definitionsWith({})].sort(([a], [b]) => a.localeCompare(b))),
@@ -832,6 +888,7 @@ export function createSchemaTransfer(
         return refused(409, NOT_WRITABLE[by], undefined, 'not-writable')
       const asksWrongly = editProblem(asked, by)
       if (asksWrongly) return asksWrongly
+      if (by !== 'schema') await workflowsLevel()
       if (asked.base) {
         const moved = movedOn(asked.base)
         if (moved.length > 0) return changedHere(moved)
@@ -858,53 +915,20 @@ export function createSchemaTransfer(
           )
       }
       if (by !== 'schema') {
+        const behind = filesHeldBack(config)
+        if (behind) return refused(409, behind, undefined, 'server-behind')
         const here = { version, revision: config.schemaRevision }
         if (compareStates(here, await currentSchemaState(db)) < 0)
           return refused(409, FILES_BEHIND, undefined, 'files-behind')
       }
       const { problems, findings, settings, answers, workflows } = await check(edits)
-      if (problems.length > 0)
-        return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
-      const { unknown, withdraws } = Object.keys(edits).some(isWorkflowPath)
-        ? await workflowsAsked(workflows)
-        : { unknown: [], withdraws: [] }
-      if (unknown.length > 0)
-        return refused(
-          409,
-          `There is no user group ${unknown.map((alias) => `"${alias}"`).join(', ')} on this site.`,
-          undefined,
-          'unknown-group',
-        )
-      const accept = [
-        ...(asked.accept ?? []),
-        ...(asked.retire ? answers.flatMap(({ field, id }) => (field === null ? [id] : [])) : []),
-      ]
-      const asks = notAccepted(answers, accept)
-      const retired = new Set(
-        answers.flatMap((one) =>
-          one.field === null && (asked.check || !asks.includes(one)) ? [one.type] : [],
-        ),
-      )
-      const stopping = findings.filter(
-        (f) =>
-          stopsChange(f) &&
-          !(
-            f.code === 'type-removed-with-content' &&
-            (asked.retire || (f.subjectType === 'member-type' && retired.has(f.subjectName ?? '')))
-          ),
-      )
-      if (stopping.length > 0)
-        return refused(
-          409,
-          stopping.every((f) => f.code === 'sync-refused')
-            ? 'The site would not accept it.'
-            : "It would change the site's content.",
-          stopping.map((f) => f.message),
-          stopping.some((f) => f.code === 'type-removed-with-content')
-            ? 'removed-with-content'
-            : 'blocked',
-        )
-      if (asks.length > 0 && !asked.check) return losesAnswers(asks)
+      const { unknown, withdraws } =
+        problems.length === 0 && Object.keys(edits).some(isWorkflowPath)
+          ? await workflowsAsked(workflows)
+          : { unknown: [], withdraws: [] }
+      const decided = editDecided(asked, { problems, findings, answers, unknown })
+      if ('ok' in decided) return decided
+      const { accept, retire } = decided
       const notes = findings
         .filter((f) => f.kind === 'auto' || f.kind === 'person')
         .map((f) => f.message)
@@ -921,7 +945,7 @@ export function createSchemaTransfer(
 
       const committed = await commit(
         { ...edits, ...(settings ? { [settings.path]: settings.text } : {}) },
-        { retire: asked.retire || retired.size > 0, base: asked.base, answersAccepted: accept },
+        { retire, base: asked.base, answersAccepted: accept },
       )
       if (!committed.ok) return committed
       await audit(

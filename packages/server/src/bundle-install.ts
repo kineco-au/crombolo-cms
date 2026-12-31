@@ -661,7 +661,7 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
   left?: LeftHere[]
-  /** Story 946: the languages the file has content in and the site lacks, to add before it comes in. */
+  /** Story 946: the languages the file has and the site lacks, to add before it comes in. */
   missingLanguages?: MissingLanguage[]
   /** Nothing outstanding: the bundle would import cleanly. */
   clean: boolean

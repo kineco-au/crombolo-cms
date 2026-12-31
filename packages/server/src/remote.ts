@@ -123,6 +123,7 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import { HOST_DEFINITIONS } from './host-definitions.ts'
 import { createHostedGroups, type HostedGroupsOptions } from './hosted-groups.ts'
 import { filesToDelete } from './import-deletes.ts'
 import { BUNDLE_OPTIONS, importOptions } from './import-options.ts'
@@ -526,6 +527,7 @@ export function createRemote(options: RemoteOptions): Remote {
       LIVE_SITE_CAPABILITY,
       'media-fetch',
       MEDIA_LANGUAGES,
+      HOST_DEFINITIONS,
       'push-check',
       'audit',
       'content-query',
