@@ -199,8 +199,11 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
     await step(
       `${candidate} names the two of ${older} as still running, and nothing else`,
       async () => {
-        // It exits with a problem where one there is, as these are.
-        const { code, out, err } = await after.tried('status', '-o', 'json')
+        // In production a command needs somebody signed in, and nobody is on this site.
+        const env = { ...database.env, CROMBOLO_CLI_ACCESS: 'open' }
+        const asked = new Release(work, candidate, (packed as { url: string }).url, env)
+        // It exits with a problem where there is one, as these are.
+        const { code, out, err } = await asked.tried('status', '-o', 'json')
         const said = `crombolo status exited with ${code}:\n${out}${err}`
         const named = out.startsWith('{') ? serversNamed(out) : []
         if (named.join() !== [`api ${older}`, `web ${older}`].join())
