@@ -33,7 +33,7 @@ Shown by failing tests the same day, and mended with it:
 
 What is inside an item isn't asked: restoring or deleting one the reader may open takes what is in it along, and the back office's list says how many of those there are.
 
-**To be decided by the maintainer:** what the back office's *Empty* does for someone who may not open all that is in the bin. It deletes everything of its kind today.
+**Decided by the maintainer, 2026-12-31:** *Empty* deletes what its reader may open and leaves the rest, in the back office as from the command line, and says how many stay. Its question counts only what goes. It deleted everything of its kind before.
 
 ## Acceptance criteria
 
