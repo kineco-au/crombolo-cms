@@ -32,6 +32,11 @@ so it stays complete. Only the Postgres address (`CROMBOLO_POSTGRES_URL`, which
 carries the password), the lock timeout and the path to Deno have no field: they
 belong to the machine the site runs on, not to the site.
 
+A setting that takes a number refuses anything else (story `1212`): the site does not start,
+and says which setting it is, what it was given and what it takes, as the *Takes* column below
+does. The same number in `crombolo.config.ts` is held to the same. An empty variable is
+read as it always was. `crombolo upgrade check` names one before an upgrade does.
+
 Grouped settings — `seo`, `remote`, `deliveryApi` — publish field by field, so a
 config file that sets the title suffix keeps the environment's sitemap switch.
 Relative paths are resolved against the site's own folder, not wherever the
@@ -84,18 +89,18 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_SQLITE_FILE` | string | `crombolo.sqlite` | The SQLite file, relative to the site, or `:memory:`. Read by the server and the command line. |
 | `CROMBOLO_POSTGRES_URL` | string | — | The Postgres connection string. Required when the database is Postgres. Read by the server and the command line. Kept secret: never printed. |
 | `DATABASE_URL` | string | — | Used as the Postgres connection string when `CROMBOLO_POSTGRES_URL` is unset. Read by the server and the command line. Kept secret: never printed. |
-| `CROMBOLO_LOCK_TIMEOUT_SECONDS` | number | `15` | How long a content write waits for another, or a request for a database connection, before it gives up and answers 503. Read by the server and the command line. |
+| `CROMBOLO_LOCK_TIMEOUT_SECONDS` | number above 0 | `15` | How long a content write waits for another, or a request for a database connection, before it gives up and answers 503. Read by the server and the command line. |
 | `CROMBOLO_PG_DUMP` | string | — | A shell command that backs up Postgres before a repair, an upgrade, an import or a purge, in place of the backup written to the backups folder. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON`. Read by the server and the command line. |
 | `CROMBOLO_BACKUPS_DIR` | string | `backups` | Where `crombolo backup`, and the backup taken before an upgrade, an import or a purge, are written; the newest ten are kept. Read by the server and the command line. |
 | `CROMBOLO_UPGRADE_POLICY` | `strict`, `pending-allowed` | strict in production, else pending-allowed | Whether findings that need a person stop an upgrade. Read by the server and the command line. |
 | `CROMBOLO_VERSION_CLEANUP` | `true` / `false` | `false` | Runs the hourly clean-up of old content versions. |
 | `CROMBOLO_VERSION_CLEANUP_KEEP_ALL_DAYS` | number | `7` | The clean-up keeps every version newer than this many days. A content type's own policy wins. |
 | `CROMBOLO_VERSION_CLEANUP_KEEP_LATEST_DAYS` | number | `90` | After that, it keeps each day's latest version for this many days. |
-| `CROMBOLO_AUDIT_RETENTION_DAYS` | number | `365` | How many days the audit log keeps an entry. `0` keeps them all. |
-| `CROMBOLO_EXTENSION_ACTIVITY_DAYS` | number | `14` | How many days what each extension did is kept for its Activity view in Settings, under Extensions. `0` keeps nothing. |
-| `CROMBOLO_DELETED_MEDIA_DAYS` | number | `30` | How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once. |
-| `CROMBOLO_RECYCLE_BIN_DAYS` | number | `30` | How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it. |
-| `CROMBOLO_EVENT_RETENTION_DAYS` | number | `30` | How many days delivered webhooks, their log, and sent change events are kept. Failed ones stay until retried. `0` keeps them all. |
+| `CROMBOLO_AUDIT_RETENTION_DAYS` | whole number, 0 or more | `365` | How many days the audit log keeps an entry. `0` keeps them all. |
+| `CROMBOLO_EXTENSION_ACTIVITY_DAYS` | whole number, 0 or more | `14` | How many days what each extension did is kept for its Activity view in Settings, under Extensions. `0` keeps nothing. |
+| `CROMBOLO_DELETED_MEDIA_DAYS` | whole number, 0 or more | `30` | How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once. |
+| `CROMBOLO_RECYCLE_BIN_DAYS` | whole number, 0 or more | `30` | How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it. |
+| `CROMBOLO_EVENT_RETENTION_DAYS` | whole number, 0 or more | `30` | How many days delivered webhooks, their log, and sent change events are kept. Failed ones stay until retried. `0` keeps them all. |
 
 ### Sign-in and secrets
 
@@ -152,16 +157,16 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CONTENT_EDITED_AT` | string | `` | Where a locked site's content is edited: the address of the other site's back office, which an item opened here links to and every refusal of a write names. |
 | `CROMBOLO_CONTENT_CLIENT_ID` | string | — | On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. |
 | `CROMBOLO_CONTENT_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
-| `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
+| `CROMBOLO_PURGE_AFTER_DAYS` | number, 0 or more | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
 | `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is published: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
-| `CROMBOLO_LINK_MAX_DAYS` | number | `0` | The longest a link made for someone to look at a workspace or at Main may last, in days. 0 makes no such links. |
-| `CROMBOLO_WORKSPACE_LINK_MAX_DAYS` | number | — | Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up. |
-| `CROMBOLO_WORKSPACE_SITES` | number | `3` | How many workspaces one server keeps ready to be looked at at once. |
-| `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` | number | `15` | How long a workspace is kept ready after the last time it was looked at. |
-| `CROMBOLO_WORKSPACE_PROCESSES` | number | `10` | How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for. Where the memory limit is known, the default is as many as half of it has room for at 192 MB each: 1 on 512 MB. |
-| `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | number | `30` | How long a workspace with changed templates is kept running after the last time it was looked at. |
-| `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it. |
-| `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
+| `CROMBOLO_LINK_MAX_DAYS` | number, 0 or more | `0` | The longest a link made for someone to look at a workspace or at Main may last, in days. 0 makes no such links. |
+| `CROMBOLO_WORKSPACE_LINK_MAX_DAYS` | number, 0 or more | — | Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up. |
+| `CROMBOLO_WORKSPACE_SITES` | number above 0 | `3` | How many workspaces one server keeps ready to be looked at at once. |
+| `CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES` | number above 0 | `15` | How long a workspace is kept ready after the last time it was looked at. |
+| `CROMBOLO_WORKSPACE_PROCESSES` | number above 0 | `10` | How many workspaces with changed templates one server shows at once, each kept apart from the site. Past it, the one least recently looked at is stopped, and started again when next asked for. Where the memory limit is known, the default is as many as half of it has room for at 192 MB each: 1 on 512 MB. |
+| `CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES` | number above 0 | `30` | How long a workspace with changed templates is kept running after the last time it was looked at. |
+| `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number above 0 | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it. |
+| `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number above 0 | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
 | `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
 | `CROMBOLO_MAIN_WORKSPACE_ONLY` | `true` / `false` | `false` | Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, but for folders and member types, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval. Read by the server and the command line. |
 | `CROMBOLO_WORKFLOWS` | `true` / `false` | — | Turns approval workflows on or off for the whole site, winning over the toggle on the Workflows card. Unset, the toggle decides. Read by the server and the command line. |
@@ -191,7 +196,7 @@ rather than the running server. Secret ones are never printed or logged.
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
 | `CROMBOLO_MEDIA_DIR` | string | `media` | Where uploaded files live on this disk, served at `/media/`. |
-| `CROMBOLO_MEDIA_CACHE_MB` | number | `64` | How much memory, in megabytes, each server gives to the media items it has used most recently. Others are looked up when asked for. |
+| `CROMBOLO_MEDIA_CACHE_MB` | number above 0 | `64` | How much memory, in megabytes, each server gives to the media items it has used most recently. Others are looked up when asked for. |
 | `CROMBOLO_MEDIA_STORE` | `filesystem`, `s3`, `azure` | `filesystem` | Where media files are kept. An unrecognised value falls back to the file system. |
 | `CROMBOLO_MEDIA_PUBLIC_URL` | string | — | A CDN in front of the media folder: browsers are sent there instead of being served by this server. |
 | `CROMBOLO_MEDIA_S3_BUCKET` | string | — | S3: the bucket. |
@@ -251,7 +256,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_LIVE_SITE` | string | — | The address of the live site this site's content goes to, such as `https://www.example.com`. Set, the members and form entries kept there are worked on from here, and the back office shows the live site beside this one. |
 | `CROMBOLO_LIVE_SITE_CLIENT_ID` | string | — | The client id of the service account on the live site this site signs in as. Required with `CROMBOLO_LIVE_SITE`. |
 | `CROMBOLO_LIVE_SITE_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
-| `CROMBOLO_LIVE_SITE_TIMEOUT_MS` | number | `5000` | How long, in milliseconds, a call to the live site may take before it counts as not answering. |
+| `CROMBOLO_LIVE_SITE_TIMEOUT_MS` | whole number, at least 1 | `5000` | How long, in milliseconds, a call to the live site may take before it counts as not answering. |
 | `CROMBOLO_SIDE_NAMES` | list | This site,Live site | Each side's name in the back office: this site's, then the live site's, separated by a comma. |
 
 ### Public site
@@ -259,7 +264,7 @@ rather than the running server. Secret ones are never printed or logged.
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
 | `CROMBOLO_COUNT_SEARCHES` | `true` / `false` | `true` | Counts what visitors search the site for, listed in the back office under Insights. Nothing is kept of who searched. Settings, under Search, can change it. |
-| `CROMBOLO_KEEP_SEARCHES_MONTHS` | number | `12` | How many months the counts of what visitors search for are kept. `0` keeps them all. Settings, under Search, can change it. |
+| `CROMBOLO_KEEP_SEARCHES_MONTHS` | whole number, 0 or more | `12` | How many months the counts of what visitors search for are kept. `0` keeps them all. Settings, under Search, can change it. |
 | `CROMBOLO_INDEXABLE` | `true` / `false` | `true` | Off keeps search engines out entirely, for a staging site: robots are refused, there is no sitemap and every page asks not to be indexed. |
 | `CROMBOLO_PUBLIC_URL` | string | — | Where visitors see the site, when that is an app on another address, such as https://www.example.com. Used for preferred addresses, the sitemap and robots.txt. |
 | `CROMBOLO_SHOW_ERROR_DETAILS` | `true` / `false` | — | Shows a server error's message, the template file and line, and the stack on the error page. On in development, off otherwise; with it off a visitor sees only the error's reference, which the log carries too. |
@@ -273,13 +278,13 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_DELIVERY_API_PRIVATE` | `true` / `false` | `false` | Makes the Delivery API private: every request needs the key. Unset, it serves what the site publishes. |
 | `CROMBOLO_DELIVERY_API_MEDIA` | `true` / `false` | `false` | The Delivery API serves media as well as content. |
 | `CROMBOLO_DELIVERY_API_CORS_ORIGINS` | list | any site, while the API is public | Narrows which other sites may call the Delivery API from the browser, such as https://app.example.com, separated by commas. |
-| `CROMBOLO_CACHE_MAX_AGE` | number | — | Seconds browsers and a CDN may reuse a page, an API answer or a media item before asking again; 0 keeps nothing. Unset, nothing is kept. |
-| `CROMBOLO_CACHE_STALE_WHILE_REVALIDATE` | number | — | Seconds an out-of-date copy may still be shown while a fresh one is fetched. |
+| `CROMBOLO_CACHE_MAX_AGE` | number, 0 or more | — | Seconds browsers and a CDN may reuse a page, an API answer or a media item before asking again; 0 keeps nothing. Unset, nothing is kept. |
+| `CROMBOLO_CACHE_STALE_WHILE_REVALIDATE` | number, 0 or more | — | Seconds an out-of-date copy may still be shown while a fresh one is fetched. |
 | `CROMBOLO_CACHE_TAG_HEADER` | string | — | The header your CDN purges by, such as Surrogate-Key or Cache-Tag. Set, every answer lists the pages and media in it. |
 | `CROMBOLO_CACHE_MODE` | `lifetime`, `check` | `lifetime` | How a CDN keeps copies: for the lifetime set above, or, with check, kept and checked back with the site before each use, served at once while checking and while the site is down. Check suits a CDN with no purge set up. |
-| `CROMBOLO_CACHE_STALE_IF_ERROR` | number | `604800` | Seconds a kept copy may still be served while the site is answering with errors. Applies whenever copies are kept. |
-| `CROMBOLO_CACHE_CHECK_FLOOR` | number | `60` | With check, seconds a copy is kept before checking when checking means showing the page again, so each CDN location does so at most this often. |
-| `CROMBOLO_COMMERCE_CACHE_SECONDS` | number | `60` | Seconds a product read from the shop is used before the shop is asked again. A change the shop announces shows at once. |
+| `CROMBOLO_CACHE_STALE_IF_ERROR` | number, 0 or more | `604800` | Seconds a kept copy may still be served while the site is answering with errors. Applies whenever copies are kept. |
+| `CROMBOLO_CACHE_CHECK_FLOOR` | number, 0 or more | `60` | With check, seconds a copy is kept before checking when checking means showing the page again, so each CDN location does so at most this often. |
+| `CROMBOLO_COMMERCE_CACHE_SECONDS` | number, 0 or more | `60` | Seconds a product read from the shop is used before the shop is asked again. A change the shop announces shows at once. |
 | `CROMBOLO_CACHE_VALIDATOR` | string | `body` | How a CDN checking a kept copy is answered: body renders the page and compares it; published answers from what was last published, without rendering. Use published only when no page shows the time or anything else that changes without a publish. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_URL` | string | — | Where Preview opens a page in your app, such as https://app.example.com/preview?path={path}&token={token}. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES` | number | `60` | How long a preview opened in your app keeps working. |
@@ -305,18 +310,18 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_LOG_TO_CONSOLE` | `true` / `false` | `true` | Log events are also printed to the console. |
 | `CROMBOLO_LOG_CONSOLE_FORMAT` | `text`, `json` | `text` | How events are printed on the console: `text` to be read, or `json`, one line per event as the log files hold it, for a log collector. The container image sets `json`. |
 | `CROMBOLO_TRACE_REQUESTS` | `true` / `false` | `false` | Prints a line on the console as each request arrives and as it is answered. |
-| `CROMBOLO_HEAP_INTERVAL_SECONDS` | number | `0` | Every this many seconds, prints the memory in use and the requests in flight. `0` is off. |
+| `CROMBOLO_HEAP_INTERVAL_SECONDS` | number, 0 or more | `0` | Every this many seconds, prints the memory in use and the requests in flight. `0` is off. |
 
 ### Memory
 
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `CROMBOLO_MEMORY_LIMIT_MB` | number | — | The memory the site may have, for an instance that is not a container with a limit of its own, which is read and wins. With neither, the site does not watch its memory. |
-| `CROMBOLO_MEMORY_WARN_PERCENT` | number | `80` | Past this much of the memory limit, administrators are told the site is close to it. |
-| `CROMBOLO_MEMORY_SHED_PERCENT` | number | `90` | Past this much of the memory limit, previews of workspaces with changed templates and the background jobs that can wait are paused until the site has been under the warning for a minute. |
+| `CROMBOLO_MEMORY_LIMIT_MB` | number, 0 or more | — | The memory the site may have, for an instance that is not a container with a limit of its own, which is read and wins. With neither, the site does not watch its memory. |
+| `CROMBOLO_MEMORY_WARN_PERCENT` | number above 0 | `80` | Past this much of the memory limit, administrators are told the site is close to it. |
+| `CROMBOLO_MEMORY_SHED_PERCENT` | number above 0 | `90` | Past this much of the memory limit, previews of workspaces with changed templates and the background jobs that can wait are paused until the site has been under the warning for a minute. |
 | `CROMBOLO_SUPERVISED` | `true` / `false` | `false` | Says that something starts the site again when it exits: a container’s restart policy, systemd or a hosting platform. A site still short of memory with everything paused then restarts itself. `crombolo start` alone does not start it again. |
-| `CROMBOLO_MEMORY_RESTART_MINUTES` | number | `5` | How long a supervised site stays short of memory, with everything paused, before it restarts itself. One already short this soon after starting does not: a restart would not help. |
-| `CROMBOLO_MEMORY_RESTART_EVERY_MINUTES` | number | `60` | The least time between two such restarts. |
+| `CROMBOLO_MEMORY_RESTART_MINUTES` | number above 0 | `5` | How long a supervised site stays short of memory, with everything paused, before it restarts itself. One already short this soon after starting does not: a restart would not help. |
+| `CROMBOLO_MEMORY_RESTART_EVERY_MINUTES` | number above 0 | `60` | The least time between two such restarts. |
 
 ### Telemetry
 
@@ -326,20 +331,20 @@ rather than the running server. Secret ones are never printed or logged.
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | string | — | Where traces alone are sent, in place of the collector above. |
 | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | string | — | Where metrics alone are sent, in place of the collector above. |
 | `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | string | — | Where log lines alone are sent, in place of the collector above. |
-| `OTEL_METRIC_EXPORT_INTERVAL` | number | `60000` | Milliseconds between sending the metrics. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | number above 0 | `60000` | Milliseconds between sending the metrics. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | string | — | Headers sent with every export, usually the API key, as `name=value` pairs separated by commas. Never shown in the back office. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf`, `http/json` | `http/protobuf` | How exports are written. |
 | `OTEL_SERVICE_NAME` | string | — | The name the site's telemetry is filed under; the site's name when unset. |
 | `OTEL_RESOURCE_ATTRIBUTES` | string | — | More attributes for everything sent, such as `deployment.environment.name=production`, separated by commas. |
 | `OTEL_TRACES_SAMPLER` | string | `parentbased_always_on` | Which traces are kept: `parentbased_traceidratio` with `OTEL_TRACES_SAMPLER_ARG=0.1` keeps a tenth, for a busy site. |
-| `OTEL_TRACES_SAMPLER_ARG` | number | — | The sampler's ratio, from 0 to 1. |
+| `OTEL_TRACES_SAMPLER_ARG` | number from 0 to 1 | — | The sampler's ratio, from 0 to 1. |
 | `CROMBOLO_TRUSTED_PROXIES` | list | — | The load balancers or CDN in front of the site, as addresses or ranges such as `10.0.0.0/8`, separated by commas. A trace a request arrives with is continued only from one of them. |
 
 ### Command line
 
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `CROMBOLO_BOOT_ATTEMPTS` | number | `10` | How many times `crombolo start` tries to start the site, waiting longer each time, before it exits. Read by the command line. |
+| `CROMBOLO_BOOT_ATTEMPTS` | number above 0 | `10` | How many times `crombolo start` tries to start the site, waiting longer each time, before it exits. Read by the command line. |
 | `CROMBOLO_ACTOR` | string | the account running the command | Who the audit log records for a command, for a pipeline acting for someone. Read by the command line. |
 | `CROMBOLO_PROFILE` | string | — | The profile a command acts on when it is not given `--profile`, for a shell or a job. Read by the command line. |
 | `CROMBOLO_WORKSPACE` | string | — | The workspace a command reads and changes when it is not given `--workspace`, for a shell or a job. Read by the command line. |
@@ -350,7 +355,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CREDENTIALS_FILE` | string | `~/.crombolo/credentials` | The file sign-ins are kept in when they are not in the keychain, for tests and unusual machines. Read by the server and the command line. |
 | `CROMBOLO_CLI_ACCESS` | `open`, `sign-in` | `sign-in` in production, `open` otherwise | Whether a command that reads or changes the site needs someone signed in with `crombolo login`. At `open` it runs as the command line unless someone is signed in; at `sign-in` it acts as the person, with their permissions. Read by the server and the command line. |
 | `CROMBOLO_CLI_TOKENS` | `true` / `false` | `false` | Whether people may create command-line tokens, for a script or a CI job to run commands as them. Off, no token is made and every existing one is refused, but kept. Read by the server and the command line. |
-| `CROMBOLO_CLI_TOKEN_MAX_DAYS` | number | `90` | The most days a command-line token may last. Read by the server and the command line. |
+| `CROMBOLO_CLI_TOKEN_MAX_DAYS` | number above 0 | `90` | The most days a command-line token may last. Read by the server and the command line. |
 | `CROMBOLO_TOKEN` | string | — | A command-line token: commands act as the person who made it, here or on a hosted site, before anyone's stored sign-in. Read by the command line. Kept secret: never printed. |
 | `CROMBOLO_BUNDLE_PASSPHRASE` | string | — | The passphrase for an encrypted content file, instead of being asked for it. Read by the command line. Kept secret: never printed. |
 | `CROMBOLO_DEBUG` | `true` / `false` | `false` | Adds the stack trace to an unexpected error. Read by the command line. |

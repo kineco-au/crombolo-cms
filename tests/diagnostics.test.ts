@@ -108,7 +108,7 @@ describe('configuration', () => {
       Bun.env.CROMBOLO_HEAP_INTERVAL_SECONDS = '30'
       expect(loadConfig().diagnostics).toEqual({ traceRequests: true, heapIntervalSeconds: 30 })
       Bun.env.CROMBOLO_HEAP_INTERVAL_SECONDS = 'soon'
-      expect(loadConfig().diagnostics.heapIntervalSeconds).toBe(0)
+      expect(() => loadConfig()).toThrow('CROMBOLO_HEAP_INTERVAL_SECONDS is "soon"')
     } finally {
       for (const key of ['CROMBOLO_TRACE_REQUESTS', 'CROMBOLO_HEAP_INTERVAL_SECONDS']) {
         if (saved[key] === undefined) delete Bun.env[key]

@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { definitionPlaces, loadSchemaDirectory, printContentFile } from '@crombolo/schema'
-import { SETTING_SECTIONS, SETTINGS, type Setting } from '@crombolo/server'
+import { NUMBER_SAYS, SETTING_SECTIONS, SETTINGS, type Setting } from '@crombolo/server'
 import { Marked, type Token, type Tokens } from 'marked'
 import { cliIndexHtml, cliReferencePages, exitCodesHtml } from '../packages/cli/src/reference.ts'
 import { listTemplates } from '../packages/cli/src/templates.ts'
@@ -349,7 +349,7 @@ const guidePage = (folder: string, guide: Guide, dir: string): DocsPage => {
 
 const KIND_NOTES: Record<Setting['kind'], string> = {
   string: '',
-  number: 'A number.',
+  number: '',
   boolean: '<code>true</code> or <code>false</code>.',
   list: 'A comma-separated list.',
   enum: '',
@@ -360,7 +360,9 @@ function settingRow(setting: Setting): string {
     escapeHtml(setting.description),
     setting.kind === 'enum' && setting.values
       ? `One of ${setting.values.map((v) => `<code>${escapeHtml(v)}</code>`).join(', ')}.`
-      : KIND_NOTES[setting.kind],
+      : setting.kind === 'number'
+        ? `A ${NUMBER_SAYS[setting.takes ?? 'any']}.`
+        : KIND_NOTES[setting.kind],
     setting.appliesTo === 'cli' ? 'Read by the command line only.' : '',
     setting.secret ? 'Keep this secret: it is never shown back.' : '',
   ]
