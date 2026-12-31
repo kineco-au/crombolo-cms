@@ -109,6 +109,14 @@ type Site = Awaited<ReturnType<typeof site>>
 const closedAt = (id: string) => ({
   permissions: [{ $type: 'DocumentPermissionPresentationModel', document: { id }, verbs: [] }],
 })
+const binned = (s: Site, key: string) =>
+  inMain(
+    s.h,
+    async (main) => {
+      await main.put(`${V1}/document/${key}/move-to-recycle-bin`, {})
+    },
+    { accept: 'all' },
+  )
 const PEOPLE: Array<[string, (s: Site) => Record<string, unknown>]> = [
   ['a start at what the branch is in', (s) => s.startingAt('document', s.home)],
   ['a page’s permissions that refuse where it was moved', (s) => closedAt(s.target)],
@@ -191,6 +199,58 @@ describe(`a branch copied in a workspace (${dialectUnderTest}, story 1265)`, () 
     const copied = await s.copy(s.h)
     expect(copied.status).toBe(201)
     expect(await s.tree(s.h, copied.key)).toEqual(['Three', 'Second', 'New'])
+  }, 60_000)
+
+  /** What Main does with the page the workspace moved, and what the workspace then has below it. */
+  const inMainSince: Array<[string, (s: Site) => Promise<void>, unknown[]]> = [
+    ['binned it', (s) => binned(s, s.below), ['Unpublished']],
+    [
+      'moved it',
+      (s) =>
+        inMain(s.h, async (main) => {
+          await main.put(`${V1}/document/${s.below}/move`, { target: { id: s.home } })
+        }),
+      ['Unpublished'],
+    ],
+    [
+      'binned it and restored it elsewhere',
+      async (s) => {
+        await binned(s, s.below)
+        await s.ok('PUT', `${V1}/recycle-bin/document/${s.below}/restore`, {
+          target: { id: s.home },
+        })
+      },
+      ['Unpublished'],
+    ],
+    [
+      'moved out what was below it',
+      (s) =>
+        inMain(s.h, async (main) => {
+          await main.put(`${V1}/document/${s.deep}/move`, { target: { id: s.home } })
+        }),
+      [],
+    ],
+    ['binned what was below it', (s) => binned(s, s.deep), []],
+  ]
+  for (const [what, act, below] of inMainSince)
+    test(`of a page moved there, once Main has ${what}, takes and asks about what is below it`, async () => {
+      const s = await site()
+      await act(s)
+      const who = await s.person('held', [s.own], closedAt(s.deep))
+      expect(await s.status(who, 'GET', `${V1}/document/${s.deep}`, undefined, s.own)).toBe(403)
+      expect((await s.copy(who, s.below)).status).toBe(below.length > 0 ? 403 : 201)
+      const copied = await s.copy(s.h, s.below)
+      expect(copied.status).toBe(201)
+      expect(await s.tree(s.h, copied.key)).toEqual(below)
+    }, 60_000)
+
+  test('of a page moved there, once Main has deleted it for good, is refused', async () => {
+    const s = await site()
+    await binned(s, s.below)
+    await s.ok('DELETE', `${V1}/recycle-bin/document/${s.below}`)
+    const before = await s.tree(s.h, s.home)
+    expect((await s.copy(s.h, s.below)).status).toBe(404)
+    expect(await s.tree(s.h, s.home)).toEqual(before)
   }, 60_000)
 
   test('in another workspace is as Main has it', async () => {
