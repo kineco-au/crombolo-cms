@@ -1521,7 +1521,7 @@ FOUND seed 604, 3 of 5 steps:
     `ahead` and `between` are printed with the steps where the seed had them, and are kept with them.
   - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
-  conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
+  conflict answered at a publish that was then refused isn't expected again while Main has what was chosen over (`1248`).
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
