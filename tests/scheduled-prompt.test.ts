@@ -156,5 +156,10 @@ describe('a request refused for a scheduled workspace (story 789)', () => {
       body: { accept: [] },
       headers: { 'Crombolo-Accept': 'scheduled' },
     })
+    // Beside those that ask for a job (story 1257).
+    expect(aheadWith({}, true, { prefer: 'respond-async' }).headers).toEqual({
+      prefer: 'respond-async',
+      'Crombolo-Accept': 'scheduled',
+    })
   })
 })

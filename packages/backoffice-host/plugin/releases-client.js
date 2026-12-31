@@ -30,8 +30,7 @@ export const releasesApi = {
   publish: (key, { at, accept = [], answers, ahead } = {}, headers = {}) =>
     call(`/${key}/publish`, {
       method: 'POST',
-      headers,
-      ...aheadWith({ at, accept, answers }, ahead),
+      ...aheadWith({ at, accept, answers }, ahead, headers),
     }),
   /** Publishing it tried out: `{ warnings }`, or `{ toAccept }` for what its workspaces do to each other. */
   tryOut: (key) => post(`/${key}/publish`, { rehearse: true }).catch((error) => error.body ?? {}),
