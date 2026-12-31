@@ -66,7 +66,7 @@ A Library folder can have a `.folder.ts` to name it, and `content/dictionary.ts`
 ```bash
 crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply --publish          # apply it, and publish it
+crombolo site apply          # apply it, and publish it
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 ```
@@ -80,11 +80,15 @@ A site made before the `content/` folder had its files under `seed/`. Move them 
 The same shorthand makes and changes pages without a file. These commands write to the site's database as the back office does, so a page made this way is edited in the back office like any other:
 
 ```bash
-crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open from **7am**."
-crombolo content update "/Home/Visit us" --set-file body=visit.md --publish
-crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough
-crombolo content block update /Home blocks sourdough --set detail="Three days from starter to loaf."
-crombolo content block move /Home blocks sourdough --first
+crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open from **7am**." \
+  --workspace "My changes" --new
+crombolo content update "/Home/Visit us" --set-file body=visit.md --workspace "My changes" --new
+crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough \
+  --workspace "My changes" --new
+crombolo content block update /Home blocks sourdough --set detail="Three days from starter to loaf." \
+  --workspace "My changes" --new
+crombolo content block move /Home blocks sourdough --first --workspace "My changes" --new
+crombolo workspace publish "My changes"
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 ```
 
@@ -105,5 +109,5 @@ Every apply is a run that `crombolo site revert <run>` undoes. `crombolo site ru
 ```bash
 crombolo init --name "Harbourstone"
 crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
-crombolo start --bundle ./harbourstone-bundle --publish
+crombolo start --bundle ./harbourstone-bundle
 ```

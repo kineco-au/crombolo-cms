@@ -8,11 +8,18 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, type Db, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  changeKeyOf,
+  connect,
+  type Db,
+  DocumentRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -31,7 +38,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 
 async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {
@@ -127,11 +134,13 @@ describe('bundle build and apply', () => {
     expect(dry.out).toContain('2 create')
     expect(await title(seedKey('content/home'))).toBeUndefined()
 
-    const applied = cli(['site', 'apply', '--publish', '-o', 'json'])
+    const applied = command(['site', 'apply'], { cwd: site, env: env() })
     expect(applied.code, applied.err).toBe(0)
-    const result = JSON.parse(applied.out) as { counts: { create: number }; published: number }
-    expect(result.counts.create).toBe(2)
-    expect(result.published).toBe(2)
+    expect(applied.out).toContain('Main is unchanged until `crombolo changes publish')
+    expect(await title(seedKey('content/home/about'))).toBeUndefined()
+    const id = /changes publish ([\w-]+)/.exec(applied.out)?.[1] as string
+    const published = cli(['changes', 'publish', id, '--yes'])
+    expect(published.code, published.err).toBe(0)
     expect(await title(seedKey('content/home/about'))).toBe('About')
 
     const again = JSON.parse(cli(['site', 'apply', '-o', 'json']).out) as {
@@ -144,7 +153,6 @@ describe('bundle build and apply', () => {
     writeSeed('content/home/about.ts', "    title: 'About us',\n")
     const run = cli(['site', 'apply'])
     expect(run.code, run.err).toBe(0)
-    expect(run.out).toContain('changed in the bundle since it was last imported')
     expect(await title(seedKey('content/home/about'))).toBe('About us')
   })
 })
@@ -218,7 +226,7 @@ describe('media in folders on a site never started (story 180)', () => {
 })
 
 describe('start --bundle .', () => {
-  test('applies a seed once per change to it', async () => {
+  test('puts a changed seed in a change of its owner’s, once', async () => {
     const start = async (...more: string[]) => {
       const proc = Bun.spawn(['bun', BIN, 'start', '--bundle', '.', ...more], {
         cwd: site,
@@ -239,14 +247,18 @@ describe('start --bundle .', () => {
       return banner + (await new Response(proc.stderr).text())
     }
     writeSeed('content/home/team.ts', "    title: 'Team',\n")
-    const first = await start()
-    expect(first).toMatch(/bundle\s+\S+: 1 created/)
+    const owner = ['--owner', 'admin@crombolo.local']
+    expect(await start()).toContain('Name who owns the change with --owner <user>.')
+    const first = await start(...owner)
+    expect(first).toContain('staged')
+    expect(await title(seedKey('content/home/team'))).toBeUndefined()
+    expect(await start(...owner)).toContain('waits in')
+    const id = /changes publish ([\w-]+)/.exec(first)?.[1] as string
+    expect(cli(['changes', 'publish', id, '--yes']).code).toBe(0)
     expect(await title(seedKey('content/home/team'))).toBe('Team')
-    const second = await start()
-    expect(second).toContain('already imported')
+    expect(await start()).toContain('already imported')
 
-    // Story 695: once a workflow covers its pages, a changed seed goes into a workspace, which
-    // needs its owner named.
+    // Story 695: once a workflow covers its pages, a changed seed waits, with why it is not sent.
     writeFiles(site, {
       'components/workflows/signOff.ts': `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
@@ -260,28 +272,11 @@ export const signOff = workflow({
     })
     expect(cli(['types', 'sync']).code).toBe(0)
     writeSeed('content/home/team.ts', "    title: 'People',\n")
-    const covered = await start()
-    expect(covered).toContain('carries what a workflow covers')
-    expect(covered).toContain('--owner <user>')
-    expect(covered).toContain('--skip-workflows')
-    expect(await title(seedKey('content/home/team'))).toBe('Team')
-    const owned = await start('--owner', 'admin@crombolo.local', '--workspace', 'Seed review')
-    expect(owned).toContain('staged')
-    expect(owned).toContain('Seed review')
+    const owned = await start(...owner)
     expect(await title(seedKey('content/home/team'))).toBe('Team')
     const waiting = await withDb((db) => new WorkspaceRepository(db).all())
-    expect(waiting.find((w) => w.name === 'Seed review')?.stagedAsCame).toBe(true)
-    expect(await start('--owner', 'admin@crombolo.local')).toContain('waits in Seed review')
-    writeSeed('content/home/team.ts', "    title: 'Crew',\n")
-    await start('--skip-workflows')
-    expect(await title(seedKey('content/home/team'))).toBe('Crew')
-    const skipped = await withDb((db) =>
-      db.q
-        .selectFrom('audit_entry')
-        .select('detail')
-        .where('action', '=', 'Workflows skipped')
-        .execute(),
-    )
-    expect(String(skipped[0]?.detail)).toContain('"Team" (Sign-off)')
+    const waits = /In the change ([\w-]+)/.exec(owned)?.[1]
+    expect(waiting.find((w) => changeKeyOf(w) === waits)?.stagedAsCame).toBe(true)
+    expect(owned).toContain('Nobody can approve "editors"')
   }, 180_000)
 })

@@ -1,14 +1,13 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { dryRun } from '../../../support/flags.ts'
-import { kindFlags } from '../../../support/kinds.ts'
+import { inMainFlags } from '../../../support/kinds.ts'
 import { pickMediaVersion, withMediaLibrary } from '../../../support/media-library.ts'
 import { confirm } from '../../../support/prompt.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { describeVersion } from '../../../support/undo.ts'
 
 const nameOf = (src: string) => decodeURIComponent(src.split('/').at(-1) ?? src)
-const { workspace: _, ...mainFlags } = kindFlags
 
 /** One earlier version of a media item deleted for good (story 846). */
 export default class MediaHistoryDelete extends BaseCommand {
@@ -29,7 +28,7 @@ export default class MediaHistoryDelete extends BaseCommand {
     yes: Flags.boolean({ summary: "don't ask" }),
     'dry-run': dryRun,
     ...profileFlags,
-    ...mainFlags,
+    ...inMainFlags,
   }
   static override access = 'site' as const
   static override section = 'media' as const

@@ -4,6 +4,7 @@
  * the commands that change content in Main; refused, naming why, to anyone else and with
  * nobody signed in; `--skip-approval` retired, naming them.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { UserGroupRepository } from '@crombolo/data'
@@ -11,13 +12,13 @@ import { WITHOUT_APPROVAL_WORDS } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const NOTICE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -44,7 +45,7 @@ type Run = { code: number | null; out: string; err: string }
 describe('publishing without approval from the command line (story 672)', () => {
   let here: LocalSite
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const run = (...args: string[]) => cli(here, args, env)
+  const run = (...args: string[]) => cliLive(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
   const ok = (done: Run) => {
     expect(done.code, done.out + done.err).toBe(0)
@@ -57,7 +58,7 @@ describe('publishing without approval from the command line (story 672)', () => 
       'components/content-types/notice.type.ts': NOTICE,
       'components/workflows/legalReview.ts': LEGAL,
     })
-    expect(cli(here, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(here, ['types', 'sync']).code).toBe(0)
     const h = await serveSite(here, { workspaces: true })
     try {
       const groups = new UserGroupRepository(h.server.db)
@@ -133,48 +134,20 @@ describe('publishing without approval from the command line (story 672)', () => 
     expect(inbox.out).toContain('Product recall')
   }, 120_000)
 
-  test('content new and publish take --reason beside --without-approval in Main', async () => {
+  test('a change made in a workspace takes neither, and says where they go', async () => {
     await as(ADMIN.username)
-    const plain = run('content', 'new', '/Hours', '--type', 'notice', '--set', 'body=A')
-    expect(plain.code).toBe(ERROR_KINDS.refused.exitCode)
-    ok(
-      run(
-        'content',
-        'new',
-        '/Hours',
-        '--type',
-        'notice',
-        '--set',
-        'body=A',
-        '--publish',
-        '--without-approval',
-        '--reason',
-        'Storm closure',
-      ),
-    )
-    expect(ok(run('content', 'show', '/Hours')).out).toContain('published')
-    const alone = run('content', 'publish', '/Hours', '--reason', 'x')
-    expect(alone.code).toBe(ERROR_KINDS.usage.exitCode)
-
-    await as('editor@example.com')
-    const theirs = run(
-      'content',
-      'update',
-      '/Hours',
-      '--set',
-      'body=B',
-      '--without-approval',
-      '--reason',
-      'Mine',
-    )
-    expect(theirs.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(theirs.err).toContain(WITHOUT_APPROVAL_WORDS.notAdmin)
+    const change = ['content', 'new', '/Hours', '--type', 'notice', '--set', 'body=A']
+    const given = run(...change, '--without-approval', '--reason', 'Storm closure')
+    expect(given.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(given.err).toContain('--without-approval has gone.')
+    expect(given.err).toContain('crombolo workspace publish')
+    expect(run('content', 'show', '/Hours').code).not.toBe(0)
   }, 120_000)
 
   test('--skip-approval is retired, naming what an administrator uses now', async () => {
     await as(ADMIN.username)
-    const retired = run('content', 'publish', '/Hours', '--skip-approval')
+    const retired = run('content', 'publish', '/Recall', '--skip-approval')
     expect(retired.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(retired.err).toContain('--without-approval --reason <text>')
+    expect(retired.err).toContain('--without-approval')
   }, 120_000)
 })

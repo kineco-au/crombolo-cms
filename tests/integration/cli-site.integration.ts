@@ -30,6 +30,7 @@ import { listSites, stageTemplates } from '../../scripts/sites.ts'
 import { words } from '../support/doc-commands.ts'
 import { serveGoogle, serviceAccount } from '../support/google-analytics.ts'
 import { BACKOFFICE, ORIGIN, signIn, V1 } from '../support/harness.ts'
+import { publishedBeside } from '../support/published.ts'
 import { typesenseStandIn } from '../support/typesense.ts'
 import {
   copySiteDatabase,
@@ -156,6 +157,16 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   const ok = async (site: string, ...args: string[]) => {
     const run = await cli(site, ...args)
+    expect(run.code, `crombolo ${args.join(' ')}\n${run.out}`).toBe(0)
+    return run
+  }
+
+  /** What a command changes, made and published as the back office would. */
+  const live = async (site: string, ...args: string[]) => {
+    const run = await publishedBeside(args, async (each) => {
+      const ran = await cli(site, ...each)
+      return { ...ran, err: ran.out }
+    })
     expect(run.code, `crombolo ${args.join(' ')}\n${run.out}`).toBe(0)
     return run
   }
@@ -552,15 +563,15 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       by: {
         // What the back office does: a block added to the page, and a page beneath it.
         'Add a block and a page': async (at) => {
-          await ok(
+          await live(
             at,
             ...['content', 'block', 'add', '/Home', 'blocks', '--type', 'highlight'],
-            ...['--set', 'heading=Sourdough, baked daily', '--publish'],
+            ...['--set', 'heading=Sourdough, baked daily'],
           )
-          await ok(
+          await live(
             at,
             ...['content', 'new', '/Home/Visit us', '--type', 'contentPage'],
-            ...['--set', 'title=Visit us', '--publish'],
+            ...['--set', 'title=Visit us'],
           )
         },
       },
@@ -726,8 +737,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   test('Review and approve: approved by the second person, the change is live', async () => {
     const site = await copyOf(await sentSite(), 'review')
-    await ok(site, 'types', 'property', 'add', 'contentPage', 'subtitle', '--type', 'textstring')
-    const shorter = ['--workspace', 'Shorter pages']
+    await live(site, 'types', 'property', 'add', 'contentPage', 'subtitle', '--type', 'textstring')
+    const shorter = ['--workspace', 'Shorter pages', '--new']
     await ok(site, 'content', 'update', '/Home', ...shorter, '--set', 'title=Shorter')
     await ok(site, 'types', 'property', 'remove', 'contentPage', 'subtitle', ...shorter)
     await ok(site, 'workspace', 'send', 'Shorter pages')
@@ -1536,7 +1547,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
         instead: {
           'Add the words': async (at) => {
             await saying('the new search is filled', 'Home', 'search', 'home')
-            const added = await ok(at, 'synonyms', 'add', 'rolls', 'home')
+            const added = await live(at, 'synonyms', 'add', 'rolls', 'home')
             const first = await cli(at, 'synonyms', 'check')
             // Straight after, the running site may not have sent them yet: the step says so.
             if (first.code !== 0) expect(first.out).toContain('missing  rolls, home')

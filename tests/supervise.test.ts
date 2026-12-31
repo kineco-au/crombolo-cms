@@ -18,7 +18,7 @@ describe('a start that only supervises', () => {
 
   test('is every start but one that makes the site first', () => {
     expect(supervisesAlone(['start'])).toBe(true)
-    expect(supervisesAlone(['start', '--bundle', '.', '--publish'])).toBe(true)
+    expect(supervisesAlone(['start', '--bundle', '.'])).toBe(true)
     expect(supervisesAlone(['start', '--from', 'site.tgz'])).toBe(false)
     expect(supervisesAlone(['start', '--from=site.tgz'])).toBe(false)
     expect(supervisesAlone(['restart'])).toBe(false)

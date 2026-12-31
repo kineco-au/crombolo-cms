@@ -23,11 +23,11 @@ import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { problemOf, RemoteError, sha256File } from '../remote/client.ts'
 import { commandActor } from './acting.ts'
+import { hostedWorkspace } from './hosted-workspace.ts'
 import { COVERED_HINT, workspaceHere } from './in-workspace.ts'
 import { gateMain, type KindFlags } from './kinds.ts'
 import { refusal } from './media-library.ts'
 import { transferClient } from './media-transfer.ts'
-import { hostedWorkspace } from './members.ts'
 import { siteConfig } from './site.ts'
 
 export interface ImportSite {
@@ -100,7 +100,10 @@ async function hostedImport(site: HostedSite, flags: KindFlags): Promise<ImportS
   let held: { key: string; name: string } | undefined
   if (flags.workspace !== undefined && flags.workspace.trim().toLowerCase() !== 'main') {
     if (!discovery.capabilities?.includes('workspaces'))
-      throw new CliError('refused', 'This site has workspaces turned off.')
+      throw new CliError(
+        'refused',
+        'This site takes no change in a workspace: CROMBOLO_REMOTE_ACCESS there does not allow it, or workspaces are turned off.',
+      )
     // Whoever may not use its media is told so before a workspace is opened for them.
     await json('media-files?take=1')
     held = await hostedWorkspace(json, flags.workspace)

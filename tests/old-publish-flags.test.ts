@@ -1,0 +1,62 @@
+/**
+ * Story 1120: a command never publishes by itself, so nothing that tells somebody what to type
+ * names a flag that did, and each command it gives names the workspace its change is made in.
+ */
+import { describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROOT } from '../scripts/packages.ts'
+import { commandLines } from './support/doc-commands.ts'
+import { changesWhatAWorkspaceHolds } from './support/published.ts'
+
+const GONE = /--(publish|to-main|skip-workflows)(?![-\w])/
+
+/** What records what was so, runs an earlier release, or refuses the flags. */
+const LEFT_OUT =
+  /^(docs\/(stories|proposals|scans)\/|tests\/|scripts\/(lived-in-site|release-beside|release-lived-in)\.ts$|packages\/cli\/src\/support\/gone-flags\.ts$|packages\/server\/src\/remote\.ts$|packages\/backoffice-dist\/)/
+
+/** A sentence of a guide whose new words the maintainer has still to approve. */
+const TO_REWORD = 'Rolling back makes a draft and publishes nothing unless you say'
+
+const files = Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: ROOT })
+  .stdout.toString()
+  .split('\0')
+  .filter((file) => /\.(md|ts|tsx|js|json|ya?ml|sh)$|(^|\/)Dockerfile/.test(file))
+  .filter((file) => !LEFT_OUT.test(file) && existsSync(join(ROOT, file)))
+
+const textOf = (file: string): string => {
+  const text = readFileSync(join(ROOT, file), 'utf8')
+  // A release's own notes say what it had; what is not released yet says what has gone.
+  return file === 'docs/release-notes.md' ? '' : text
+}
+
+describe('what tells somebody what to type', () => {
+  test('names no flag that published by itself', () => {
+    expect(files.length).toBeGreaterThan(500)
+    const found = files.flatMap((file) =>
+      textOf(file)
+        .split('\n')
+        .flatMap((line, at) =>
+          GONE.test(line) && !line.includes(TO_REWORD) ? [`${file}:${at + 1}: ${line.trim()}`] : [],
+        ),
+    )
+    expect(found).toEqual([])
+  })
+
+  test('names a workspace for each change in a guide', () => {
+    let checked = 0
+    const without = files
+      .filter((file) => file.endsWith('.md'))
+      .flatMap((file) =>
+        commandLines(textOf(file)).flatMap((parts) => {
+          if (!changesWhatAWorkspaceHolds(parts) || parts.includes('--help')) return []
+          checked += 1
+          return parts.some((part) => /^--workspace(=|$)/.test(part))
+            ? []
+            : [`${file}: crombolo ${parts.join(' ')}`]
+        }),
+      )
+    expect(checked).toBeGreaterThan(100)
+    expect(without).toEqual([])
+  })
+})

@@ -92,6 +92,7 @@ export default class WorkflowsUpdate extends BaseCommand {
     scheduling: yesNo('a request may say when to publish or take down'),
     ...workflowEditFlags,
   }
+  static override workspaceUse = 'flag' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = editSpec

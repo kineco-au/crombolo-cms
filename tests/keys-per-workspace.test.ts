@@ -177,7 +177,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/server/src/adapters/search-index.ts': { count: 1, why: "Main's first" },
   'packages/server/src/adapters/blueprints.ts': { count: 1, why: 'a content type' },
   'packages/server/src/adapters/content.ts': { count: 1, why: 'a type folder' },
-  'packages/server/src/adapters/elements.ts': { count: 1, why: "Main's element type" },
+  'packages/server/src/adapters/elements.ts': {
+    count: 2,
+    why: "Main's element type; every menu, by the type they are of",
+  },
   'packages/server/src/approvals.ts': { count: 1, why: 'a content type' },
   'packages/server/src/change-transfer.ts': {
     count: 2,

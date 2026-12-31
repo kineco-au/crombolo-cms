@@ -134,7 +134,7 @@ describe('a demo site in three commands', () => {
     expect(built.code, built.out).toBe(0)
     expect(built.out).toContain('with its schema and views')
 
-    const site = await start('from-path', '--bundle', './harbourstone-bundle', '--publish')
+    const site = await start('from-path', '--bundle', './harbourstone-bundle')
     try {
       expect(site.banner).toContain('with its schema and views')
       await servesTheDemo(site.url)
@@ -142,7 +142,7 @@ describe('a demo site in three commands', () => {
       await site.stop()
     }
     // Started again, the bundle is already in: nothing is imported twice.
-    const again = await start('from-path', '--bundle', './harbourstone-bundle', '--publish')
+    const again = await start('from-path', '--bundle', './harbourstone-bundle')
     try {
       expect(again.banner).toContain('already imported')
       await servesTheDemo(again.url)
@@ -164,7 +164,7 @@ describe('a demo site in three commands', () => {
       './harbourstone-bundle',
     )
     expect(built.code, built.out).toBe(0)
-    const site = await start('from-template', '--bundle', './harbourstone-bundle', '--publish')
+    const site = await start('from-template', '--bundle', './harbourstone-bundle')
     try {
       await servesTheDemo(site.url)
     } finally {

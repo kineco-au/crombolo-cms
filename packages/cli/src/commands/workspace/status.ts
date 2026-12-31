@@ -13,7 +13,7 @@ import {
   toAcceptField,
   toAcceptOf,
   whereField,
-  workspaceArg,
+  workspaceOrEnvironmentArg,
 } from '../../support/workspace-commands.ts'
 import {
   goLiveField,
@@ -30,7 +30,7 @@ import {
 export default class WorkspaceStatus extends BaseCommand {
   static override summary = 'what a workspace has changed, and whether it could be published now'
   static override examples = ['<%= config.bin %> workspace status "Spring sale"']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
   static override section = 'site' as const

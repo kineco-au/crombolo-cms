@@ -14,8 +14,10 @@ Los datos que tiene un miembro y la página en la que inicia sesión son código
 ```sh
 bunx crombolo types new member-type member --name Member
 bunx crombolo types update member --at-root
-bunx crombolo types new content-type signInPage --name "Sign-in page"
-bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
+bunx crombolo types new content-type signInPage --name "Sign-in page" --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `added the member type "Member"` y después `created components/content-types/signInPage.tsx`.

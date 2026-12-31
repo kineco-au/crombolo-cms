@@ -95,7 +95,9 @@ bun install
 Indica qué contiene una página: esta tiene un título y una vista que lo muestra.
 
 ```sh
-bunx crombolo types new content-type contentPage --name Page --at-root
+bunx crombolo types new content-type contentPage --name Page --at-root \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `added the content type "Page"` y `created components/content-types/contentPage.tsx`.
@@ -105,7 +107,8 @@ bunx crombolo types new content-type contentPage --name Page --at-root
 Crea la página de inicio y publícala.
 
 ```sh
-bunx crombolo content new /Home --type contentPage --set title=Home --publish
+bunx crombolo content new /Home --type contentPage --set title=Home --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `made /Home (Page)` y después `published`.

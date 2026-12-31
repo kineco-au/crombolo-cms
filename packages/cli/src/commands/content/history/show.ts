@@ -29,7 +29,7 @@ export default class ContentHistoryShow extends BaseCommand {
   }
   static override flags = {
     diff: Flags.boolean({ summary: 'only what differs from the current draft' }),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const

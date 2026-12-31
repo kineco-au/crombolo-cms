@@ -4,6 +4,7 @@
  * site that has pages: checked before anything is written, applied, refused
  * with nothing changed, and never naming a file.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +20,7 @@ import {
   updateType,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
@@ -128,7 +129,7 @@ describe('the commands, on a site with pages', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const file = () =>
@@ -273,8 +274,12 @@ export default page(contentPage, { name: 'Home', values: { title: 'Welcome' } })
   })
 
   test('last: retiring the type keeps its page', () => {
-    const retired = cli('types', 'remove', 'contentPage', '--retire')
-    expect(retired.code, retired.out).toBe(0)
+    const refused = cli('types', 'remove', 'contentPage', '--retire')
+    expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(refused.out).toContain('keep it, or retire it once they have gone')
+    const removed = cli('types', 'remove', 'contentPage', '--retire', '--no-apply')
+    expect(removed.code, removed.out).toBe(0)
+    expect(cli('types', 'sync', '--force-retire-types').code).toBe(0)
     const listed = JSON.parse(cli('types', 'list', '--kind', 'content', '-o', 'json').out) as {
       items: unknown[]
     }

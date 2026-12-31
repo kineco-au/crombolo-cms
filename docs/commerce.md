@@ -844,8 +844,10 @@ shop with the platform's own import, or `crombolo commerce stock` from a catalog
 products are in the shop, each page is pointed at its products by the SKUs it holds:
 
 ```sh
-crombolo commerce match --by sku --property sku --into products --dry-run
-crombolo commerce match --by sku --property sku --into products
+crombolo commerce match --by sku --property sku --into products --dry-run \
+  --workspace "My changes" --new
+crombolo commerce match --by sku --property sku --into products --workspace "My changes" --new
+crombolo workspace publish "My changes"
 ```
 
 - **Which pages:** every page in Main, published or not, whose type has both properties

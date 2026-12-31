@@ -99,7 +99,7 @@ async function harbour(name: string, workflows: (site: StartedSite) => Promise<v
   })
   site.ok('types', 'sync')
   const page = (path: string, type: string, value: string) =>
-    site.ok('content', 'new', path, '--type', type, '--set', `title=${value}`, '--publish')
+    site.ok('content', 'new', path, '--type', type, '--set', `title=${value}`)
   page('/Home', 'textPage', 'Welcome')
   page('/Home/Policies', 'textPage', 'Policies')
   page('/Home/Policies/Privacy', 'textPage', 'Privacy as it was')
@@ -190,22 +190,18 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
       'notice',
       '--set',
       'title=Open at nine',
-      '--publish',
     )
     await site.serves('/news/hours', 'Open at nine')
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, kept')
-    await site.done('content', 'publish', '/Home/Policies/Privacy')
     await site.serves('/policies/privacy', 'Privacy, kept')
 
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString()
-    await site.done('content', 'update', '/Home/News/Hours', '--set', 'title=Open at ten')
-    await site.done('content', 'publish', '/Home/News/Hours', '--at', tomorrow)
-    const scheduled = await site.json<{ schedule: unknown[] }>(
-      'content',
-      'show',
-      '/Home/News/Hours',
-    )
-    expect(scheduled.schedule).not.toEqual([])
+    const later = ['--workspace', 'Later hours']
+    await site.done('content', 'update', '/Home/News/Hours', '--set', 'title=Open at ten', ...later)
+    await site.done('workspace', 'publish', 'Later hours', '--at', tomorrow, '--yes')
+    expect(await site.done('workspace', 'list', '--scheduled')).toContain('Later hours')
+    await site.done('workspace', 'unschedule', 'Later hours', '--yes')
+    await site.done('workspace', 'discard', 'Later hours', '--yes')
 
     await site.done('content', 'new', '/Home/Archive', '--type', 'textPage', '--set', 'title=Old')
     await site.done('content', 'move', '/Home/News/Hours', '--to', '/Home/Archive')
@@ -281,7 +277,6 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
       'textPage',
       '--set',
       'title=Last',
-      '--publish',
     )
     await hooks.heard('Crombolo.ContentPublish', last.key)
     expect(hooks.events.filter((e) => APPROVAL_EVENTS.includes(e))).toEqual([])

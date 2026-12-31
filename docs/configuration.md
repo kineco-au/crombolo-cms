@@ -341,6 +341,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_BOOT_ATTEMPTS` | number | `10` | How many times `crombolo start` tries to start the site, waiting longer each time, before it exits. Read by the command line. |
 | `CROMBOLO_ACTOR` | string | the account running the command | Who the audit log records for a command, for a pipeline acting for someone. Read by the command line. |
 | `CROMBOLO_PROFILE` | string | — | The profile a command acts on when it is not given `--profile`, for a shell or a job. Read by the command line. |
+| `CROMBOLO_WORKSPACE` | string | — | The workspace a command reads and changes when it is not given `--workspace`, for a shell or a job. Read by the command line. |
 | `CROMBOLO_PROFILES_FILE` | string | `~/.crombolo/profiles` | Where the profiles are kept, for tests and unusual machines. Read by the command line. |
 | `CROMBOLO_PROFILE_URL` | string | — | The address of a hosted site a command acts on when neither `--profile` nor CROMBOLO_PROFILE names one: how a CI job names its site. A Next.js front end reads it as the CMS's address. Read by the command line. |
 | `CROMBOLO_PROFILE_ENVIRONMENT` | string | — | With CROMBOLO_PROFILE_URL: that site's environment, when it has more than one. Read by the command line. |

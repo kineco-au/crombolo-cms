@@ -242,10 +242,12 @@ conditions that name it. All a field says is set there too (story 747):
 
 ```sh
 crombolo types property add tableBooking seat --type dropdown --choice Window --choice Bar \
-  --sensitive --show-when "guests>1"
-crombolo types property update tableBooking guests --min 1 --max 12
-crombolo types property update tableBooking seat --show-always
-crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 --requires-approval
+  --sensitive --show-when "guests>1" --workspace "My changes" --new
+crombolo types property update tableBooking guests --min 1 --max 12 --workspace "My changes" --new
+crombolo types property update tableBooking seat --show-always --workspace "My changes" --new
+crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 --requires-approval \
+  --workspace "My changes" --new
+crombolo workspace publish "My changes"
 ```
 
 A rule is `<field>=<value>`, with `!=`, `>` or `<` as well, or `'<field> <operator> <value>'` with one of
@@ -342,8 +344,11 @@ pages that show it, are kept by that name, so it stays: taking the key out would
 the file and opens it in the code editor. `crombolo forms new` writes the same:
 
 ```sh
-crombolo forms new tableBookings --type tableBooking --action bookings.book
-crombolo forms new signUp --type member --field name --field email --field password --folder members
+crombolo forms new tableBookings --type tableBooking --action bookings.book \
+  --workspace "My changes" --new
+crombolo forms new signUp --type member --field name --field email --field password --folder members \
+  --workspace "My changes" --new
+crombolo workspace publish "My changes"
 ```
 
 - **The name** gives the file's: "Table bookings" is `tableBookings.tsx`, exporting `TableBookings`. A name

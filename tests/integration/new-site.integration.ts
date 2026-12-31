@@ -24,6 +24,7 @@ import {
 import { join, resolve } from 'node:path'
 import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
 import { listSites, stageTemplates } from '../../scripts/sites.ts'
+import { publishedBeside } from '../support/published.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -115,6 +116,13 @@ describe('creating a site, end to end through the CLI', () => {
       }),
     )
   }
+
+  /** The same, and what it changes is published. */
+  const live = (site: string, ...args: string[]): Promise<Run> =>
+    publishedBeside(args, async (each) => {
+      const ran = await cli(site, ...each)
+      return { ...ran, err: ran.out }
+    })
 
   /** `crombolo init` in a new directory, with whatever flags. */
   async function scaffold(site: string, ...args: string[]): Promise<Run> {
@@ -208,9 +216,9 @@ describe('creating a site, end to end through the CLI', () => {
     expect(postgresInit.code, postgresInit.out).toBe(0)
 
     bare = await serve('bare')
-    demo = await serve('demo', '--bundle', '.', '--publish')
-    crombolo = await serve('crombolo', '--bundle', '.', '--publish')
-    magazine = await serve('magazine', '--bundle', '.', '--publish')
+    demo = await serve('demo', '--bundle', '.')
+    crombolo = await serve('crombolo', '--bundle', '.')
+    magazine = await serve('magazine', '--bundle', '.')
   }, 300_000)
 
   afterAll(async () => {
@@ -443,7 +451,7 @@ describe('creating a site, end to end through the CLI', () => {
 
     // No types at all, which is where `types new` earns its place: there is
     // nothing in the directory to copy from.
-    const created = await cli('scaffold', 'types', 'new', 'content-type', 'note', '--at-root')
+    const created = await live('scaffold', 'types', 'new', 'content-type', 'note', '--at-root')
     expect(created.code, created.out).toBe(0)
     expect(created.out).toContain('added    the content type "Note"')
     expect(created.out).not.toContain('.type.ts')
@@ -453,7 +461,7 @@ describe('creating a site, end to end through the CLI', () => {
       true,
     )
 
-    const added = await cli(
+    const added = await live(
       'scaffold',
       'types',
       'property',
@@ -480,7 +488,7 @@ describe('creating a site, end to end through the CLI', () => {
     ).toContain('summary')
 
     // And it will not quietly write the same property twice.
-    const again = await cli(
+    const again = await live(
       'scaffold',
       'types',
       'property',
@@ -524,14 +532,14 @@ describe('creating a site, end to end through the CLI', () => {
 
   test('writes a component, a stylesheet and a script where each belongs', async () => {
     // The alias carries the folder, and the folder is made.
-    const component = await cli('demo', 'components', 'new', 'shared/header')
+    const component = await live('demo', 'components', 'new', 'shared/header')
     expect(component.code, component.out).toBe(0)
     expect(component.out).toContain('components/shared/header.tsx')
     expect(existsSync(join(siteDir('demo'), 'components', 'shared', 'header.tsx'))).toBe(true)
 
-    const stylesheet = await cli('demo', 'assets', 'new', 'stylesheet', 'print.css')
+    const stylesheet = await live('demo', 'assets', 'new', 'stylesheet', 'print.css')
     expect(stylesheet.code, stylesheet.out).toBe(0)
-    const script = await cli('demo', 'assets', 'new', 'script', 'menu')
+    const script = await live('demo', 'assets', 'new', 'script', 'menu')
     expect(script.code, script.out).toBe(0)
 
     const assets = await cli('demo', 'assets', 'list')
@@ -541,7 +549,7 @@ describe('creating a site, end to end through the CLI', () => {
     expect(assets.out).toContain('script     scripts/menu.js')
 
     // Written once: a second attempt refuses rather than overwriting.
-    const again = await cli('demo', 'assets', 'new', 'stylesheet', 'print.css')
+    const again = await live('demo', 'assets', 'new', 'stylesheet', 'print.css')
     expect(again.code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(again.out).toContain('already exists')
 

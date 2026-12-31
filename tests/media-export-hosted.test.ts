@@ -3,6 +3,7 @@
  * folders, as it does this one's: what the person may open, going on from where it stopped,
  * and inside --out alone whatever the site answers.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -19,9 +20,10 @@ import { join } from 'node:path'
 import { MediaFileStore, type MediaStore } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { outName } from '../packages/cli/src/support/media-export.ts'
-import { commandBeside, type Ran } from './support/command.ts'
+import type { Ran } from './support/command.ts'
 import { DE, picture } from './support/media-languages.ts'
 import { hostedMedia } from './support/media-transfer.ts'
+import { commandBesideLive } from './support/published.ts'
 
 const cleanup: Array<() => Promise<unknown> | unknown> = []
 afterEach(async () => {
@@ -177,7 +179,7 @@ function hostile(top: Entry[]) {
     dir,
     out: join(dir, 'out'),
     run: () =>
-      commandBeside(['media', 'export', '--out', 'out', '--profile', 'bad'], {
+      commandBesideLive(['media', 'export', '--out', 'out', '--profile', 'bad'], {
         cwd: dir,
         env: {
           ...process.env,

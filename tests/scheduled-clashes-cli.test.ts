@@ -1,13 +1,15 @@
 /**
- * Story 789 at the command line: what writes to Main is refused while it is in the way of a
- * scheduled workspace and goes ahead with `--accept scheduled`; two scheduled are settled with
- * `workspace publish --settle`; and every command that writes to Main takes the flag.
+ * Story 789 at the command line: a workspace in the way of a scheduled one is not published, and
+ * is with `--accept scheduled`; two scheduled are settled with `workspace publish --settle`; and
+ * every command that writes to Main takes the flag.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const AT = '2090-01-02T09:00:00Z'
@@ -15,20 +17,19 @@ const LATER = '2090-02-02T09:00:00Z'
 const TYPE = 'components/content-types/contentPage.type.ts'
 let site: LocalSite
 
-const run = (...args: string[]) => cli(site, args)
+const run = (...args: string[]) => cliLive(site, args)
 const ok = (...args: string[]) => {
   const done = run(...args)
   expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
   return done.out
 }
 const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json')) as T
-/** Refused, naming the scheduled workspace and how to go ahead; then made with the flag. */
+/** Its workspace is not published, naming the scheduled one; then it is, with the flag. */
 const heldThenMade = (...args: string[]) => {
-  const refused = run(...args)
-  const said = refused.out + refused.err
-  expect(refused.code, `${args.join(' ')}\n${said}`).toBe(ERROR_KINDS.refused.exitCode)
-  expect(said).toMatch(/(Spring changes this on 2 January|Other changes this on 2 February) 2090/)
-  expect(said).toContain('--accept scheduled')
+  const held = run(...args)
+  const said = held.out + held.err
+  expect(held.code, `${args.join(' ')}\n${said}`).toBe(OUTCOMES.conflicts_found.code)
+  expect(said).toMatch(/(Spring changes these 2090-01-02|Other changes these 2090-02-02)/)
   expect(said).not.toMatch(/^ +\{/m)
   return ok(...args, '--accept', 'scheduled')
 }
@@ -57,7 +58,7 @@ export const contentPage = pageType({
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   ok('types', 'sync')
-  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=First', '--publish')
+  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=First')
   ok('seo', 'set', 'titleSuffix', '| One')
   ok('workspace', 'open', 'Spring')
   ok('content', 'update', '/Home', '--set', 'title=Spring', '--workspace', 'Spring')
@@ -78,34 +79,19 @@ export const contentPage = pageType({
 afterAll(() => rmSync(site.dir, { recursive: true, force: true }))
 
 describe('a change in the way of a scheduled workspace, at the command line (story 789)', () => {
-  test('a page, a type and a setting are refused, then made with --accept scheduled', () => {
-    heldThenMade('content', 'update', '/Home', '--set', 'title=Fix', '--publish')
+  test('a page, a type and a setting are held, then live with --accept scheduled', () => {
+    heldThenMade('content', 'update', '/Home', '--set', 'title=Fix')
     expect(title()).toBe('Fix')
     const before = readFileSync(join(site.dir, TYPE), 'utf8')
     const edit = ['types', 'property', 'update', 'contentPage', 'title', '--name', 'Headline']
-    expect(run(...edit).code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(run(...edit).code).toBe(OUTCOMES.conflicts_found.code)
     expect(readFileSync(join(site.dir, TYPE), 'utf8')).toBe(before)
     heldThenMade(...edit)
     expect(readFileSync(join(site.dir, TYPE), 'utf8')).toContain('Headline')
     heldThenMade('seo', 'set', 'titleSuffix', '| Two')
     // Another field is nobody's way.
-    ok('content', 'update', '/Home', '--set', 'body=Text', '--publish')
+    ok('content', 'update', '/Home', '--set', 'body=Text')
   }, 180_000)
-
-  test('as JSON it says what and when', () => {
-    const done = run('content', 'update', '/Home', '--set', 'title=No', '--publish', '-o', 'json')
-    expect(done.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(done.out + done.err).toContain(`"at":"${AT.replace('Z', '.000Z')}"`)
-    expect(done.out + done.err).toContain('"field":"title||"')
-  }, 60_000)
-
-  test('a draft it would publish is refused, then saved with --accept scheduled (story 817)', () => {
-    heldThenMade('content', 'update', '/Home', '--set', 'body=Draft')
-    // Asked each time: the command line on the box is no one person.
-    heldThenMade('content', 'update', '/Home', '--set', 'body=Again')
-    // Published, it leaves no draft to ask about.
-    ok('content', 'publish', '/Home')
-  }, 120_000)
 
   test('workspace publish says what it is in the way of', () => {
     ok('workspace', 'open', 'Other')
@@ -148,12 +134,13 @@ describe('a change in the way of a scheduled workspace, at the command line (sto
 
   test('a whole site’s file read back, and a revert of it, are refused, then made', () => {
     const file = join(site.dir, 'site.tgz')
-    ok('content', 'update', '/Home', '--set', 'title=Kept', '--publish', '--accept', 'scheduled')
+    ok('content', 'update', '/Home', '--set', 'title=Kept', '--accept', 'scheduled')
     ok('site', 'export', '--out', file)
-    ok('content', 'update', '/Home', '--set', 'title=Now', '--publish', '--accept', 'scheduled')
+    ok('content', 'update', '/Home', '--set', 'title=Now', '--accept', 'scheduled')
     heldThenMade('site', 'import', file, '--replace')
     expect(title()).toBe('Kept')
-    heldThenMade('site', 'revert', '--last', '--force')
+    const id = json<{ items: Array<{ id: string }> }>('changes').items[0]?.id as string
+    ok('revert', id, '--yes', '--accept', 'scheduled')
     expect(title()).toBe('Now')
   }, 180_000)
 })

@@ -13,13 +13,14 @@ export default class TypesTabRename extends TypesCommand {
     to: Args.string({ required: true, description: 'its new name' }),
   }
   static override flags = { ...editFlags }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesTabRename)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     return commitTypeEdit(
       this,
       found,

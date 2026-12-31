@@ -18,8 +18,11 @@ Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes c
 Crea un tipo para el formulario. Empieza con un nombre y un correo, así que añade el mensaje.
 
 ```sh
-bunx crombolo types new contactMessage --kind form --name "Contact message"
-bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory
+bunx crombolo types new contactMessage --kind form --name "Contact message" \
+  --workspace "My changes" --new
+bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `added the form's type "Contact message"` y después el mensaje que gana.
@@ -29,7 +32,9 @@ bunx crombolo types property add contactMessage message --type textarea --name M
 Escribe el formulario. Muestra cada pregunta en orden y, al final, un botón.
 
 ```sh
-bunx crombolo forms new contact --type contactMessage --name "Contact us"
+bunx crombolo forms new contact --type contactMessage --name "Contact us" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `created components/forms/contact.tsx`.
@@ -41,8 +46,10 @@ bunx crombolo forms new contact --type contactMessage --name "Contact us"
 Dale a la página un campo para elegir un formulario y elige el tuyo en la página de inicio.
 
 ```sh
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
-bunx crombolo content update /Home --set contactForm=contact --publish
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
+  --workspace "My changes" --new
+bunx crombolo content update /Home --set contactForm=contact --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `saved /Home` y después `published`.

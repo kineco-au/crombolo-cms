@@ -8,10 +8,12 @@ import {
   fieldArgDescription,
   fieldJson,
   fieldLines,
+  heldByWorkspace,
   sayAside,
   seoField,
   withSeo,
 } from '../../support/seo.ts'
+import { workspaceNamed } from '../../support/workspace-name.ts'
 
 /** One site-wide search and sharing value saved, as the screen saves it (story 360). */
 export default class SeoSet extends BaseCommand {
@@ -46,6 +48,7 @@ export default class SeoSet extends BaseCommand {
     action: 'Save',
     entityType: 'SeoSettings',
   } as const
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -58,6 +61,12 @@ export default class SeoSet extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(SeoSet)
     const field = seoField(args.field)
+    if (heldByWorkspace(field)) {
+      const command = this.id ?? ''
+      const named = workspaceNamed(flags, { reading: false, command, argv: this.argv })
+      this.workIn(named)
+      flags.workspace = named.workspace
+    }
     if (flags.file !== undefined && field !== 'robotsTxt')
       this.fail('usage', '--file is only for robotsTxt.')
     if (flags.file !== undefined && args.value !== undefined)

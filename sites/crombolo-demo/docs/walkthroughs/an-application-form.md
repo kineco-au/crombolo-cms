@@ -22,15 +22,18 @@ Press Ctrl+C in the terminal running the site, so the next commands can change i
 Make a type for the form, and add its questions to the name and e-mail address it starts with. Only a business is asked for its company.
 
 ```sh
-bunx crombolo types new tradeApplication --kind form --name "Trade application"
+bunx crombolo types new tradeApplication --kind form --name "Trade application" \
+  --workspace "My changes" --new
 bunx crombolo types property add tradeApplication applyingAs --type radiobox --name "Applying as" \
-  --mandatory --choice "A business" --choice "A sole trader"
+  --mandatory --choice "A business" --choice "A sole trader" --workspace "My changes" --new
 bunx crombolo types property add tradeApplication company --type textstring --name "Company name" \
-  --mandatory --autocomplete organization --show-when "applyingAs=A business"
+  --mandatory --autocomplete organization --show-when "applyingAs=A business" \
+  --workspace "My changes" --new
 bunx crombolo types property add tradeApplication companyNumber --type textstring --name "Company number" \
-  --mandatory --show-when "applyingAs=A business"
+  --mandatory --show-when "applyingAs=A business" --workspace "My changes" --new
 bunx crombolo types property add tradeApplication loaves --type numeric --name "Loaves a week" \
-  --mandatory --min 20
+  --mandatory --min 20 --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `added the form's type "Trade application"`, then each question it gains. Both of the company's questions say `asked when applyingAs equals A business`.
@@ -40,7 +43,8 @@ bunx crombolo types property add tradeApplication loaves --type numeric --name "
 Have each application wait until someone approves or rejects it.
 
 ```sh
-bunx crombolo types update tradeApplication --requires-approval
+bunx crombolo types update tradeApplication --requires-approval --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `entries wait for approval`.
@@ -74,7 +78,9 @@ export const apply = formAction(tradeApplication, async (entry, { site }) => {
 Make the form from the type and the action.
 
 ```sh
-bunx crombolo forms new tradeAccount --type tradeApplication --name "Trade account" --action trade.apply
+bunx crombolo forms new tradeAccount --type tradeApplication --name "Trade account" --action trade.apply \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `created components/forms/tradeAccount.tsx`.
@@ -118,9 +124,11 @@ export const TradeAccount = defineForm(
 Let a page pick a form, and make one that picks this. The script in the view shows one step at a time, and asks for a company only when it applies.
 
 ```sh
-bunx crombolo types property add contentPage form --type formPicker --name Form
+bunx crombolo types property add contentPage form --type formPicker --name Form \
+  --workspace "My changes" --new
 bunx crombolo content new "/Home/Trade account" --type contentPage --set title="Trade account" \
-  --set form=tradeAccount --publish
+  --set form=tradeAccount --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 ```tsx components/content-types/contentPage.tsx
@@ -178,9 +186,12 @@ export const applyApproved = onApproved(tradeApplication, async (entry, { site }
 Make a page that asks for an e-mail address and sends a link, and sets the password when the link is followed.
 
 ```sh
-bunx crombolo types new content-type passwordPage --name "Password page"
-bunx crombolo types update contentPage --allow-child passwordPage
-bunx crombolo content new /Home/Password --type passwordPage --set title="Set a password" --publish
+bunx crombolo types new content-type passwordPage --name "Password page" \
+  --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child passwordPage --workspace "My changes" --new
+bunx crombolo content new /Home/Password --type passwordPage --set title="Set a password" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 ```tsx components/content-types/passwordPage.tsx

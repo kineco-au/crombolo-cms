@@ -363,14 +363,13 @@ beforeAll(async () => {
     site.ok(
       ...['content', 'new', path, '--type', 'contentPage', '--set', `title=${title}`],
       ...more,
-      '--publish',
     )
   page('/Home', 'Welcome')
   page('/Home/Cottage', 'Cottage', '--set', 'price=100')
   page('/Home/Account', 'Account')
   page('/Home/Club', 'Club')
   page('/Home/Counted', 'Counted')
-  site.ok('content', 'new', '/Cart', '--type', 'commerceCart', '--publish')
+  site.ok('content', 'new', '/Cart', '--type', 'commerceCart')
   site.ok('members', 'groups', 'new', 'Subscribers')
   site.ok(
     ...['content', 'access', 'set', '/Home/Club', '--group', 'Subscribers'],

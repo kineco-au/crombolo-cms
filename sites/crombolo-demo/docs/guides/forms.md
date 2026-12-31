@@ -15,9 +15,13 @@ What people send is content: each environment's database keeps its own, and peop
 ## A first form
 
 ```sh
-bunx crombolo types new tableBooking --kind form --name "Table booking"
-bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20
-bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings"
+bunx crombolo types new tableBooking --kind form --name "Table booking" \
+  --workspace "My changes" --new
+bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20 \
+  --workspace "My changes" --new
+bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 A new form's type starts with a name and an e-mail address. `forms new` writes `components/forms/tableBookings.tsx`, which draws each question in turn and then a button. `forms list` lists every form, with its type, its action and how many entries it holds, and `forms show tableBookings` shows one.
@@ -39,12 +43,16 @@ Each question is a property of the type, and its data type decides what a visito
 
 ```sh
 bunx crombolo types property add tableBooking occasion --type dropdown --name Occasion \
-  --choice Birthday --choice Business
-bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive
-bunx crombolo types property update tableBooking guests --name "How many of you?"
-bunx crombolo types property move tableBooking allergies --after guests
-bunx crombolo types property rename tableBooking allergies diet
-bunx crombolo types property remove tableBooking diet
+  --choice Birthday --choice Business --workspace "My changes" --new
+bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive \
+  --workspace "My changes" --new
+bunx crombolo types property update tableBooking guests --name "How many of you?" \
+  --workspace "My changes" --new
+bunx crombolo types property move tableBooking allergies --after guests \
+  --workspace "My changes" --new
+bunx crombolo types property rename tableBooking allergies diet --workspace "My changes" --new
+bunx crombolo types property remove tableBooking diet --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 Any question takes `--mandatory`, `--autocomplete` for what a browser fills in, and `--sensitive` for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. `types property update` also takes `--regex` for what an answer must match, and `--mandatory-message` and `--regex-message` for your own words. A list's choices can be a page's child pages, with `--choices-from-page`, or a dictionary item's, with `--choices-from-dictionary`.
@@ -54,7 +62,9 @@ An installed extension may add kinds of question of its own, each used as any da
 `types update` sets what goes for the whole form:
 
 ```sh
-bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 A form sent sooner than the first is kept as spam, and once it holds as many entries as the second it takes no more.
@@ -63,10 +73,12 @@ A form sent sooner than the first is kept as spam, and once it holds as many ent
 
 ```sh
 bunx crombolo types property add tableBooking company --type textstring --name Company --mandatory \
-  --show-when occasion=Business
-bunx crombolo types property update tableBooking company --show-always
+  --show-when occasion=Business --workspace "My changes" --new
+bunx crombolo types property update tableBooking company --show-always \
+  --workspace "My changes" --new
 bunx crombolo types property update tableBooking company --show-when occasion=Business \
-  --show-when "guests>6" --when-any
+  --show-when "guests>6" --when-any --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 `--show-when` asks a question only when one before it has that answer: `field=value`, or with `!=`, `>` or `<`. Give several for all of them, and add `--when-any` for any of them. `--hide-when` is the other way round, and `--show-always` takes the condition away. A question that isn't asked is never kept, whatever is sent.
@@ -152,7 +164,8 @@ bunx crombolo components intercept bookings.book name=Ada email=ada@example.com 
 ## Waiting for approval
 
 ```sh
-bunx crombolo types update tableBooking --requires-approval
+bunx crombolo types update tableBooking --requires-approval --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 Each entry now waits in the Inbox until someone approves or rejects it. What each decision does is a function beside the action:
@@ -186,8 +199,11 @@ They run in the background. One that keeps failing says so on the entry, with **
 A component draws a form by its name, `<TableBookings />`. To let editors choose which form a page shows, give the page a property that picks one:
 
 ```sh
-bunx crombolo types property add contentPage bookingForm --type formPicker --name "Booking form"
-bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings
+bunx crombolo types property add contentPage bookingForm --type formPicker --name "Booking form" \
+  --workspace "My changes" --new
+bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 The view draws whichever was picked:
@@ -209,7 +225,9 @@ The form lists the values it takes, `values: ['button']`, and says what to use w
 A form may be over a member type, to sign people up or let them change what the site holds about them. It names each thing it asks, and takes nothing else, whatever is sent:
 
 ```sh
-bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp
+bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 A password is held to the site's rules, handed to the action and kept nowhere else. [A sign-up form](/docs/walkthroughs/a-sign-up-form/) builds this one.
@@ -230,7 +248,8 @@ Entries are read as you, so sign in first. `entries list` with no form lists eve
 ## Removing a form
 
 ```sh
-bunx crombolo forms remove tableBookings
+bunx crombolo forms remove tableBookings --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 A form a page picks or a component draws is not removed until nothing does. Its entries are kept.

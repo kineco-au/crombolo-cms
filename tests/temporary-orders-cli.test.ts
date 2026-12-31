@@ -3,11 +3,12 @@
  * person's checkouts made on a workspace's site, on a site with a shop, and `crombolo components
  * new commerceCart/temporaryOrder` writes the template that draws one, which compiles as written.
  */
+
 import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CONFIG = `import { sampleCommerce } from '@crombolo/commerce-sample'
@@ -31,7 +32,7 @@ const env = {
 }
 
 function cli(...args: string[]) {
-  return command(args, { cwd: site, env })
+  return commandLive(args, { cwd: site, env })
 }
 const ok = (...args: string[]) => {
   const run = cli(...args)

@@ -2,6 +2,7 @@
  * Story 503: an approval workflow written in TypeScript, read and never run; a save
  * changes it where it differs.
  */
+
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,8 @@ import { dirname, join } from 'node:path'
 import { followingSetup, loadSchemaDirectory, setupText } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
-import { cli, localSite } from './support/local-site.ts'
+import { localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const made: string[] = []
@@ -296,7 +298,7 @@ describe('the command line', () => {
         'export default function Article({ model }) { return <main>{model.name}</main> }\n',
       ...BASE,
     })
-    const created = cli(local, [
+    const created = cliLive(local, [
       'workflows',
       'new',
       'deskCheck',
@@ -314,7 +316,7 @@ describe('the command line', () => {
     expect(written).not.toContain('user-groups')
     expect(written).toContain('appliesTo: { contentTypes: [article] },')
     writeFileSync(file, `// Kept by the desk.\n${written}`)
-    const changed = cli(local, ['workflows', 'update', 'deskCheck', '--name', 'Copy check'])
+    const changed = cliLive(local, ['workflows', 'update', 'deskCheck', '--name', 'Copy check'])
     expect(changed.code, changed.out + changed.err).toBe(0)
     expect(readFileSync(file, 'utf8')).toBe(
       `// Kept by the desk.\n${written.replace("name: 'Desk check'", "name: 'Copy check'")}`,
@@ -333,7 +335,7 @@ describe('the command line', () => {
         'export default function Article({ model }) { return <main>{model.name}</main> }\n',
     })
     const run = (...args: string[]) => {
-      const done = cli(local, args)
+      const done = cliLive(local, args)
       expect(done.code, done.out + done.err).toBe(0)
       return done.out
     }
@@ -343,7 +345,7 @@ describe('the command line', () => {
     run('workflows', 'update', 'deskCheck', '--branch', '/Desk')
     const file = join(local.dir, 'components', 'workflows', 'deskCheck.ts')
     expect(readFileSync(file, 'utf8')).toContain(`branches: ['${key}']`)
-    const nowhere = cli(local, ['workflows', 'update', 'deskCheck', '--branch', '/Nowhere'])
+    const nowhere = cliLive(local, ['workflows', 'update', 'deskCheck', '--branch', '/Nowhere'])
     expect(nowhere.code).toBe(ERROR_KINDS.not_found.exitCode)
     run('workflows', 'update', 'deskCheck', '--remove-branch', '/Desk')
     expect(readFileSync(file, 'utf8')).not.toContain(key)

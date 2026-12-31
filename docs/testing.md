@@ -310,7 +310,7 @@ calls the functions directly.
   publisher's skip allowed and refused; an administrator's publish without approval, refused
   without a reason; a media workflow over a workspace of media only; a group's permission taken
   away, refused until `--new-owner`, the waiting workspace then published as the new owner; and an
-  import carrying a covered page sent for approval in a workspace, written with `--skip-workflows`
+  import carrying a covered page sent for approval as a change
   (story 695). The approval webhook hears each
   step.
 - `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
@@ -1790,9 +1790,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/publish-alone.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/publish-reads-no-addresses.test.ts` | `1119` | What a change made straight to Main does, records or refuses (7 tests) |
 | `tests/publish-reads-no-addresses.test.ts` | `1122` | A page's own times in Main (2 tests) |
-| `tests/publish-to-main-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/published-validator.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
-| `tests/publishing-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/publishing.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/read-only-group.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/releases-scheduled.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |

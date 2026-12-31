@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { workspaceFlag } from '../../../support/in-workspace.ts'
 import { accessFields, describeAccess, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -13,7 +14,7 @@ export default class ContentAccessShow extends BaseCommand {
       description: 'the page: a path or a uuid; a uuid on a hosted site',
     }),
   }
-  static override flags = { ...profileFlags }
+  static override flags = { workspace: workspaceFlag, ...profileFlags }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -25,10 +26,15 @@ export default class ContentAccessShow extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentAccessShow)
-    return withMembers(flags, 'public-access', async (site) => {
-      const access = await site.access(await site.page(args.page))
-      for (const line of describeAccess(access)) this.say(line)
-      return access
-    })
+    return withMembers(
+      flags,
+      'public-access',
+      async (site) => {
+        const access = await site.access(await site.page(args.page))
+        for (const line of describeAccess(access)) this.say(line)
+        return access
+      },
+      { reading: true },
+    )
   }
 }

@@ -14,7 +14,8 @@ You will bring a folder of pictures into the media library, change one, and writ
 ### Make a folder for them
 
 ```sh
-bunx crombolo media folder new /Bakery
+bunx crombolo media folder new /Bakery --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `made /Bakery`.
@@ -24,8 +25,9 @@ bunx crombolo media folder new /Bakery
 Use any folder of pictures you have; here it is `photos`, holding `shopfront.jpg` and a folder `bread`. Try it first.
 
 ```sh
-bunx crombolo media import ./photos --under /Bakery --dry-run
-bunx crombolo media import ./photos --under /Bakery
+bunx crombolo media import ./photos --under /Bakery --dry-run --workspace "My changes" --new
+bunx crombolo media import ./photos --under /Bakery --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see each file and folder it would create, then each one `created`. Run it again and they are `already here`.
@@ -35,7 +37,9 @@ bunx crombolo media import ./photos --under /Bakery
 Say what the picture shows, for people who can't see it.
 
 ```sh
-bunx crombolo media update /Bakery/shopfront.jpg --alt "The shop from the quay"
+bunx crombolo media update /Bakery/shopfront.jpg --alt "The shop from the quay" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `Changed the alternative text of /Bakery/shopfront.jpg.`
@@ -47,7 +51,9 @@ bunx crombolo media update /Bakery/shopfront.jpg --alt "The shop from the quay"
 Give the picture a new file. Every page that uses it shows the new one.
 
 ```sh
-bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg
+bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `Changed the file of /Bakery/shopfront.jpg.`
@@ -64,7 +70,8 @@ bunx crombolo media history compare /Bakery/shopfront.jpg previous
 ### Put the old one back
 
 ```sh
-bunx crombolo media rollback /Bakery/shopfront.jpg previous
+bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `restored shopfront.jpg`. The replacement stays in the history.

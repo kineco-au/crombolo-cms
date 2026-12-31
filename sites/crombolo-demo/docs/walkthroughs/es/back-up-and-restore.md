@@ -30,7 +30,9 @@ bunx crombolo backup --note "before the holidays"
 Da a la página de inicio un título nuevo y publícala.
 
 ```sh
-bunx crombolo content update /Home --set "title=Closed for the holidays" --publish
+bunx crombolo content update /Home --set "title=Closed for the holidays" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `saved /Home` y después `published`.

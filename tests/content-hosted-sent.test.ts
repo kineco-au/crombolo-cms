@@ -2,15 +2,16 @@
  * Story 831: what a content command sends a hosted site: as whom, what is written down, what is
  * sent again when the connection closes, and that a site too old, or a CI job, changes nothing.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { NodeRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside, type Ran } from './support/command.ts'
+import type { Ran } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
+import { commandBesideLive } from './support/published.ts'
 
 setDefaultTimeout(300_000)
 
@@ -33,13 +34,11 @@ const block = ['/Home', 'blocks']
 const CHANGES: string[][] = [
   page('/New'),
   ['content', 'update', '/Home', '--set', 'title=x'],
-  ['content', 'update', '/Home', '--set', 'title=x', '--to-main'],
   ['content', 'copy', '/Home', '--to', '/'],
   ['content', 'move', '/Home/A', '--to', '/'],
   ['content', 'sort', '/', 'Home'],
   ['content', 'delete', '/Home/A'],
   ['content', 'publish', '/Home'],
-  ['content', 'publish', '/Home', '--to-main'],
   ['content', 'publish', '/Home', '--dry-run'],
   ['content', 'unpublish', '/Home'],
   ['content', 'unschedule', '/Home'],
@@ -164,20 +163,16 @@ describe(`who a content command acts as on a hosted site (${dialectUnderTest})`,
     for (const args of CHANGES) {
       if (args.includes('--dry-run') || args.includes('bring-back') || args.includes('blueprint'))
         continue
-      if (args.includes('--to-main')) continue
       const dry = args.filter((arg) => arg !== '--yes')
       const ran = await site.run(...dry, '--dry-run')
       expect(ran.code, args.join(' ') + ran.err).toBe(0)
-      const placed = /^(update|copy|move|sort|delete|unschedule|new)$/.test(args[1] ?? '')
-      if (placed && args[0] !== 'dictionary') {
-        const into = await site.run(...dry, '--dry-run', '--workspace', 'Dry')
-        expect(into.code, args.join(' ') + into.err).toBe(0)
-      }
     }
     expect(await changed(site)).toBe(before)
-    expect(await site.workspaces()).toEqual([])
+    expect((await site.workspaces()).filter((name) => name !== 'The change')).toEqual([])
   })
 })
+
+const LOOK = 'crombolo workspace status "The change" --profile prod'
 
 describe(`when a hosted site does not answer (${dialectUnderTest})`, () => {
   test('what makes something is asked for again, and is made once', async () => {
@@ -246,26 +241,23 @@ describe(`when a hosted site does not answer (${dialectUnderTest})`, () => {
       'closed before it answered. The change may still be going in there.',
     )
     const key = keyIn(copied.err.slice(copied.err.indexOf('Its key is')))
-    expect(copied.err).toContain(`crombolo content show ${key} --profile prod`)
-    expect((await site.ok('content', 'show', key)).out).toContain('/Home (1)')
+    expect(copied.err).toContain('crombolo workspace status "The change" --profile prod')
+    const there = ['--workspace', 'The change']
+    expect((await site.ok('content', 'show', key, ...there)).out).toContain('/Home (1)')
   })
 
   test('what may not be asked twice is asked once', async () => {
     const site = await hosted()
     for (const path of ['/Home', '/Home/A', '/Home/A/A']) await site.ok(...page(path))
     await site.ok('dictionary', 'set', 'Hi', 'Hi', '--culture', 'en-US')
+    const shown = await site.ok('content', 'show', '/Home/A', ...json)
+    const { key } = JSON.parse(shown.out) as { key: string }
+    await site.ok('workspace', 'open', 'The change')
+    const there = ['--workspace', 'The change']
     for (const [args, path, look] of [
-      [
-        ['content', 'move', '/Home/A', '--to', '/'],
-        /move$/,
-        'crombolo content find --profile prod',
-      ],
-      [['content', 'delete', '/A/A'], /delete$/, 'crombolo recycle-bin list --profile prod'],
-      [
-        ['content', 'update', '/A', '--name', 'B'],
-        /update$/,
-        'crombolo content show /A --profile prod',
-      ],
+      [['content', 'move', '/Home/A', '--to', '/', ...there], /move$/, LOOK],
+      [['content', 'delete', '/A/A', ...there], /delete$/, LOOK],
+      [['content', 'update', '/A', '--name', 'B', ...there], /update$/, LOOK],
       [['dictionary', 'rename', 'Hi', 'Ho'], /rename$/, 'crombolo dictionary list --profile prod'],
     ] as const) {
       const sent = cutOff(site, 5, path)
@@ -277,15 +269,8 @@ describe(`when a hosted site does not answer (${dialectUnderTest})`, () => {
       expect(ran.err).not.toContain('asked again')
     }
     // By key the same item is meant both times.
-    const { items } = await new NodeRepository(site.db).children(
-      -1,
-      'c66ba18e-eaf3-4cff-8a22-41b16d66a972',
-      0,
-      10,
-    )
-    const b = items.find((row) => row.text === 'B')?.key as string
     const sent = cutOff(site, 1, /delete$/)
-    const gone = await site.run('content', 'delete', b)
+    const gone = await site.run('content', 'delete', key, ...there)
     site.between.after = undefined
     expect(gone.code, gone.err).toBe(0)
     expect(sent).toHaveLength(2)
@@ -331,7 +316,7 @@ test('a site too old is told so in a sentence, and is sent nothing', async () =>
     ['dictionary', 'import', 'words.ts'],
     ['dictionary', 'export', '--out', 'out.ts'],
   ]) {
-    const ran = await commandBeside([...args, '--profile', 'old'], {
+    const ran = await commandBesideLive([...args, '--profile', 'old'], {
       cwd: dir,
       env: {
         ...process.env,

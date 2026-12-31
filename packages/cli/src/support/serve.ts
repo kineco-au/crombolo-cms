@@ -26,7 +26,6 @@ import {
   type CromboloConfig,
   clearRestartPending,
   compileSeed,
-  coveredInBundle,
   createServer,
   createWorker,
   describeBootFailure,
@@ -41,7 +40,6 @@ import {
   provenanceProblem,
   type RestartOutcome,
   readSeed,
-  recordWorkflowsSkipped,
   type ServerHandle,
   setting,
   siteBundleTrust,
@@ -201,9 +199,7 @@ export interface StartOptions extends TransferFlagValues {
   seedIfNew?: boolean
   label?: string
   backupTaken: boolean
-  /** Story 669: write what a workflow covers to Main too, without approval, on the record. */
-  'skip-workflows'?: boolean
-  /** Story 695: who owns, and sends, the workspace a covered bundle goes into. */
+  /** Story 695: who owns the change or workspace a bundle goes into on a site with content. */
   owner?: string
   /** Story 695: that workspace, by name, and whether it is opened to work in. */
   workspace?: string
@@ -462,7 +458,7 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
 
 /**
  * A site with content files of its own, no pages and nothing imported: one just made from a
- * template, whose first start applies them as `--bundle . --publish` would (story 537). Any
+ * template, whose first start applies them as `--bundle .` would (story 537). Any
  * page or import run means the site has content of its own, which only `--bundle .` changes.
  */
 async function isNewSite(server: ServerHandle, config: CromboloConfig): Promise<boolean> {
@@ -490,11 +486,9 @@ async function importStartupBundles(
   // A new site has no pages and nothing imported, so nothing a backup would keep.
   const isNew = Boolean(server.seededAdminPassword) || (await isNewSite(server, config))
   if (!options.seed && options.seedIfNew && isNew)
-    options = { ...options, seed: true, publish: true, backupTaken: true }
-  // Story 695: what a workflow covers is staged and sent for approval, unless an administrator
-  // skips the workflows; a site being made has nothing in Main for a workflow to keep, so its
-  // first content is written whole.
-  const skipWorkflows = options['skip-workflows'] === true || isNew
+    options = { ...options, seed: true, backupTaken: true }
+  // Story 1120: a site with content takes a bundle as a change or into the workspace named; one
+  // being made has nothing in Main to keep, so its first content is written whole, and live.
   if (options.bundles.length === 0 && !options.seed) return { lines: [], reboot: false }
   let reboot = false
   const stager = localStager(config, {
@@ -508,14 +502,10 @@ async function importStartupBundles(
     if (!options.owner)
       throw new CliError(
         'refused',
-        `${target} carries what a workflow covers, so it goes into a workspace sent for approval. The site has not started.`,
-        {
-          hint: config.mainWorkspaceOnly
-            ? 'Name who owns and sends that workspace with --owner <user>.'
-            : 'Name who owns and sends that workspace with --owner <user>, or write it to Main with --skip-workflows (administrators only).',
-        },
+        `This site has content, so ${target} goes into a change to publish. The site has not started.`,
+        { hint: 'Name who owns the change with --owner <user>.' },
       )
-    return orStagingRefused(() => stager.stage(input))
+    return orStagingRefused(() => stager.stage({ ...input, always: true }))
   }
   const sayStagedAt = (id: string, staged: StagedAnswer | undefined) => {
     const out: string[] = []
@@ -529,7 +519,10 @@ async function importStartupBundles(
       },
       staged ?? { workspace: null, request: null },
     )
-    lines.push(`  bundle      ${id}: staged`, ...out.filter((line) => line.trim() !== ''))
+    lines.push(
+      `  bundle      ${id}: staged`,
+      ...out.flatMap((line) => line.split('\n')).filter((line) => line.trim() !== ''),
+    )
   }
 
   const lines: string[] = []
@@ -617,10 +610,10 @@ async function importStartupBundles(
             installTemplates: true,
             passphrase,
             mayOpen: async () => true,
-            publish: options.publish,
+            publish: isNew,
             label: options.label,
             backupTaken: options.backupTaken || Boolean(server.seededAdminPassword),
-            skipWorkflows,
+            aside: true,
             firstContent: isNew,
             stage: (input) => stage(target, input),
             read: resolved,
@@ -667,23 +660,17 @@ async function importStartupBundles(
         transferInput(target, options),
       )
       for (const problem of prepared.problems) io.warning(`  ${problem}`)
-      const covered = isNew ? [] : await coveredInBundle(db, set, prepared.under)
-      const workspaceOnly = config.mainWorkspaceOnly && !isNew
       const inBin = prepared.under?.trashed ? prepared.under : undefined
       const inVain = await answersInVain(db, set, prepared.options.resolutions ?? {})
       // Told to go into the recycle bin, or answered for what it hasn't, it is not staged: the import
       // below refuses it, saying so.
-      if (
-        !inBin &&
-        inVain.length === 0 &&
-        (workspaceOnly || (covered.length > 0 && !skipWorkflows))
-      ) {
+      if (!isNew && !inBin && inVain.length === 0) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
           opened: { set, openBlob: resolved.openBlob, loaded: resolved.loaded },
           name: options.label ?? resolved.package.packageName ?? set.manifest.id,
           bundleId: set.manifest.id,
-          publish: options.publish === true,
+          publish: false,
           under: prepared.under?.key ?? null,
           answers: answersGiven(prepared.options),
         })
@@ -703,7 +690,7 @@ async function importStartupBundles(
       const started = performance.now()
       const result = await importBundle(db, set, {
         ...prepared.options,
-        publish: options.publish,
+        publish: isNew,
         nodeId: config.nodeId,
         label: options.label,
         package: { name: resolved.package.packageName, version: resolved.package.version },
@@ -731,14 +718,6 @@ async function importStartupBundles(
       )
       if (placed) lines.push(`  blobs       ${placed}`)
       if (set.manifest.carries?.code) lines.push(CARRIES_CODE)
-      if (covered.length > 0 && skipWorkflows && !isNew)
-        await recordWorkflowsSkipped(
-          db,
-          `${resolved.package.packageName}@${resolved.package.version}`,
-          covered,
-          config.nodeId,
-          result.runId,
-        )
       for (const failure of result.publishFailures)
         io.warning(`  not published  ${failure.key}: ${failure.reason}`)
       await recordInLedger(db, {

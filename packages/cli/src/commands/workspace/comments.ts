@@ -1,4 +1,4 @@
-import { Args, Flags } from '@oclif/core'
+import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
   type Item,
@@ -9,7 +9,7 @@ import {
   threadLines,
 } from '../../support/comments.ts'
 import { profileFlags } from '../../support/remote.ts'
-import { whereField } from '../../support/site-flags.ts'
+import { orEnvironment, whereField } from '../../support/site-flags.ts'
 
 /** What is said in a workspace (story 849). */
 export default class WorkspaceComments extends BaseCommand {
@@ -21,7 +21,7 @@ export default class WorkspaceComments extends BaseCommand {
     '<%= config.bin %> workspace comments "Spring sale" --profile riverside --env production -o json',
   ]
   static override args = {
-    workspace: Args.string({ required: true, description: 'the workspace, by its name or key' }),
+    workspace: orEnvironment('the workspace, by its name or key'),
   }
   static override flags = {
     ...profileFlags,
@@ -71,7 +71,7 @@ export default class WorkspaceComments extends BaseCommand {
           open: number
           threads: Thread[]
           rejected: Item[]
-        }>('GET', `comments/workspace?workspace=${encodeURIComponent(args.workspace)}`)
+        }>('GET', `comments/workspace?workspace=${encodeURIComponent(args.workspace ?? '')}`)
         const threads = found.threads.filter((t) => !flags.open || !t.resolved)
         for (const thread of threads)
           for (const line of threadLines(thread, { named: true })) this.say(line)

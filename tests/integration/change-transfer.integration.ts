@@ -14,6 +14,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { publishedBeside } from '../support/published.ts'
 import {
   copySiteDatabase,
   dropSiteDatabases,
@@ -74,7 +75,7 @@ function environment(root?: string): Record<string, string> {
   }
 }
 
-async function ok(cwd: string, ...args: string[]) {
+async function ran(cwd: string, args: string[]) {
   const proc = Bun.spawn(['bun', CLI, ...args], {
     cwd,
     env: environment(cwd),
@@ -86,7 +87,12 @@ async function ok(cwd: string, ...args: string[]) {
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ])
-  expect(await proc.exited, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
+  return { code: await proc.exited, out, err }
+}
+
+async function ok(cwd: string, ...args: string[]) {
+  const { code, out, err } = await publishedBeside(args, (each) => ran(cwd, each))
+  expect(code, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
 }
 
 /** One copy of the site, running, with a signed-in administrator's session. */
@@ -342,17 +348,7 @@ beforeAll(async () => {
   await ok(first, 'init', '--name', 'Harbour', '--empty')
   await ok(first, 'types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
   writeFileSync(join(first, 'components', 'content-types', 'textPage.tsx'), TEMPLATE)
-  await ok(
-    first,
-    'content',
-    'new',
-    '/Home',
-    '--type',
-    'textPage',
-    '--set',
-    'title=Home',
-    '--publish',
-  )
+  await ok(first, 'content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home')
   // The second copy begins as the first, its pages and their keys alike.
   cpSync(first, join(dir, 'served'), { recursive: true })
   if (onPostgres)

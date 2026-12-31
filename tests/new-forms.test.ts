@@ -3,6 +3,7 @@
  * and refused, what the editor's panel reads from a form as it is changed, and a form's type
  * made in the type designer and from the command line.
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,7 +29,8 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -893,7 +895,7 @@ describe('from the command line', () => {
   }
   const file = (site: LocalSite, path: string) => readFileSync(join(site.dir, path), 'utf8')
   const ran = (site: LocalSite, ...args: string[]) => {
-    const done = cli(site, args)
+    const done = cliLive(site, args)
     expect(done.code, done.err + done.out).toBe(0)
     return done.out
   }
@@ -936,7 +938,7 @@ describe('from the command line', () => {
     expect(await siteFormFindings({ componentsDir, siteDir: site.dir, set })).toEqual([])
 
     const refused = (code: string, ...args: string[]) => {
-      const done = cli(site, ['forms', ...args, '-o', 'json'])
+      const done = cliLive(site, ['forms', ...args, '-o', 'json'])
       expect(done.code).not.toBe(0)
       expect(done.err + done.out).toContain(code)
     }
@@ -973,9 +975,9 @@ describe('from the command line', () => {
           type: 'tableBooking',
           asks: ['name', 'email', 'guests'],
           action: 'bookings.book',
-          pages: null,
-          elements: null,
-          entries: null,
+          pages: 0,
+          elements: 0,
+          entries: 0,
         },
       ],
       problems: [],
@@ -1104,7 +1106,7 @@ describe('from the command line', () => {
 
     const before = file(site, BOOKING)
     const refused = (words: string, ...args: string[]) => {
-      const done = cli(site, ['types', ...args])
+      const done = cliLive(site, ['types', ...args])
       expect(done.code, args.join(' ')).not.toBe(0)
       expect((done.err + done.out).replace(/\s+/g, ' ')).toContain(words)
     }

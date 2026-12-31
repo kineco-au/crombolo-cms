@@ -39,20 +39,25 @@ export default class MediaFind extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(MediaFind)
-    return withMediaLibrary(flags, 'media-library', async (site) => {
-      const found = await site.find({
-        name: flags.name,
-        under: flags.under,
-        type: flags.type,
-        culture: flags.culture,
-        skip: flags.skip,
-        take: flags.take,
-      })
-      if (found.items.length === 0) this.say('  No media matches.')
-      for (const item of found.items) this.say(mediaLine(item))
-      const showing = showingWords(flags.skip, found.items.length, found.total)
-      if (showing) this.say(`\n  ${showing}`)
-      return found
-    })
+    return withMediaLibrary(
+      flags,
+      'media-library',
+      async (site) => {
+        const found = await site.find({
+          name: flags.name,
+          under: flags.under,
+          type: flags.type,
+          culture: flags.culture,
+          skip: flags.skip,
+          take: flags.take,
+        })
+        if (found.items.length === 0) this.say('  No media matches.')
+        for (const item of found.items) this.say(mediaLine(item))
+        const showing = showingWords(flags.skip, found.items.length, found.total)
+        if (showing) this.say(`\n  ${showing}`)
+        return found
+      },
+      { reading: true },
+    )
   }
 }

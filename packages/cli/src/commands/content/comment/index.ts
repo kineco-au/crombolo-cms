@@ -34,6 +34,7 @@ export default class ContentComment extends BaseCommand {
       exclusive: ['property', 'culture', 'workspace'],
     }),
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -47,6 +48,8 @@ export default class ContentComment extends BaseCommand {
     const { args, flags } = await this.parse(ContentComment)
     if (Boolean(args.page) === Boolean(flags.reply))
       throw new CliError('usage', 'Name a page to comment on, or a thread to answer with --reply.')
+    // A thread answered is where it is.
+    if (flags.reply === undefined) await this.readIn(flags)
     const said = { text: flags.text, mentions: flags.mention ?? [] }
     return onComments(this, flags, async (ask) => {
       const thread = flags.reply

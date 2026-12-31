@@ -174,9 +174,9 @@ describe('a site and an extension that still have it (story 786)', () => {
     for (const command of [
       ['workspace', 'publish', 'x'],
       ['workspace', 'send', 'x'],
-      ['content', 'publish', '/x', '--to-main'],
-      ['content', 'unpublish', '/x', '--to-main'],
-      ['content', 'update', '/x', '--to-main'],
+      ['content', 'publish', '/x', '--workspace', 'W'],
+      ['content', 'unpublish', '/x', '--workspace', 'W'],
+      ['content', 'update', '/x', '--workspace', 'W'],
       ['translation', 'merge', 'x'],
       ['site', 'apply', 'x'],
       ['site', 'import', 'x'],

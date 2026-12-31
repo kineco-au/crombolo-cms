@@ -35,7 +35,7 @@ mkdir ../bakery-copy && cd ../bakery-copy
 bunx @crombolo/cli@latest init --name "Riverside Bakery" --empty
 bun install
 bunx crombolo keys trust "Riverside Bakery" --bundle ../bakery-bundle --site
-bunx crombolo start --bundle ../bakery-bundle --publish --replace-files
+bunx crombolo start --bundle ../bakery-bundle --replace-files
 ```
 
 > Verás las mismas páginas servidas desde el sitio nuevo. Para reemplazar todo un entorno, consulta [Sitios remotos](/docs/guides/remotes/) y [Despliegue](/docs/guides/deploying/).

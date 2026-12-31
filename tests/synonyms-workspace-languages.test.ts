@@ -2,16 +2,17 @@
  * Story 910: synonyms in a workspace are for the languages it has: one it adds is offered and
  * taken, one it removes is not, and a publish says which would be left with no language.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SynonymGroup } from '@crombolo/core'
 import { LanguageRepository, SearchSynonymRepository } from '@crombolo/data'
 import { accessSite } from './support/access-site.ts'
-import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
+import { commandBesideLive } from './support/published.ts'
 
 setDefaultTimeout(60_000)
 
@@ -254,7 +255,7 @@ describe(`synonyms and a workspace's languages (${dialectUnderTest}, story 910)`
       (await (await s.h.post(`${API}/cli-tokens`, { name: 'words' })).json()) as { token: string }
     ).token
     const add = (...args: string[]) =>
-      commandBeside(
+      commandBesideLive(
         ['synonyms', 'add', 'Versand', 'Lieferung', '--culture', 'de-DE', ...args].concat(
           '--profile',
           'prod',

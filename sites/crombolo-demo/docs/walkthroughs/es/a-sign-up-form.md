@@ -35,7 +35,9 @@ Crea un formulario que pida el nombre, el correo y la contraseña de un miembro,
 
 ```sh
 bunx crombolo forms new signUp --type member --name "Sign up" \
-  --field name --field email --field password --action account.signUp
+  --field name --field email --field password --action account.signUp \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `created components/forms/signUp.tsx`. `bunx crombolo forms show signUp` muestra qué pide y adónde se envía.

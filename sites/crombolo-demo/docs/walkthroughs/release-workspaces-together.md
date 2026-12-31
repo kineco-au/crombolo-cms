@@ -15,7 +15,8 @@ pair: release-workspaces-together-in-the-back-office
 Let a page sit beneath another.
 
 ```sh
-bunx crombolo types update contentPage --allow-child contentPage
+bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see that it allows page beneath it.

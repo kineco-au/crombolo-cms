@@ -64,7 +64,6 @@ export default class Pull extends BaseCommand {
       backupTaken: false,
       resolve: [],
       'allow-missing-blobs': false,
-      publish: false,
       'no-schema': false,
       'no-files': false,
       'replace-files': false,

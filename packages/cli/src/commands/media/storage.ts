@@ -33,15 +33,20 @@ export default class MediaStorageCommand extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(MediaStorageCommand)
-    return withMediaLibrary(flags, 'media-history', async (site) => {
-      const storage = await site.storage()
-      const { files, bytes } = storage.earlier
-      this.say(
-        files === 0
-          ? '  No files are kept for earlier versions.'
-          : `  ${files} ${files === 1 ? 'file' : 'files'} kept for earlier versions, ${sizeWords(bytes)}`,
-      )
-      return storage
-    })
+    return withMediaLibrary(
+      flags,
+      'media-history',
+      async (site) => {
+        const storage = await site.storage()
+        const { files, bytes } = storage.earlier
+        this.say(
+          files === 0
+            ? '  No files are kept for earlier versions.'
+            : `  ${files} ${files === 1 ? 'file' : 'files'} kept for earlier versions, ${sizeWords(bytes)}`,
+        )
+        return storage
+      },
+      { reading: true },
+    )
   }
 }

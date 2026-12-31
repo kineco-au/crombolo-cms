@@ -175,7 +175,7 @@ export default class ContentFind extends BaseCommand {
     const scopes = [flags.under, flags.parent].filter((ref): ref is string => ref !== undefined)
     const library =
       site === undefined
-        ? (await Promise.all(scopes.map(refersToLibrary))).some(Boolean)
+        ? (await Promise.all(scopes.map((ref) => refersToLibrary(ref)))).some(Boolean)
         : scopes.some((ref) => libraryPath(ref) !== undefined)
     if (library && site)
       throw new CliError(

@@ -170,8 +170,7 @@ export interface ScaffoldOptions {
   template?: SiteTemplate
   /**
    * A bundle the site already has, for the `start` script to apply: the path,
-   * relative to the site, and any `site apply` flags it needs beyond
-   * `--publish`. A template's own content files are used when this is absent.
+   * relative to the site, and any `site apply` flags it needs. A template's own content files are used when this is absent.
    */
   bundle?: { path: string; flags?: readonly string[] }
   /** `--next`: a Next.js front end in `web/`, whatever the template says. */
@@ -427,11 +426,10 @@ export const SITE_FOLDERS: readonly string[] = [
 export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
   const siteName = options.siteName?.trim() || DEFAULT_SITE_NAME
   const bundle = options.bundle?.path
-  const bundleFlags = ['--publish', ...(options.bundle?.flags ?? [])].join(' ')
   const start = bundle
-    ? `crombolo start --bundle ${bundle} ${bundleFlags}`
+    ? ['crombolo start --bundle', bundle, ...(options.bundle?.flags ?? [])].join(' ')
     : options.template?.seed
-      ? 'crombolo start --bundle . --publish'
+      ? 'crombolo start --bundle .'
       : 'crombolo start'
   const serverBundles = options.template?.serverBundles ?? []
   const spa = options.template?.spa ?? false

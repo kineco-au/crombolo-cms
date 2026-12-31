@@ -161,7 +161,7 @@ beforeAll(async () => {
   site.ok('types', 'sync')
   site.ok(
     ...['content', 'new', '/Home', '--type', 'contentPage'],
-    ...['--set', 'title=Welcome', '--set', `form=${FORM_KEY}`, '--publish'],
+    ...['--set', 'title=Welcome', '--set', `form=${FORM_KEY}`],
   )
   await site.start({ CROMBOLO_LOG_TO_CONSOLE: 'true' })
   home = (await site.json<{ key: string }>('content', 'show', '/Home')).key

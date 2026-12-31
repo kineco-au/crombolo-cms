@@ -266,9 +266,12 @@ export async function contentImport(
   await useSchemaStore(config)
   const stager = stagerServerOf(rest.stage)
   if (given) stager?.use(given)
-  // Under merge-only the import is staged, so the stager's server is made now and shared.
+  // Where the import is always staged, the stager's server is made now and shared.
   const server =
-    given ?? (await stager?.server(config.mainWorkspaceOnly === true && rest.firstContent !== true))
+    given ??
+    (await stager?.server(
+      (rest.aside === true || config.mainWorkspaceOnly === true) && rest.firstContent !== true,
+    ))
   const db = server ? server.db : (await bootstrapDatabase(config)).db
   try {
     // The operator's own shell: a bundle's templates come in, as its code does (story 336).

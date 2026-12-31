@@ -75,6 +75,7 @@ import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
+  carriesUnheld,
   checkBundleContent,
   installBundleContent,
   type ResolvedBundle,
@@ -168,7 +169,7 @@ import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createSearchIndexRoutes } from './remote-search-indexes.ts'
 import { type RemoteSeoHost, SEO_SETTINGS } from './remote-seo.ts'
 import { answerSiteSearch, SITE_SEARCH } from './remote-site-search.ts'
-import { createUndoRoutes } from './remote-undo.ts'
+import { createUndoRoutes, type UndoRouteOptions } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
@@ -285,6 +286,8 @@ export interface RemoteOptions {
     mediaIn?: (workspace: Workspace) => MediaOperations
     /** Story 592: a Library item's history rolled back as a page's is. */
     elements?: ElementOperations
+    /** Story 1120: a workspace's own, for a history its header names. */
+    elementsIn?: (workspace: Workspace) => ElementOperations
     approvals?: Approvals
     /** Story 583: comments on pages. */
     comments?: PageComments
@@ -330,6 +333,13 @@ export interface RemoteOptions {
 }
 
 /** What a supervised restart came to: the new server serving, or why the old one still is. */
+/** What of a deploy was written beside its change. */
+interface DeployedRest {
+  runId: string | null
+  code: { written: number } | null
+  problems: string[]
+}
+
 export interface RestartOutcome {
   ok: boolean
   reason?: string
@@ -555,15 +565,37 @@ export function createRemote(options: RemoteOptions): Remote {
       detail: `${detail}${ciRun(principal)}`,
     })
 
-  const undo = options.operations
-    ? createUndoRoutes({
-        db,
-        operations: options.operations,
-        problem,
-        levelRefusal: () =>
-          atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
-      })
-    : undefined
+  const undoIn = (operations: UndoRouteOptions['operations'], workspace?: Workspace) =>
+    createUndoRoutes({
+      db,
+      operations,
+      problem,
+      levelRefusal: () =>
+        atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+      ...(workspace ? { workspace: () => workspace.id } : {}),
+    })
+  const undo = options.operations ? undoIn(options.operations) : undefined
+  /** Story 1120: the same, a page's or Library item's history in the workspace the request names. */
+  const undoRoutes: RouteTable<RemoteContext> | undefined = undo && {
+    entries: undo.routes.entries,
+    async handle(request, path, context, gate) {
+      const { operations } = options
+      const { documentsIn, elementsIn } = operations ?? {}
+      const named =
+        operations && documentsIn && elementsIn && path.startsWith('content/')
+          ? await namedWorkspace(request, context.principal)
+          : undefined
+      if (named instanceof Response) return named
+      const { routes } =
+        named && operations && documentsIn && elementsIn
+          ? undoIn(
+              { ...operations, documents: documentsIn(named), elements: elementsIn(named) },
+              named,
+            )
+          : undo
+      return routes.handle(request, path, context, gate)
+    },
+  }
 
   // Story 240: approvals, as the Inbox decides them; workspaces only since story 692.
   const approvalRoutes = options.operations?.approvals
@@ -730,11 +762,13 @@ export function createRemote(options: RemoteOptions): Remote {
     return !found || found instanceof Response ? found : documentsIn(found)
   }
 
-  /** Story 845: the same, for an import. */
+  /** Story 845: the same, for media. */
   const mediaWorkspace = async (request: Request, principal: Principal) => {
     const mediaIn = options.operations?.mediaIn
     const found = mediaIn && (await namedWorkspace(request, principal))
-    return !found || found instanceof Response ? found : { id: found.id, media: mediaIn(found) }
+    return !found || found instanceof Response
+      ? found
+      : { id: found.id, media: mediaIn(found), workspace: found }
   }
 
   const memberRoutes = createMemberRoutes({
@@ -793,6 +827,7 @@ export function createRemote(options: RemoteOptions): Remote {
         receive: (request, path) => receive(request, path),
         maxUploadBytes: settings.maxUploadBytes,
         inWorkspace: mediaWorkspace,
+        pageWorkspace: namedWorkspace,
         onAccessChange: options.onMediaAccessChange,
         settingsScope: options.settingsScope,
         nodeId: config.nodeId,
@@ -1309,8 +1344,10 @@ export function createRemote(options: RemoteOptions): Remote {
           ? raw.workspace.trim().slice(0, 255)
           : undefined,
       editable: raw.editable === true,
-      toMain: raw.toMain === true,
-      mergeBefore: raw.merge !== undefined,
+      publishedAtOnce: raw.toMain !== undefined || raw.merge !== undefined,
+      aside: raw.aside === true,
+      opens: raw.new === true,
+      deploys: raw.deploys === true,
       deleteFiles: raw.deleteFiles === undefined ? [] : filesToDelete(raw.deleteFiles),
       keepEdits: raw.keepEdits,
       label: typeof raw.label === 'string' ? raw.label.slice(0, 200) : undefined,
@@ -1344,6 +1381,27 @@ export function createRemote(options: RemoteOptions): Remote {
     })
   }
 
+  /** Story 1120: what of a deploy no change holds, written once its change is published. */
+  async function deployRest(
+    input: Parameters<typeof installBundleContent>[2],
+    carried: CarriedSections,
+  ): Promise<DeployedRest | undefined> {
+    if (!carriesUnheld(carried)) return undefined
+    const { read: _, stage: __, deleteFiles: ___, ...rest } = input
+    const written = await installBundleContent(db, config, {
+      ...rest,
+      aside: false,
+      unheld: true,
+      backupTaken: config.dialect !== 'sqlite' && !config.pgDump,
+    })
+    if (written.runId) await options.onApplied?.()
+    return {
+      runId: written.runId ?? null,
+      code: written.code ? { written: written.code.written.length } : null,
+      problems: [...written.problems, ...written.check.outstanding.map((f) => f.message)],
+    }
+  }
+
   async function applyBundle(request: Request, principal: Principal): Promise<Response> {
     if (!atLeast('content')) return notAtLevel('content', 'bundles')
     if (!mayChange(principal))
@@ -1352,12 +1410,13 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!declared || !/^[0-9a-f]{64}$/.test(declared))
       return problem(400, { code: 'hash-required', title: 'Crombolo-Sha256 is required' })
     const asked = applyOptions(request)
-    // Story 794: ignored, what it asked to publish would be left waiting with nobody told.
-    if (asked.mergeBefore)
+    // Story 1120: ignored, what it asked to publish would be left waiting with nobody told.
+    if (asked.publishedAtOnce)
       return problem(400, {
-        code: 'renamed',
-        title:
-          '`merge` is now `toMain`, so nothing was written: upgrade the crombolo sending this to 0.111 or later',
+        code: 'publishes-at-once',
+        title: 'An import publishes nothing by itself any more, so nothing was written',
+        detail:
+          'Leave out --to-main, then publish what it made: `crombolo workspace publish` or `crombolo changes publish`.',
       })
     const { deleteFiles } = asked
     if (typeof deleteFiles === 'string')
@@ -1482,12 +1541,14 @@ export function createRemote(options: RemoteOptions): Remote {
         read,
         deleteFiles,
         ...(asked.keepEdits ? { keepEdits: true } : {}),
+        ...(asked.aside || asked.deploys ? { aside: true } : {}),
         ...(options.stager
           ? {
               stage: options.stager(principal, {
                 ...(asked.workspace ? { workspace: asked.workspace } : {}),
                 editable: asked.editable,
-                ...(asked.toMain ? { toMain: true } : {}),
+                opens: asked.opens,
+                ...(asked.deploys && !asked.workspace ? { publishes: true } : {}),
               }),
             }
           : {}),
@@ -1496,7 +1557,7 @@ export function createRemote(options: RemoteOptions): Remote {
         if (error instanceof StagingUnavailable) return stagingProblem(error, problem)
         if (!(error instanceof ImportStagingRefused)) throw error
         return problem(error.status, {
-          code: 'not-staged',
+          code: error.status === 404 ? 'no-such-workspace' : 'not-staged',
           title: error.message,
           ...(error.items.length > 0 ? { items: error.items } : {}),
         })
@@ -1550,7 +1611,13 @@ export function createRemote(options: RemoteOptions): Remote {
       } catch (error) {
         return notStaged(error)
       }
-      // Story 695: staged into a workspace and sent for approval; Main is unchanged.
+      const change = result.staged
+      const live = result.staged === null || change?.publishedToMain !== undefined
+      // Story 1120: a deploy's code and settings are no change's to hold, so they follow it.
+      const rest =
+        asked.deploys && !asked.workspace && result.staged !== undefined && live
+          ? await deployRest(input, carried)
+          : undefined
       if (result.staged !== undefined) {
         await audit(
           principal,
@@ -1572,6 +1639,9 @@ export function createRemote(options: RemoteOptions): Remote {
           request: result.staged?.request ?? null,
           notSent: result.staged?.notSent ?? null,
           publishedToMain: result.staged?.publishedToMain ?? null,
+          change: result.staged?.change ?? null,
+          staysDown: result.staged?.staysDown ?? [],
+          ...(rest ? { rest } : {}),
           notStaged: result.staged?.notStaged ?? [],
           notes: result.staged?.notes ?? result.notes ?? [],
           ...(result.deletes ? { deletes: result.deletes } : {}),
@@ -1670,7 +1740,9 @@ export function createRemote(options: RemoteOptions): Remote {
       if (!atLeast('read')) return notAtLevel('read', 'reads')
       if (!may(principal, RemotePermissions.Pull) && !mayChange(principal))
         return problem(403, { code: 'forbidden', title: 'You may not read this environment' })
-      return Response.json(await bundles.installed())
+      return Response.json(
+        await bundles.installed(workspaceHeaderOf(request) ? { request, principal } : undefined),
+      )
     }
     // Story 824: what the site's host carries out for its extensions.
     if (what === 'jobs' && request.method === 'GET') {
@@ -1733,6 +1805,8 @@ export function createRemote(options: RemoteOptions): Remote {
         actor,
         decodeURIComponent(setting[1] as string),
         settingsIn(body.values) ?? {},
+        // Story 1120: in the workspace the request names.
+        workspaceHeaderOf(request) ? { request, principal } : undefined,
       )
       if (locked) return lockedRefusal(config.contentEditedAt ?? null)
       return status === 200
@@ -2580,7 +2654,7 @@ export function createRemote(options: RemoteOptions): Remote {
               'skip and take are whole numbers, take 0–100; kind is approval, entry or comment; show is you, everything or done; state is submitted, approved or rejected',
           })
     }),
-    ...(undo ? [mount('', undo.routes)] : []),
+    ...(undoRoutes ? [mount('', undoRoutes)] : []),
     ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
     mount('', publishedRoutes.routes),
     mount('', receivedRoutes.routes),

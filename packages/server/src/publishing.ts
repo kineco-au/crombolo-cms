@@ -126,7 +126,7 @@ export interface PublishingAsked {
   note: string | null
   withoutApproval: string | undefined
   dryRun: boolean
-  /** The command line's `--to-main`: a page a workflow covers is refused, not sent. */
+  /** The command line's before 0.118.0, straight to Main: a page a workflow covers is refused, not sent. */
   ifCovered: 'send' | 'refuse'
   accept: string[]
 }
@@ -710,7 +710,7 @@ export function createPublishing(deps: PublishingDeps) {
     const writes: CoveredWrite[] = exists
       ? pages.map((p) => ({
           key: p.key,
-          // The command line's `--to-main` refuses a page any workflow covers, its take-down too.
+          // A command line before 0.118.0, asked to go straight to Main, refuses a page any workflow covers, its take-down too.
           does: asked.ifCovered === 'refuse' ? ('publish' as const) : doesOf(action),
         }))
       : [

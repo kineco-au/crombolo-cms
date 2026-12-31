@@ -95,7 +95,8 @@ The import checks again, takes a backup, and writes everything in one transactio
 Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:
 
 ```sh
-bunx crombolo site apply bundles/campaign --publish --label "autumn campaign"
+bunx crombolo site apply bundles/campaign --label "autumn campaign" --workspace "Autumn campaign" --new
+bunx crombolo workspace publish "Autumn campaign"
 ```
 
 Values are laid over what is there, so a bundle carrying a page's title cannot empty its summary. Importing the same bundle twice writes nothing the second time.
@@ -103,8 +104,8 @@ Values are laid over what is there, so a bundle carrying a page's title cannot e
 Going live can also be a step of its own:
 
 ```sh
-bunx crombolo content publish "/Campaigns/Autumn" --descendants
-bunx crombolo content publish "/Campaigns/Autumn" --at 2026-11-01T09:00
+bunx crombolo content publish "/Campaigns/Autumn" --descendants --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 ## Putting it back
@@ -112,8 +113,8 @@ bunx crombolo content publish "/Campaigns/Autumn" --at 2026-11-01T09:00
 Every import is recorded as a run, and every run can be undone:
 
 ```sh
-bunx crombolo site runs
-bunx crombolo site revert 5192ca80-…
+bunx crombolo changes
+bunx crombolo revert 5192ca80-…
 ```
 
 `site revert --last` undoes the newest import that still stands, naming it first.

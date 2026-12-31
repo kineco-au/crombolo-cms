@@ -5,6 +5,7 @@
  * token, as the site's endpoint runs one, acts as the person who allowed it;
  * and with --profile it offers what reaches a hosted site, acting there.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,13 +18,13 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ROOT } from '../scripts/packages.ts'
 import { ADMIN, BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
@@ -135,7 +136,12 @@ describe('an agent in a workspace (story 906)', () => {
       return answer.structuredContent as { key: string }
     }
     try {
-      await call('content_new', { path: 'library:/Main menu', type: 'menu' })
+      await call('content_new', {
+        path: 'library:/Main menu',
+        type: 'menu',
+        workspace: 'Spring sale',
+        new: true,
+      })
       const copied = await call('content_copy', {
         page: 'library:/Main menu',
         to: 'library:/',
@@ -163,15 +169,22 @@ describe('a command run with an agent’s token', () => {
       CROMBOLO_CLI_ACCESS: 'sign-in',
       CROMBOLO_CREDENTIALS_FILE: join(here.dir, 'none'),
     }
-    const run = cli(here, ['dictionary', 'set', 'Opening', 'Open daily', '--culture', 'en-US'], {
-      ...nobody,
-      CROMBOLO_TOKEN: token,
-    })
+    const run = cliLive(
+      here,
+      ['dictionary', 'set', 'Opening', 'Open daily', '--culture', 'en-US'],
+      {
+        ...nobody,
+        CROMBOLO_TOKEN: token,
+      },
+    )
     expect(run.code, run.err).toBe(0)
     const [entry] = await audited(here)
     expect(entry?.user_name).toBe('Administrator')
     expect(entry?.detail).toContain('through Claude, over MCP')
-    const stranger = cli(here, ['dictionary', 'list'], { ...nobody, CROMBOLO_TOKEN: 'not-a-token' })
+    const stranger = cliLive(here, ['dictionary', 'list'], {
+      ...nobody,
+      CROMBOLO_TOKEN: 'not-a-token',
+    })
     expect(stranger.code).toBe(4)
   }, 60_000)
 })

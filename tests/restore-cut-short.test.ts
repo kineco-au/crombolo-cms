@@ -1,12 +1,13 @@
 /** Story 952: a backup is there whole or not at all, and a restore killed partway is run again. */
+
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from '@crombolo/server'
 import { ok, postgresTools, removeSites, type Site, site, tempDir } from './support/backup-site.ts'
-import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer } from './support/harness.ts'
+import { commandLive } from './support/published.ts'
 
 setDefaultTimeout(300_000)
 afterAll(removeSites)
@@ -106,17 +107,7 @@ describe.each([
       async () => {
         const s = await site()
         ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-        ok(
-          s,
-          'content',
-          'new',
-          '/Home',
-          '--type',
-          'contentPage',
-          '--set',
-          'title=Home',
-          '--publish',
-        )
+        ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
         writeFileSync(
           join(s.dir, 'components', 'content-types', 'contentPage.tsx'),
           "export default ({ model }) => <main>{model.text('title')}</main>\n",
@@ -128,7 +119,7 @@ describe.each([
         expect(listed(s)).toEqual([name])
         expect(working(s)).toEqual([])
 
-        ok(s, 'content', 'update', '/Home', '--set', 'title=Closed', '--publish')
+        ok(s, 'content', 'update', '/Home', '--set', 'title=Closed')
         writeFileSync(since(s), 'export default () => null\n')
         const backupsDir = join(s.dir, 'backups')
         /**
@@ -182,14 +173,14 @@ test.skipIf(dialectUnderTest !== 'postgres' || !postgresTools)(
   async () => {
     const s = await site()
     ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Closed', '--publish')
+    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Closed')
     const { name } = s.json<{ name: string }>('backup')
     const bin = tempDir('failing-tools')
     const tool = (called: string, script: string) =>
       writeFileSync(join(bin, called), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
     tool('pg_dump', '[ "$1" = --version ] && echo "pg_dump (PostgreSQL) 99.0" || echo dumped')
     tool('pg_restore', 'echo "canceling statement due to lock timeout" >&2; exit 1')
-    const failed = command(['restore', name, '--yes'], {
+    const failed = commandLive(['restore', name, '--yes'], {
       cwd: s.dir,
       env: { ...s.env, PATH: `${bin}:${s.env.PATH}` },
     })
@@ -206,9 +197,9 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
   async () => {
     const s = await site()
     ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home', '--publish')
+    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
     const { name } = s.json<{ name: string }>('backup')
-    ok(s, 'content', 'update', '/Home', '--set', 'title=Closed', '--publish')
+    ok(s, 'content', 'update', '/Home', '--set', 'title=Closed')
     await killed(s, 'restore:step', 2, 'restore', name, '--yes')
     const before = listed(s)[0] as string
     // As one killed in another container looks from here.
@@ -225,14 +216,14 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
     )
     expect(refused).toContain('may still be running')
 
-    ok(s, 'content', 'update', '/Home', '--set', 'title=Home', '--publish')
-    ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', '--publish')
+    const there = ['--workspace', 'Since']
+    ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', ...there)
     const again = s.json<{ before: string; partly: string | null }>('restore', name, '--yes')
     expect(again.before).toBe(before)
-    expect(s.run('content', 'show', '/Since').code).not.toBe(0)
+    expect(s.run('content', 'show', '/Since', ...there).code).not.toBe(0)
     expect(listed(s)).toContain(again.partly as string)
     ok(s, 'restore', again.partly as string, '--yes')
-    ok(s, 'content', 'show', '/Since')
+    ok(s, 'content', 'show', '/Since', ...there)
     ok(s, 'restore', before, '--yes')
     expect(title(s)).toBe('Closed')
   },

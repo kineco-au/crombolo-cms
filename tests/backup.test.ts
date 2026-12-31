@@ -2,6 +2,7 @@
  * Story 637: `crombolo backup`, `backup list` and `restore` bring the whole site back, users,
  * members and settings included, and the backup a write takes first is one of them.
  */
+
 import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
@@ -32,9 +33,9 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { workMark } from '../packages/server/src/work-mark.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { ok, postgresTools, removeSites, site, tempDir } from './support/backup-site.ts'
-import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer } from './support/harness.ts'
+import { commandLive } from './support/published.ts'
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
 
@@ -70,7 +71,7 @@ describe(`a backup and a restore (${dialectUnderTest})`, () => {
     async () => {
       const s = await site()
       ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-      ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home', '--publish')
+      ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
       ok(s, 'users', 'invite', 'baker@example.com', '--group', 'editor')
       ok(s, 'members', 'new', 'regular@example.com', '--type', 'Member')
       ok(s, 'seo', 'set', 'siteName', 'Riverside Bakery')
@@ -85,7 +86,7 @@ describe(`a backup and a restore (${dialectUnderTest})`, () => {
       expect(taken.mediaFiles).toBe(1)
       expect(taken.files).toBeGreaterThan(0)
 
-      ok(s, 'content', 'update', '/Home', '--set', 'title=Closed', '--publish')
+      ok(s, 'content', 'update', '/Home', '--set', 'title=Closed')
       ok(s, 'users', 'invite', 'temp@example.com', '--group', 'editor')
       ok(s, 'members', 'new', 'another@example.com', '--type', 'Member')
       ok(s, 'seo', 'set', 'siteName', 'Closed for the holidays')
@@ -138,7 +139,7 @@ describe('backups', () => {
     const dir = mkdtempSync(join(ROOT, 'output', 'backup-local-'))
     try {
       for (const args of [['backup'], ['backup', 'list'], ['restore', '--last', '--yes']]) {
-        const proc = command([...args, '--profile', 'production'], { cwd: dir })
+        const proc = commandLive([...args, '--profile', 'production'], { cwd: dir })
         expect(proc.code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
         expect(proc.err).toContain('--profile')
       }

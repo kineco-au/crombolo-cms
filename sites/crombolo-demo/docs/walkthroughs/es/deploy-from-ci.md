@@ -52,7 +52,8 @@ Deja que despliegue un trabajo de la rama `main` de tu repositorio. Demuestra qu
 ```sh
 bunx crombolo remote trust add --profile production --name Deploys --provider github \
   --repository you/riverside-bakery --branch main \
-  --may push --may push-protected --may apply-types --may install-code
+  --may push --may push-protected --may apply-types --may install-code \
+  --may apply-changes
 ```
 
 > Verás `added  Deploys: GitHub you/riverside-bakery branch main`, después lo que puede hacer, y `never used`.
@@ -81,7 +82,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - run: bunx crombolo site deploy --publish --yes
+      - run: bunx crombolo site deploy --yes
 ```
 
 > Todavía no verás nada. Confírmalo en git y súbelo: el trabajo Deploy se ejecuta en la pestaña Actions de tu repositorio y termina con "Deployed: run … is live".
@@ -91,7 +92,8 @@ jobs:
 Cambia el título de la página de inicio y escríbelo en el repositorio.
 
 ```sh
-bunx crombolo content update /Home --set title="Fresh every morning" --publish
+bunx crombolo content update /Home --set title="Fresh every morning" --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 bunx crombolo content export --root /Home
 ```
 

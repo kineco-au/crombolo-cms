@@ -13,7 +13,8 @@ import { bootstrapDatabase } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
-import { cli, localSite } from './support/local-site.ts'
+import { localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -446,7 +447,7 @@ test('from the command line, here and in a workspace (story 904)', async () => {
   writeFiles(here.dir, FILES)
   await (await bootstrapDatabase(here.config)).db.close()
   const run = (...args: string[]) =>
-    cli(here, [...args, '-o', 'json'], { CROMBOLO_WORKSPACES: 'true' })
+    cliLive(here, [...args, '-o', 'json'], { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)

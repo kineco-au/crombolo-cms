@@ -27,8 +27,8 @@ import {
   type ToFlags,
   toFlags,
 } from '../../support/hosted-schema.ts'
-import { heldIn } from '../../support/in-workspace.ts'
-import { type KindFlags, kindFlags, placeForFiles } from '../../support/kinds.ts'
+import { changeFlags, heldIn } from '../../support/in-workspace.ts'
+import { inMainFlags, type KindFlags, placeForFiles } from '../../support/kinds.ts'
 import type { Io } from '../../support/site.ts'
 import {
   applySchema,
@@ -88,7 +88,7 @@ export default class TypesNew extends TypesCommand {
   static override summary =
     'write a type or data type file, and the view it points at, then apply it'
   static override examples = [
-    '<%= config.bin %> types new content-type article --at-root',
+    '<%= config.bin %> types new content-type article --at-root --workspace "Articles" --new',
     '<%= config.bin %> types new content-type blog --at-root --allow-child article --list-view',
     '<%= config.bin %> types new tableBooking --kind form --name "Table booking"',
     '<%= config.bin %> types new data-type pageBlocks --editor block-list --block feature --block quote',
@@ -122,7 +122,8 @@ export default class TypesNew extends TypesCommand {
       allowNo: true,
     }),
     'no-view': Flags.boolean({ summary: 'no view: a type nothing renders' }),
-    ...kindFlags,
+    ...changeFlags,
+    ...inMainFlags,
     compose: many('a type it is composed of', '<alias>'),
     'allow-child': many('a type allowed beneath it', '<alias>'),
     'vary-by-culture': Flags.boolean({ summary: 'its content differs by language' }),
@@ -146,6 +147,7 @@ export default class TypesNew extends TypesCommand {
     ),
     ...toFlags,
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = {
@@ -169,7 +171,7 @@ export default class TypesNew extends TypesCommand {
     this.argv = withKindFirst(this.argv)
     const { args, flags } = await this.parse(TypesNew)
     needsType(TYPE_KINDS[args.kind] === 'member')
-    const config = await this.typesIn(flags.workspace)
+    const config = await this.typesFor(flags, TYPE_KINDS[args.kind] === 'member')
     needSchemaDir(config)
     const loaded = loadTypes(config)
     if (args.kind === 'data-type') return this.newDataType(args.alias, flags, config, loaded)
@@ -261,12 +263,6 @@ export default class TypesNew extends TypesCommand {
       ],
       flags,
     )
-    if ('workspace' in place)
-      return heldNew(this, place.workspace, [file, ...(view ? [view] : [])], config)
-    const hosted = await toHosted(this, config, file, text, flags)
-    await mkdir(join(file, '..'), { recursive: true })
-    await writeFile(file, text)
-    created.push(here(file))
     const kindWord =
       kind === 'document'
         ? asksVisitors
@@ -275,19 +271,30 @@ export default class TypesNew extends TypesCommand {
             ? 'element type'
             : 'content type'
         : (`${kind} type` as const)
-    this.say(
-      `  added    ${describeDefinition({ kind: kindWord, alias: args.alias, name: type.name })}`,
-    )
+    const sayAdded = () => {
+      this.say(
+        `  added    ${describeDefinition({ kind: kindWord, alias: args.alias, name: type.name })}`,
+      )
 
-    // A type nothing allows cannot be created anywhere, which is a confusing
-    // first five minutes: the editor simply never offers it.
-    if (kind === 'document' && !asksVisitors && !element && !type.allowAtRoot) {
-      const parents = loaded.set.contentTypes.filter((t) => t.allowChildren.includes(args.alias))
-      if (parents.length === 0)
-        this.say(
-          `  note     nothing allows a "${args.alias}" yet — add it to a parent's allow-children, or pass --at-root`,
-        )
+      // A type nothing allows cannot be created anywhere, which is a confusing
+      // first five minutes: the editor simply never offers it.
+      if (kind === 'document' && !asksVisitors && !element && !type.allowAtRoot) {
+        const parents = loaded.set.contentTypes.filter((t) => t.allowChildren.includes(args.alias))
+        if (parents.length === 0)
+          this.say(
+            `  note     nothing allows a "${args.alias}" yet — add it to a parent's allow-children, or pass --at-root`,
+          )
+      }
     }
+    if ('workspace' in place) {
+      sayAdded()
+      return heldNew(this, place.workspace, [file, ...(view ? [view] : [])], config)
+    }
+    const hosted = await toHosted(this, config, file, text, flags)
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, text)
+    created.push(here(file))
+    sayAdded()
 
     if (view) {
       // Beside its definition, which it is typed from (story 499).
@@ -344,13 +351,15 @@ export default class TypesNew extends TypesCommand {
       model: built.dataType,
     })
     const place = await placeForFiles(config, [{ file, next: text }], flags as KindFlags)
-    if ('workspace' in place) return heldNew(this, place.workspace, [file], config)
+    const added = `  added    ${describeDefinition({ kind: 'data type', alias, name: built.dataType.name })}`
+    if ('workspace' in place) {
+      this.say(added)
+      return heldNew(this, place.workspace, [file], config)
+    }
     const hosted = await toHosted(this, config, file, text, flags as ToFlags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
-    this.say(
-      `  added    ${describeDefinition({ kind: 'data type', alias, name: built.dataType.name })}`,
-    )
+    this.say(added)
     const both = await applyBoth(this, config, hosted)
     await place.after?.()
     return { created: [here(file)], ...both }
@@ -372,8 +381,9 @@ function heldNew(
   files: readonly string[],
   config: TypesConfig,
 ) {
-  const created = files.map((file) => here(inMain(config, file)))
-  for (const file of created) io.say(`  added    ${file}`)
+  const [definition, ...views] = files.map((file) => here(inMain(config, file)))
+  const created = [definition as string, ...views]
+  for (const view of views) io.say(`  created  ${view}`)
   io.say(heldIn(workspace))
   return { created, schema: `in the workspace "${workspace.name}"`, servers: [], hosted: null }
 }

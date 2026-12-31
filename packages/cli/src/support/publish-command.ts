@@ -120,6 +120,7 @@ export async function publishChosen(
         reason: flags.reason as string,
       })
     : await publishWorkspaces(io, site, keys, flags, at)
+  if (done.published) await site.sayToRestart?.(io)
   return { ...done, ...changes }
 }
 

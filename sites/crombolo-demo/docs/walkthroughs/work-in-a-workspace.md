@@ -49,7 +49,8 @@ bunx crombolo workspace address "Visit us"
 Someone else changes the same title in Main while you work. Play them: change it without `--workspace`.
 
 ```sh
-bunx crombolo content update /Home --set title="Baked every morning" --publish
+bunx crombolo content update /Home --set title="Baked every morning" --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `saved /Home`, then `published`. The site now reads *Baked every morning*.

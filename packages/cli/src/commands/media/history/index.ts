@@ -23,7 +23,7 @@ export default class MediaHistoryCommand extends BaseCommand {
   }
   static override flags = {
     culture: cultureFlag('follow one language'),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -104,40 +104,45 @@ export default class MediaHistoryCommand extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(MediaHistoryCommand)
-    return withMediaLibrary(flags, 'media-history', async (site) => {
-      const history = await site.history(args.item, flags.culture)
-      this.say(`${history.page.name}  (${history.page.key})`)
-      const now = Date.now()
-      const lines = [
-        ...history.versions.map((version) => {
-          const marks = [
-            version.where === 'workspace'
-              ? 'This workspace'
-              : version.where === 'main'
-                ? 'Main'
-                : '',
-            version.draft ? 'current' : '',
-          ].filter(Boolean)
-          const files = version.files.map(
-            (file) =>
-              `${file.culture ? `${file.culture}: ` : ''}${file.name}${file.kept ? '' : ', no longer kept'}`,
-          )
-          return {
-            date: version.date,
-            text: [
-              `  ${version.id.padEnd(8)} ${describeVersion(version, now)}${marks.length > 0 ? `  (${marks.join(', ')})` : ''}`,
-              saidChanges(version.changes, history.varies),
-              files.length > 0 ? `\n${' '.repeat(11)}${files.join(' · ')}` : '',
-            ].join(''),
-          }
-        }),
-        ...history.removed.map((record) => ({
-          date: record.date,
-          text: `  ${'—'.padEnd(8)} Saved by ${record.by?.name ?? 'the command line or the site'}, ${ago(record.date, now)}  (removed)${saidChanges(record.changes, history.varies)}`,
-        })),
-      ].sort((a, b) => b.date.localeCompare(a.date))
-      for (const line of lines) this.say(line.text)
-      return history
-    })
+    return withMediaLibrary(
+      flags,
+      'media-history',
+      async (site) => {
+        const history = await site.history(args.item, flags.culture)
+        this.say(`${history.page.name}  (${history.page.key})`)
+        const now = Date.now()
+        const lines = [
+          ...history.versions.map((version) => {
+            const marks = [
+              version.where === 'workspace'
+                ? 'This workspace'
+                : version.where === 'main'
+                  ? 'Main'
+                  : '',
+              version.draft ? 'current' : '',
+            ].filter(Boolean)
+            const files = version.files.map(
+              (file) =>
+                `${file.culture ? `${file.culture}: ` : ''}${file.name}${file.kept ? '' : ', no longer kept'}`,
+            )
+            return {
+              date: version.date,
+              text: [
+                `  ${version.id.padEnd(8)} ${describeVersion(version, now)}${marks.length > 0 ? `  (${marks.join(', ')})` : ''}`,
+                saidChanges(version.changes, history.varies),
+                files.length > 0 ? `\n${' '.repeat(11)}${files.join(' · ')}` : '',
+              ].join(''),
+            }
+          }),
+          ...history.removed.map((record) => ({
+            date: record.date,
+            text: `  ${'—'.padEnd(8)} Saved by ${record.by?.name ?? 'the command line or the site'}, ${ago(record.date, now)}  (removed)${saidChanges(record.changes, history.varies)}`,
+          })),
+        ].sort((a, b) => b.date.localeCompare(a.date))
+        for (const line of lines) this.say(line.text)
+        return history
+      },
+      { reading: true },
+    )
   }
 }

@@ -3,6 +3,7 @@
  * visitor could not answer it, kept in the database and in a workspace, saved from the back
  * office, and made, listed and shown from the command line.
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,7 +49,8 @@ import { loadConfig, VERSION } from '@crombolo/server'
 import { compileSeed } from '../packages/server/src/seed/compile.ts'
 import { migratedDb, undoFormTypes } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -844,14 +846,14 @@ interface Shown {
 describe('from the command line', () => {
   const file = (at: LocalSite, path: string) => readFileSync(join(at.dir, path), 'utf8')
   const run = (at: LocalSite, ...args: string[]) => {
-    const { code, out, err } = cli(at, [...args, '-o', 'json'])
+    const { code, out, err } = cliLive(at, [...args, '-o', 'json'])
     return { code, err, json: JSON.parse(out || err) as Shown }
   }
 
   test('`types new --kind form` writes one, and `list`, `show` and `check` know it', () => {
     const at = localSite('form-types-cli')
     made.push(at.dir)
-    const written = cli(at, ['types', 'new', 'tableBooking', '--kind', 'form'])
+    const written = cliLive(at, ['types', 'new', 'tableBooking', '--kind', 'form'])
     expect(written.code, written.err + written.out).toBe(0)
     expect(written.out).toContain('the form\'s type "Table Booking"')
     const path = 'components/content-types/tableBooking.type.ts'
@@ -871,7 +873,7 @@ export const tableBooking = formType({
     // No template: a form's markup is the form's.
     expect(existsSync(join(at.dir, 'components/content-types/tableBooking.tsx'))).toBe(false)
 
-    const added = cli(at, [
+    const added = cliLive(at, [
       'types',
       'property',
       'add',
@@ -890,14 +892,14 @@ export const tableBooking = formType({
           "name: 'Guests', max: 12, showWhen: { field: 'name', isNotEmpty: true }",
         ),
     )
-    const checked = cli(at, ['types', 'check', '--static'])
+    const checked = cliLive(at, ['types', 'check', '--static'])
     expect(checked.code, checked.out + checked.err).toBe(0)
 
     const list = run(at, 'types', 'list', '--kind', 'form')
     expect(list.json.items).toEqual([
       expect.objectContaining({ alias: 'tableBooking', kind: 'form', properties: 3, items: null }),
     ])
-    expect(cli(at, ['types', 'list', '--kind', 'form']).out).toContain("Forms' types")
+    expect(cliLive(at, ['types', 'list', '--kind', 'form']).out).toContain("Forms' types")
 
     const shown = run(at, 'types', 'show', 'tableBooking').json
     expect(shown).toMatchObject({ kind: 'form', form: { maxEntries: 50 } })
@@ -905,13 +907,13 @@ export const tableBooking = formType({
       alias: 'guests',
       field: { max: 12, showWhen: { field: 'name', isNotEmpty: true } },
     })
-    const text = cli(at, ['types', 'show', 'tableBooking']).out
+    const text = cliLive(at, ['types', 'show', 'tableBooking']).out
     expect(text).toContain('at most 50 entries')
     expect(text).toContain('max 12, shown when name isNotEmpty')
 
     // What a visitor cannot fill in is refused, and nothing is written.
     const before = file(at, path)
-    const refused = cli(at, [
+    const refused = cliLive(at, [
       'types',
       'property',
       'add',
@@ -934,11 +936,11 @@ export const tableBooking = formType({
     made.push(at.dir)
     const root = run(at, 'types', 'new', 'form', 'enquiry', '--at-root', '--no-apply')
     expect(root.code).not.toBe(0)
-    const tab = cli(at, ['types', 'new', 'enquiry', '--kind=form', '--tab', 'Content'])
+    const tab = cliLive(at, ['types', 'new', 'enquiry', '--kind=form', '--tab', 'Content'])
     expect(tab.err + tab.out).toContain("--tab is not for a form's type")
-    expect(cli(at, ['types', 'new', 'enquiry', '--kind=form']).code).toBe(0)
-    const again = cli(at, ['types', 'new', 'form', 'enquiry'])
+    expect(cliLive(at, ['types', 'new', 'enquiry', '--kind=form']).code).toBe(0)
+    const again = cliLive(at, ['types', 'new', 'form', 'enquiry'])
     expect(again.err + again.out).toContain('already a type with the alias "enquiry"')
-    expect(cli(at, ['types', 'new', 'enquiry', '--kind', 'nonsense']).code).not.toBe(0)
+    expect(cliLive(at, ['types', 'new', 'enquiry', '--kind', 'nonsense']).code).not.toBe(0)
   })
 })

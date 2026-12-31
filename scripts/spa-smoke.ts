@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { connect } from '@crombolo/data'
+import { connect, WorkspaceRepository } from '@crombolo/data'
 import { chromium, type Page } from '@playwright/test'
 import {
   previewSigningSecret,
@@ -157,6 +157,7 @@ async function previewToken(): Promise<string> {
       user: editor.id,
       stamp: editor.stamp,
       expires: Date.now() + 10 * 60_000,
+      workspace: (await new WorkspaceRepository(db).openNamed('Drafts'))?.key,
     })
   } finally {
     await db.close()
@@ -223,7 +224,7 @@ try {
   const cms = `http://localhost:${freePort()}`
   const app = `http://localhost:${freePort()}`
   children.push(
-    Bun.spawn(['bun', cli, 'start', '--bundle', '.', '--publish'], {
+    Bun.spawn(['bun', cli, 'start', '--bundle', '.'], {
       cwd: site,
       env: siteEnv({
         PORT: new URL(cms).port,
@@ -256,7 +257,8 @@ try {
     siteEnv(),
     MEMBER.password,
   )
-  run(['bun', cli, 'content', 'update', ABOUT_PAGE, '--set', `standfirst=${DRAFT}`], site)
+  const drafted = ['--set', `standfirst=${DRAFT}`, '--workspace', 'Drafts', '--new']
+  run(['bun', cli, 'content', 'update', ABOUT_PAGE, ...drafted], site)
   const token = await previewToken()
   if (analyticsChecks) {
     run(['bun', cli, 'analytics', 'set', '--value', 'site=harbour.example'], site)

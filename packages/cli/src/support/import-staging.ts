@@ -1,7 +1,7 @@
 /**
- * Story 695: an import carrying what a workflow covers, or any import where Main takes changes only from a workspace,
- * is staged whole into a workspace and sent for approval. Its flags, its output fields, its
- * words, and the stager a command in the site's folder uses.
+ * Every import a command makes is staged whole, into the workspace named or as a change with no
+ * workspace (story 1120), and sent for approval where a workflow covers it (story 695). Its
+ * flags, its output fields, its words, and the stager a command in the site's folder uses.
  */
 
 import type {
@@ -14,29 +14,36 @@ import type {
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { importStager } from '../operations/import-stager.ts'
-import { signedInPerson } from './acting.ts'
+import { changeField } from './change-commands.ts'
+import { goneFlags } from './gone-flags.ts'
+import { changeFlags } from './in-workspace.ts'
 import type { Io } from './site.ts'
+import {
+  type NamedWorkspace,
+  opensNew,
+  type WorkspaceFlagValues,
+  workspaceGiven,
+  workspaceNamed,
+} from './workspace-name.ts'
 
-export const skipWorkflowsFlag = Flags.boolean({
-  summary:
-    'write everything to Main without approval, rather than a workspace; administrators only',
-})
-
-/** Story 700: an import nothing covers, published at once where Main takes changes only from a workspace. */
-export const toMainFlag = Flags.boolean({
-  summary:
-    'when Main takes changes only from a workspace and no workflow covers the import, publish it at once',
-})
-
+/** Where an import goes (story 1120): the workspace named, or a change of its own. */
 export const importWorkspaceFlags = {
-  workspace: Flags.string({
-    summary:
-      'the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged',
-    helpValue: '<name>',
-  }),
+  ...changeFlags,
   editable: Flags.boolean({
-    summary: 'open the workspace the import goes into to work in, rather than locked',
+    summary: 'with no workspace named: make a workspace to work in, rather than a change',
   }),
+  ...goneFlags('to-main', 'skip-workflows'),
+}
+
+/** The workspace an import was given, by the flag or the environment; undefined for a change of its own. */
+export function importInto(
+  flags: WorkspaceFlagValues,
+  asked: { command: string; argv: readonly string[] },
+): NamedWorkspace {
+  const given = workspaceGiven(flags)
+  if (given.workspace !== undefined) return workspaceNamed(flags, { reading: false, ...asked })
+  if (flags.new) throw new CliError('usage', '--new goes with --workspace <name>.')
+  return given
 }
 
 /** Story 837: the files an import into a workspace deletes. */
@@ -54,15 +61,11 @@ export const keepEditsFlag = Flags.boolean({
 })
 
 /** Whether edits are kept, refused without a workspace to keep them in. */
-export function keepsEdits(flags: {
-  'keep-edits'?: boolean
-  workspace?: string
-  'skip-workflows'?: boolean
-}): boolean {
+export function keepsEdits(flags: { 'keep-edits'?: boolean; workspace?: string }): boolean {
   if (!flags['keep-edits']) return false
-  if (!flags.workspace?.trim() || flags['skip-workflows'])
+  if (!flags.workspace)
     throw new CliError('usage', '--keep-edits is for an import into a workspace.', {
-      hint: 'Name one with --workspace, and leave out --skip-workflows.',
+      hint: 'Name one with --workspace.',
     })
   return true
 }
@@ -71,13 +74,12 @@ export function keepsEdits(flags: {
 export function filesNamed(flags: {
   'delete-file'?: string[]
   workspace?: string
-  'skip-workflows'?: boolean
 }): FileToDelete[] {
   const named = flags['delete-file'] ?? []
   if (named.length === 0) return []
-  if (!flags.workspace || flags['skip-workflows'])
+  if (!flags.workspace)
     throw new CliError('usage', '--delete-file is for an import into a workspace.', {
-      hint: 'Name one with --workspace, and leave out --skip-workflows.',
+      hint: 'Name one with --workspace.',
     })
   return named.map((one) => {
     const [path = '', hash, ...rest] = one.split('=')
@@ -174,8 +176,9 @@ export function sayWouldKeep(
   io.say(`  Nothing was staged: without --dry-run ${would}.`)
 }
 
-/** The workspace an import went into, and the request it was sent as. */
+/** The workspace an import went into, or the change it made, and the request it was sent as. */
 export const stagedFields = [
+  { ...changeField, nullable: true, description: 'with no workspace named: the change it made' },
   {
     name: 'workspace',
     type: 'object',
@@ -204,10 +207,16 @@ export const stagedFields = [
     ],
   },
   {
-    name: 'publishedToMain',
-    type: 'object',
-    nullable: true,
-    fields: [{ name: 'changeId', type: 'string' }],
+    name: 'staysDown',
+    type: 'array',
+    items: {
+      type: 'object',
+      fields: [
+        { name: 'key', type: 'string' },
+        { name: 'name', type: 'string' },
+      ],
+    },
+    description: 'the pages live in it that are down here, and stay down',
   },
   { name: 'notes', type: 'array', items: { type: 'string' } },
 ] as const
@@ -226,37 +235,22 @@ export interface StagedAnswer {
   notSent?: { message: string; items: string[] } | null
   notStaged?: string[]
   notes?: string[]
-  /** Story 700: published at once. */
-  publishedToMain?: { changeId: string } | null
+  /** Story 1120: where it is a change with no workspace. */
+  change?: { id: string; name: string } | null
+  staysDown?: Array<{ key: string; name: string }>
   /** Story 877: with `--keep-edits`. */
   edits?: KeepingEdits | null
 }
 
-/** Refuses `--skip-workflows` to someone signed in who is not an administrator. */
-export function maySkipWorkflows(skip: boolean | undefined): void {
-  const person = signedInPerson()
-  if (skip && person && !person.isAdmin)
-    throw new CliError('refused', 'Only an administrator can skip the workflows.', {
-      hint: 'Leave out --skip-workflows: the import goes into a workspace and is sent for approval.',
-    })
-}
-
 /** Before an import: each item a workflow covers on a line, then where the import goes. */
-export function sayCovered(
-  io: Io,
-  covered: readonly Covered[],
-  skipped: boolean,
-  edits?: KeepingEdits | null,
-): void {
+export function sayCovered(io: Io, covered: readonly Covered[], edits?: KeepingEdits | null): void {
   if (covered.length === 0) return
   io.say('  Workflows cover these')
   for (const item of covered) io.say(`    ${item.name}  ${item.workflow}`)
   io.say(
-    skipped
-      ? '  Everything is written to Main without approval.'
-      : edits && !edits.opened
-        ? '  The import goes into a workspace.'
-        : '  The import goes into a workspace and is sent for approval.',
+    edits && !edits.opened
+      ? '  The import goes into a workspace.'
+      : '  They need approval before they are published.',
   )
 }
 
@@ -287,23 +281,39 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
     io.say(nothingToImport(staged.notes))
     return
   }
+  sayDown(io, staged)
+  const { change } = staged
   const name = staged.workspace.name
-  if (staged.publishedToMain) {
-    io.say(`\n  ${name} was published.`)
-    return
-  }
+  const held = change ? `the change ${change.id}` : `the workspace "${name}"`
   if (staged.request) {
     io.say('\nSent for approval')
     io.say(
-      `  ${name} is waiting for ${listed(staged.request.workflows)}. Main is unchanged until it is approved.`,
+      `  ${name} is waiting for ${listed(staged.request.workflows)}. Main is unchanged until it is approved and published.`,
     )
+    if (change) io.say(`  It is ${held}.`)
     return
   }
   if (staged.notSent) {
     io.warning(`  ${staged.notSent.message}`)
     for (const item of staged.notSent.items) io.warning(`    ${item}`)
   }
-  io.say(`\n  ${name} holds the import. Main is unchanged until it is published.`)
+  const publish = change ? `changes publish ${change.id}` : `workspace publish "${name}"`
+  io.say(`\nIn ${held}. Main is unchanged until \`crombolo ${publish}\`.`)
+  if (change && staged.notSent)
+    io.say(`  \`crombolo changes edit ${change.id}\` makes it a workspace, to settle that in.`)
+}
+
+/** Story 1120: what stays down here, with how it goes live too. */
+function sayDown(io: Io, { staysDown = [], change, workspace }: StagedAnswer): void {
+  if (staysDown.length === 0) return
+  for (const { name } of staysDown) io.say(`  down     ${name}: it is down here and stays down`)
+  const one = staysDown[0]?.key
+  const brings = `\`crombolo content bring-back ${one} --workspace "${workspace?.name}"\``
+  io.say(
+    change
+      ? `  To bring one back: \`crombolo changes edit ${change.id}\`, then ${brings}`
+      : `  To bring one back: ${brings}`,
+  )
 }
 
 /** As `-o json` gives them. */
@@ -315,7 +325,8 @@ export const stagedResult = (
   workspace: staged?.workspace ?? null,
   request: staged?.request ?? null,
   notSent: staged?.notSent ?? null,
-  publishedToMain: staged?.publishedToMain ?? null,
+  change: staged?.change ?? null,
+  staysDown: staged?.staysDown ?? [],
   notes: staged?.notes ?? notes,
 })
 
@@ -330,19 +341,9 @@ export function localStager(
     editable?: boolean
     owner?: string
     server?: ServerHandle
-    /** Story 700: `--to-main`. */
-    toMain?: boolean
   },
 ) {
-  return importStager(config, asked)
-}
-
-/** Story 707: where Main takes changes only from a workspace, the stager's server, for the import to share. */
-export async function sharedServer(
-  config: CromboloConfig,
-  stager: ReturnType<typeof localStager>,
-): Promise<{ server?: ServerHandle }> {
-  return config.mainWorkspaceOnly ? { server: await stager.server() } : {}
+  return importStager(config, { ...asked, opens: opensNew() })
 }
 
 /** A staging refused, as the command line says it: nothing was staged. */
@@ -355,7 +356,7 @@ export async function orStagingRefused<T>(work: () => Promise<T>): Promise<T> {
       throw new CliError('unavailable', error.message, { details: { code: error.code } })
     if (!(error instanceof ImportStagingRefused)) throw error
     throw new CliError(
-      error.status === 403 ? 'auth' : 'refused',
+      error.status === 403 ? 'auth' : error.status === 404 ? 'not_found' : 'refused',
       `${error.message} Nothing was staged.`,
       error.items.length > 0 ? { details: error.items } : {},
     )

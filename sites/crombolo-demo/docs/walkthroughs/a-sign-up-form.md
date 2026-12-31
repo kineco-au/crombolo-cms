@@ -39,7 +39,9 @@ Make a form that asks for a member's name, e-mail address and password, and noth
 
 ```sh
 bunx crombolo forms new signUp --type member --name "Sign up" \
-  --field name --field email --field password --action account.signUp
+  --field name --field email --field password --action account.signUp \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `created components/forms/signUp.tsx`. `bunx crombolo forms show signUp` lists what it asks, and where it is sent.

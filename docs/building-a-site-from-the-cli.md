@@ -44,27 +44,38 @@ that offers it. A new element type starts with no properties, and outside the
 Library (`--title` and `--library` would add them).
 
 ```sh
-bunx crombolo types new data-type shortText --editor textstring --max-chars 80
+bunx crombolo types new data-type shortText --editor textstring --max-chars 80 \
+  --workspace "My changes" --new
 
-bunx crombolo types new content-type highlight --element --name Highlight --no-view
-bunx crombolo types property add highlight heading --type shortText --name Heading
-bunx crombolo types property add highlight detail --type textarea --name Detail
+bunx crombolo types new content-type highlight --element --name Highlight --no-view \
+  --workspace "My changes" --new
+bunx crombolo types property add highlight heading --type shortText --name Heading \
+  --workspace "My changes" --new
+bunx crombolo types property add highlight detail --type textarea --name Detail \
+  --workspace "My changes" --new
 
-bunx crombolo types new data-type pageBlocks --editor block-list --block highlight
+bunx crombolo types new data-type pageBlocks --editor block-list --block highlight \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 Then the pages. A content page has a title, a body and blocks. The home page is
 composed of it, so it has the same properties, and it may sit at the root.
 
 ```sh
-bunx crombolo types new content-type contentPage --name "Content page"
-bunx crombolo types property update contentPage title --type shortText
-bunx crombolo types property add contentPage body --type richtext --name Body
-bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks
-bunx crombolo types update contentPage --allow-child contentPage
+bunx crombolo types new content-type contentPage --name "Content page" \
+  --workspace "My changes" --new
+bunx crombolo types property update contentPage title --type shortText \
+  --workspace "My changes" --new
+bunx crombolo types property add contentPage body --type richtext --name Body \
+  --workspace "My changes" --new
+bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks \
+  --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
 
 bunx crombolo types new content-type homePage --name "Home page" --at-root \
-  --compose contentPage --allow-child contentPage
+  --compose contentPage --allow-child contentPage --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 The home page gets no `title` of its own: it takes the content page's, and a
@@ -88,7 +99,8 @@ Views are code, and are written as code. `types new` writes a starting view for
 each page type, and `components new --block` writes one for a block:
 
 ```sh
-bunx crombolo components new --block highlight
+bunx crombolo components new --block highlight --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 `components/content-types/homePage.tsx` was then changed to render the body and blocks:
@@ -116,10 +128,13 @@ a type or property later (`types rename`, `types property rename
 ## 4. A form and a group
 
 ```sh
-bunx crombolo types new enquiry --kind form --name Enquiry
-bunx crombolo types property add enquiry message --type textarea --name Message --mandatory
-bunx crombolo forms new contact --type enquiry --name "Contact us"
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
+bunx crombolo types new enquiry --kind form --name Enquiry --workspace "My changes" --new
+bunx crombolo types property add enquiry message --type textarea --name Message --mandatory \
+  --workspace "My changes" --new
+bunx crombolo forms new contact --type enquiry --name "Contact us" --workspace "My changes" --new
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 
 bunx crombolo users groups new editors --name Editors --section site --section media \
   --permission pages:read --permission pages:update \
@@ -140,11 +155,15 @@ media each have their own Read and Publish (story 254), and form entries their o
 
 ```sh
 bunx crombolo content new /Home --type homePage \
-  --set title="Riverside Bakery" --set body="Bread baked by the river since 1987."
+  --set title="Riverside Bakery" --set body="Bread baked by the river since 1987." \
+  --workspace "My changes" --new
 bunx crombolo content block add /Home blocks --type highlight --alias sourdough \
-  --set heading=Sourdough --set detail="Three days from starter to loaf."
+  --set heading=Sourdough --set detail="Three days from starter to loaf." \
+  --workspace "My changes" --new
 bunx crombolo content new "/Home/Visit us" --type contentPage \
-  --set title="Visit us" --set body="Open every day from 7am." --set contactForm=contact
+  --set title="Visit us" --set body="Open every day from 7am." --set contactForm=contact \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 bunx crombolo content show /Home
 ```
 
@@ -158,11 +177,14 @@ A blueprint is a page's values saved as a starting point for new pages of its
 type, as the back office offers when a page is made (story 358):
 
 ```sh
-bunx crombolo content blueprint new "Landing page" --from "/Home/Visit us"
+bunx crombolo content blueprint new "Landing page" --from "/Home/Visit us" \
+  --workspace "My changes" --new
 bunx crombolo content new "/Home/Spring sale" --blueprint "Landing page" \
-  --set title="Spring sale"
+  --set title="Spring sale" --workspace "My changes" --new
 bunx crombolo content blueprint list --type contentPage
-bunx crombolo content blueprint remove "Landing page" --type contentPage --yes
+bunx crombolo content blueprint remove "Landing page" --type contentPage --yes \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 The new page takes the blueprint's type, values and other languages, named by
@@ -177,11 +199,12 @@ A Library element is made and changed by the same commands, named
 items are then added by its alias (story 361):
 
 ```sh
-bunx crombolo content new library:/Main --type menu --set alias=main
-bunx crombolo content menu add main /Home --label Home
-bunx crombolo content menu add main "/Home/Visit us"
+bunx crombolo content new library:/Main --type menu --set alias=main --workspace "My changes" --new
+bunx crombolo content menu add main /Home --label Home --workspace "My changes" --new
+bunx crombolo content menu add main "/Home/Visit us" --workspace "My changes" --new
 bunx crombolo content menu show main
-bunx crombolo content publish library:/Main
+bunx crombolo content publish library:/Main --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 `update`, `show`, `find --under library:/`, `move`, `copy`, `delete`,
@@ -196,7 +219,8 @@ section and are audited as the back office's are
 ## 6. Published, and served
 
 ```sh
-bunx crombolo content publish /Home --descendants
+bunx crombolo content publish /Home --descendants --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 Once it is live, a workflow can cover the home page. From then on a change to
@@ -204,7 +228,9 @@ it is refused in Main, naming the workflow (story 669):
 
 ```sh
 bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
-bunx crombolo content update /Home --set title="Riverside Bakery & Café"
+bunx crombolo content update /Home --set title="Riverside Bakery & Café" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 ```
@@ -213,13 +239,13 @@ Add --workspace <name> to make the change in a workspace, opened if there is non
 ```
 
 With `--dry-run`, `content new`, `content update` and the `blocks` commands are refused as they would be without it, in the
-same words, and write nothing: for a permission you lack, a workflow, or a required field with `--publish` (story 1019).
+same words, and write nothing: for a permission you lack, a workflow, or a required field left empty (story 1019).
 
 The change is made in a workspace, which is sent for approval and published on
 its approval:
 
 ```sh
-bunx crombolo content update /Home --set title="Riverside Bakery & Café" --publish \
+bunx crombolo content update /Home --set title="Riverside Bakery & Café" \
   --workspace "New name"
 bunx crombolo workspace send "New name"
 bunx crombolo approvals approve "New name"
@@ -239,7 +265,8 @@ The server listens on port 8080 unless `PORT` says otherwise. The walk ran
 ## 7. Media
 
 ```sh
-bunx crombolo media import ./photos
+bunx crombolo media import ./photos --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 ```
@@ -265,7 +292,7 @@ bunx crombolo push --to live --dry-run
 
 - **A bundle** carries the schema, the views and the content files (export the
   pages made by command first, with `content export`), and
-  installs into another site (`crombolo start --bundle … --publish`, or
+  installs into another site (`crombolo start --bundle …`, or
   `site apply`). It is signed with this site's key, and the other site applies it
   once it trusts that key: `crombolo keys trust <name> --bundle … --site`
   (story 316).

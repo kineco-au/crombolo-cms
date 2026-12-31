@@ -17,6 +17,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { publishedBeside } from '../support/published.ts'
 import {
   dropSiteDatabases,
   onPostgres,
@@ -103,6 +104,13 @@ describe('a split deployment, as separate processes', () => {
         stderr: 'pipe',
       }),
     )
+
+  /** The same, and what it changes is published. */
+  const live = (role: string, ...args: string[]): Promise<Run> =>
+    publishedBeside(args, async (each) => {
+      const ran = await cli(role, ...each)
+      return { ...ran, err: ran.out }
+    })
 
   /** What the api node is started with: on Postgres its jobs are a worker's. */
   const apiJobs: Record<string, string> = onPostgres ? { CROMBOLO_JOBS: 'off' } : {}
@@ -199,7 +207,7 @@ describe('a split deployment, as separate processes', () => {
   }, 120_000)
 
   test('the api node migrates, then the web nodes start against it', async () => {
-    api = await serve('api', ['--bundle', '.', '--publish'], apiJobs)
+    api = await serve('api', ['--bundle', '.'], apiJobs)
     expect(api.banner).toContain('role        api')
     if (onPostgres) expect(api.banner).toContain('jobs        left to a worker')
     else expect(api.banner).not.toContain('left to a worker')
@@ -256,11 +264,11 @@ describe('a split deployment, as separate processes', () => {
    * through `cache_instruction` rather than through anything shared in memory.
    */
   test('unpublishing on the api node empties every web node, and publishing fills them', async () => {
-    const unpublish = await cli('api', 'content', 'unpublish', HOME)
+    const unpublish = await live('api', 'content', 'unpublish', HOME)
     expect(unpublish.code, unpublish.out).toBe(0)
     await until('both web nodes to drop the unpublished page', () => everyWebNode(404))
 
-    const publish = await cli('api', 'content', 'publish', HOME)
+    const publish = await live('api', 'content', 'bring-back', HOME)
     expect(publish.code, publish.out).toBe(0)
     await until('both web nodes to serve the republished page', () => everyWebNode(200))
   }, 180_000)
@@ -324,12 +332,15 @@ describe('a split deployment, as separate processes', () => {
    * schedule, and other than the ones that then serve the page.
    */
   test('a publish scheduled from the command line goes live on every web node at its time', async () => {
-    const unpublish = await cli('api', 'content', 'unpublish', HOME)
+    const unpublish = await live('api', 'content', 'unpublish', HOME)
     expect(unpublish.code, unpublish.out).toBe(0)
     await until('both web nodes to drop the unpublished page', () => everyWebNode(404))
 
-    const at = new Date(Date.now() + 5_000).toISOString()
-    const scheduled = await cli('api', 'content', 'publish', HOME, '--at', at)
+    const at = new Date(Date.now() + 20_000).toISOString()
+    const back = ['content', 'bring-back', HOME, '--workspace', 'Home again', '--new']
+    const kept = await cli('api', ...back)
+    expect(kept.code, kept.out).toBe(0)
+    const scheduled = await cli('api', 'workspace', 'publish', 'Home again', '--at', at, '--yes')
     expect(scheduled.code, scheduled.out).toBe(0)
     expect(scheduled.out).toContain('scheduled')
     // Recorded, not published: nothing is live before its time.

@@ -302,7 +302,7 @@ export async function importingSite(way: Way) {
     /** Whether staging it is to find nothing to change. */
     nothing = false,
   ) => {
-    const stager = importStager(h.server.config, { server: h.server, toMain: true })
+    const stager = importStager(h.server.config, { server: h.server, publishes: true })
     try {
       const result = await contentImport(h.server.config, {
         bundle,

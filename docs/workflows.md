@@ -333,7 +333,7 @@ before.
   through their own; `start --bundle`'s content-only bundles ask the same, and `PUT changes`
   sends through `sendStaged`. What the import's answers keep or leave out is honoured
   (`leftByAnswers`); a page live where it came from goes live with the workspace, one that was not
-  arrives down, and one down here comes back with `--publish` alone (story 793). A
+  arrives down, and one down here stays down (story 793). A
   publish's findings are accepted as it is sent: an import writes what it brings.
 - **Covered as approval reads it.** Once staged, the workspace's coverage (`workspaceCoverage`)
   is asked; where no workflow would approve any of it after all (a draft no workflow covers the
@@ -353,13 +353,13 @@ before.
   Where sending is refused (a stage nobody can approve), the workspace waits and the refusal is
   said (`notSent`).
 - **`start --bundle`** with covered items needs `--owner <user>`, who owns and sends the
-  workspace; without it the start refuses, naming `--owner` and `--skip-workflows`. A bundle
+  workspace; without it the start refuses, naming `--owner`. So does any bundle on a site with content (story 1120). A bundle
   staged and waiting, or staged and published, is not staged again at the next start. A site's
   first start writes its content whole: nothing is in Main yet for a workflow to keep.
-- **An administrator writes it to Main instead,** never by default: *Skip the workflows* on the
+- **An administrator writes it to Main instead,** never by default, with *Skip the workflows* on the
   dashboard (the workspace fields go, "Everything is written to Main without approval.", and the
-  button reads *Import*), or `--skip-workflows` on every command (an administrator's sign-in or a
-  CI deploy; no reason asked). Each is in the audit log as *Workflows skipped*, naming the items
+  button reads *Import*). From the command line an administrator publishes the import's change with
+  `--without-approval --reason` (story 1120). Each is in the audit log as *Workflows skipped*, naming the items
   and their workflows. Never past Main workspace-only.
 - **Unchanged:** syncing files on disk, pushes, the site's own code and workflow files (a staged
   replace never deletes a workflow or member type), member types, and a change a workflow let
@@ -369,34 +369,31 @@ before.
   (`workspace`, `request`). The workflows read are those already here, not ones the bundle
   brings.
 
-#### An unattended import under Main workspace-only (story 700)
+#### An unattended import (stories 700, 1120)
 
-A deploy nobody watches (`crombolo site import|apply --to-main`, here or `--profile`; `toMain: true`
-in `Crombolo-Options` on the remote's `bundles` route; `toMain: true` to `importStager` in code) is
-staged as above, then, when nothing in its workspace is covered, published at once as its importer,
-with *Publish* in the audit log
-("as it was imported"). When anything is covered it is sent for approval exactly as without
-`--to-main`. Off workspace-only `--to-main` is taken and ignored. The Changes dashboard does not offer it.
+`site deploy` is the one command that publishes what it makes. Its import is staged as above, then, when nothing in it is
+covered, published at once as its importer, with *Publish* in the audit log ("as it was imported"). When anything is covered it
+is sent for approval, and the deploy exits with an error naming the change. It asks with `deploys: true` in `Crombolo-Options`;
+code asks with `publishes: true` to `importStager`. Until 0.118.0 it was `toMain`, which the server refuses now.
 
 - **The import's rights.** The publish needs what staging needed (decision 4 above): "Apply
   changes", and "Install code on this site" where it carries code; no administrator. It is
   `WorkspaceRequests.mergeImported`, made while the workspace is locked, so `checkedMerge` asks
   `mayStage` (`importRights`) in place of each change's own permission. Refused, or blocked by
-  Main, it is left in its workspace as without `--to-main`, and `notSent` says why ("You may not
-  make every change it holds.", with the refusal in `items`). `--editable` opens it only then.
+  Main, the change is left, and `notSent` says why ("You may not make every change it holds.", with the refusal in `items`).
 - **What happened** is in the answer: `publishedToMain: { changeId }`, or `request` (sent), or `notSent`
-  (left), on the command line's `-o json`, `contentImport`'s `staged` and the remote's answer.
-- **From code:** `importStager(config, { workspace?, owner?, editable?, toMain?, server? })`
-  from `@crombolo/cli` returns `{ stage, server, close }`, passed as `contentImport`'s `stage`; it
+  (left), in `contentImport`'s `staged` and the remote's answer.
+- **From code:** `importStager(config, { workspace?, owner?, editable?, opens?, publishes?, server? })`
+  from `@crombolo/cli` returns `{ stage, server, close }`, passed as `contentImport`'s `stage`, with `aside: true` for an import that
+  is staged whether or not anything covers it. It
   makes a server in the process only when an import has to be staged, and stages as `owner`, the
-  person signed in, or the site's administrator. The command line's `localStager` is built on it.
+  person signed in, or the site's administrator. `opens: false` refuses a workspace that isn't there. The command line's
+  `localStager` is built on it.
 - **One database pool (story 707).** `contentImport(config, { ...input, server })` does the whole
   import on that server's database, opens none of its own and leaves the server open; the stager
-  stages through the same server. Given only a stager, under workspace-only `contentImport` borrows
-  the stager's server, made up front (`stager.server()`), rather than opening a database beside
-  it; off workspace-only it borrows one only where the stager already has one. `close()` closes only
-  the server the stager made. The command line passes the stager's server to the import under
-  workspace-only. The stage function is tied to its stager by a `WeakMap` in `stager-server.ts`, so a
+  stages through the same server. Given only a stager, `contentImport` borrows the stager's server for an import that will be
+  staged, made up front (`stager.server()`), rather than opening a database beside it. `close()` closes only
+  the server the stager made. The stage function is tied to its stager by a `WeakMap` in `stager-server.ts`, so a
   host passing `stage: stager.stage` changes nothing.
 
 ### Main takes changes only from a workspace
@@ -412,7 +409,7 @@ changes only from a workspace*. It comes before the workflows: no skip (671) and
 gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
 gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
 disk, pushes, the site itself). Every import is staged (story 695): one nothing covers is left
-in its workspace for its owner to publish, not sent, or with `--to-main` published at once (story 700). The publish is
+in its workspace for its owner to publish, not sent. The publish is
 unchanged: a workspace no workflow covers publishes directly; one a workflow covers waits for
 its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
 
@@ -759,8 +756,7 @@ workflow names a kind of is as it was.
   `seo set|unset`, `media import|update|move|delete|folder new|access set`, `content … --library`),
   with `--without-approval --reason` for an administrator signed in.
 - **Bundles and imports** carrying covered media, Library items or files are staged whole and
-  sent for approval, as pages are (story 695). `--skip-workflows` writes them, on the record
-  (`Workflows skipped`).
+  sent for approval, as pages are (story 695).
 
 ## Publishing without approval (story 672)
 
@@ -975,9 +971,8 @@ Who may do what:
   sends back.
 - **CI** decides nothing and reaches no page.
 - **A hosted site** is published from the command line as a folder's is (story 831): `content publish`
-  and `content unpublish` with `--profile` act as the person signed in there. A covered page is
-  refused, and `--workspace` keeps the change in a workspace there. Where Main takes changes only from
-  a workspace, `--to-main` publishes through one named after the page.
+  and `content unpublish` with `--profile` act as the person signed in there, in the workspace
+  `--workspace` names (story 1120).
 
 ## The file (story 503)
 

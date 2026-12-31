@@ -79,7 +79,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   }
 
   const routes = routeTable<RemoteContext>([
-    // Story 785: the command line's `--to-main` and `--dry-run`, in one request. Classified inside.
+    // Story 785: what the command line before 0.118.0 asks in a dry run straight to Main, in one request. Classified inside.
     any('publishing/:action', 'allowed', async ({ request, principal }, { action }) => {
       const publishing = options.workspaces()?.publishing
       if (!publishing || !action) return undefined

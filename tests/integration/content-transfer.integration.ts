@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
+import { publishedBeside } from '../support/published.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -148,8 +149,15 @@ describe('content transfer, end to end through the CLI', () => {
   /** What the CLI is given as the bundle passphrase; empty for none. */
   let passphrase = PASSPHRASE
 
+  /** The same as `typed`, and what it changes is published. */
+  const cli = (database: 'source' | 'target', ...args: string[]): Promise<Run> =>
+    publishedBeside(args, async (each) => {
+      const ran = await typed(database, ...each)
+      return { ...ran, err: ran.out }
+    })
+
   /** Runs a command in the site directory, against one of the two databases. */
-  async function cli(database: 'source' | 'target', ...args: string[]): Promise<Run> {
+  async function typed(database: 'source' | 'target', ...args: string[]): Promise<Run> {
     const proc = Bun.spawn(['bun', CLI, ...args], {
       cwd: site,
       env: {
@@ -271,14 +279,18 @@ describe('content transfer, end to end through the CLI', () => {
     expect(result.out).toContain('it would apply cleanly')
   })
 
-  test('imports as drafts, and the live site is untouched until published', async () => {
-    const result = await cli('target', 'site', 'apply', bundle())
+  test('is a change of its own, and Main is untouched until that is published', async () => {
+    const result = await typed('target', 'site', 'apply', bundle())
     expect(result.code, result.out).toBe(0)
-    expect(result.out).toContain('3 created')
+    const change = /changes publish ([\w-]+)/.exec(result.out)?.[1] as string
+    expect(change, result.out).toBeTruthy()
+    for (const key of keys) expect((await read('target', key)).exists, key).toBe(false)
+    const published = await typed('target', 'changes', 'publish', change, '--yes')
+    expect(published.code, published.out).toBe(0)
     for (const key of keys) {
       const state = await read('target', key)
       expect(state.exists, key).toBe(true)
-      expect(state.published, key).toBe(false)
+      expect(state.published, key).toBe(true)
     }
     expect((await read('target', keys[0] as string)).draft).toBe('Campaigns')
   })
@@ -291,7 +303,8 @@ describe('content transfer, end to end through the CLI', () => {
 
   test('keeps an edit made at the destination while the bundle has not changed it', async () => {
     expect(
-      (await seed('target', 'edit', keys[1] as string, 'Edited at the destination')).code,
+      (await seed('target', 'edit', keys[1] as string, 'Edited at the destination', '--publish'))
+        .code,
     ).toBe(0)
     const kept = await cli('target', 'site', 'apply', bundle())
     expect(kept.code, kept.out).toBe(0)
@@ -347,8 +360,8 @@ describe('content transfer, end to end through the CLI', () => {
     expect((await read('target', keys[1] as string)).draft).toBe('Offer A, revised')
   })
 
-  test('--publish puts live what was live at the source', async () => {
-    const result = await cli('target', 'site', 'apply', bundle(), '--publish')
+  test('what was live at the source is live here once published', async () => {
+    const result = await cli('target', 'site', 'apply', bundle())
     expect(result.code, result.out).toBe(0)
     for (const key of keys) {
       const state = await read('target', key)
@@ -601,21 +614,19 @@ describe('content transfer, end to end through the CLI', () => {
 
     const seeded = await seed('target', 'tree')
     const [root] = (seeded.out.trim().split('\n').at(-1) as string).split(' ')
-    const bad = await cli('target', 'content', 'publish', root as string, '--at', 'soon')
-    expect(bad.code).toBe(ERROR_KINDS.usage.exitCode)
+    const down = ['content', 'unpublish', root as string, '--workspace', 'Down', '--new']
+    expect((await typed('target', ...down)).code).toBe(0)
+    const at = (when: string) =>
+      typed('target', 'workspace', 'publish', 'Down', '--at', when, '--yes')
+    const bad = await at('soon')
+    expect(bad.code, bad.out).toBe(ERROR_KINDS.usage.exitCode)
     expect(bad.out).toContain('not a date')
 
     // A real one is recorded as a schedule rather than published now.
-    const scheduled = await cli(
-      'target',
-      'content',
-      'publish',
-      root as string,
-      '--at',
-      '2099-01-01T09:00',
-    )
+    const scheduled = await at('2099-01-01T09:00')
     expect(scheduled.code, scheduled.out).toBe(0)
     expect(scheduled.out).toContain('scheduled')
+    expect((await read('target', root as string)).published).toBe(true)
   }, 60_000)
 
   test('the dictionary round trips between the two environments', async () => {

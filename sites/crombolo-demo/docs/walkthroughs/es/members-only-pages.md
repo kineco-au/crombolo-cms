@@ -29,10 +29,14 @@ bunx crombolo members groups new Customers
 Crea un tipo para la página de inicio de sesión y pon después, debajo de la página de inicio, una página de inicio de sesión y una página para miembros.
 
 ```sh
-bunx crombolo types new content-type signInPage --name "Sign-in page"
-bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
-bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in" --publish
-bunx crombolo content new /Home/Members --type contentPage --set title=Members --publish
+bunx crombolo types new content-type signInPage --name "Sign-in page" --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage \
+  --workspace "My changes" --new
+bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in" \
+  --workspace "My changes" --new
+bunx crombolo content new /Home/Members --type contentPage --set title=Members \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `created components/content-types/signInPage.tsx`, y después `made /Home/Sign in (Sign-in page)` y `made /Home/Members (Page)`, cada uno seguido de `published`.
@@ -42,7 +46,9 @@ bunx crombolo content new /Home/Members --type contentPage --set title=Members -
 Deja que solo el grupo Customers vea la página de miembros. A quien no haya iniciado sesión se le muestra la página de inicio de sesión, y a un miembro de fuera del grupo, la página de inicio.
 
 ```sh
-bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home
+bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás `/Home/Members is now for Customers.` `bunx crombolo content access show /Home/Members` muestra quién puede verla.

@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { managementApiPath } from '@crombolo/core'
+import { publishedBeside } from '../support/published.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -76,7 +77,7 @@ describe('signing in to a site from its own folder', () => {
     )
 
   const ok = async (...args: string[]) => {
-    const run = await cli(...args)
+    const run = await publishedBeside(args, (each) => cli(...each))
     expect(run.code, `crombolo ${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
     return run
   }
@@ -177,7 +178,7 @@ describe('signing in to a site from its own folder', () => {
 
     expect((await ok('whoami')).out).toContain('Administrator <admin@crombolo.local>')
     await ok('types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
-    await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home', '--publish')
+    await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home')
     const audit = await ok('audit', 'list', '--category', 'content', '-o', 'json')
     const home = (
       JSON.parse(audit.out) as {

@@ -48,53 +48,70 @@ bunx crombolo types show pageBlocks      # a data type: its editor, settings, bl
 </code></pre>
 <p><code>types show</code> lists what uses a type: the types that allow it as a child or are composed of it, the block lists it is a block in, the pickers that allow it, the site&#39;s content files of it and the views that read it. A composed type lists the properties it takes from each composition, marked with where they come from. When the site has a database, each type also says how many items use it and whether it is applied. An alias two kinds share, such as a content type and a data type, is named with <code>--kind</code>. Both take <code>-o json</code>.</p>
 <h2 id="a-new-type">A new type</h2>
-<pre><code class="language-sh">bunx crombolo types new content-type article --name Article --at-root
-bunx crombolo types new content-type feature --element --name Feature
-bunx crombolo types new content-type landingPage --compose article --allow-child article
-bunx crombolo types new media-type brochure
+<pre><code class="language-sh">bunx crombolo types new content-type article --name Article --at-root --workspace &quot;My changes&quot; --new
+bunx crombolo types new content-type feature --element --name Feature --workspace &quot;My changes&quot; --new
+bunx crombolo types new content-type landingPage --compose article --allow-child article \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new media-type brochure --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>A content type starts with a mandatory title. Its file is <code>components/content-types/article.type.ts</code>, with its view beside it at <code>components/content-types/article.tsx</code> (<code>--no-view</code> leaves the view out). A type composed of one that has a title takes that one instead, and <code>--no-title</code> starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; <code>--title</code> and <code>--library</code> give it a title and offer it in the Library.</p>
 <p>A content type also takes <code>--allow-child</code>, <code>--vary-by-culture</code>, <code>--vary-by-segment</code> and <code>--list-view</code>.</p>
 <h2 id="properties-and-tabs">Properties and tabs</h2>
-<pre><code class="language-sh">bunx crombolo types property add article summary --type textarea --tab Content
-bunx crombolo types property update article title --name Headline --mandatory
-bunx crombolo types property move article summary --before body
-bunx crombolo types property remove article subtitle      # its values are kept until \`types purge\`
-bunx crombolo types tab add article SEO --after Content
-bunx crombolo types tab rename article Extras More
-bunx crombolo types tab remove article More --move-to Content
+<pre><code class="language-sh">bunx crombolo types property add article summary --type textarea --tab Content \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types property update article title --name Headline --mandatory \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types property move article summary --before body --workspace &quot;My changes&quot; --new
+bunx crombolo types property remove article subtitle --workspace &quot;My changes&quot; --new      # its values are kept until \`types purge\`
+bunx crombolo types tab add article SEO --after Content --workspace &quot;My changes&quot; --new
+bunx crombolo types tab rename article Extras More --workspace &quot;My changes&quot; --new
+bunx crombolo types tab remove article More --move-to Content --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>A property&#39;s <code>--type</code> is a data type. The common ones are built in: <code>textstring</code>, <code>textarea</code>, <code>richtext</code>, <code>numeric</code>, <code>trueFalse</code>, <code>datePicker</code>, <code>contentPicker</code>, <code>imageMediaPicker</code>, <code>tags</code>, <code>formPicker</code> and more. Your own come from <code>types new data-type</code>.</p>
 <h2 id="compositions">Compositions</h2>
 <p>A composition shares properties between types: a type composed of <code>seoFields</code> has its properties as its own.</p>
-<pre><code class="language-sh">bunx crombolo types update article --compose seoFields
+<pre><code class="language-sh">bunx crombolo types update article --compose seoFields --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo types show article
 </code></pre>
 <p>A property whose alias a composition already has is refused, wherever it comes from: a command, a hand edit or a deploy. A page would otherwise carry two values under one name, and a view could not tell which it reads. The refusal names the command that takes the extra one away.</p>
 <h2 id="changing-a-type">Changing a type</h2>
-<pre><code class="language-sh">bunx crombolo types update article --name &quot;News story&quot; --allow-child quote
-bunx crombolo types update article --no-at-root
-bunx crombolo types remove oldBanner                      # refused while pages use it; --retire keeps them
+<pre><code class="language-sh">bunx crombolo types update article --name &quot;News story&quot; --allow-child quote \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update article --no-at-root --workspace &quot;My changes&quot; --new
+bunx crombolo types remove oldBanner --workspace &quot;My changes&quot; --new                      # refused while pages use it; --retire keeps them
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>Each change is checked against the site first. A type, data type or view it names has to exist, and a change the content cannot take, such as a data type its stored values do not convert to, is refused with the reason and nothing written. Then it is applied at once. <code>--dry-run</code> says what would change and changes nothing; asking for what is already so changes nothing and says so. <code>--no-</code> turns a setting off.</p>
 <h2 id="data-types">Data types</h2>
 <p>A data type is an editor with its settings:</p>
 <pre><code class="language-sh">bunx crombolo types editors                               # the editors, and the settings each takes
-bunx crombolo types new data-type shortText --editor textstring --max-chars 80
-bunx crombolo types new data-type pageBlocks --editor block-list --block feature
-bunx crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
-bunx crombolo types new data-type brand --editor Umbraco.ColorPicker --color &#39;#1b264f=Navy&#39;
-bunx crombolo types update pageBlocks --add-block quote --block-label Quote
-bunx crombolo types update articlePicker --allow article --start-at /Home/News
-bunx crombolo types update gallery --set multiple=true --set &#39;validationLimit={&quot;max&quot;:12}&#39;
-bunx crombolo types remove shortText                      # refused while a property uses it
+bunx crombolo types new data-type shortText --editor textstring --max-chars 80 \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type pageBlocks --editor block-list --block feature \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5 \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type brand --editor Umbraco.ColorPicker --color &#39;#1b264f=Navy&#39; \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update pageBlocks --add-block quote --block-label Quote \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update articlePicker --allow article --start-at /Home/News \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update gallery --set multiple=true --set &#39;validationLimit={&quot;max&quot;:12}&#39; \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types remove shortText --workspace &quot;My changes&quot; --new                      # refused while a property uses it
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p><code>--editor</code> takes any editor the back office offers, by its short name (<code>textstring</code>, <code>markdown</code>, <code>slider</code>, <code>color-picker</code>, <code>document-picker</code> and the rest <code>types editors</code> lists) or its full name (<code>Umbraco.ColorPicker</code>). A new data type starts with the settings the back office would give it, and its flags change the ones a person sets most. <code>--set</code> stores any other setting by name, on <code>types new</code> or <code>types update</code>, read as JSON when it parses. The data types every site has built in are not changed: make the site&#39;s own with <code>types new data-type</code> and use that.</p>
 <h2 id="renaming">Renaming</h2>
-<pre><code class="language-sh">bunx crombolo types rename newsItem article                     # a type; its pages keep their content
-bunx crombolo types property rename article subtitle standfirst # a property; its values stay with it
-bunx crombolo types rename shortText headline --kind data       # a data type
-bunx crombolo types rename newsItem article --everywhere --dry-run
+<pre><code class="language-sh">bunx crombolo types rename newsItem article --workspace &quot;My changes&quot; --new                     # a type; its pages keep their content
+bunx crombolo types property rename article subtitle standfirst --workspace &quot;My changes&quot; --new # a property; its values stay with it
+bunx crombolo types rename shortText headline --kind data --workspace &quot;My changes&quot; --new       # a data type
+bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo types rename newsItem article --everywhere --dry-run --workspace &quot;My changes&quot; --new
 </code></pre>
 <p>A rename changes the alias and nothing else, so what is made of it stays. While anything else names the old alias, the rename is refused and each place is listed: other types, block lists, pickers, workflows, webhooks, content files and views. <code>--everywhere</code> renames it in all of them as one step. A view is changed only where it plainly names the alias, such as <code>model.text(&#39;subtitle&#39;)</code>; anywhere else, it is pointed out for you to look at.</p>
 <h2 id="languages-and-addresses">Languages and addresses</h2>
@@ -230,53 +247,70 @@ bunx crombolo types show pageBlocks      # a data type: its editor, settings, bl
 </code></pre>
 <p><code>types show</code> lists what uses a type: the types that allow it as a child or are composed of it, the block lists it is a block in, the pickers that allow it, the site&#39;s content files of it and the views that read it. A composed type lists the properties it takes from each composition, marked with where they come from. When the site has a database, each type also says how many items use it and whether it is applied. An alias two kinds share, such as a content type and a data type, is named with <code>--kind</code>. Both take <code>-o json</code>.</p>
 <h2 id="a-new-type">A new type</h2>
-<pre><code class="language-sh">bunx crombolo types new content-type article --name Article --at-root
-bunx crombolo types new content-type feature --element --name Feature
-bunx crombolo types new content-type landingPage --compose article --allow-child article
-bunx crombolo types new media-type brochure
+<pre><code class="language-sh">bunx crombolo types new content-type article --name Article --at-root --workspace &quot;My changes&quot; --new
+bunx crombolo types new content-type feature --element --name Feature --workspace &quot;My changes&quot; --new
+bunx crombolo types new content-type landingPage --compose article --allow-child article \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new media-type brochure --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>A content type starts with a mandatory title. Its file is <code>components/content-types/article.type.ts</code>, with its view beside it at <code>components/content-types/article.tsx</code> (<code>--no-view</code> leaves the view out). A type composed of one that has a title takes that one instead, and <code>--no-title</code> starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; <code>--title</code> and <code>--library</code> give it a title and offer it in the Library.</p>
 <p>A content type also takes <code>--allow-child</code>, <code>--vary-by-culture</code>, <code>--vary-by-segment</code> and <code>--list-view</code>.</p>
 <h2 id="properties-and-tabs">Properties and tabs</h2>
-<pre><code class="language-sh">bunx crombolo types property add article summary --type textarea --tab Content
-bunx crombolo types property update article title --name Headline --mandatory
-bunx crombolo types property move article summary --before body
-bunx crombolo types property remove article subtitle      # its values are kept until \`types purge\`
-bunx crombolo types tab add article SEO --after Content
-bunx crombolo types tab rename article Extras More
-bunx crombolo types tab remove article More --move-to Content
+<pre><code class="language-sh">bunx crombolo types property add article summary --type textarea --tab Content \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types property update article title --name Headline --mandatory \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types property move article summary --before body --workspace &quot;My changes&quot; --new
+bunx crombolo types property remove article subtitle --workspace &quot;My changes&quot; --new      # its values are kept until \`types purge\`
+bunx crombolo types tab add article SEO --after Content --workspace &quot;My changes&quot; --new
+bunx crombolo types tab rename article Extras More --workspace &quot;My changes&quot; --new
+bunx crombolo types tab remove article More --move-to Content --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>A property&#39;s <code>--type</code> is a data type. The common ones are built in: <code>textstring</code>, <code>textarea</code>, <code>richtext</code>, <code>numeric</code>, <code>trueFalse</code>, <code>datePicker</code>, <code>contentPicker</code>, <code>imageMediaPicker</code>, <code>tags</code>, <code>formPicker</code> and more. Your own come from <code>types new data-type</code>.</p>
 <h2 id="compositions">Compositions</h2>
 <p>A composition shares properties between types: a type composed of <code>seoFields</code> has its properties as its own.</p>
-<pre><code class="language-sh">bunx crombolo types update article --compose seoFields
+<pre><code class="language-sh">bunx crombolo types update article --compose seoFields --workspace &quot;My changes&quot; --new
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo types show article
 </code></pre>
 <p>A property whose alias a composition already has is refused, wherever it comes from: a command, a hand edit or a deploy. A page would otherwise carry two values under one name, and a view could not tell which it reads. The refusal names the command that takes the extra one away.</p>
 <h2 id="changing-a-type">Changing a type</h2>
-<pre><code class="language-sh">bunx crombolo types update article --name &quot;News story&quot; --allow-child quote
-bunx crombolo types update article --no-at-root
-bunx crombolo types remove oldBanner                      # refused while pages use it; --retire keeps them
+<pre><code class="language-sh">bunx crombolo types update article --name &quot;News story&quot; --allow-child quote \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update article --no-at-root --workspace &quot;My changes&quot; --new
+bunx crombolo types remove oldBanner --workspace &quot;My changes&quot; --new                      # refused while pages use it; --retire keeps them
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p>Each change is checked against the site first. A type, data type or view it names has to exist, and a change the content cannot take, such as a data type its stored values do not convert to, is refused with the reason and nothing written. Then it is applied at once. <code>--dry-run</code> says what would change and changes nothing; asking for what is already so changes nothing and says so. <code>--no-</code> turns a setting off.</p>
 <h2 id="data-types">Data types</h2>
 <p>A data type is an editor with its settings:</p>
 <pre><code class="language-sh">bunx crombolo types editors                               # the editors, and the settings each takes
-bunx crombolo types new data-type shortText --editor textstring --max-chars 80
-bunx crombolo types new data-type pageBlocks --editor block-list --block feature
-bunx crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5
-bunx crombolo types new data-type brand --editor Umbraco.ColorPicker --color &#39;#1b264f=Navy&#39;
-bunx crombolo types update pageBlocks --add-block quote --block-label Quote
-bunx crombolo types update articlePicker --allow article --start-at /Home/News
-bunx crombolo types update gallery --set multiple=true --set &#39;validationLimit={&quot;max&quot;:12}&#39;
-bunx crombolo types remove shortText                      # refused while a property uses it
+bunx crombolo types new data-type shortText --editor textstring --max-chars 80 \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type pageBlocks --editor block-list --block feature \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type rating --editor slider --min 0 --max 5 --step 0.5 \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types new data-type brand --editor Umbraco.ColorPicker --color &#39;#1b264f=Navy&#39; \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update pageBlocks --add-block quote --block-label Quote \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update articlePicker --allow article --start-at /Home/News \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types update gallery --set multiple=true --set &#39;validationLimit={&quot;max&quot;:12}&#39; \\
+  --workspace &quot;My changes&quot; --new
+bunx crombolo types remove shortText --workspace &quot;My changes&quot; --new                      # refused while a property uses it
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <p><code>--editor</code> takes any editor the back office offers, by its short name (<code>textstring</code>, <code>markdown</code>, <code>slider</code>, <code>color-picker</code>, <code>document-picker</code> and the rest <code>types editors</code> lists) or its full name (<code>Umbraco.ColorPicker</code>). A new data type starts with the settings the back office would give it, and its flags change the ones a person sets most. <code>--set</code> stores any other setting by name, on <code>types new</code> or <code>types update</code>, read as JSON when it parses. The data types every site has built in are not changed: make the site&#39;s own with <code>types new data-type</code> and use that.</p>
 <h2 id="renaming">Renaming</h2>
-<pre><code class="language-sh">bunx crombolo types rename newsItem article                     # a type; its pages keep their content
-bunx crombolo types property rename article subtitle standfirst # a property; its values stay with it
-bunx crombolo types rename shortText headline --kind data       # a data type
-bunx crombolo types rename newsItem article --everywhere --dry-run
+<pre><code class="language-sh">bunx crombolo types rename newsItem article --workspace &quot;My changes&quot; --new                     # a type; its pages keep their content
+bunx crombolo types property rename article subtitle standfirst --workspace &quot;My changes&quot; --new # a property; its values stay with it
+bunx crombolo types rename shortText headline --kind data --workspace &quot;My changes&quot; --new       # a data type
+bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo types rename newsItem article --everywhere --dry-run --workspace &quot;My changes&quot; --new
 </code></pre>
 <p>A rename changes the alias and nothing else, so what is made of it stays. While anything else names the old alias, the rename is refused and each place is listed: other types, block lists, pickers, workflows, webhooks, content files and views. <code>--everywhere</code> renames it in all of them as one step. A view is changed only where it plainly names the alias, such as <code>model.text(&#39;subtitle&#39;)</code>; anywhere else, it is pointed out for you to look at.</p>
 <h2 id="languages-and-addresses">Languages and addresses</h2>

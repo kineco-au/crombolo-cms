@@ -2,13 +2,15 @@
  * Story 912: a type made allowing itself keeps it, one named there that does not exist is refused,
  * and an item goes in a workspace only where that workspace's types allow it.
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { bootstrapDatabase } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { cli, localSite } from './support/local-site.ts'
+import { localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -297,7 +299,7 @@ test('from the command line, here and in a workspace (story 912)', async () => {
   made.push(here.dir)
   await (await bootstrapDatabase(here.config)).db.close()
   const run = (...args: string[]) =>
-    cli(here, [...args, '-o', 'json'], { CROMBOLO_WORKSPACES: 'true' })
+    cliLive(here, [...args, '-o', 'json'], { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)
@@ -308,9 +310,9 @@ test('from the command line, here and in a workspace (story 912)', async () => {
     ['poster', ['--workspace', 'Posters']],
   ] as const) {
     ok('types', 'new', 'content-type', alias, '--at-root', '--allow-child', alias, ...where)
-    ok('content', 'new', `/${alias} one`, '--type', alias, ...where)
-    ok('content', 'new', `/${alias} one/below`, '--type', alias, ...where)
-    ok('content', 'new', `/${alias} two`, '--type', alias, ...where)
+    ok('content', 'new', `/${alias} one`, '--type', alias, '--set', 'title=One', ...where)
+    ok('content', 'new', `/${alias} one/below`, '--type', alias, '--set', 'title=Below', ...where)
+    ok('content', 'new', `/${alias} two`, '--type', alias, '--set', 'title=Two', ...where)
     ok('content', 'move', `/${alias} two`, '--to', `/${alias} one`, ...where)
   }
   ok('types', 'new', 'content-type', 'flyer', '--at-root', '--workspace', 'Posters')

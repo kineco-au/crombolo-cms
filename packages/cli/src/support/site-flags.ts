@@ -23,5 +23,16 @@ export const workspaceArg = Args.string({
   description: 'the workspace, by its name or key, or main for what the site holds',
 })
 
+/** An argument the environment fills in where it is left out (story 1120). */
+export const orEnvironment = (description: string) =>
+  Object.assign(Args.string({ description: `${description}; CROMBOLO_WORKSPACE when left out` }), {
+    fromEnvironment: true as const,
+  })
+
+/** The same, for a command that names a workspace and nothing else. */
+export const workspaceOrEnvironmentArg = orEnvironment(
+  'the workspace, by its name or key, or main for what the site holds',
+)
+
 /** The `where` every command's JSON carries. */
 export const whereField = { name: 'where', type: 'string' } as const

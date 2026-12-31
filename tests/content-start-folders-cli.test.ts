@@ -3,6 +3,7 @@
  * of whoever is signed in, in a site's own folder as on a hosted one; with nobody signed in, the
  * folder's command line reaches everything.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,11 +11,12 @@ import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, FolderRepository, UserGroupRepository } from '@crombolo/data'
 import { usedByWords } from '@crombolo/server'
-import { commandBeside, type Ran } from './support/command.ts'
+import type { Ran } from './support/command.ts'
 import { CONTENT_SITE } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type HostedContent, hostedContent, SITE } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(300_000)
@@ -105,7 +107,7 @@ describe(`content read within start folders (${dialectUnderTest})`, () => {
       join(site.dir, 'crombolo.config.ts'),
       `export default ${JSON.stringify({ workspaces: true, siteName: SITE })}\n`,
     )
-    const folder: Run = (...args) => commandBeside(args, { cwd: site.dir, env: site.env() })
+    const folder: Run = (...args) => commandBesideLive(args, { cwd: site.dir, env: site.env() })
     ok(await folder('types', 'sync'))
     const own = await fill(folder, (work) => withSiteDb(site, work))
     await withSiteDb(site, async (db) => {

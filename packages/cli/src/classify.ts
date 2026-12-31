@@ -149,7 +149,10 @@ export function classify(error: unknown): CliError {
 /** The names a workspace being published took in 0.111 (story 794), said whole. */
 const RENAMED: ReadonlyArray<[was: RegExp, says: string]> = [
   [/^command workspace:merge\b.* not found$/, 'This is now `crombolo workspace publish`.'],
-  [/^Nonexistent flags?:(?=[^\n]* --merge(?:,|\s|$))/, '`--merge` is now `--to-main`.'],
+  [
+    /^Nonexistent flags?:(?=[^\n]* --merge(?:,|\s|$))/,
+    '`--merge` has gone: publish with `crombolo workspace publish`.',
+  ],
   [/^Nonexistent flags?:(?=[^\n]* --merged(?:,|\s|$))/, '`--merged` is now `--published`.'],
 ]
 

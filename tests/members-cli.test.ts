@@ -5,6 +5,7 @@
  * page refused, CI refused on each remote route, and a site too old for them.
  * Audit entries name the member by key, never by name or e-mail.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,6 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { memberState } from '../packages/cli/src/support/members.ts'
-import { command, commandBeside } from './support/command.ts'
 import {
   createPage,
   type TreeSite,
@@ -30,7 +30,6 @@ import {
 } from './support/content-tree.ts'
 import { ADMIN, BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -38,6 +37,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive, commandBesideLive, commandLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
@@ -88,7 +88,7 @@ interface Access {
 
 /** The command line in the site's folder, with something on stdin. */
 function piped(site: LocalSite, args: string[], input: string): Run {
-  return command(args, { cwd: site.dir, env: site.env(), stdin: input })
+  return commandLive(args, { cwd: site.dir, env: site.env(), stdin: input })
 }
 
 interface Renamed {
@@ -103,7 +103,7 @@ interface Renamed {
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)
@@ -403,10 +403,10 @@ describe('in a site folder', () => {
     const other = localSite('members-cli-sign-in')
     cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
     writeTreeSchema(other.dir)
-    expect(cli(other, ['types', 'sync']).code).toBe(0)
-    expect(cli(other, ['content', 'new', '/Club', '--type', 'contentPage']).code).toBe(0)
-    expect(cli(other, ['content', 'new', '/Sign in', '--type', 'contentPage']).code).toBe(0)
-    expect(cli(other, ['members', 'groups', 'new', 'Staff']).code).toBe(0)
+    expect(cliLive(other, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(other, ['content', 'new', '/Club', '--type', 'contentPage']).code).toBe(0)
+    expect(cliLive(other, ['content', 'new', '/Sign in', '--type', 'contentPage']).code).toBe(0)
+    expect(cliLive(other, ['members', 'groups', 'new', 'Staff']).code).toBe(0)
     await (await bootstrapDatabase(other.config)).db.close()
     const h = await serveSite(other, {}, {}, { eachPublished: true })
     try {
@@ -420,11 +420,11 @@ describe('in a site folder', () => {
       ['members', 'list'],
       ['members', 'groups', 'new', 'Others'],
     ]) {
-      const refused = cli(other, args, env)
+      const refused = cliLive(other, args, env)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
       expect(refused.err).toContain('Members section')
     }
-    const page = cli(
+    const page = cliLive(
       other,
       [
         'content',
@@ -443,7 +443,7 @@ describe('in a site folder', () => {
     expect(page.code, page.err).toBe(ERROR_KINDS.refused.exitCode)
     expect(page.err).toContain('may not change who may see')
     await keepSignIn(other, await sessionFor(other, ADMIN.username))
-    expect(cli(other, ['members', 'list'], env).code).toBe(0)
+    expect(cliLive(other, ['members', 'list'], env).code).toBe(0)
   }, 120_000)
 })
 
@@ -499,7 +499,7 @@ describe('on a hosted site, with --profile', () => {
       await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'members' })
     ).json()) as { token: string }
     const run = async (args: string[], input?: string): Promise<Run> => {
-      return commandBeside([...args, '--profile', 'prod'], {
+      return commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         stdin: input,
         env: {
@@ -738,7 +738,7 @@ describe('on a hosted site, with --profile', () => {
       [['members', 'groups', 'rename', 'Staff', 'Team'], 'to look after its members'],
       [['content', 'access', 'show', randomUUID()], 'to set who may see a page'],
     ] as const) {
-      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
+      const { err, code } = await commandBesideLive([...args, '--profile', 'old'], {
         cwd: dir,
         env: {
           ...process.env,

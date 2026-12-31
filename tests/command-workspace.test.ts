@@ -67,9 +67,8 @@ for (const [where, start] of WAYS)
       expect(ran.code).toBe(2)
       expect(ran.err).toContain('--workspace')
       expect(ran.err).toContain('CROMBOLO_WORKSPACE')
-      expect(ran.err).toContain(
-        `crombolo content update ${page} --set 'title=In Main' --workspace "My changes" --new`,
-      )
+      expect(ran.err).toContain(`crombolo content update ${page} --set 'title=In Main' `)
+      expect(ran.err).toContain('--workspace "My changes" --new')
       expect(await title()).toBe('As published')
     })
 

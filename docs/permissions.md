@@ -143,8 +143,7 @@ given a different level below a place, on **Exceptions**.
 Publish puts live what was last saved. It writes nothing, so somebody with Publish and not Update or Create reviews and
 publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. *Save and publish* writes
 too, so it asks for Update as well, and making a page and publishing it at once asks for Create as well. The same goes for
-Library items, in Main and in a workspace, from the back office, the Management API, the command line (`--publish` on `crombolo content new` and
-`crombolo content update`), an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
+Library items, in Main and in a workspace, from the back office, the Management API, an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
 
 ## Permissions
 

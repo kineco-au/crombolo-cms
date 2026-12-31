@@ -14,6 +14,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { publishedBeside } from '../support/published.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -63,6 +64,9 @@ async function cli(...args: string[]): Promise<Run> {
   }
 }
 
+/** The same, and what it changes is published. */
+const live = (...args: string[]) => publishedBeside(args, (each) => cli(...each))
+
 const said = (run: Run) => `${run.out}${run.err}`
 
 beforeAll(() => {
@@ -77,6 +81,7 @@ afterAll(async () => {
 
 describe('an empty directory to "Hello, world", through the command line alone', () => {
   let login = ''
+  let change = ''
   let password = ''
 
   test('1. scaffolds a site with nothing in it', async () => {
@@ -125,10 +130,12 @@ describe('an empty directory to "Hello, world", through the command line alone',
     expect(check.code, said(check)).toBe(0)
     const run = await cli('site', 'apply')
     expect(run.code, said(run)).toBe(0)
+    change = /changes publish ([\w-]+)/.exec(said(run))?.[1] ?? ''
+    expect(change, said(run)).not.toBe('')
   })
 
   test('7. publishes it', async () => {
-    const run = await cli('content', 'publish', '/Home')
+    const run = await cli('changes', 'publish', change, '--yes')
     expect(run.code, said(run)).toBe(0)
   })
 
@@ -144,12 +151,12 @@ describe('an empty directory to "Hello, world", through the command line alone',
         'base64',
       ),
     )
-    const imported = await cli('media', 'import', join(dir, 'to-upload'))
+    const imported = await live('media', 'import', join(dir, 'to-upload'))
     expect(imported.code, said(imported)).toBe(0)
-    const out = await cli('media', 'move', '/images/pixel.png', '--to', '/')
+    const out = await live('media', 'move', '/images/pixel.png', '--to', '/')
     expect(out.code, said(out)).toBe(0)
     // A folder holds images on a site that has only ever been run from here.
-    const back = await cli('media', 'move', '/pixel.png', '--to', '/images')
+    const back = await live('media', 'move', '/pixel.png', '--to', '/images')
     expect(back.code, said(back)).toBe(0)
   })
 

@@ -23,8 +23,11 @@ Press Ctrl+C in the terminal running the site, so the next commands can change i
 Make a type for the form. It starts with a name and an e-mail address, so add the message.
 
 ```sh
-bunx crombolo types new contactMessage --kind form --name "Contact message"
-bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory
+bunx crombolo types new contactMessage --kind form --name "Contact message" \
+  --workspace "My changes" --new
+bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `added the form's type "Contact message"`, then the message it gains.
@@ -34,7 +37,9 @@ bunx crombolo types property add contactMessage message --type textarea --name M
 Write the form. It draws each question in turn, then a button.
 
 ```sh
-bunx crombolo forms new contact --type contactMessage --name "Contact us"
+bunx crombolo forms new contact --type contactMessage --name "Contact us" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `created components/forms/contact.tsx`.
@@ -46,8 +51,10 @@ bunx crombolo forms new contact --type contactMessage --name "Contact us"
 Give the page a field that picks a form, and pick yours on the home page.
 
 ```sh
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
-bunx crombolo content update /Home --set contactForm=contact --publish
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
+  --workspace "My changes" --new
+bunx crombolo content update /Home --set contactForm=contact --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > You'll see `saved /Home`, then `published`.

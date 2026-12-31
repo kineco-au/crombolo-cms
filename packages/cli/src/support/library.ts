@@ -15,21 +15,20 @@ import { askedHere } from './asked.ts'
 
 export { isLibraryTop, libraryPath } from '@crombolo/server/content-commands'
 
-export const inLibrary = (db: Db, ref: string) => inLibraryFor(db, signedInPerson(), ref)
+export const inLibrary = (db: Db, ref: string, workspace?: number) =>
+  inLibraryFor(db, signedInPerson(), ref, workspace)
 export const libraryHint = (db: Db, ref: string) => libraryHintFor(db, signedInPerson(), ref)
-export const resolveLibrary = (db: Db, ref: string) => resolveLibraryFor(db, signedInPerson(), ref)
+export const resolveLibrary = (db: Db, ref: string, workspace?: number) =>
+  resolveLibraryFor(db, signedInPerson(), ref, workspace)
 
 export const needSection = (library: boolean): void => needSectionOf(signedInPerson(), library)
 
 export const needLibraryVerb = (kind: Parameters<typeof needVerbOf>[1]): void =>
   needVerbOf(signedInPerson(), kind)
 
-export const refersToLibrary = (ref: string): Promise<boolean> => refersTo(askedHere(), ref)
+export const refersToLibrary = (ref: string, workspace?: string): Promise<boolean> =>
+  refersTo(askedHere(workspace === undefined ? {} : { workspace }), ref, { reading: true })
 
 /** The Library as Main has it. */
 export const withLibrary = <T>(work: (site: LibrarySite) => Promise<T>): Promise<T> =>
   withLibraryAs(askedHere(), work)
-
-/** What a draft says about going live. */
-export const draftNote = (path: string) =>
-  `\nA draft: \`crombolo content publish ${path}\` or --publish takes it live.`

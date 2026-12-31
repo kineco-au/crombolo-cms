@@ -14,13 +14,23 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
 import { asCliError } from './refusals.ts'
+import { opensNew } from './workspace-name.ts'
 
 export { COVERED_HINT, refusalWords } from './refusals.ts'
 
 export const workspaceFlag = Flags.string({
-  summary: 'in this workspace, by its name or key, opened if there is none; main for the site',
+  summary:
+    'in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published',
   helpValue: '<name>',
 })
+
+/** Story 1120: beside `workspaceFlag` on every command that changes something. */
+export const newWorkspaceFlag = Flags.boolean({
+  summary: 'make the workspace if there is none of that name',
+})
+
+/** Where a command that changes something makes the change. */
+export const changeFlags = { workspace: workspaceFlag, new: newWorkspaceFlag }
 
 export const workspaceField = {
   name: 'workspace',
@@ -30,8 +40,8 @@ export const workspaceField = {
 } as const
 
 /**
- * The open workspace a name or key names, or undefined for `main`. A change naming one that
- * no open workspace has opens it (story 669).
+ * The open workspace a name or key names, or undefined for `main`. With `--new`, one that no open
+ * workspace has is opened.
  */
 export async function workspaceHere(
   db: Db,
@@ -54,10 +64,14 @@ export async function workspaceUnopened(
   let toOpen = false
   const asker: WorkspaceAsker = {
     person: signedInPerson(),
-    async open(name) {
-      toOpen = true
-      return { name } as Workspace
-    },
+    ...(opensNew()
+      ? {
+          async open(name: string) {
+            toOpen = true
+            return { name } as Workspace
+          },
+        }
+      : {}),
   }
   try {
     const found = await workspaceAsked(db, named, asker)
@@ -70,12 +84,15 @@ export async function workspaceUnopened(
 /** Whoever is at this command line, as naming a workspace asks for them (story 669). */
 export const askerHere = (db: Db, config: CromboloConfig): WorkspaceAsker => ({
   person: signedInPerson(),
-  async open(name) {
-    const owner = await ownerHere(db)
-    if (!owner) throw new CliError('refused', 'Sign in first: `crombolo login`.')
-    return openNamed(db, config, name, owner)
-  },
+  ...(opensNew() ? { open: (name: string) => openedHere(db, config, name) } : {}),
 })
+
+/** A workspace of this name opened for whoever is at this command line. */
+export async function openedHere(db: Db, config: CromboloConfig, name: string): Promise<Workspace> {
+  const owner = await ownerHere(db)
+  if (!owner) throw new CliError('refused', 'Sign in first: `crombolo login`.')
+  return openNamed(db, config, name, owner)
+}
 
 /** Who a workspace opened here belongs to: the person signed in, or the site's administrator. */
 export async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
@@ -101,11 +118,6 @@ export async function workspaceForPages(
   options: { reading?: boolean } = {},
 ): Promise<Workspace | undefined> {
   return named === undefined ? undefined : workspaceHere(db, config, named, options)
-}
-
-/** A Library item shown with `--workspace`, refused: that is Main's (story 684). */
-export function refuseLibraryInWorkspace(workspace: string | undefined): void {
-  if (workspace !== undefined) throw new CliError('usage', 'A Library item is shown in Main only.')
 }
 
 /** Where a change went, for a command to end with. */

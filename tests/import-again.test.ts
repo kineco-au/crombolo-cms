@@ -555,7 +555,7 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
     expect(await s.read(home, key)).toEqual({ title: 'Home', body: 'Home body' })
   }, 120_000)
 
-  test('unasked, an opened workspace is refused as it was', async () => {
+  test('unasked, one of yours that is opened is added to, and stays open', async () => {
     aboutMain('1123')
     const s = await site({ mainWorkspaceOnly: true })
     const home = await s.make('Home').catch(() => undefined)
@@ -564,20 +564,10 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
     const key = staged.body.workspace?.key as string
     await s.editable(key)
     const before = await s.whole(key)
-    const stopped = await s.apply(await s.file({}, { [CARD]: '// two\n' }))
-    expect([stopped.status, stopped.body.title]).toEqual([
-      409,
-      '"Deploy" is not a staged workspace of yours: name a new one, or one of yours still staged.',
-    ])
-    expect(await s.whole(key)).toEqual(before)
-    // Asked to publish at once, an opened one is updated and left all the same; a new one is published.
-    const body = await s.updates(key, await s.file({}, { [CARD]: '// two\n' }), { toMain: true })
-    expect(body).toMatchObject({ publishedToMain: null })
-    const fresh = await s.keeping(await s.file({}, { [LONE]: '// two\n' }), {
-      workspace: 'Fresh',
-      toMain: true,
-    })
-    expect(fresh.body).toMatchObject({ publishedToMain: { changeId: expect.any(String) } })
+    const joined = await s.apply(await s.file({}, { [CARD]: '// two\n' }))
+    expect(joined.status, JSON.stringify(joined.body)).toBe(200)
+    expect(joined.body).toMatchObject({ workspace: { key }, publishedToMain: null })
+    expect(await s.whole(key)).not.toEqual(before)
   }, 120_000)
 
   test('scheduled, somebody else’s or published is refused, saying which; one shared is updated', async () => {
@@ -622,7 +612,8 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
     const key = one.body.workspace?.key as string
     const editor = await signInAsGroup(s.h, 'editor', 'editor@example.com')
     const userKey = (await editor.json<{ id: string }>(`${V1}/user/current`)).id
-    await s.ok(await s.send('POST', `${s.routes}/${key}/members`, { userKey }))
+    // Shared before 0.118.0, which shares no change with no workspace.
+    await new WorkspaceRepository(s.h.server.db).addMember(await s.idOf(key), userKey)
     const { contentImport, importStager } = await import('@crombolo/cli')
     const path = `${s.root}/next.tgz`
     await Bun.write(path, await s.file({ [home]: { title: 'Import 2' } }))

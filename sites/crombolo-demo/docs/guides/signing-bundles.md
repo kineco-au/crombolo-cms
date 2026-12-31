@@ -67,7 +67,7 @@ Every Crombolo release signs its bundles from its tag: the Redirects and Microso
 
 ```sh
 bunx crombolo bundle verify https://github.com/kineco-au/crombolo-cms/releases/download/v0.45.0/demo-harbourstone-0.45.0.tgz
-bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz --publish
+bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz
 ```
 
 To take only Crombolo's bundles, set `CROMBOLO_BUNDLE_SOURCES=kineco-au/crombolo-cms@v*`.

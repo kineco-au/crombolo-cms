@@ -4,6 +4,7 @@
  * the screen saves it, a saved value removed, the audit entry, the Settings
  * section at sign-in, and a server started afterwards following what was saved.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +12,6 @@ import { SUPER_USER_KEY } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -19,6 +19,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 const PAGE_TYPE = `import { pageType, seoFields } from '@crombolo/crombolo/schema'
 
@@ -74,7 +75,7 @@ describe('in a site folder', () => {
   let home = ''
   let missing = ''
   let image = ''
-  const run = (args: string[], env: Record<string, string> = {}) => cli(here, args, env)
+  const run = (args: string[], env: Record<string, string> = {}) => cliLive(here, args, env)
   const ok = (...args: string[]) => {
     const done = run(args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
@@ -92,10 +93,10 @@ describe('in a site folder', () => {
     configure("{ seo: { titleSuffix: ' | Configured' } }")
     ok('types', 'sync')
     home = json<{ key: string }>(
-      run(['content', 'new', '/Home', '--type', 'contentPage', '--publish', '-o', 'json']),
+      run(['content', 'new', '/Home', '--type', 'contentPage', '-o', 'json']),
     ).key
     missing = json<{ key: string }>(
-      run(['content', 'new', '/Home/Missing', '--type', 'contentPage', '--publish', '-o', 'json']),
+      run(['content', 'new', '/Home/Missing', '--type', 'contentPage', '-o', 'json']),
     ).key
     ok('media', 'import', join(here.dir, 'share.png'))
     image = json<Field>(run(['seo', 'set', 'defaultImage', '/share.png', '-o', 'json']))
@@ -151,7 +152,7 @@ describe('in a site folder', () => {
 
     expect(json<Field>(run(['seo', 'set', 'notFoundPage', '/Home/Missing', '-o', 'json']))).toEqual(
       {
-        where: 'Crombolo › local (main)',
+        where: 'Crombolo › local › workspace The change',
         field: 'notFoundPage',
         value: [{ document: missing }],
         source: 'saved',

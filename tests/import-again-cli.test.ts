@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentCheck, contentImport, importStager } from '@crombolo/cli'
-import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  changeKeyOf,
+  type Workspace,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { CARD, deployedFolder, deployment, FILES, LONE } from './support/deploying-site.ts'
@@ -73,8 +78,11 @@ describe('an import staged again, from the command line (story 877)', () => {
     )
     return path
   }
+  /** What an import made by that name: a change, until somebody opens it (story 1148). */
+  const made = async (name: string) =>
+    (await workspaces.all()).find((w) => w.name === name && w.state === 'open')
   const open = async (name: string) => {
-    const key = (await workspaces.openNamed(name))?.key
+    const key = (await made(name))?.key
     const answered = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/editable`, {})
     expect(answered.status, await answered.text()).toBe(200)
     return (await workspaces.openNamed(name))?.id as number
@@ -106,7 +114,7 @@ describe('an import staged again, from the command line (story 877)', () => {
           await packed('three', {}),
         ]
         const keeping = (file: string, ...more: string[]) =>
-          run('site', command, file, '--workspace', into, '--keep-edits', ...more)
+          run('site', command, file, '--workspace', into, '--new', '--keep-edits', ...more)
         const dry = async (file: string) => {
           if (command === 'import') return ''
           const said = await keeping(file, '--dry-run')
@@ -117,11 +125,13 @@ describe('an import staged again, from the command line (story 877)', () => {
           command === 'import' ? '' : `Nothing was staged: without --dry-run ${what}.`
 
         expect(await dry(one)).toContain(would(`it opens ${into}`))
-        expect(await workspaces.openNamed(into)).toBeUndefined()
+        expect(await made(into)).toBeUndefined()
         const opened = await keeping(one)
         expect(opened.code, opened.err).toBe(0)
         expect(opened.out).toContain(`opened   ${into}`)
-        expect(opened.out).toContain(`${into} holds the import.`)
+        expect(opened.out).toContain(
+          `In the change ${changeKeyOf((await made(into)) as Workspace)}`,
+        )
 
         expect(await dry(two)).toContain(would(`it replaces ${into}, which nobody has opened`))
         const replaced = await keeping(two)
@@ -149,7 +159,7 @@ describe('an import staged again, from the command line (story 877)', () => {
         const json = await keeping(three, '-o', 'json')
         expect(json.code, json.err).toBe(0)
         expect(JSON.parse(json.out)).toMatchObject({
-          runId: null,
+          change: null,
           workspace: { name: into },
           request: null,
           opened: false,
@@ -159,14 +169,9 @@ describe('an import staged again, from the command line (story 877)', () => {
         })
         expect(await held(id, LONE)).toBe(by('edited', LONE))
 
-        for (const wrong of [
-          ['site', command, one, '--keep-edits'],
-          ['site', command, one, '--keep-edits', '--workspace', into, '--skip-workflows'],
-        ]) {
-          const bad = await run(...wrong)
-          expect(bad.code, bad.err).toBe(usage.exitCode)
-          expect(bad.err).toContain('--keep-edits is for an import into a workspace.')
-        }
+        const bad = await run('site', command, one, '--keep-edits')
+        expect(bad.code, bad.err).toBe(usage.exitCode)
+        expect(bad.err).toContain('--keep-edits is for an import into a workspace.')
       }, 120_000)
 
   test('the import operation a host calls takes it, and its check', async () => {
@@ -231,7 +236,7 @@ describe('an import staged again, from the command line (story 877)', () => {
               name: 'Old',
               api: `${origin}/crombolo/remote/v1`,
               auth: { clientId: 'crombolo-cli' },
-              capabilities: ['bundle-apply', 'import-deletes-files'],
+              capabilities: ['bundle-apply', 'import-into-change', 'import-deletes-files'],
               environments: [{ id: 'production', name: 'production', protected: false }],
             })
           : Response.json({})
@@ -242,7 +247,17 @@ describe('an import staged again, from the command line (story 877)', () => {
       const file = await packed('one', {})
       for (const command of ['apply', 'import']) {
         const done = await commandBeside(
-          ['site', command, file, '--workspace', 'Deploy', '--keep-edits', '--profile', 'old'],
+          [
+            'site',
+            command,
+            file,
+            '--workspace',
+            'Deploy',
+            '--new',
+            '--keep-edits',
+            '--profile',
+            'old',
+          ],
           {
             cwd: join(here.dir, 'elsewhere'),
             env: { ...away(), CROMBOLO_PROFILES_FILE: join(here.dir, 'old-profiles') },

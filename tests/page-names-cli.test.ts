@@ -3,16 +3,18 @@
  * one of its name takes a free one and the command says so, and `upgrade check` lists the pages
  * a site already has beside another of the same name, changing none.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect } from '@crombolo/data'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 let site: LocalSite
 const ok = (...args: string[]) => {
-  const run = cli(site, args)
+  const run = cliLive(site, args)
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
   return run.out
 }
@@ -79,7 +81,9 @@ describe('a page beside one of its name, from the command line', () => {
     const page = make('/Home/Offers')
     ok('content', 'update', page.key, '--name', 'Sale')
     make('/Home/Offers')
-    const back = json<{ page: { name: string } }>('content', 'rollback', page.key, 'previous')
+    const { versions } = json<{ versions: Array<{ id: string }> }>('content', 'history', page.key)
+    const offers = versions.at(-1)?.id as string
+    const back = json<{ page: { name: string } }>('content', 'rollback', page.key, offers)
     expect(back.page.name).toBe('Offers (1)')
   }, 180_000)
 
@@ -112,7 +116,7 @@ describe('a page beside one of its name, from the command line', () => {
     expect(ok('upgrade', 'check')).toContain(
       `2 pages under /Home are called "Staff": rename one of them (${one.key}, ${two.key})`,
     )
-    ok('content', 'update', two.key, '--name', 'People')
+    ok('content', 'update', two.key, '--name', 'Folk')
     expect(check()).toEqual([])
   }, 120_000)
 })

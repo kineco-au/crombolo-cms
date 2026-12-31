@@ -10,7 +10,8 @@ summary: Reúne varios espacios de trabajo en una versión y publícalos todos a
 Permite que haya una página debajo de otra.
 
 ```sh
-bunx crombolo types update contentPage --allow-child contentPage
+bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
+bunx crombolo workspace publish "My changes"
 ```
 
 > Verás que permite páginas debajo de ella.

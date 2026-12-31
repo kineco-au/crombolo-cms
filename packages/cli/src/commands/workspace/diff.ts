@@ -12,7 +12,7 @@ import {
   sayRoutes,
   siteFlags,
   whereField,
-  workspaceArg,
+  workspaceOrEnvironmentArg,
 } from '../../support/workspace-commands.ts'
 
 export default class WorkspaceDiff extends BaseCommand {
@@ -23,7 +23,7 @@ export default class WorkspaceDiff extends BaseCommand {
     '<%= config.bin %> workspace diff "Spring sale" --against base',
     '<%= config.bin %> workspace diff "Spring sale" --against production --to riverside',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     against: Flags.string({

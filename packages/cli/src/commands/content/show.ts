@@ -10,7 +10,8 @@ import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { hostedOrHere } from '../../profiles/choose.ts'
 import { signedInPerson } from '../../support/acting.ts'
-import { refuseLibraryInWorkspace, workspaceFlag } from '../../support/in-workspace.ts'
+import { laterPlace } from '../../support/hosted-workspace.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import { libraryPath, needSection, refersToLibrary } from '../../support/library.ts'
 import { showLibraryItem } from '../../support/library-content.ts'
 import { namedOf, referenceLines, showingWords } from '../../support/media-library.ts'
@@ -74,12 +75,9 @@ export default class ContentShow extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentShow)
     const hosted = hostedOrHere(flags)
-    if (flags.workspace !== undefined) {
-      if (hosted)
-        throw new CliError('usage', '--workspace reads this folder’s site: leave out --profile.')
-      if (flags.references)
-        throw new CliError('usage', '--references lists what the site holds, not a workspace.')
-    }
+    const isMain = flags.workspace === undefined || flags.workspace.toLowerCase() === 'main'
+    if (!isMain && flags.references)
+      throw new CliError('usage', '--references lists what the site holds, not a workspace.')
     const paging = { skip: flags.skip, take: flags.take }
     let page: Shown
     if (hosted) {
@@ -97,15 +95,21 @@ export default class ContentShow extends BaseCommand {
       const asked = flags.references
         ? `?references=true&skip=${paging.skip}&take=${paging.take}`
         : ''
+      const place = await laterPlace(
+        discovery,
+        (path) => client.json(`environments/${env}/${path}`),
+        flags.workspace,
+        { reading: true },
+      )
       page = await client.json<Shown>(
         `environments/${env}/content-items/${encodeURIComponent(args.page)}${asked}`,
+        { headers: place },
       )
     } else {
-      if (await refersToLibrary(args.page)) {
+      if (await refersToLibrary(args.page, flags.workspace)) {
         if (flags.references)
           throw new CliError('usage', '--references lists what uses a page, not a Library item.')
-        refuseLibraryInWorkspace(flags.workspace)
-        return showLibraryItem(this, args.page)
+        return showLibraryItem(this, args.page, flags.workspace)
       }
       needSection(false)
       page = await withPages(

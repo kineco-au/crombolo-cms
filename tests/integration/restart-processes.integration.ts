@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { join, resolve } from 'node:path'
 import { parseCookies } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { publishedBeside } from '../support/published.ts'
 import {
   dropSiteDatabases,
   postgresEnv,
@@ -124,7 +125,7 @@ describe.skipIf(process.platform !== 'linux')('the processes a restart leaves', 
     }
   }
 
-  async function ok(...args: string[]) {
+  async function ran(args: string[]) {
     const run = Bun.spawn(['bun', CLI, ...args], {
       cwd: site(),
       env: environment(),
@@ -136,7 +137,12 @@ describe.skipIf(process.platform !== 'linux')('the processes a restart leaves', 
       new Response(run.stdout).text(),
       new Response(run.stderr).text(),
     ])
-    expect(await run.exited, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
+    return { code: await run.exited, out, err }
+  }
+
+  async function ok(...args: string[]) {
+    const { code, out, err } = await publishedBeside(args, (each) => ran(each))
+    expect(code, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
   }
 
   async function start(more: Record<string, string> = {}) {
@@ -256,7 +262,7 @@ describe.skipIf(process.platform !== 'linux')('the processes a restart leaves', 
     mkdirSync(join(site(), 'components', 'parts'), { recursive: true })
     writeFileSync(join(site(), 'components', 'content-types', 'textPage.tsx'), PAGE)
     writeFileSync(join(site(), 'components', 'parts', 'banner.tsx'), BANNER)
-    await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home', '--publish')
+    await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home')
     await start()
     await call('POST', `${API}/security/back-office/login`, {
       username: 'admin@crombolo.local',

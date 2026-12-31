@@ -16,7 +16,7 @@ const API = `${BACKOFFICE}/crombolo/api`
 type Site = Awaited<ReturnType<typeof importingSite>>
 type Asked = Partial<Parameters<typeof contentImport>[1]>
 interface Stager {
-  toMain?: boolean
+  publishes?: boolean
   workspace?: string
   editable?: boolean
 }
@@ -29,7 +29,7 @@ const through = async <T>(
   asked: Stager,
   run: (stage: ReturnType<typeof importStager>['stage']) => Promise<T>,
 ) => {
-  const stager = importStager(s.h.server.config, { server: s.h.server, toMain: true, ...asked })
+  const stager = importStager(s.h.server.config, { server: s.h.server, publishes: true, ...asked })
   return run(stager.stage).finally(async () => {
     await stager.close()
     await s.h.server.poll()
@@ -195,7 +195,7 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
     const says = check.check.findings.filter((f) => f.code === 'replaced-here')
     expect(says.map((f) => f.message)).toEqual([expect.stringContaining('title')])
     expect(says[0]?.message).not.toContain('intro')
-    const result = await attempt(s, file, {}, { toMain: false })
+    const result = await attempt(s, file, {}, { publishes: false })
     expect(noted(result)).toContain(says[0]?.message as string)
     const workspace = result.staged?.workspace?.key as string
     const plan = await s.h.json<{ notes?: Array<{ says: string }> }>(
@@ -209,7 +209,7 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
 
   test('nothing until its workspace is published, nor once that is discarded', async () => {
     const { s, key, file } = await site()
-    const { staged } = await attempt(s, file, {}, { toMain: false })
+    const { staged } = await attempt(s, file, {}, { publishes: false })
     const again = await checked(s, file)
     expect(again.check.findings.map((f) => f.code)).toContain('replaced-here')
     const workspaces = new WorkspaceRepository(s.db)
@@ -258,7 +258,7 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
 
   test('what people changed in its workspace before it was published is theirs', async () => {
     const { s, key, file } = await site()
-    const { staged } = await attempt(s, file, {}, { toMain: false, editable: true })
+    const { staged } = await attempt(s, file, {}, { publishes: false, editable: true })
     const workspace = staged?.workspace?.key as string
     const id = (await new WorkspaceRepository(s.db).byKey(workspace))?.id as number
     await s.save(key, { title: 'Reviewed' }, null, null, id)
@@ -276,7 +276,7 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
     const file = await s.packageOf([key])
     await s.remove(other)
     await edit(s, 'plain', key, { title: 'Here' })
-    const result = await attempt(s, file, {}, { toMain: false })
+    const result = await attempt(s, file, {}, { publishes: false })
     expect(noted(result)).toContain(`a value on "Item" refers to ${other}, which is not here`)
     const plan = await s.h.json<{ notes?: Array<{ says: string }> }>(
       `${API}/workspaces/${result.staged?.workspace?.key}/publish`,
@@ -292,7 +292,7 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
       s,
       file,
       { keepEdits: true },
-      { workspace: 'Deploy', toMain: false },
+      { workspace: 'Deploy', publishes: false },
     )
     expect(result.staged).toBeNull()
     expect((await s.draft(key))?.title).toBe('Editor')

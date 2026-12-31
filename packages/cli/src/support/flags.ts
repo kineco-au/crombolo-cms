@@ -36,7 +36,6 @@ export const transferFlags = {
   'allow-missing-blobs': Flags.boolean({
     summary: 'import media items whose files the bundle does not carry',
   }),
-  publish: Flags.boolean({ summary: 'publish what it imports' }),
   'no-schema': Flags.boolean({ summary: 'decline the schema the bundle carries' }),
   'no-files': Flags.boolean({ summary: 'decline the views, styles and scripts it carries' }),
   'replace-files': Flags.boolean({
@@ -53,7 +52,6 @@ export interface TransferFlagValues {
   resolve: string[]
   'resolve-all'?: string
   'allow-missing-blobs': boolean
-  publish: boolean
   'no-schema': boolean
   'no-files': boolean
   'replace-files': boolean
@@ -79,7 +77,6 @@ export function transferInput(bundle: string, flags: TransferFlagValues): ops.Tr
     resolutions: parseResolutions(flags.resolve),
     resolveAll: all as Resolution | undefined,
     allowMissingBlobs: flags['allow-missing-blobs'],
-    publish: flags.publish,
     // What a bundle carries is applied by default — that is the point of it
     // carrying anything — so these decline a half, for someone who wants the
     // content without the structure that came with it.

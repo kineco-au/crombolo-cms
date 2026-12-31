@@ -18,7 +18,7 @@ bunx crombolo site build . --out ../site-bundle
 On the server, `start` applies the bundle and serves the site:
 
 ```sh
-bunx crombolo start --bundle ../site-bundle --publish
+bunx crombolo start --bundle ../site-bundle
 ```
 
 Run it again with nothing changed and nothing is applied; build a changed bundle and only the changes are.
@@ -26,7 +26,7 @@ Run it again with nothing changed and nothing is applied; build a changed bundle
 **As a deploy.** With a profile for the site ([Remotes](/docs/guides/remotes/)), `site deploy` sends the site as it is committed: its content, definitions and code, checked first, then applied, then the remote restarted:
 
 ```sh
-bunx crombolo site deploy --profile production --publish
+bunx crombolo site deploy --profile production
 ```
 
 **As a push.** `push` replaces a remote environment with this one, content and all, after you confirm it by name:

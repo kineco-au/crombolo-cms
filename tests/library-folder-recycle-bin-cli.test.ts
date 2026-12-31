@@ -1,7 +1,7 @@
 /** Story 930: the Library's recycle bin from the command line, here and on a hosted site. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ObjectTypes } from '@crombolo/core'
-import { FolderRepository, NodeRepository } from '@crombolo/data'
+import { ObjectTypes, SystemNodes } from '@crombolo/core'
+import { asMainWriter, FolderRepository, NodeRepository } from '@crombolo/data'
 import { namedPath } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite, type Place } from './support/one-language-sites.ts'
@@ -19,6 +19,17 @@ const standing = (place: Place, key: string) =>
     const node = await new NodeRepository(db).byKey(key)
     return node?.trashed ? undefined : `library:/${await namedPath(db, key, 'library')}`
   })
+
+/** Moved to the Library's bin in Main: from a workspace a folder of items is not deleted. */
+const binned = (place: Place, key: string) =>
+  place.inDb((db) =>
+    asMainWriter({ goesAhead: true, silent: true, since: new Date() }, () =>
+      new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element).toRecycleBin(
+        key,
+        SystemNodes.ElementRecycleBin,
+      ),
+    ),
+  )
 
 async function shelves(place: Place) {
   const ok = async (...args: string[]) => {
@@ -54,7 +65,7 @@ for (const [where, place] of [
           ],
         )
       await ok('content', 'delete', old)
-      await ok('content', 'delete', box)
+      await binned(at, box)
       const both = [
         ['Box', 'library', 'library:/Shelf'],
         ['Old', 'library', null],
@@ -67,7 +78,7 @@ for (const [where, place] of [
       expect(await stands(winter)).toBe('library:/Shelf/Box/Winter')
       expect(await names()).toEqual([['Old', 'library', 'library:/Shelf/Box']])
 
-      await ok('content', 'delete', box)
+      await binned(at, box)
       await ok('recycle-bin', 'restore', old, '--to', '/')
       expect(await stands(old)).toBe('library:/Old')
       await ok('recycle-bin', 'restore', box, '--to', 'library:/')

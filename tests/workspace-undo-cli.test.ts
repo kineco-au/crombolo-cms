@@ -2,10 +2,11 @@
  * Story 677: `crombolo workspace undo` puts one page or file a workspace changed back as
  * Main has it, through the remote protocol's workspace routes, in text and as JSON.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
@@ -24,7 +25,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 const ok = (...args: string[]) => {
   const run = cli(args)
@@ -61,16 +62,7 @@ export const contentPage = pageType({
   })
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   expect(cli(['types', 'sync']).code).toBe(0)
-  const made = cli([
-    'content',
-    'new',
-    '/Home',
-    '--type',
-    'contentPage',
-    '--set',
-    'title=Welcome',
-    '--publish',
-  ])
+  const made = cli(['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'])
   expect(made.code, made.err).toBe(0)
 }, 120_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))

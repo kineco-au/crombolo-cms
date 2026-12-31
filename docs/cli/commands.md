@@ -134,7 +134,7 @@ crombolo agents unlink <profile>
 Boot the site in the current directory. Each run acts again.
 
 ```
-crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--skip-workflows] [--owner <owner>] [--workspace <workspace>] [--editable]
+crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--owner <owner>] [--workspace <workspace>] [--new] [--editable]
 ```
 
 | Argument | Type | What it is |
@@ -152,22 +152,21 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--resolve` | string[] | Answer a finding: <key>=take-bundle\|keep-local\|skip, or <key>/<property>[@<culture>]=take-bundle\|keep-local. |
 | `--resolve-all` | string | Answer every finding the same way. One of `take-bundle`, `keep-local`, `skip`. |
 | `--allow-missing-blobs` | boolean | Import media items whose files the bundle does not carry. |
-| `--publish` | boolean | Publish what it imports. |
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
-| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
-| `--owner` | string | With --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it. |
-| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
-| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--owner` | string | With --bundle, on a site with content: whose change it is. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
+| `--editable` | boolean | With no workspace named: make a workspace to work in, rather than a change. |
 
 For example:
 
 ```
 crombolo start
-crombolo start --bundle . --publish
-crombolo start --bundle ./bundles/demo --publish
+crombolo start --bundle .
+crombolo start --bundle ./bundles/demo --owner admin
 crombolo start --from site-2026-10-01.tgz
 ```
 
@@ -368,7 +367,7 @@ crombolo types export --from production --env staging --yes
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -384,7 +383,8 @@ crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--descriptio
 | `--tab` | string | The tab its title goes in. |
 | `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -430,7 +430,7 @@ crombolo schema new <kind> <alias> [--kind <kind>] [--name <name>] [--descriptio
 For example:
 
 ```
-crombolo types new content-type article --at-root
+crombolo types new content-type article --at-root --workspace "Articles" --new
 crombolo types new content-type blog --at-root --allow-child article --list-view
 crombolo types new tableBooking --kind form --name "Table booking"
 crombolo types new data-type pageBlocks --editor block-list --block feature --block quote
@@ -644,7 +644,7 @@ crombolo types list --kind form
 Write a type or data type file, and the view it points at, then apply it. Each run acts again.
 
 ```
-crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--tab <tab>] [--title] [--no-view] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>] [--compose <compose>] [--allow-child <allow-child>] [--vary-by-culture] [--vary-by-segment] [--library] [--list-view] [--list-view-type <list-view-type>] [--editor <editor>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--block <block>] [--set <set>] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -660,7 +660,8 @@ crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description
 | `--tab` | string | The tab its title goes in. |
 | `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -706,7 +707,7 @@ crombolo types new <kind> <alias> [--kind <kind>] [--name <name>] [--description
 For example:
 
 ```
-crombolo types new content-type article --at-root
+crombolo types new content-type article --at-root --workspace "Articles" --new
 crombolo types new content-type blog --at-root --allow-child article --list-view
 crombolo types new tableBooking --kind form --name "Table booking"
 crombolo types new data-type pageBlocks --editor block-list --block feature --block quote
@@ -728,7 +729,7 @@ crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#
 Add a property to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--sensitive] [--tab <tab>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property add <type> <alias> --type <type> [--name <name>] [--description <description>] [--mandatory] [--sensitive] [--tab <tab>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -764,7 +765,8 @@ crombolo types property add <type> <alias> --type <type> [--name <name>] [--desc
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
@@ -794,7 +796,7 @@ crombolo types property add tableBooking seat --type dropdown --choice Window --
 Move a property to another tab, or before or after another property. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property move <type> <property> [--tab <tab>] [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types property move <type> <property> [--tab <tab>] [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -812,7 +814,8 @@ crombolo types property move <type> <property> [--tab <tab>] [--before <before>]
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -840,7 +843,7 @@ crombolo types property move article summary --tab Content --before body
 Remove a property from a type; its values are kept until `types purge`. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -855,7 +858,8 @@ crombolo types property remove <type> <property> [--kind <kind>] [--dry-run] [--
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -883,7 +887,7 @@ crombolo types property remove article subtitle
 Rename a property's alias, keeping its values. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>] [--everywhere]
+crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>] [--everywhere]
 ```
 
 | Argument | Type | What it is |
@@ -899,7 +903,8 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -930,7 +935,7 @@ crombolo types property rename article subtitle standfirst --everywhere
 Change a property's name, description, validation, variance or data type, or a form's field's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--mandatory-message <mandatory-message>] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--show-always] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--without-approval] [--reason <reason>]
+crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--mandatory-message <mandatory-message>] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--choice <choice>] [--choices-from-page <choices-from-page>] [--choices-from-dictionary <choices-from-dictionary>] [--min <min>] [--max <max>] [--step <step>] [--maxlength <maxlength>] [--accept <accept>] [--max-size-kb <max-size-kb>] [--multiple] [--autocomplete <autocomplete>] [--show-when <show-when>] [--hide-when <hide-when>] [--set <set>] [--when-any] [--show-always] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -974,7 +979,8 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
@@ -1027,7 +1033,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 Remove a type or data type the site no longer needs. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1042,7 +1048,8 @@ crombolo types remove <alias> [--retire] [--kind <kind>] [--dry-run] [--no-apply
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1072,7 +1079,7 @@ crombolo types remove shortText
 Rename a type's or a data type's alias, keeping its content. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>] [--everywhere]
+crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>] [--everywhere]
 ```
 
 | Argument | Type | What it is |
@@ -1087,7 +1094,8 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1167,7 +1175,7 @@ crombolo types sync [--force-retire-types]
 Add a tab to a type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1184,7 +1192,8 @@ crombolo types tab add <type> <name> [--before <before>] [--after <after>] [--ki
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1212,7 +1221,7 @@ crombolo types tab add article SEO --after Content
 Move a tab before or after another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1229,7 +1238,8 @@ crombolo types tab move <type> <name> [--before <before>] [--after <after>] [--k
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1257,7 +1267,7 @@ crombolo types tab move article SEO --before Content
 Remove a type's tab, moving its properties to another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1273,7 +1283,8 @@ crombolo types tab remove <type> <name> [--move-to <move-to>] [--kind <kind>] [-
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1301,7 +1312,7 @@ crombolo types tab remove article Extras --move-to Content
 Rename a type's tab. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1317,7 +1328,8 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1345,7 +1357,7 @@ crombolo types tab rename article Content Story
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--leave-out-where-missing] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--minimum-submit-seconds <minimum-submit-seconds>] [--max-entries <max-entries>] [--requires-approval] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--leave-out-where-missing] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--minimum-submit-seconds <minimum-submit-seconds>] [--max-entries <max-entries>] [--requires-approval] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes] [--workspace <workspace>] [--new] [--accept <accept>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -1407,7 +1419,8 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--force` | boolean | With --to: change it there though the site's copy differs from these files. |
 | `--all` | boolean | With --to: make the site's definitions match these files, not only this change. |
 | `--yes` | boolean | With --to --all: overwrite them there without asking. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -1599,7 +1612,7 @@ crombolo forms list
 Write a form over a type, sent to an action. Each run acts again.
 
 ```
-crombolo forms new <alias> [--name <name>] [--type <type>] [--field <field>] [--action <action>] [--folder <folder>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo forms new <alias> [--name <name>] [--type <type>] [--field <field>] [--action <action>] [--folder <folder>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -1610,10 +1623,9 @@ crombolo forms new <alias> [--name <name>] [--type <type>] [--field <field>] [--
 | `--field` | string[] | Over a type editors also use: a field it asks; give each. |
 | `--action` | string | The action it is sent to. |
 | `--folder` | string | The folder of components/forms/ it goes in. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -1634,7 +1646,7 @@ crombolo forms new signUp --type member --field name --field email --field passw
 Remove a form nothing shows. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -1642,10 +1654,9 @@ crombolo forms remove <alias> [--dry-run] [--no-apply] [--workspace <workspace>]
 | `alias` | string | The form's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -2462,7 +2473,7 @@ crombolo components middleware enable "Old shop" --workspace "Spring sale"
 Components/<alias>.tsx; the alias may carry folders. Each run acts again.
 
 ```
-crombolo components new [<alias>] [--block <block>] [--folder] [--stage <stage>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo components new [<alias>] [--block <block>] [--folder] [--stage <stage>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -2471,10 +2482,9 @@ crombolo components new [<alias>] [--block <block>] [--folder] [--stage <stage>]
 | `--block` | string | An element type's block component: components/content-types/<alias>.tsx. |
 | `--folder` | boolean | Components/<alias>/page.tsx, so the page's own parts can sit beside it. |
 | `--stage` | string | A middleware’s stage: before the page is found, once it is, or once it may be seen. One of `request`, `route`, `page`. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -2522,17 +2532,16 @@ crombolo assets list
 Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.
 
 ```
-crombolo assets new <kind> <name> [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo assets new <kind> <name> [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `kind` | string | Which kind. One of `stylesheet`, `script`. Required. |
 | `name` | string | Its file name. Required. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -2598,14 +2607,15 @@ crombolo search harbour --profile production -o json
 Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content access clear <page> [--accept <accept>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content access clear <page> [--accept <accept>] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2636,7 +2646,7 @@ crombolo content access clear <page> [--accept <accept>] [--workspace <workspace
 Make a page, and the pages below it, for some member groups or members. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content access set <page> [--accept <accept>] [--group <group>] [--member <member>] [--login-page <login-page>] [--no-access-page <no-access-page>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content access set <page> [--accept <accept>] [--group <group>] [--member <member>] [--login-page <login-page>] [--no-access-page <no-access-page>] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2647,7 +2657,8 @@ crombolo content access set <page> [--accept <accept>] [--group <group>] [--memb
 | `--member` | string[] | A member it is for, by login or e-mail address. |
 | `--login-page` | string | Where someone not signed in is sent; needed unless the page has a rule already. |
 | `--no-access-page` | string | Where a member it is not for is sent; needed unless the page has a rule already. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2684,12 +2695,13 @@ crombolo content access set /Members --group Subscribers --workspace members-are
 Who may see a page: the member groups or members, and its sign-in page. Changes nothing.
 
 ```
-crombolo content access show <page> [--profile <profile>] [--env <env>]
+crombolo content access show <page> [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2724,7 +2736,7 @@ crombolo content access show /Members
 Add a block to a page's block list. Each run acts again.
 
 ```
-crombolo content block add <page> <property> --type <type> [--alias <alias>] [--set <set>] [--settings-set <settings-set>] [--before <before>] [--after <after>] [--first] [--last] [--accept <accept>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content block add <page> <property> --type <type> [--alias <alias>] [--set <set>] [--settings-set <settings-set>] [--before <before>] [--after <after>] [--first] [--last] [--accept <accept>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2741,12 +2753,9 @@ crombolo content block add <page> <property> --type <type> [--alias <alias>] [--
 | `--last` | boolean | Put it last. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too; with --culture, that language alone. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2762,8 +2771,6 @@ crombolo content block add /Home blocks --type highlight --set heading=Rye --aft
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
-- `published` (boolean)
-- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2773,7 +2780,7 @@ crombolo content block add /Home blocks --type highlight --set heading=Rye --aft
 Move a block within its list. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block move <page> <property> <block> [--before <before>] [--after <after>] [--first] [--last] [--accept <accept>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content block move <page> <property> <block> [--before <before>] [--after <after>] [--first] [--last] [--accept <accept>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2787,12 +2794,9 @@ crombolo content block move <page> <property> <block> [--before <before>] [--aft
 | `--last` | boolean | Put it last. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too; with --culture, that language alone. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2808,8 +2812,6 @@ crombolo content block move /Home blocks rye --last
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
-- `published` (boolean)
-- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2819,7 +2821,7 @@ crombolo content block move /Home blocks rye --last
 Take a block off a page's block list. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block remove <page> <property> <block> [--accept <accept>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content block remove <page> <property> <block> [--accept <accept>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2829,12 +2831,9 @@ crombolo content block remove <page> <property> <block> [--accept <accept>] [--c
 | `block` | string | The block: its alias or its key. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too; with --culture, that language alone. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2849,8 +2848,6 @@ crombolo content block remove /Home blocks rye
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
-- `published` (boolean)
-- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2860,7 +2857,7 @@ crombolo content block remove /Home blocks rye
 Change a block's values, its settings or its alias. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content block update <page> <property> <block> [--set <set>] [--unset <unset>] [--settings-set <settings-set>] [--alias <alias>] [--accept <accept>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content block update <page> <property> <block> [--set <set>] [--unset <unset>] [--settings-set <settings-set>] [--alias <alias>] [--accept <accept>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2874,12 +2871,9 @@ crombolo content block update <page> <property> <block> [--set <set>] [--unset <
 | `--alias` | string | Its alias; "" for none. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too; with --culture, that language alone. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2895,8 +2889,6 @@ crombolo content block update /Home blocks 3f1c…e2 --alias rye
 - `key` (string)
 - `path` (string)
 - `changed` (boolean)
-- `published` (boolean)
-- `cultures` (array of string)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -2906,12 +2898,13 @@ crombolo content block update /Home blocks 3f1c…e2 --alias rye
 List the blueprints new pages can start from: name, type and folder. Changes nothing.
 
 ```
-crombolo content blueprint list [--type <type>] [--profile <profile>] [--env <env>]
+crombolo content blueprint list [--type <type>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--type` | string | Only this page type's. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2937,13 +2930,15 @@ crombolo content blueprint list --type contentPage
 Save a page's values as a blueprint of its type. Each run acts again.
 
 ```
-crombolo content blueprint new <name> --from <from> [--profile <profile>] [--env <env>]
+crombolo content blueprint new <name> --from <from> [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `name` | string | The blueprint's name. Required. |
 | `--from` | string | The page whose values it keeps, by path or key. Required. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2960,6 +2955,7 @@ crombolo content blueprint new "Landing page" --from /About
 - `type` (string)
 - `from` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -2968,7 +2964,7 @@ crombolo content blueprint new "Landing page" --from /About
 Delete a blueprint, for good. Each run acts again.
 
 ```
-crombolo content blueprint remove <name> [--type <type>] [--yes] [--profile <profile>] [--env <env>]
+crombolo content blueprint remove <name> [--type <type>] [--yes] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2976,6 +2972,8 @@ crombolo content blueprint remove <name> [--type <type>] [--yes] [--profile <pro
 | `name` | string | The blueprint's name or key. Required. |
 | `--type` | string | The page type it is for. |
 | `--yes` | boolean | Don't ask. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2990,6 +2988,7 @@ crombolo content blueprint remove "Landing page" --type contentPage --yes
 - `key` (string)
 - `name` (string)
 - `changed` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `confirmation_required`.
 
@@ -2998,13 +2997,14 @@ crombolo content blueprint remove "Landing page" --type contentPage --yes
 Bring back a page taken down, so it goes live with its workspace. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content bring-back <page> --workspace <workspace> [--culture <culture>] [--profile <profile>] [--env <env>]
+crombolo content bring-back <page> [--workspace <workspace>] [--new] [--culture <culture>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid. Required. |
-| `--workspace` | string | The workspace, by its name or key, opened if there is none. Required. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--culture` | string[] | Only this culture; repeatable. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -3422,7 +3422,7 @@ crombolo content comments /Home --published --limit 20
 Copy a page under another page; --descendants for the branch below it. Each run acts again.
 
 ```
-crombolo content copy <page> [--accept <accept>] --to <to> [--descendants] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content copy <page> [--accept <accept>] --to <to> [--descendants] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3432,7 +3432,8 @@ crombolo content copy <page> [--accept <accept>] --to <to> [--descendants] [--dr
 | `--to` | string | The page to copy it under; / for the top level. Required. |
 | `--descendants` | boolean | The pages below it too. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3460,7 +3461,7 @@ crombolo content copy library:/Menus/Main --to library:/Archive
 Move pages, and the pages below them, to the recycle bin. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content delete <page> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content delete <page> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3468,7 +3469,8 @@ crombolo content delete <page> [--accept <accept>] [--dry-run] [--workspace <wor
 | `page` | string | The page: a path or a uuid; name more after it. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3593,7 +3595,7 @@ crombolo content history <page> [--culture <culture>] [--workspace <workspace>] 
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
 | `--culture` | string | Follow one language by its code, or `shared` for what every language shares. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3685,7 +3687,7 @@ crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--a
 | `to` | string | The later version; the draft when left out. |
 | `--culture` | string | One language by its code, or `shared` for what every language shares. |
 | `--all` | boolean | List what is the same too, not only what differs. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3725,7 +3727,7 @@ crombolo content history keep <page> <version> [--off] [--workspace <workspace>]
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
 | `--off` | boolean | Stop keeping it. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3760,7 +3762,7 @@ crombolo content history show <page> <version> [--diff] [--workspace <workspace>
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
 | `--diff` | boolean | Only what differs from the current draft. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3973,7 +3975,7 @@ crombolo content inspect /Home --head
 Add an item to a menu: a page, a media item, an address, or a heading. Each run acts again.
 
 ```
-crombolo content menu add <alias> [<link>] [--label <label>] [--target <target>] [--under <under>] [--first] [--before <before>] [--after <after>] [--accept <accept>] [--publish] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo content menu add <alias> [<link>] [--label <label>] [--target <target>] [--under <under>] [--first] [--before <before>] [--after <after>] [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3987,8 +3989,9 @@ crombolo content menu add <alias> [<link>] [--label <label>] [--target <target>]
 | `--before` | string | Put it before this item. |
 | `--after` | string | Put it after this item. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3996,7 +3999,7 @@ For example:
 
 ```
 crombolo content menu add main /Home/About --label "About us"
-crombolo content menu add main "/Home/About/Our team" --under "About us" --publish
+crombolo content menu add main "/Home/About/Our team" --under "About us"
 crombolo content menu add footer https://example.org/shop --label Shop --target _blank
 crombolo content menu add main --label More --before Contact
 ```
@@ -4008,7 +4011,7 @@ crombolo content menu add main --label More --before Contact
 - `path` (string)
 - `item` (string)
 - `changed` (boolean)
-- `published` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -4017,7 +4020,7 @@ crombolo content menu add main --label More --before Contact
 Move a menu item, with the items below it. Each run acts again.
 
 ```
-crombolo content menu move <alias> <item> [--under <under>] [--first] [--before <before>] [--after <after>] [--top] [--accept <accept>] [--publish] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo content menu move <alias> <item> [--under <under>] [--first] [--before <before>] [--after <after>] [--top] [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4030,8 +4033,9 @@ crombolo content menu move <alias> <item> [--under <under>] [--first] [--before 
 | `--after` | string | Put it after this item. |
 | `--top` | boolean | Put it at the top of the menu. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4039,7 +4043,7 @@ For example:
 
 ```
 crombolo content menu move main "About us/Our team" --top --after "About us"
-crombolo content menu move main Contact --first --publish
+crombolo content menu move main Contact --first
 ```
 
 **Output** (single, with `-o json`):
@@ -4049,7 +4053,7 @@ crombolo content menu move main Contact --first --publish
 - `path` (string)
 - `item` (string)
 - `changed` (boolean)
-- `published` (boolean)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -4058,7 +4062,7 @@ crombolo content menu move main Contact --first --publish
 Remove a menu item, and the items below it. Each run acts again.
 
 ```
-crombolo content menu remove <alias> <item> [--accept <accept>] [--publish] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo content menu remove <alias> <item> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4066,8 +4070,9 @@ crombolo content menu remove <alias> <item> [--accept <accept>] [--publish] [--d
 | `alias` | string | The menu, by the alias templates use. Required. |
 | `item` | string | The item: its labels from the top, or its key. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--publish` | boolean | Publish the menu too, so templates and the Delivery API follow. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4075,7 +4080,7 @@ For example:
 
 ```
 crombolo content menu remove main "About us/Our team"
-crombolo content menu remove footer Shop --publish
+crombolo content menu remove footer Shop
 ```
 
 **Output** (single, with `-o json`):
@@ -4085,7 +4090,7 @@ crombolo content menu remove footer Shop --publish
 - `path` (string)
 - `item` (string)
 - `changed` (boolean)
-- `published` (boolean)
+- `workspace` (string)
 - `removed` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -4095,12 +4100,13 @@ crombolo content menu remove footer Shop --publish
 A menu's items: each one's label and what it links to. Changes nothing.
 
 ```
-crombolo content menu show <alias> [--profile <profile>] [--env <env>]
+crombolo content menu show <alias> [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The menu, by the alias templates use. Required. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4120,7 +4126,7 @@ crombolo content menu show footer -o json
 Move pages, and the pages below them, under another page; or Library items into a Library folder. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content move <page> [--accept <accept>] --to <to> [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content move <page> [--accept <accept>] --to <to> [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4129,7 +4135,8 @@ crombolo content move <page> [--accept <accept>] --to <to> [--dry-run] [--worksp
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--to` | string | The page to move them under; / for the top level; a Library folder for Library items. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4160,7 +4167,7 @@ crombolo content move library:/Footer --to library:/Menus
 Make a page, with its values, under the page its path names; or a Library element. Each run acts again.
 
 ```
-crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--accept <accept>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--accept <accept>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4172,23 +4179,19 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--accept 
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file: Markdown for rich text, say. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
-crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open every day from **7am**."
-crombolo content new /About --type contentPage --set-file body=about.md --publish
-crombolo content new "/Home/Spring sale" --blueprint "Landing page" --set title="Spring sale"
-crombolo content new "/Home/Spring sale" --type contentPage --workspace "Spring"
-crombolo content new library:/Menus/Footer --type menu --set alias=footer
+crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --set body="Open every day from **7am**." --workspace "Spring"
+crombolo content new /About --type contentPage --set-file body=about.md --workspace "About" --new
+crombolo content new "/Home/Spring sale" --blueprint "Landing page" --set title="Spring sale" --workspace "Spring"
+crombolo content new library:/Menus/Footer --type menu --set alias=footer --workspace "Spring"
 ```
 
 **Output** (single, with `-o json`):
@@ -4197,17 +4200,16 @@ crombolo content new library:/Menus/Footer --type menu --set alias=footer
 - `name` (string)
 - `path` (string)
 - `changed` (boolean)
-- `published` (boolean)
 - `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
 ### `crombolo content publish`
 
-Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
+Make a page go live with its workspace; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
+crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4216,22 +4218,17 @@ crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--descendants` | boolean | The branch below it too. |
 | `--culture` | string[] | Only this culture; repeatable. |
-| `--at` | string | Schedule it for this time instead. |
-| `--until` | string | Schedule the opposite for this time. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
-| `--for-approval` | boolean | Retired: make the change with --workspace, then `crombolo workspace send` it. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--to-main` | boolean | When Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
 
 For example:
 
 ```
-crombolo content publish "/Home/Visit us"
+crombolo content publish "/Home/Visit us" --workspace "Spring"
+crombolo content publish library:/Menus/Main --workspace "Spring"
 ```
 
 **Output** (bounded, with `-o json`):
@@ -4240,21 +4237,19 @@ crombolo content publish "/Home/Visit us"
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
-- `scheduled` (boolean)
+  - `standing` (string)
 - `cultures` (array of string)
+- `changed` (boolean)
 - `workspace` (string)
-- `published` (object)
-  - `workspace` (string)
-  - `changeId` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
 ### `crombolo content rollback`
 
-Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.
+Restore one of a page's versions in a workspace, whole, in a language, or some properties. Each run acts again.
 
 ```
-crombolo content rollback <page> <version> [--accept <accept>] [--culture <culture>] [--property <property>] [--dry-run] [--publish] [--workspace <workspace>] [--skip-approval] [--profile <profile>] [--env <env>]
+crombolo content rollback <page> <version> [--accept <accept>] [--culture <culture>] [--property <property>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4265,9 +4260,8 @@ crombolo content rollback <page> <version> [--accept <accept>] [--culture <cultu
 | `--culture` | string[] | Restore this language alone. |
 | `--property` | string[] | Restore this property alone: in --culture, or a shared one. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--publish` | boolean | Publish it too, as `content publish` would. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
-| `--skip-approval` | boolean | Retired. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4279,7 +4273,7 @@ crombolo content rollback /Home 1040 --dry-run
 crombolo content rollback /Home 1040 --culture fr-FR
 crombolo content rollback /Home 1040 --property hero
 crombolo content rollback /Home 1040 --property title --culture fr-FR
-crombolo content rollback /Home latest-published --publish
+crombolo content rollback /Home latest-published
 crombolo content rollback /Policies/Terms 1040 --workspace "Undo terms"
 ```
 
@@ -4291,7 +4285,6 @@ crombolo content rollback /Policies/Terms 1040 --workspace "Undo terms"
 - `version` (string)
 - `cultures` (array of string)
 - `properties` (array of string)
-- `published` (boolean)
 - `dryRun` (boolean)
 - `workspace` (string)
 - `kept` (array of string)
@@ -4316,7 +4309,7 @@ crombolo content show <page> [--references] [--skip <skip>] [--take <take>] [--w
 | `--references` | boolean | List what uses the page. |
 | `--skip` | integer | With --references: how many to skip. Default `0`. |
 | `--take` | integer | With --references: how many to show. Default `25`. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4337,7 +4330,7 @@ crombolo content show library:/Menus/Footer
 Put the pages under a page in order. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content sort <parent> <child> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo content sort <parent> <child> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4346,7 +4339,8 @@ crombolo content sort <parent> <child> [--accept <accept>] [--dry-run] [--worksp
 | `child` | string | A page under it, by name, path or uuid; name more after it. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4372,10 +4366,10 @@ crombolo content sort / Home Blog --dry-run
 
 ### `crombolo content unpublish`
 
-Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
+Take a page down with its workspace; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
+crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -4384,22 +4378,16 @@ crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--descendants` | boolean | The branch below it too. |
 | `--culture` | string[] | Only this culture; repeatable. |
-| `--at` | string | Schedule it for this time instead. |
-| `--until` | string | Schedule the opposite for this time. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
-| `--for-approval` | boolean | Retired: make the change with --workspace, then `crombolo workspace send` it. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--to-main` | boolean | When Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored. |
-| `--dry-run` | boolean | Say what it would do, changing nothing. |
 
 For example:
 
 ```
-crombolo content unpublish "/Home/Visit us"
+crombolo content unpublish "/Home/Visit us" --workspace "Spring"
 ```
 
 **Output** (bounded, with `-o json`):
@@ -4408,12 +4396,10 @@ crombolo content unpublish "/Home/Visit us"
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
-- `scheduled` (boolean)
+  - `standing` (string)
 - `cultures` (array of string)
+- `changed` (boolean)
 - `workspace` (string)
-- `published` (object)
-  - `workspace` (string)
-  - `changeId` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -4436,7 +4422,7 @@ crombolo content unschedule <page> [--accept <accept>] [--descendants] [--cultur
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would be cleared, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -4474,7 +4460,7 @@ crombolo content unschedule /News --descendants --dry-run
 Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content update <page> [--accept <accept>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--unset <unset>] [--name <name>] [--to-main]
+crombolo content update <page> [--accept <accept>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>] [--unset <unset>] [--name <name>]
 ```
 
 | Argument | Type | What it is |
@@ -4484,27 +4470,21 @@ crombolo content update <page> [--accept <accept>] [--set <set>] [--set-file <se
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file: Markdown for rich text, say. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--publish` | boolean | Publish it too; with --culture, that language alone. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--unset` | string[] | Take a value away. |
 | `--name` | string | The page's name. |
-| `--to-main` | boolean | When Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored. |
 
 For example:
 
 ```
-crombolo content update "/Home/Visit us" --set title="Find us" --publish
-crombolo content update /Home --set-file body=home.md --unset intro
-crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue
-crombolo content update /Home --set title="Spring sale" --workspace "Spring"
-crombolo content update library:/Menus/Footer --set alias=footer --publish
-crombolo content update "/Home/Visit us" --set title="Find us" --publish --to-main
+crombolo content update "/Home/Visit us" --set title="Find us" --workspace "Spring"
+crombolo content update /Home --set-file body=home.md --unset intro --workspace "Spring"
+crombolo content update /Home --culture fr-FR --name Accueil --set title=Bienvenue --workspace "Spring"
+crombolo content update library:/Menus/Footer --set alias=footer --workspace "Spring"
 ```
 
 **Output** (single, with `-o json`):
@@ -4513,12 +4493,7 @@ crombolo content update "/Home/Visit us" --set title="Find us" --publish --to-ma
 - `path` (string)
 - `name` (string)
 - `changed` (boolean)
-- `published` (boolean)
-- `cultures` (array of string)
 - `workspace` (string)
-- `publishedToMain` (object)
-  - `workspace` (string)
-  - `changeId` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`.
 
@@ -5144,7 +5119,7 @@ crombolo entries show 2c9f…
 Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media access set <item> [--anyone] [--back-office-only] [--group <group>] [--read] [--change] [--none] [--inherit] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media access set <item> [--anyone] [--back-office-only] [--group <group>] [--read] [--change] [--none] [--inherit] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -5159,10 +5134,9 @@ crombolo media access set <item> [--anyone] [--back-office-only] [--group <group
 | `--inherit` | boolean | Follow the folder above; --no-inherit for settings of its own. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -5189,12 +5163,13 @@ crombolo media access set /Press --anyone
 Who can see and change a media folder or item. Changes nothing.
 
 ```
-crombolo media access show <item> [--profile <profile>] [--env <env>]
+crombolo media access show <item> [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `item` | string | The folder or item: a path or a uuid. Required. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5220,7 +5195,7 @@ crombolo media access show /Members
 Move media items, and what is inside them, to the recycle bin. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media delete <item> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo media delete <item> [--accept <accept>] [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -5228,7 +5203,8 @@ crombolo media delete <item> [--accept <accept>] [--dry-run] [--workspace <works
 | `item` | string | The media item: a path or a uuid; name more after it. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5346,7 +5322,7 @@ crombolo media find --name logo --under /Brand --type Image -o json
 Make a media folder, and any folders above it that are missing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media folder new <path> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media folder new <path> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -5354,10 +5330,9 @@ crombolo media folder new <path> [--profile <profile>] [--env <env>] [--workspac
 | `path` | string | The folder, as /Gallery/2026. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -5385,7 +5360,7 @@ crombolo media history <item> [--culture <culture>] [--workspace <workspace>] [-
 | --- | --- | --- |
 | `item` | string | The media item: a path or a uuid. Required. |
 | `--culture` | string | Follow one language. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5440,7 +5415,7 @@ crombolo media history compare <item> <from> [<to>] [--culture <culture>] [--all
 | `to` | string | The later version; the current one when left out. |
 | `--culture` | string | Compare one language. |
 | `--all` | boolean | List what is the same too, not only what differs. |
-| `--workspace` | string | In this open workspace, by its name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5508,7 +5483,7 @@ crombolo media history delete /Gallery/hero.jpg previous --yes --profile product
 Import a file, or a folder of files keeping its folders, into the media library. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--focal <focal>] [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -5522,10 +5497,9 @@ crombolo media import <path> [--under <under>] [--name <name>] [--alt <alt>] [--
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -5594,7 +5568,7 @@ crombolo media list --type Image --skip 25 --profile production
 Move media items, and what is inside them, into another folder. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media move <item> [--accept <accept>] --to <to> [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo media move <item> [--accept <accept>] --to <to> [--dry-run] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -5603,7 +5577,8 @@ crombolo media move <item> [--accept <accept>] --to <to> [--dry-run] [--workspac
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--to` | string | The folder to move them into; / for the top level. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5632,7 +5607,7 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
 Restore one of a media item's versions: its file, crops, focal point, name and words. Each run acts again.
 
 ```
-crombolo media rollback <item> <version> [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media rollback <item> <version> [--culture <culture>] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -5643,10 +5618,9 @@ crombolo media rollback <item> <version> [--culture <culture>] [--dry-run] [--pr
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -5672,7 +5646,7 @@ crombolo media rollback /Gallery/hero.jpg 1040 --culture de-DE --profile product
 One media item: its type, folder, file, size, alternative text, focal point and who can see it. Changes nothing.
 
 ```
-crombolo media show <item> [--culture <culture>] [--references] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media show <item> [--culture <culture>] [--references] [--skip <skip>] [--take <take>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -5682,6 +5656,7 @@ crombolo media show <item> [--culture <culture>] [--references] [--skip <skip>] 
 | `--references` | boolean | List the pages and media that use it. |
 | `--skip` | integer | With --references: how many to skip. Default `0`. |
 | `--take` | integer | With --references: how many to show. Default `25`. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5765,7 +5740,7 @@ crombolo media storage --profile production -o json
 Change a media item's name, alternative text, focal point or file, keeping what uses it working. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--culture <culture>] [--set <set>] [--remove] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--file <file>] [--culture <culture>] [--set <set>] [--remove] [--dry-run] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -5781,10 +5756,9 @@ crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -6778,7 +6752,7 @@ crombolo domains undo
 Save a search and sharing value, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo set <field> [<value>] [--file <file>] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo seo set <field> [<value>] [--file <file>] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -6788,10 +6762,9 @@ crombolo seo set <field> [<value>] [--file <file>] [--profile <profile>] [--env 
 | `--file` | string | Read the robots file from this file. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -6814,11 +6787,12 @@ crombolo seo set siteName "Acme" --profile production --workspace Rebrand
 The values every page falls back to, the robots file and the not-found page. Changes nothing.
 
 ```
-crombolo seo show [--profile <profile>] [--env <env>]
+crombolo seo show [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -6857,7 +6831,7 @@ crombolo seo show --profile production -o json
 Remove a saved value, here or on another site, so the configuration or the default applies. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo seo unset <field> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo seo unset <field> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -6865,10 +6839,9 @@ crombolo seo unset <field> [--profile <profile>] [--env <env>] [--workspace <wor
 | `field` | string | One of indexable, sitemap, siteName, titleSuffix, defaultImage, notFoundPage, holdingPage, robotsTxt; any case, or kebab-case. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -7376,7 +7349,7 @@ crombolo analytics top --days 7 --website shop.example --profile production -o j
 Add words that mean the same in site search. Each run acts again.
 
 ```
-crombolo synonyms add <words> [--accept <accept>] [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo synonyms add <words> [--accept <accept>] [--culture <culture>] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7384,7 +7357,8 @@ crombolo synonyms add <words> [--accept <accept>] [--culture <culture>] [--works
 | `words` | string | The words and phrases. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--culture` | string | The one language they are in; every language when not given. |
-| `--workspace` | string | The workspace to work in, by name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -7448,7 +7422,7 @@ crombolo synonyms list [--workspace <workspace>] [--profile <profile>] [--env <e
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--workspace` | string | The workspace to work in, by name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -7474,7 +7448,7 @@ crombolo synonyms list --profile production -o json
 Remove words that mean the same in site search. Each run acts again.
 
 ```
-crombolo synonyms remove <word> [--accept <accept>] [--yes] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo synonyms remove <word> [--accept <accept>] [--yes] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7482,7 +7456,8 @@ crombolo synonyms remove <word> [--accept <accept>] [--yes] [--workspace <worksp
 | `word` | string | Any word in the group, or its id. Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--yes` | boolean | Don't ask. |
-| `--workspace` | string | The workspace to work in, by name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -7506,7 +7481,7 @@ crombolo synonyms remove delivery --yes
 Change words that mean the same in site search. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo synonyms update <word> [--accept <accept>] [--add <add>] [--take-out <take-out>] [--culture <culture>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
+crombolo synonyms update <word> [--accept <accept>] [--add <add>] [--take-out <take-out>] [--culture <culture>] [--workspace <workspace>] [--new] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7516,7 +7491,8 @@ crombolo synonyms update <word> [--accept <accept>] [--add <add>] [--take-out <t
 | `--add` | string[] | A word or phrase to add. |
 | `--take-out` | string[] | A word or phrase to take out. |
 | `--culture` | string | The one language they are in, or all. |
-| `--workspace` | string | The workspace to work in, by name or key. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -7661,10 +7637,10 @@ Move a site as a site package, install extensions, name the sites you reach with
 
 ### `crombolo site apply`
 
-Apply a site package here or to another site: checked, backed up, one transaction. Safe to run again: a second run changes nothing more.
+Bring a site package into a workspace, here or on another site: checked, then published as any change is. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--keep-edits] [--delete-file <delete-file>] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--dry-run] [--workspace <workspace>] [--new] [--editable] [--keep-edits] [--delete-file <delete-file>] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -7675,20 +7651,17 @@ crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve 
 | `--resolve` | string[] | Answer a finding: <key>=take-bundle\|keep-local\|skip, or <key>/<property>[@<culture>]=take-bundle\|keep-local. |
 | `--resolve-all` | string | Answer every finding the same way. One of `take-bundle`, `keep-local`, `skip`. |
 | `--allow-missing-blobs` | boolean | Import media items whose files the bundle does not carry. |
-| `--publish` | boolean | Publish what it imports. |
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
 | `--label` | string | A label for the run. |
-| `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
-| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
-| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
+| `--editable` | boolean | With no workspace named: make a workspace to work in, rather than a change. |
 | `--keep-edits` | boolean | With --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time. |
 | `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
-| `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -7697,23 +7670,23 @@ crombolo site apply [<bundle>] [--accept <accept>] [--under <under>] [--resolve 
 For example:
 
 ```
-crombolo site apply --publish
+crombolo site apply --workspace "Spring"
 crombolo site apply ./acme-bundle --dry-run
-crombolo site apply --profile production --publish
-crombolo site apply site.tgz --workspace "Deploy" --keep-edits
+crombolo site apply --profile production --workspace "Spring" --new
+crombolo site apply site.tgz --workspace "Deploy" --new --keep-edits
 ```
 
 **Output** (single, with `-o json`):
 
-- `runId` (string)
 - `bundle` (object)
 - `counts` (object)
 - `findings` (array of object)
 - `outstanding` (integer)
-- `backup` (string)
-- `published` (integer)
 - `saved` (string)
 - `remote` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
 - `workspace` (object)
   - `key` (string)
   - `name` (string)
@@ -7723,8 +7696,9 @@ crombolo site apply site.tgz --workspace "Deploy" --keep-edits
 - `notSent` (object)
   - `message` (string)
   - `items` (array of string)
-- `publishedToMain` (object)
-  - `changeId` (string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)
@@ -7800,7 +7774,7 @@ crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
 What applying a site package would do, here or on another site, changing nothing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--skip-workflows] [--workspace <workspace>] [--editable] [--keep-edits] [--delete-file <delete-file>] [--to-main] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--dry-run] [--workspace <workspace>] [--new] [--editable] [--keep-edits] [--delete-file <delete-file>] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -7811,20 +7785,17 @@ crombolo site check [<bundle>] [--accept <accept>] [--under <under>] [--resolve 
 | `--resolve` | string[] | Answer a finding: <key>=take-bundle\|keep-local\|skip, or <key>/<property>[@<culture>]=take-bundle\|keep-local. |
 | `--resolve-all` | string | Answer every finding the same way. One of `take-bundle`, `keep-local`, `skip`. |
 | `--allow-missing-blobs` | boolean | Import media items whose files the bundle does not carry. |
-| `--publish` | boolean | Publish what it imports. |
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
 | `--label` | string | A label for the run. |
-| `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
-| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
-| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
-| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
+| `--editable` | boolean | With no workspace named: make a workspace to work in, rather than a change. |
 | `--keep-edits` | boolean | With --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time. |
 | `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
-| `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
 | `--save` | boolean | With --dry-run: write the answers into the package. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -7839,15 +7810,15 @@ crombolo site check ./acme-site --profile production
 
 **Output** (single, with `-o json`):
 
-- `runId` (string)
 - `bundle` (object)
 - `counts` (object)
 - `findings` (array of object)
 - `outstanding` (integer)
-- `backup` (string)
-- `published` (integer)
 - `saved` (string)
 - `remote` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
 - `workspace` (object)
   - `key` (string)
   - `name` (string)
@@ -7857,8 +7828,9 @@ crombolo site check ./acme-site --profile production
 - `notSent` (object)
   - `message` (string)
   - `items` (array of string)
-- `publishedToMain` (object)
-  - `changeId` (string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)
@@ -7908,10 +7880,10 @@ crombolo site check-code ./acme-site-bundle
 
 ### `crombolo site deploy`
 
-Deploy a site directory to a hosted site: build, check, apply its structure, content and code, restart. Each run acts again.
+Deploy a site directory to a hosted site: build, check, publish its content, types and code, restart. Each run acts again.
 
 ```
-crombolo site deploy [<dir>] [--accept <accept>] [--profile <profile>] [--env <env>] [--publish] [--label <label>] [--yes] [--no-restart] [--public-log] [--sign-with <sign-with>] [--sign]
+crombolo site deploy [<dir>] [--accept <accept>] [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--label <label>] [--yes] [--no-restart] [--public-log] [--sign-with <sign-with>] [--sign]
 ```
 
 | Argument | Type | What it is |
@@ -7920,10 +7892,11 @@ crombolo site deploy [<dir>] [--accept <accept>] [--profile <profile>] [--env <e
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | The hosted site, by its profile; the default profile when left out. |
 | `--env` | string | The hosted site's environment. |
-| `--publish` | boolean | Publish what it applies. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--label` | string | A label for the run. |
-| `--yes` | boolean | Don't ask before applying. |
-| `--no-restart` | boolean | Apply it and stop: `crombolo restart` makes it live. |
+| `--yes` | boolean | Don't ask before publishing. |
+| `--no-restart` | boolean | Publish it and stop: `crombolo restart` starts its code. |
 | `--public-log` | boolean | Sign from a private repository anyway: Sigstore's public log records its name, workflow, ref and commit. |
 | `--sign-with` | string | Sign it with this user key, rather than the site's own. |
 | `--sign` | boolean | Sign it before sending, in GitHub Actions, for a remote that takes only signed bundles. |
@@ -7932,12 +7905,14 @@ For example:
 
 ```
 crombolo site deploy --profile production
-crombolo site deploy --yes --publish
+crombolo site deploy --yes
 ```
 
 **Output** (single, with `-o json`):
 
+- `change` (string)
 - `runId` (string)
+- `workspace` (string)
 - `remote` (string)
 - `restarted` (boolean)
 - `counts` (object)
@@ -7995,25 +7970,22 @@ crombolo site export --subtree /blog --out ./packages/blog
 
 ### `crombolo site import`
 
-Replace this site with a whole-site package; says what first. Each run acts again.
+Bring a whole-site package into a workspace, to replace this site once it is published; says what first. Each run acts again.
 
 ```
-crombolo site import <file> [--accept <accept>] [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken] [--skip-workflows] [--workspace <workspace>] [--editable] [--to-main] [--delete-file <delete-file>] [--keep-edits] [--profile <profile>] [--env <env>]
+crombolo site import <file> [--accept <accept>] [--replace] [--replace-all] [--allow-missing-media] [--workspace <workspace>] [--new] [--editable] [--delete-file <delete-file>] [--keep-edits] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `file` | string | A whole-site file (crombolo site export). Required. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--replace` | boolean | Replace this site: what it loses is recycled. |
-| `--replace-all` | boolean | Make it exactly the file: what it loses is deleted. |
-| `--yes` | boolean | With --replace-all: don't ask. |
+| `--replace` | boolean | Replace this site once published: what it loses is recycled. |
+| `--replace-all` | boolean | The same as --replace. |
 | `--allow-missing-media` | boolean | Import media items whose files the file does not carry. |
-| `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
-| `--skip-workflows` | boolean | Write everything to Main without approval, rather than a workspace; administrators only. |
-| `--workspace` | string | The workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged. |
-| `--editable` | boolean | Open the workspace the import goes into to work in, rather than locked. |
-| `--to-main` | boolean | When Main takes changes only from a workspace and no workflow covers the import, publish it at once. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
+| `--editable` | boolean | With no workspace named: make a workspace to work in, rather than a change. |
 | `--delete-file` | string[] | With --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable. |
 | `--keep-edits` | boolean | With --workspace: update that workspace and keep what people changed in it, or stage nothing where they conflict; what the last import brought and this one doesn't goes back to Main's, so import everything each time. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -8024,8 +7996,9 @@ For example:
 ```
 crombolo site import site.tgz
 crombolo site import site.tgz --replace
+crombolo site import site.tgz --replace --workspace "New site" --new
 crombolo site import site.tgz --workspace "Deploy" --delete-file components/routes/old.ts
-crombolo site import site.tgz --workspace "Deploy" --keep-edits
+crombolo site import site.tgz --workspace "Deploy" --new --keep-edits
 ```
 
 **Output** (single, with `-o json`):
@@ -8038,9 +8011,9 @@ crombolo site import site.tgz --workspace "Deploy" --keep-edits
 - `staysLive` (array of object)
 - `rulesLeft` (array of object)
 - `filesRemoved` (array of string)
-- `runId` (string)
-- `backup` (string)
-- `siteData` (object)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
 - `workspace` (object)
   - `key` (string)
   - `name` (string)
@@ -8050,8 +8023,9 @@ crombolo site import site.tgz --workspace "Deploy" --keep-edits
 - `notSent` (object)
   - `message` (string)
   - `items` (array of string)
-- `publishedToMain` (object)
-  - `changeId` (string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)
@@ -8068,7 +8042,7 @@ crombolo site import site.tgz --workspace "Deploy" --keep-edits
   - `kept` (array of object)
   - `gone` (array of string)
 
-**Fails with:** `usage`, `internal`, `confirmation_required`, `refused`, `auth`, `not_found`.
+**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`.
 
 ### `crombolo site key`
 
@@ -9139,7 +9113,7 @@ crombolo extension root acme-shop --remove
 Read an installed extension's settings, or set them, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo extension settings <name> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--accept <accept>] [--without-approval] [--reason <reason>]
+crombolo extension settings <name> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--new] [--accept <accept>]
 ```
 
 | Argument | Type | What it is |
@@ -9147,10 +9121,9 @@ crombolo extension settings <name> [--profile <profile>] [--env <env>] [--worksp
 | `name` | string | The package name, or its bundle id. Required. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
 
 For example:
 
@@ -9508,12 +9481,12 @@ Open a workspace, change it, check it, and push and publish it as one change; pu
 Where a workspace’s site is looked at, as you. Each run acts again.
 
 ```
-crombolo workspace address <workspace> [--profile <profile>] [--env <env>] [--include-private] [--path <path>]
+crombolo workspace address [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--path <path>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9537,12 +9510,12 @@ crombolo workspace address "Spring sale"
 Every check before a workspace is published: each changed page rendered, a sample per changed type and template, every file’s problems. Changes nothing.
 
 ```
-crombolo workspace check <workspace> [--profile <profile>] [--env <env>] [--include-private] [--all]
+crombolo workspace check [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--all]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9631,12 +9604,12 @@ crombolo workspace comment "Spring sale" property-retired:article.subtitle --tex
 The comments in a workspace, by thread. Changes nothing.
 
 ```
-crombolo workspace comments <workspace> [--profile <profile>] [--env <env>] [--open]
+crombolo workspace comments [<workspace>] [--profile <profile>] [--env <env>] [--open]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key. Required. |
+| `workspace` | string | The workspace, by its name or key; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 | `--open` | boolean | Only threads not resolved. |
@@ -9697,12 +9670,12 @@ crombolo workspace comments "Spring sale" --profile riverside --env production -
 Each conflict, by part: the base, mine and theirs, and the change that made theirs, or the site it is linked to. Changes nothing.
 
 ```
-crombolo workspace conflicts <workspace> [--profile <profile>] [--env <env>] [--include-private]
+crombolo workspace conflicts [<workspace>] [--profile <profile>] [--env <env>] [--include-private]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9769,12 +9742,12 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 How a workspace differs: from Main (what publishing it changes), from where it began, or from another environment. Changes nothing.
 
 ```
-crombolo workspace diff <workspace> [--profile <profile>] [--env <env>] [--include-private] [--against <against>] [--to <to>]
+crombolo workspace diff [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--against <against>] [--to <to>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9836,12 +9809,12 @@ crombolo workspace discard "Spring sale" --yes
 What a workspace’s renders logged: exceptions, crashes and timeouts. Changes nothing.
 
 ```
-crombolo workspace errors <workspace> [--profile <profile>] [--env <env>] [--include-private] [--since <since>]
+crombolo workspace errors [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--since <since>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9944,12 +9917,12 @@ crombolo workspace open "Spring sale" --from riverside --from-env production --y
 Each page a workspace affects: its address, whether it rendered, and how long it took. Changes nothing.
 
 ```
-crombolo workspace pages <workspace> [--profile <profile>] [--env <env>] [--include-private] [--failing] [--all]
+crombolo workspace pages [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--failing] [--all]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -9974,12 +9947,12 @@ crombolo workspace pages "Spring sale" --failing
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo workspace publish <workspaces> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+crombolo workspace publish [<workspaces>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspaces` | string | One or more, by name or key, separated by commas. Required. |
+| `workspaces` | string | One or more, by name or key, separated by commas; CROMBOLO_WORKSPACE when left out. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
@@ -10100,12 +10073,12 @@ crombolo workspace pull "Spring sale" --yes
 Send a workspace from here to its copy on another site, where it is looked at and published; it never publishes. Each run acts again.
 
 ```
-crombolo workspace push <workspace> [--profile <profile>] [--env <env>] [--include-private] [--to <to>] [--to-env <to-env>] [--editable] [--yes]
+crombolo workspace push [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--to <to>] [--to-env <to-env>] [--editable] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10144,12 +10117,12 @@ crombolo workspace push "Spring sale" --yes
 The temporary records your own visits to a workspace’s site made; --clear destroys them. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo workspace records <workspace> [--profile <profile>] [--env <env>] [--include-private] [--kind <kind>] [--clear]
+crombolo workspace records [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--kind <kind>] [--clear]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10244,12 +10217,12 @@ crombolo workspace render "Spring sale" /offers
 Open an approved workspace to change it: it will need approval again. Each run acts again.
 
 ```
-crombolo workspace reopen <workspace> [--profile <profile>] [--env <env>] [--include-private] [--yes]
+crombolo workspace reopen [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10319,12 +10292,12 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send [<workspace>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
@@ -10412,12 +10385,12 @@ crombolo workspace share "Spring sale" ada@example.com
 What a workspace has changed, and whether it could be published now. Changes nothing.
 
 ```
-crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--include-private]
+crombolo workspace status [<workspace>] [--profile <profile>] [--env <env>] [--include-private]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10480,12 +10453,12 @@ crombolo workspace status "Spring sale"
 Bring Main’s latest into a workspace: what merges is merged, the rest is a conflict. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo workspace sync <workspace> [--profile <profile>] [--env <env>] [--include-private]
+crombolo workspace sync [<workspace>] [--profile <profile>] [--env <env>] [--include-private]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10540,12 +10513,12 @@ crombolo workspace undo "Spring sale" stylesheets/site.css --json
 Take a scheduled workspace's time off, so it does not go live. Each run acts again.
 
 ```
-crombolo workspace unschedule <workspace> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes]
+crombolo workspace unschedule [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10638,12 +10611,12 @@ crombolo workspace update "Spring sale" stylesheets/site.css --keep mine --json
 Take back a workspace you sent for approval, to change it again. Each run acts again.
 
 ```
-crombolo workspace withdraw <workspace> [--profile <profile>] [--env <env>] [--include-private]
+crombolo workspace withdraw [<workspace>] [--profile <profile>] [--env <env>] [--include-private]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -14127,7 +14100,7 @@ crombolo commerce connect [--url <url>]
 Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo commerce match [--accept <accept>] --by <by> --property <property> --into <into> [--type <type>] [--replace] [--workspace <workspace>] [--dry-run]
+crombolo commerce match [--accept <accept>] --by <by> --property <property> --into <into> [--type <type>] [--replace] [--workspace <workspace>] [--new] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -14138,7 +14111,8 @@ crombolo commerce match [--accept <accept>] --by <by> --property <property> --in
 | `--into` | string | The product picker to set. Required. |
 | `--type` | string | Only pages of this type. |
 | `--replace` | boolean | Set a picker already holding other products too. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
+| `--new` | boolean | Make the workspace if there is none of that name. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 
 For example:

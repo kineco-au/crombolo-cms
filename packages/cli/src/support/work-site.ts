@@ -22,7 +22,8 @@ import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
 import { notStagedNow } from './not-staged-now.ts'
 import { connectSite, needEnvironment } from './remote.ts'
-import { siteConfig } from './site.ts'
+import { type Io, siteConfig } from './site.ts'
+import { sayToRestart } from './types.ts'
 
 export interface WorkSite {
   kind: 'local' | 'hosted'
@@ -44,6 +45,8 @@ export interface WorkSite {
   json<T>(method: string, path: string, body?: unknown): Promise<T>
   /** For this folder's own site, on this machine's address: whether nothing serves it there. */
   stopped?(): Promise<boolean>
+  /** For this folder's own site: names the servers that wait for a restart (story 1109). */
+  sayToRestart?(io: Io): Promise<unknown>
   /** What the site offers; this folder's own site offers everything this CLI knows. */
   offers(capability: string): boolean
   close(): Promise<void>
@@ -269,6 +272,7 @@ export async function workSite(
     where: whereOf(config.siteName, env),
     call,
     json: async (method, path, body) => jsonOf(await call(method, path, body)),
+    sayToRestart: (io) => sayToRestart(io, server.db),
     stopped: async () => new URL(origin).hostname === 'localhost' && !(await runningServer(config)),
     offers: () => true,
     close: () => server.close(),
