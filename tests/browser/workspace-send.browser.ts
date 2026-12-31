@@ -167,6 +167,29 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(
       page.locator('umb-workspace-footer').getByRole('button', { name: 'Save', exact: true }),
     ).toBeDisabled()
+    // Its Actions and its menu in the tree copy the change, and undo nothing while it waits (1218).
+    const offered = (action: string) =>
+      page.getByTestId(`entity-action:Crombolo.EntityAction.${action}`).filter({ visible: true })
+    const inTree = page.locator('umb-section-sidebar').getByRole('link', { name: NAME })
+    for (const openMenu of [
+      () => page.getByRole('button', { name: 'Actions', exact: true }).click({ timeout: 2_000 }),
+      async () => {
+        await inTree.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+        await inTree.hover()
+        await page
+          .getByRole('button', { name: `View actions for '${NAME}'` })
+          .first()
+          .click({ force: true, timeout: 2_000 })
+      },
+    ]) {
+      await expect(async () => {
+        await page.keyboard.press('Escape')
+        await openMenu()
+        await expect(offered('CopyChange').first()).toBeVisible({ timeout: 2_000 })
+      }).toPass({ timeout: 20_000 })
+      await expect.soft(offered('UndoChange')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    }
     await switchButton(page).click()
     await page
       .locator('crombolo-workspace-switch')
