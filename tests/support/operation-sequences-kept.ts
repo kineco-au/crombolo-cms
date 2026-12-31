@@ -1367,6 +1367,24 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'moved alike in Main and a workspace, then put in order in Main (1141)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: move Item', 'Main: move Item', 'Main: sort Item'],
+  },
+  {
+    name: 'put in order in a workspace, and one of them binned in Main (1141)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: sort Item', 'Main: bin Item'],
+  },
+  {
+    name: 'put in order in a workspace, and what they are in binned in Main (1141)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: sort Deep', 'Main: bin Below'],
+  },
+  {
     name: 'moved in a workspace, others put in order, and the move undone (1163)',
     carried: true,
     trees: ['pages', 'media'],

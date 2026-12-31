@@ -564,7 +564,7 @@ describe(`a change moved to another workspace (${dialectUnderTest})`, () => {
     const refused = await s.copy(sale.key, { to: summer.key, page: offers, move: true })
     expect(refused.status).toBe(409)
     expect((await s.answer(refused)).message).toBe(
-      'Offers has pages below it, so it can only be copied.',
+      'Offers has pages below it, so it can only be copied: Shoes.',
     )
     const type = await s.article(sale.key)
     await s.page('News', '', sale.key, type)
@@ -603,6 +603,31 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
     const [sale, summer] = [await s.opened('Spring sale'), await s.opened('Summer events')]
     return { s, home, about, sale, summer }
   }
+
+  test('a page made here that others are moved into is only copied, naming them (story 1141)', async () => {
+    const { s, about, sale, summer } = await both()
+    const offers = await s.page('Offers', 'Offers', sale.key)
+    await put(s, about, offers, sale.key)
+    const refused = await s.copy(sale.key, { to: summer.key, page: offers, move: true })
+    expect(refused.status).toBe(409)
+    expect((await s.answer(refused)).message).toBe(
+      'Offers has pages below it, so it can only be copied: About.',
+    )
+    expect(await parentOf(s, about, sale)).toBe(offers)
+    expect(await parentOf(s, offers, summer)).toBeUndefined()
+  })
+
+  test('one taken along stays here where others are moved into it (story 1141)', async () => {
+    const { s, about, sale, summer } = await both()
+    const offers = await s.page('Offers', 'Offers', sale.key)
+    const shoes = await s.page('Shoes', 'Shoes', sale.key, s.typeKey, offers)
+    await put(s, about, offers, sale.key)
+    const moved = await s.copy(sale.key, { to: summer.key, page: shoes, move: true })
+    expect(moved.status).toBe(200)
+    expect((await s.answer(moved)).kept).toEqual(['Offers'])
+    expect(await parentOf(s, about, sale)).toBe(offers)
+    expect(await parentOf(s, shoes, summer)).toBe(offers)
+  })
 
   for (const move of [false, true])
     describe(move ? 'with Move' : 'with Copy', () => {

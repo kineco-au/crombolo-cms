@@ -235,7 +235,9 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
     } else if (kind === 'move') {
       const parent = keys.get(targetParentId ?? -1) ?? null
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
-      const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? last) : 0
+      // Where Main has it there already, it keeps the place Main gave it (story 1141).
+      const next = item.parent === parent && !item.binned ? item.at : last
+      const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? next) : 0
       // Where it went may be in Main's bin since.
       const binned = parent !== null && state.get(parent)?.binned === true
       const as = (each: Item) => ({ ...each, binned, live: binned ? null : each.live })
@@ -513,7 +515,8 @@ function reordered(
   const out: string[] = []
   for (const parent of new Set([...main.values()].flatMap((i) => (i.binned ? [] : [i.parent])))) {
     const given = children(here, parent).some(({ key, at }) => {
-      const was = began.get(key)
+      const [was, is] = [began.get(key), main.get(key)]
+      if (is?.parent === parent && is.at === at) return false
       return was?.parent !== parent || was.at !== at
     })
     if (given) continue
