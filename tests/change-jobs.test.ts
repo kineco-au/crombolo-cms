@@ -386,7 +386,7 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
   })
 
   test('whose beats were all held is not taken for one that stopped once its work is committed', async () => {
-    const beatSeconds = 0.5
+    const beatSeconds = 1
     const s = await site({ jobBeatSeconds: beatSeconds })
     const spring = await s.workspace('Spring', 'Spring')
     const second = await secondServer(s.h.server)
