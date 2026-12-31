@@ -68,6 +68,8 @@ async function library(files: Record<string, string> = {}) {
           publishSchedules: [{ culture: null }],
         }),
       )
+    else
+      await s.ok(await s.call(s.admin, 'PUT', `${V1}/element/${key}/unpublish`, { cultures: null }))
     return key
   }
   /** Has an item name another in its text, as one that uses it does. */
@@ -99,7 +101,9 @@ async function library(files: Record<string, string> = {}) {
   }
   const changes = async () => (await read<{ items: Change[] }>(`${API}/changes`)).items
   const waiting = async (who: Harness = s.admin) =>
-    (await read<{ items: Array<{ key: string; name: string }> }>(WORKSPACES, who)).items.slice(1)
+    (
+      await read<{ items: Array<{ key: string; name: string; state: string }> }>(WORKSPACES, who)
+    ).items.filter(({ key, state }) => key !== 'main' && state === 'open')
   /** Shelf / Box / [Inner / Winter], Autumn, Draft. */
   const stocked = async () => {
     const shelf = await folder('Shelf')
@@ -123,7 +127,7 @@ async function library(files: Record<string, string> = {}) {
       await s.call(s.admin, 'POST', `${V1}/user-group`, {
         name,
         alias: name.toLowerCase(),
-        sections: ['Umb.Section.Content', 'Umb.Section.Library'],
+        sections: ['Umb.Section.Content', 'Crombolo.Section.Pages', 'Umb.Section.Library'],
         languages: [],
         hasAccessToAllLanguages: true,
         documentRootAccess: true,
@@ -236,7 +240,7 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     const s = await library()
     const { box, all } = await s.stocked()
     const who = await s.person('Looker', [E.Read, E.Update])
-    await s.refused(await s.bin(box, who), 403)
+    expect((await s.bin(box, who)).status).toBe(403)
     expect(await all()).toEqual(OUT)
     expect(await s.waiting()).toEqual([])
   })
