@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative, sep } from 'node:path'
 import { isPathPart } from '@crombolo/core'
 import {
+  assertLocksStand,
   type Db,
   type Finding,
   Locks,
@@ -400,6 +401,7 @@ export function createSchemaTransfer(
           return { path: `schema/${path}`, before, after }
         }),
       )
+      await assertLocksStand()
       for (const [path, text] of Object.entries(writes)) {
         const target = join(config.schemaDir, path)
         before.set(path, existsSync(target) ? readFileSync(target, 'utf8') : undefined)
@@ -418,6 +420,7 @@ export function createSchemaTransfer(
     })
     if (result.report?.action === 'refused') {
       await db.locks.withLock(Locks.Schema, async () => {
+        await assertLocksStand()
         for (const [path, text] of before) {
           const target = join(config.schemaDir, path)
           if (text === undefined) rmSync(target, { force: true })

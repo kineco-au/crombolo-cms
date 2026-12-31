@@ -11,6 +11,7 @@ import {
   type Db,
   type HeldLong,
   type HeldTooLong,
+  inJob,
   Locks,
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
@@ -89,7 +90,7 @@ describe(`a lock lost under its work (${dialectUnderTest})`, () => {
     await expect(work).rejects.toMatchObject(TOO_LONG)
     expect(await written(db)).toEqual([2])
     expect(heard).toEqual([
-      { route: expect.any(String), lock: 'ContentTree', heldMs: expect.any(Number) },
+      { route: expect.any(String), lock: 'ContentTree', heldMs: expect.any(Number), lost: true },
     ])
     expect(await db.locks.withLock(Locks.ContentTree, async () => 'next')).toBe('next')
   })
@@ -173,12 +174,12 @@ describe(`a lock held for long (${dialectUnderTest})`, () => {
     const locks = createLockManager(db, { longMs: 50 })
     const heard: HeldLong[] = []
     const stop = locks.onHeldLong((held) => heard.push(held))
-    await locks.withLock(Locks.Schema, () =>
-      locks.withLock(Locks.ContentTree, () => Bun.sleep(200)),
+    await inJob('The job tidy', () =>
+      locks.withLock(Locks.Schema, () => locks.withLock(Locks.ContentTree, () => Bun.sleep(200))),
     )
     await locks.withLock(Locks.Schema, async () => {})
     await Bun.sleep(100)
     stop()
-    expect(heard).toEqual([{ lock: 'Schema', heldMs: expect.any(Number) }])
+    expect(heard).toEqual([{ by: 'The job tidy', lock: 'Schema', heldMs: expect.any(Number) }])
   })
 })

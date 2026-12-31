@@ -289,6 +289,26 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
     statement outside a transaction has no database-side limit. A migration step
     lifts both for its own transaction.
+  - *A lock on Postgres is kept for as long as its work takes* (story `1290`). Its transaction is
+    held to the same 60s, and says something every 15 while work runs under it. Its lock is asked for
+    once more last before each commit (`assertLocksStand`). A server that stood still for over a
+    minute, or whose connection to the database broke, has lost it, and another may have it: the
+    transaction is rolled back, the work answers 503 "This took too long, so nothing was changed",
+    takes no further lock or transaction, and the node logs a warning. What has committed is never
+    told as failed because the lock's connection closed after. A machine that is gone loses its locks
+    within the 60s, whatever the database's own keepalive is.
+  - *Work that puts files in place, or takes them away, once its rows are in* asks the same just
+    before each step: the journal's, those of an import and its undo, definitions sent from another
+    site, and media. An import or an undo that lost its lock there says that its content is in and
+    that the site finishes it; the job that finishes them each minute does.
+  - *What that doesn't cover:* a server that stands still for over a minute between asking and
+    writing one file; files written back after a sync, one definition file saved directly, and a
+    server bringing its own folder to Main's; and single rows written outside a transaction
+    (synonyms, middleware switched off, a file carried into a workspace, an extension's role).
+  - *Work outside a request that never ends* holds its lock for good. On the other servers a save or a
+    publish waits `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s) and answers 503 "Someone else is changing this
+    content right now. Try again in a moment." The server that holds it logs one warning after ten
+    minutes, with the lock and the job that holds it. Restarting that server frees it.
   - *A published workspace's files* are written through its `MergeUndo`, which puts each back
     when the publish is undone or cut off, and refuses any write after.
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and

@@ -1,5 +1,6 @@
 /**
- * What an import does once its content has committed: its files swapped in, its code, its site data
+ * What an import { whoFinishes } from './cut-short-words.ts'
+import does once its content has committed: its files swapped in, its code, its site data
  * and its domains. A plan of it is in the import's folder before the content is written, and the
  * content's transaction notes that there is one, so an import a server stopped in is finished by the
  * next to start, or taken back where its content never committed (story 952).
@@ -22,6 +23,7 @@ import { type CodeFile, type CodeInstall, installCode } from './bundle-code-inst
 import { restoreMedia } from './bundle-media-files.ts'
 import { announceFiles, promoteStaged, RUN_BACKUP_DIR, swapStaged } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
+import { whoFinishes } from './cut-short-words.ts'
 import { syncDomainsFile } from './domains.ts'
 import { logger } from './logging.ts'
 import { mediaStoreFor } from './media-files.ts'
@@ -33,7 +35,7 @@ import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import { cancelExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
-import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
+import { isThisProcess, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 const log = logger('transfer')
 
@@ -89,6 +91,9 @@ export function planImport(
   }
   writePlan(dir, { ...plan, by: workMark(), siteData: siteData !== undefined })
 }
+
+export const importCutShort = (run: string, here = true): string =>
+  `The import ${run} was cut short: its content is in, and not all of its files. ${whoFinishes(here, run)}`
 
 export interface ImportToFinish {
   run: string
@@ -191,7 +196,8 @@ export async function finishImport(
 export function leaveImport(config: CromboloConfig, toFinish: ImportToFinish): void {
   const dir = folderOf(config, toFinish)
   const plan = dir && readPlan(dir)
-  if (!dir || !plan) return
+  // Another took it up where this one's lock was lost.
+  if (!dir || !plan || (plan.by && !isThisProcess(plan.by))) return
   const { by: _, ...rest } = plan
   writePlan(dir, rest)
 }

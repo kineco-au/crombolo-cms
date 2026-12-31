@@ -12,6 +12,7 @@
  * with the connection it already has: the CLI's `content check` and
  * `content import` open a database and call these.
  */
+
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
@@ -149,6 +150,7 @@ import {
 import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
 import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
+import { failedAfter } from './cut-short-words.ts'
 import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
@@ -162,6 +164,7 @@ import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   finishImport,
   type ImportToFinish,
+  importCutShort,
   leaveImport,
   noteImport,
   planImport,
@@ -1737,7 +1740,7 @@ async function installBundleContentAs(
   } catch (error) {
     if (result?.runId) {
       leaveImport(config, toFinish(result))
-      throw error
+      throw failedAfter(error, importCutShort(result.runId))
     }
     await undoStage()
     // Story 816: only a replace asks, of a site its operator has the whole of.
@@ -1757,7 +1760,7 @@ async function installBundleContentAs(
     siteData,
   } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
     leaveImport(config, toFinish(result))
-    throw error
+    throw failedAfter(error, importCutShort(runId))
   })
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)

@@ -14,8 +14,9 @@ export class ContentBusyError extends Error {
   constructor(
     readonly contention: Contention,
     readonly retryAfterSeconds = 2,
+    message = contention === 'heldTooLong' ? HELD_TOO_LONG : BUSY,
   ) {
-    super(contention === 'heldTooLong' ? HELD_TOO_LONG : BUSY)
+    super(message)
   }
 }
 
