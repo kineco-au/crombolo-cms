@@ -14,6 +14,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **Who may see a media item is kept when a site file is staged as a change (1222).** Since 0.74.0, a site file made into a change left out who may see each media item, so a new one could go live as open as its folder. That is staging a site (`changes/from-site`) and, since 0.106.0, an import that became a change because a workflow covered it or Main takes changes only from a workspace. From 0.101.0 the answer named it among what was left out; before that nothing said so. An item already on the site kept what it had. It is now in the change, goes live with it and is undone with it.
+  **Affected:** sites that staged a site file holding media with permissions of its own. `crombolo push`, and an import written straight to Main, always kept them. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what was published before the upgrade is not changed. Look at media that came with a staged site file and is in a folder anyone can see. No command lists it: `crombolo changes` lists the changes, `crombolo changes <id> -o json` what one holds, and `crombolo media access show <item>` who may see an item. `crombolo media access set <item> --back-office-only` closes one.
+
 - **Media a workspace publishes is for who its folder says (1225).** A media folder can say who may see and change new files in it. A file uploaded straight into the folder got that setting; a file made in a workspace and published into it did not, and was open to whoever the folder itself is open to, which can be more people, visitors among them. It gets the setting now, as it is published. Two things beside it: somebody with only a workspace's share link is no longer served a file not yet published that its folder would close to the public; and media in a change from another site has the setting it had there, where it took the receiving folder's.
   **Affected:** sites with a media folder that has a setting for new files, where files were published into it from a workspace, in 0.117.0 and before. No migration and no new command. A change from a 0.117.x site says no setting for its media, which is taken as an upload here. Who made a file isn't carried between sites: "only who made it" means nobody there until someone is set. `docs/rendering.md`, "Protected media".
 

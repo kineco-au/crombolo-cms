@@ -60,3 +60,4 @@ An outline; the builder brings a plan before building.
 
 - **Who may see a media item** is staged with a whole site: `withMediaAccessOf` in `settings-files.ts` lays what the file says over the site's `settings/media-access.jsonl`, by the rules an import straight to Main has (`tests/media-access-file.test.ts` has the cases). Tried both ways in `tests/import-leaves-the-rest.test.ts`.
 - **Webhooks** stay outside a change (story `708`): the export has none and an import takes none.
+- **Which releases left it out** was read from the code at the tags 0.74.0, 0.100.0, 0.101.0, 0.106.0 and 0.117.1, and not run there: `stageSite` came in 0.74.0 and never carried it, story `604` (0.101.0) named it as left out, and story `695` (0.106.0) sent imports through it. `push`, and an import straight to Main, kept it. The release notes have it under Security.
