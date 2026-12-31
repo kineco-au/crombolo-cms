@@ -141,6 +141,22 @@ export function mayChangeMedia(
   return place.length === 0 || hasPathAccess(start, place, trashed)
 }
 
+/** Whether the user may open an item of a tree at `place`, its ancestors' keys then its own. Pure. */
+export function opensAt(
+  principal: ContentPrincipal,
+  tree: 'document' | 'media' | 'element',
+  place: readonly string[],
+  trashed = false,
+): boolean {
+  if (tree === 'document') return mayAt(principal, [D.Read], place, trashed)
+  if (tree === 'element')
+    return mayInLibrary(principal, 'read') && withinLibrary(principal, place, trashed)
+  return (
+    fallbackPermissions(principal.groups).has(M.Read) &&
+    hasPathAccess(principal.startNodes.media, place, trashed)
+  )
+}
+
 /** Whether the user may work in every culture named. Pure. */
 export function mayUseCultures(principal: ContentPrincipal, cultures: readonly string[]): boolean {
   if (principal.hasAccessToAllLanguages) return true

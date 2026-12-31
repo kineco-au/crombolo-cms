@@ -64,7 +64,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
-import { mayOpenPage } from './access-pages.ts'
+import { closedInBin, mayOpenPage } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
@@ -388,6 +388,7 @@ export type PublicAccessStatus =
 
 const NOT_FOUND = 'The document could not be found.'
 const NOT_IN_BIN = 'The document is not in the recycle bin'
+const NONE_IN_BIN = `${NOT_IN_BIN}.`
 const STALE =
   'Someone else changed this page after you opened it. Your changes have not been saved; copy what you need, then reload the page to see theirs.'
 const REVISION_REQUIRED =
@@ -1825,6 +1826,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
+      if (options_.fromBin && (await closedInBin(db, actor, key)))
+        return refuse('notFound', 404, NOT_FOUND)
       // A workspace takes nothing out of a bin; in Main what was deleted goes, with all that went with it.
       const act = workspace === undefined ? 'remove' : 'change'
       const binned = await binRefusal(actor, [key], act)
@@ -1936,6 +1939,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       { orTop = false }: { orTop?: boolean } = {},
     ): Promise<Result<{ change?: MadeChange }>> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
+      if (await closedInBin(db, actor, key)) return refuse('notFound', 404, NONE_IN_BIN)
       const original = await repo.originalParent(key)
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
@@ -1979,8 +1983,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           [key],
           [],
         )
-        if (result === 'notFound')
-          return refuse('notFound', 404, 'The document is not in the recycle bin.')
+        if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
         if (result === 'invalid')
           return refuse(
             'invalid',

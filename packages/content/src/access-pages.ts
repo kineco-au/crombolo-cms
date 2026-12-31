@@ -18,8 +18,8 @@ import {
   usesOf,
   usingOf,
 } from '@crombolo/data'
-import type { Actor } from './actor.ts'
-import { mayAt, mayChangeMedia } from './policy.ts'
+import type { Actor, MediaActor } from './actor.ts'
+import { mayAt, mayChangeMedia, opensAt } from './policy.ts'
 import type { MergeFinding, MergePlan } from './workspace-merge.ts'
 
 /** Whether an actor may open a page, by its key: only a user is held to their pages. */
@@ -36,6 +36,27 @@ export function mayOpenPage(
     const place = (await nodePlaces(db, [node], workspace)).get(node.id)
     return place !== undefined && mayAt(actor.principal, [D.Read], place.chain, place.trashed)
   }
+}
+
+const TREES: Record<string, Parameters<typeof opensAt>[1]> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.ElementContainer]: 'element',
+}
+
+/** Whether something is in the recycle bin where this actor may not open it. */
+export async function closedInBin(
+  db: Db,
+  actor: Actor | MediaActor,
+  key: string,
+): Promise<boolean> {
+  if (actor.kind !== 'user') return false
+  const node = await new NodeRepository(db).byKey(key)
+  const tree = TREES[node?.objectType ?? '']
+  if (!node?.trashed || !tree) return false
+  const place = (await nodePlaces(db, [node])).get(node.id)
+  return !place || !opensAt(actor.principal, tree, place.chain, place.trashed)
 }
 
 /** The same of a page or a media folder, whose children have an order. */
