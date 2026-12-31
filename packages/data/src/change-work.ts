@@ -10,6 +10,8 @@ import type { Db } from './database.ts'
 export interface WorkMade {
   change?: string
   workspace?: string
+  /** The request it approved, whose publish comes next (story 1262). */
+  request?: number
 }
 
 export interface ChangeWork {

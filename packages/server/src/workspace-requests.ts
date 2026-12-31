@@ -34,6 +34,7 @@ import {
   ApprovalRepository,
   type ChangeApproval,
   ChangeRepository,
+  changeWork,
   type Db,
   goingAhead,
   hasSide,
@@ -61,7 +62,9 @@ import {
   WorkspaceRequestRepository,
   type WorkspaceRequestState,
   type WorkspaceUntil,
+  workBegins,
   workflowsAreOn,
+  workHappened,
   workspaceHolds,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
@@ -78,6 +81,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { stagedByImport } from './import-source.ts'
+import { approvesWhole, leftApproved, PART_DONE } from './left-approved.ts'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { onlyRestores } from './restore-one.ts'
@@ -1180,8 +1184,6 @@ const MARKED = {
   none: { action: 'Unmarked', says: 'Took the mark off' },
 } as const
 
-const PART_DONE: ReadonlySet<string> = new Set(['approved', 'skipped', 'not-approved'])
-
 /** "Legal" and "Brand", for a list of names. Pure. */
 const listed = (names: readonly string[]) =>
   names.length <= 1
@@ -2239,6 +2241,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const through = throughWords(approvals)
     // Story 971: by the workflows that approved it, whatever they say since.
     const { approvedBy, skipped } = await approvedWith(request, principal)
+    // Approved already, whether or not it was known to be the last when the job began.
+    if (changeWork()) {
+      await workBegins()
+      await db.transaction((tx) => workHappened(tx, { request: request.id }))
+    }
     const merged = await options.merge(workspace, sender, {
       accepted: request.accepted,
       told: null,
@@ -2290,18 +2297,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     deciding: readonly RequestView[],
   ): Promise<void> {
     if (mainWriter()?.goesAhead !== false || request.heldBy || workspace.release) return
-    const last = parts.every((p) => {
-      if (p.state === 'approved' || p.state === 'skipped') return true
-      const left = p.stages.filter((s) => s.state === 'waiting' || s.state === 'pending')
-      const [stage] = left
-      return (
-        deciding.includes(p) &&
-        left.length === 1 &&
-        stage !== undefined &&
-        stage.approvals + 1 >= stage.needed
-      )
-    })
-    if (!last || !(await anythingScheduled(db))) return
+    if (!approvesWhole(parts, deciding) || !(await anythingScheduled(db))) return
     const at = request.publishAt
     if (at && at.getTime() <= Date.now()) return
     if (at) return options.clashesAt?.(workspace, at, principal)
@@ -2472,6 +2468,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
+      if (asking.length === 0 && !at && !asked.hold && !workspace.release) await workBegins()
       const { request, complete } = await db.transaction(async (tx) => {
         await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
         if (await new PublishRequestRepository(tx).waitingOn(workspace.id))
@@ -2500,6 +2497,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           },
           tx,
         )
+        if (complete) await workHappened(tx, { request: request.id })
         return { request, complete }
       })
       for (const { workflow } of coverage.workflows)
@@ -3166,17 +3164,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     },
 
     /**
-     * Story 788: requests with a time, or (story 790) in a release, whose last approval was given on
-     * a server on 0.110.0 beside this one, which left them waiting: finished as that approval would have been here.
+     * Requests whose last approval was given on a server that stopped before it published them
+     * (story 1262), or on one on 0.110.0 beside this one (story 788): finished as that approval
+     * would have been here.
      */
     async finishLeft(before: Date): Promise<void> {
       for (const request of await records().waiting()) {
-        if (!request.publishAt && !(await releaseOf(request.workspaceId))) continue
         const repo = new ApprovalRepository(db)
         const parts = await repo.ofWorkspaceRequest(request.id)
-        if (parts.length === 0 || !parts.every((p) => PART_DONE.has(p.state))) continue
-        const last = parts.flatMap((p) => p.finishedAt ?? []).sort((a, b) => +b - +a)[0]
-        if (!last || last.getTime() > before.getTime()) continue
+        const inRelease = (await releaseOf(request.workspaceId)) !== undefined
+        if (!leftApproved(request, parts, { inRelease, before })) continue
         const decided = (await Promise.all(parts.map((p) => repo.history(p.id))))
           .flat()
           .filter((h) => h.kind === 'approved' && h.userKey)
@@ -3348,6 +3345,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           keep: true,
         })
         if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
+        const waits = asked.hold || request.heldBy || request.publishAt || workspace.release
+        if (!waits && approvesWhole(parts, [part])) await workBegins()
       }
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)

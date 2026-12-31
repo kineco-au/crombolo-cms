@@ -13,11 +13,13 @@ import {
   type ChangeJobKind,
   ChangeJobRepository,
   type ChangeJobState,
+  ChangeRepository,
   type Db,
   type JobAnswer,
   lookNow,
   onlyLooking,
   UnfinishedWorkRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import {
   BEAT_SECONDS,
@@ -145,10 +147,20 @@ export function createChangeJobs(options: {
       ({ notedAt }) => notedAt <= markedAt,
     )
 
+  /** What an approval left whose server stopped before its publish: that is the next one's. */
+  const approved = async (request: number): Promise<{ finishing: boolean; change?: string }> => {
+    const found = await new WorkspaceRequestRepository(db).byId(request)
+    const change = found?.changeKey && (await new ChangeRepository(db).idOf(found.changeKey))
+    return { finishing: found?.state === 'waiting', ...(change ? { change } : {}) }
+  }
+
   const view = async (job: ChangeJob, withAnswer: boolean): Promise<ChangeJobShown> => {
     const running = job.state === 'running'
     // What follows its commit is another server's to finish.
-    const left = job.state === 'done' && !job.answer && (await finishing(job))
+    const unanswered = job.state === 'done' && !job.answer
+    const { request, ...made } = job.made ?? {}
+    const publish = unanswered && request !== undefined ? await approved(request) : undefined
+    const left = unanswered && (publish?.finishing || (await finishing(job)))
     const failed = job.state === 'failed' ? (job.answer ? FAILED : STOPPED) : undefined
     return {
       id: job.id,
@@ -159,7 +171,8 @@ export function createChangeJobs(options: {
       requestedBy: job.requestedByName,
       createdAt: job.createdAt.toISOString(),
       ...(job.key ? { key: job.key } : {}),
-      ...(running ? {} : job.made),
+      ...(running ? {} : made),
+      ...(publish?.change ? { change: publish.change } : {}),
       ...(withAnswer && job.answer ? { answer: job.answer } : {}),
       ...(failed ? { problem: failed } : {}),
       ...(running ? { pollAfter: POLL_SECONDS } : {}),

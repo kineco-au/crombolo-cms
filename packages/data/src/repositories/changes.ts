@@ -304,6 +304,15 @@ export class ChangeRepository {
     )
   }
 
+  async idOf(key: string): Promise<string | undefined> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select('id')
+      .where('change_key', '=', normaliseUuid(key))
+      .executeTakeFirst()
+    return row && String(row.id)
+  }
+
   /** Records a change brought from another site as applied here, in run `runId` (story 383). */
   async applied(change: { key: string; name: string | null }, runId: string): Promise<void> {
     // Applied again since reverted: the latest run is the one it stands on.
