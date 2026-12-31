@@ -55,4 +55,4 @@ On Postgres requests are answered during every publish, so this was so on any si
 
 **Each settings file's `apply`** (the dictionary, search and sharing, an extension's settings, media access, redirects, synonyms, and rows of the site's tables) writes rows on the publish's transaction and nothing in memory. What tells servers of them is written in it or follows it.
 
-**Shown failing first** by `version-once-committed`, on SQLite: the server said 1.1.0, and held pages as of 1.1.0, with 1.0.0 in the database.
+**Shown failing first** by `version-once-committed`, on SQLite: the server said 1.1.0, and held pages as of 1.1.0, with 1.0.0 in the database. On Postgres the same, and there a server also went on saying that it was catching up after the publish had failed.

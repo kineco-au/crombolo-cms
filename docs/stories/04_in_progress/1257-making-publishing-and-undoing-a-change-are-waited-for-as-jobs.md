@@ -130,3 +130,35 @@ A host that passes requests on lets `Prefer`, `Crombolo-Job` and `changes/jobs/*
 - [ ] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
 
 **The pairs of `938`:** no operation is added, and none does anything else than before. The kept sequences are run once with every publish and undo asked for as a job, on both databases, to show it.
+
+## Implementation
+
+What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for changes". This is how it is built, and what the plan left open.
+
+**A job** (`change-jobs.ts`; what it decides is in `job-decisions.ts`). A request that asks for one is run with a `ChangeWork` around it (`packages/data/src/change-work.ts`), which the work itself tells two things:
+
+- `workBegins()`, once all that can be refused at once has been. The row is written there, and the 202 goes out. A request refused before it, or with nothing to wait for, is answered as it always was.
+- `workHappened(tx, made)`, last in the work's own transaction. It marks the row only while that says `running`, and throws where it doesn't, so the work is rolled back.
+
+**Which requests.** The three of the story, publishing a release and applying a change's file as decided, and two more that are the same work: several workspaces published at once (`workspaces/publish`) and publishing without approval. A publish for a later time is answered at once, as it does nothing long.
+
+**Whether a job lives** is judged when it is looked at, by any server: from the row's last sign of life, and first by whether this very process has it in hand. Nothing sweeps for silent ones.
+
+**A staging was several transactions** where it made a workspace, and so was an undo made in one. A server stopped between them left an open workspace with a part of the change, job or no job. Now its opening is noted in the journal of `1097` (`filling-workspaces.ts`, kind `filling-workspace`), and the next server takes the workspace away. The job's mark goes with the last transaction, which takes the note away. Shown failing first by `staging-stopped`.
+
+**SQLite, measured before building:** the undo of 50,000 items took 108 seconds there and the publish 14, and in all of it no timer ran and no request was answered. So a job's work lets go of the thread between two statements once it has held it for 200 ms (`giving-way.ts`), in the SQLite driver alone.
+
+- Only a look at a job gets at the database then. Every other statement, another job's too, waits until the work has ended: it neither reads half of it nor is undone with it.
+- A request that waits so isn't cut off at the server's idle limit, whoever it is from.
+- Work that isn't waited for as a job never lets go, and sends the statements that it did.
+- What a request sees in memory meanwhile is the state from before. The version of the types was the one thing that wasn't, which is `1260`.
+
+**A server that is told to stop** waits for the changes it has in hand.
+
+**The command** (`packages/cli/src/support/change-jobs.ts`) sends the request again with its key where the connection closed before the answer, and asks on for a minute where a server knows of no such job. `jobs list` on a hosted site has your own changes first, and shows them also to somebody who may not see the background jobs.
+
+**The back office** (`change-jobs.js`). *Publish* of a workspace, a change and a release, *Publish without approval* and *Undo* wait in the same way. What was begun is remembered in the tab until it ends, by the workspace or the change, so its page finds it again after a reload.
+
+**Still answered on the connection:** a workspace sent for approval that is published by the same request, as every approval was skipped, and the last approval of one that is published by it.
+
+**Tests:** `change-jobs`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.
