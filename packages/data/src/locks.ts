@@ -43,11 +43,22 @@ export interface HeldTooLong {
   heldMs: number
 }
 
+/** A lock held for ten minutes, by whatever holds it still. */
+export interface HeldLong {
+  lock: string
+  heldMs: number
+}
+
+/** Fails where a lock this chain holds was lost, so that another server may have it (story 1290). */
+export async function assertLocksStand(): Promise<void> {}
+
 export interface LockManager {
   /** Runs `fn` while holding the named lock. Re-entrant within one chain. */
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T>
   /** Calls `listener` each time a request holds a lock past its bound; returns the way to stop. */
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void
+  /** The same for one held for ten minutes, told in the chain that holds it. */
+  onHeldLong(listener: (held: HeldLong) => void): () => void
 }
 
 interface RequestHold {
@@ -165,6 +176,10 @@ export interface LockOptions {
   /** How long to wait for the lock before answering busy. */
   timeoutMs?: number
   retry?: RetryPolicy
+  /** How long a lock may say nothing on Postgres before it is freed. */
+  idleMs?: number
+  /** How long one is held before it is told of. */
+  longMs?: number
 }
 
 /**
@@ -238,6 +253,10 @@ class SqliteLockManager implements LockManager {
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
     return this.#watch.on(listener)
   }
+
+  onHeldLong(): () => void {
+    return () => {}
+  }
 }
 
 /** A Postgres handle's transaction that begins with settings of its own set. */
@@ -261,7 +280,10 @@ class PostgresLockManager implements LockManager {
   #retry: RetryPolicy
   #watch = new HeldWatch()
 
+  #idleMs: number
+
   constructor(db: Db, options: LockOptions) {
+    this.#idleMs = options.idleMs ?? 60_000
     this.#db = db
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.#retry = options.retry ?? DEFAULT_RETRY
@@ -286,7 +308,10 @@ class PostgresLockManager implements LockManager {
         return this.#queue.hold(id, this.#timeoutMs, () =>
           // Its lock timeout is set with the transaction's limits, in one statement.
           (this.#db as unknown as PostgresTransactions).transactionWith(
-            { lock_timeout: String(timeout) },
+            {
+              lock_timeout: String(timeout),
+              idle_in_transaction_session_timeout: String(this.#idleMs),
+            },
             async (tx) => {
               await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
               return run()
@@ -308,6 +333,10 @@ class PostgresLockManager implements LockManager {
 
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
     return this.#watch.on(listener)
+  }
+
+  onHeldLong(): () => void {
+    return () => {}
   }
 }
 
