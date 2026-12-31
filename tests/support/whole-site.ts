@@ -27,7 +27,7 @@ const KINDS: Record<string, ItemKind> = {
   [ObjectTypes.Element]: 'element',
   [ObjectTypes.ElementContainer]: 'folder',
 }
-const DEFINITIONS = ['schema', 'components', 'css', 'scripts']
+const DEFINITIONS = ['schema', 'components', 'css', 'scripts', 'routes']
 
 const inWords = (value: unknown): string =>
   value !== null && typeof value === 'object'

@@ -151,7 +151,7 @@ import {
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
-import type { WorkspaceMerging } from './node-operations.ts'
+import type { PublishMade, WorkspaceMerging } from './node-operations.ts'
 import {
   HIDDEN_ITEM,
   namesJoined,
@@ -2303,6 +2303,22 @@ export function createWorkspacesApi(
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
         ...(until === undefined ? {} : { until }),
+        made: async (made) => {
+          for (const one of chosen) options.onClosed?.(one.key)
+          await ending.mail()
+          await untils.makeDue()
+          afterWrite(() => void goLive.recheckOthers())
+          const together =
+            chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
+          for (const one of chosen)
+            await audit(
+              principal,
+              'Publish',
+              one,
+              `Published "${one.name}"${together}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${namesSaid(made.warnings)}`,
+              client,
+            )
+        },
       }),
     ).catch(async (thrown: unknown) => {
       const error = asRequestRefused(thrown)
@@ -2320,22 +2336,6 @@ export function createWorkspacesApi(
         },
         409,
       )
-    if (!outcome.rehearsed) {
-      for (const one of chosen) options.onClosed?.(one.key)
-      await ending.mail()
-      await untils.makeDue()
-      afterWrite(() => void goLive.recheckOthers())
-      const together =
-        chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
-      for (const one of chosen)
-        await audit(
-          principal,
-          'Publish',
-          one,
-          `Published "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
-          client,
-        )
-    }
     return json(publishedAs(outcome))
   }
 
@@ -2395,6 +2395,8 @@ export function createWorkspacesApi(
       imported?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
+      /** What follows it at once, before its packages are installed. */
+      made?: (outcome: PublishMade) => Promise<void>
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
       until?: WorkspaceUntil | null | undefined
     },
@@ -2436,13 +2438,17 @@ export function createWorkspacesApi(
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.told === undefined ? {} : { told: run.told }),
         ...(run.until === undefined ? {} : { until: run.until }),
+        made: async (made) => {
+          await ending.mail()
+          await run.made?.(made)
+        },
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error
         return { ok: false as const, blockers: [error.message] }
       })
     if (!outcome.ok) return { refusals: [], blockers: outcome.blockers }
-    await ending.mail()
+    if (outcome.rehearsed) await ending.mail()
     return {
       refusals: [],
       blockers: [],
@@ -2589,17 +2595,20 @@ export function createWorkspacesApi(
         ...asked,
         rehearse: false,
         ...(scheduled ? { scheduledFor: scheduled.at } : {}),
+        made: async (made) => {
+          if (!made.changeId) return
+          options.onClosed?.(fresh.key)
+          await audit(
+            sender,
+            'Publish',
+            fresh,
+            `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(made.warnings)}`,
+            scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(fresh.key)
-      await audit(
-        sender,
-        'Publish',
-        fresh,
-        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(done.warnings)}`,
-        scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
-      )
       return {
         ok: true,
         changeId: done.changeId,
@@ -2717,17 +2726,19 @@ export function createWorkspacesApi(
         rehearse: false,
         uncovered: true,
         scheduledFor: scheduled.at,
+        made: async (made) => {
+          options.onClosed?.(one.key)
+          await audit(
+            principal,
+            'Publish',
+            one,
+            `Published "${one.name}": ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s), ${scheduled.said()}${namesSaid(made.warnings)}`,
+            NOBODY_ASKING,
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(one.key)
-      await audit(
-        principal,
-        'Publish',
-        one,
-        `Published "${one.name}": ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s), ${scheduled.said()}${namesSaid(done.warnings)}`,
-        NOBODY_ASKING,
-      )
       return { ok: true }
     },
     settle: async (one) => {

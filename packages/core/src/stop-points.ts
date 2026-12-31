@@ -9,6 +9,9 @@ export type StopPoint =
   | 'publish:committed'
   /** One of a published workspace's held media files is live, and others may not be. */
   | 'publish:media-file-live'
+  /** Packages a publish or an undo changed are to be installed; then those of one folder are, or failed. */
+  | 'packages:install'
+  | 'packages:folder'
   /** A staging holds its media files, and its transaction hasn't committed. */
   | 'staging:files-held'
   /** A staging into a new workspace, or an undo made in one, has written a part of it. */

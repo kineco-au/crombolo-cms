@@ -757,20 +757,28 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Someone it is shown to, and anyone reading Main's (`main/render`), is held to the
   page the path resolves to: one they may not read is 404, however the path is written
   (story `662`).
-- **Files the site reads only as it starts** (its `package.json` and lockfile,
-  `crombolo.config.ts`, routes, jobs, handlers, and middleware that is not in `components/middleware/`) are carried by an
+- **Files the site reads only as it starts** (its `package.json` and lockfile, those of `extensions/<id>/`,
+  `crombolo.config.ts`, routes, jobs, handlers, middleware that is not in `components/middleware/`, and what `package.json`
+  names as the site's code in `crombolo.code`) are carried by an
   administrator, or whoever holds *Install code on this site*, with `PUT /{key}/site-files { path, text }`, and listed as
-  taking effect at publish. An import puts them in its change too, but for `package.json` and the lockfile, which it names
-  (story `1220`, [`content-transfer.md`](content-transfer.md)).
+  taking effect at publish. An import puts them in its change too (story `1220`, [`content-transfer.md`](content-transfer.md)).
+  A file that isn't text is held by no change until story `1259`. (`server/src/held-code.ts`)
   - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
     status` and `/health` list the files until it has started again. Nothing is restarted by itself.
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
-    scripts and the like) is refused, with nothing written, as it is published, tried or undone. Where it is on, the files are
-    written and nothing is installed yet: run `bun install` before the restart.
+    scripts and the like) is refused, with nothing written, as it is published, tried or undone.
+  - **Packages are installed once the publish, or the undo, has gone through** and its files are in place: the site's own and those
+    of each extension's folder it changes, from the lockfile. No lock is held meanwhile, and the publish answers when it is done.
+    One that fails leaves the publish as it is: the site tries again every minute, and the publish, `crombolo status` and
+    `/health` say not to restart until it has worked. `crombolo revert` takes the change back. A server that stops halfway leaves
+    it to the next: `crombolo start` installs what is missing before it reads the site's code, and starts all the same where it
+    can't. A deploy doesn't restart a site whose packages aren't installed. An undo takes no package out of `node_modules` that
+    `bun install` leaves there. (`server/src/site-packages.ts`, `folder-install.ts`)
   - **Packages are tried before the publish.** One that changes them installs them first in a folder of its own,
     `.crombolo/trying/`, as `bun install --frozen-lockfile --ignore-scripts` would: ten minutes at most, outside any
     transaction, and the folder is taken away after. Where that fails the publish is refused with what the install said, and
-    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them.
+    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them:
+    an undo whose packages can't be had any more goes through, and says they aren't installed.
     Where the site's packages, or what the workspace holds, changed meanwhile, it is refused and can be published again.
   - **Given a time,** they are tried as the time is set, which is refused where they can't be installed; again within the hour
     before, telling whoever set it if they can't be; and at the time, before it goes live, so it may be minutes late. Meanwhile

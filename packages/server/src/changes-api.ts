@@ -257,6 +257,8 @@ export function createChangesApi(
     schema: () => WorkspaceSchema | undefined
     /** What the site takes of its own code while it runs (story 1220). */
     codeNotTaken(code: PublishedCode): Promise<string | undefined>
+    /** Installs the packages an undo changed, and says so where they aren't (story 1220). */
+    packagesSaid?(): Promise<string[]>
     nodeState?: NodeSchemaState
     /** Told after a revert that changed what is served. */
     onReverted?: () => void | Promise<void>
@@ -940,6 +942,7 @@ export function createChangesApi(
     await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
     if (reopened?.shared) await sharedAudit(reopened.key, reopened.shared, principal, client)
     await options.onReverted?.()
+    if (code.installs.length > 0) warnings.push(...((await options.packagesSaid?.()) ?? []))
     return json({
       revertId,
       ...(reopened ? { workspace: reopened.key, shared: reopened.shared?.says ?? [] } : {}),

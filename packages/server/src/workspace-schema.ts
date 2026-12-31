@@ -161,6 +161,7 @@ import {
   TypeInUseRefused,
   typeWaitedFor,
 } from './file-merge-refused.ts'
+import { codePatternsHere, isSiteCode, mayHoldCode, textOfFile } from './held-code.ts'
 import { finishWork, noteWork, type WorkHands } from './journal.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
@@ -183,7 +184,7 @@ import { hashAhead, publicBytesFor, publicLineAt } from './public-bytes.ts'
 import { FOLDER_KEEPER, publicInTheWay, publicPathProblem } from './public-paths.ts'
 import { type PublicWrite, type ReadyPublicFiles, withPublicReady } from './public-ready.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
-import { publishedCode } from './published-code.ts'
+import { foldersInstalled, isPackageFile, publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -199,6 +200,7 @@ import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mediaPoliciesIn, mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
+import { notePackages } from './site-packages.ts'
 import { publicFilesIn } from './site-public.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
@@ -304,7 +306,7 @@ export interface FileArea {
   copied: boolean
 }
 
-/** What each area's files end in, any where none is said; `site/` is held to `SITE_FILES` instead. */
+/** What each area's files end in, any where none is said; `site/` is held to `mayHoldCode` instead. */
 const AREA_EXTENSIONS = {
   'components/': ['.tsx', '.ts'],
   'stylesheets/': ['.css'],
@@ -340,10 +342,6 @@ export function fileAreasOf(config: CromboloConfig): FileArea[] {
   ]
 }
 
-/** Files the site reads only as it starts, which a workspace carries to its merge (story 377). */
-export const SITE_FILES =
-  /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware|handlers)\/.+\.(ts|tsx|js))$/
-
 /** A change made before 0.94 names a folder nothing reads now (story 521). */
 export const OLD_LAYOUT_PLACE =
   'is where releases before 0.94 kept definitions, which this release no longer reads'
@@ -376,7 +374,7 @@ export function changeFileProblem(key: string): string | undefined {
   if (!prefix) return 'is outside what a change carries'
   const rest = key.slice(prefix.length)
   if (prefix === 'site/')
-    return SITE_FILES.test(rest) ? undefined : 'is not a file the site reads as it starts'
+    return mayHoldCode(rest) ? undefined : 'is not a file the site reads as it starts'
   if (prefix === PUBLIC_FILES) return publicPathProblem(rest)
   const takes: readonly string[] = AREA_EXTENSIONS[prefix]
   return takes.some((e) => rest.toLowerCase().endsWith(e))
@@ -2045,18 +2043,21 @@ export function createWorkspaceSchema(
     const restart = settings
       .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
       .filter((id) => importedBySite(config, id))
-    const { restarts: code } = publishedCode(plan.writes, plan.befores)
+    const { restarts: code, installs } = publishedCode(plan.writes, plan.befores)
+    const packages = foldersInstalled(installs)
     const following: MainFiles = {
       files: readied(undo, await databaseId(tx), writing, follows.ready),
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
       ...(code.length > 0 ? { code } : {}),
+      ...(packages.length > 0 ? { packages } : {}),
       ...(views ? { views } : {}),
       ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
     }
     const noted =
       Object.keys(plan.writes).length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
+    if (packages.length > 0) await notePackages(tx, config.siteDir, packages)
     const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,
@@ -2211,9 +2212,14 @@ export function createWorkspaceSchema(
     startUpCode(): Map<string, string> {
       const out = new Map<string, string>()
       if (!existsSync(config.siteDir)) return out
-      for (const each of ['crombolo.config.ts', '{routes,jobs,middleware,handlers}/**/*'])
-        for (const path of new Bun.Glob(each).scanSync(config.siteDir))
-          if (SITE_FILES.test(path)) out.set(path, readFileSync(join(config.siteDir, path), 'utf8'))
+      const patterns = codePatternsHere(config.siteDir)
+      const places = ['crombolo.config.ts', '{routes,jobs,middleware,handlers}/**/*', ...patterns]
+      for (const each of places)
+        for (const path of new Bun.Glob(each).scanSync(config.siteDir)) {
+          if (out.has(path) || isPackageFile(path) || !isSiteCode(path, patterns)) continue
+          const text = textOfFile(join(config.siteDir, path))
+          if (text !== undefined) out.set(path, text)
+        }
       return out
     },
 
@@ -2317,7 +2323,8 @@ export function createWorkspaceSchema(
 
     /** Carries a file the site reads only as it starts to the merge (story 377). */
     async carry(workspaceId: number, path: string, text: string | null): Promise<boolean> {
-      if (!SITE_FILES.test(path)) return false
+      if (!isPlainFilePath(path) || !isSiteCode(path, codePatternsHere(config.siteDir)))
+        return false
       const store = new WorkspaceFileRepository(db)
       const key = `site/${path}`
       await db.locks.withLock(Locks.Schema, async () => {

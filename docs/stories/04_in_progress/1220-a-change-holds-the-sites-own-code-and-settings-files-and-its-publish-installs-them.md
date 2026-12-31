@@ -77,20 +77,20 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 ## Acceptance criteria
 
-- [ ] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out.
-- [ ] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again.
-- [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
-- [ ] Where packages can't be installed, the publish is refused with nothing written.
+- [x] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out. (`all-site-code-in-change`)
+- [x] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again. (`packages-installed`)
+- [x] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed. (`packages-installed`, `site-deploy-packages-cli`)
+- [x] Where packages can't be installed, the publish is refused with nothing written. (`site-code-in-change`)
 - [x] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it. (`packages-tried`, `packages-tried-at-their-time`)
-- [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
+- [x] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way. (`packages-installed`; `restart.integration` for one finished before a real start)
 - [x] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*. (`site-code-in-change`, `one-set-of-permissions`)
-- [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
-- [ ] An undo installs an extension's own folder again as well as the site's.
-- [ ] What decision 1 adds is held and published the same way.
+- [x] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`. (`site-code-in-change`, `site-deploy-packages-cli`)
+- [x] An undo installs an extension's own folder again as well as the site's. (`all-site-code-in-change`)
+- [x] What decision 1 adds is held and published the same way. (`all-site-code-in-change`; files that aren't text wait for `1259`)
 - [x] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file. (`code-from-host`: an import, a deploy, a workspace pushed, a change sent, a workspace's file, and one held from before)
 - [x] Several servers without a shared folder: as decision 2 says, with a test. (`servers-without-a-shared-folder`, `site-deploy-cli`)
-- [ ] The pairs and sequences of `938` publish and undo a change with a start-up file in it.
-- [ ] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.
+- [x] The pairs and sequences of `938` publish and undo a change with a start-up file in it. (`operation-pairs-types-workspace`, `operation-sequences`)
+- [x] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.
 
 ## Implementation
 
@@ -107,7 +107,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 **What a publish asked before,** tested before anything was changed: an administrator in a workspace, *Apply changes* and *Install code* for an import left as it came, and a CI rule published its own deploy with the config in it. An undo asked for an administrator.
 
-**Part two, so far.** The install is still to come.
+**Part two.**
 
 - **Migration `187`,** `server.place`: the id of the folder each server runs in. `serverPlaces` reads it apart from `liveNodes`, which `crombolo upgrade` calls before the column is there.
 - **Servers that share no folder.** `folderShared` in `published-code.ts` says `shared`, `apart` or `unsaid` of the servers seen in the last minute. One of this release that names no folder counts as another folder; one of an earlier release makes it `unsaid`. A publish, its rehearsal and an undo that hold the site's own code are refused in the last two (`codeNotTaken`), each in its own words.
@@ -120,6 +120,22 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - **The trial.** `tryPackages` in `package-trial.ts` installs the package files as they would be after the publish in `.crombolo/trying/<id>/`, beside links to what an install reads of the site: `.npmrc`, `bunfig.toml`, folders named by `file:`, patches, and copies of its workspaces' `package.json`. `package-trials.ts` says which packages some workspaces change together, and in the publish's transaction that they are still those tried (`since`). A publish rehearses itself first, so that what else refuses it is said without the wait.
 - **At its time.** The trial is beside the timer's loop (`trials-beside.ts`): who passes, who waits and who was missed are functions of their own, with tables. How late it was is worked out after the trial. One that passes and is refused waits for those before it, as what stops it may be that they aren't live yet.
 - **A request that waits for a trial** isn't cut off: none from somebody signed in is, while it is answered (`1237`). The trial has a limit of its own.
-- **An undo isn't tried** before it is made; the install will answer for it.
+- **An undo isn't tried** before it is made; the install answers for it.
 
 *What the tests written first showed:* a package the registry hasn't, and a lockfile that doesn't match, were published and written; a time was given to one that could never be installed; at its time it went live.
+
+**Part three: the install, and all the code a package carries.**
+
+- **The install** is `installPackages` (`site-packages.ts`), behind which a host's own can come (`1226`). The publish and the undo note the folders in their transaction, as `site-packages` on the journal. It has no lock of the database, so no other publish waits for it. A lock file in the folder keeps two processes apart.
+- **What follows a publish at once** (its audit entry, the workspace closed, mail) is done before the install (`made` in `node-operations.ts`): an install takes minutes, and a server stopped in it lost the entry. How late a scheduled publish was is worked out there too.
+- **`crombolo start`** installs before each server it spawns, from `.crombolo/packages-wait.json`, as it has no database open and the config itself may import a package. It starts all the same where that fails.
+- **A deploy** is told by the site that its packages aren't installed (`notInstalled`), and ends without restarting it.
+- **All the code a package carries** is decided in `held-code.ts`: whatever isn't barred by `isNeverCode`, for what comes in a package; the site's fixed names and what its `crombolo.code` names, for one put in by hand.
+- **Files edited on disk** are still listed nowhere, as planned.
+- **A change from another site that takes a start-up file away** took it as nothing to do: a workspace was thought to have no such file. It is read from Main now (`change-transfer.ts`).
+- **A package kept in the site** (`bundles/*.tgz`, named with `file:`) isn't text, so no change holds it yet. Where `package.json` names one the site doesn't have, the trial refuses the publish, a deploy's too, until `1259` holds such files. In 0.117.0 the deploy wrote it.
+- **`node_modules`** keeps what nothing asks for any more after an undo, as `bun install` leaves it.
+
+*What the tests written first showed:* a publish of new packages wrote the files and installed nothing, and its undo too; an import left `package.json` and `src/` out and named them; the undo of a route, taken to a second site, left the route there; a deploy went on to restart a site whose packages weren't installed.
+
+No migration in this part, and no new command: `changes publish`, `workspace publish`, `revert`, `site deploy` and `start` do it.

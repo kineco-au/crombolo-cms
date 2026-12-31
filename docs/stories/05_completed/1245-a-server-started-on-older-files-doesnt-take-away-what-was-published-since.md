@@ -68,4 +68,4 @@ A start and a workspace's opening take a folder that is behind as behind: an ear
 
 **What a workspace opened on a server that is behind starts from:** the site's list, so the published files. That server's own disk is older until `1157`, so it draws the older template in Main, and a workspace that changes one of those files is told, when it is published from that server, that it *was changed in both the workspace and Main*, though nobody else changed it. That wording stays until `1157`.
 
-No operation or command is added, so there is no new pair of operations. Public files are untried: `1221` puts them in a table of their own.
+No operation or command is added, so there is no new pair of operations. Public files (`1221`), tried once both had landed: Main's list never has one, so with a published one missing from a server's disk or older there, a workspace opened on it and a start record nothing.

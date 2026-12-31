@@ -41,6 +41,7 @@ import {
   provenanceProblem,
   type RestartOutcome,
   readSeed,
+  restartPending,
   type ServerHandle,
   settleMain,
   siteBundleTrust,
@@ -224,6 +225,8 @@ export interface Started {
 
 /** Boots the site and says how to reach it; it serves until a signal stops it. */
 export async function serveSite(io: Io, options: StartOptions): Promise<Started> {
+  // What a publish puts in place while it starts waits for the next one.
+  const waiting = restartPending(cwd())
   const config = await siteConfig()
   // Before the migration and the seed, so a clash with the container stack is
   // reported in a second rather than after the database work. A restart's new
@@ -235,8 +238,7 @@ export async function serveSite(io: Io, options: StartOptions): Promise<Started>
   const { listening, server, bundles } = isRestartChild()
     ? await bootForRestart(io, config, options)
     : await bootWithRetries(io, config, options)
-  // It runs the site's code as it is now, so nothing waits for a restart.
-  clearRestartPending(config.siteDir)
+  clearRestartPending(config.siteDir, waiting)
   const seededAdminPassword = server.seededAdminPassword
   const backoffice =
     config.role === 'all' || config.role === 'api'
