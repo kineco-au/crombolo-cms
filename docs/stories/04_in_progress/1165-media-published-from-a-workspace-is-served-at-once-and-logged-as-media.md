@@ -21,7 +21,19 @@ Found 2026-12-31 while building `1126`, confirmed on SQLite. From `1114` on, med
 
 ## Acceptance criteria
 
-- [ ] A renamed, replaced, moved, deleted and new media item is served as published at once, by the server that published.
-- [ ] The audit log has media as media and Library items as Library items, and a page's history route answers nothing for either.
-- [ ] No new `crombolo` command and no operation added.
-- [ ] Tested on SQLite and Postgres. Release notes.
+- [x] A renamed, replaced, moved, deleted and new media item is served as published at once, by the server that published.
+- [x] The audit log has media as media and Library items as Library items, and a page's history route answers nothing for either.
+- [x] No new `crombolo` command and no operation added.
+- [x] Tested on SQLite and Postgres. Release notes.
+
+## Implementation
+
+**Failing first, 2026-12-31** (`tests/published-media-at-once.test.ts`). Right after a publish, a renamed and a replaced item, a file in a moved folder, a deleted file and a file in a deleted folder were all as before. New media was right already, as the cache doesn't remember what it didn't find.
+
+1. **It was more than a wait.** Two things were never said to any server, so its media cache went on with them until something else emptied it:
+   - *An item only saved.* The media operations say so for a direct save; the publish writes through the repository, which doesn't. The publish names its media now (`workspace-merge-run.ts`).
+   - *What is beneath an item moved or deleted.* The repository named the item and not the path it left. It names both now (`#instructContent`), as the media operations do.
+2. **At once.** After the publish, its server reads what was said since it began and applies it (`mediaToldSince` in `schema.ts`), the same as its next poll would. So a release and a scheduled publish do too, on the server that makes them.
+3. **The audit log.** An event of a publish says what kind it is of, and `auditEntryFor` writes media as `Media` in category `media` and a Library item as `Element`. Media changed in a workspace was logged as a page as well, before any publish; that is the same function, so it is right too. A page's history answers nothing for either.
+
+No operation and no command added. Nothing changes in what an operation does to the site, so the pairs and sequences are as they were.

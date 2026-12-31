@@ -47,6 +47,7 @@ import {
   type Db,
   DocumentRepository,
   Locks,
+  latestCheckpoint,
   type NodeSchemaState,
   ReadAhead,
   RedirectRepository,
@@ -87,6 +88,7 @@ import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
+import { mediaToldSince } from './schema.ts'
 import {
   noteToPutLive,
   putHeldFilesLive,
@@ -503,7 +505,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       db,
       repository: { ...repository, workspace: workspace.id },
       // An earlier version is deleted in Main alone.
-      events: workspaceAuditSink(workspace.name) as MediaEventSink,
+      events: workspaceAuditSink(workspace.name, 'media') as MediaEventSink,
       files: options.mediaFiles,
       refusalReason,
     })
@@ -861,6 +863,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await workspaceSchema?.reconcile()
       const files = filesFor(run.told === undefined ? principal : run.told)
       const before = run.rehearse ? [] : await addressesBefore(list)
+      const mediaFrom = await latestCheckpoint(db)
       let late = false
       const after = async (work: () => Promise<void>) => {
         const done = await follow(names, work)
@@ -928,6 +931,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await after(media.finishDeleting)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
+      const shown = cache?.media
+      if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
       return late
         ? { ...outcome, warnings: [...(outcome.warnings ?? []), PUBLISHED_NOT_FINISHED] }

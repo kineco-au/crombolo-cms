@@ -1228,7 +1228,7 @@ export async function runWorkspaceMerge(
           return
         }
         const merging = list.map((w) => w.id)
-        const waiting: Array<{ event: DocumentEvent; at: Date }> = []
+        const waiting: Array<{ event: DocumentEvent; at: Date; kind?: ContentKind }> = []
         /** Writes what was recorded, as the pages stand now: before anything moves or goes. */
         const flush = async () => {
           const some = waiting.splice(0)
@@ -1237,12 +1237,12 @@ export async function runWorkspaceMerge(
             await options.events.recordAll(tx, some, options.actor, merging)
           else for (const { event } of some) await options.events.record(tx, event, options.actor)
         }
-        const later = async (event: DocumentEvent) => {
+        const later = async (event: DocumentEvent, kind?: ContentKind) => {
           events.push(event)
-          waiting.push({ event, at: new Date() })
+          waiting.push({ event, at: new Date(), ...(kind ? { kind } : {}) })
         }
-        const record = async (event: DocumentEvent) => {
-          await later(event)
+        const record = async (event: DocumentEvent, kind?: ContentKind) => {
+          await later(event, kind)
           await flush()
         }
         const merged: Done['merged'] = []
@@ -1297,7 +1297,7 @@ export async function runWorkspaceMerge(
             refuse(`"${page.name}": its schedule could not be set, as it is not in Main.`)
             return false
           }
-          await record({ type: 'scheduled', key: page.key })
+          await record({ type: 'scheduled', key: page.key }, page.kind)
           if (page.kind === 'document') saying.push(...scheduledOutcomes(page, page.entries))
           const path = `schedules/${page.key}`
           const held = items.findIndex((i) => i.path === path)
@@ -1452,7 +1452,7 @@ export async function runWorkspaceMerge(
                 } as SaveDocumentInput,
                 { answer: false },
               )
-              await record({ type: 'saved', key: now.key })
+              await record({ type: 'saved', key: now.key }, draft.kind as ContentKind)
               page.eventId = (await repo.eventMarkers(now.key))?.head ?? page.eventId
             }
           // Story 544: settings name media the workspace made, so they follow its pages.
@@ -1725,7 +1725,7 @@ async function apply(
   sharedAll: DocumentRepository,
   tx: Db,
   plan: MergePlan,
-  record: (event: DocumentEvent) => Promise<void>,
+  record: (event: DocumentEvent, kind?: ContentKind) => Promise<void>,
   options: WorkspaceMergeOptions,
   out: Pick<Done, 'merged' | 'done'> & {
     /** Story 783: what it did to each page, for its workspace's event. */
@@ -1740,7 +1740,7 @@ async function apply(
     pages: PageChange[]
     removed: ChangeItemInput[]
     /** Records an event with those of the other pages written. */
-    later(event: DocumentEvent): Promise<void>
+    later(event: DocumentEvent, kind?: ContentKind): Promise<void>
     /** The pages are written: what was recorded of them, and what is to be indexed, goes in. */
     written(): Promise<void>
     /** What Main's definitions refuse of a page as it is written: the merge is undone. */
@@ -1850,7 +1850,7 @@ async function apply(
     const before = await shared.eventMarkers(pending.key)
     if (!(await moveTo(pending, { accessChecked: true }))) continue
     await nameWhere(pending.key)
-    await record({ type: 'moved', key: pending.key, from })
+    await record({ type: 'moved', key: pending.key, from }, pending.objectKind)
     const along = await shared.keysBelow(pending.key)
     outOfBin.set(pending.nodeId, { from, along, before })
   }
@@ -1945,7 +1945,7 @@ async function apply(
             out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
           }
         await shared.update(save, { answer: false })
-        await out.later({ type: page.made ? 'created' : 'saved', key: page.key })
+        await out.later({ type: page.made ? 'created' : 'saved', key: page.key }, page.kind)
         say('changed', null)
       }
       const why = placement.get(page.key)
@@ -1967,7 +1967,7 @@ async function apply(
             out.refuse(`"${pagePlan.name}": ${error.message}`)
             continue
           }
-          await out.later({ type: 'published', key: page.key, cultures })
+          await out.later({ type: 'published', key: page.key, cultures }, page.kind)
           say('published', cultures)
           published = true
         }
@@ -1981,7 +1981,7 @@ async function apply(
             out.refuse(`"${pagePlan.name}": it could not be taken down, as it is not in Main.`)
             continue
           }
-          await out.later({ type: 'unpublished', key: page.key, cultures })
+          await out.later({ type: 'unpublished', key: page.key, cultures }, page.kind)
           say('unpublished', cultures)
           unpublished = true
           takenDown.set(normaliseUuid(page.key), cultures ?? [])
@@ -2074,6 +2074,14 @@ async function apply(
       payload: { publicAccess: true },
       by: options.repository?.nodeId,
     })
+  // Story 1165: a save says nothing itself of media, as the media operations do for theirs.
+  const media = plan.pages.flatMap(({ page }) => (page.kind === 'media' ? [page.key] : []))
+  if (media.length > 0)
+    await appendCacheInstruction(tx, {
+      kind: 'content',
+      payload: { media },
+      by: options.repository?.nodeId,
+    })
 
   // Story 411: each parent's children's order before its first reorder, for the change.
   const orders = new Map<
@@ -2154,7 +2162,7 @@ async function apply(
     for (const pending of sorts) {
       if (elsewhere.has(pending.nodeId)) continue
       const key = pending.key as string
-      await out.later({ type: 'sorted', parentKey: parentOf.get(key) ?? null })
+      await out.later({ type: 'sorted', parentKey: parentOf.get(key) ?? null }, pending.objectKind)
       out.done.push({ key, name: pending.name, kind: pending.kind })
       if (out.pages.some((p) => p.key === key)) continue
       const at = await reader.ofKind(pending.objectKind ?? 'document').eventMarkers(key)
@@ -2215,7 +2223,7 @@ async function apply(
       const { to } = moved
       if (!left) {
         await nameWhere(key)
-        await record({ type: 'moved', key, from })
+        await record({ type: 'moved', key, from }, pending.objectKind)
       }
       if (pending.sortOrder !== null) {
         await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
@@ -2239,7 +2247,7 @@ async function apply(
         out.refuse(`"${pending.name}": it could not be moved to the recycle bin in Main.`)
         continue
       }
-      await record({ type: 'trashed', key })
+      await record({ type: 'trashed', key }, pending.objectKind)
     } else if (pending.kind === 'delete') {
       if (!rulesDropped) {
         rulesDropped = true
@@ -2256,7 +2264,7 @@ async function apply(
         out.refuse(`"${pending.name}": it could not be deleted in Main.`)
         continue
       }
-      await record({ type: 'deleted', key, name: pending.name })
+      await record({ type: 'deleted', key, name: pending.name }, pending.objectKind)
     }
     out.done.push({ key, name: pending.name, kind: pending.kind })
     if ((pending.objectKind ?? 'document') === 'document' && pending.kind !== 'orphaned')

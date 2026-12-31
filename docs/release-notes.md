@@ -141,6 +141,11 @@ point at `docs/stories/`.
 - **What one change deleted and a later one restored is in its place on the other site (1164).** Among A, B, C and D, B was deleted by one change and restored by another, which puts it last. Staged on a second site in one workspace, the two left B where it had been there: A, B, C, D and not A, C, D, B. Both sites have the same order now, for pages and media.
   No migration and no new command. `docs/changes.md`.
 
+- **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
+  The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
+
+  *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
