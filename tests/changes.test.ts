@@ -144,6 +144,8 @@ type ChangeView = {
     name: string | null
     live: boolean
     wasLive: boolean
+    did?: string
+    path?: string[]
   }>
   pageEdits?: number
 }
@@ -192,10 +194,12 @@ describe(`changes (${dialectUnderTest})`, () => {
       {
         key: home,
         action: 'update',
+        did: 'edited',
         kind: 'document',
         name: 'Sale home',
         live: true,
         wasLive: true,
+        path: [],
       },
     ])
   })
