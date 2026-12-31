@@ -25,6 +25,8 @@ export interface Taken {
   status: number
   conflicts: string[]
   notes: string[]
+  /** What its publish there said besides. */
+  warnings: string[]
   change: ChangeBundle
   /** The workspace it was staged in, which stays open where something was in the way. */
   workspace?: string
@@ -126,14 +128,17 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     }
     const says = (list: Array<{ says: string }> = []) => list.map((each) => each.says)
     const conflicts = says(answer.conflicts)
+    const warnings: string[] = []
     if (staged.ok && conflicts.length === 0 && answer.workspace) {
       await between?.(answer.workspace)
       const published = await publishedThere(second, answer.workspace)
       if (!published.ok) conflicts.push(await published.text())
+      else warnings.push(...(((await published.json()) as { warnings?: string[] }).warnings ?? []))
       await closeChanges(second)
     }
     const { workspace } = answer
-    return { status: staged.status, conflicts, notes: says(answer.notes), change, workspace }
+    const notes = says(answer.notes)
+    return { status: staged.status, conflicts, notes, warnings, change, workspace }
   }
 
   return {

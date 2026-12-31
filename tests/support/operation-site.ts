@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { connect, type DialectName, NodeRepository } from '@crombolo/data'
-import { encodePng, installBundleContent, VERSION } from '@crombolo/server'
-import { exportBundle, revertRun, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { encodePng, installBundleContent, revertImport, VERSION } from '@crombolo/server'
+import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { someone } from './content-site.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import type { Item, ItemKind, State } from './operation-rules.ts'
@@ -521,7 +521,14 @@ export async function reverted(
   if (!s.imports?.has(change)) return s.send('POST', `${CHANGES}/${change}/revert`, {})
   const { config } = s.h.server
   const { nodeId, backOfficePath } = config
-  const done = await revertRun(s.db, change, { nodeId, backOfficePath, mayOpen: 'everyone' })
+  // A file changed since stays, as whoever undoes it may answer.
+  const done = await revertImport(
+    s.db,
+    config,
+    change,
+    { nodeId, backOfficePath, mayOpen: 'everyone' },
+    { changedFiles: 'skip' },
+  )
   if (!done.runId)
     return Response.json(
       { message: done.check.findings.map((f) => f.message).join(' ') },

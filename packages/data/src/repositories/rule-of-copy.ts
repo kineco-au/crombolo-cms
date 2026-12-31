@@ -18,7 +18,9 @@ async function chainOf(db: Db, node: NodeRow, workspace?: number): Promise<strin
   const seen = new Set<number>()
   for (let at: NodeRow | undefined = node; at && !seen.has(at.id); ) {
     seen.add(at.id)
-    const place: NodePlace | undefined = (await nodePlaces(db, [at], workspace)).get(at.id)
+    const place: NodePlace | undefined = (
+      await nodePlaces(db, [at], workspace, { asMoved: true })
+    ).get(at.id)
     above.push(...[...(place?.chain ?? [])].reverse())
     const top: string | undefined = place?.chain[0]
     if (!place?.trashed || top === undefined) break
