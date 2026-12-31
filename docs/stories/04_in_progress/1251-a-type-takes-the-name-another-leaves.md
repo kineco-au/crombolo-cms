@@ -26,6 +26,7 @@ No command and no operation is added. What a publish takes in is as it was, but 
 - [x] So is a type of one kind that takes the name a type of another kind leaves.
 - [x] Each keeps its key, its fields, its items and its template.
 - [x] Fields and data types that take each other’s names in one change are saved as the files have them.
+- [x] Undone, each has its name back, its key and its values: types, fields and data types, where the files state no key.
 - [x] The doc says since when it has been so, and what a failed publish left behind.
 - [x] The three tests of `1242` publish again.
 - [x] The tests fail before the change, and pass after it on SQLite and Postgres.
@@ -48,4 +49,10 @@ No command and no operation is added. What a publish takes in is as it was, but 
 - **Data types** had a fault with no error. One made under the old name of a renamed one was saved over it, where its file was read first, and the renamed one’s key was written into its file. One renamed to the name of a removed one left both, with the same alias. The back office keeps a data type’s alias as it is renamed, so this was only by files changed by hand, `crombolo types rename`, or an import. A data type is now the one with its key, those renamed are saved first (`renamedFirst`), and one is retired by its key.
 - **Templates:** a type deleted leaves its template, and another page type renamed to its name was a server error, in Main and in a workspace. It is now refused, 409, “Nothing was changed: there is already a template named "last".”, as `crombolo types rename` says it. With the template deleted too, it is renamed.
 
-No operation is new, and none does another thing than before where it worked, so the pairs and sequences are as they were.
+**Undone, the names went back and not what they named.** An undo puts the files back as they were, and most state no key. The sync then took a definition by its alias: the one that had the alias since, not the one the file had been of. For types this couldn’t be reached, as their publish failed. For **fields** it could, and it was so in 0.117.1, tried there: two fields that change names, published and undone, left each page with the one’s value in the other’s field. A field renamed with a new one under its old name, undone, kept the new one and took the renamed one away with its values.
+
+A definition whose file states no key is now the one that has its derived key, where the site has that, and only then the one with its alias (`keysClaimed`, `resolveTypeKeys`). 18 of 19 tests of this failed first: six changes each to types, fields and data types, and the pages of two types. The same rule holds for a file written by hand, and is what “the key it would get” meant already (`161`).
+
+A page whose fields an earlier release left so by an undo isn’t mended: nothing says which was meant. Its versions from before the undo have the values where they were.
+
+No operation or command is new. An undo of a change to types now gives names back as above. It isn’t added to the pairs and sequences, which rename no two types or fields into each other’s names: `tests/names-taken-over.test.ts` tries it, on both databases.

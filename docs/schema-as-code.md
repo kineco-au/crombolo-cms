@@ -1372,6 +1372,9 @@ Removing a property from a file does **not** delete anything:
   under its old name, one renamed to a removed one's, or two that change names. Each is known by its key, and types
   leave their names before any is saved (`namesTaken`, `names-taken.ts`). Prepared ahead of a cut-over, a removed type's
   name can't be given to another yet, and the sync says so.
+- **A file with no `key` means the definition with its derived key**, where the site has it, whatever has the alias now,
+  and else the one with its alias (story 1251, `keysClaimed`). So files put back by an undo give each type, field and
+  data type its own name again.
 - **Reintroducing the property revives it.** By `key` when the file still has
   one. When a hand-edited file re-adds the alias *without* a key, the sync
   matches a retired property of that alias on the same type and revives it,

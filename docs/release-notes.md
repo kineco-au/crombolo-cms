@@ -437,6 +437,7 @@ point at `docs/stories/`.
 - **What is asked before a form's field goes says how many entries answered it (1244).** Removing or renaming a field of a form with entries said "No pages", or no number at all. It now says "3 entries have an answer to it", and a form's type "3 entries were sent with it". The publish screen, a request, `crombolo workspace status` and `workspace publish` say it, and their JSON has `entries`. Nobody is told more of an entry than the number.
 
 - **A type can take the name another leaves in the same publish (1251).** A type renamed in a workspace with another made under its old name, one renamed to the name of a type deleted there, or two that change names, stopped the publish with a server error. Nothing was changed by it. They are published now. This was so in 0.117.1 too.
+  - **Undoing a change that had moved a field's name to another field put the values in the wrong fields.** This was so in 0.117.1 too, for a field renamed with another made under its old name, or two that changed names, where the type's file states no `key`. The undo now gives each field its own name and values back. A page left so by an earlier undo isn't mended: roll it back to a version from before, or publish its values again.
   - Files that rename a data type and give its old name to another no longer save the one over the other. Only files changed by hand, `crombolo types rename` or an import could do this.
   - A page type renamed to a name whose template is there already is refused, and says so. It was a server error.
 
