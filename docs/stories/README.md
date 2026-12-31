@@ -420,6 +420,7 @@ it.
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
+| `1228` | A workflow saved on a site running older files keeps the others (0.118.0) | must | S | in progress | 1224 |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 
