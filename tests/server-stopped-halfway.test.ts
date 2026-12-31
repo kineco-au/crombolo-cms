@@ -17,7 +17,6 @@ import { MEDIA_JOBS } from '@crombolo/content'
 import type { StopPoint } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  type Db,
   NodeRepository,
   TransferRunRepository,
   UnfinishedWorkRepository,
@@ -30,7 +29,7 @@ import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.
 import { mediaMaker } from './support/media-commands.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
-import { stoppable } from './support/stops.ts'
+import { jobsLeft, stoppable } from './support/stops.ts'
 import { BULLETIN, bulletinLive } from './support/two-languages.ts'
 
 setDefaultTimeout(600_000)
@@ -302,17 +301,6 @@ for (const beside of [false, true])
           [MEDIA_JOBS.delete]: { key, fromBin: false, by },
           [MEDIA_JOBS.emptyBin]: { by },
         })[name]
-      // The job of a server that stopped is taken up once it has been silent for two minutes.
-      const takenUp = async (db: Db, h: Harness) => {
-        await db.q
-          .updateTable('job')
-          .set({ claimed_at: new Date(0).toISOString().replace('T', ' ').slice(0, 19) as never })
-          .where('state', '=', 'running')
-          .execute()
-        await h.server.backgroundJobs.runDue()
-        const left = await db.q.selectFrom('job').select(['name', 'state', 'last_error']).execute()
-        return left.filter(({ state }) => state !== 'succeeded')
-      }
       const after: Record<string, unknown> = {
         [MEDIA_JOBS.trash]: [true, -21],
         [MEDIA_JOBS.restore]: [false, -1],
@@ -327,9 +315,10 @@ for (const beside of [false, true])
             await s.killed({ point, job: { name, payload: payload(name, key) } }),
             `${name} ${point}`,
           ).toBe(true)
+          await s.silent()
           const seen = await s.started(async (h) => {
             const { db } = h.server
-            const left = await takenUp(db, h)
+            const left = await jobsLeft(h)
             const nodes = new NodeRepository(db)
             const node = name === MEDIA_JOBS.emptyBin ? undefined : await nodes.byKey(key)
             const parent = node && (await nodes.byId(node.parentId))
@@ -747,7 +736,9 @@ for (const beside of [false, true])
       expect(s.prepared(s.root).length).toBeGreaterThan(0)
       expect(await s.after()).toEqual({ ...WAS, ...left, extra: false })
       expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
-      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      // The change is committed, so the server beside may have written the type's file already.
+      const type = beside ? s.at(s.root).type : false
+      expect({ ...s.at(s.root), folder: false }).toEqual({ ...WAS, type })
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
       expect((await s.newest()).kind).toBe('published-workspace')
     })

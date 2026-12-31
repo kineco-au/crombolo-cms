@@ -109,6 +109,15 @@ export async function stoppable(
     }
   }
 
+  const inDb = async <T>(work: (db: Db) => Promise<T>): Promise<T> => {
+    const db = await connect({ dialect: kept.dialect, file: kept.sqliteFile })
+    try {
+      return await work(db)
+    } finally {
+      await db.close()
+    }
+  }
+
   return {
     h: site.h,
     root: site.root,
@@ -118,13 +127,31 @@ export async function stoppable(
     /** What the last that got to its end answered. */
     answered: () => answered,
     started,
-    async inDb<T>(work: (db: Db) => Promise<T>): Promise<T> {
-      const db = await connect({ dialect: kept.dialect, file: kept.sqliteFile })
-      try {
-        return await work(db)
-      } finally {
-        await db.close()
-      }
-    },
+    inDb,
+    /** Makes the killed server's jobs as silent as they are two minutes later; before `started`. */
+    silent: () =>
+      inDb((db) =>
+        db.q
+          .updateTable('job')
+          .set({ claimed_at: '1970-01-01 00:00:00' as never })
+          .where('state', '=', 'running')
+          .where('claimed_by', 'like', 'stopped#%')
+          .execute(),
+      ),
+  }
+}
+
+/** Runs what is due until every job is done, whichever server takes it up; those that aren't in time. */
+export async function jobsLeft(h: Harness, withinMs = 20_000) {
+  const until = Date.now() + withinMs
+  for (;;) {
+    await h.server.backgroundJobs.runDue()
+    const jobs = await h.server.db.q
+      .selectFrom('job')
+      .select(['name', 'state', 'last_error'])
+      .execute()
+    const left = jobs.filter(({ state }) => state !== 'succeeded')
+    if (left.length === 0 || Date.now() > until) return left
+    await Bun.sleep(100)
   }
 }

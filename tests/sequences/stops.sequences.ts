@@ -23,7 +23,7 @@ import type { Cleanup } from '../support/one-language-sites.ts'
 import { published } from '../support/published.ts'
 import { otherSite, siteOf } from '../support/replaced-site.ts'
 import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
-import { stoppable } from '../support/stops.ts'
+import { jobsLeft, stoppable } from '../support/stops.ts'
 import { BULLETIN, bulletinLive } from '../support/two-languages.ts'
 
 /** Runs a command that changes the site, and publishes what it changed. */
@@ -265,18 +265,11 @@ const SERVED: Record<string, Work> = {
       afterMs: afterMs(150),
       job: { name: MEDIA_JOBS.delete, payload: { key, fromBin: false, by: { name: 'test' } } },
     })
-    const left = await on.s.started(async (h) => {
-      const { db } = h.server
-      await db.q
-        .updateTable('job')
-        .set({ claimed_at: '1970-01-01 00:00:00' as never })
-        .where('state', '=', 'running')
-        .execute()
-      await h.server.backgroundJobs.runDue()
-      const jobs = await db.q.selectFrom('job').select(['state', 'last_error']).execute()
-      const unfinished = jobs.filter(({ state }) => state !== 'succeeded')
-      return [unfinished, (await h.call(`${V1}/media/${key}`)).status]
-    })
+    await on.s.silent()
+    const left = await on.s.started(async (h) => [
+      await jobsLeft(h),
+      (await h.call(`${V1}/media/${key}`)).status,
+    ])
     const queued = await on.s.inDb((db) =>
       db.q.selectFrom('job').select('id').where('payload', 'like', `%${key}%`).execute(),
     )

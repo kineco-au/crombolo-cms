@@ -1565,6 +1565,10 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
 
+**A job of a server that died** rightly stays *running* for about three minutes: a running job says it is alive every 30 seconds, one silent for two minutes is taken up again,
+and a server looks for those at most once a minute. So a test calls `silent()` before `started`, which makes the killed server's jobs that old, then `jobsLeft(h)`, which runs what is due until nothing is left.
+One look isn't enough: the server that was started may have just looked itself, and be doing the job.
+
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
 those files. What the site is afterwards is the work done, or not begun.
 
