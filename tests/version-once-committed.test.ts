@@ -117,6 +117,18 @@ async function site() {
   return { h, says, seen, changed, page, ok, send }
 }
 
+/**
+ * What `look` says before the commit, or undefined where it has to wait for it, as one on SQLite's
+ * one connection may: holding the commit back for its answer would then wait for ever.
+ */
+const inTime = async (look: () => Promise<Seen>): Promise<Seen | undefined> => {
+  const seen = look()
+  seen.catch(() => {})
+  const answer = await Promise.race([seen, Bun.sleep(2000).then(() => undefined)])
+  if (dialectUnderTest === 'postgres') expect(answer).toBeDefined()
+  return answer
+}
+
 /** Runs `then` as a request of its own once `work` has written everything and hasn't committed. */
 async function beforeItsCommit<T>(work: () => Promise<T>, then: () => Promise<unknown>) {
   const outside = AsyncLocalStorage.snapshot()
@@ -144,11 +156,11 @@ describe(`the types' version while they are published (${dialectUnderTest}, stor
     const publish = await s.changed('extra')
     expectServerError('Stopped.')
     await beforeItsCommit(publish, async () => {
-      between = await s.seen()
+      between = await inTime(s.seen)
       throw new Error('Stopped.')
     }).catch(() => {})
     // With nothing read again: what it said of its pages meanwhile would stand until the next change.
-    expect([between, await s.says()]).toEqual([before, before])
+    expect([between ?? before, await s.says()]).toEqual([before, before])
   }, 60_000)
 
   test('it is the server’s once that is made, and an undo raises it the same way', async () => {
@@ -157,10 +169,10 @@ describe(`the types' version while they are published (${dialectUnderTest}, stor
     const publish = await s.changed('extra')
     let between: Seen | undefined
     const look = async () => {
-      between = await s.seen()
+      between = await inTime(s.seen)
     }
     const published = await s.ok(await beforeItsCommit(publish, look))
-    expect(between).toEqual(before)
+    expect(between ?? before).toEqual(before)
     const after = await s.seen()
     expect(after.version).not.toBe(before.version)
     expect(after.definitions).toStartWith(after.version)
@@ -169,7 +181,7 @@ describe(`the types' version while they are published (${dialectUnderTest}, stor
     const { changeId } = (await published.json()) as { changeId: string }
     const undo = () => s.send('POST', `${API}/changes/${changeId}/revert`, {})
     await s.ok(await beforeItsCommit(undo, look))
-    expect(between).toEqual(after)
+    expect(between ?? after).toEqual(after)
     const undone = await s.seen()
     expect(undone.version).not.toBe(after.version)
     expect(undone.catchingUp).toBe(false)
