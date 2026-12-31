@@ -75,7 +75,7 @@ async function keyOf(page: Page, site: string, name: string) {
 
 type Read = {
   values: Array<{ alias: string; value: unknown }>
-  variants: Array<{ state: string; scheduledPublishDate: string | null }>
+  variants: Array<{ state: string }>
 }
 const read = async (page: Page, site: string, key: string) =>
   (await (await page.request.get(`${site}${API}/document/${key}`)).json()) as Read
@@ -131,10 +131,10 @@ test('where Main is changed directly, each call does its work in Main', async ({
   expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'main' })
   expect(stateOf(await read(page, '', key))).toBe('PublishedPendingChanges')
 
-  const at = later()
-  await panel.fill('At', at)
-  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done' })
-  expect((await read(page, '', key)).variants[0]?.scheduledPublishDate).toBe(at)
+  // A page has no time of its own (story 1122).
+  await panel.fill('At', later())
+  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'refused' })
+  expect(stateOf(await read(page, '', key))).toBe('PublishedPendingChanges')
 
   expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'main' })
   expect(stateOf(await read(page, '', key))).toBe('Draft')
@@ -256,10 +256,8 @@ test('where Main takes changes only from a workspace, each call goes there by on
   expect(await panel.run('Save draft')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('PublishedPendingChanges')
 
-  const at = later()
-  await panel.fill('At', at)
-  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'done', route: 'to-main' })
-  expect((await read(page, MERGE_ONLY_URL, key)).variants[0]?.scheduledPublishDate).toBe(at)
+  await panel.fill('At', later())
+  expect(await panel.run('Schedule')).toMatchObject({ outcome: 'refused' })
 
   expect(await panel.run('Unpublish')).toMatchObject({ outcome: 'done', route: 'to-main' })
   expect(stateOf(await read(page, MERGE_ONLY_URL, key))).toBe('Draft')

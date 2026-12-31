@@ -94,7 +94,6 @@ import {
   ReadAhead,
   ReferenceRepository,
   type RemovedItem,
-  SCHEDULE_PREFIX,
   SETTINGS_MEDIA_ACCESS_FILE,
   type ServedLanguage,
   type SharedReads,
@@ -150,7 +149,6 @@ import {
   movedHereWords,
   type NodePlan,
   orderSide,
-  type PageSchedule,
   placedIn,
   placeSide,
   propertyHandle,
@@ -161,6 +159,9 @@ import {
   type Side,
   saysNoRule,
   type Takes,
+  timeLeftWords,
+  timesOfEntries,
+  timesOfNode,
   topLevelWords,
 } from '@crombolo/transfer'
 import { type ChangedActions, changedActions } from './action-modules.ts'
@@ -261,7 +262,6 @@ const OF_PAGES = [
   LANGUAGE_ADDED_PREFIX,
   LEFT_OUT_PREFIX,
   REMOVED_PAGE_PREFIX,
-  SCHEDULE_PREFIX,
   ACCESS_PREFIX,
   PLACE_PREFIX,
   SIBLINGS_PREFIX,
@@ -522,7 +522,6 @@ export function siteStateOf(node: BundleNode): ChangePageState {
     ...(Object.keys(names).length > 0 ? { names } : {}),
     ...livenessOf(variants),
     ...(node.access ? { access: pageAccess(node.access) } : {}),
-    ...(node.schedule && node.schedule.length > 0 ? { schedule: scheduleOf(node.schedule) } : {}),
   }
 }
 
@@ -573,18 +572,6 @@ const wentLive = (before: PageMarkers, after: PageMarkers): ServedLanguage[] => 
   return after.served.filter((s) => s.eventId !== null && s.eventId !== was(s.culture))
 }
 
-/** A site file's schedule as a change carries one: each language's times together. Pure. */
-function scheduleOf(entries: NonNullable<BundleNode['schedule']>): PageSchedule {
-  const byCulture = new Map<string | null, PageSchedule[number]>()
-  for (const { culture, action, date } of entries) {
-    const at = byCulture.get(culture) ?? { culture, publishTime: null, unpublishTime: null }
-    if (action === 'publish') at.publishTime = date
-    else at.unpublishTime = date
-    byCulture.set(culture, at)
-  }
-  return [...byCulture.values()]
-}
-
 /** Whose order an item is given, as `ordersIn` reads an answer. */
 const ORDER_SIDE = { take: 'take-bundle', keep: 'keep-local', unsaid: undefined } as const
 
@@ -594,12 +581,11 @@ const samePage = (a: SitePage, b: SitePage) =>
   a.binned === b.binned &&
   a.state.published === b.state.published &&
   [...liveIn(a.state)].sort().join() === [...liveIn(b.state)].sort().join() &&
-  JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort()) &&
-  JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
+  JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort())
 
 /**
  * Story 978: a page as Main has it and as an import's file does, with what the file doesn't mention
- * left as it is here: who may see it, and but for a replace its times, fields and languages. Pure.
+ * left as it is here: who may see it, and but for a replace its fields and languages. Pure.
  */
 function unsaidAsHere(before: SitePage, now: SitePage, replace: boolean): [SitePage, SitePage] {
   const here = { ...before.state }
@@ -608,14 +594,6 @@ function unsaidAsHere(before: SitePage, now: SitePage, replace: boolean): [SiteP
   if (!replace) {
     const carried = new Set(said.values.map(fieldOf))
     said.values = [...said.values, ...here.values.filter((v) => !carried.has(fieldOf(v)))]
-    if (!said.schedule?.length) delete here.schedule
-    else {
-      const timed = new Set(said.schedule.map((s) => s.culture))
-      said.schedule = [
-        ...said.schedule,
-        ...(here.schedule ?? []).filter((s) => !timed.has(s.culture)),
-      ]
-    }
     const missing = Object.keys(here.names ?? {}).filter((c) => said.names?.[c] === undefined)
     if (missing.length > 0) {
       const [up, there] = [liveIn(said), liveIn(here)]
@@ -672,17 +650,6 @@ export function answeredState(
     state.live = here.live ?? Object.keys(own)
   return state
 }
-
-/** A page's times that are set, in order, so one schedule reads as another says it. */
-export const timesOf = (state: ChangePageState) =>
-  (state.schedule ?? [])
-    .flatMap((s) => [
-      ...(s.publishTime ? [`${s.culture} publish ${new Date(s.publishTime).toISOString()}`] : []),
-      ...(s.unpublishTime
-        ? [`${s.culture} unpublish ${new Date(s.unpublishTime).toISOString()}`]
-        : []),
-    ])
-    .sort()
 
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
@@ -1932,15 +1899,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           JSON.parse(i.before as string),
         ]),
     ) as Map<string, RemovedItem>
-    // Story 395: a page's schedule, as the change set it.
-    const schedules = new Map(
-      items
-        .filter((i) => i.path.startsWith(SCHEDULE_PREFIX) && i.after !== null)
-        .map((i) => [
-          normaliseUuid(i.path.slice(SCHEDULE_PREFIX.length)),
-          JSON.parse(i.after as string) as PageSchedule,
-        ]),
-    )
     // Story 460: who may see each page, before and after the change.
     const rules = new Map(
       items
@@ -2040,7 +1998,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (!shape) continue
       const action =
         row.action === 'create' ? 'create' : row.action === 'recycle' ? 'delete' : 'update'
-      const schedule = schedules.get(normaliseUuid(row.nodeKey))
       const page = pageOf(
         row.nodeKey,
         row.kind,
@@ -2069,7 +2026,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         for (const draft of gone?.drafts ?? [])
           foundToo(page, stateOf({ ...gone, ...draft } as RemovedItem))
       }
-      if (page.after && schedule) page.after.schedule = schedule
       if (isPublished(row.kind)) {
         await liveOf(page, row, row.kind, after.get(row.id), how, reads)
         await draftLeft(page, row.beforeEventId, reads)
@@ -2197,19 +2153,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         p.publish ? [[p.page.key, p.publish] as const] : [],
       ),
     )
-    const scheduled = await new WorkspaceRepository(db).scheduled(workspace.id)
-    const timesOfPage = async (key: string, kind: PageKind): Promise<PageSchedule | undefined> => {
-      const held = scheduled.find((s) => normaliseUuid(s.key) === normaliseUuid(key))
-      if (!held) return undefined
-      const entries = await repo(kind, workspace.id).scheduleEntries(key)
-      return entries.length > 0
-        ? entries
-        : (held.base as PageSchedule).map(({ culture }) => ({
-            culture,
-            publishTime: null,
-            unpublishTime: null,
-          }))
-    }
     // Story 606: a branch made here and waiting for the bin goes nowhere else.
     const binned: string[] = []
     const reads = expecting(
@@ -2278,7 +2221,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         out.after.access = (rule.mine ?? null) as PageAccess | null
         if (out.before) out.before.access = (rule.base ?? null) as PageAccess | null
       }
-      // Story 793: live or not as its merge would leave it, and when its own schedule says.
+      // Story 793: live or not as its merge would leave it.
       const publish = goesLive.get(page.key)
       // Story 1083: one it made, which nothing serves yet, as its publish leaves it.
       if (out.after && page.made && publish) {
@@ -2292,8 +2235,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await fromLive(out, page.baseEvent, publish.cultures, standingAt, reads)
         await draftLeft(out, page.baseEvent, reads)
       }
-      const times = await timesOfPage(page.key, page.kind)
-      if (out.after && times) out.after.schedule = times
       pages.push(out)
     }
     // Story 730: where it moved a page Main holds, to a place either site knows by its key.
@@ -2317,15 +2258,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       page.parentKey = parent ? normaliseUuid(parent.key) : null
       // Story 986: out of Main's recycle bin.
       if (node?.trashed) page.restored = true
-    }
-    for (const { key } of scheduled) {
-      if (going.has(key) || pages.some((p) => normaliseUuid(p.key) === normaliseUuid(key))) continue
-      const doc = await repo('document', undefined, reads).byKey(key)
-      const times = doc && (await timesOfPage(key, 'document'))
-      if (!doc || !times) continue
-      const page = pageOf(key, 'document', 'update', doc, doc, doc, null)
-      page.after = { ...(page.after as ChangePageState), schedule: times }
-      pages.push(page)
     }
     for (const pending of pendings) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
@@ -2405,7 +2337,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const edited = new Set([
       ...rows.map((row) => normaliseUuid(String(row.key))),
       ...recorded.keys(),
-      ...since.schedules.keys(),
     ])
     return { at, keys: new Set([...edited, ...since.stood.keys()]), edited, recorded, since }
   }
@@ -2455,8 +2386,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (since.logged.get(key)?.moved)
             leftOut.push(`the move of ${JSON.stringify(head.variants[0]?.name ?? key)}`)
         if (before && !placed && !edited.has(key)) break
-        const times = since.schedules.get(key) as PageSchedule | undefined
-        if (page.after && times) page.after.schedule = times
         if (isOrdered(kind) && (!before || page.beforeParentKey !== undefined)) {
           const among = since.siblings.get(orderedUnder(kind, page.parentKey) ?? 'root')
           if (among) page.siblings = among
@@ -3098,10 +3027,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const staged = [...(workspace.stagedChanges ?? [])]
     for (const { change } of todo) {
       if (notApplied.has(change.key)) continue
-      // Story 395: a schedule is set on Shared by the merge (story 423), which drops a workspace's.
-      const schedules = change.pages.flatMap((p) =>
-        p.after?.schedule ? [{ key: p.key, kind: p.kind, entries: p.after.schedule }] : [],
-      )
       const bases = basesOf.get(change.key) ?? {}
       const named = names.of.get(change.key)
       const already = staged.findIndex((s) => normaliseUuid(s.key) === normaliseUuid(change.key))
@@ -3116,7 +3041,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(change.covered ? { covered: change.covered } : {}),
           ...(change.approvals?.length ? { approvals: change.approvals } : {}),
           ...(draftsOf.get(change.key)?.length ? { drafts: draftsOf.get(change.key) } : {}),
-          ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases: basesJoined(before?.bases, bases) } : {}),
           ...(filedOf.get(change.key)?.length
             ? { filed: [...(before?.filed ?? []), ...(filedOf.get(change.key) ?? [])] }
@@ -3169,6 +3093,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           item: page.key,
           says: `"${change.name ?? change.key}": ${openPageSaid(page.name)}`,
         })),
+      ),
+      // Story 1122: a page has no time of its own, so one from an earlier release is left out.
+      ...todo.flatMap(({ change }) =>
+        change.pages.flatMap((page) =>
+          timesOfEntries(page.after?.name ?? page.key, page.after?.schedule ?? []).map((time) => ({
+            change: change.key,
+            item: page.key,
+            says: timeLeftWords(time, 'change'),
+          })),
+        ),
       ),
       // Story 659: a file in its media that nothing it carries names is left out.
       ...todo.flatMap(({ change, media }) => {
@@ -3229,7 +3163,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Story 1043: whether a workspace holds nothing of a change just staged in it. */
   async function didNothing(workspace: Workspace, change: ChangeBundle): Promise<boolean> {
     if (change.files.length > 0 || (change.orders ?? []).length > 0) return false
-    if (change.pages.some((page) => page.after?.schedule)) return false
     const its = new Set(change.pages.map((page) => normaliseUuid(page.key)))
     const made = await Promise.all(
       PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()),
@@ -5060,17 +4993,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return null
   }
 
-  /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
+  /** Story 604: a page's state in Shared with who may see it. */
   async function withRules(doc: DocumentAggregate, kind: PageKind): Promise<ChangePageState> {
     const access =
       kind === 'document' || kind === 'blueprint'
         ? await new PublicAccessRepository(db).ruleOf(doc.key)
         : undefined
-    const schedule = isPublished(kind) ? await repo(kind).scheduleEntries(doc.key) : []
     return {
       ...stateOf(doc),
       ...(access ? { access } : {}),
-      ...(schedule.length > 0 ? { schedule } : {}),
     }
   }
 
@@ -5691,33 +5622,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
         let before = base.pages[key] ?? null
         let now = after.pages[key] ?? null
-        // Story 836: a file from before 0.117.0 doesn't say when its Library items go live or down.
-        if (before?.kind === 'element' && now && !set.manifest.saysLibraryTimes) {
-          const { schedule: _, ...state } = before.state
-          before = { ...before, state }
-        }
         if (before && now && input.asImport)
           [before, now] = unsaidAsHere(before, now, input.prune === true)
-        // Story 604: a rule or a schedule one side has and the other lacks is said on both.
+        // Story 604: a rule one side has and the other lacks is said on both.
         if (before && now) {
           if (before.state.access || now.state.access)
             [before, now] = [before, now].map((page) => ({
               ...page,
               state: { ...page.state, access: page.state.access ?? null },
             })) as [SitePage, SitePage]
-          const went = timesOf(before.state).length > 0 && timesOf(now.state).length === 0
-          if (went)
-            now = {
-              ...now,
-              state: {
-                ...now.state,
-                schedule: (before.state.schedule ?? []).map(({ culture }) => ({
-                  culture,
-                  publishTime: null,
-                  unpublishTime: null,
-                })),
-              },
-            }
         }
         if (before && now && input.asImport)
           before = { ...before, state: asImported(before.state, now.state) }
@@ -5846,6 +5759,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         : []
     const leftAsHere: ChangeConflict[] = [
+      ...set.nodes
+        .filter((node) => !keptOut(node.key) && !keepsRest(node.key))
+        .flatMap((node) =>
+          timesOfNode(node).map((time) => ({
+            change: change.key,
+            item: `"${time.name}"`,
+            says: timeLeftWords(time, 'change'),
+          })),
+        ),
       ...placeNotes.map(({ name, says }) => ({ change: change.key, item: `"${name}"`, says })),
       ...draftsHere.map(({ name, live }) => ({
         change: change.key,

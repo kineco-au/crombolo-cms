@@ -57,7 +57,7 @@ tail of 1–3 each.
 ### Documents (pages)
 - Tree (`children`/`root`/`ancestors`), item lookups, collection/list view
 - Create, update, validate, delete; move, copy, sort
-- **Publish/unpublish per culture**, publish-with-descendants, scheduled release/expire
+- **Publish/unpublish per culture**, publish-with-descendants, and a workspace published at a time, with a time to unpublish what it put up
 - Draft vs published storage; **version history, rollback, `preventCleanup`**, version cleanup
 - **A History tab** on each page and Library item (story `592`): every version with what it
   changed in each language, what is live where, the events that made no version and the saves

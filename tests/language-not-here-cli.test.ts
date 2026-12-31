@@ -53,7 +53,6 @@ for (const [where, open] of Object.entries({
       ['content', 'publish', PAGE],
       ['content', 'publish', PAGE, '--descendants'],
       ['content', 'unpublish', PAGE],
-      ['content', 'unschedule', PAGE],
     ]) {
       const act = await run('admin', ...args, '--culture', FR)
       expect(act.code, args.join(' ') + act.out).not.toBe(0)

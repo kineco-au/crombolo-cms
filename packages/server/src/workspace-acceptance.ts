@@ -12,7 +12,6 @@ import {
   lossWithin,
   type MergePlan,
   namesDraft,
-  SCHEDULE_CHANGED,
   SHARED_DRAFT,
 } from '@crombolo/content'
 import { CHANGE_CLASSES, normaliseUuid } from '@crombolo/core'
@@ -83,7 +82,6 @@ export const countsOf = (
 /** The kinds of loss that are a page's, beside those of the definitions and files. */
 const OF_PAGES: ReadonlySet<string> = new Set([
   SHARED_DRAFT,
-  SCHEDULE_CHANGED,
   'unpublished-since',
   'gone',
   IN_RECYCLE_BIN,
@@ -122,7 +120,6 @@ export function lossesOf(
       file?: { path: string; name: string }
     }
   >,
-  schedules: ReadonlyArray<{ name: string }> = [],
 ): WeighedLoss[] {
   const out: WeighedLoss[] = []
   const conflicted = new Set(plan.conflicts.map((c) => normaliseUuid(c.key)))
@@ -171,19 +168,6 @@ export function lossesOf(
           ? ''
           : String(draft),
       ...(kind === 'page-deleted' && page ? { deletes: page } : {}),
-    })
-  }
-  for (const { name } of schedules.slice(0, 1)) {
-    const says =
-      schedules.length === 1
-        ? `The schedule of "${name}" was changed in Main since; the workspace's replaces it.`
-        : `The schedules of ${schedules.length} pages were changed in Main since; the workspace's replace them.`
-    out.push({
-      id: SCHEDULE_CHANGED,
-      kind: SCHEDULE_CHANGED,
-      title: titleOf({ says }),
-      says,
-      version: '',
     })
   }
   return out

@@ -4,7 +4,6 @@
  */
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from '../database.ts'
-import { DbDate } from '../dialect.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import type { ContentKind, DocumentRepository } from './documents.ts'
 import { PublicAccessRepository } from './public-access.ts'
@@ -29,7 +28,6 @@ export interface MainStamp {
   event: number | null
   head: number | null
   access: string | null
-  schedule: string | null
   cultures: Record<string, MainCulture>
 }
 
@@ -95,17 +93,6 @@ export async function mainStamps(db: Db, ids: Iterable<number>): Promise<Map<num
         .execute(),
       (row) => Number(row.node_id),
     )
-    const schedules = grouped(
-      await db.q
-        .selectFrom('content_schedule')
-        .select(['node_id', 'language_id', 'action', 'date'])
-        .where('node_id', 'in', some)
-        .where('workspace_id', 'is', null)
-        .orderBy('language_id')
-        .orderBy('action')
-        .execute(),
-      (row) => Number(row.node_id),
-    )
     const rules = await new PublicAccessRepository(db).rulesOfNodes(some)
     for (const row of nodes) {
       const kind = KIND_OF[String(row.node_object_type ?? '')]
@@ -114,7 +101,6 @@ export async function mainStamps(db: Db, ids: Iterable<number>): Promise<Map<num
       const trashed = truthy(row.trashed)
       const saved = kind === 'media' || kind === 'blueprint'
       const rule = rules.get(id)
-      const times = schedules.get(id)
       out.set(id, {
         id,
         key: normaliseUuid(String(row.unique_id)),
@@ -126,15 +112,6 @@ export async function mainStamps(db: Db, ids: Iterable<number>): Promise<Map<num
         event: (saved ? heads.get(id) : served.get(id)) ?? null,
         head: heads.get(id) ?? null,
         access: rule ? JSON.stringify(rule) : null,
-        schedule: times
-          ? JSON.stringify(
-              times.map((t) => [
-                t.language_id === null ? null : Number(t.language_id),
-                t.action,
-                DbDate.fromDb(t.date)?.getTime() ?? null,
-              ]),
-            )
-          : null,
         cultures: Object.fromEntries(
           (cultures.get(id) ?? []).map((c) => [
             String(c.iso_code),

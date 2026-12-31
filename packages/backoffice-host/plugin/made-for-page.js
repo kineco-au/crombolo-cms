@@ -14,6 +14,7 @@ import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UMB_WORKSPACE_CONTEXT, UmbWorkspaceActionBase } from '@umbraco-cms/backoffice/workspace'
 import { callerAt, managementUrl } from './api.js'
 import {
+  dialogLabel,
   MADE_WORDS,
   madeForPageManifests,
   OFFERED_IN_MAIN,
@@ -27,7 +28,7 @@ import { showChange } from './workspaces-state.js'
 
 const read = callerAt(managementUrl)
 
-/** Permitted on a page that has what `config.match` names in Main (`offers`). */
+/** Permitted on a page that has what `config.match` names in Main, to do or with `config.asks` to ask for (`offers`). */
 export class CromboloOfferedInMainCondition extends UmbConditionBase {
   #unique
   #asked = 0
@@ -54,7 +55,7 @@ export class CromboloOfferedInMainCondition extends UmbConditionBase {
     const asked = this.#asked
     const stands = this.#unique && !inAWorkspace() ? await standsInMain(this.#unique) : undefined
     if (asked !== this.#asked || !this.config) return
-    this.permitted = offers(stands, this.config.match)
+    this.permitted = offers(stands, this.config.match, this.config.asks)
   }
 
   destroy() {
@@ -64,8 +65,11 @@ export class CromboloOfferedInMainCondition extends UmbConditionBase {
   }
 }
 
-/** Umbraco's dialog for the languages of a page, only those the action is for; undefined on Cancel. */
-async function askLanguages(host, page, action, cultures) {
+/**
+ * Umbraco's dialog for the languages of a page, only those the action is for; undefined on Cancel.
+ * Its *Unpublish* takes no other words, so asking for one is by the other.
+ */
+async function askLanguages(host, page, { action, asks }, cultures) {
   const [{ variants }, { items }] = await Promise.all([
     read(`/document/${page}`),
     read('/language?skip=0&take=1000'),
@@ -87,7 +91,7 @@ async function askLanguages(host, page, action, cultures) {
   const down = action === 'unpublish'
   const picked = await umbOpenModal(
     host,
-    down ? UMB_CONTENT_UNPUBLISH_MODAL : UMB_CONTENT_PUBLISH_MODAL,
+    down && !asks ? UMB_CONTENT_UNPUBLISH_MODAL : UMB_CONTENT_PUBLISH_MODAL,
     {
       data: {
         options,
@@ -99,10 +103,13 @@ async function askLanguages(host, page, action, cultures) {
               referenceRepositoryAlias,
               configurationRepositoryAlias,
             }
+          : {}),
+        ...(down && !asks
+          ? {}
           : {
-              headline: MADE_WORDS.publish,
+              headline: dialogLabel(action, asks),
               description: MADE_WORDS.languages,
-              confirmLabel: MADE_WORDS.publish,
+              confirmLabel: dialogLabel(action, asks),
             }),
       },
       value: { selection: down ? options.slice(0, 1).map(({ unique }) => unique) : cultures },
@@ -114,14 +121,15 @@ async function askLanguages(host, page, action, cultures) {
 /** The pages a change is being made for, so that a second press makes no second one. */
 const making = new Set()
 
-async function makeFor(host, page, action) {
+async function makeFor(host, page, does) {
+  const { action } = does
   if (!page || making.has(page)) return
   making.add(page)
   try {
     const stands = await standsInMain(page)
     if (!stands) return
     const { ask, cultures } = toAsk(stands, action)
-    const wanted = ask ? await askLanguages(host, page, action, cultures) : cultures
+    const wanted = ask ? await askLanguages(host, page, does, cultures) : cultures
     if (ask && !wanted) return
     const answer = await workspacesApi.publishing(action, {
       page,
@@ -144,7 +152,7 @@ export class CromboloMadeForPageBarAction extends UmbWorkspaceActionBase {
     const context = await this.getContext(UMB_WORKSPACE_CONTEXT)
     this.disable()
     try {
-      await makeFor(this, context?.getUnique?.(), this.args.meta.action)
+      await makeFor(this, context?.getUnique?.(), this.args.meta)
     } finally {
       this.enable()
     }
@@ -153,7 +161,7 @@ export class CromboloMadeForPageBarAction extends UmbWorkspaceActionBase {
 
 export class CromboloMadeForPageMenuAction extends UmbEntityActionBase {
   execute() {
-    return makeFor(this, this.args.unique, this.args.meta.action)
+    return makeFor(this, this.args.unique, this.args.meta)
   }
 }
 

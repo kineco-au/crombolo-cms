@@ -1,6 +1,6 @@
 /**
  * Story 783: `Crombolo.WorkspacePublished` says what the merge did to each page: published,
- * unpublished, scheduled, changed, moved or deleted, with its languages and times, as Main
+ * unpublished, changed, moved or deleted, with its languages, as Main
  * holds it after; each workspace merged together names its own.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -12,11 +12,10 @@ import {
   type MergedPage,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { mergedPages, scheduledOutcomes } from '../packages/content/src/merged-pages.ts'
+import { mergedPages } from '../packages/content/src/merged-pages.ts'
 import { siteEventOf, webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -150,14 +149,6 @@ async function site() {
       ws,
     )
   }
-  const schedule = async (
-    key: string,
-    ws: string,
-    schedules: Array<{ culture: string; schedule: { publishTime: string } }>,
-  ) => {
-    for (const { culture, schedule } of schedules)
-      await timeHeldInWorkspace(h.server.db, ws, key, schedule.publishTime, culture)
-  }
   const opened = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name }, undefined, 201)).json()) as { key: string })
       .key
@@ -187,43 +178,27 @@ async function site() {
     )
       .map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
       .filter(({ change }) => change?.name !== 'Set up')
-  return { h, db, send, page, save, schedule, opened, merge, merged }
+  return { h, db, send, page, save, opened, merge, merged }
 }
 
 /** Entries in an order that does not depend on the merge's. Pure. */
 const sorted = (pages: readonly MergedPage[] | undefined) =>
   [...(pages ?? [])]
     .map((p) => ({ ...p, key: p.key.toLowerCase() }))
-    .sort((a, b) =>
-      `${a.name}|${a.did}|${a.publishAt ?? ''}`.localeCompare(
-        `${b.name}|${b.did}|${b.publishAt ?? ''}`,
-      ),
-    )
-
-const inHours = (n: number) => new Date(Math.floor(Date.now() / 1000) * 1000 + n * 3_600_000)
+    .sort((a, b) => `${a.name}|${a.did}`.localeCompare(`${b.name}|${b.did}`))
 
 describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 783)`, () => {
-  test('each outcome once, with its languages where it varies and its times in UTC', async () => {
+  test('each outcome once, with its languages where it varies', async () => {
     const s = await site()
     const prices = await s.page('Prices', true)
-    const hours = await s.page('Hours', true)
     const offer = await s.page('Old offer')
     const about = await s.page('About')
     const paused = await s.page('Paused')
     await s.send('PUT', `${V1}/document/${paused}/unpublish`, {})
     const contact = await s.page('Contact')
     const archive = await s.page('Archive')
-    const [soon, later] = [inHours(1), inHours(2)]
     const ws = await s.opened('Spring')
     await s.save(prices, ws)
-    await s.schedule(prices, ws, [
-      { culture: 'da-DK', schedule: { publishTime: soon.toISOString() } },
-    ])
-    await s.schedule(hours, ws, [
-      { culture: 'en-US', schedule: { publishTime: soon.toISOString() } },
-      { culture: 'de-DE', schedule: { publishTime: soon.toISOString() } },
-      { culture: 'da-DK', schedule: { publishTime: later.toISOString() } },
-    ])
     await s.send('PUT', `${V1}/document/${offer}/unpublish`, {}, ws)
     await s.save(about, ws)
     await s.save(paused, ws)
@@ -238,31 +213,10 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
       { key: k(about), name: 'About', did: 'published' },
       { key: k(archive), name: 'Archive', did: 'deleted' },
       { key: k(contact), name: 'Contact', did: 'moved' },
-      {
-        key: k(hours),
-        name: 'Hours',
-        did: 'scheduled',
-        cultures: ['de-DE', 'en-US'],
-        publishAt: soon.toISOString(),
-      },
-      {
-        key: k(hours),
-        name: 'Hours',
-        did: 'scheduled',
-        cultures: ['da-DK'],
-        publishAt: later.toISOString(),
-      },
       { key: k(offer), name: 'Old offer', did: 'unpublished' },
       // Not live in Main, and changed: it stays down.
       { key: k(paused), name: 'Paused', did: 'changed' },
-      { key: k(prices), name: 'Prices', did: 'published', cultures: ['de-DE', 'en-US'] },
-      {
-        key: k(prices),
-        name: 'Prices',
-        did: 'scheduled',
-        cultures: ['da-DK'],
-        publishAt: soon.toISOString(),
-      },
+      { key: k(prices), name: 'Prices', did: 'published', cultures: ['da-DK', 'de-DE', 'en-US'] },
     ])
     expect(event?.pagesMore).toBeUndefined()
   }, 60_000)
@@ -335,12 +289,11 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
 })
 
 describe('what a merge says of its pages, worked out (story 783)', () => {
-  const o = (did: MergedPage['did'], culture: string | null = null, publishAt?: string) => ({
+  const o = (did: MergedPage['did'], culture: string | null = null) => ({
     key: 'p1',
     name: 'Prices',
     did,
     culture,
-    ...(publishAt ? { publishAt } : {}),
   })
 
   test('changed only where nothing else was done; deleted alone', () => {
@@ -353,38 +306,9 @@ describe('what a merge says of its pages, worked out (story 783)', () => {
     ])
   })
 
-  test("languages share an entry; a language's last schedule stands", () => {
-    const at = '2027-01-04T08:00:00.000Z'
-    const after = '2027-01-05T08:00:00.000Z'
-    expect(
-      mergedPages([
-        o('published', 'en'),
-        o('published', 'de'),
-        o('scheduled', 'da', after),
-        o('scheduled', 'da', at),
-        o('scheduled', 'fr', after),
-      ]),
-    ).toEqual([
+  test('languages share an entry', () => {
+    expect(mergedPages([o('published', 'en'), o('published', 'de')])).toEqual([
       { key: 'p1', name: 'Prices', did: 'published', cultures: ['de', 'en'] },
-      { key: 'p1', name: 'Prices', did: 'scheduled', cultures: ['da'], publishAt: at },
-      { key: 'p1', name: 'Prices', did: 'scheduled', cultures: ['fr'], publishAt: after },
-    ])
-  })
-
-  test('a schedule entry with no time says nothing; times are in UTC', () => {
-    expect(
-      scheduledOutcomes({ key: 'p1', name: 'Prices' }, [
-        { culture: null, publishTime: null, unpublishTime: null },
-        { culture: 'en', publishTime: null, unpublishTime: '2027-01-04T09:00:00+01:00' },
-      ]),
-    ).toEqual([
-      {
-        key: 'p1',
-        name: 'Prices',
-        did: 'scheduled',
-        culture: 'en',
-        unpublishAt: '2027-01-04T08:00:00.000Z',
-      },
     ])
   })
 })
@@ -406,13 +330,6 @@ describe('what a merge event is posted (story 783)', () => {
   test('its pages beside what it carried before, whichever payload', () => {
     const pages: MergedPage[] = [
       { key: 'p1', name: 'Prices', did: 'published', cultures: ['en', 'de'] },
-      {
-        key: 'p1',
-        name: 'Prices',
-        did: 'scheduled',
-        cultures: ['da'],
-        publishAt: '2027-01-04T08:00:00.000Z',
-      },
       { key: 'p2', name: 'Old offer', did: 'unpublished' },
     ]
     for (const payload of ['minimal', 'crombolo'] as const)
@@ -420,13 +337,6 @@ describe('what a merge event is posted (story 783)', () => {
         ...before,
         Pages: [
           { Key: 'p1', Name: 'Prices', Did: 'published', Cultures: ['en', 'de'] },
-          {
-            Key: 'p1',
-            Name: 'Prices',
-            Did: 'scheduled',
-            Cultures: ['da'],
-            PublishAt: '2027-01-04T08:00:00.000Z',
-          },
           { Key: 'p2', Name: 'Old offer', Did: 'unpublished' },
         ],
         PagesMore: 4,

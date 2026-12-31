@@ -359,6 +359,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | done | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
+| `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 
 ### Epic J — Forms
 
@@ -671,6 +672,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1136` | A stopped restore loses nothing, and no server starts on it (0.117.0) | must | S | done | 952 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | done | 952 |
 | `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | done | — |
+| `1096` | What writes the database and files together is listed (0.118.0) | must | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -962,6 +964,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | done | 1150, 1151 |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | done | — |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | done | — |
+| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | done | 1114, 1149, 1151, 1152 |
+| `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | done | 1116, 1117, 1121, 1148 |
+| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
 
 
 ### Epic T — Types and templates

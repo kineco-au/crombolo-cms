@@ -1,9 +1,9 @@
 /**
- * What `content publish`, `unpublish` and `unschedule` take and say (story 1120); the work is done by
+ * What `content publish` and `unpublish` take and say (story 1120); the work is done by
  * `@crombolo/server/content-commands`.
  */
 
-import type { Published, Unscheduled } from '@crombolo/server/content-commands'
+import type { Published } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import type { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
@@ -123,50 +123,4 @@ export async function publishAsked(
     (done) => sayDone(command, publishing, dryRun, done),
   )
   return { pages, cultures, workspace, changed: !dryRun && pages.some((page) => page.changed) }
-}
-
-/** `content unschedule`: a page's times cleared. */
-export async function unscheduleAsked(
-  io: BaseCommand,
-  ref: string,
-  flags: AskedFlags & {
-    profile?: string
-    env?: string
-    descendants: boolean
-    culture: string[]
-    only?: string
-    'dry-run': boolean
-  },
-): Promise<Unscheduled> {
-  type Times = Unscheduled['pages'][number]['cleared'][number]
-  const timed = (does: string, name: string, times: readonly Times[]) => {
-    for (const { culture, publishAt, unpublishAt } of times)
-      io.say(
-        `  ${does} ${name}${culture ? ` (${culture})` : ''}${publishAt ? `  publish ${publishAt}` : ''}${unpublishAt ? `  unpublish ${unpublishAt}` : ''}`,
-      )
-  }
-  const cleared = ({ pages }: Unscheduled) => {
-    for (const page of pages)
-      timed(flags['dry-run'] ? 'would clear' : 'cleared', page.name, page.cleared)
-  }
-  const site = await contentSite(io, flags)
-  const answered = await saying(
-    site.unscheduleContent({
-      ref,
-      descendants: flags.descendants,
-      cultures: flags.culture,
-      ...(flags.only === undefined ? {} : { only: flags.only as 'publish' | 'unpublish' }),
-      dryRun: flags['dry-run'],
-    }),
-    cleared,
-    cleared,
-  )
-  // A site from before story 865 does not say.
-  const done = { ...answered, scheduledInMain: answered.scheduledInMain ?? [] }
-  for (const page of done.scheduledInMain) timed('scheduled in Main', page.name, page.scheduled)
-  if (done.scheduledInMain.length > 0)
-    io.say('  The same command without --workspace clears it in Main.')
-  else if (done.pages.length === 0) io.say('Nothing was scheduled.')
-  if (done.changed && done.workspace !== null) io.say(heldIn({ name: done.workspace }))
-  return done
 }

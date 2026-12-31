@@ -1,6 +1,6 @@
 /**
  * Story 1049: sequences on a site with two languages, pages, media and Library items that use one
- * another, words of the dictionary, times and types. They are judged by the second site alone: it
+ * another, words of the dictionary and types. They are judged by the second site alone: it
  * takes each change, and has what the first has.
  */
 import type { DialectName } from '@crombolo/data'
@@ -200,8 +200,8 @@ const rename = (culture: string) => (doing: Doing) =>
     if (own) own.name = name
     else now.variants.push(named(culture, name))
   })
-const schedules = (cultures: readonly (string | null)[], schedule?: object) => ({
-  publishSchedules: cultures.map((culture) => ({ culture, ...(schedule ? { schedule } : {}) })),
+const schedules = (cultures: readonly (string | null)[]) => ({
+  publishSchedules: cultures.map((culture) => ({ culture })),
 })
 const culturesOf = async ({ s, key, kind, workspace }: Doing) => {
   const read = await s.send('GET', `/${kind}/${key}`, undefined, workspace)
@@ -340,19 +340,6 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   unpublishDanish: asItem(PUBLISHED, ({ s, key, kind, workspace }) =>
     s.send('PUT', `/${kind}/${key}/unpublish`, { cultures: [DA] }, workspace),
   ),
-  time: {
-    kinds: PUBLISHED,
-    only: 'Main',
-    run: async (doing) =>
-      doing.s.send(
-        'PUT',
-        `/${doing.kind}/${doing.key}/publish`,
-        schedules(await culturesOf(doing), {
-          publishTime: null,
-          unpublishTime: '2031-05-01T09:00:00Z',
-        }),
-      ),
-  },
   close: asItem(['document'], async ({ s, key, workspace, keys }) => {
     const path = `/document/${key}/public-access`
     const now = await s.send('GET', path, undefined, workspace)

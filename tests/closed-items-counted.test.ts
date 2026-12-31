@@ -6,7 +6,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DocumentPermissions as D } from '@crombolo/core'
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -105,39 +104,6 @@ describe(`what may not be opened (${dialectUnderTest})`, () => {
     expect((await make([D.Create])).status).toBe(403)
     const made = await make([D.Create, D.Read])
     expect(made.status, made.said).toBe(201)
-  })
-
-  test('taking times off a branch counts the pages that may not be opened', async () => {
-    aboutMain('1122')
-    const top = await page('/Timed')
-    const secret = await page('/Timed/Salaries')
-    for (const key of [top, secret]) {
-      const set = await site.h.put(`${V1}/document/${key}/publish`, {
-        publishSchedules: [{ culture: null, schedule: { publishTime: '2035-01-01T09:00:00Z' } }],
-      })
-      expect(set.status, await set.text()).toBe(200)
-    }
-    const { token } = await kept({ [secret]: [D.Permissions] })
-    for (const dryRun of [true, false]) {
-      const answer = await site.ask(
-        'POST',
-        'content-changes/unschedule',
-        { ref: '/Timed', descendants: true, cultures: [], dryRun },
-        token,
-      )
-      const said = await answer.text()
-      expect(said).not.toContain('Salaries')
-      expect(said).not.toContain(secret)
-      expect(said).toContain('1 page below it that you may not open')
-      expect(answer.status).toBe(409)
-    }
-    const all = await site.done<{ pages: unknown[] }>('content-changes/unschedule', {
-      ref: '/Timed',
-      descendants: true,
-      cultures: [],
-      dryRun: true,
-    })
-    expect(all.pages).toHaveLength(2)
   })
 
   test('a field of media set to a path says no more of a hidden page than of none', async () => {

@@ -50,12 +50,9 @@ export interface ConflictedItem {
 export interface MergedPage {
   key: string
   name: string
-  did: 'published' | 'unpublished' | 'scheduled' | 'changed' | 'moved' | 'deleted'
+  did: 'published' | 'unpublished' | 'changed' | 'moved' | 'deleted'
   /** Absent for a page that does not vary by language. */
   cultures?: string[]
-  /** The times a `scheduled` entry set, in UTC. */
-  publishAt?: string
-  unpublishAt?: string
 }
 
 /** The most pages a merge's event names; `pagesMore` counts the rest. */

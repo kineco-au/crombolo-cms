@@ -278,14 +278,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
       name: string | null
       items: Array<{ kind: string; alias: string }>
     }>
-    /** Story 411: what it did, other than a publish or a schedule. */
-    kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
-    /** Story 417: the times the change set, per language, in UTC; empty when it cleared them. */
-    schedule?: Array<{
-      culture: string | null
-      publishTime: string | null
-      unpublishTime: string | null
-    }>
+    /** Story 411: what it did, other than a publish. */
+    kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'access'
     /** Story 411: the page a delete took, named as it was before it went. */
     page?: { key: string; name: string | null }
     /** Story 413: who approved it, and through which workflow. */
@@ -336,15 +330,6 @@ const changeOf = (change: NonNullable<WebhookFacts['change']>) => ({
     ? { ApprovedBy: { Key: change.approvedBy.key, Name: change.approvedBy.name } }
     : {}),
   ...(change.workflow ? { Workflow: change.workflow } : {}),
-  ...(change.schedule
-    ? {
-        Schedule: change.schedule.map((e) => ({
-          Culture: e.culture,
-          PublishTime: e.publishTime,
-          UnpublishTime: e.unpublishTime,
-        })),
-      }
-    : {}),
 })
 
 /** An event as the site's own handler receives it (story 298). Pure. */
@@ -387,8 +372,6 @@ const workspaceOf = (facts: WebhookFacts) => {
             Name: p.name,
             Did: p.did,
             ...(p.cultures ? { Cultures: p.cultures } : {}),
-            ...(p.publishAt ? { PublishAt: p.publishAt } : {}),
-            ...(p.unpublishAt ? { UnpublishAt: p.unpublishAt } : {}),
           })),
           ...(facts.pagesMore ? { PagesMore: facts.pagesMore } : {}),
         }

@@ -22,7 +22,6 @@ the next read builds it again in full.
 | The address settings | the whole snapshot | `url-settings.ts` |
 | The schema (a content type, a property) | the whole snapshot, and the media cache | `server.ts` (schema watch, `schema` cache instruction) |
 | A content bundle or transfer applied | the whole snapshot, and the media cache | `server.ts` |
-| A scheduled publish | the whole snapshot | `jobs.ts`, through the document operations as an editor's publish (story 170) |
 | A media item | the media cache's entry only; the snapshot is kept and marked as covering the change | `server.ts` (`covered`) |
 | A view or component edited, or a publish or revert that writes one | nothing in the cache: a new views generation, taken before the answer; another node takes its own as it hears of it (story 609) | `server.ts`, `workspace-schema.ts` (`components` instruction) |
 

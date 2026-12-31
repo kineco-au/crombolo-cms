@@ -48,11 +48,6 @@ const bar = (page: Page, name: string) =>
   page.locator('umb-workspace-footer').getByRole('button', { name, exact: true })
 const dialog = (page: Page) => page.locator('uui-modal-dialog').last()
 
-// The comments beside a page are asked for in the bin too, where there is no page to have them.
-test.beforeEach(({ diagnostics }) => {
-  diagnostics.allowed.push('api/comments?page=')
-})
-
 async function openBin(page: Page) {
   await page.goto(BIN)
   await settle(page)

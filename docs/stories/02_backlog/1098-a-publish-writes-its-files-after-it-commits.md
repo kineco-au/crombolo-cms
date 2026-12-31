@@ -32,7 +32,7 @@ An undo of a publish, and several workspaces published together, go the same way
 3. **After the commit, still under the locks,** `undoing` renames, then does what followed the files before: the schema store, then the `components` instruction. Under the locks, no reconcile and no second publish sees the gap.
 4. **A rename that fails** no longer fails the publish, which stands. The note stays, the answer is the one there is for a publish not finished (`PUBLISHED_NOT_FINISHED`), and the minute's runner tries again. A file changed by hand meanwhile is left alone, as `leftAt` does now.
 5. **The undo of a publish,** and workspaces published together, by the same function.
-6. **Taken out:** `openJournal`, and the putting back in `MergeUndo`. `madeAfterAll` stays: an unknown commit is asked about before the prepared files are renamed or removed. `recoverPublishes` stays for 0.117.0's files alone, until the release that no longer upgrades from it.
+6. **Taken out:** `openJournal`, and the putting back in `MergeUndo`. `madeAfterAll` stays: an unknown commit is asked about before the prepared files are renamed or removed. `recoverPublishes` stays for 0.117.0's files alone, until the release that no longer upgrades from it. It is called at a start, by the minute's timer, before a publish, before an undo, and by the commands that apply `schema/`.
 7. **At a start,** under the Schema lock, a prepared file that no note names is put in place where its text is what the site lists for that path and the file there is as it was before, since another server finished the note in its own folder (`1097`, decided 2026-12-30). Any other is removed.
 
 **To check first:** that the publish's transaction commits by itself inside the lock on Postgres, where the lock is a transaction too.
@@ -55,5 +55,5 @@ After `1097`. It touches the publish that `1087` to `1090` read, so it isn't bui
 - [ ] Between the commit and the last rename no page is drawn with types the database hasn't: shown by a test that reads the site at that stop point.
 - [ ] The pairs and the kept sequences of `938` and `1049` pass unchanged on SQLite and Postgres, a random run of twenty minutes on each finds nothing, and `bun run test:stops` for five minutes on each finds nothing.
 - [ ] The large benchmark of `945` is no slower than `951` would notice.
-- [ ] `docs/workspaces.md`, “Stopped halfway”, says the new order.
+- [ ] `docs/workspaces.md`, “Stopped halfway”, says the new order, and the publish's row in `docs/architecture.md`, “Work that writes the database and files”, is as built.
 - [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.

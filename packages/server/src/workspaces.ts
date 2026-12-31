@@ -39,7 +39,6 @@ import {
   putUpBy,
   REMOVED_PAGE_PREFIX,
   type ScheduledConflict,
-  schedulesChanged,
   type WorkspaceMergeOutcome,
   writesEveryProperty,
 } from '@crombolo/content'
@@ -63,6 +62,7 @@ import {
   afterWrite,
   appliedWith,
   assertNodeMayWrite,
+  asTimed,
   BASELINE_NODE_STATE,
   type ChangeItem,
   ChangeRepository,
@@ -98,7 +98,6 @@ import {
   PLACE_PREFIX,
   placesIn,
   readWorkflows,
-  SCHEDULE_PREFIX,
   type StagedDraft,
   type StoredWorkflow,
   scratchRecordsOf,
@@ -223,7 +222,6 @@ import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
-  approvesFromMain,
   asRequestRefused,
   coveredInMain,
   createWorkspaceRequests,
@@ -1133,10 +1131,7 @@ export async function closedIn(
 ): Promise<string[]> {
   if (principal.isAdmin) return []
   const workspaces = new WorkspaceRepository(db)
-  const held = [
-    ...(await workspaces.changes(workspace.id)),
-    ...(await workspaces.scheduled(workspace.id)),
-  ].filter(({ key }) => UUID.test(key))
+  const held = (await workspaces.changes(workspace.id)).filter(({ key }) => UUID.test(key))
   const stands = await standsIn(
     db,
     held.map(({ key }) => normaliseUuid(key)),
@@ -1343,9 +1338,7 @@ async function closedItems(
   )
   const keys = [
     ...rows.map((row) => row.nodeKey),
-    ...[SCHEDULE_PREFIX, ACCESS_PREFIX, ORDER_PREFIX].flatMap((prefix) =>
-      under(prefix).map(({ key }) => key),
-    ),
+    ...[ACCESS_PREFIX, ORDER_PREFIX].flatMap((prefix) => under(prefix).map(({ key }) => key)),
   ].filter((key) => UUID.test(key))
   const kindOf = (key: string) => kinds.get(key) ?? gone.get(key)?.kind ?? 'document'
   const away = [...parents].filter(([key, places]) =>
@@ -1603,10 +1596,6 @@ export async function mergeRefusals(
   const approves = (key: string, act: 'publish' | 'unpublish') =>
     asked.approved?.get(normaliseUuid(key))?.has(act) === true
   const nodes = new NodeRepository(db)
-  const scheduled = workspace
-    ? await new WorkspaceRepository(db).scheduled(workspace.id).catch(() => [])
-    : []
-  const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
   const drafts = (workspace?.stagedChanges ?? []).flatMap((c) => c.drafts ?? [])
   const byKey = new Map<
@@ -1614,7 +1603,6 @@ export async function mergeRefusals(
     { id: number; objectType: string | null; name: string; trashed: boolean }
   >()
   for (const key of new Set([
-    ...staged.map((s) => normaliseUuid(s.key)),
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
     ...drafts.map((d) => normaliseUuid(d.key)),
   ])) {
@@ -1627,16 +1615,9 @@ export async function mergeRefusals(
         trashed: node.trashed,
       })
   }
-  const kinds = new Map<number, ChangeKind>()
-  for (const row of scheduled) {
-    const node = await nodes.byId(row.nodeId)
-    const kind = node?.objectType ? KIND_OF[node.objectType] : undefined
-    if (kind) kinds.set(row.nodeId, kind)
-  }
   const chains = await chainsOf(db, [
     ...plan.pages.map(({ page }) => page.nodeId),
     ...plan.pending.flatMap(({ pending }) => [pending.nodeId, pending.targetParentId ?? 0]),
-    ...scheduled.map((row) => row.nodeId),
     ...[...byKey.values()].map((n) => n.id),
   ])
   const chainOf = (nodeId: number) => asked.chains?.get(nodeId) ?? chains.get(nodeId) ?? []
@@ -1683,42 +1664,6 @@ export async function mergeRefusals(
       out.push(
         `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} the ${KIND_WORDS[kind]} "${pending.name}".`,
       )
-  }
-
-  const main = new DocumentRepository(db)
-  const docs = workspace ? main.inWorkspace(workspace.id) : main
-  // A schedule is set as publishing with one is: Publish at the page, in its languages.
-  const scheduleRefusal = async (
-    kind: ChangeKind,
-    page: { nodeId: number; key: string },
-    name: string,
-    entries: ReadonlyArray<{ culture: string | null }>,
-  ) => {
-    // Story 887: a time that names no language is every one's the page has.
-    const cultures = async () => [
-      ...entries.flatMap((e) => e.culture ?? []),
-      ...(entries.every((e) => e.culture)
-        ? []
-        : (await docs.ofKind(kind).languagesOf(page.key)).has),
-    ]
-    if (!approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
-      out.push(`You may not schedule the ${KIND_WORDS[kind]} "${name}".`)
-    else if (!principal.hasAccessToAllLanguages && !hasCultureAccess(principal, await cultures()))
-      out.push(`"${name}" is scheduled in a language you do not work in.`)
-  }
-  for (const row of scheduled) {
-    const kind = kinds.get(row.nodeId)
-    if (!kind) continue
-    const entries = await docs.ofKind(kind).scheduleEntries(row.key)
-    await scheduleRefusal(kind, { nodeId: row.nodeId, key: row.key }, row.name, entries)
-  }
-  for (const page of staged) {
-    const node = byKey.get(normaliseUuid(page.key))
-    const kind = node
-      ? (asKind(page.kind) ?? (node.objectType ? KIND_OF[node.objectType] : undefined))
-      : undefined
-    if (node && kind)
-      await scheduleRefusal(kind, { nodeId: node.id, key: page.key }, node.name, page.entries)
   }
 
   // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
@@ -1905,9 +1850,8 @@ const planView = (plan: MergePlan) => ({
     publish: p.publish,
     unpublish: p.unpublish,
     kind: p.page.kind,
-    // Story 793: what stays down, and what goes live at a time of its own.
+    // Story 793: what stays down.
     stays: p.stays,
-    scheduled: p.later,
     ...(p.stays && p.page.made ? { arrives: true as const } : {}),
   })),
   pending: plan.pending.map((p) => ({
@@ -2057,7 +2001,7 @@ export function createWorkspacesApi(
     /** Story 703: whether Main takes changes only from a workspace. */
     workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
-    documents?: (workspace?: Workspace) => DocumentOperations | undefined
+    documents?: (workspace?: Workspace, toAsk?: boolean) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
     elements?: (workspace: Workspace) => ElementOperations | undefined
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
@@ -2420,7 +2364,7 @@ export function createWorkspacesApi(
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         changeKey: changeKeyOf(one),
         // Rehearsed as it will be made: on its approval (story 669).
-        approved: !run.uncovered,
+        approved: !run.uncovered || asTimed(one),
         ...(run.still ? { still: run.still } : {}),
         closing: async (tx, change) => {
           await ending.run.closing(tx, change)
@@ -3611,7 +3555,6 @@ export function createWorkspacesApi(
           else {
             await held.dropPage(found.id, Number(node.id))
             await held.takeOut(found.id, Number(node.id))
-            await held.dropSchedule(found.id, Number(node.id))
             // What was made in what Main has in the bin does not go there with it (story 1021).
             await keepFromBin(tx, { id: Number(node.id) })
           }
@@ -4547,7 +4490,6 @@ export function createWorkspacesApi(
     const ids = nodes.map((node) => node.id)
     const chains = await chainsOf(db, ids)
     const live = await new DocumentRepository(db).liveInMain(ids)
-    const approves = await approvesFromMain(db)
     const items = []
     for (const key of wanted) {
       const node = nodes.find((one) => sameKey(one.key, key))
@@ -4558,14 +4500,16 @@ export function createWorkspacesApi(
         hasCultureAccess(principal, [culture]),
       )
       const worksInIt = stands.cultures.length === 0 || cultures.length > 0
-      const may = async (act: 'publish' | 'unpublish') =>
-        worksInIt &&
-        (mayChangeAt(principal, 'document', chain, [act]) || (await approves(node.id, act)))
+      const changes = worksInIt && mayChangeAt(principal, 'document', chain, ['update'])
+      const may = (act: 'publish' | 'unpublish') =>
+        worksInIt && mayChangeAt(principal, 'document', chain, [act])
+      const [unpublish, bringBack] = [may('unpublish'), may('publish')]
       items.push({
         key,
         live: stands.live,
         cultures,
-        may: { unpublish: await may('unpublish'), bringBack: await may('publish') },
+        may: { unpublish, bringBack },
+        asks: { unpublish: changes && !unpublish, bringBack: changes && !bringBack },
       })
     }
     return items
@@ -4620,7 +4564,7 @@ export function createWorkspacesApi(
         ipAddress: client.ipAddress,
         forwardedFor: client.forwardedFor,
       },
-      documents: (workspace) => options.documents?.(workspace),
+      documents: (workspace, toAsk) => options.documents?.(workspace, toAsk),
       elements: (workspace) => options.elements?.(workspace),
       workspaceOnly: () => options.workspaceOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,
@@ -4780,12 +4724,15 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told.
+    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told;
+    // and (story 1122) how many of their pages' times wait as scheduled changes.
     read(
       'moved',
       guarded(async ({ principal }) => {
-        const mine = await movedOf(principal)
+        const all = await movedOf(principal)
+        const mine = all.filter((w) => w.movedFromMain?.what === 'drafts')
         return json({
+          scheduled: all.length - mine.length,
           workspaces: await Promise.all(
             mine.map(async (w) => {
               const keys = [...new Set((await workspaces.changes(w.id)).map((c) => c.key))]
@@ -6089,11 +6036,7 @@ export function createWorkspacesApi(
                 }
               : { writes: [], conflicts: [], problems: [], class: 'none', items: [] },
             // Story 842: all of it that is accepted as it is published, in the words it is asked in.
-            toAccept: lossesOf(
-              plan,
-              files?.items ?? [],
-              await schedulesChanged(db, { nodeState: options.nodeState }, found.id),
-            ).map((loss) => ({
+            toAccept: lossesOf(plan, files?.items ?? []).map((loss) => ({
               ...shownLoss(loss),
               // Story 920: agreed to already, on its approval or as its time was set.
               ...(acceptedWith(loss, agreedTo) ? { accepted: true } : {}),

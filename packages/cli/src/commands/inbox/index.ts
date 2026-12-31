@@ -11,6 +11,7 @@ interface ToldGoLive<Kind extends string> {
   key: string
   workspace?: { key: string; name: string }
   release?: { key: string; name: string }
+  page?: { key: string; name: string }
   goLiveAt: string
   reason: string
   state: string
@@ -90,6 +91,7 @@ type Item =
     }
   | ToldGoLive<'cannot-publish'>
   | ToldGoLive<'not-published'>
+  | ToldGoLive<'time-removed'>
   | {
       kind: 'handover'
       key: string
@@ -184,6 +186,12 @@ function itemLine(item: Item, states = false): string {
     const what = item.kind === 'cannot-publish' ? 'can’t be published' : 'was not published at'
     return `  ${(item.release ?? item.workspace)?.name} ${what} ${when(item.goLiveAt)} UTC: ${item.reason}${read}`
   }
+  if (item.kind === 'time-removed') {
+    // Story 1122: the time a page had, taken off at the upgrade.
+    const read = states && item.state === 'read' ? '  (read)' : ''
+    const keep = item.workspace ? '. Schedule the workspace to keep that time' : ''
+    return `  ${(item.workspace ?? item.page)?.name}  ${item.reason} ${when(item.goLiveAt)} UTC${keep}${read}`
+  }
   if (item.kind === 'handover') {
     // Story 682: a workspace handed to them when its owner's rights were taken away.
     const read = states && item.state === 'read' ? '  (read)' : ''
@@ -213,7 +221,7 @@ export default class Inbox extends BaseCommand {
     ...profileFlags,
     kind: Flags.string({
       summary:
-        'only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published',
+        'only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, those you scheduled that can’t be, or were not, published, or the times taken off pages',
       options: [
         'approval',
         'entry',
@@ -225,6 +233,7 @@ export default class Inbox extends BaseCommand {
         'ready',
         'cannot-publish',
         'not-published',
+        'time-removed',
       ],
     }),
     show: Flags.string({
@@ -267,6 +276,7 @@ export default class Inbox extends BaseCommand {
                 'ready',
                 'cannot-publish',
                 'not-published',
+                'time-removed',
               ],
             },
             { name: 'key', type: 'string' },

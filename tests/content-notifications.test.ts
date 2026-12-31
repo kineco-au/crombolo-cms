@@ -157,21 +157,6 @@ describe('which changes notify', () => {
     expect(of('PutDocumentSort', { parent: null })).toBeUndefined()
     expect(of('PutDocumentRootSortChildren')).toBeUndefined()
     expect(of('PutDocumentByIdUnpublish')).toBeUndefined()
-    // Setting a schedule publishes nothing yet: the job notifies when it does.
-    const scheduled = {
-      publishSchedules: [{ culture: null, schedule: { publishTime: '2030-01-01T00:00:00Z' } }],
-    }
-    expect(of('PutDocumentByIdPublish', scheduled)).toBeUndefined()
-    // Nor does clearing one, or a time to come down (story 911); a time already past publishes.
-    const timed = (schedule: object) => ({ publishSchedules: [{ culture: null, schedule }] })
-    for (const schedule of [
-      { publishTime: null, unpublishTime: null },
-      { unpublishTime: '2030-01-01T00:00:00Z' },
-    ])
-      expect(of('PutDocumentByIdPublish', timed(schedule))).toBeUndefined()
-    expect(
-      of('PutDocumentByIdPublish', timed({ publishTime: '2020-01-01T00:00:00Z' }))?.actions,
-    ).toEqual(['Umb.Document.Publish'])
     expect(
       of('PutDocumentByIdPublish', { publishSchedules: [{ culture: null }] })?.actions,
     ).toEqual(['Umb.Document.Publish'])
@@ -313,26 +298,6 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     expect((await rows(1)).map((r) => [r.actionId, r.nodeKey])).toEqual([
       ['Umb.Document.Permissions', home],
     ])
-  })
-
-  test('scheduled publishing notifies as an editor would, naming the schedule', async () => {
-    aboutMain('1122')
-    const { h, create, subscribe, rows } = await site()
-    const home = await create('Home')
-    const editor = await signInAsGroup(h, 'editor', 'ed@example.test')
-    open.push(editor)
-    await subscribe(editor, home, ['Umb.Document.Publish'])
-    const soon = new Date(Date.now() + 1000).toISOString()
-    await h.put(`${V1}/document/${home}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: soon } }],
-    })
-    await h.server.jobs.runScheduledPublishing(new Date(Date.now() + 60_000))
-    const [row] = await rows(1)
-    expect(row).toMatchObject({
-      actionId: 'Umb.Document.Publish',
-      actorName: 'The schedule',
-      detail: 'scheduled',
-    })
   })
 
   test('a disabled person, or one who can no longer see the page, is skipped with the reason', async () => {

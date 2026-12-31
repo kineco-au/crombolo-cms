@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { backTo } from '../packages/backoffice-host/plugin/change-page-model.js'
 import {
+  dialogLabel,
   MADE_ACTIONS,
   madeForPageManifests,
   offers,
@@ -17,20 +18,19 @@ const may = { unpublish: true, bringBack: true }
 const language = (culture: string, live: boolean) => ({ culture, live })
 const page = (live: boolean, more = {}) => ({ live, cultures: [], may, ...more })
 const has = (stands?: { live: boolean }) =>
-  MADE_ACTIONS.map(({ action }) => action).filter((action) => offers(stands, action))
+  MADE_ACTIONS.filter(({ action, asks }) => offers(stands, action, asks)).map(({ label }) => label)
 
 describe('the buttons of a page in Main (story 1118)', () => {
   test('one that is live is taken down, and one that is down put up', () => {
-    expect(has(page(true))).toEqual(['unpublish'])
-    expect(has(page(false))).toEqual(['bring-back'])
-    expect(MADE_ACTIONS.map(({ label }) => label)).toEqual(['Unpublish…', 'Publish…'])
+    expect(has(page(true))).toEqual(['Unpublish…'])
+    expect(has(page(false))).toEqual(['Publish…'])
   })
 
   test('one live in some languages and down in others has both', () => {
     const both = page(true, { cultures: [language('en-US', true), language('da-DK', false)] })
-    expect(has(both)).toEqual(['unpublish', 'bring-back'])
-    expect(has(page(true, { cultures: [language('en-US', true)] }))).toEqual(['unpublish'])
-    expect(has(page(false, { cultures: [language('en-US', false)] }))).toEqual(['bring-back'])
+    expect(has(both)).toEqual(['Unpublish…', 'Publish…'])
+    expect(has(page(true, { cultures: [language('en-US', true)] }))).toEqual(['Unpublish…'])
+    expect(has(page(false, { cultures: [language('en-US', false)] }))).toEqual(['Publish…'])
   })
 
   test('neither for someone who may not, nor before it is known', () => {
@@ -39,6 +39,25 @@ describe('the buttons of a page in Main (story 1118)', () => {
     expect(has(page(false, { may: barred }))).toEqual([])
     expect(has(page(true, { may: { ...may, unpublish: false } }))).toEqual([])
     expect(has(undefined)).toEqual([])
+  })
+
+  test('someone who may only ask is offered to request it', () => {
+    const barred = { unpublish: false, bringBack: false }
+    const asks = { may: barred, asks: may }
+    expect(has(page(true, asks))).toEqual(['Request to unpublish…'])
+    expect(has(page(false, asks))).toEqual(['Request to publish…'])
+    const both = { cultures: [language('en-US', true), language('da-DK', false)] }
+    expect(
+      has(page(true, { ...both, may: { ...may, unpublish: false }, asks: { unpublish: true } })),
+    ).toEqual(['Publish…', 'Request to unpublish…'])
+  })
+
+  test('the dialog for the languages says the same', () => {
+    expect(
+      ['unpublish', 'bring-back'].flatMap((action) =>
+        [false, true].map((asks) => dialogLabel(action, asks)),
+      ),
+    ).toEqual(['Unpublish', 'Request to unpublish', 'Publish', 'Request to publish'])
   })
 
   test('which languages is asked of a page in several, and not of one', () => {
@@ -59,7 +78,12 @@ describe('the buttons of a page in Main (story 1118)', () => {
       ['entityAction', 'Unpublish…'],
       ['workspaceAction', 'Publish…'],
       ['entityAction', 'Publish…'],
+      ['workspaceAction', 'Request to unpublish…'],
+      ['entityAction', 'Request to unpublish…'],
+      ['workspaceAction', 'Request to publish…'],
+      ['entityAction', 'Request to publish…'],
     ])
+    expect(new Set(manifests.map(({ alias }) => alias)).size).toBe(manifests.length)
     for (const { conditions } of manifests)
       expect(conditions).toContainEqual({ alias: IN_WORKSPACE, match: false })
   })

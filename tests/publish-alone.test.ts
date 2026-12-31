@@ -175,21 +175,14 @@ describe(`who may write and publish at once (${dialectUnderTest})`, () => {
     expect(await nameOf(at('document'))).toBe(before as string)
   })
 
-  test('Publish alone publishes, schedules and takes down what others saved', async () => {
-    aboutMain('1122')
+  test('Publish alone publishes and takes down what others saved', async () => {
+    aboutMain('1119')
     const { who, token } = people.publisher
     for (const kind of ['document', 'element'] as const) {
       const saved = await send(site.h, 'PUT', at(kind), await written(kind, 'Saved'))
       expect(saved.status, saved.said).toBe(200)
-      const later = new Date(Date.now() + 86_400_000).toISOString()
-      const time = {
-        publishSchedules: [
-          { culture: null, schedule: { publishTime: null, unpublishTime: later } },
-        ],
-      }
       for (const [does, body] of [
         ['publish', NOW],
-        ['publish', time],
         ['unpublish', { cultures: null }],
         ['publish', NOW],
       ] as const) {

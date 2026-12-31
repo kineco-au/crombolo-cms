@@ -27,11 +27,15 @@ export const LIVE_WORDS = {
 /** Story 1121: what someone is told once, whose drafts in Main were moved at the upgrade. */
 export const MOVED_WORDS = {
   title: 'Your drafts have moved',
+  timesOnly: 'Your scheduled pages have moved',
   holds: ({ items, pages }) => {
     const [n, one] = items === pages ? [pages, 'page'] : [items, 'item']
     return `Workspace · ${n} ${one}${n === 1 ? '' : 's'}`
   },
+  scheduled: (n) => `${n} scheduled change${n === 1 ? '' : 's'}`,
+  fromTimes: 'From your pages’ times',
   open: 'Open',
+  show: 'Show',
   close: 'Close',
 }
 

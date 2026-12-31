@@ -244,17 +244,8 @@ PUT …/sort             { "parent": …|null, "sorting": [ ItemSortingRequestMo
 PATCH …/{id}/patch     { "operations": [...] }   // application/json-patch+json
 ```
 
-**What a publish does with `schedule`** (story `911`), for each entry on its own, on a page and on a Library item:
-
-| `schedule` | What it does |
-| --- | --- |
-| `null`, or left out | publishes that language now, and clears its times |
-| a `publishTime` to come | sets the times; publishes nothing yet |
-| a `publishTime` already past | publishes now, and sets the `unpublishTime` |
-| only an `unpublishTime` | sets it, clears a `publishTime`; publishes nothing |
-| both `null` | clears both times; publishes nothing |
-
-`Umb-Notifications` says *Publishing scheduled*, *Unpublishing scheduled* or *Schedule cleared* for a request that published nothing.
+**A page or a Library item has no time of its own** (story `1122`): an entry with a `schedule` is answered 409, *A page has no time of its own. Schedule the workspace.*,
+and nothing is published. `scheduledPublishDate` and `scheduledUnpublishDate` are always `null`.
 
 ## Document routes in full
 

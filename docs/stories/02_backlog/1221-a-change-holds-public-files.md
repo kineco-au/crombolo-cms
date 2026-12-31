@@ -1,0 +1,56 @@
+# 1221 — A change holds public files
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Depends on:** 1098
+
+## Story
+
+As someone who moves a site's work between sites, I want its public files to travel in the change with the pages that use them, so that an image, a font or a download goes live with its page and comes back out with it.
+
+## Context
+
+**Decided by the maintainer, 2026-12-31,** with `1220`: a change holds everything a site's files hold. Public files are what is missing: a change keeps each file as text (`file_blob.text`), and `public/` is no area a workspace holds (`changeFileProblem`).
+
+Read in the code 2026-12-31, nothing run: staged media is kept in the media store under the workspace's own key, and never overwrites, since new bytes get a new address. A public file's address is fixed, so the bytes it replaces must be kept for the undo. Servers are already told when `public/` changes (`public-files`).
+
+**To be decided by the maintainer:**
+
+1. **Who may publish a public file.** Proposed: whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
+2. **The largest file.** Proposed: the site's limit for an uploaded media file.
+3. **Whether the back office can add or replace one in a workspace,** or only an import, a push and the command line bring them in 0.118.0. Proposed: the command line and imports only; a screen is a later story with a design board.
+
+**From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
+
+- Public files arriving in a change are wanted. Their servers share the folder, so the server that publishes writes and tells the others, as now.
+- They carry each change's file between sites themselves: bytes fetched by sha, one at a time and only where the receiver lacks them, suit them better than bytes inside the file. A limit for a file and for a change, refused in words before anything is staged.
+- They upgrade one site some minutes before the other, so the format number rises only for a change that holds public files, or every publish stops in that gap; and the refusal has a code of its own, so that it can be tried again after the upgrade.
+- A route for the bytes is listed in the protocol and has a capability name in discovery: a remote passes on only the routes it lists.
+
+## Plan
+
+An outline; the builder brings a plan before building.
+
+1. **A `public/` area.** A workspace's entry is path, sha and size. The bytes are kept by sha in the media store, outside what is served, and removed when no workspace, change or undo names them. A migration, named for 0.118.0.
+2. **Publish** writes the bytes after the commit (`1098`), keeps what they replaced, and tells the servers. **Undo** puts back what was there, or removes what was added.
+3. **Conflicts and comparison** are by sha, the whole file: Main's or the workspace's, never merged. A comparison shows the size, and the picture where it is one.
+4. **The change file** names each public file by path, sha and size, and the bytes are fetched by sha where the receiver lacks them (a route of the remote protocol, with a capability in discovery); a file on disk carries them beside it. The format number rises only for a change that holds a public file. A site on 0.117.x refuses such a file in words; a 0.117.x server beside this one on the same database can't publish such a change.
+5. **A workspace's own address** (`379`) serves its public files over Main's.
+6. **An import stages them** (`site import`, `site apply`, a remote's): none is left out.
+7. **Commands:** `crombolo workspace` gets a way to add, replace and remove one, named in the builder's plan.
+
+## Acceptance criteria
+
+- [ ] An import of a package with an added, a replaced and a removed public file stages all three, and names none as left out.
+- [ ] Publishing serves the new bytes from every server; undoing serves the old ones and removes the added file.
+- [ ] Nothing live changes until the publish: the replaced file is served as it was while the change waits.
+- [ ] Two workspaces that replace one file: the second is asked which to keep.
+- [ ] The file travels: `workspace push`, `workspace pull` and a change file bring the bytes, checked by their sha.
+- [ ] A 0.117.x site is sent such a change and refuses it in words, with a code of its own; a change with no public file in it is taken by a 0.117.x site as before.
+- [ ] A file or a change over the limit is refused before anything is staged.
+- [ ] Bytes the receiving site has already are not sent again.
+- [ ] A crombolo command adds, replaces and removes a public file in a workspace.
+- [ ] Who may publish one, and the largest file, are as decided, each with a test.
+- [ ] Bytes no longer named by anything are removed, and a test shows those still named are kept.
+- [ ] The migration is undone in every test that rewinds.
+- [ ] The pairs and sequences of `938` publish and undo a change with a public file in it.
+- [ ] `docs/workspaces.md`, `docs/content-transfer.md`, `docs/changes.md` and the release notes say it.

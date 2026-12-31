@@ -223,6 +223,36 @@ export async function draftOfMain(db: Db, item: ItemWithDraft): Promise<MainDraf
   }
 }
 
+/** Only what a draft says in these languages, null being what they all share; the rest as it is live. Pure. */
+export function draftIn(
+  draft: MainDraft,
+  takes: (languageId: number | null) => boolean,
+): MainDraft {
+  const names = draft.names.map((each) =>
+    takes(each.languageId) ? each : { ...each, draft: each.live },
+  )
+  const fields = new Map(
+    [...draft.fields].map(([key, field]) => {
+      const row = field.current ?? field.live
+      const taken = !row || takes(row.language_id === null ? null : Number(row.language_id))
+      return [key, taken ? field : { ...field, current: field.live, changed: false }]
+    }),
+  )
+  const renamed =
+    names.length > 0
+      ? names.some((each) => each.at !== undefined && (each.draft ?? '') !== (each.live ?? ''))
+      : takes(null) && draft.head.text !== draft.served.text
+  return {
+    ...draft,
+    names,
+    fields,
+    head: names.length > 0 || takes(null) ? draft.head : { ...draft.head, text: draft.served.text },
+    differs:
+      renamed ||
+      [...fields.values()].some((field) => field.changed && !same(field.current, field.live)),
+  }
+}
+
 /** The name an item has in the tree: its default language's, or its own. */
 const treeName = (names: readonly Named[], of: 'draft' | 'live', own: string): string =>
   (names.find((each) => each.isDefault) ?? names[0])?.[of] || own

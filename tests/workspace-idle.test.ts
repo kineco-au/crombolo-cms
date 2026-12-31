@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { DbDate, writeKeyValue } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import type { Harness } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { make } from './support/releases.ts'
 import { closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 import { makeData, makeType, PAGE, property } from './support/workspace-definition-tries.ts'
@@ -118,10 +117,6 @@ describe(`a workspace worked in today (${dialectUnderTest}, story 968)`, () => {
     'a page taken down': async () => {
       const key = await page()
       return (at) => s.ok('PUT', `/document/${key}/unpublish`, { cultures: null }, at)
-    },
-    'a page given a time': async () => {
-      const key = await page()
-      return (at) => timeHeldInWorkspace(s.db, at, key, new Date(Date.now() + 9 * DAY))
     },
     'a page kept to members': async () => {
       const [key, login, group] = [await page(), await page(), s.fresh('Members')]

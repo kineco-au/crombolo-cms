@@ -1243,20 +1243,6 @@ export class WorkspaceRepository {
     }))
   }
 
-  /** Story 414: a page's schedule gone into Shared with a merge of it alone. */
-  async dropSchedule(id: number, nodeId: number): Promise<void> {
-    await this.#db.q
-      .deleteFrom('content_schedule')
-      .where('workspace_id', '=', id)
-      .where('node_id', '=', nodeId)
-      .execute()
-    await this.#db.q
-      .deleteFrom('workspace_schedule')
-      .where('workspace_id', '=', id)
-      .where('node_id', '=', nodeId)
-      .execute()
-  }
-
   async dropPending(
     id: number,
     nodeId: number,

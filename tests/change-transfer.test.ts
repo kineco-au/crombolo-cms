@@ -2689,17 +2689,11 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     })
     expect(made.status, await made.clone().text()).toBe(201)
   }
-  /** A site file whose Home is for members, with a page that goes live later. */
+  /** A site file whose Home is for members, with another page. */
   const closedSiteFile = async () => {
     const source = await site()
     await membersArea(source, ['Gold'])
     await source.page('Later', {}, { key: LATER })
-    const set = await source.send('PUT', `${V1}/document/${LATER}/publish`, {
-      publishSchedules: [
-        { culture: null, schedule: { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' } },
-      ],
-    })
-    expect(set.status, await set.clone().text()).toBe(200)
     expect(await protect(source, ['Gold'])).toBe(201)
     const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
     const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
@@ -2739,7 +2733,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     (await s.h.server.fetch(new Request(`${ORIGIN}/`))).headers.get('cache-control')
 
   test('a page closed by the import is closed where its change is merged, and a type goes with its last pages', async () => {
-    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2750,9 +2743,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const bundle = await middle.take(`changes/${made.id}/bundle`)
     await middle.close()
     expect(accessCarried(bundle, HOME)).toEqual({ before: null, after: GOLD })
-    expect(changeIn(bundle).pages.find((p) => p.key === LATER)?.after?.schedule).toEqual([
-      { culture: null, publishTime: null, unpublishTime: expect.stringMatching(/^2031-05-01T09/) },
-    ])
 
     const target = await site(WITH_NOTES)
     await giveAdminsInstallCode(target.h)
@@ -2801,7 +2791,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('a type with a page the change does not delete is refused, naming the page', async () => {
-    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2820,7 +2809,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('a page made of the type after staging stops the merge', async () => {
-    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2848,7 +2836,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('undoing an import puts back who could see a page', async () => {
-    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site()
     const runId = await replaced(middle, dir)
@@ -2890,7 +2877,6 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('an import made before rules were recorded is exported with a warning, shown to the merge', async () => {
-    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site()
     const runId = await replaced(middle, dir)
@@ -4372,8 +4358,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     expect(await stands(target, THREE)).toMatchObject({ binned: true })
   }, 60_000)
 
-  test('since a time: put in order, taken down and given a time', async () => {
-    aboutMain('1122')
+  test('since a time: put in order and taken down', async () => {
     const [source, target] = [await three(), await three(true)]
     const taken = await since()
     await source.ok('PUT', 'document/sort', {
@@ -4381,11 +4366,6 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
       sorting: [THREE, ONE, HOME].map((id, sortOrder) => ({ id, sortOrder })),
     })
     await source.ok('PUT', `document/${ONE}/unpublish`, { cultures: null })
-    await source.ok('PUT', `document/${THREE}/publish`, {
-      publishSchedules: [
-        { culture: null, schedule: { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' } },
-      ],
-    })
     await arrives(target, await source.take(taken))
     const order = async (s: Three) =>
       (
@@ -4397,11 +4377,11 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     const state = async (key: string) =>
       (
         (await target.read(key)) as unknown as {
-          variants: Array<{ state: string; scheduledUnpublishDate: string | null }>
+          variants: Array<{ state: string }>
         }
       ).variants[0]
     expect((await state(ONE))?.state).toBe('Draft')
-    expect((await state(THREE))?.scheduledUnpublishDate).toMatch(/^2031-05-01T09/)
+    expect((await state(THREE))?.state).toBe('Published')
   }, 60_000)
 
   test('since a time: media moved to the bin goes, and media moved elsewhere is named', async () => {

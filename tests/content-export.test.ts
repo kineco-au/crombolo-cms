@@ -20,6 +20,7 @@ import { exportBundle } from '@crombolo/transfer'
 import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { timesInMain } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
@@ -217,7 +218,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
     expect(value?.references).toEqual([outside])
   })
 
-  test('a page carries its protection, its schedule and the routes it used to answer on', async () => {
+  test('a page carries its protection and the routes it used to answer on, and no time (story 1122)', async () => {
     const page = await make('Members area', null)
     const signIn = await make('Sign in', null)
     await new PublicAccessRepository(h.server.db).save({
@@ -227,9 +228,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
       memberGroupNames: ['Staff'],
       memberUserNames: ['ada'],
     })
-    await new DocumentRepository(h.server.db).setSchedule(page, [
-      { culture: null, publishTime: null, unpublishTime: new Date('2031-01-01T00:00:00Z') },
-    ])
+    await timesInMain(h.server.db, page, { unpublish: '2031-01-01T00:00:00Z' })
     await new RedirectRepository(h.server.db).save({
       source: 'tracked',
       matchKind: 'exact',
@@ -249,9 +248,9 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
         memberGroups: ['Staff'],
         memberUserNames: ['ada'],
       },
-      schedule: [{ culture: null, action: 'unpublish', date: '2031-01-01T00:00:00.000Z' }],
       redirects: [{ path: '/old-members', root: null, culture: null }],
     })
+    expect(set.nodes[0]?.schedule).toBeUndefined()
     // The sign-in page is not in the selection, so it has to be at the destination.
     expect(set.manifest.dependencies.expected.map((e) => e.key)).toContain(signIn)
   })

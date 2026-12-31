@@ -21,6 +21,7 @@ import {
   NodeRepository,
   nodePlaces,
 } from '@crombolo/data'
+import { opensInBin } from './bin-list.ts'
 import { languageHint } from './content-commands/pages.ts'
 import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
@@ -35,6 +36,8 @@ import {
   type BinKind,
   binItems,
   binKindsOf,
+  binTold,
+  type Opens,
   pageVersion,
   placeGone,
   wentWith,
@@ -303,12 +306,20 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     return held.length > 0 ? held : noSection('see the recycle bin')
   }
 
+  const opensTo =
+    (principal: Principal): Opens =>
+    (nodes) =>
+      opensInBin(db, principal, nodes)
+
   async function restore(request: Request, principal: Principal, key: string) {
     const level = options.levelRefusal()
     if (level) return level
-    const item = (await binItems(db)).find((candidate) => candidate.key === key.toLowerCase())
+    const opens = opensTo(principal)
+    const item = (await binItems(db, { opens })).find(
+      (candidate) => candidate.key === key.toLowerCase(),
+    )
     if (!item) {
-      const nested = await wentWith(db, key, binKindsOf(principal))
+      const nested = await wentWith(db, key, binKindsOf(principal), opens)
       return nested
         ? problem(409, { code: 'conflict', title: nested.says })
         : notHere('That is not in the recycle bin')
@@ -515,13 +526,14 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       const days = url.searchParams.get('olderThan')
       if (days !== null && !/^\d+$/.test(days))
         return problem(400, { code: 'bad-query', title: 'olderThan is a whole number of days' })
-      return Response.json({
-        items: await binItems(db, {
+      return Response.json(
+        await binTold(db, {
           kinds,
           ...(days !== null ? { olderThanDays: Number(days) } : {}),
           recycleBinDays: options.recycleBinDays,
+          opens: opensTo(principal),
         }),
-      })
+      )
     }),
     any('recycle-bin/:key/restore', 'content', ({ request, principal }, { key }) => {
       if (!isKey(key)) return undefined

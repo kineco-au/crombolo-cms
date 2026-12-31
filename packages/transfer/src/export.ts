@@ -348,8 +348,7 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         })
   }
 
-  // The rules each page carries: who may see it, what is scheduled, and the
-  // routes it used to answer on.
+  // The rules each page carries: who may see it, and the routes it used to answer on.
   const access = new PublicAccessRepository(db)
   const redirects = new RedirectRepository(db)
   const mediaAccess = new MediaAccessRepository(db)
@@ -374,14 +373,6 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         memberGroups: entry.memberGroupNames,
         memberUserNames: entry.memberUserNames,
       }
-    if (node.kind !== 'document' && node.kind !== 'element') continue
-    const schedule = await repoFor(node.kind).schedules(node.key)
-    if (schedule.length > 0)
-      node.schedule = schedule.map((s) => ({
-        culture: s.culture,
-        action: s.action === 'Release' ? ('publish' as const) : ('unpublish' as const),
-        date: s.date.toISOString(),
-      }))
     if (node.kind !== 'document') continue
     const tracked = (await redirects.byDocument(node.key, { take: 1000 })).items.filter(
       (r) => r.source === 'tracked' && r.matchKind === 'exact',

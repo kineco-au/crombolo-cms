@@ -1,6 +1,6 @@
 /**
  * Story 1118: from a page in Main, *Unpublish…* takes it down at a time and *Publish…* puts it up
- * now until a time, each a change with no workspace; *In workspaces* leads to it and to a workspace.
+ * now until a time, each a change with no workspace; *In workspaces* leads to it and to a workspace. Story 1211: someone who may not publish the page requests either.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -155,6 +155,107 @@ test('the page’s menu in the tree has the same, and a workspace that changes i
   )
   // Not said of the workspace the tab is in.
   await expect(inWorkspaces(page)).toHaveCount(0)
+})
+
+/** Someone in the built-in group with this alias. */
+async function someoneIn(page: Page, alias: string) {
+  const { items } = (await (await page.request.get(`${API}/user-group?take=100`)).json()) as {
+    items: Array<{ id: string; alias: string }>
+  }
+  const email = `${word()}@example.com`
+  const created = await page.request.post(`${API}/user`, {
+    data: {
+      kind: 'Default',
+      email,
+      userName: email,
+      name: `Maya ${word()}`,
+      userGroupIds: [{ id: items.find((group) => group.alias === alias)?.id }],
+    },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const key = created.headers()['umb-generated-resource'] as string
+  const { resetPassword } = (await (
+    await page.request.post(`${API}/user/${key}/reset-password`)
+  ).json()) as { resetPassword: string }
+  return { login: email, password: resetPassword }
+}
+
+test('someone who may not publish a page requests it, and someone who may has the buttons as they were', async ({
+  page,
+  browser,
+  diagnostics,
+}) => {
+  test.setTimeout(240_000)
+  diagnostics.allowed.push(...NOISE)
+  await signIn(page)
+  const name = `Autumn offer ${word()}`
+  const key = await publishedPage(page, name)
+  const writer = await someoneIn(page, 'writer')
+  const maya = await (await browser.newContext()).newPage()
+  diagnostics.attach(maya)
+  await signIn(maya, writer)
+
+  const makes = async (offered: string, asks: string, state: string) => {
+    await openPage(maya, key)
+    await expect(footer(maya, offered)).toBeVisible({ timeout: 30_000 })
+    for (const other of ['Publish…', 'Unpublish…']) await expect(footer(maya, other)).toHaveCount(0)
+    await footer(maya, offered).click()
+    await expect(changePage(maya).locator('h1')).toHaveText(name, { timeout: 30_000 })
+    await expect(
+      scheduling(maya).getByRole('button', { name: /^(Publish|Unpublish)$/ }),
+    ).toHaveCount(0)
+    const asking = maya.getByRole('region', { name: 'Notifications' })
+    await asking.getByRole('button', { name: asks, exact: true }).click({ timeout: 30_000 })
+    await expect(asking.getByRole('button', { name: 'Withdraw' })).toBeVisible()
+    expect(await stateOf(page, key)).toBe(state)
+    return new URL(maya.url()).searchParams.get('change') as string
+  }
+  const publishes = async (change: string, part: string, state: string) => {
+    await page.goto(`/crombolo/section/content/changes?change=${change}`)
+    await settle(page)
+    for (const box of await scheduling(page).getByRole('checkbox').all()) await box.check()
+    await scheduling(page).getByRole('button', { name: part, exact: true }).click()
+    await expect.poll(() => stateOf(page, key), { timeout: 30_000 }).toBe(state)
+  }
+
+  await openPage(page, key)
+  await expect(footer(page, 'Unpublish…')).toBeVisible({ timeout: 30_000 })
+  await expect(footer(page, 'Request to unpublish…')).toHaveCount(0)
+  const down = await makes('Request to unpublish…', 'Request to unpublish', 'Published')
+  await publishes(down, 'Unpublish', 'Draft')
+
+  await openPage(page, key)
+  await expect(footer(page, 'Publish…')).toBeVisible({ timeout: 30_000 })
+  await expect(footer(page, 'Request to publish…')).toHaveCount(0)
+  const up = await makes('Request to publish…', 'Request to publish', 'Draft')
+  await publishes(up, 'Publish', 'Published')
+
+  // Everywhere else their own workspace is offered to be published, too.
+  const at = `Autumn ${word()}`
+  const opened = await maya.request.post(WORKSPACES, { data: { name: at } })
+  const workspace = ((await opened.json()) as { key: string }).key
+  await maya.evaluate(
+    (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
+    { key: workspace, name: at },
+  )
+  await maya.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await settle(maya)
+  await maya.getByRole('textbox', { name: 'Field for Title' }).fill('Autumn prices')
+  await footer(maya, 'Save').click()
+  await expect(maya.locator('crombolo-saved-in')).toContainText(`Saved to ${at}`, {
+    timeout: 30_000,
+  })
+  await expect(
+    maya.locator('crombolo-saved-in').getByRole('button', { name: 'Request to publish…' }),
+  ).toBeVisible()
+  await workspaceSwitch(maya).click()
+  await expect(maya.getByRole('menuitem', { name: 'Request to publish (1)' })).toBeVisible()
+  await maya.goto('/crombolo/section/content/workspaces?workspace=main')
+  await settle(maya)
+  await expect(maya.getByRole('button', { name: `Request to publish ${at}` })).toBeVisible({
+    timeout: 30_000,
+  })
+  await maya.context().close()
 })
 
 test('a page in two languages asks which, and has both buttons once one is down', async ({

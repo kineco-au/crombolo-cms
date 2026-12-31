@@ -170,13 +170,6 @@ export async function replaceSite(config: Partial<CromboloConfig> = {}) {
     writing(() => of(key).unpublish(key, cultures))
   const up = (key: string, cultures: string[] | null = null) =>
     writing(() => of(key).publish(key, cultures, { beneathUnpublished: true }))
-  const at = (key: string, publish: Date | null, unpublish: Date | null, culture?: string) =>
-    writing(() =>
-      of(key).setSchedule(key, [
-        { culture: culture ?? null, publishTime: publish, unpublishTime: unpublish },
-      ]),
-    )
-  const times = (key: string) => of(key).scheduleEntries(key)
   const file = async (options: { drafts?: boolean } = {}) => {
     const out = join(temp('file'), 'site.tgz')
     await exportSite(db, h.server.config, { out, ...options })
@@ -265,8 +258,6 @@ export async function replaceSite(config: Partial<CromboloConfig> = {}) {
     live,
     down,
     up,
-    at,
-    times,
     file,
     check,
     replace,

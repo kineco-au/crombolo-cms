@@ -8,7 +8,16 @@ import { findingsOf, upgradedSchema } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 import { withExisting } from '../../support/site-definitions.ts'
-import { draftsMoveSays, parseSet, sayToRestart, serversField } from '../../support/types.ts'
+import {
+  draftsMoveSays,
+  parseSet,
+  sayToRestart,
+  serversField,
+  timeOffRow,
+  timeOffSays,
+  timesMoveSays,
+  timesOffField,
+} from '../../support/types.ts'
 
 /** What gets a refused upgrade on: a type that items still use only goes where it is said (story 1062). */
 const howOn = (reasons: ReadonlyArray<{ code?: string }>) =>
@@ -21,7 +30,7 @@ export default class Upgrade extends BaseCommand {
   static override description = [
     'Re-checks first, and refuses while a finding is outstanding; `upgrade check --fix` resolves what it can early.',
     '--plan prints the DDL each pending migration would run, and changes nothing.',
-    'Last, drafts in Main are moved into a workspace of whoever saved them. Nothing goes live. One that cannot be moved is named, and stays in Main until a later try.',
+    'Last, drafts in Main are moved into a workspace of whoever saved them. Each time a page or a Library item has of its own becomes a scheduled change, and a time set on a page in a workspace is taken off and its owner told. Nothing goes live. A draft that cannot be moved is named, and stays in Main until a later try.',
     'Servers still running an older release are named. Before a step they cannot follow, each is told and answers the holding page (`seo set holdingPage`) until it is replaced; the upgrade waits only until each has said so or stopped.',
   ].join('\n\n')
   static override flags = {
@@ -79,10 +88,11 @@ export default class Upgrade extends BaseCommand {
         type: 'object',
         nullable: true,
         description:
-          'the drafts moved out of Main, the workspaces they went into, and those left, with why (story 1121)',
+          'the drafts moved out of Main, the workspaces they went into, the scheduled changes made of the times pages had (story 1122), and those left, with why (story 1121)',
         fields: [
           { name: 'moved', type: 'integer' },
           { name: 'workspaces', type: 'array', items: { type: 'string' } },
+          { name: 'scheduled', type: 'array', items: { type: 'string' } },
           {
             name: 'left',
             type: 'array',
@@ -97,6 +107,9 @@ export default class Upgrade extends BaseCommand {
           },
         ],
       },
+      timesOffField(
+        'the times no change was made for: those set on pages in open workspaces, and of what could not go live (story 1122)',
+      ),
       { name: 'schema', type: 'object', nullable: true },
       { name: 'plan', type: 'object', nullable: true },
       {
@@ -149,6 +162,8 @@ export default class Upgrade extends BaseCommand {
           : '\nsite schema: checked once the framework migrations have run',
       )
       if (plan.drafts.drafts > 0) this.say(`\ndrafts: ${draftsMoveSays(plan.drafts)}`)
+      if (plan.drafts.scheduled > 0) this.say(`\ntimes: ${timesMoveSays(plan.drafts.scheduled)}`)
+      for (const time of plan.drafts.timesOff) this.say(`  taken off: ${timeOffSays(time)}`)
       return {
         action: 'plan',
         changed: false,
@@ -159,6 +174,7 @@ export default class Upgrade extends BaseCommand {
         groupsLosing: [],
         forcedOver: [],
         drafts: null,
+        timesOff: [],
         schema: null,
         plan,
         olderServers: [],
@@ -199,13 +215,20 @@ export default class Upgrade extends BaseCommand {
         findingsOf(result.reasons),
       )
     }
-    const { moved, workspaces, left } = result.drafts
-    const drafts = { moved, workspaces, left }
+    const { moved, workspaces, scheduled, left } = result.drafts
+    const drafts = { moved, workspaces, scheduled, left }
+    const timesOff = result.drafts.timesOff.map(timeOffRow)
     const sayDrafts = () => {
       if (moved > 0)
         this.say(
           `  drafts   ${moved === 1 ? '1 draft' : `${moved} drafts`} in Main moved into ${workspaces.length === 1 ? '1 workspace' : `${workspaces.length} workspaces`}`,
         )
+      if (scheduled.length > 0)
+        this.say(
+          `  times    ${scheduled.length === 1 ? '1 scheduled change' : `${scheduled.length} scheduled changes`} made of the times pages had`,
+        )
+      for (const time of result.drafts.timesOff)
+        this.warning(`  times    taken off: ${timeOffSays(time)}`)
       for (const { name, reason } of left)
         this.warning(
           `  drafts   the draft of "${name}" is still in Main, and is tried again: ${reason}`,
@@ -216,7 +239,7 @@ export default class Upgrade extends BaseCommand {
       sayDrafts()
       return {
         action: result.action,
-        changed: moved > 0,
+        changed: moved + scheduled.length + timesOff.length > 0,
         backup: result.backup.path ?? null,
         frameworkApplied: [],
         bundlesApplied: [],
@@ -224,6 +247,7 @@ export default class Upgrade extends BaseCommand {
         groupsLosing: [],
         forcedOver: [],
         drafts,
+        timesOff,
         schema: null,
         plan: null,
         olderServers,
@@ -251,6 +275,7 @@ export default class Upgrade extends BaseCommand {
       groupsLosing: result.groupsLosing,
       forcedOver: result.forcedOver,
       drafts,
+      timesOff,
       schema: result.schema ?? null,
       plan: null,
       olderServers,

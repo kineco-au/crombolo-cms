@@ -64,18 +64,18 @@ which is what makes the packages consumable outside this repo.
 
 ## Content writes
 
-Every change to a page — create, save, publish, unpublish, schedule, publish a
+Every change to a page — create, save, publish, unpublish, publish a
 branch, trash, delete, empty the bin, restore, move, copy, sort, roll back,
 domains and public access — is a method on `DocumentOperations`
 (`packages/content/src/operations.ts`, story 170). The backoffice handlers, the
-command line, scheduled publishing, approvals and a site's own code all call it, so
+command line, approvals and a site's own code all call it, so
 the rules do not depend on what started the change.
 
 - **An actor is passed to every operation.** A `user` is checked against their
   permissions, start nodes, languages and property writes, and gated by
   approvals. An `operator` (the command line) is not checked — they hold the
   database — but approvals still apply unless they say `skipApproval`, which is
-  recorded. `system` (the schedule, an approved request, a form) acts on what
+  recorded. `system` (an approved request, a form) acts on what
   was already decided: no checks, no gate.
 - **One change is one transaction.** `DocumentRepository.atomically` takes the
   tree lock and a transaction; create-and-publish, save-and-publish,
@@ -294,9 +294,67 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and
     key set 10s, each schema store call 30s.
 - **Background jobs** (`core/jobs`): interval scheduler for version cleanup,
-  scheduled publishing, temporary-file cleanup, log scrubbing, keep-alive.
+  publishing scheduled changes, temporary-file cleanup, log scrubbing, keep-alive.
 - **Problem details**: RFC 7807 responses and the `Umb-Notifications` header
   convention the backoffice reads for toast messages.
+
+## Work that writes the database and files
+
+The database's part of a piece of work is one transaction, whole or not there. Its files are neither, so a server stopped between
+the two has to leave word of what is left. This lists each piece of work that writes both, as the code was on 2026-12-31 (story
+`1096`). Story `1097` puts the work that leaves no word on one journal, `1098` turns a publish round, and `1099` moves the older notes there.
+
+**With a note that outlasts the server.** Each step of these bears being done twice.
+
+| Work | Its note, and what that holds | Steps after the database | Finished by, and when | Under | A server without its files | `crombolo health` |
+| --- | --- | --- | --- | --- | --- | --- |
+| A publish and the undo of a change: its files (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk before the first file: each file's text before and after, the workspaces or the change, the database's id | None where all went well, as its files are written **before** the commit. Stopped: each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: at a start, each minute, before the next publish or undo, and by the command line's type commands | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
+| Media files of a published change (`staged-media.ts`) | `Crombolo.MediaToPutLive:<workspace>` in `key_value`, in the publish's transaction: each file, and whether it is live or lost | Each held file copied to where it is served from; the held copies removed | `finishPuttingLive`: at a start and each minute | `MediaTree`, for each file | Finishes it, where the media store is shared | A file that is lost, under “Media storage” |
+| Files of deleted media (`files-to-delete.ts`) | `Crombolo.MediaFilesToDelete:` and `Crombolo.MediaFilesToDeleteNow:`, in the deletion's transaction: the paths | Each file nothing names any more kept for some days, or removed | `finishDeletingFiles`: at a start, each hour, after the next deletion or publish | `MediaTree`, for 200 at a time | Finishes it, where the media store is shared | Nothing |
+| Redirects after a rename, a move or a publish (`redirects.ts`) | `Crombolo.RedirectsToRecord:`, in the change's transaction: the addresses before it | Each redirect stored, and the instruction | `finishRedirects`: **at a start only** | No lock | Needs none | Nothing |
+| Redirects after the address settings change (`url-options.ts`) | `Crombolo.AddressesToRedirect`, in the change's transaction: the settings before it | As above, for every address | `redirectAfterUrlChange`: **at a start only** | No lock | Needs none | Nothing |
+| An upload not yet saved (`placed-media.ts`) | A JSON file beside the upload in the media store, before anything is saved: who is at it | The file removed, if nothing names it | `removeUnsavedMedia`: at a start and each hour, once its owner is gone | `MediaTree`, `ContentTree` | Finishes it, where the media store is shared | Nothing |
+| An import or a replace (`import-finish.ts`) | `Crombolo.ImportToFinish:<run>`, in the content's transaction: the folder. The plan is in it (`importing.json`), with the site data sealed | Folders and definitions swapped, the list of the site's files, then code and its packages installed, site data, hostnames | `finishImports`: at a start and each minute, once its owner is gone. One whose content never went in is taken back | `Schema` for the files and types; none for the code, which can take minutes | Says so in its log, and leaves it | “Work cut short”, with the folder |
+| The undo of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
+| A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
+| An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
+
+**In memory alone.** It is put back or tried again while the server runs, and forgotten if it stops.
+
+| Work | What is so today | Stopped halfway | Goes in |
+| --- | --- | --- | --- |
+| A definition saved, deleted, moved or put in a folder in Main: `savedWhole` (`adapters/schema-files.ts`), used by `adapters/content.ts` and `type-tree.ts` | The files are written inside the transaction, under `Schema`, and put back from memory where it fails | Some files are new and the database is as it was. The next start takes what the files then say, half of it if only half was written | `1097` |
+| What follows a publish or an undo: `follow` and `finish` (`node-operations.ts`, `changes-api.ts`) | The schema store, workspaces told of a conflict, a deleted language's files, approvals carried over. Media and redirects have notes too. One that fails is tried each minute under `Schema` | What has no note of its own is never done | `1097` |
+
+**No note at all.**
+
+| Work | Order, and lock | Stopped halfway | Goes in |
+| --- | --- | --- | --- |
+| A language added, changed or deleted (`ports.ts`, `language-deletion.ts`) | Database, then `schema/languages.ts` and the files that name it; `Schema` | The files still have it as it was, and the next sync takes the change back | `1097` |
+| The address settings (`url-settings.ts`) | Database, then `schema/schema.ts`; no lock around the two | The same | `1097` |
+| A type's search engine fields (`seo.ts`, `saveType`) | Database, then the type's file; no lock | The same | `1097` |
+| A workflow saved, deleted, or turned off and on (`approvals-api.ts`, `workflows-switch.ts`) | One file or several, then the database; no lock | The files are ahead until the next sync | `1097` |
+| A definition's own code saved (`type-files.ts`), a type made another kind (`type-kind-change.ts`) | One file, or a type, its template and each file that imports it, then the sync; no lock around the two. Put back from memory where the sync refuses | The files are ahead, and may be ones the sync would have refused | `1097` |
+| *Settings → Schema*, *Import* (`schema-transfer.ts`) | Files, then the sync. `Schema` is let go between | The same | `1097` |
+| An extension's types swept once nothing uses them (`extension-root.ts`, `sweepExtensionTypes`) | Files, then the sync, then what the extension owns; no lock around them | The same | `1097` |
+| A site file's definitions given to a folder (`site-schema.ts`, `giveSchemaFiles`) | Files inside the transaction, `Schema`; new ones removed from memory where it fails | Files are there that the database hasn't taken | `1097` |
+| A template, component, form, action, route, middleware or stylesheet (`adapters/change-recording.ts`, `middleware-api.ts`) | The file or files, then the change recorded; `Schema`, but for a middleware moved | The files stand. The next comparison with the site's list records them as made outside the back office, by nobody | `1097` |
+| What a deploy brings that no change holds (`remote.ts`, `deployRest`) | The change published, then an install of its own | The content is live and the code isn't, until it is deployed again | `1222`, which does away with it |
+| An extension installed or removed on the site's own disk (`bundle-admin.ts`, `marketplace.ts`) | Files, grant, settings, content and pages, one after another; no lock around them | Some of it is there, until a person does it again | `1099` |
+
+**Needs no note.**
+
+- *A workspace's definitions and files* are rows, written in the transaction that saves them.
+- *Hostnames* (`domains.ts`): `crombolo domains` writes the file and applies it. The file is what holds, and each start applies it whole.
+- *A server taking up types another published* (`schema-follow.ts`) writes files alone, and begins again at its next look.
+- *Keys a sync gives* are written into the files after it (`writeKeysBack`). The database has them already and finds them by alias.
+- *The upgrade's announcement* (`upgrade-holding.ts`) is the database alone, and *the kept files of deleted media* (`kept-files.ts`) are a list with an end date.
+
+**What the tables ask of a journal.** Three shapes, not one:
+
+1. **The database, then files.** The note goes in the work's own transaction and holds the texts, or names bytes kept elsewhere. It is always finished, never taken back. Languages, address settings, search engine fields, what follows a publish, and, once turned round, `savedWhole` and a publish.
+2. **Files, then the database,** because the sync reads the files to say whether it takes them. The note has to be committed before the first file, by itself, and marked as made in the sync's transaction. Unmarked, it is taken back.
+3. **Work outside any lock,** for minutes, such as installing packages. A free lock says nothing of it, so it needs a work mark, and a way back where it can't be finished.
 
 ## Toolchain
 

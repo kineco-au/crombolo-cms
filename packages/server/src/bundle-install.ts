@@ -1086,6 +1086,8 @@ export interface ContentImportResult {
   blobs: { placed: number; bytes: number } | null
   published: number
   publishFailures: { key: string; reason: string }[]
+  /** Story 1122: the times its pages had in the file, which are left out. */
+  timesLeft?: string[]
   problems: string[]
   /**
    * Story 695: staged into a workspace and sent for approval rather than written; null when
@@ -1752,6 +1754,7 @@ async function installBundleContentAs(
     blobs: placed,
     published: result.published.length,
     publishFailures: result.publishFailures,
+    ...(result.timesLeft.length > 0 ? { timesLeft: result.timesLeft } : {}),
     ...(withoutApproval.length > 0 ? { withoutApproval } : {}),
     problems: [
       ...prepared.problems,

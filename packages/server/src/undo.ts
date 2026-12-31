@@ -28,6 +28,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import { goesAtOf } from './bin-expiry.ts'
+import { HIDDEN_ITEM } from './openable.ts'
 import { type PathKind, schemaLookup, shorthandReader } from './seed/index.ts'
 
 const OBJECT_TYPES: Record<PathKind, string> = {
@@ -36,12 +37,17 @@ const OBJECT_TYPES: Record<PathKind, string> = {
   media: ObjectTypes.Media,
 }
 
+/** Of some nodes, the ids of those whoever asks may open. */
+export type Opens = (nodes: readonly NodeRow[]) => Promise<ReadonlySet<number>>
+
 /** A node's place by its names, `Home/Visit us`, as a path argument names it. */
 export async function namedPath(
   db: Db,
   key: string,
   kind: PathKind,
   workspace?: number,
+  /** Of these, those that may be named, by id; `…` stands for another. */
+  opens?: Opens,
 ): Promise<string | undefined> {
   const nodes = new NodeRepository(db, { workspace })
   const node = await nodes.byKey(normaliseUuid(key))
@@ -62,7 +68,10 @@ export async function namedPath(
     if (!row) return undefined
     rows.push(row)
   }
-  return (await nodes.namedIn(rows, workspace)).map((row) => row.text ?? row.key).join('/')
+  const theirs = await opens?.(rows)
+  return (await nodes.namedIn(rows, workspace))
+    .map((row) => (theirs && !theirs.has(row.id) ? '…' : (row.text ?? row.key)))
+    .join('/')
 }
 
 /** Values as `content show` gives them: in the shorthand content files use. */
@@ -280,8 +289,6 @@ export interface ShownPage {
   typeName: string
   variants: Array<{ culture: string | null; name: string; state: string }>
   values: ShownValue[]
-  /** When it goes live and comes down, per language (story 591); empty when not scheduled. */
-  schedule: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
 }
 
 /** A page's draft as `content show` gives it; undefined when there is no such page (story 355). */
@@ -303,11 +310,6 @@ export async function pageShown(
     typeName: type?.name ?? doc.contentTypeAlias,
     variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
     values: await shownValues(db, doc, workspace),
-    schedule: (await repo.scheduleEntries(doc.key)).map((entry) => ({
-      culture: entry.culture,
-      publishAt: entry.publishTime,
-      unpublishAt: entry.unpublishTime,
-    })),
   }
 }
 
@@ -371,6 +373,7 @@ export async function wentWith(
   db: Db,
   key: string,
   kinds: readonly BinKind[] = BIN_KINDS,
+  opens?: Opens,
 ): Promise<{ kind: BinKind; says: string } | undefined> {
   const node = await new NodeRepository(db).byKey(normaliseUuid(key))
   const kind = kinds.find(
@@ -378,9 +381,11 @@ export async function wentWith(
       node?.objectType === OBJECT_TYPES[one] ||
       (one === 'library' && node?.objectType === ObjectTypes.ElementContainer),
   )
-  if (!node || !kind) return undefined
+  if (!node || !kind || (opens && !(await opens([node])).has(node.id))) return undefined
   const repo = await documents(db, BIN_ITEMS[kind])
-  const says = await inBinRefusal(repo, [node], async () => true, 'remove')
+  const mayName = async (top: string) =>
+    !opens || (await opens(await repo.nodes.byKeys([top]))).size > 0
+  const says = await inBinRefusal(repo, [node], mayName, 'remove')
   return says ? { kind, says } : undefined
 }
 
@@ -428,6 +433,7 @@ export async function binDetails(
   kind: BinKind,
   tops: readonly BinTop[],
   recycleBinDays = 0,
+  opens?: Opens,
 ): Promise<BinItem[]> {
   if (tops.length === 0) return []
   const goesAt = await goesAtOf(db, recycleBinDays)
@@ -443,7 +449,9 @@ export async function binDetails(
     const place = {
       key: parent?.key ?? null,
       path:
-        !parent || parent.trashed ? null : `${top}${(await namedPath(db, parent.key, kind)) ?? ''}`,
+        !parent || parent.trashed
+          ? null
+          : `${top}${(await namedPath(db, parent.key, kind, undefined, opens)) ?? ''}`,
       gone: !parent || parent.trashed,
     }
     places.set(id, place)
@@ -456,6 +464,11 @@ export async function binDetails(
   const lacks = await lackingInBin(
     db,
     tops.map(({ node }) => node),
+    opens &&
+      (async (used) => {
+        const theirs = await opens(used)
+        return used.map((node) => (theirs.has(node.id) ? (node.text ?? node.key) : HIDDEN_ITEM))
+      }),
   )
   const items: BinItem[] = []
   for (const { node, trashedAt, parentId } of tops)
@@ -473,30 +486,44 @@ export async function binDetails(
   return items
 }
 
+export interface BinItemsAsked {
+  kinds?: readonly BinKind[]
+  olderThanDays?: number
+  now?: number
+  /** The site's own, for when each goes. */
+  recycleBinDays?: number
+  /** Whoever asks; all of it is theirs, by default. */
+  opens?: Opens | undefined
+}
+
 /** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
-export async function binItems(
+export const binItems = async (db: Db, asked: BinItemsAsked = {}): Promise<BinItem[]> =>
+  (await binTold(db, asked)).items
+
+/** The same, with how many more whoever asks may not open. */
+export async function binTold(
   db: Db,
-  options: {
-    kinds?: readonly BinKind[]
-    olderThanDays?: number
-    now?: number
-    /** The site's own, for when each goes. */
-    recycleBinDays?: number
-  } = {},
-): Promise<BinItem[]> {
+  options: BinItemsAsked,
+): Promise<{ items: BinItem[]; hidden: number }> {
+  const { opens } = options
   const cutoff =
     options.olderThanDays === undefined
       ? undefined
       : (options.now ?? Date.now()) - options.olderThanDays * 86_400_000
   const items: BinItem[] = []
+  let hidden = 0
   for (const kind of options.kinds ?? BIN_KINDS) {
     const tops = (await binTops(db, kind)).filter(
       ({ trashedAt }) =>
         cutoff === undefined || (trashedAt !== undefined && trashedAt.getTime() <= cutoff),
     )
-    items.push(...(await binDetails(db, kind, tops, options.recycleBinDays)))
+    const theirs = await opens?.(tops.map(({ node }) => node))
+    const told = theirs ? tops.filter(({ node }) => theirs.has(node.id)) : tops
+    hidden += tops.length - told.length
+    items.push(...(await binDetails(db, kind, told, options.recycleBinDays, opens)))
   }
-  return items.sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''))
+  items.sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''))
+  return { items, hidden }
 }
 
 /** Who put each item in the bin, from the audit log's latest Trash entry for it. */

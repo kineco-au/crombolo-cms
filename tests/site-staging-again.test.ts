@@ -879,21 +879,14 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
         one(c)
         down(c, news, ['da-DK'])
         down(c, tip, [])
-        c.node(tip).schedule = [
-          { culture: 'en-US', action: 'unpublish', date: '2031-05-01T09:00:00.000Z' },
-        ]
       }),
     )
     expect(await live(news)).toEqual([true, false])
     expect(await live(tip)).toEqual([true, true])
     expect(await s.field(news, 'body', workspace)).toBe('Edited')
-    const schedules = async () =>
-      (await s.workspaces.byKey(workspace))?.stagedChanges?.flatMap((c) => c.schedules ?? [])
-    expect((await schedules())?.map((x) => x.key)).toEqual([tip])
     await updated(s, workspace, s.bundle(one))
     expect(await live(news)).toEqual([true, true])
     expect(await live(tip)).toEqual([true, false])
-    expect(await schedules()).toEqual([])
   }, 120_000)
 
   test('definitions: one side’s new property beside the other’s, and a property edited there that goes', async () => {

@@ -195,7 +195,7 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
     const key = await made('/Straight')
     const before = (await site.audit()).length
     const job = await site.ci('main')
-    for (const action of ['save-draft', 'publish', 'schedule', 'unpublish', 'bring-back'])
+    for (const action of ['save-draft', 'publish', 'unpublish', 'bring-back'])
       for (const dryRun of [true, false])
         expect(
           await said(await site.ask('POST', `publishing/${action}`, { page: key, dryRun }, job)),
@@ -259,7 +259,6 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
       ['content-changes/sort', { parent: out, children: ['x'] }],
       ['content-changes/publish', { ref: out }],
       ['content-changes/unpublish', { ref: out }],
-      ['content-changes/unschedule', { ref: out }],
       ['content-blocks/add', { ...block, type: 'highlight' }],
       ['content-blocks/move', { ...block, place: { first: true } }],
       ['content-blocks/remove', block],
@@ -388,7 +387,8 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
           code: 'usage',
           title: 'Send a JSON object.',
         })
-      if (path === 'menus/main/add') continue
+      // Refused whatever it is sent (story 1122).
+      if (path === 'menus/main/add' || path === 'content-changes/unschedule') continue
       const empty = await said(await site.ask('POST', path, {}))
       expect(empty, path).toMatchObject({ status: 400, code: 'usage' })
       expect(empty.title, path).toMatch(/^"\w+" is missing\.$/)
@@ -408,8 +408,8 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
     expect(await says('content-changes/delete', { refs: '/Home' })).toBe(
       '"refs" is not a list of text.',
     )
-    expect(await says('content-changes/unschedule', { ref: '/', only: 'x' })).toBe(
-      '"only" is not one of publish, unpublish.',
+    expect(await says('content-changes/unschedule', { ref: '/Home' })).toBe(
+      'A page has no time of its own. Schedule the workspace.',
     )
     expect(await says('content-changes/publish', { ref: '/Home', dryRun: true })).toBe(
       'What publishing a page would do is asked of publishing.',
