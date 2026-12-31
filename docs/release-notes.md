@@ -16,6 +16,17 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
+  - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
+  - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.
+  - `crombolo recycle-bin list` says when each goes. *Delete* and *Empty* work as before.
+
+  No migration and no new command. `docs/changes.md`, "What goes from the recycle bin by itself".
+
+  *Upgrading:*
+  - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
+  - Another site counts its own days, from its own upgrade.
+
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
   - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.

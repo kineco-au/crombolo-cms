@@ -7577,7 +7577,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--library]
 
 ### `crombolo recycle-bin list`
 
-List what is in the recycle bin: name, when, by whom, and where it came from. Changes nothing.
+List what is in the recycle bin: name, when, by whom, where it came from and when it goes. Changes nothing.
 
 ```
 crombolo recycle-bin list [--content] [--media] [--library] [--older-than <older-than>] [--profile <profile>] [--env <env>]
@@ -7606,6 +7606,7 @@ crombolo recycle-bin list --media --older-than 30 --profile production
   - `name` (string)
   - `kind` (string)
   - `trashedAt` (string)
+  - `goesAt` (string)
   - `by` (object)
     - `key` (string)
     - `name` (string)
@@ -14435,6 +14436,9 @@ crombolo upgrade check --set article.subtitle=None
   - `culture` (string)
   - `place` (string)
   - `pages` (array of string)
+- `recycleBin` (object)
+  - `items` (integer)
+  - `from` (string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

@@ -38,6 +38,8 @@ export type StopPoint =
   | 'job:done'
   /** The items of a deletion are gone, and their files aren't. */
   | 'media:files-to-delete'
+  /** Something in the recycle bin is due to go by itself, and hasn't; what was due before it has. */
+  | 'recycle-bin:due'
 
 let watching: ((point: StopPoint) => void | Promise<void>) | undefined
 

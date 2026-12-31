@@ -50,12 +50,37 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 
 ## Acceptance criteria
 
-- [ ] What has been in the bin for the number of days goes by itself, with what went there with it, for pages, media, Library items and folders, once, however many servers run.
-- [ ] Nothing goes on the day of an upgrade, or on the day a site turns this on. The days start at the deletion, or at the upgrade or the day it was turned on where that is later. They are 30 unless the site says otherwise, and none where it is off.
-- [ ] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept.
-- [ ] What an open change restores doesn’t go while it is open.
-- [ ] The audit log says what went and why, and the bin’s list says when each will.
-- [ ] *Delete* and *Empty* are done in Main at once, with the rights they ask today, and are in the audit log.
-- [ ] `crombolo recycle-bin list` says when each goes, and `crombolo recycle-bin empty` answers as before. No new command: nobody starts it.
-- [ ] The passing of the days joins the sequences of `938` as a step of the clock, on one site and with the second site of `1049`.
-- [ ] Tested on SQLite and Postgres. `docs/configuration.md`, `docs/changes.md` and `docs/operations.md` say it. Release notes, heading *Upgrading*, and `bun run generate`.
+- [x] What has been in the bin for the number of days goes by itself, with what went there with it, for pages, media, Library items and folders, once, however many servers run. *`tests/bin-expires.test.ts`, for a page, a media folder, a Library item and a Library folder, with two servers at once.*
+- [x] Nothing goes on the day of an upgrade, or on the day a site turns this on. The days start at the deletion, or at the upgrade or the day it was turned on where that is later. They are 30 unless the site says otherwise, and none where it is off. *the same file, "what was there at the upgrade", "off, nothing goes" and "as many days as the site says".*
+- [x] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept. *the same file, for each kind, and "media: its file is kept its own days".*
+- [x] What an open change restores doesn’t go while it is open. *the same file, "an open change restores", for each kind.*
+- [x] The audit log says what went and why, and the bin’s list says when each will. *the same file, and `tests/recycle-bin-goes-cli.test.ts`.*
+- [x] *Delete* and *Empty* are done in Main at once, with the rights they ask today, and are in the audit log. *their code asks what it did; `crombolo recycle-bin empty` is tried in `tests/recycle-bin-goes-cli.test.ts`.*
+- [x] `crombolo recycle-bin list` says when each goes, and `crombolo recycle-bin empty` answers as before. No new command: nobody starts it. *`tests/recycle-bin-goes-cli.test.ts`, here and with `--profile`.*
+- [x] The passing of the days joins the sequences of `938` as a step of the clock, on one site and with the second site of `1049`. *`tests/operation-days.test.ts`, and one seed in five of the sequences. A Library folder is tried on one site only: until `1078` it stays out of the bin on another.*
+- [x] Tested on SQLite and Postgres. `docs/configuration.md`, `docs/changes.md` and `docs/operations.md` say it. Release notes, heading *Upgrading*, and `bun run generate`. *the three files on both databases.*
+
+## Implementation
+
+**Failing first:** `tests/bin-expires.test.ts`, 25 of 25, as no server had anything to run.
+
+**What runs** (`packages/server/src/bin-expiry.ts`, `packages/data/src/repositories/bin-expiry.ts`): `runBinExpiry` in `jobs.ts`, every hour. How it behaves is in `docs/changes.md`, "What goes from the recycle bin by itself".
+
+**Chosen here**
+
+- **No migration.** The day the count starts and whose turn it is are two rows of `key_value`.
+- **A turn that ends by itself, not a lock held.** A lock on Postgres is held for a transaction, and the run has one for each item. Ten minutes, renewed for each item. What makes an item go once is that it is asked again in its own transaction.
+- **The day is noted as the server starts too,** so the days are counted from the upgrade and not from an hour after it.
+- **What is in no change** is kept in one change of the run, for pages and Library items as for media. A Library folder is kept with each thing in it. Its undo puts it back in the bin, for which the undo learnt to put a folder back there (`foldersBackInBin`).
+- **Media announces each item** (`each`), as emptying the bin says it once for all.
+- **The audit entry of media** now says why the site itself did something, as a page's did, and that of a Library item deleted from the bin has its name.
+- **`goesAt`** is null until the days are counted, and a day that has passed where something keeps the item.
+- **`permanently`** goes through `deleteFromBin` for media, the only kind that keeps files. `1036` and `1158` give it to the others.
+- **`crombolo upgrade check`** counts what is in the bin only until the site has started on this release.
+
+**Left as it is**
+
+- A large media folder goes in parts, as when the bin is emptied. A server stopped between two leaves the rest in the bin, and the next run goes on.
+- On a second site, a page brought back after its days goes last beside others, as any undo does until `1079`.
+
+**In the pairs of `938`:** not as an operation, as nobody does it to an item. It is a step of the sequences.

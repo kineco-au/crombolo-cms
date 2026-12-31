@@ -20,6 +20,7 @@ import {
 } from '@crombolo/core'
 import {
   type AuditCategory,
+  binExpiresFrom,
   blockMinimumMessage,
   blockMinimums,
   connect,
@@ -29,6 +30,7 @@ import {
   describeRefFailure,
   diagnosticsMigration,
   type GroupLosing,
+  goesFromBin,
   groupsLosing,
   latestLedgerId,
   losesAreas,
@@ -47,6 +49,7 @@ import {
   recordedOwner,
   resumeWrites,
   tablesStateKey,
+  topsInBin,
   UserGroupRepository,
   type WritesPaused,
   webhookChangesInWorkspaces,
@@ -723,6 +726,7 @@ export async function upgradeCheck(
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.
       sameNames: await pagesOfOneName(db).catch(() => []),
+      recycleBin: await binGoing(db, config.recycleBinDays).catch(() => null),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
         name: bundle.name,
@@ -737,6 +741,13 @@ export async function upgradeCheck(
   } finally {
     await db.close()
   }
+}
+
+/** Story 1152: what the recycle bin holds, which goes by itself once this release has started. */
+async function binGoing(db: Db, days: number): Promise<{ items: number; from: string } | null> {
+  if (days === 0 || (await binExpiresFrom(db))) return null
+  const items = (await topsInBin(db)).length
+  return items > 0 ? { items, from: goesFromBin(undefined, new Date(), days).toISOString() } : null
 }
 
 /** Story 854: each group the pending upgrade takes something from; none once it has run. */
