@@ -50,6 +50,7 @@ interface Answer {
     code?: string
     detail?: string
     conflicts?: unknown[]
+    leftOut?: string[]
     notes?: Array<{ item: string; says: string }>
   }
 }
@@ -173,11 +174,20 @@ async function takenAsDone(to: OperationsSite, bytes: Uint8Array, path: string) 
     ).length
   const before = await workspaces()
   const checked = await put(to, bytes, '?check=true')
-  expect(checked).toMatchObject({ status: 200, body: { nothingToDo: true, conflicts: [] } })
+  expect(checked).toMatchObject({
+    status: 200,
+    body: { nothingToDo: true, conflicts: [], leftOut: [path] },
+  })
   const staged = await put(to, bytes, '?stage=true')
   expect(staged, JSON.stringify(staged.body)).toMatchObject({
     status: 200,
-    body: { workspace: null, nothingToDo: true, conflicts: [], notes: [{ item: path }] },
+    body: {
+      workspace: null,
+      nothingToDo: true,
+      conflicts: [],
+      leftOut: [path],
+      notes: [{ item: path }],
+    },
   })
   expect(await workspaces()).toBe(before)
   expect(await new ChangeRepository(to.db).held([key])).toEqual(new Set([key]))
@@ -230,7 +240,7 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
     const staged = await put(to, bytes, '?stage=true')
     expect(staged, JSON.stringify(staged.body)).toMatchObject({
       status: 200,
-      body: { conflicts: [] },
+      body: { conflicts: [], leftOut: expect.arrayContaining([MEMBER]) },
     })
     expect(staged.body.notes?.find((n) => n.item === MEMBER)?.says).toMatch(BOTH[0][2])
     await to.ok('POST', `${WORKSPACES}/${staged.body.workspace}/publish`, { accept: ACCEPT })
