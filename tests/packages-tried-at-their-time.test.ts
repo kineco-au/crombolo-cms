@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { atStopPoints } from '@crombolo/core'
 import { WorkspaceGoLiveRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import type { Harness } from './support/harness.ts'
@@ -171,7 +172,7 @@ describe(`a scheduled publish that changes packages (${dialectUnderTest})`, () =
     for (const minutes of [40, 70])
       expect(await run(s, after(at, minutes))).toMatchObject({ published: [], failed: [] })
     release()
-    await until(() => published(s, first))
+    await until(async () => (await audited(s, 'First')) !== undefined)
     expect(await audited(s, 'First')).toContain('5 minutes late')
     await run(s, after(at, 71))
     await until(() => published(s, second))
@@ -233,9 +234,16 @@ describe(`a scheduled publish that changes packages (${dialectUnderTest})`, () =
     await until(async () => (await reason())?.includes(CANNOT) === true)
     registry.gone(word.name, false)
     const asked = registry.asked(word.name)
+    let tried = 0
+    // Its install, once it is live, asks for them again.
+    releases.push(
+      atStopPoints((point) => {
+        if (point === 'packages:install') tried = registry.asked(word.name)
+      }),
+    )
     expect((await run(s, after(at))).trying).toEqual([key])
-    await until(() => published(s, packages))
-    expect(registry.asked(word.name)).toBe(asked + 1)
+    await until(() => tried > 0)
+    expect(tried).toBe(asked + 1)
     expect((await s.inMain(memo)).body).toBe('Memo new')
   })
 })

@@ -15,12 +15,9 @@ import {
 import { writeFileAtomic } from './atomic-write.ts'
 import { nextForWork } from './journal-decisions.ts'
 import { logger } from './logging.ts'
-import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
+import { AT_WORK_ELSEWHERE_MS, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 const log = logger('unfinished')
-
-/** How long whoever marked a piece of work on another machine is taken to be at it still. */
-export const AT_WORK_ELSEWHERE_MS = 2 * 60_000
 
 export interface WorkKind<Payload = unknown> {
   kind: string
@@ -49,9 +46,15 @@ export function noteWork<Payload>(
   tx: Db,
   { kind }: WorkKind<Payload>,
   payload: Payload,
+  { place }: { place?: string | undefined } = {},
 ): Promise<number> {
   if (!writingIn(tx)) throw new Error(`"${kind}" is noted in the transaction of its work.`)
-  return new UnfinishedWorkRepository(tx).note({ kind, payload, made: true })
+  return new UnfinishedWorkRepository(tx).note({
+    kind,
+    payload,
+    made: true,
+    ...(place ? { place } : {}),
+  })
 }
 
 /**

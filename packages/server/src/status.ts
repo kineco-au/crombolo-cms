@@ -48,6 +48,7 @@ import { type EmailAvailability, emailAvailability, resolveEmailPort } from './e
 import { siteEmail } from './email-settings.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { liveInterceptions } from './live-interceptions.ts'
+import { NOT_INSTALLED_YET, packagesWait } from './packages-wait.ts'
 import { restartPending, restartPendingSays } from './restart-pending.ts'
 import { needsRestart } from './servers-to-restart.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
@@ -248,6 +249,8 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
   const waiting = config.siteDir ? restartPending(config.siteDir) : undefined
   if (waiting) status.warnings.push(restartPendingSays(waiting))
+  const packages = config.siteDir ? packagesWait(config.siteDir) : undefined
+  if (packages && !packages.installed) status.warnings.push(NOT_INSTALLED_YET)
   // A setting gone, which the site still sets (story 670), and an extension's mergeChoices (786).
   status.warnings.push(
     ...retiredSettings(config).map(

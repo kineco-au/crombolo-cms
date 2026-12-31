@@ -6,9 +6,10 @@ import { placeOf, unfinishedSaid, type WorkKind } from './journal.ts'
 import { MAIN_FILES } from './main-files.ts'
 import { restoreSaid } from './restoring.ts'
 import { revertsCutShort } from './revert-import.ts'
+import { SITE_PACKAGES } from './site-packages.ts'
 
 /** Every kind of work the journal takes. */
-const KINDS = [MAIN_FILES as WorkKind]
+const KINDS = [MAIN_FILES as WorkKind, SITE_PACKAGES as WorkKind]
 
 const todo = (here: boolean, id: string) =>
   here

@@ -331,6 +331,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-handle',
         'user-groups-access',
         'api-clients',
+        // Story 1255: a group's definition, with its file.
+        'user-group-edits',
         // Story 359: background jobs, listed and a failed one run again.
         'background-jobs',
         'background-job-drops',
@@ -374,6 +376,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 1120: an import made a change of its own.
         'import-into-change',
         'import-keeps-edits',
+        // Story 1221: a change that holds public files.
+        'change-public-files',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',

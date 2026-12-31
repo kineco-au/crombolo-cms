@@ -3726,6 +3726,21 @@ export async function createServer(
       })
     }
   }
+  /** Story 1220: one at a time, and nothing else waits for it: an install takes minutes. */
+  let installing: Promise<unknown> | undefined
+  const installWaiting = () => {
+    if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
+    installing ??= core
+      .installPackages()
+      .catch((error: unknown) =>
+        logger('packages').error('The packages could not be looked at: {error}', {
+          error: String(error),
+        }),
+      )
+      .finally(() => {
+        installing = undefined
+      })
+  }
   /** Story 1221: the bytes of public files nothing names any more, looked for once an hour. */
   let bytesLetGo = 0
   const letPublicBytesGo = async () => {
@@ -3740,7 +3755,7 @@ export async function createServer(
           goingLive = publishScheduled().catch((error: unknown) =>
             logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
           )
-          void finishCutShort()
+          void finishCutShort().then(installWaiting)
           void letPublicBytesGo().catch((error: unknown) =>
             logger('publish').warning('Public files’ bytes could not be looked at: {error}', {
               error: String(error),
@@ -4056,6 +4071,7 @@ export async function createServer(
   })
   const changesApi = createChangesApi(db, {
     codeNotTaken: (code) => codeNotTaken(db, code, config),
+    packagesSaid: () => core.packagesSaid(),
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,
@@ -11375,7 +11391,7 @@ export async function createServer(
       stopHeldWarnings()
       clearInterval(goLiveTimer)
       core.stopTrials()
-      await goingLive
+      await Promise.all([goingLive, installing])
       await workspacesApi.goLive.trialsSettled()
       picturesStopped.abort()
       await Promise.all(takingPictures)
