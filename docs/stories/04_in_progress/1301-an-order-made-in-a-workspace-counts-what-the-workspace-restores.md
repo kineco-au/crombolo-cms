@@ -13,20 +13,18 @@ Left by `1298`, and tried there on SQLite for pages, media and Library items. A 
 
 `sort` (`packages/data/src/repositories/documents.ts`) takes only what is below the parent in Main, or was made there in the workspace. `allPlaces` (`packages/data/src/child-order.ts`) leaves out what the workspace moves there.
 
-A workspace’s tree shows Main’s places and order: moves, orders and what is moved to the recycle bin show only once published ([workspaces.md](../../workspaces.md)). That is wider than this story.
+A workspace’s tree shows Main’s places and order: moves, orders and what is moved to the recycle bin show only once published ([workspaces.md](../../workspaces.md)). That stays so, and is `1304`: showing only what is restored would make one kind of thing the exception to the rule, in the tree and in the recycle bin’s list.
 
 ## Plan
 
 1. **Failing first:** an order by hand beside a staged restore, that names the restored item and that doesn’t, for the three kinds; the same beside an item a taken change moves in from another parent.
 2. An order made in a workspace is of all that will be below the parent. One it doesn’t name keeps its place after the one before it. What the numbers are is a pure function, tried by cases.
-3. The workspace’s list shows what it brings out of Main’s recycle bin where it will be.
-4. **Two at one number at a publish** can still come about otherwise: a linked workspace’s twin takes its old number, and a workspace may hold places from before this. The publish gives each a number of its own, in the order they are shown, rather than refusing.
+3. **Two at one number at a publish** can still come about otherwise: a linked workspace’s twin takes its old number, and a workspace may hold places from before this. The publish gives each a number of its own, in the order they are shown, rather than refusing.
 
 ## Acceptance criteria
 
 - [ ] An order made in a workspace that names what it restores or moves there is taken, and is the order a publish leaves, on both databases, for pages, media and Library items.
 - [ ] One that doesn’t name it keeps it after the item it follows, and leaves no two at one number.
-- [ ] The workspace’s list shows what it restores where it will be, once, and not in the recycle bin.
 - [ ] An item moved in from another parent by a taken change stands where it does on the site the change is from, also beside an order.
 - [ ] A publish leaves no two at one number, however the workspace came to give them.
 - [ ] The changed operation is in the pairs and sequences of `938`.

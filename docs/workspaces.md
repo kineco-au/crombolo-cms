@@ -34,7 +34,7 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
   made in one is found in it and nowhere else.
 - **Moves, reorders and deletes of Main pages** are recorded as pending and done at
   publish. What the workspace deletes is gone from it at once ([How it is stored](#how-it-is-stored)).
-  Its tree does not show moves, orders and moves to the recycle bin yet. A page made in the
+  Its tree does not show moves, orders and moves to the recycle bin (story `1304`). A page made in the
   workspace moves and goes for real.
 - **Types and data types,** content and media types alike (`376`): a copy of the
   site's schema files, each it has not changed following Main's (story 558), and the
