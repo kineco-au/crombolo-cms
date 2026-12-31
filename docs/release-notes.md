@@ -21,6 +21,10 @@ point at `docs/stories/`.
 
   *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
 
+- **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
@@ -277,6 +281,10 @@ point at `docs/stories/`.
   - A webhook hears no `Kind: schedule` or `Schedule` in `ChangePublished`, and no `Did: scheduled` in the pages of `WorkspacePublished`.
   - A server of 0.117.0 still running can set a time on a page. It becomes a scheduled change within a minute or two of the last such server stopping, so replace them all soon.
 
+- **What a workspace moved can still be worked on after Main deletes what it was moved into (1247).** Where Main had since moved that page, media item or Library folder to the recycle bin, the workspace still showed the moved item, but refused to change, move or delete it or anything in it, as “deleted with” what it was moved into. The publish asked for it to be moved somewhere else, which was refused too. All of that is allowed now, and deleting the item ends its move, so the workspace can be published. Someone whose start folder or page is the moved item, or in it, can work on it again too.
+
+  *Upgrading:* nothing to do. A workspace that is stuck so can be put right as soon as it is upgraded.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.
@@ -417,6 +425,23 @@ point at `docs/stories/`.
   - A script that undoes an import may be asked about a file where it wasn't before. Answer with `--resolve` or `--resolve-all`.
   - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
   - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
+
+### Users and groups
+
+- **A hosted site's user groups are set from the command line (1255).** `crombolo users groups list`, `show`, `new`, `update`, `export` and `remove` take `--profile`, and do on that site at once what they do in a site's folder. Before, only where a group starts and who owns it could be changed there, and the rest needed a deploy.
+  - A group's file and the group change together, and everything that can refuse is asked first: a page or language that isn't there, or the open workspaces of people who would lose rights.
+  - For an administrator signed in as themselves, never CI or an API client. Each change is in the audit log, by the group's name. `--dry-run` says what would change.
+  - `users groups export` makes a file of the groups a site starts with, *Editors* and *Writers* too. From 0.46.0 to 0.117.1 it refused those (“`":"` is not a permission verb”) and wrote no file: they hold old permissions that allow nothing, and the file now leaves those out.
+
+  **What was wrong:**
+  - **A site could be left unable to start.** From 0.63.0 to 0.117.1, a group that another group's file names as its owner could be deleted, in *Users* or with `users groups remove`. The site ran on, and didn't start on the next new version of its definitions: `The user group "…" names an owner the site does not have: …`. Such a group is now not removed until the file no longer names it. On the command line the refusal says which group's file that is.
+  - Where a group's file names an owner or a language the site hasn't got, a change to its schema ended in a server error. It is now refused in words, by a dry run and `crombolo upgrade check` too. The site's files were as before in either case.
+
+  No migration. A site older than 0.118 says that it needs a newer crombolo. `docs/schema-as-code.md` and `docs/remote-protocol.md`.
+
+  *Upgrading:*
+  - A site that doesn't start for this is not mended by the upgrade. Take the missing group out of `owners` in the file the error names, in `schema/user-groups/`, and start it again.
+  - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
 
 ### Hosting and upgrades
 

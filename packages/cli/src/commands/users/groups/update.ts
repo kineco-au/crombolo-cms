@@ -1,23 +1,32 @@
 import { droppedArea, sectionAppAlias } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
-import { updateUserGroup } from '@crombolo/schema'
+import {
+  type GroupPlaceChange,
+  type GroupPlaced,
+  groupToChange,
+  placesKept,
+} from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
 import { hostedOrHere } from '../../../profiles/choose.ts'
-import { permissionVerbs, refuseLoneReview, sectionNames } from '../../../support/names.ts'
+import { type HostedGroups, sayEdited } from '../../../support/hosted-groups.ts'
+import { permissionVerbs, sectionNames } from '../../../support/names.ts'
 import { rehearseGroupChange } from '../../../support/people.ts'
 import { profileFlags } from '../../../support/remote.ts'
-import { groupEdit, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
+import {
+  decided,
+  groupEdit,
+  groupsHere,
+  siteDefinitions,
+} from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, type EditOutcome } from '../../../support/type-edit.ts'
 import {
-  blueprintsInFile,
-  type GroupPlaceChange,
-  type GroupPlaced,
   groupEditSpec,
   placeChangeOf,
   placeFlags,
   placeLines,
   placesAnything,
+  refuseNoApply,
   refuseUnapplied,
   UserCommand,
   type UserSite,
@@ -51,13 +60,14 @@ export default class UsersGroupsUpdate extends UserCommand {
     'change a user group: its name, sections, permissions, languages, start nodes or owners'
   static override description = [
     "Its name, sections, permissions and languages are in its file, so a group made in the back office is refused them: `crombolo users groups export <alias>` makes it one of the site's first.",
-    "Where it starts, whether it changes shared fields and who owns it are kept with this environment's database, for any group; its blueprints, shared fields and owners are its file's when the file names them. On a hosted site, with --profile, only those change.",
+    "Where it starts, whether it changes shared fields and who owns it are kept with this environment's database, for any group; its blueprints, shared fields and owners are its file's when the file names them. With --profile all of it changes on a hosted site, at once.",
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> users groups update editors --section media --permission pages:publish',
     '<%= config.bin %> users groups update translators --no-all-languages --language fr-FR',
     '<%= config.bin %> users groups update translators --no-shared-fields --blueprints-start-at none',
     '<%= config.bin %> users groups update writers --start-at /Home/Blog --media-start-at root --owner editors',
+    '<%= config.bin %> users groups update editors --permission pages:publish --profile live',
   ]
   static override args = {
     alias: Args.string({ required: true, description: "the group's alias" }),
@@ -98,46 +108,7 @@ export default class UsersGroupsUpdate extends UserCommand {
     const { args, flags } = await this.parse(UsersGroupsUpdate)
     const place = placeChangeOf(flags)
     const fileFlagged = FILE_FLAGS.some((name) => flags[name] !== undefined)
-    if (hostedOrHere(flags)) {
-      if (fileFlagged)
-        throw new CliError(
-          'refused',
-          "A group's name, sections, permissions and languages are in the site's files: change them in the site and deploy it.",
-          {
-            hint: 'On a hosted site, only --start-at, --media-start-at, --library-start-at, --blueprints-start-at, --shared-fields, --owner and --remove-owner change.',
-          },
-        )
-      if (flags['no-apply']) throw new CliError('usage', '--no-apply is for a site folder.')
-      return this.placed(flags, args.alias, place, [], flags['dry-run'], flags['new-owner'])
-    }
-    const { config, loaded } = await siteDefinitions()
-    const declared = (loaded.set.userGroups ?? []).find(
-      (g) => g.alias.toLowerCase() === args.alias.toLowerCase(),
-    )
-    // Owners are the file's when it names them, as the group screen keeps them (story 302).
-    const fileOwners = declared?.owners !== undefined
-    // So are its shared fields and blueprints (story 277).
-    const inFile: GroupPlaceChange = {
-      ...(fileOwners && place.addOwners ? { addOwners: place.addOwners } : {}),
-      ...(fileOwners && place.removeOwners ? { removeOwners: place.removeOwners } : {}),
-      ...(declared?.sharedFields !== undefined && place.sharedFields !== undefined
-        ? { sharedFields: place.sharedFields }
-        : {}),
-      ...(declared?.blueprints !== undefined && place.blueprints !== undefined
-        ? { blueprints: place.blueprints }
-        : {}),
-    }
-    const database: GroupPlaceChange = { ...place }
-    for (const field of Object.keys(inFile) as Array<keyof GroupPlaceChange>) delete database[field]
-    refuseUnapplied(database, flags)
-    const lines = placeLines(database)
-    if (!fileFlagged && !placesAnything(inFile))
-      return this.placed(flags, args.alias, database, lines, flags['dry-run'], flags['new-owner'])
-    // Checked first, so a place that is not there stops the change before its file is written.
-    if (placesAnything(database))
-      await withUsers(flags, (site) => site.placeGroup(args.alias, database, true))
-    const group = await ownGroup(config, loaded.set.userGroups ?? [], args.alias)
-    const result = updateUserGroup(group, {
+    const changes = {
       name: flags.name,
       description: flags.description,
       icon: flags.icon,
@@ -148,18 +119,57 @@ export default class UsersGroupsUpdate extends UserCommand {
       allLanguages: flags['all-languages'],
       addLanguages: flags.language,
       removeLanguages: flags['remove-language'],
-      addOwners: inFile.addOwners,
-      removeOwners: inFile.removeOwners,
-      sharedFields: inFile.sharedFields,
-      ...(inFile.blueprints !== undefined
-        ? { blueprints: blueprintsInFile(inFile.blueprints) }
-        : {}),
-    })
-    if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
-    refuseLoneReview(result.group)
+    }
+    const changeLines = [
+      ...(flags.name ? [`  named "${flags.name}"`] : []),
+      ...(flags.section ?? []).filter(stillASection).map((s) => `  may open ${s}`),
+      ...(flags['remove-section'] ?? [])
+        .filter(stillASection)
+        .map((s) => `  may no longer open ${s}`),
+      ...(flags.permission ?? []).map((p) => `  holds ${p}`),
+      ...(flags['remove-permission'] ?? []).map((p) => `  no longer holds ${p}`),
+      ...(flags['all-languages'] === undefined
+        ? []
+        : [flags['all-languages'] ? '  edits every language' : '  edits the languages named']),
+      ...(flags.language ?? []).map((l) => `  edits ${l}`),
+      ...(flags['remove-language'] ?? []).map((l) => `  no longer edits ${l}`),
+    ]
+    if (hostedOrHere(flags)) {
+      refuseNoApply(flags)
+      const dryRun = flags['dry-run']
+      if (!fileFlagged) return this.placed(flags, args.alias, place, [], dryRun, flags['new-owner'])
+      return withUsers(flags, async (site) => {
+        const edited = await (site.groups as HostedGroups).change(args.alias, changes, place, {
+          dryRun,
+          newOwner: flags['new-owner'],
+        })
+        this.noted(site, edited.key ?? '', !dryRun && edited.changed.length > 0)
+        const said = [
+          `The user group "${edited.name}" (${edited.alias}):`,
+          ...changeLines,
+          ...placeLines(place),
+        ]
+        return { ...sayEdited(this, edited, said, dryRun), placed: edited.group }
+      })
+    }
+    const { config, loaded } = await siteDefinitions()
+    const declared = (loaded.set.userGroups ?? []).find(
+      (g) => g.alias.toLowerCase() === args.alias.toLowerCase(),
+    )
+    const { inFile, database } = placesKept(declared, place)
+    refuseUnapplied(database, flags)
+    const lines = placeLines(database)
+    if (!fileFlagged && !placesAnything(inFile))
+      return this.placed(flags, args.alias, database, lines, flags['dry-run'], flags['new-owner'])
+    // Checked first, so a place that is not there stops the change before its file is written.
+    if (placesAnything(database))
+      await withUsers(flags, (site) => site.placeGroup(args.alias, database, true))
+    const here = await groupsHere(config, loaded)
+    const { was: group, next: edited } = decided(() =>
+      groupToChange(here, args.alias, changes, place),
+    )
     // Story 682: what its people may do is asked of the database before the file changes.
     if (!flags['dry-run'] && !flags['no-apply']) {
-      const edited = result.group
       await rehearseGroupChange(
         config,
         group.alias,
@@ -178,18 +188,7 @@ export default class UsersGroupsUpdate extends UserCommand {
     }
     const change = [
       `The user group "${group.name}" (${group.alias}):`,
-      ...(flags.name ? [`  named "${flags.name}"`] : []),
-      ...(flags.section ?? []).filter(stillASection).map((s) => `  may open ${s}`),
-      ...(flags['remove-section'] ?? [])
-        .filter(stillASection)
-        .map((s) => `  may no longer open ${s}`),
-      ...(flags.permission ?? []).map((p) => `  holds ${p}`),
-      ...(flags['remove-permission'] ?? []).map((p) => `  no longer holds ${p}`),
-      ...(flags['all-languages'] === undefined
-        ? []
-        : [flags['all-languages'] ? '  edits every language' : '  edits the languages named']),
-      ...(flags.language ?? []).map((l) => `  edits ${l}`),
-      ...(flags['remove-language'] ?? []).map((l) => `  no longer edits ${l}`),
+      ...changeLines,
       ...placeLines(inFile),
       ...lines,
     ]
@@ -198,7 +197,7 @@ export default class UsersGroupsUpdate extends UserCommand {
       {
         config,
         alias: group.alias,
-        ...groupEdit(config, loaded, group.alias, group, result.group),
+        ...groupEdit(config, loaded, group.alias, group, edited),
       },
       change,
       flags,

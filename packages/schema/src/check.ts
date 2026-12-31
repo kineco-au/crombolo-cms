@@ -361,6 +361,7 @@ export async function runCheck(
   const prepared = await latestPreparedState(db)
 
   const tried = sync.action === 'refused' ? undefined : await goingLive(db, loaded, node, options)
+  if (tried?.groupsRefused) findings.push(syncRefused(tried))
 
   // ---- types removed while they have content; the shipped types need no file
   const shipped = new Set([
