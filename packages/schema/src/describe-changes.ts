@@ -14,15 +14,22 @@ import {
   currentDataType,
   needsAcceptance,
 } from '@crombolo/core'
-import { CONTENT_KINDS, type DefinedKind, definitionModel, readDefinition } from './definition.ts'
+import {
+  CONTENT_KINDS,
+  type DefinedKind,
+  definitionModel,
+  readDefinition,
+  SCHEMA_KIND,
+} from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
+import { fieldsPaired } from './fields-paired.ts'
 import { builtInDefinitions } from './load.ts'
 import {
   allProperties,
   type SchemaContentType,
   type SchemaDataType,
   type SchemaLanguage,
-  type SchemaProperty,
+  type SchemaTypeKind,
 } from './model.ts'
 import { languagesFromTable } from './parse.ts'
 import { readSetupDefinition, setupModel } from './setup-definitions.ts'
@@ -73,7 +80,7 @@ const item = (
 
 /** What a definition says, which the items of its change are told from. */
 export type DefinitionSaid =
-  | { what: 'type'; value: SchemaContentType }
+  | { what: 'type'; kind: SchemaTypeKind; value: SchemaContentType }
   | { what: 'data-type'; value: SchemaDataType }
   | { what: 'languages'; value: readonly SchemaLanguage[] }
   | { what: 'workflow'; value: SchemaWorkflow }
@@ -106,7 +113,7 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
     if (!built) return undefined
     return read.kind === 'data'
       ? { what: 'data-type', value: currentDataType(built as SchemaDataType) }
-      : { what: 'type', value: built as SchemaContentType }
+      : { what: 'type', kind: SCHEMA_KIND[read.kind], value: built as SchemaContentType }
   }
   if (!path.endsWith('.ts')) return undefined
   if (path === 'schema/languages.ts') {
@@ -129,6 +136,7 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
 }
 
 function typeItems(
+  kind: SchemaTypeKind,
   before: SchemaContentType | undefined,
   after: SchemaContentType | undefined,
 ): ChangeItem[] {
@@ -176,13 +184,9 @@ function typeItems(
     out.push(
       item('type-described', type, `The type "${after.name}" is described differently.`, { type }),
     )
-  const was = allProperties(before)
-  const now = allProperties(after)
-  const match = (p: SchemaProperty, among: readonly SchemaProperty[]) =>
-    (p.key ? among.find((q) => q.key === p.key) : undefined) ??
-    among.find((q) => q.alias === p.alias)
-  for (const p of now) {
-    const old = match(p, was)
+  const pairs = fieldsPaired(kind, before, after)
+  for (const p of allProperties(after)) {
+    const old = pairs.get(p)
     const subject = `${type}.${p.alias}`
     const at = { type, property: p.alias }
     if (!old) {
@@ -261,8 +265,9 @@ function typeItems(
     if (old.name !== p.name || (old.description ?? '') !== (p.description ?? ''))
       out.push(item('property-described', subject, `"${p.name}" is described differently.`, at))
   }
-  for (const old of was)
-    if (!match(old, now))
+  const kept = new Set(pairs.values())
+  for (const old of allProperties(before))
+    if (!kept.has(old))
       out.push(
         item(
           'property-retired',
@@ -318,8 +323,11 @@ export function describeDefinitionChange(
   if (JSON.stringify(before?.value) === JSON.stringify(after?.value)) return []
   const value = <T>(said: DefinitionSaid | null) => said?.value as T | undefined
   switch (what) {
-    case 'type':
-      return typeItems(value<SchemaContentType>(before), value<SchemaContentType>(after))
+    case 'type': {
+      const said = after ?? before
+      if (said?.what !== 'type') return []
+      return typeItems(said.kind, value<SchemaContentType>(before), value<SchemaContentType>(after))
+    }
     case 'data-type': {
       const was = value<SchemaDataType>(before)
       const now = value<SchemaDataType>(after)

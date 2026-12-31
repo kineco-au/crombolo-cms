@@ -288,6 +288,7 @@ import { filesNotSaved, type SchemaFiles, schemaFiles } from './adapters/schema-
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
+import { askedBySignedIn, mayWait } from './answer-limits.ts'
 import { changesServed, notingChanges } from './answer-wait.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import { PAGE_TOOLS_SCRIPT, PAGE_TOOLS_SCRIPT_PATH } from './app-page-script.ts'
@@ -310,12 +311,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
-import {
-  CHANGE_REQUEST_IDLE_SECONDS,
-  mayWait,
-  movesChange,
-  takesPublicFile,
-} from './change-requests.ts'
+import { takesPublicFile } from './change-public-files.ts'
 import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
@@ -344,9 +340,7 @@ import {
   keepReported,
   pageToolsRefusal,
   type ReportedPage,
-  TYPE_CHECK_IDLE_SECONDS,
   toolsOf,
-  waitsForTypes,
 } from './developer-tools.ts'
 import { createHandleApi } from './handle-api.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
@@ -1642,6 +1636,7 @@ export async function createServer(
     // Story 789: whoever asks for a change is who is asked whether to go ahead with it; an
     // extension's own call is not, but in a person's request.
     if (!actingPrincipalOf(request)) askFor(principal)
+    if (principal) askedBySignedIn()
     return principal
   }
 
@@ -3525,10 +3520,11 @@ export async function createServer(
   })
   const workspacesPath = `${paths.pluginPath}/api/workspaces`
   const changesPath = `${paths.pluginPath}/api/changes`
-  const changeRoots = [
+  const publicUploadRoots = [
     `${paths.pluginPath}/api`,
     `${REMOTE_API_PATH}/environments/${config.remote.environment}`,
   ]
+  const ownApis = [`${paths.pluginPath}/api/`, `${REMOTE_API_PATH}/`, MANAGEMENT_API_PREFIX]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
   // Story 687: what the configuration says of workflows wins over the toggle, on every node.
   await fixWorkflowsSwitch(db, config.workflows)
@@ -11345,7 +11341,7 @@ export async function createServer(
           !remote.isUpload(request, requestUrl) &&
           moving !== 'changes' &&
           moving !== 'changes/from-site' &&
-          !changeRoots.some((root) => takesPublicFile(request.method, pathname, root))
+          !publicUploadRoots.some((root) => takesPublicFile(request.method, pathname, root))
         ) {
           const length = Number(request.headers.get('content-length') ?? 0)
           if (length > config.maxRequestBodyBytes)
@@ -11353,11 +11349,6 @@ export async function createServer(
           if (!request.headers.has('content-length') && request.headers.has('transfer-encoding'))
             return new Response('Length Required', { status: 411 })
         }
-        if (movesChange(request.method, pathname, changeRoots))
-          bunServer.timeout(request, CHANGE_REQUEST_IDLE_SECONDS)
-        // Story 806: a report that waits for the type check is quiet until it is done.
-        if (pathname.includes('/inspect/') && waitsForTypes(requestUrl))
-          bunServer.timeout(request, TYPE_CHECK_IDLE_SECONDS)
         // An open event stream outlives Bun's idle timeout.
         if (live && pathname === LIVE_EVENTS_PATH) bunServer.timeout(request, 0)
         const hubAt = contractPathFor(paths.backOfficePath, pathname) ?? pathname
@@ -11368,16 +11359,8 @@ export async function createServer(
           const hub = hubAt === hubPath ? events : previewHub
           return hub.upgrade(request, bunServer, principal?.id)
         }
-        // Story 1220: a publish that tries packages first is quiet for minutes, and so is one of
-        // large public files, or a change or a file that brings them (story 1221).
-        if (
-          changeRoots.some(
-            (root) =>
-              (request.method === 'POST' && pathname.startsWith(`${root}/`)) ||
-              movesChange(request.method, pathname, [root]) ||
-              takesPublicFile(request.method, pathname, root),
-          )
-        )
+        // Story 1237: what somebody signed in asks for isn't cut off before it is answered.
+        if (ownApis.some((api) => hubAt.startsWith(api)))
           return mayWait(
             (seconds) => bunServer.timeout(request, seconds),
             () => fetch(request),

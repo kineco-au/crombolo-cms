@@ -406,6 +406,10 @@ wrote it.
   So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
 - **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
   its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`), and not even that where nothing is made of it (story `1166`).
+- **A field renamed is told as renamed** (story `1242`): a publish pairs a type's fields by key, the derived one where the
+  file states none, then by alias (`fieldsPaired`, `fields-paired.ts`), as the sync does. So one removed beside a new one is
+  told as both. A type renamed whose old name another takes is told as renamed and as added, and one renamed to the name of
+  one deleted as renamed and as removed (`cameFrom`, `definition-identity.ts`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a

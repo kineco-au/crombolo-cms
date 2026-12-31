@@ -53,7 +53,6 @@ import {
   packedWhole,
   SHA256,
 } from './change-public-files.ts'
-import { whileNothingIsSent } from './change-requests.ts'
 import {
   ChangeExportRefused,
   type ChangeTransfer,
@@ -383,12 +382,10 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           large = publicTooLarge(publicFilesOf(change), limit)
           if (large || carried.size === 0) return
           const kept = await publicBytes()
-          await whileNothingIsSent(async () => {
-            for (const one of publicFilesOf(change)) {
-              const at = carried.get(one.sha256)
-              if (at) await kept.keep(at, one)
-            }
-          })
+          for (const one of publicFilesOf(change)) {
+            const at = carried.get(one.sha256)
+            if (at) await kept.keep(at, one)
+          }
         })
         return large ? tooLarge('change', large) : read
       } catch (error) {
@@ -698,7 +695,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               detail: 'Its SHA-256 is not the one in the address: it was cut short on the way.',
             })
           const kept = await publicBytes()
-          await whileNothingIsSent(() => kept.keep(at, bytes))
+          await kept.keep(at, bytes)
           return Response.json(bytes)
         } finally {
           rmSync(dir, { recursive: true, force: true })

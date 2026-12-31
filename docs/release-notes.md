@@ -393,6 +393,11 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
+  **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a proxy or load balancer in front of the site has a limit of its own, often 60 seconds. Raise it where changes are large.
+
 - **Changing one workflow in Settings leaves the others as they are (1228).** A site deployed with files from before a workflow was changed in Settings goes by Settings. The next workflow saved, deleted, or turned on or off there read them all from the older files again: one made in Settings was removed and what waited under it was withdrawn, so its pages could be published without approval. One changed there went back, and one deleted there came back.
   **Affected:** sites in production whose workflows are changed in Settings and whose code is deployed from elsewhere, in 0.117.1 and before. Now the save changes that one alone, and writes the others into the site's own files as Settings has them. No migration and no new command. `docs/workflows.md`.
 
@@ -451,6 +456,12 @@ point at `docs/stories/`.
 
   *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
+- **What is asked before a form's field goes says how many entries answered it (1244).** Removing or renaming a field of a form with entries said "No pages", or no number at all. It now says "3 entries have an answer to it", and a form's type "3 entries were sent with it". The publish screen, a request, `crombolo workspace status` and `workspace publish` say it, and their JSON has `entries`. Nobody is told more of an entry than the number.
+
+- **A field renamed in a workspace is told as a rename (1242).** Where a type's file gives its field no `key`, a publish said that the field was removed and another added. It renamed it all the same, and kept its values. It now says so, and still names a real removal beside a new field.
+  - A type renamed, whose old name another type takes in the same workspace, is told as renamed and the other as added. It was told as an added type and removed fields.
+  - What is accepted by id changes with it: `property-renamed:article.summary` in place of `property-retired:article.summary`. 0.117.1 and before say it the old way.
+
 - **Types are changed in a workspace as they were in Main (1166).**
   - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
   - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish. A form's type with entries is still asked about (1240).
@@ -496,6 +507,7 @@ point at `docs/stories/`.
   because a renamed one took its name is now reported.
 - **A field given another editor converts every value once (1142).** Three cases were missed. What a workspace typed in a field it gave another editor could be read wrongly there once Main gained the same item, by an import for one. A block in a field only a workspace has was left out when Main changed a field of its type: the change is now refused, naming the item, where the block has a value that can’t be converted. And after `crombolo upgrade --force`, a value that couldn’t be converted was still shown in its old form where both editors store values alike, as formatted text made a text area does: the field now reads empty, as the guide says, and the old value is in the item’s history. A value forced by 0.117.0 stays as it is: clear it, or type it again.
 - **A workspace’s code isn’t saved while editing is paused (1239).** A template, component, stylesheet, script or dictionary item could be saved, renamed or deleted in a workspace during a pause, where Main refused it. It is now refused there too, with the reason. In 0.117.1 and before, one saved while a backup was put back was answered as saved, and could then be gone with the database that was replaced; one saved during an upgrade could be written over by it. If you paused editing for either, look at what was changed in open workspaces meanwhile.
+- **A page still used in Main isn’t staged for deletion (1213).** Where another site’s change deleted a page, media item or Library item, a use of it in Main was missed if a short value held its key without dashes, and on Postgres if the key was in upper case, in Main or in a workspace. The deletion was then staged as if nothing used it. Every form is now found, and the change says what still uses the item.
 
 ## v0.117.1 — 2026-12-31
 

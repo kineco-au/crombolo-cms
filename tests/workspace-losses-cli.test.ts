@@ -1,12 +1,12 @@
 /**
  * Story 832 from the command line: `workspace status` and `workspace publish --dry-run` say how
  * many pages a removed field affects and how many are live, in the site's own folder and with
- * `--profile`, in words and in JSON.
+ * `--profile`, in words and in JSON. Story 1244: and how many entries have an answer to it.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { OUTCOMES } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
@@ -15,12 +15,13 @@ import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const SAID =
-  '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 3 pages lose their summary.'
+  '"Summary" is removed from "Page"; its values are kept, and it can be brought back. 3 pages lose their summary. 2 entries have an answer to it.'
 const COUNTED = {
   id: 'property-retired:contentPage.summary',
   kind: 'property-retired',
   title: 'Summary removed from Page',
-  loses: '3 pages lose their summary',
+  loses: '3 pages lose their summary. 2 entries have an answer to it',
+  entries: 2,
   losing: { total: 3, hidden: 0 },
   says: SAID,
   pages: 3,
@@ -88,6 +89,17 @@ export const contentPage = pageType({
     ])
     const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
       ?.key as string
+    // Kept by the site's own code over the type, with no form (story 1244).
+    for (const text of ['Red', 'Blue'])
+      await new FormEntryRepository(h.server.db).create({
+        formKey: type,
+        formAlias: 'contentPage',
+        culture: null,
+        pageKey: null,
+        ipHash: null,
+        userAgent: null,
+        values: [{ fieldAlias: 'summary', values: [text] }],
+      })
     const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Tidy' })
     const { key } = (await opened.json()) as { key: string }
     const headers = { 'content-type': 'application/json', 'crombolo-workspace': key }

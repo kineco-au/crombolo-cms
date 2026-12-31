@@ -73,6 +73,7 @@ import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
 import { ANALYTICS, type AnalyticsHost } from './analytics.ts'
+import { askedBySignedIn } from './answer-limits.ts'
 import type { Approvals } from './approvals.ts'
 import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
@@ -2968,6 +2969,7 @@ export function createRemote(options: RemoteOptions): Remote {
       // A CI token is good here and nowhere else; a person's is the back office's own.
       const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
       askFor(principal)
+      if (principal) askedBySignedIn()
       if (!principal)
         return problem(401, {
           code: 'sign-in-required',

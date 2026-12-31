@@ -6,7 +6,6 @@
 import { existsSync, linkSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isPublicFileKey, readPublicLine } from '@crombolo/core'
-import { whileNothingIsSent } from './change-requests.ts'
 import { FileMergeRefused } from './file-merge-refused.ts'
 import { logger } from './logging.ts'
 import {
@@ -89,31 +88,29 @@ export async function withPublicReady<T>(
   }
   if (files.length === 0) return work(ready)
   return besidePublic(dir, async (folder) => {
-    await whileNothingIsSent(async () => {
-      const store = await bytes()
-      for (const [n, { key, line }] of files.entries()) {
-        const there = join(dir, ...key.slice(key.indexOf('/') + 1).split('/'))
-        try {
-          await hashAhead([there])
-          const now = publicLineAt(there)
-          if (now !== null) {
-            await store.keep(there)
-            kept.add(now)
-          }
-          const wanted = line === null || line === now ? undefined : readPublicLine(line)
-          if (!wanted || at.has(`${key}\n${line}`)) continue
-          const target = join(folder, String(n))
-          await store.place(wanted, target)
-          at.set(`${key}\n${line}`, target)
-        } catch (error) {
-          logger('publish').error('{file} could not be made ready: {error}', {
-            file: key,
-            error: String(error),
-          })
-          throw refused(key, error)
+    const store = await bytes()
+    for (const [n, { key, line }] of files.entries()) {
+      const there = join(dir, ...key.slice(key.indexOf('/') + 1).split('/'))
+      try {
+        await hashAhead([there])
+        const now = publicLineAt(there)
+        if (now !== null) {
+          await store.keep(there)
+          kept.add(now)
         }
+        const wanted = line === null || line === now ? undefined : readPublicLine(line)
+        if (!wanted || at.has(`${key}\n${line}`)) continue
+        const target = join(folder, String(n))
+        await store.place(wanted, target)
+        at.set(`${key}\n${line}`, target)
+      } catch (error) {
+        logger('publish').error('{file} could not be made ready: {error}', {
+          file: key,
+          error: String(error),
+        })
+        throw refused(key, error)
       }
-    })
+    }
     return work(ready)
   })
 }

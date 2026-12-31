@@ -377,7 +377,7 @@ export function saidOf(tree: DefinitionTree, key: string): DefinitionSaid | unde
   ]
   for (const [kind, list] of kinds) {
     const type = list.find((t) => typeFileKey(kind, t.alias) === said)
-    if (type) return { what: 'type', value: type }
+    if (type) return { what: 'type', kind, value: type }
   }
   const [what, alias] = [said.slice(0, said.indexOf(':')), said.slice(said.indexOf(':') + 1)]
   if (what === 'data-type') {

@@ -15,10 +15,17 @@ import {
   publicFilesOf,
   writeChangeBundle,
 } from '@crombolo/transfer'
-import { whileNothingIsSent } from './change-requests.ts'
 import { streamOf } from './media-store.ts'
 import { type PublicBytesFor, type PublicBytesKept, PublicBytesLost } from './public-bytes.ts'
 import { TarballWriter } from './tar.ts'
+
+const PUBLIC_UPLOADS = /^(workspaces\/[0-9a-f-]{36}\/public-files|changes\/files\/[0-9a-f]{64})$/i
+
+/** Whether a request carries a public file's bytes, so is held to the size of one. Pure. */
+export const takesPublicFile = (method: string, pathname: string, root: string): boolean =>
+  method === 'PUT' &&
+  pathname.startsWith(`${root}/`) &&
+  PUBLIC_UPLOADS.test(pathname.slice(root.length + 1))
 
 export const SHA256 = /^[0-9a-f]{64}$/
 
@@ -71,7 +78,7 @@ export async function lackingHere(
 ): Promise<PublicBytes[]> {
   const lacking = await kept.lacking(files)
   if (lacking.length === 0) return []
-  await whileNothingIsSent(() => kept.keepFrom(publicDir, lacking))
+  await kept.keepFrom(publicDir, lacking)
   return kept.lacking(lacking)
 }
 
@@ -116,35 +123,33 @@ export async function packedWhole(
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-change-out-'))
   const at = join(dir, 'change.tgz')
   try {
-    return await whileNothingIsSent(async () => {
-      const out = TarballWriter.create(at)
-      try {
-        const encoder = new TextEncoder()
-        for (const file of writeChangeBundle(change, media))
-          await out.add(file.path, file.bytes ?? encoder.encode(file.text ?? ''))
-        const wanted = new Map(publicFilesOf(change).map((one) => [one.sha256, one]))
-        const kept = wanted.size > 0 ? await publicBytes?.() : undefined
-        for (const one of wanted.values()) {
-          const file = await kept?.open(one)
-          if (!file) throw new PublicBytesLost(one)
-          await out.addStream(`${CHANGE_PUBLIC_DIR}/${one.sha256}`, one.size, streamOf(file))
-        }
-        await out.close()
-      } catch (error) {
-        await out.abort()
-        throw error
+    const out = TarballWriter.create(at)
+    try {
+      const encoder = new TextEncoder()
+      for (const file of writeChangeBundle(change, media))
+        await out.add(file.path, file.bytes ?? encoder.encode(file.text ?? ''))
+      const wanted = new Map(publicFilesOf(change).map((one) => [one.sha256, one]))
+      const kept = wanted.size > 0 ? await publicBytes?.() : undefined
+      for (const one of wanted.values()) {
+        const file = await kept?.open(one)
+        if (!file) throw new PublicBytesLost(one)
+        await out.addStream(`${CHANGE_PUBLIC_DIR}/${one.sha256}`, one.size, streamOf(file))
       }
-      const hasher = new Bun.CryptoHasher('sha256')
-      for await (const piece of Bun.file(at).stream()) hasher.update(piece)
-      const { size } = statSync(at)
-      // Held open, it is read to its end though its name is gone.
-      const held = await open(at, 'r')
-      return {
-        body: webStream(held.createReadStream()),
-        size,
-        sha256: hasher.digest('hex'),
-      }
-    })
+      await out.close()
+    } catch (error) {
+      await out.abort()
+      throw error
+    }
+    const hasher = new Bun.CryptoHasher('sha256')
+    for await (const piece of Bun.file(at).stream()) hasher.update(piece)
+    const { size } = statSync(at)
+    // Held open, it is read to its end though its name is gone.
+    const held = await open(at, 'r')
+    return {
+      body: webStream(held.createReadStream()),
+      size,
+      sha256: hasher.digest('hex'),
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

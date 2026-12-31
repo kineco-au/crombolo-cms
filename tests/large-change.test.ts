@@ -9,7 +9,6 @@ import { normaliseUuid } from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository, ReadAhead } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { orCutOff } from '../packages/cli/src/support/work-site.ts'
-import { movesChange } from '../packages/server/src/change-requests.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
@@ -330,45 +329,6 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
     const there = target.docs(Number(row.id))
     expect((await there.byKey(keyOf(7)))?.values[0]?.value).toBe('child')
     expect((await there.workspaceLiveness(keyOf(7)))?.live).toBe(true)
-  }, 30_000)
-
-  test('only a request that moves a change may go 30 seconds without an answer', async () => {
-    const s = await site()
-    const serve = s.h.server.serveOptions.fetch as unknown as (
-      request: Request,
-      server: { requestIP(): null; timeout(request: Request, seconds: number): void },
-    ) => Promise<Response>
-    const remote = `${REMOTE_API_PATH}/environments/production`
-    const plugin = `${BACKOFFICE}/crombolo/api`
-    const id = keyOf(1)
-    const given = async (method: string, path: string) => {
-      const set: number[] = []
-      await serve(new Request(`${ORIGIN}${path}`, { method }), {
-        requestIP: () => null,
-        timeout: (_, seconds) => set.push(seconds),
-      })
-      return set
-    }
-    for (const root of [remote, plugin])
-      for (const [method, path] of [
-        ['GET', `changes/${id}/bundle`],
-        ['GET', `workspaces/${id}/change`],
-        ['GET', `workspaces/${id}/publish`],
-        ['POST', `workspaces/${id}/publish`],
-        ['POST', 'workspaces/publish'],
-        ['PUT', 'changes'],
-        ['PUT', 'changes/from-site'],
-      ] as const)
-        expect(await given(method, `${root}/${path}`), `${method} ${path}`).toEqual([30])
-    for (const [method, path] of [
-      ['GET', `${remote}/changes`],
-      ['GET', `${plugin}/workspaces`],
-      ['POST', `${plugin}/workspaces/${id}/update`],
-      ['GET', `/changes/${id}/bundle`],
-      ['GET', '/'],
-    ] as const)
-      expect(await given(method, path), `${method} ${path}`).toEqual([])
-    expect(movesChange('DELETE', `${plugin}/changes`, [plugin])).toBe(false)
   }, 30_000)
 })
 

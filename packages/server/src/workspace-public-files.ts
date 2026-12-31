@@ -6,7 +6,6 @@ import { SCRIPTING_FILE } from '@crombolo/backoffice-host'
 import { isPublicFileKey, PUBLIC_FILES, publicLine, readPublicLine } from '@crombolo/core'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { splitHashedAddress } from '@crombolo/render'
-import { whileNothingIsSent } from './change-requests.ts'
 import { publicPathProblem } from './public-paths.ts'
 import { streamBody } from './remote-changes.ts'
 import { isReservedPublicPath } from './site-public.ts'
@@ -63,7 +62,7 @@ export async function putPublicFile(
     const large = publicTooLarge([...beside, { path: key, size: bytes.size }], limit)
     if (large) return no(413, large)
     const store = await schema.publicBytes()
-    await whileNothingIsSent(() => store.keep(local, bytes))
+    await store.keep(local, bytes)
     const change = await schema.carryPublic(workspace, path, publicLine(bytes))
     return { ok: true, path, size: bytes.size, change }
   } finally {

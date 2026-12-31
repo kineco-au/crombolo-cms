@@ -6,7 +6,14 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ACCEPTED_BY_NAME, CHANGE_CLASSES, costlier, needsAcceptance } from '@crombolo/core'
-import { describeFileChange, unaccepted } from '@crombolo/schema'
+import {
+  describeFileChange,
+  propertyKeyFor,
+  type SchemaTypeKind,
+  shippedPropertyKeys,
+  typeKeyFor,
+  unaccepted,
+} from '@crombolo/schema'
 
 const page = (properties: string, imports = 'textstring') =>
   `import { pageType, ${imports} } from '@crombolo/crombolo/schema'
@@ -78,4 +85,82 @@ describe('the classes of a change', () => {
       'file-removed:components/old.tsx',
     ])
   })
+})
+
+/** A field as its file has it: its alias, and its key where the file says one. */
+type Field = readonly [alias: string, key?: string]
+const OTHER = '22222222-2222-4222-8222-222222222222'
+
+describe('a field is known by its key, stated or not (story 1242)', () => {
+  const kinds: ReadonlyArray<[string, string, SchemaTypeKind, string]> = [
+    ['pageType', 'components/content-types', 'document', 'article'],
+    ['blockType', 'components/content-types', 'document', 'article'],
+    ['formType', 'components/content-types', 'document', 'article'],
+    ['mediaType', 'components/media-types', 'media', 'article'],
+    ['mediaType', 'components/media-types', 'media', 'umbracoMediaVideo'],
+    ['memberType', 'schema/member-types', 'member', 'article'],
+  ]
+  for (const [make, folder, kind, type] of kinds) {
+    const typeKey = typeKeyFor(kind, type)
+    const shipped = shippedPropertyKeys(kind, type)
+    const [first = 'note', second = 'more'] = shipped.keys()
+    const keyOf = (alias: string) => propertyKeyFor(typeKey, alias, shipped)
+    const text = (fields: readonly Field[]) =>
+      `import { ${make}, textstring } from '@crombolo/crombolo/schema'
+
+export const ${type} = ${make}({
+  name: 'Article',
+  properties: {
+${fields.map(([alias, key]) => `    ${alias}: { ${key ? `key: '${key}', ` : ''}type: textstring, name: 'Words' },\n`).join('')}  },
+})
+`
+    const cases: ReadonlyArray<[string, readonly Field[], readonly Field[], string[]]> = [
+      ['renamed', [[first]], [['message', keyOf(first)]], [`renamed:${first}`]],
+      [
+        'renamed, its key in capitals',
+        [[first]],
+        [['message', keyOf(first).toUpperCase()]],
+        [`renamed:${first}`],
+      ],
+      ['renamed back', [['message', keyOf(first)]], [[first]], ['renamed:message']],
+      ['removed beside a new one', [[first]], [['message']], ['added:message', `retired:${first}`]],
+      [
+        'removed beside a new one with a key',
+        [[first]],
+        [['message', OTHER]],
+        ['added:message', `retired:${first}`],
+      ],
+      [
+        'renamed beside a new one of its name',
+        [[first]],
+        [
+          ['message', keyOf(first)],
+          [first, OTHER],
+        ],
+        [`renamed:${first}`, `added:${first}`],
+      ],
+      [
+        'renamed to the name of one removed',
+        [[first], [second]],
+        [[second, keyOf(first)]],
+        [`renamed:${first}`, `retired:${second}`],
+      ],
+      [
+        'two that change names',
+        [[first], [second]],
+        [
+          [second, keyOf(first)],
+          [first, keyOf(second)],
+        ],
+        [`renamed:${first}`, `renamed:${second}`],
+      ],
+      ['given another key under its name', [[first]], [[first, OTHER]], []],
+    ]
+    test.each(cases)(`${make} ${type}: %s`, (_, before, after, told) => {
+      const items = describeFileChange(`${folder}/${type}.type.ts`, text(before), text(after))
+      expect(items.map(({ id }) => id)).toEqual(
+        told.map((one) => `property-${one.replace(':', `:${type}.`)}`),
+      )
+    })
+  }
 })

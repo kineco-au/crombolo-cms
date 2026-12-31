@@ -26,6 +26,8 @@ export interface Loss extends Partial<AffectedItems> {
   title: string
   /** What goes with it, "12 pages lose their subtitle, 2 edited", or "No pages". */
   loses?: string
+  /** Story 1244: how many entries answer the field, or were sent with the type; not weighed as it is accepted. */
+  entries?: number
   /** What puts it back as Main has it: every change to its file, or to its page. */
   undo?: { path?: string; page?: string; name: string }
   /** What accepting it as it is now is sent as: its id alone accepts it whatever goes with it. */
@@ -116,6 +118,7 @@ export function lossesOf(
       says: string
       title?: string
       loses?: string
+      entries?: number
       seen?: string
       file?: { path: string; name: string }
     }
@@ -132,6 +135,7 @@ export function lossesOf(
       title: titleOf(item),
       says: item.says,
       ...(item.loses === undefined ? {} : { loses: item.loses }),
+      ...(item.entries === undefined ? {} : { entries: item.entries }),
       ...(item.file ? { undo: item.file } : {}),
       ...(counts
         ? {

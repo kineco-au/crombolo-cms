@@ -54,10 +54,7 @@ import { workspaceHeaderOf } from './workspace-header.ts'
 export const CONTENT_INSPECT = 'content-inspect'
 
 /** Whether a request for a report waits for the type check, as the command's `--problems` does. */
-export const waitsForTypes = (url: URL): boolean => url.searchParams.get('types') === 'settled'
-
-/** Seconds one may go without sending anything: an upper limit, not how long a check should take. */
-export const TYPE_CHECK_IDLE_SECONDS = 120
+const waitsForTypes = (url: URL): boolean => url.searchParams.get('types') === 'settled'
 
 export const DEVELOPER_TOOLS_OFF =
   'What drew a page is not told on this site: CROMBOLO_DEVELOPER_TOOLS=true turns it on.'
