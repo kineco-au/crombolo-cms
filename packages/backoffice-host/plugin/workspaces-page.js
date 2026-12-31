@@ -56,7 +56,7 @@ import { recordToggles, recordWords, shownRecords } from './workspace-records-mo
 import { APPROVED_LABEL, CHANGE_LABEL, VIEW_REQUEST } from './workspace-request-model.js'
 import './workspace-notifications.js'
 import './workspace-scheduling.js'
-import { readsAsk, withAsk } from './workspace-scheduling-model.js'
+import { keptAsk, readsAsk, withAsk } from './workspace-scheduling-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   atWorkspaces,
@@ -233,8 +233,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this.requestUpdate()
   }
 
+  #withAsk = keptAsk()
+
   #view() {
-    return withAsk(
+    return this.#withAsk(
       this.#workspaces.find((w) => w.key === this._chosen),
       this._detail?.alone,
     )
