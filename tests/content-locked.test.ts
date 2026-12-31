@@ -832,7 +832,10 @@ export const notices = workflow({
     const merged = await served.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status).toBe(409)
     expect(await merged.text()).toContain('Notices covers \\"Coming soon\\"')
-    expect(await new NodeRepository(served.h.server.db).byKey(key)).toBeUndefined()
+    // Still the staged change's alone, and not Main's.
+    expect((await new NodeRepository(served.h.server.db).byKey(key))?.workspaceId).toBeGreaterThan(
+      0,
+    )
   }, 60_000)
 })
 
