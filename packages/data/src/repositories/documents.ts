@@ -6611,6 +6611,14 @@ export class DocumentRepository {
     )
   }
 
+  /** The pages below one here, where this place has them, parents before children. */
+  async branchHere(key: string): Promise<NodeRow[]> {
+    const top = await this.#nodes.byKey(key)
+    if (!top) return []
+    if (this.#workspace === undefined) return this.#nodes.descendants(top, [this.objectType])
+    return [...(await this.#belowHere(top)).values()].flat().map(({ place: _, ...node }) => node)
+  }
+
   /** The pages below one that a copy of its branch takes, each with its place. */
   async placesToCopy(key: string): Promise<Array<NodePlace & { key: string }>> {
     const top = await this.#nodes.byKey(key)

@@ -119,4 +119,17 @@ describe('a page beside one of its name, from the command line', () => {
     ok('content', 'update', two.key, '--name', 'Folk')
     expect(check()).toEqual([])
   }, 120_000)
+
+  test('upgrade check names the files left of a workspace that is gone', async () => {
+    const left = () => json<{ filesLeft: number[] }>('upgrade', 'check').filesLeft
+    expect(left()).toEqual([])
+    const db = await connect({ dialect: 'sqlite', file: join(site.dir, 'site.sqlite') })
+    await db.q
+      .insertInto('workspace_file')
+      .values({ workspace_id: 999999, path: 'a.ts', base_hash: 'x', hash: 'x', class: null })
+      .execute()
+    await db.close()
+    expect(left()).toEqual([999999])
+    expect(ok('upgrade', 'check')).toContain('a workspace that is gone (number 999999)')
+  }, 120_000)
 })

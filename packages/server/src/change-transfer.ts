@@ -4459,13 +4459,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const here = repo(kind, workspace.id)
     const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
     if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
-    const now = await inTheirOrder(here, parentKey)
+    const left = await here.leftBelow(parentKey)
+    const now = left.map(({ node }) => normaliseUuid(node.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
-    const both = new Set(now.filter((k) => found.has(k)))
-    const seq = (keys: readonly string[]) => keys.filter((k) => both.has(k)).join()
-    if (seq(now) === seq(wanted)) return
-    if (!options.locked?.() && seq(now) !== seq(order.before.map(normaliseUuid))) {
+    const both = now.filter((k) => found.has(k))
+    // One the workspace brings there without a place has no order here yet: it is no reorder of this site's.
+    const placed = new Set(
+      left.flatMap(({ node, at }) => (at === null ? [] : [normaliseUuid(node.key)])),
+    )
+    const seq = (keys: readonly string[], of: readonly string[]) => {
+      const among = new Set(of)
+      return keys.filter((k) => among.has(k)).join()
+    }
+    if (seq(now, both) === seq(wanted, both)) return
+    const ordered = both.filter((k) => placed.has(k))
+    if (
+      !options.locked?.() &&
+      seq(now, ordered) !== seq(order.before.map(normaliseUuid), ordered)
+    ) {
       const above = kind === 'document' && parentKey ? await here.byKey(parentKey) : undefined
       const name =
         (above?.variants.find((v) => v.culture === null) ?? above?.variants[0])?.name ??
