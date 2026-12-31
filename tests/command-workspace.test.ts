@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { WORKSPACES } from './support/workspace-operations.ts'
-import { WAYS, type Way } from './support/workspace-ways.ts'
+import { folder, WAYS, type Way } from './support/workspace-ways.ts'
 
 const IN = (name: string) => ({ CROMBOLO_WORKSPACE: name })
 
@@ -99,6 +99,42 @@ for (const [where, start] of WAYS)
       expect(neither.out).toContain('As published')
     })
 
+    test('a list or a search goes by the same rule', async () => {
+      const inShop = await way.run(update('Listed there', '--workspace', 'Shop'))
+      expect(inShop.code, inShop.err).toBe(0)
+      const shop = (await names()).find((w) => w.name === 'Shop')?.key
+      const album = await way.s.make('media', 'Album there', null, shop)
+      const listed = (out: string) =>
+        (JSON.parse(out) as { items: Array<{ id?: string; key?: string }> }).items.map(
+          (item) => item.id ?? item.key,
+        )
+      for (const [args, key] of [
+        [['content', 'find', '--where', 'title eq Listed there'], page],
+        [['media', 'list'], album],
+        [['media', 'find', '--name', 'there'], album],
+      ] as const) {
+        const json = [...args, '-o', 'json']
+        const flag = await way.run([...json, '--workspace', 'Shop'])
+        expect(flag.code, flag.err).toBe(0)
+        expect(listed(flag.out)).toContain(key)
+        expect(flag.err).not.toContain('CROMBOLO_WORKSPACE')
+        const environment = await way.run(json, IN('Shop'))
+        expect(environment.code, environment.err).toBe(0)
+        expect(listed(environment.out)).toContain(key)
+        expect(environment.err).toContain('In the workspace "Shop", from CROMBOLO_WORKSPACE.')
+        for (const main of [
+          await way.run(json),
+          await way.run([...json, '--workspace', 'main'], IN('Shop')),
+        ]) {
+          expect(main.code, main.err).toBe(0)
+          expect(listed(main.out)).not.toContain(key)
+        }
+        const unknown = await way.run([...json, '--workspace', 'Nowhere'])
+        expect(unknown.code).toBe(5)
+        expect(unknown.err).toContain('There is no open workspace "Nowhere".')
+      }
+    })
+
     test('one that is not there is refused and not made, and --new makes it', async () => {
       const refused = await way.run(update('Not there', '--workspace', 'Later'))
       expect(refused.code).toBe(5)
@@ -114,3 +150,51 @@ for (const [where, start] of WAYS)
       expect(await title('Later')).toBe('Again')
     })
   })
+
+describe(`the site's files a workspace has, listed (${dialectUnderTest}, story 1120)`, () => {
+  let way: Way
+  beforeAll(async () => {
+    way = await folder()
+    for (const args of [
+      ['components', 'new', 'Notice', '--workspace', 'Shop', '--new'],
+      ['assets', 'new', 'stylesheet', 'shop.css', '--workspace', 'Shop'],
+    ]) {
+      const ran = await way.run(args)
+      expect(ran.code, ran.out + ran.err).toBe(0)
+    }
+  })
+  afterAll(() => way.close())
+
+  test.each([
+    ['components', /(^|\/)notice\.tsx$/i],
+    ['assets', /(^|\/)shop\.css$/],
+  ] as const)('%s list goes by the same rule', async (topic, file) => {
+    const json = [topic, 'list', '-o', 'json']
+    const paths = (out: string) =>
+      (JSON.parse(out) as { items: Array<{ path: string }> }).items.map((item) => item.path)
+    const main = await way.run(json)
+    expect(main.code, main.err).toBe(0)
+    const flag = await way.run([...json, '--workspace', 'Shop'])
+    expect(flag.code, flag.err).toBe(0)
+    const more = paths(flag.out).filter((path) => !paths(main.out).includes(path))
+    expect(more).toEqual([expect.stringMatching(file)])
+    expect(more[0]).not.toContain('..')
+    expect(paths(flag.out)).toEqual(expect.arrayContaining(paths(main.out)))
+    const environment = await way.run(json, IN('Shop'))
+    expect(paths(environment.out)).toEqual(paths(flag.out))
+    expect(environment.err).toContain('In the workspace "Shop", from CROMBOLO_WORKSPACE.')
+    const named = await way.run([...json, '--workspace', 'main'], IN('Shop'))
+    expect(paths(named.out)).toEqual(paths(main.out))
+  })
+
+  test('one of somebody else’s is not read by whoever is not signed in', async () => {
+    const signedOut = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_TOKEN: 'nobody' }
+    for (const topic of ['components', 'assets']) {
+      const main = await way.run([topic, 'list'], signedOut)
+      expect(main.code, main.err).toBe(0)
+      const ran = await way.run([topic, 'list', '--workspace', 'Shop'], signedOut)
+      expect(ran.code, ran.out).not.toBe(0)
+      expect(ran.err).toContain('CROMBOLO_TOKEN')
+    }
+  })
+})
