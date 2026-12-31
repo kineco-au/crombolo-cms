@@ -74,6 +74,8 @@ Nada está publicado hasta que lo publiques.
 bunx crombolo workspace publish "Opening hours" --yes
 ```
 
+> Verás `published`.
+
 ### Mírala
 
 Abre la página y compruébala en la línea de comandos.

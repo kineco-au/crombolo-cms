@@ -77,6 +77,8 @@ Nothing is live until you publish it.
 bunx crombolo workspace publish "Opening hours" --yes
 ```
 
+> You'll see `published`.
+
 ### See it
 
 Open the page, and check it on the command line.
