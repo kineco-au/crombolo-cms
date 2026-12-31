@@ -80,7 +80,7 @@ function site(files: Record<string, string>) {
   mkdirSync(dirs.schemaDir, { recursive: true })
   const all = () =>
     readdirSync(root, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
+      .filter((entry) => entry.isFile() && !entry.parentPath.endsWith('.crombolo'))
       .map((entry) => entry.name)
       .toSorted()
   const text = (path: string) =>
