@@ -4,7 +4,7 @@
  */
 import { join, relative } from 'node:path'
 import type { PortFailure } from '@crombolo/api-management/domain'
-import type { Db, NodeSchemaState } from '@crombolo/data'
+import { compareStates, type Db, movesOn, type NodeSchemaState } from '@crombolo/data'
 import { emptySyncReport, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
 import { type SchemaFiles, savedWhole, schemaFiles } from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
@@ -56,7 +56,8 @@ export async function savedSynced(
   const held = filesHeldBack(config)
   if (held) return { report: emptySyncReport('refused', { reason: held }) }
   let report: SyncReport | undefined
-  let was: Pick<NodeSchemaState, 'version' | 'revision'> | undefined
+  let version: string | undefined
+  let moves: ReturnType<typeof movesOn> | undefined
   const files = schemaFiles(config)
   const done = await savedWhole(
     db,
@@ -64,14 +65,15 @@ export async function savedSynced(
     { ...files, writable: true },
     async (tx, on) => {
       const copy = on as DefinitionDirs & SchemaFiles
-      was = node.state && { version: node.state.version, revision: node.state.revision }
+      // Told here and not by the sync, whose transaction is only a part of this one (story 1260).
+      const to = { version: version ?? '0', revision: config.schemaRevision }
+      moves = node.state && compareStates(node.state, to) < 0 ? movesOn(node.state, to) : undefined
       report = await syncSchemaDirectory(
         tx,
         { ...config, schemaDir: copy.schemaDir, componentsDir: copy.componentsDir },
         {
           nodeId: node.nodeId,
           revision: config.schemaRevision,
-          ...(node.state ? { state: node.state } : {}),
         },
         {
           running: true,
@@ -89,14 +91,20 @@ export async function savedSynced(
     },
     {
       holdsMembers: change.holdsMembers === true,
-      // The sync moves the server's state on before it is known to be kept.
+      committed: () => {
+        if (report?.action === 'applied') moves?.made()
+        else moves?.back()
+      },
       undone: () => {
-        if (node.state && was) Object.assign(node.state, was)
+        moves?.back()
+        moves = undefined
       },
       async first(on) {
         const copy = on as DefinitionDirs
         await change.edit(copy)
-        return loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir }).set
+        const { set } = loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir })
+        version = set.version
+        return set
       },
     },
   )

@@ -386,13 +386,16 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     expect(files.get(FILE)).toBe(change.edits[FILE])
   })
 
-  test('that has to begin again leaves the server at the database’s version between its tries', async () => {
+  test('that has to begin again leaves the server at the database’s version until it has committed', async () => {
     const s = await site({ files: { [FILE]: BOTH } })
     const { nodeState } = s.admin.server.schema
     const seen: string[] = []
+    const written: string[] = []
     let copies = 0
     undo.push(
       atStopPoints(async (point) => {
+        // As others find it: within the transaction the server is at what it moves on to.
+        if (point === 'definitions:written') written.push(nodeState.version)
         if (point !== 'definitions:copied' || ++copies !== 2) return
         seen.push(nodeState.version, (await currentSchemaState(s.db)).version)
       }),
@@ -402,6 +405,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     await s.ok(await edits(s, { edits: { [FILE]: customer(['nickname', 'textstring']) } }))
     expect(seen).toHaveLength(2)
     expect(seen[0]).toBe(seen[1] as string)
+    expect(written).toEqual([seen[0] as string])
     expect(nodeState.version).toBe((await currentSchemaState(s.db)).version)
     expect(nodeState.version).not.toBe(seen[0] as string)
     expect(readFileSync(join(s.root, template), 'utf8')).toEndWith('// by hand\n')
