@@ -101,6 +101,7 @@ import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } fro
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { mediaToldSince } from './schema.ts'
+import { bundlesOf, importPublishedAs } from './site-files.ts'
 import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
@@ -933,6 +934,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
       const before = run.rehearse ? [] : await addressesBefore(list)
+      const bundles = await bundlesOf(
+        db,
+        list.map((w) => w.id),
+      )
       const mediaFrom = await latestCheckpoint(db)
       let late = false
       let nudge = false
@@ -984,6 +989,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
                 )
             }
             await run.closing?.(tx, made)
+            await importPublishedAs(tx, bundles, made.id)
             // Story 676: who let its staged changes through where they were made, unless approved here.
             const carried = list
               .flatMap((w) => w.stagedChanges ?? [])

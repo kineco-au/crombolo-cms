@@ -198,7 +198,12 @@ import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import type { SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
+import {
+  importHadNothing,
+  markRunPending,
+  reconcileSiteFiles,
+  unmarkRunPending,
+} from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -1435,10 +1440,11 @@ async function installBundleContentAs(
     )
     if (stopsStaging(check).length > 0)
       return { ...(await outstanding(check)), covered: coveredAll, provenance }
+    const label = input.label ?? bundle.package.packageName ?? manifest.id
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
       opened: { set: apart.set, openBlob: apart.openBlob, loaded: apart.loaded },
-      name: input.label ?? bundle.package.packageName ?? manifest.id,
+      name: label,
       bundleId: manifest.id,
       replace: Boolean(replace),
       publish: effective.publish ?? false,
@@ -1450,8 +1456,11 @@ async function installBundleContentAs(
       ...(keepEdits ? { keepEdits } : {}),
     })
     await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
+    await new TransferAnswerRepository(db).clear(manifest.id)
+    const change = !staged?.workspace ? await importHadNothing(db, manifest.id, label) : undefined
     return {
       ...refuse([]),
+      ...(change ? { runId: change } : {}),
       check,
       staged: staged?.workspace ? staged : null,
       ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),

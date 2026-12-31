@@ -16,8 +16,8 @@ import { type MovedFromMain, movedFromMainOf } from '../moved-from-main.ts'
 import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
-import { ChangeSourceRepository } from './change-sources.ts'
-import type { ChangeApproval } from './changes.ts'
+import { ChangeSourceRepository, IMPORT_SOURCE } from './change-sources.ts'
+import { type ChangeApproval, ChangeRepository } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -816,6 +816,7 @@ export class WorkspaceRepository {
         if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
         if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
+        if (gone && !quiet) await notPublished(tx, gone)
         const versions = () =>
           tx.q.selectFrom('content_version').select('id').where('workspace_id', '=', id)
         // Story 434: its pages first; its types and data types go with its schema, after them.
@@ -1791,3 +1792,18 @@ export function stagedOf(
   const parsed = JSON.parse(String(text)) as { readOnly: boolean; changes: StagedChange[] }
   return { stagedChanges: parsed.changes, stagedReadOnly: parsed.readOnly }
 }
+/**
+ * Story 1119: a declared import whose workspace is discarded is not to come: the files a start-up
+ * found for it stay on the site, as a finished change of its own.
+ */
+async function notPublished(tx: Db, gone: Workspace): Promise<void> {
+  const sources = new ChangeSourceRepository(tx)
+  const bundle = await sources.bundleOf(gone.id)
+  const changes = new ChangeRepository(tx)
+  if (bundle === undefined || (await changes.expected())?.bundleId !== bundle) return
+  const others = (await sources.stagedAllFrom(`${IMPORT_SOURCE}${bundle}`)).some(
+    (id) => id !== gone.id,
+  )
+  if (!others) await changes.finishExpected(gone.name)
+}
+
