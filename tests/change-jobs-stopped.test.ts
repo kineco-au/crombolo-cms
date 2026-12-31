@@ -6,6 +6,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StopPoint } from '@crombolo/core'
+import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
@@ -49,6 +50,10 @@ for (const beside of [false, true])
   describe(`a job whose server is killed (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1257)`, () => {
     test('a publish and an undo are failed before their commit, and done after it', async () => {
       const { s, workspace } = await twoChanged(cleanup, beside)
+      // With a file, so that something follows the commit of each.
+      const { db } = s.h.server
+      const { id } = (await new WorkspaceRepository(db).byKey(workspace)) as { id: number }
+      await new WorkspaceFileRepository(db).write(id, 'stylesheets/spring.css', 'p {}\n', 'none')
       let key = 0
       const killed = async (path: string, point: StopPoint) => {
         const job = `killed-job-${++key}`
