@@ -7,6 +7,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { edited, type TwoCopies, twoCopies } from './support/two-copies.ts'
+import { undone } from './support/undone.ts'
 import { closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 import { closeSites as closeOthers, workspaceSite } from './support/workspace-site.ts'
 
@@ -35,6 +36,7 @@ interface Listed extends Said {
 interface Shown extends Listed {
   pageChanges: Array<{ key: string; name: string | null; action: string; kind: string }>
   files: Array<{ path: string }>
+  undoneBy?: { id: string; name: string }
 }
 
 const changeOf = async (who: Harness, workspace: string) =>
@@ -89,8 +91,9 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
       state: 'published',
       workspace: { key, name: 'Spring' },
     })
-    await s.ok(await s.call(s.admin, 'POST', `${CHANGES}/${key}/revert`, {}))
-    await stands('undone')
+    const { revertId } = await undone(s.admin, key)
+    await stands('published')
+    expect((await shown(editor, key)).undoneBy).toEqual({ id: revertId, name: 'Undo Spring' })
     expect((await s.call(editor, 'GET', `${CHANGES}?state=undone`)).status).toBe(400)
   })
 
@@ -169,8 +172,9 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
         expect(await changeOf(editor, key)).toEqual({ id, key: id, state: 'published' })
         expect(await shown(editor, key)).toMatchObject({ id, state: 'published' })
       }
-      await s.ok(await s.call(s.admin, 'POST', `${CHANGES}/${id}/revert`, {}))
-      expect(await changeOf(editor, second)).toMatchObject({ id, state: 'undone' })
+      const { revertId } = await undone(s.admin, id)
+      expect(await changeOf(editor, second)).toMatchObject({ id, state: 'published' })
+      expect((await shown(editor, second)).undoneBy).toMatchObject({ id: revertId })
     })
 
   test('staged as it came, keeps the key it had there; opened to work in, is one of its own', async () => {
@@ -195,27 +199,16 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
     expect(await changeOf(second.h, there)).toEqual({ id: came, key: came, state: 'published' })
     expect(await shown(second.h, there)).toMatchObject({ id: came, state: 'published' })
 
-    // Undone and staged again, the id is of the one undone, so what waits is asked for by its own.
-    expect((await second.send('POST', `${CHANGES}/${came}/revert`, {})).ok).toBe(true)
-    const again = await both.takeFrom(`workspaces/${came}/change`, {
-      staged: async (workspace) => {
-        expect(await changeOf(second.h, workspace)).toEqual({
-          id: workspace,
-          key: came,
-          state: 'open',
-        })
-        expect(await shown(second.h, workspace)).toMatchObject({ key: came, state: 'open' })
-        expect(await shown(second.h, came)).toMatchObject({ id: came, state: 'undone' })
-      },
+    // Undone, it is here still, so staged again it is passed over.
+    await undone(second.h, came)
+    const again = await both.takeFrom(`workspaces/${came}/change`)
+    expect([again.status, again.workspace ?? null, again.conflicts]).toEqual([200, null, []])
+    expect(await shown(second.h, came)).toMatchObject({
+      id: came,
+      state: 'published',
+      undoneBy: { name: expect.stringMatching(/^Undo /) },
     })
-    expect(again.conflicts).toEqual([])
-    const back = again.workspace as string
-    const redone = await changeOf(second.h, back)
-    expect(redone).toMatchObject({ key: came, state: 'published' })
-    expect(redone?.id).not.toBe(came)
-    expect(await shown(second.h, back)).toMatchObject({ id: redone?.id, state: 'published' })
 
-    expect((await second.send('POST', `${CHANGES}/${redone?.id}/revert`, {})).ok).toBe(true)
     const other = await worked('Worked in there')
     const own = await both.takeFrom(`workspaces/${other}/change`, {
       staged: async (workspace) => {
