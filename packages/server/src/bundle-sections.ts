@@ -915,7 +915,7 @@ interface SwapRecord {
 }
 
 const SWAP_FILE = 'swap.json'
-const NEXT_DIR = 'next'
+export const NEXT_DIR = 'next'
 const PREVIOUS_DIR = 'previous'
 const DICTIONARY_BEFORE = 'dictionary-before.udt'
 /** What a revert takes out, for a revert of that to put back (story 957). */

@@ -165,12 +165,14 @@ import {
   afterFailure,
   finishImport,
   type ImportToFinish,
+  importCleared,
   importCutShort,
   leaveImport,
   noteImport,
   planImport,
   swapImport,
 } from './import-finish.ts'
+import { bringsOf } from './import-overtaken.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -1731,7 +1733,11 @@ async function installBundleContentAs(
               input.by ?? config.nodeId,
               imported.runId,
             )
-            await noteImport(tx, imported.runId, basename(runDir))
+            await noteImport(tx, {
+              ...{ run: imported.runId, dir: basename(runDir), bundle: manifest.id },
+              replace: Boolean(replace),
+              brings: bringsOf(effective),
+            })
             made = imported
             return imported
           }),
@@ -1764,6 +1770,7 @@ async function installBundleContentAs(
     kept,
     code: codeInstalled,
     siteData,
+    cleared,
   } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
     leaveImport(config, toFinish(result))
     throw failedAfter(error, importCutShort(runId))
@@ -1809,6 +1816,7 @@ async function installBundleContentAs(
       ...prepared.problems,
       ...(siteData?.failed ?? []).map((failure) => `site data not written for ${failure}`),
       ...(codeInstalled?.problems ?? []).map((problem) => `its code: ${problem}`),
+      ...cleared.map(importCleared),
     ],
     ...(siteData ? { siteData } : {}),
     ...(codeInstalled ? { code: codeInstalled } : {}),

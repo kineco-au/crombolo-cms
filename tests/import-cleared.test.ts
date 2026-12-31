@@ -16,6 +16,11 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { exportSite } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
+import {
+  type NotedImport,
+  overtakenBy,
+  overtakes,
+} from '../packages/server/src/import-overtaken.ts'
 import { revertImport } from '../packages/server/src/revert-import.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -115,6 +120,51 @@ async function ready() {
     }),
   }
 }
+const note = (over: Partial<NotedImport> = {}): NotedImport => ({
+  ...{ run: 'one', at: '2027-01-01T00:00:00.000Z', bundle: 'a', replace: false },
+  ...{ brings: { schema: true, files: true, code: true }, ...over },
+})
+const after = (over: Partial<NotedImport> = {}) =>
+  note({ run: 'two', at: '2027-01-02T00:00:00.000Z', ...over })
+
+describe('which import a later one overtakes (story 1295)', () => {
+  const withoutCode = { schema: true, files: true, code: false }
+  const CASES: Array<[string, NotedImport, NotedImport, boolean]> = [
+    ['the same bundle, later', after(), note(), true],
+    ['itself', note(), note(), false],
+    ['an earlier one', note(), after(), false],
+    ['another bundle', after({ bundle: 'b' }), note(), false],
+    [
+      'two whose bundles aren’t known',
+      after({ bundle: undefined }),
+      note({ bundle: undefined }),
+      false,
+    ],
+    ['a replace of another bundle', after({ bundle: 'b', replace: true }), note(), true],
+    ['the same without its code', after({ brings: withoutCode }), note(), false],
+    [
+      'both without their code',
+      after({ brings: withoutCode }),
+      note({ brings: withoutCode }),
+      true,
+    ],
+    ['one of an earlier release, by one with all', after(), note({ brings: undefined }), true],
+    [
+      'a replace without the files',
+      after({ replace: true, bundle: 'b', brings: { ...withoutCode, files: false } }),
+      note(),
+      false,
+    ],
+  ]
+  for (const [name, later, earlier, expected] of CASES)
+    test(`${name}: ${expected}`, () => expect(overtakes(later, earlier)).toBe(expected))
+
+  test('one waits for a later one that overtakes it, and no other does', () => {
+    const noted = [note(), after(), after({ run: 'three', bundle: 'b' })]
+    expect(noted.map(({ run }) => overtakenBy(noted, run))).toEqual([true, false, false])
+  })
+})
+
 const all = (name: string) => ({ page: name, template: template(name), image: true })
 
 describe(`an import that was cut short, and one after it (${dialectUnderTest}, story 1295)`, () => {
@@ -126,7 +176,7 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
       expect(await s.stands()).toEqual({ ...all('First'), template: template('Ours') })
       expect((await s.said()).join()).toContain(run)
       const again = await s.brings(s.first, how)
-      expect(again.notes?.join()).toContain(run)
+      expect(again.problems.join()).toContain(run)
       expect(await s.stands()).toEqual(all('First'))
       expect(await s.waiting()).toEqual([])
       expect(await s.said()).toEqual([])
@@ -136,9 +186,9 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
     const s = await ready()
     const { run } = await s.killed(s.first)
     s.folderGone()
-    expect((await s.brings(s.second, 'merge')).notes).toBeUndefined()
+    expect((await s.brings(s.second, 'merge')).problems.join()).not.toContain(run)
     expect(await s.waiting()).toEqual([run])
-    expect((await s.brings(s.second, 'replace')).notes?.join()).toContain(run)
+    expect((await s.brings(s.second, 'replace')).problems.join()).toContain(run)
     expect(await s.waiting()).toEqual([])
     expect(await s.stands()).toEqual(all('Second'))
   })
@@ -179,6 +229,17 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
     // Nor is it taken for one whose content never went in, the next time.
     expect(await finishImports(s.db, s.config)).toEqual([])
     expect(await s.stands()).toEqual(all('Second'))
+  })
+
+  test('one with its folder here waits for the later one, which clears it', async () => {
+    const s = await ready()
+    const older = await s.killed(s.first)
+    const { run: later } = await s.killed(s.second)
+    expect(await finishImports(s.db, s.config)).toEqual([later])
+    expect(await s.waiting()).toEqual([])
+    expect(await s.stands()).toEqual(all('Second'))
+    expect(existsSync(join(s.transfers, older.dir))).toBe(false)
+    expect(existsSync(join(s.transfers, older.run, 'importing.json'))).toBe(false)
   })
 
   test('undone after the later one is, it puts its content back and changes no file', async () => {
