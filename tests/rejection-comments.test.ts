@@ -8,10 +8,10 @@ import {
   ContentTypeRepository,
   cromboloPlan,
   migrate,
+  movedFromMainMigration,
   rejectionThreadsMigration,
   UserGroupRepository,
   UserRepository,
-  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, PERSON_PICTURES_REWIND, REJECTION_THREADS_REWIND } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -473,7 +473,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       await s.db.exec(statement)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       rejectionThreadsMigration.from,
-      workspaceUntilMigration.to,
+      movedFromMainMigration.to,
     ])
     const at = '2026-12-01T09:00:00.000Z'
     await s.db.exec('UPDATE workspace_mark SET marked_at = ?', [at])
@@ -488,6 +488,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
       'AddWorkspaceUntil',
+      'AddMovedFromMain',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([

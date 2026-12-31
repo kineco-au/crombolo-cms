@@ -51,6 +51,10 @@ dialog.crombolo-changes-dialog uui-dialog-layout { height: 100%; }
 dialog.crombolo-handover-dialog ul.workspaces { gap: 0; border-top: 1px solid var(--uui-color-divider, #e9e9eb); }
 dialog.crombolo-handover-dialog ul.workspaces li { display: flex; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
 dialog.crombolo-handover-dialog ul.workspaces li span { color: var(--uui-color-text-alt, #515054); }
+dialog.crombolo-moved-dialog ul { list-style: none; margin: 0; padding: 0; }
+dialog.crombolo-moved-dialog li { display: flex; align-items: center; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: var(--uui-size-space-3, 12px) 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
+dialog.crombolo-moved-dialog li div { display: grid; }
+dialog.crombolo-moved-dialog li span { color: var(--uui-color-text-alt, #515054); }
 dialog.crombolo-handover-dialog label { flex-direction: column; align-items: stretch; gap: var(--uui-size-space-1, 3px); margin-top: var(--uui-size-space-4, 16px); }
 dialog.crombolo-handover-dialog label > span { font-weight: 700; }
 dialog.crombolo-handover-dialog label > input { width: 100%; box-sizing: border-box; min-width: 0; }

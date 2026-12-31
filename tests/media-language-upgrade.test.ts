@@ -8,7 +8,7 @@ import {
   extensionJobsMigration,
   mediaLanguagesMigration,
   migrate,
-  workspaceUntilMigration,
+  movedFromMainMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, MEDIA_LANGUAGES_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
@@ -27,7 +27,7 @@ const rewind = async (s: MediaLanguageSite) => {
   for (const statement of MEDIA_LANGUAGES_REWIND) await s.db.exec(statement)
   await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
     extensionJobsMigration.to,
-    workspaceUntilMigration.to,
+    movedFromMainMigration.to,
   ])
 }
 const upgrade = async (s: MediaLanguageSite) => {
@@ -44,6 +44,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'KeepValuesAsTheyAre',
     'AddChangesOnly',
     'AddWorkspaceUntil',
+    'AddMovedFromMain',
   ])
   await s.h.server.poll()
 }

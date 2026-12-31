@@ -19,13 +19,13 @@ import {
   Locks,
   linkedWorkspacesMigration,
   migrate,
+  movedFromMainMigration,
   pauseWrites,
   resumeWrites,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
   WriteRejectedError,
-  workspaceUntilMigration,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
@@ -440,7 +440,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        workspaceUntilMigration.to,
+        movedFromMainMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })

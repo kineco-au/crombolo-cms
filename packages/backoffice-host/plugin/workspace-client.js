@@ -360,7 +360,7 @@ const pageState = (kind) =>
  * One row for each item a workspace changed: its pages (`changes`) then its files (`files`),
  * a page listed twice (changed and moved) once, by what says most of it. Pure.
  *
- * @param {Array<{ key: string, name: string, kind: string, where?: string[], changedInMain?: boolean }>} pages
+ * @param {Array<{ key: string, name: string, kind: string, where?: string[], changedInMain?: boolean, draftOf?: string }>} pages
  * @param {Array<{ path: string, name?: string, where?: string, added?: boolean, removed?: boolean, changedInMain?: boolean }>} files
  */
 export function undoRows(pages = [], files = []) {
@@ -373,7 +373,9 @@ export function undoRows(pages = [], files = []) {
     if (had && UNDO_WEIGHT[had.state] >= UNDO_WEIGHT[state]) continue
     byKey.set(page.key, {
       name: page.name || page.key,
-      where: (page.where ?? []).join(' › '),
+      where: [(page.where ?? []).join(' › '), page.draftOf && `Draft of ${page.draftOf}`]
+        .filter(Boolean)
+        .join(' · '),
       state,
       item: { page: page.key },
       changedInMain: inMain.has(page.key),
@@ -894,6 +896,9 @@ export const workspacesApi = {
   /** Story 793: the pages that go live with it since the upgrade, until someone has seen them. */
   nowLive: (key) => call(`/${key}/now-live`),
   saidNowLive: (key) => call(`/${key}/now-live`, { method: 'POST' }),
+  /** Story 1121: where the person's drafts in Main went at the upgrade, until they have been told. */
+  moved: () => call('/moved'),
+  saidMoved: () => call('/moved', { method: 'POST' }),
   /** Stories 777, 1114: `{ workspaces }` an item can be edited in, and what each holds. */
   saveInto: (asked) =>
     call(`/save-choices?${new URLSearchParams({ ...asked, workspaces: 'true' })}`),

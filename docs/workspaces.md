@@ -2235,6 +2235,24 @@ or a file changed from the copy it took. A site still setting `CROMBOLO_WORKSPAC
 upgrade check` names it, pointing at `CROMBOLO_MAIN_WORKSPACE_ONLY`. Comments written while
 working in one were Main's and stay so.
 
+## Drafts moved at the upgrade (story 1121)
+
+A draft in Main is what was saved over an item that is live and not published: a name, a shared value or a language's own. From 0.118.0 work goes on in a workspace, so each
+person's drafts are moved into one of their own, *Priya Nair's drafts, 5 Jan 2027*, and Main is left with what is live. `settleMain` (`packages/server/src/main-settled.ts`) does it.
+
+- **When.** At the end of `crombolo upgrade`, and each minute on a server that runs the jobs, until a run finds none left. While a server on an older release is seen it waits, since that one can still save a draft in Main. A new site made from a file of an earlier release has its
+  drafts moved as it is made.
+- **Whose.** Whoever last saved the item has the whole of its draft, though others wrote in it before. Those of someone deleted or disabled, of an API client and of the site itself go into *Drafts of people who have left*, which the longest-standing administrator owns and
+  *Administrators* share. Its list of changes says whose each was. `workspace.moved_from_main` keeps this, with who has been told (migration 184, `AddMovedFromMain`).
+- **One item at a time,** each in a transaction under the content lock, where it is looked at again. So a move stopped halfway goes on at the next run, and two servers move each draft once. Before it commits, what is live is compared with what was, and the workspace's copy with the draft.
+  An item where either differs is left as it was, is named with the reason, and is tried again.
+- **What Main gets** is a new version with what is live, dated as the live one was. No webhook, no redirect and no check of its fields: nothing live changes. The saves stay in its history. A language that was never live keeps what it has.
+- **A workspace open over the draft** is moved onto that version, and has no conflict because of it. One scheduled or approved that had agreed to publish the draft with it is given the draft's values, and stays scheduled or approved.
+- **Left in Main:** what is not live, as a page never published or taken down has one version; what is in the recycle bin; and an item with a time to be published, whose draft goes with that time (story `1122`).
+- **Told once,** at their next sign-in: *Your drafts have moved*, with *Open* beside each workspace (`GET` and `POST workspaces/moved`).
+
+`crombolo upgrade check` and `crombolo upgrade --plan` say how many drafts move and into how many workspaces (`drafts` in their JSON), and `crombolo upgrade` says what it moved and what it left.
+
 ### Main takes changes only from a workspace
 
 `CROMBOLO_MAIN_WORKSPACE_ONLY=true` (`mainWorkspaceOnly` in `crombolo.config.ts`, off by default)

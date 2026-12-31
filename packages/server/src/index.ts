@@ -255,6 +255,12 @@ export * from './live-site.ts'
 export * from './log-expressions.ts'
 export * from './log-viewer.ts'
 export * from './logging.ts'
+export {
+  draftsToMove,
+  type SettledMain,
+  type SettleOptions,
+  settleMain,
+} from './main-settled.ts'
 export { changesOnlyTheSites, MANAGED_MEMBER, mayChange } from './managed-members.ts'
 export { MANAGED_OUTSIDE, managedHref } from './managed-users.ts'
 export * from './marketplace.ts'
