@@ -1480,7 +1480,7 @@ shows it fails, so the fix takes it off:
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
 The sequences below carry every change they make (story `1049`).
 
-**Public files** (story `1221`). `tests/operation-pairs-public.test.ts` does every two of adding, replacing and removing one file, in one workspace, in one after another and in two open side by side,
+**Public files, and the site's code that isn't text** (stories `1221`, `1259`). `tests/operation-pairs-public.test.ts` does every two of adding, replacing and removing one file of each, in one workspace, in one after another and in two open side by side,
 publishes each and undoes it. One seed in five of the sequences below, but for those requested first and those that are only changes, has each workspace add, replace and remove one as it goes live (`filesIn`,
 `tests/support/operation-files.ts`), and holds both sites' folders to it after each publish and undo. It is kept with `files: true`, and isn't done on the `mixed` site.
 

@@ -2192,6 +2192,8 @@ export async function createServer(
       const groups = managementDeps.userGroups
       return users && groups ? { users, groups } : undefined
     },
+    // Made further down, with the Management API's ports.
+    handover: () => workspaceHandover,
     // Story 588: what a visitor who is not signed in finds.
     siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
     siteSearches,

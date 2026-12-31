@@ -66,7 +66,10 @@ point at `docs/stories/`.
   - **Finish the upgrade on every server before you publish a public file.** A server of 0.117 on the same database can't publish or undo such a change. It says that the text of `public/…` is lost and changes nothing. Nothing is lost: do it again from a server of this release.
   - Upgrade both sites before you send a change with a public file from one to the other. Any other change goes between this release and 0.117 as before.
 
-- **A site's config, packages and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put all the code a package of the site carries in the change, with the pages: `crombolo.config.ts`, `package.json` and the lockfile, those of each extension's folder, `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json` names in `crombolo.code`. Publishing it puts them in place, and undoing it takes them back. Files that aren't text are still left out and named.
+- **A site's config, packages and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put all the code a package of the site carries in the change, with the pages: `crombolo.config.ts`, `package.json` and the lockfile, those of each extension's folder, `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json` names in `crombolo.code`. Publishing it puts them in place, and undoing it takes them back.
+  - **Files that aren't text are in it too (1259):** a package kept in `bundles/`, for one, so a deploy of an extension installed from a file goes live and comes out as one change. Their bytes are kept and sent as those of public files are, count towards the same limit, and are kept in the media store for good once published.
+  - `crombolo workspace code set <workspace> <file>` puts a file of the site's own code in a workspace, text or not, and `crombolo workspace code remove <workspace> <path>` takes one away.
+  - A package in `bundles/` that isn't the one the lockfile was made with is refused as it is published.
   - **A publish and an undo install the packages they change,** from the lockfile, in the site's folder and in each extension's. Before, they wrote `package.json` and installed nothing. If an install fails, the change stays published and the site tries again every minute: `crombolo status` and `crombolo health` say not to restart until it has worked, and `crombolo revert` takes the change back. A server that stopped halfway installs them as it is next started with `crombolo start`.
   - **A deploy whose packages can't be installed publishes nothing.** Its change waits, with the reason. If they can't be installed after it is live, the site isn't restarted and the command ends as `refused` (8).
   - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
@@ -309,7 +312,7 @@ point at `docs/stories/`.
   - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
-  - **Files of the site's code that aren't text go with a deploy.** `site apply` and `site import` no longer write them: they name what they leave out. The rest of the site's code (1220, above) and its public files (1221, above) are in the change.
+  - **The site's code and its public files are in the change** (1220, 1259 and 1221, above).
   - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
   - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
@@ -408,6 +411,23 @@ point at `docs/stories/`.
   - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
   - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
 
+### Users and groups
+
+- **A hosted site's user groups are set from the command line (1255).** `crombolo users groups list`, `show`, `new`, `update`, `export` and `remove` take `--profile`, and do on that site at once what they do in a site's folder. Before, only where a group starts and who owns it could be changed there, and the rest needed a deploy.
+  - A group's file and the group change together, and everything that can refuse is asked first: a page or language that isn't there, or the open workspaces of people who would lose rights.
+  - For an administrator signed in as themselves, never CI or an API client. Each change is in the audit log, by the group's name. `--dry-run` says what would change.
+  - `users groups export` makes a file of the groups a site starts with, *Editors* and *Writers* too. From 0.46.0 to 0.117.1 it refused those (“`":"` is not a permission verb”) and wrote no file: they hold old permissions that allow nothing, and the file now leaves those out.
+
+  **What was wrong:**
+  - **A site could be left unable to start.** From 0.63.0 to 0.117.1, a group that another group's file names as its owner could be deleted, in *Users* or with `users groups remove`. The site ran on, and didn't start on the next new version of its definitions: `The user group "…" names an owner the site does not have: …`. Such a group is now not removed until the file no longer names it. On the command line the refusal says which group's file that is.
+  - Where a group's file names an owner or a language the site hasn't got, a change to its schema ended in a server error. It is now refused in words, by a dry run and `crombolo upgrade check` too. The site's files were as before in either case.
+
+  No migration. A site older than 0.118 says that it needs a newer crombolo. `docs/schema-as-code.md` and `docs/remote-protocol.md`.
+
+  *Upgrading:*
+  - A site that doesn't start for this is not mended by the upgrade. Take the missing group out of `owners` in the file the error names, in `schema/user-groups/`, and start it again.
+  - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
+
 ### Hosting and upgrades
 
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
@@ -484,6 +504,11 @@ point at `docs/stories/`.
   *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
 - **What is asked before a form's field goes says how many entries answered it (1244).** Removing or renaming a field of a form with entries said "No pages", or no number at all. It now says "3 entries have an answer to it", and a form's type "3 entries were sent with it". The publish screen, a request, `crombolo workspace status` and `workspace publish` say it, and their JSON has `entries`. Nobody is told more of an entry than the number.
+
+- **A site replaced by one at a lower schema version keeps showing what it has (1261).** Types and fields that the site had added since that version were taken for ones still to come. Once it was started again, their fields were empty on its pages, in the Library and in media, a type wasn't offered at the root, and a required field wasn't required. The values were kept. The same happened to a type or field brought back below the version that first added it. What is on the site is now live whatever version it is taken to.
+  **Affected:** sites replaced (`crombolo site import --replace`, or a push of a whole site) by a package whose `version` in `schema/schema.ts` is lower than one the site has been at, in 0.117.1 and before. No migration and no new command. `docs/schema-as-code.md`, "since".
+
+  *Upgrading:* nothing to do: an affected site is put right when it first starts on this release. A site that doesn't sync its files as it starts is put right by `crombolo types sync`. Before the upgrade, deploy the site's files at a version above every one it has been at; and give a package such a version before it is exported.
 
 - **A type can take the name another leaves in the same publish (1251).** A type renamed in a workspace with another made under its old name, one renamed to the name of a type deleted there, or two that change names, stopped the publish with a server error. Nothing was changed by it. They are published now. This was so in 0.117.1 too.
   - **Undoing a change that had moved a field's name to another field put the values in the wrong fields.** This was so in 0.117.1 too, for a field renamed with another made under its old name, or two that changed names, where the type's file states no `key`. The undo now gives each field its own name and values back. A page left so by an earlier undo isn't mended: roll it back to a version from before, or publish its values again.

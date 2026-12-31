@@ -16,7 +16,7 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   formNameRefusedIn,
   formsBeforeIn,
-  isPublicFileKey,
+  heldAsBytes,
   normaliseUuid,
   PUBLIC_FILES,
   type PublicBytes,
@@ -499,7 +499,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       return namedAmong(
         sha256,
         (await changes.itemsOf(change.id))
-          .filter(({ path }) => isPublicFileKey(path))
+          .filter(({ path, after }) => heldAsBytes(path, after))
           .map(({ after }) => after),
       )
     }
@@ -510,9 +510,16 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       if (closed.length > 0) return notTaken(`"${workspace.name}"`, closed)
       return namedAmong(
         sha256,
-        (await new WorkspaceFileRepository(options.db).changes(workspace.id, PUBLIC_FILES)).map(
-          ({ now }) => now,
-        ),
+        (
+          await Promise.all(
+            [PUBLIC_FILES, 'site/'].map((under) =>
+              new WorkspaceFileRepository(options.db).changes(workspace.id, under),
+            ),
+          )
+        )
+          .flat()
+          .filter(({ path, now }) => heldAsBytes(path, now))
+          .map(({ now }) => now),
       )
     }
     return problem(400, {
