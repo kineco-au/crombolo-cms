@@ -15,7 +15,7 @@ Until 0.117.x a content command could publish as it saved. Since `1120` only pub
 
 **Decided by the maintainer, 2026-12-31,** asked whether the default set should publish: "Let the admins decide whether agent publish is allowed at a site level and let the user decide whether they want it for their agent."
 
-**To be decided by the maintainer:** what a site has before an administrator chooses, off or on.
+**Decided by the maintainer, 2026-12-31:** it is off, on a new site and an upgraded one, until an administrator turns it on.
 
 **Nothing is built until the maintainer has approved a design board for it:** the site's setting, and the choice where a person allows an agent.
 
@@ -35,7 +35,7 @@ The setting's command joins the pairs and sequences of `938` only if it changes 
 
 ## Acceptance criteria
 
-- [ ] An administrator turns publishing by agents on and off for the site, in the back office and from the command line. Nobody else can.
+- [ ] An administrator turns publishing by agents on and off for the site, in the back office and from the command line. Nobody else can. It is off until they do, on a new site and an upgraded one.
 - [ ] Someone allowing an agent is offered *Publish* only where the site allows it, and it is off until they tick it.
 - [ ] An agent whose person didn't choose it, or on a site that doesn't allow it, is not offered a tool that publishes and is refused if it calls one, in every set.
 - [ ] Turned off for the site, an agent already signed in can't publish at its next call.
