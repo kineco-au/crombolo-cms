@@ -276,6 +276,46 @@ async function site() {
 }
 
 describe(`a person's open workspaces get a new owner (${dialectUnderTest}, story 682)`, () => {
+  test("a hosted group's change and removal from the command line ask about open workspaces first (story 1255)", async () => {
+    const s = await site()
+    const privacy = await s.page('Privacy')
+    const g = await s.savers('priya@example.com')
+    const [priya] = g.people as [{ who: Harness; key: string }]
+    const key = await s.workspace(priya.who, 'Spring campaign', privacy)
+    const ask = (method: string, path: string, body: unknown) =>
+      s.call(
+        s.admin,
+        method,
+        `${REMOTE_API_PATH}/environments/production/user-groups/${path}`,
+        body,
+      )
+    await s.ok(await ask('POST', 'savers/export', {}))
+    const groups = new UserGroupRepository(s.db)
+    const change = { removePermissions: [D.Update, D.PropertyValueWrite] }
+
+    const refused = await ask('PATCH', 'savers', change)
+    expect(refused.status, await refused.clone().text()).toBe(409)
+    expect(await refused.json()).toMatchObject({
+      code: 'needs-new-owner',
+      items: ['priya@example.com: Spring campaign'],
+    })
+    expect(await g.verbs()).toEqual(expect.arrayContaining(WRITES))
+    expect(await s.ownerOf(key)).toBe(priya.key)
+
+    const move = { moveUsersTo: 'translator' }
+    const kept = await ask('DELETE', 'savers', move)
+    expect(kept.status, await kept.clone().text()).toBe(409)
+    expect(await groups.byAlias('savers')).toBeDefined()
+    expect(await s.ownerOf(key)).toBe(priya.key)
+
+    const newOwner = await s.keyOf(s.editor)
+    await s.ok(await ask('PATCH', 'savers', { ...change, newOwner }))
+    expect(await g.verbs()).toEqual([D.Read])
+    expect(await s.ownerOf(key)).toBe(newOwner)
+    await s.ok(await ask('DELETE', 'savers', move))
+    expect(await groups.byAlias('savers')).toBeUndefined()
+  }, 60_000)
+
   test("a group's permission removed hands a waiting workspace over, and its approval merges as the new owner", async () => {
     const s = await site()
     const privacy = await s.page('Privacy')

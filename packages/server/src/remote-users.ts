@@ -23,7 +23,9 @@ import {
 } from './api-clients.ts'
 import type { CromboloConfig } from './config.ts'
 import { groupPageAccess, setGroupPageAccess } from './group-page-access.ts'
+import type { HostedGroups } from './hosted-groups.ts'
 import type { RemoteContext } from './remote-context.ts'
+import { changesDefinition, type GroupRequest, groupDefinition } from './remote-groups.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import {
   changePicture,
@@ -57,6 +59,8 @@ export interface UserRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
   levelRefusal(): Response | undefined
+  /** Story 1255: the groups' definitions; absent, those routes are not offered. */
+  groups?: HostedGroups
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
 }
@@ -143,7 +147,13 @@ export function createUserRoutes(options: UserRouteOptions) {
   const audited = (
     principal: Principal,
     request: Request,
-    entry: { category: 'user' | 'permission'; action: string; entityType: string; key: string },
+    entry: {
+      category: 'user' | 'permission'
+      action: string
+      entityType: string
+      key: string
+      name?: string
+    },
   ) =>
     recordAudit(db, {
       category: entry.category,
@@ -153,6 +163,7 @@ export function createUserRoutes(options: UserRouteOptions) {
       userName: principal.name,
       entityType: entry.entityType,
       entityKey: entry.key,
+      ...(entry.name ? { entityName: entry.name } : {}),
       forwardedFor: request.headers.get('x-forwarded-for'),
       detail: 'Through the remote protocol',
     })
@@ -281,14 +292,35 @@ export function createUserRoutes(options: UserRouteOptions) {
     return new Response(null, { status: 405 })
   }
 
-  async function group(request: Request, url: URL, principal: Principal, alias: string) {
-    if (request.method !== 'PATCH') return new Response(null, { status: 405 })
+  const definition = (from: GroupRequest) =>
+    options.groups
+      ? groupDefinition(
+          {
+            groups: options.groups,
+            problem,
+            levelRefusal: options.levelRefusal,
+            placeOf: placeChangeOf,
+            audited: ({ request, principal }, entry) =>
+              audited(principal, request, {
+                category: 'permission',
+                entityType: 'UserGroup',
+                ...entry,
+              }),
+          },
+          from,
+        )
+      : new Response(null, { status: 405 })
+
+  async function group(context: RemoteContext, alias?: string, exporting = false) {
+    const { request, url, principal } = context
+    const asked = request.method === 'GET' ? {} : await body(request)
+    if (!alias || exporting || request.method !== 'PATCH' || changesDefinition(asked))
+      return definition({ request, url, principal, alias, exporting, asked })
     const dryRun = url.searchParams.get('dryRun') === 'true'
     if (!dryRun) {
       const level = options.levelRefusal()
       if (level) return level
     }
-    const asked = await body(request)
     const placed = await placeGroup(await options.ports(), principal, alias, placeChangeOf(asked), {
       dryRun,
       asked: newOwnerOf(asked),
@@ -373,7 +405,17 @@ export function createUserRoutes(options: UserRouteOptions) {
   }
 
   const person =
-    (kind: 'user' | 'picture' | 'sign-in' | 'group' | 'page-access' | 'client' | 'client-secret') =>
+    (
+      kind:
+        | 'user'
+        | 'picture'
+        | 'sign-in'
+        | 'group'
+        | 'group-export'
+        | 'page-access'
+        | 'client'
+        | 'client-secret',
+    ) =>
     async (context: RemoteContext, named?: string) => {
       const { request, url, principal } = context
       if (principal.ci)
@@ -403,7 +445,7 @@ export function createUserRoutes(options: UserRouteOptions) {
           return await pageAccess(request, url, principal, named as string)
         if (kind === 'client' || kind === 'client-secret')
           return await clients(request, principal, named, kind === 'client-secret')
-        return await group(request, url, principal, named as string)
+        return await group(context, named, kind === 'group-export')
       } catch (error) {
         return refused(error)
       }
@@ -415,6 +457,10 @@ export function createUserRoutes(options: UserRouteOptions) {
     any('users/:key/picture', 'allowed', (context, { key }) => person('picture')(context, key)),
     any('sign-ins', 'allowed', (context) => person('sign-in')(context)),
     any('sign-ins/:key', 'allowed', (context, { key }) => person('sign-in')(context, key)),
+    any('user-groups', 'allowed', (context) => person('group')(context)),
+    any('user-groups/:alias/export', 'allowed', (context, { alias }) =>
+      person('group-export')(context, alias),
+    ),
     any('user-groups/:alias/access', 'allowed', (context, { alias }) =>
       person('page-access')(context, alias),
     ),
@@ -436,6 +482,7 @@ export function createUserRoutes(options: UserRouteOptions) {
       'users-handle',
       'user-groups-access',
       'api-clients',
+      ...(options.groups ? ['user-group-edits'] : []),
     ],
 
     routes,
