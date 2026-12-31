@@ -133,9 +133,16 @@ describe('elsewhere in the back office', () => {
       label: 'Request to publish',
       merge: { enabled: true, why: 'Request to publish Offer' },
     })
-    expect([savedInPublish({}), savedInPublish({ mayAsk: true })]).toEqual([
-      'Publish…',
-      'Request to publish…',
+    expect([
+      savedInPublish(undefined),
+      savedInPublish({ mayAsk: true }),
+      savedInPublish({ covered: true }),
+      savedInPublish({ covered: true, goLive: { state: 'not-published' } }),
+    ]).toEqual([
+      { label: 'Publish…', view: 'publish' },
+      { label: 'Request to publish…', view: 'publish' },
+      { label: 'Send for approval', view: 'send' },
+      { label: 'Publish…', view: 'publish' },
     ])
   })
 
