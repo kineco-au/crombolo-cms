@@ -61,6 +61,8 @@ interface RemoteReport extends Partial<StagedAnswer> {
   covered?: Covered[]
   /** Story 1120: a deploy's change, published. */
   publishedToMain?: { changeId: string } | null
+  /** Why it isn't to be restarted: packages of what is live aren't installed. */
+  notInstalled?: string
   /** Story 1120: what of a deploy no change holds. */
   rest?: { runId: string | null; code: { written: number } | null; problems: string[] }
   /** Story 695: staged into a workspace there and sent for approval. */
@@ -301,6 +303,7 @@ export async function applyToRemote(
     /** The change a deploy published, and what could not be written beside it. */
     published: live ?? null,
     unwritten: report.rest?.problems ?? [],
+    notInstalled: report.notInstalled,
     /** How many files of the site's code it left out. */
     codeLeft: left?.files.length ?? 0,
     dryRun: report.dryRun,
