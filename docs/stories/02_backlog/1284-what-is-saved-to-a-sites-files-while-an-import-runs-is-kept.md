@@ -29,7 +29,8 @@ A type saved at the same moment was not lost. It raises the version of the site'
 - the first on Postgres, as the copy is made outside every lock there too
 - a component, stylesheet, script or public file saved in the back office, where the bundle carries its folder
 - the second, in any release. It needs an import that is noted and finished later, which `952` brought in 0.117.0 at the latest
-- **getting a file back:** the swap moves the old folder to `.crombolo/transfer/<run>/previous/<folder>` first, so what was saved meanwhile should be in it
+
+**Getting a file back, tried on 0.117.1's tag, on SQLite:** the swap moves the old folder to `.crombolo/transfer/<run>/previous/<folder>` first, and both files were in it. Copied back, and with `crombolo types sync` run after, the language was in its file and in the database again. Before the copying, `types sync` said the site was up to date.
 
 ## Plan
 
@@ -51,6 +52,8 @@ Taking `Schema` before the copy instead was weighed. The lock would be held whil
 
    **Where it can't be finished from here** they are to be refused, as they are for a change of Main that waits (`filesWaiting`, `1097`). **That refusal waits for `1295`.** Some hosts run an import in a container of its own, whose site folder is gone with it, `.crombolo/transfer` too: only `components/`, `css/`, `scripts/` and `public/` are shared, and the schema and media are in a store.
    No server could finish such an import, and the refusal would stop every publish with no way out. `1295` settles where what is left to do is kept, or how a note is cleared. Until then the rest of this story is built without it.
+
+**To be decided with this story:** by reading, nothing ever removes `previous/`. It is what a lost file is got back from today, and it is a copy of the site's folders for each import. Whether it should be removed, and when, is a question for the maintainer.
 
 **Size L:** the table of cases, the import noted in its folder, and the tests of both times.
 
