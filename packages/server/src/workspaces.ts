@@ -2509,6 +2509,7 @@ export function createWorkspacesApi(
         ...(skipped ? { skipped } : {}),
         ...(approvedBy ? { approvedBy } : {}),
       }),
+    packagesRefused: async (one) => mergingHere().packages?.refused([one]),
     mayMerge: async (principal, one) =>
       mayMergeApproved(await acting(one, principal), principal, mayApply),
     mayTakeOff: (principal, one) => goLive.mayTakeOff(principal, one),
@@ -2548,7 +2549,7 @@ export function createWorkspacesApi(
         sender,
         'Publish',
         fresh,
-        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${scheduled ? `, ${scheduled.said}` : ''}${namesSaid(done.warnings)}`,
+        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(done.warnings)}`,
         scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
       )
       return {
@@ -2632,6 +2633,10 @@ export function createWorkspacesApi(
             : { uncovered: true }),
         }),
       ),
+    packages: {
+      changed: async (those) => (await mergingHere().packages?.changed(those)) === true,
+      refused: async (those) => mergingHere().packages?.refused(those),
+    },
     rehearseAfter: async (before, those, principal, accepted) => {
       const outcome = await goingAhead(() =>
         mergingHere().run([...before, ...those.map((t) => t.workspace)], principal, {
@@ -2672,7 +2677,7 @@ export function createWorkspacesApi(
         principal,
         'Publish',
         one,
-        `Published "${one.name}": ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s), ${scheduled.said}${namesSaid(done.warnings)}`,
+        `Published "${one.name}": ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s), ${scheduled.said()}${namesSaid(done.warnings)}`,
         NOBODY_ASKING,
       )
       return { ok: true }

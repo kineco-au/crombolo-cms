@@ -3,14 +3,21 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  CHANGE_REQUEST_IDLE_SECONDS,
+  mayWait,
+  whileNothingIsSent,
+} from '../packages/server/src/change-requests.ts'
+import {
   foldersNamed,
   installFailed,
   tryPackages,
   upFrom,
 } from '../packages/server/src/package-trial.ts'
-import { dueSince, turnOf } from '../packages/server/src/trials-beside.ts'
+import { createTrialsBeside, dueSince, turnOf } from '../packages/server/src/trials-beside.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { writeFiles } from './support/schema-files.ts'
+
+const HOUR = 3600_000
 
 describe('the files beside package.json an install reads', () => {
   test.each([
@@ -169,4 +176,28 @@ describe('packages tried in a folder of their own', () => {
       release()
     }
   })
+})
+
+test('one missed while the site was down is not taken for one that waited', () => {
+  const trials = createTrialsBeside(HOUR)
+  const at = new Date('2027-01-04T08:00:00Z')
+  const past = (hours: number) => new Date(at.getTime() + hours * HOUR)
+  trials.heldUp('waits', at, past(0.9))
+  trials.heldUp('waits', at, past(1.8))
+  expect(trials.missed('waits', at, past(2.7))).toBe(false)
+  expect(trials.missed('waits', at, past(2.9))).toBe(true)
+  trials.heldUp('down', at, past(2))
+  expect(trials.missed('down', at, past(2))).toBe(true)
+})
+
+test('a request is not cut off while its packages are tried, and is held to its limit after', async () => {
+  const limits: number[] = []
+  const answer = () =>
+    whileNothingIsSent(async () => {
+      limits.push(-1)
+      throw new Error('refused')
+    })
+  await expect(mayWait((seconds) => limits.push(seconds), answer)).rejects.toThrow('refused')
+  expect(limits).toEqual([0, -1, CHANGE_REQUEST_IDLE_SECONDS])
+  expect(await whileNothingIsSent(async () => 'with no request')).toBe('with no request')
 })

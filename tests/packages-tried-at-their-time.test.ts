@@ -72,7 +72,7 @@ const withPackages = async (
 const schedule = (s: Site, who: Harness, key: string, at: Date) =>
   s.call(who, 'POST', `${WORKSPACES}/${key}/publish`, { at: at.toISOString() })
 const viewed = (s: Site, key: string) => s.viewOf(key, s.admin)
-const published = async (s: Site, key: string) => (await viewed(s, key)).state === 'merged'
+const published = async (s: Site, key: string) => (await viewed(s, key)).state === 'published'
 const told = async (s: Site, kind: string) =>
   (await s.admin.json<{ items: Array<{ kind: string; reason?: string }> }>(`${API}/inbox`)).items
     .filter((i) => i.kind === kind)
@@ -168,7 +168,8 @@ describe(`a scheduled publish that changes packages (${dialectUnderTest})`, () =
     expect((await s.inMain(news)).body).toBe('News new')
     expect((await s.inMain(memo)).body).toBe('Memo first')
     // Beyond the hour a site may have been down for.
-    expect(await run(s, after(at, 70))).toMatchObject({ published: [], failed: [] })
+    for (const minutes of [40, 70])
+      expect(await run(s, after(at, minutes))).toMatchObject({ published: [], failed: [] })
     release()
     await until(() => published(s, first))
     expect(await audited(s, 'First')).toContain('5 minutes late')

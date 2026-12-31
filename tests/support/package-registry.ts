@@ -20,24 +20,36 @@ export function testRegistry(): TestRegistry {
   const missing = new Set<string>()
   const asks = new Map<string, number>()
   let held: Promise<void> | undefined
-  const server = Bun.serve({
+  const server: Bun.Server<undefined> = Bun.serve({
     port: 0,
     idleTimeout: 0,
-    async fetch(request) {
-      const name = new URL(request.url).pathname.split('/')[1] ?? ''
+    async fetch(request): Promise<Response> {
+      const [, name = '', file] = new URL(request.url).pathname.split('/')
       asks.set(name, (asks.get(name) ?? 0) + 1)
       await held
       const bytes = files.get(name)
+      if (bytes && !missing.has(name) && !file) return Response.json(manifest(name))
       return bytes && !missing.has(name)
         ? new Response(bytes as Uint8Array<ArrayBuffer>)
         : new Response('Not found', { status: 404 })
     },
   })
-  const origin = `http://127.0.0.1:${server.port}`
+  const origin: string = `http://127.0.0.1:${server.port}`
+  const manifest = (name: string): object => ({
+    name,
+    'dist-tags': { latest: '1.0.0' },
+    versions: {
+      '1.0.0': {
+        name,
+        version: '1.0.0',
+        dist: { tarball: `${origin}/${name}/-/${name}-1.0.0.tgz` },
+      },
+    },
+  })
   return {
     bunfig: `[install]\nregistry = "${origin}/"\n\n[install.cache]\ndisable = true\n`,
     package() {
-      const name = `word-${crypto.randomUUID()}`
+      const name = `word-${crypto.randomUUID().slice(0, 8)}`
       const bytes = writeNpmTarball([
         {
           path: 'package.json',
