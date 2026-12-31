@@ -13,6 +13,8 @@ import {
 } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { leftByAnEarlierRelease } from './support/earlier-release.ts'
+import { V1 } from './support/harness.ts'
 import { mediaLanguageSite } from './support/media-languages.ts'
 import { CHANGES, changesOf, reverted } from './support/operation-site.ts'
 import { secondServer } from './support/second-server.ts'
@@ -72,7 +74,13 @@ async function binned(kind: Kind, s?: OperationsSite) {
   if (kind !== 'element')
     keys.push(await make(its, kind === 'element/folder' ? 'element' : kind, 'Below', top))
   const before = await wholeSite(its)
-  await bin(its, kind, top)
+  // Main refuses a folder with items in it, so only an earlier release left one in the bin.
+  if (kind === 'element/folder')
+    await leftByAnEarlierRelease(its.h, async (earlier) => {
+      const gone = await earlier.put(`${V1}/${kind}/${top}/move-to-recycle-bin`, {})
+      expect(gone.status, await gone.clone().text()).toBe(200)
+    })
+  else await bin(its, kind, top)
   return { s: its, top, keys, before }
 }
 /** As something deleted by an earlier release, or by the site's own code: in no change. */

@@ -3,7 +3,7 @@
  * new pages of its type, through the blueprint port the back office's handlers use.
  */
 import { type BlueprintPort, startOf } from '@crombolo/api-management/domain'
-import { mayAt } from '@crombolo/content'
+import { MAIN_MERGE_ONLY_WORDS, mayAt } from '@crombolo/content'
 import {
   type ContentTypeAggregate,
   DocumentPermissions,
@@ -24,7 +24,7 @@ import { holdsSectionOf } from './reach.ts'
 export interface BlueprintSite {
   site: PageSite
   port: BlueprintPort
-  /** The port of the place asked for, its workspace opened if it was still to be. */
+  /** The port of the workspace asked for, opened if it was still to be; refused in Main. */
   written(): Promise<BlueprintPort>
 }
 
@@ -51,7 +51,11 @@ export function withBlueprints<T>(
       return work({
         site,
         port: portIn(site.workspace?.id),
-        written: async () => portIn((await site.place.open())?.id),
+        written: async () => {
+          const workspace = await site.place.open()
+          if (!workspace) throw new CommandRefusal('covered', MAIN_MERGE_ONLY_WORDS)
+          return portIn(workspace.id)
+        },
       })
     },
     options,

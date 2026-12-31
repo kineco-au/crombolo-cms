@@ -6,7 +6,6 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DbDate, DocumentRepository, NodeRepository, PublicAccessRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -221,7 +220,6 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     expect(answer.status, await answer.clone().text()).toBe(200)
   }
   test('an import, and a save by hand since: in the way, or asked about in an edit begun before it', async () => {
-    aboutMain('1119')
     const codes = async (runId: string) =>
       (await revertRun(s.db, runId, { nodeId: 'test' })).check.outstanding.map((f) => f.code)
     // An edit that has gone quiet for longer than an edit gathers.
@@ -259,7 +257,6 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
   }
 
   test('an open edit whose page somebody publishes is closed, and each is undone', async () => {
-    aboutMain('1119')
     const [one, two] = [await made('document'), await made('document')]
     const [mine, theirs, after] = [s.fresh('Mine'), s.fresh('Theirs'), s.fresh('After')]
     await bobSaves(one.key, mine)
@@ -278,7 +275,6 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
   })
 
   test('an edit begun before a publish does not take up the page that published', async () => {
-    aboutMain('1119')
     const [one, two] = [await made('document'), await made('document')]
     const [mine, theirs, after] = [s.fresh('Mine'), s.fresh('Theirs'), s.fresh('After')]
     await bobSaves(one.key, mine)
@@ -294,7 +290,6 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
   })
 
   test('two people saving the same pages by hand by turns: each is undone, last first', async () => {
-    aboutMain('1119')
     const { key, name } = await made('document')
     const names = [name, s.fresh('Bob'), s.fresh('Me'), s.fresh('Bob again')]
     await bobSaves(key, names[1] as string)

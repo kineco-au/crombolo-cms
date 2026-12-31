@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { contentImport } from '@crombolo/cli'
 import { ChangeRepository, ContentTypeRepository } from '@crombolo/data'
 import { exportSite, OUTSIDE_CHANGE_NAME } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -133,7 +132,6 @@ const names = (needs: Array<{ name: string }>) => needs.map((n) => n.name)
 
 describe(`files an import deploys are its change's (story 685, ${dialectUnderTest})`, () => {
   test('restarted on the code an import brought, its page type is served once the import is', async () => {
-    aboutMain('1119')
     const making = await site('making', `${TITLE}, ${SUMMARY}`)
     const out = join(temp('bundle'), 'site.tgz')
     await exportSite(making.h.server.db, making.h.server.config, { out })
@@ -171,7 +169,6 @@ describe(`files an import deploys are its change's (story 685, ${dialectUnderTes
   }, 60_000)
 
   test('an edit outside the back office, with no import pending, is still its own change, held back', async () => {
-    aboutMain('1119')
     const editing = await site('editing', TITLE)
     await publishNeeds(editing.h, editing.key)
     const before = (await new ChangeRepository(editing.h.server.db).list(0, 1)).items[0]

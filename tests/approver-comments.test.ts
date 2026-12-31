@@ -9,7 +9,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -79,7 +78,6 @@ async function site() {
   })
   const admin = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -324,7 +322,6 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
   }, 60_000)
 
   test('a page’s changes list the merges and the saves in Main, newest first', async () => {
-    aboutMain('1119')
     const s = await site()
     const privacy = await s.page('Privacy')
     const key = await s.workspace('Autumn', privacy, 'Privacy autumn')
@@ -397,7 +394,6 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
   }, 120_000)
 
   test('a workspace scheduled for later is in the page’s history only once published (story 788)', async () => {
-    aboutMain('1119')
     const s = await site()
     const privacy = await s.page('Privacy')
     const key = await s.workspace('Winter', privacy, 'Privacy winter')

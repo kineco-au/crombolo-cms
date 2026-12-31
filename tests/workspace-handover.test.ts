@@ -77,7 +77,6 @@ async function site() {
   const admin = await signedInServer({
     eachPublished: true,
     // Its pages are made in Main, as a site an upgrade finds has them (story 669).
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

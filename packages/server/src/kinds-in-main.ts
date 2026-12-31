@@ -1,10 +1,10 @@
 /**
- * Story 684: a write to Main of something a workflow's kind covers (media, the Library, types
- * and code, settings) is made in a workspace, as a covered page's is (story 669). One rule,
- * asked by the media and Library operations and by every route that writes a file of these
- * kinds in Main. There is no publisher's skip for a kind (671); an administrator may still go
- * ahead with a reason (672), on the record and told to the approvers. docs/workflows.md,
- * "Kinds in Main".
+ * A write to Main of media, the Library, types and code, settings or a blueprint is refused: it
+ * is made in a workspace (story 1119). One rule, asked by the media and Library operations and by
+ * every route that writes a file of these kinds in Main. A member type, which no workspace holds
+ * (540), is written there, held by a workflow naming types unless an administrator gives a
+ * reason (672), on the record and told to the approvers. docs/workspaces.md, "What may write to
+ * Main".
  */
 import {
   type CoveredBy,
@@ -26,7 +26,6 @@ import { type Db, NodeRepository, readWorkflows } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { isMemberTypeKey, isWorkflowKey } from './definition-tree.ts'
 import {
-  mayDraftInMain,
   type TellOptions,
   tellApprovers,
   WITHOUT_APPROVAL_WORDS,
@@ -36,26 +35,24 @@ import { SKIP_WORDS, workflowKindOfFile } from './workspace-requests.ts'
 
 /** One item a write to Main touches, of a kind. */
 export interface KindItem {
-  kind: WorkflowKind
+  kind: WorkflowKind | 'blueprint'
   key: string | null
   name?: string
   does: KindDoing
-  /** Story 720: a save that keeps a draft: a Library item's, which has one. */
-  draft?: boolean
   /** Story 906: it only arranges things, as a folder or a move in a tree does: Main takes it. */
   arranges?: boolean
   /** Story 906: a member type's, which no workspace holds (story 540), so Main alone may take it. */
   mainOnly?: boolean
 }
 
-/** The writes an administrator may make past a kind's workflows: making and changing, as a page's. */
-const OVERRIDABLE: ReadonlySet<KindDoing> = new Set(['make', 'change'])
-
 /** The workflows naming a kind, in the order the site keeps them. Pure. */
 export const workflowsCovering = (
   all: readonly SchemaWorkflow[],
   kind: WorkflowKind,
 ): SchemaWorkflow[] => all.filter((w) => (w.appliesTo.kinds ?? []).includes(kind))
+
+const workflowsNaming = (all: readonly SchemaWorkflow[], { kind }: KindItem) =>
+  kind === 'blueprint' ? [] : workflowsCovering(all, kind)
 
 /** The base name of a file's path. Pure. */
 const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
@@ -87,22 +84,23 @@ export type KindVerdict =
 /** The name an item is shown by: its own, or its node's, or its key. */
 async function nameOf(db: Db, item: KindItem): Promise<string> {
   if (item.name) return item.name
-  if (item.key && (item.kind === 'media' || item.kind === 'library')) {
+  if (item.key && (item.kind === 'media' || item.kind === 'library' || item.kind === 'blueprint')) {
     const node = await new NodeRepository(db).byKey(item.key).catch(() => undefined)
     if (node?.text) return node.text
   }
-  return item.key && !UUID.test(item.key) ? item.key : WORKFLOW_KIND_WORDS[item.kind]
+  if (item.key && !UUID.test(item.key)) return item.key
+  return item.kind === 'blueprint' ? 'Blueprint' : WORKFLOW_KIND_WORDS[item.kind]
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Where Main takes changes only from a workspace, a write of any kind is refused, nothing let past. */
-async function mergeOnlyRefusal(db: Db, item: KindItem): Promise<KindVerdict> {
+/** A write of what a workspace holds is refused, nothing let past. */
+async function onlyFromWorkspace(db: Db, item: KindItem): Promise<KindVerdict> {
   const covered: CoveredBy = {
     workspaceOnly: true,
     page: await nameOf(db, item),
     key: item.key,
-    kind: item.kind,
+    ...(item.kind === 'blueprint' ? {} : { kind: item.kind }),
   }
   return {
     refusal: {
@@ -116,55 +114,38 @@ async function mergeOnlyRefusal(db: Db, item: KindItem): Promise<KindVerdict> {
 }
 
 /**
- * Story 684: whether these writes to Main may go ahead. People, the command line and API
- * clients are asked, administrators included; the site itself and a member are not. Where a
- * workflow names an item's kind the write is refused, naming it, unless an administrator gives
- * a reason, on a site that allows it, for making or changing it. Story 906: what only arranges
- * things is let through, and a member type, held by a workflow alone, takes a reason for any act.
+ * Whether these writes to Main may go ahead. People, the command line and API clients are asked,
+ * administrators included; the site itself and a member are not. What only arranges things is let
+ * through (story 906). A member type goes ahead unless a workflow names types; then it takes an
+ * administrator's reason, whatever is done to it, on a site that allows it. Files a developer
+ * changes in the site's own folder (`folder`) go ahead too where no workflow names their kind.
  */
 export async function kindCoveredInMain(
   db: Db,
   actor: MediaActor,
   written: readonly KindItem[],
-  options: { on: boolean; workspaceOnly?: boolean; workflows?: readonly SchemaWorkflow[] },
+  options: { on: boolean; folder?: boolean; workflows?: readonly SchemaWorkflow[] },
 ): Promise<KindVerdict> {
   if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
   const items = written.filter((item) => !item.arranges)
   if (items.length === 0) return undefined
-  const elsewhere = items.find((item) => !item.mainOnly)
-  if (options.workspaceOnly && elsewhere) return mergeOnlyRefusal(db, elsewhere)
   const all = options.workflows ?? (await readWorkflows(db)).map((s) => s.workflow)
-  if (all.length === 0) return undefined
-  const covering = new Map<string, SchemaWorkflow>()
-  let first: { item: KindItem; workflow: SchemaWorkflow } | undefined
-  for (const item of items)
-    for (const workflow of workflowsCovering(all, item.kind)) {
-      covering.set(workflow.key ?? workflow.alias, workflow)
-      first ??= { item, workflow }
-    }
-  if (!first) return undefined
+  const held = items.find(
+    (one) => !one.mainOnly && !(options.folder && workflowsNaming(all, one).length === 0),
+  )
+  if (held) return onlyFromWorkspace(db, held)
+  const item = items.find((one) => one.mainOnly)
+  const covering = item ? workflowsNaming(all, item) : []
+  const [first] = covering
+  if (!item || !first) return undefined
   const by: CoveredBy = {
-    workflow: first.workflow.name,
-    page: await nameOf(db, first.item),
-    key: first.item.key,
-    kind: first.item.kind,
-    ...(elsewhere ? {} : { mainOnly: true }),
+    workflow: first.name,
+    page: await nameOf(db, item),
+    key: item.key,
+    kind: 'types',
+    mainOnly: true,
   }
   const principal = actor.kind === 'user' ? actor.principal : undefined
-  // Story 720: an administrator's plain Save of a Library item keeps its draft in Main, as a
-  // page's does (716); anything with no draft, and a publish, meets the refusal below.
-  const draft = actor.kind === 'user' ? actor.draftInMain : undefined
-  if (
-    draft &&
-    items.every((item) => item.draft === true && item.kind === 'library') &&
-    (await mayDraftInMain(db, principal))
-  ) {
-    for (const w of covering.values())
-      if (!draft.workflows.includes(w.name)) draft.workflows.push(w.name)
-    return undefined
-  }
-  const overridable = items.every((item) => item.mainOnly || OVERRIDABLE.has(item.does))
-  const said = (why: string) => (by.mainOnly ? `${coveredBy(by)}. ${why}` : why)
   const refused = (reason: string, extra: Partial<CoveredBy> = {}) => ({
     refusal: {
       ok: false as const,
@@ -174,26 +155,26 @@ export async function kindCoveredInMain(
       covered: { ...by, ...extra },
     },
   })
+  const said = (why: string) => `${coveredBy(by)}. ${why}`
   const without = actor.withoutApproval
   if (without?.reason !== undefined) {
-    const why = overridable
-      ? await withoutApprovalRefused(db, principal, options.on, without.reason)
-      : coveredWords(by)
+    const why = await withoutApprovalRefused(db, principal, options.on, without.reason)
     if (why) return refused(said(why))
-    const workflows = [...covering.values()]
-    for (const w of workflows)
-      if (!without.workflows.includes(w.name)) without.workflows.push(w.name)
     return {
-      passed: { workflows, reason: without.reason.trim(), item: { ...first.item, name: by.page } },
+      passed: {
+        workflows: covering,
+        reason: without.reason.trim(),
+        item: { ...item, name: by.page },
+      },
     }
   }
   // Story 671: a workflow covering a kind has no publisher's skip.
-  if (without) return refused(SKIP_WORDS.kinds(first.workflow.name))
-  const barred = overridable
-    ? await withoutApprovalRefused(db, principal, options.on)
-    : coveredWords(by)
-  const reason = by.mainOnly ? said(barred ?? WITHOUT_APPROVAL_WORDS.noReason) : coveredWords(by)
-  return refused(reason, barred ? {} : { mayOverride: true })
+  if (without) return refused(SKIP_WORDS.kinds(first.name))
+  const barred = await withoutApprovalRefused(db, principal, options.on)
+  return refused(
+    said(barred ?? WITHOUT_APPROVAL_WORDS.noReason),
+    barred ? {} : { mayOverride: true },
+  )
 }
 
 /** Who acted, for the record of a write let past its workflows. */
@@ -249,7 +230,7 @@ export async function recordKindPassed(
 export function kindGate(
   db: Db,
   kind: 'media' | 'library',
-  options: { on: () => boolean; workspaceOnly?: () => boolean; tell?: TellOptions },
+  options: { on: () => boolean; tell?: TellOptions },
 ) {
   return async (
     actor: MediaActor,
@@ -257,7 +238,6 @@ export function kindGate(
   ): Promise<KindGateAnswer> => {
     const verdict = await kindCoveredInMain(db, actor, [{ kind, ...write }], {
       on: options.on(),
-      workspaceOnly: options.workspaceOnly?.() === true,
     })
     if (!verdict) return undefined
     if ('refusal' in verdict) return { refusal: verdict.refusal }
@@ -272,11 +252,13 @@ export function kindGate(
 const TYPES_WRITE =
   /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template)/
 const SETTINGS_WRITE = /^(Post|Put|Delete|Patch)RedirectManagement/
+const BLUEPRINT_WRITE = /^(Post|Put|Delete)DocumentBlueprint/
 /** Answers that are reads, though sent with a POST. */
 const READS = /AvailableCompositions|QueryExecute|Filter$/
 
-/** Story 906: a folder made, renamed, moved or deleted (an empty one), or a type moved in its tree. */
-const ARRANGES = /Folder(ById|ByPath|ByIdMove)?$|^Put(Document|Media|Member|Data)TypeByIdMove$/
+/** Story 906: a folder made, renamed, moved or deleted (an empty one), or a type or blueprint moved in its tree. */
+const ARRANGES =
+  /Folder(ById|ByPath|ByIdMove)?$|^Put(Document|Media|Member|Data)TypeByIdMove$|^PutDocumentBlueprintByIdMove$/
 
 /** The kind a Management API write is of, and what it does; undefined for the rest. Pure. */
 export function kindOfOperation(
@@ -288,7 +270,9 @@ export function kindOfOperation(
     ? 'types'
     : SETTINGS_WRITE.test(operationId)
       ? 'settings'
-      : undefined
+      : BLUEPRINT_WRITE.test(operationId)
+        ? 'blueprint'
+        : undefined
   if (!kind) return undefined
   const does: KindDoing = operationId.startsWith('Delete')
     ? 'delete'
@@ -316,12 +300,9 @@ export async function gateKindRequest(
   db: Db,
   actor: MediaActor,
   items: readonly KindItem[],
-  options: { on: boolean; workspaceOnly?: boolean; tell?: TellOptions },
+  options: { on: boolean; tell?: TellOptions },
 ): Promise<RequestGate> {
-  const verdict = await kindCoveredInMain(db, actor, items, {
-    on: options.on,
-    ...(options.workspaceOnly ? { workspaceOnly: true } : {}),
-  })
+  const verdict = await kindCoveredInMain(db, actor, items, { on: options.on })
   if (!verdict) return undefined
   if ('refusal' in verdict)
     return problemResponse(coveredProblem(verdict.refusal.covered, verdict.refusal.reason))

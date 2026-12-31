@@ -18,7 +18,6 @@ import {
   STATE_AUDIT_LOG,
 } from '@crombolo/data'
 import { type CromboloConfig, pluginAuditPlan } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -158,7 +157,6 @@ describe('what is recorded', () => {
   })
 
   test("a page's life: who, what, when and from where, still named once it is deleted", async () => {
-    aboutMain('1119')
     const { h, me, create, entries } = await site()
     const home = await create('Home')
     expect(
@@ -194,7 +192,6 @@ describe('what is recorded', () => {
   })
 
   test('schema, users and the permissions they hold are recorded with what they were given', async () => {
-    aboutMain('1119')
     const { h, entries } = await site()
     const made = await h.post(`${V1}/data-type`, {
       name: 'Big Text',
@@ -272,7 +269,6 @@ describe('what is recorded', () => {
 
 describe('reading it', () => {
   test("a page's Info tab answers from the log, and from its versions for the time before it", async () => {
-    aboutMain('1119')
     const { h, me, create } = await site()
     const home = await create('Home')
     await h.put(`${V1}/document/${home}/publish`, { publishSchedules: [] })
@@ -313,7 +309,6 @@ describe('reading it', () => {
   })
 
   test('the Settings dashboard filters the log; nothing can change an entry; only Settings reads it', async () => {
-    aboutMain('1119')
     const { h, me, create } = await site()
     await create('Home')
     await create('About us')

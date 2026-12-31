@@ -114,7 +114,6 @@ import {
   type Translations,
 } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
-import { mayDraftInMain } from './without-approval.ts'
 import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import {
@@ -125,9 +124,7 @@ import {
 } from './workspace-loss-pages.ts'
 import {
   coveredInMain,
-  mergeOnlyInMain,
-  skipInMain,
-  withoutApprovalInMain,
+  onlyFromWorkspace,
   workflowApproves,
   workspaceCoverage,
 } from './workspace-requests.ts'
@@ -266,10 +263,10 @@ export interface NodeOperationsOptions {
   db: Db
   config: CromboloConfig
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Story 845: whoever calls has asked what covers media in Main, once for everything it writes. */
   mediaAsked?: boolean
   /** Absent only in tests of the API's contract: nothing is cached, so nothing is tracked. */
@@ -431,24 +428,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
-    ...(options.asBefore669
-      ? {}
-      : {
-          coveredBy: (writes) =>
-            options.config.mainWorkspaceOnly === true
-              ? mergeOnlyInMain(db, writes)
-              : coveredInMain(db, writes),
-          skipInMain: (principal, writes) => skipInMain(db, principal, writes),
-          withoutApprovalInMain: (principal, writes, reason) =>
-            withoutApprovalInMain(
-              db,
-              principal,
-              writes,
-              options.config.publishWithoutApproval !== false,
-              reason,
-            ),
-          draftInMain: (principal) => mayDraftInMain(db, principal),
-        }),
+    coveredBy: async (writes) =>
+      options.mainWritten?.() ? undefined : onlyFromWorkspace(db, writes),
   }
   // Story 1151: what restores something in Main makes a change of its own.
   const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)
@@ -459,17 +440,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     onChange: undefined,
     checkOnly: true,
   })
-  // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.
-  const kindGated = (kind: 'media' | 'library') =>
-    options.asBefore669 || (kind === 'media' && options.mediaAsked)
-      ? {}
-      : {
-          coveredKind: kindGate(db, kind, {
-            on: () => options.config.publishWithoutApproval !== false,
-            workspaceOnly: () => options.config.mainWorkspaceOnly === true,
-            tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
-          }),
-        }
+  /** Media and the Library are written in a workspace, as pages are. */
+  const kindGated = (kind: 'media' | 'library') => {
+    if (kind === 'media' && options.mediaAsked) return {}
+    const gate = kindGate(db, kind, {
+      on: () => options.config.publishWithoutApproval !== false,
+      tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
+    })
+    return {
+      coveredKind: async (...asked: Parameters<typeof gate>) =>
+        options.mainWritten?.() ? undefined : gate(...asked),
+    }
+  }
   const deleted = deletedMedia(db, options.mediaFiles, options.config.deletedMediaDays)
   const media = createMediaOperations({
     db,

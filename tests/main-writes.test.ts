@@ -5,13 +5,21 @@
 import { afterEach, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Harness, type HarnessOptions, signedInServer, V1 } from './support/harness.ts'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
+import {
+  askedAgain,
+  BACKOFFICE,
+  type Harness,
+  type HarnessOptions,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
 import { writeToMain } from './support/main-writes.ts'
 
 const ROOT = join(import.meta.dir, '..')
 /** The stories that take away a change made straight to Main, or what is done with a draft there. */
-const TAKEN_ON = ['1119', '1120', '1123', '1124']
+const TAKEN_ON = ['1123', '1124']
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -38,6 +46,31 @@ test('a write to Main is stopped before it is sent, saying what to do', async ()
   expect(await names(h)).toEqual(['Greeting'])
 })
 
+test('a route of Crombolo’s own that Main refuses is asked again in a workspace, and counted, only there', async () => {
+  const seo = `${BACKOFFICE}/crombolo/api/seo/settings`
+  const plain = await site()
+  const refused = await plain.put(seo, { siteName: 'Harbour' })
+  expect(refused.status).toBe(409)
+  expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)
+  expect(askedAgain(plain)).toEqual([])
+
+  const h = await site({ eachPublished: true })
+  expect((await h.put(seo, { siteName: 'Harbour' })).status).toBe(200)
+  expect(askedAgain(h)).toEqual([`PUT ${seo}`])
+  expect((await h.json<{ effective: { siteName: string } }>(seo)).effective.siteName).toBe(
+    'Harbour',
+  )
+  const workspace = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+  const { key } = (await workspace.json()) as { key: string }
+  const there = await h.call(seo, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+    body: JSON.stringify({ siteName: 'Spring' }),
+  })
+  expect(there.status).toBe(200)
+  expect(askedAgain(h)).toHaveLength(1)
+})
+
 test('a site that publishes each change takes one asked of Main through a workspace', async () => {
   const h = await site({ eachPublished: true })
   expect((await h.post(`${V1}/dictionary`, item)).status).toBe(201)
@@ -61,6 +94,73 @@ test('what is told from other requests is a change a workspace can hold', () => 
   expect(writeToMain('POST', `${V1}/language`, none)).toBeUndefined()
   const there = new Headers({ 'crombolo-workspace': id })
   expect(writeToMain('POST', `${V1}/document`, there)).toBeUndefined()
+})
+
+const texts = (dirs: readonly string[]) =>
+  dirs.flatMap((dir) =>
+    readdirSync(join(ROOT, dir))
+      .filter((name) => /\.tsx?$/.test(name) && name !== 'main-writes.test.ts')
+      .map((name) => ({
+        file: `${dir}/${name}`,
+        text: readFileSync(join(ROOT, dir, name), 'utf8'),
+      })),
+  )
+
+test('the ways a test has round the rule are used by no more files than they were', () => {
+  const all = texts(['tests', 'tests/load', 'tests/support', 'tests/integration', 'tests/browser'])
+  const uses = (pattern: RegExp) => all.filter(({ text }) => pattern.test(text)).length
+  for (const [what, pattern, most, ends] of [
+    ['eachPublished', /eachPublished: true/, 337, 'story 1126'],
+    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 90, 'stories 1123 and 1124'],
+    [
+      'leftByAnEarlierRelease',
+      /leftByAnEarlierRelease\(/,
+      1,
+      'the end of support for upgrades from before 0.118.0',
+    ],
+  ] as const)
+    expect(
+      uses(pattern),
+      `${what} goes with ${ends}: a new test uses inMain (docs/testing.md), and the number here only falls`,
+    ).toBeLessThanOrEqual(most)
+})
+
+test('a test about what Main refuses asks it itself, and never through a workspace', () => {
+  const about = [
+    'covered-in-main',
+    'every-change-has-a-place',
+    'host-import',
+    'import-to-main',
+    'kinds-in-main',
+    'main-merge-only',
+    'without-approval',
+    'workflow-skip',
+    'writers-to-main',
+  ]
+  expect(
+    about.filter((name) =>
+      readFileSync(join(ROOT, 'tests', `${name}.test.ts`), 'utf8').includes('eachPublished: true'),
+    ),
+  ).toEqual([])
+})
+
+test('nothing a site sets lets Main be written: only the server a test makes', () => {
+  const named: string[] = []
+  for (const file of new Bun.Glob('packages/*/{src,plugin}/**/*.{ts,js}').scanSync(ROOT))
+    if (readFileSync(join(ROOT, file), 'utf8').includes('mainWritten')) named.push(file)
+  expect(named.sort()).toEqual([
+    'packages/server/src/core.ts',
+    'packages/server/src/node-operations.ts',
+    'packages/server/src/server.ts',
+  ])
+})
+
+test('nor does a config that names it', async () => {
+  const h = await site({ asksMain: true, config: { mainWritten: () => true } as never })
+  const refused = await h.post(`${V1}/dictionary`, item)
+  expect(refused.status).toBe(409)
+  expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)
+  expect(askedAgain(h)).toEqual([])
 })
 
 test('every test that writes to Main names the story that takes it on, and is listed with why', () => {

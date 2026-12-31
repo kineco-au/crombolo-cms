@@ -5,7 +5,6 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -158,7 +157,6 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
   for (const kind of ['document', 'element'] as const)
     for (const [what, iso, inWorkspace, words] of PLACES)
       test(`${kind}: a publish or unpublish naming ${what} is refused`, async () => {
-        aboutMain('1119')
         const s = await site()
         const id = await idOf(await s.make(kind, { [EN]: 'Home' }, { [EN]: 'Hello' }))
         const at = inWorkspace ? s.there : {}

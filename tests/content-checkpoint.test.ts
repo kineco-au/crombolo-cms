@@ -20,7 +20,6 @@ import {
 } from '@crombolo/data'
 import { PublishedCache, type PublishedContentSource, type PublishedNode } from '@crombolo/render'
 import { freshnessResults } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
@@ -40,7 +39,6 @@ async function site() {
 
 describe('every change to published content moves the checkpoint', () => {
   test('publishing, deleting, the dictionary and redirects each move it', async () => {
-    aboutMain('1119')
     const { s, db } = await site()
     const moved = async (change: () => Promise<unknown>) => {
       const before = await latestCheckpoint(db)

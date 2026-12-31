@@ -1037,10 +1037,10 @@ export interface ServerOptions {
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
   mcpRunner?: McpRunner
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Story 699: how it leaves for a supervisor to start it again; a test gives the memory too. */
   memory?: MemoryHooks
 }
@@ -1094,7 +1094,7 @@ export async function createServer(
   const pageStylesheet = () => tailwind?.current()?.address
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
-    asBefore669: serverOptions.asBefore669,
+    mainWritten: serverOptions.mainWritten,
     besideSite: serverOptions.besideSite,
     memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
@@ -1390,19 +1390,18 @@ export async function createServer(
     })
   }
   const tellOptions = { email, backOfficeUrl: backOfficeUrl(config) }
-  const asBefore669 = serverOptions.asBefore669 === true
-  /** Story 684: the kinds' gate, for a route writing files of these kinds in Main. */
+  const mainWritten = () => serverOptions.mainWritten?.() === true
+  /** The kinds' gate, for a route writing files of these kinds in Main. */
   const gateFiles = (
     request: Request,
     principal: unknown,
     items: ReadonlyArray<KindItem | undefined>,
   ) => {
     const listed = items.filter((item): item is KindItem => item !== undefined)
-    return asBefore669 || listed.length === 0
+    return mainWritten() || listed.length === 0
       ? Promise.resolve(undefined)
       : gateKindRequest(db, requestActorOf(request, principal), listed, {
           on: config.publishWithoutApproval !== false,
-          workspaceOnly: config.mainWorkspaceOnly === true,
           tell: tellOptions,
         })
   }
@@ -1442,7 +1441,7 @@ export async function createServer(
     actorOf: requestActorOf,
     clientAddress,
     tell: tellOptions,
-    gated: !asBefore669,
+    gated: () => !mainWritten(),
     // Declared further down.
     changed: () => seo.changed(),
   })
@@ -3255,9 +3254,8 @@ export async function createServer(
       const view = named ? undefined : await servedView(db)
       if (view && isSchemaWrite(operation.operationId, request.method)) return schemaInWorkspace()
       const scope = await workspaceScope(request, principal, operation)
-      // Story 684: in Main, a workflow naming types and code or settings holds their writes.
       const ofKind = scope ? undefined : kindOfOperation(operation.operationId, request.method)
-      if (ofKind && !asBefore669) {
+      if (ofKind && !mainWritten()) {
         const body = (await request
           .clone()
           .json()
@@ -3275,7 +3273,6 @@ export async function createServer(
           ],
           {
             on: config.publishWithoutApproval !== false,
-            workspaceOnly: config.mainWorkspaceOnly === true,
             tell: tellOptions,
           },
         )
@@ -3638,7 +3635,6 @@ export async function createServer(
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace, publishesOwn) =>
       importRights(principal, workspace, publishesOwn),
-    workspaceOnly: () => config.mainWorkspaceOnly === true,
     // Story 785: the publishing request's page operations, in Main or a workspace.
     documents: (workspace, toAsk) =>
       workspace ? core.operations.documentsIn(workspace, toAsk) : core.operations.documents,
@@ -3851,7 +3847,8 @@ export async function createServer(
       if (contentLocked(config) && staged.length > 0 && staged.every((c) => c.covered))
         return undefined
       const coverage = await workspacesApi.requests.coverage(workspace)
-      if (coverage.workflows.length === 0 && !config.mainWorkspaceOnly) return undefined
+      // On a locked site applying it is the publish; on any other it waits for its owner's.
+      if (coverage.workflows.length === 0 && contentLocked(config)) return undefined
       return importStaging.sendOrLeave(
         principal,
         workspace,
@@ -4081,7 +4078,6 @@ export async function createServer(
       seo.changed()
     },
     check: () => sharedCheck,
-    workspaceOnly: () => config.mainWorkspaceOnly === true,
     locked: () => contentLocked(config),
     gate: pluginGate,
     media: deletedMedia(db, mediaFiles, config.deletedMediaDays),
@@ -6893,7 +6889,6 @@ export async function createServer(
                 ? null
                 : 'code',
           inWorkspace: Boolean(named),
-          workspaceOnly: config.mainWorkspaceOnly === true,
           apply: async () => {
             const result = await importSchema(db, config, schema, { materialise: false })
             const report = result.report
@@ -9111,9 +9106,6 @@ export async function createServer(
         schemaImport: principal.isAdmin ? ((await schemaTransfer.pending()) ?? null) : null,
         mayImport,
         mayApplySchema: principal.isAdmin,
-        // Story 669: whether the import screen offers "Skip the workflows"; 695: never past
-        // Main merge-only.
-        maySkipWorkflows: principal.isAdmin && !config.mainWorkspaceOnly,
       })
     }
     return undefined

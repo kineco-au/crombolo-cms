@@ -18,7 +18,6 @@ import {
 import { ObjectTypes, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { type Db, queryFor } from '@crombolo/data'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { type GeneratedLibrary, generateMediaLibrary } from './support/media-library.ts'
@@ -269,7 +268,6 @@ describe(`a large branch is written by a background job (${dialectUnderTest})`, 
   })
 
   test('through the API: the request answers at once, and the job empties the bin', async () => {
-    aboutMain('1119')
     const big = await generateMediaLibrary(h.server.db, 6_000, {
       nodeState: h.server.schema.nodeState,
       name: 'Imports',

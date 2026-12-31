@@ -41,6 +41,7 @@ beforeAll(async () => {
   const dir = join(root, 'seed-package')
   writeSeedPackage(built.seed, dir)
   await installBundleContent(h.server.db, h.server.config, {
+    firstContent: true,
     bundle: dir,
     withoutSchema: true,
     withoutFiles: true,

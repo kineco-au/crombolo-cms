@@ -98,7 +98,7 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
     'components/workflows/signOff.ts': WORKFLOW,
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

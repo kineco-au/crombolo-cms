@@ -24,6 +24,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes, reached, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
@@ -174,7 +175,6 @@ import {
   ImportStagingRefused,
   type ImportToStage,
   type KeepingEdits,
-  NOT_COVERED,
   type StagedImport,
 } from './import-staging.ts'
 import { writtenToMain } from './import-to-main.ts'
@@ -929,8 +929,7 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
-  const workspaceOnly =
-    (config.mainWorkspaceOnly === true || input.aside === true) && !writtenToMain(input)
+  const workspaceOnly = !writtenToMain(input)
   const stages =
     (covered.length > 0 && !input.skipWorkflows) ||
     workspaceOnly ||
@@ -965,7 +964,7 @@ export async function checkBundleContent(
             ...(input.keepEdits ? { keepEdits: true } : {}),
             check: true,
           })
-    if (would && would !== NOT_COVERED) {
+    if (would) {
       deletes = would.deletes
       if (would.edits && !would.workspace)
         staging = { ...would.edits, into: would.into ?? null, notes: would.notes ?? [] }
@@ -1387,12 +1386,11 @@ async function installBundleContentAs(
       ...(await outstanding({ ...emptyCheck(manifest.id), findings: inVain, outstanding: inVain })),
       provenance,
     }
-  // Story 695: what a workflow covers, or anything under Main merge-only, is staged whole into
-  // a workspace and sent for approval, unless an administrator skips the workflows.
+  // What isn't written to Main (story 1119), and what a workflow covers, is staged whole into a
+  // workspace and sent for approval.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
-  const workspaceOnly =
-    (config.mainWorkspaceOnly === true || input.aside === true) && !writtenToMain(input)
+  const workspaceOnly = !writtenToMain(input)
   const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
   const deleteFiles = input.deleteFiles ?? []
   if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
@@ -1412,7 +1410,7 @@ async function installBundleContentAs(
             : keepEdits
               ? EDITS_NEED_WORKSPACE
               : workspaceOnly
-                ? 'Main takes changes only from a workspace: make this change in one.'
+                ? MAIN_MERGE_ONLY_WORDS
                 : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
         ]),
         covered: coveredAll,
@@ -1440,21 +1438,18 @@ async function installBundleContentAs(
       says: saidOfStaged(check, carried),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
-      ...(input.aside ? { always: true } : {}),
     })
-    if (staged !== NOT_COVERED) {
-      await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
-      return {
-        ...refuse([]),
-        check,
-        staged: staged?.workspace ? staged : null,
-        ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
-        ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
-        ...(staged?.deletes ? { deletes: staged.deletes } : {}),
-        ...(staged?.edits ? { edits: staged.edits } : {}),
-        covered: coveredAll,
-        provenance,
-      }
+    await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
+    return {
+      ...refuse([]),
+      check,
+      staged: staged?.workspace ? staged : null,
+      ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
+      ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
+      ...(staged?.deletes ? { deletes: staged.deletes } : {}),
+      ...(staged?.edits ? { edits: staged.edits } : {}),
+      covered: coveredAll,
+      provenance,
     }
   }
 

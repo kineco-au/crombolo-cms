@@ -14,7 +14,6 @@ import {
   fileSystemMediaStore,
   MediaFileStore,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import {
@@ -215,7 +214,6 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
   })
 
   test('one item: its undo brings back its files, versions and names, where it was', async () => {
-    aboutMain('1119')
     const s = await site(true)
     const folder = await s.shelf('Shop')
     const names = { [EN]: 'Front', [DE]: 'Fassade' }
@@ -277,7 +275,6 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
   })
 
   test('from the recycle bin: it is back in the bin, by itself or emptied as one change', async () => {
-    aboutMain('1119')
     const s = await site()
     const folder = await s.shelf('Shop')
     const inside = await s.create('Inside', [await s.file(null, 'inside.png')], { parent: folder })

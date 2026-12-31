@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { siteMediaTypeFiles } from '@crombolo/schema'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -74,8 +73,6 @@ async function site() {
   })
   const admin = await signedInServer({
     eachPublished: true,
-    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
-    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -144,7 +141,6 @@ async function site() {
 
 describe(`a read-only group (${dialectUnderTest})`, () => {
   test('reads what its sections show and is refused every change', async () => {
-    aboutMain('1119')
     const { admin, page, folder, binned, element, elementFolder, group } = await site()
     const reader = await group('readers', {
       sections: [
@@ -244,7 +240,6 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
 
 describe(`a property a group may only read (${dialectUnderTest})`, () => {
   test('cannot be changed, named in the refusal; sending it back unchanged is not a change', async () => {
-    aboutMain('1119')
     const { admin, policy, page, group } = await site()
     const type = await admin.json<{ properties: Array<{ id: string; alias: string }> }>(
       `${V1}/document-type/${policy}`,

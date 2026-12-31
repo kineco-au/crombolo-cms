@@ -9,7 +9,6 @@ import {
   UnfinishedWorkRepository,
   WorkspaceFileRepository,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import {
@@ -87,7 +86,6 @@ describe('an alias that cannot be a type’s', () => {
 
   for (const kind of KINDS)
     test(`is not copied into another ${kind.what} type`, async () => {
-      aboutMain('1119')
       const s = await typeSite()
       const { key } = await s.left(kind, 'has space')
       const before = await s.kept()
@@ -97,7 +95,6 @@ describe('an alias that cannot be a type’s', () => {
     })
 
   test('is refused on a site with no files too, and one a type has already is kept', async () => {
-    aboutMain('1119')
     const s = await typeSite({ schemaDir: join(process.cwd(), 'output', 'no-such-schema') })
     await refusedNaming(await s.make(PAGE, 'half-made'), 'half-made')
     const types = new ContentTypeRepository(s.db)
@@ -158,7 +155,6 @@ const DATA = {
 describe('a file that can’t be written', () => {
   for (const kind of KINDS)
     test(`leaves no ${kind.what} type, no folder and no new version`, async () => {
-      aboutMain('1119')
       const s = await typeSite()
       const before = await s.kept()
       const response = await s.make(kind, 'stopped', { crombolo: { folder: 'blocked' } })
@@ -171,7 +167,6 @@ describe('a file that can’t be written', () => {
     })
 
   test('leaves no data type', async () => {
-    aboutMain('1119')
     const s = await typeSite()
     const before = await s.kept()
     const response = await s.send('POST', 'data-type', {
@@ -186,7 +181,6 @@ describe('a file that can’t be written', () => {
   })
 
   test('leaves a renamed type as it was, its file and the version with it', async () => {
-    aboutMain('1119')
     const s = await typeSite()
     const key = madeKey(await s.make(PAGE, 'steady'))
     const read = (await (await s.send('GET', `document-type/${key}`)).json()) as object
@@ -262,7 +256,6 @@ describe('a type an earlier release left with no file', () => {
   for (const kind of KINDS)
     for (const alias of ['', 'has space']) {
       test(`a ${kind.what} type called "${alias}" can be deleted`, async () => {
-        aboutMain('1119')
         const s = await typeSite()
         const { key, types } = await s.left(kind, alias)
         const response = await s.send('DELETE', `${kind.path}/${key}`)
@@ -300,7 +293,6 @@ describe('a type an earlier release left with no file', () => {
   })
 
   test('is named by no other type until it has one', async () => {
-    aboutMain('1119')
     const s = await typeSite()
     const { key } = await s.left(PAGE, 'has space')
     const before = await s.kept()

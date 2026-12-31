@@ -10,7 +10,6 @@ import { RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { loadSchemaDirectory, siteFiles, validateSchemaSet } from '@crombolo/schema'
 import { bootstrapDatabase } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { localSite } from './support/local-site.ts'
@@ -349,7 +348,6 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
   })
 
   test('one of a type that ships, left without a file, is given one when it is saved', async () => {
-    aboutMain('1119')
     const s = await site()
     const menu = await s.keyOf('Menu')
     const leaflet = await s.type('leaflet', [menu], { allowedAsRoot: true })
@@ -374,7 +372,6 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
   })
 
   test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
-    aboutMain('1119')
     const s = await site()
     const asked = await s.keyOf('asked')
     // As an earlier release wrote it.

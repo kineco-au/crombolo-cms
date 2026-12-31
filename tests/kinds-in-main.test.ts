@@ -75,7 +75,7 @@ async function site(workflows: Record<string, string>) {
     ...workflows,
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

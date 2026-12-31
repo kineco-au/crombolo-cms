@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
@@ -374,7 +373,6 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
   })
 
   test('changed in the workspace and deleted in Main is said, never nothing to do', async () => {
-    aboutMain('1119')
     const s = await site()
     const kind = KINDS[0]
     const { key, shop } = await kept(s, kind, 'moved')
@@ -394,7 +392,6 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
   })
 
   test('a type the workspace deleted that Main has deleted too is said to be gone', async () => {
-    aboutMain('1119')
     const s = await site()
     const { key } = await kept(s, KINDS[0], 'moved')
     const here = await s.opened()
@@ -412,7 +409,6 @@ const TEMPLATE = 'components/content-types/Deep/contentPage.tsx'
 describe(`a template of a type Main has moved (${dialectUnderTest}, story 1205)`, () => {
   /** The page type with its template, in Main and in a workspace it is moved beside. */
   async function templated(when: 'before' | 'after' | 'after, once it is read there') {
-    aboutMain('1119')
     const s = await site()
     await s.make('document', 'Drawn')
     await closeChanges(s)
@@ -478,7 +474,6 @@ describe(`a template of a type Main has moved (${dialectUnderTest}, story 1205)`
 
   test('the type and its template deleted in the workspace, both go', async () => {
     const s = await site()
-    aboutMain('1119')
     const key = await makeOf(s, KINDS[0])
     await s.ok('POST', '/template', { name: 'Kept', alias: 'kept' })
     await closeChanges(s)

@@ -14,7 +14,6 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { siteDocumentOperations, siteElementOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { contentSite, someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
@@ -352,7 +351,6 @@ describe(`publishing a workspace (${dialectUnderTest})`, () => {
 
 describe(`a save by someone limited to one language (${dialectUnderTest})`, () => {
   test('of a page as the back office sends it, its shared blocks holding another’s words', async () => {
-    aboutMain('1119')
     const { key, state, motto, signedIn } = await site()
     const person = await signedIn()
     type Sent = { values: Array<{ alias: string; culture: string | null; value: never }> }

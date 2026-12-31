@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import type { ItemHistory } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -130,7 +129,6 @@ const FIRST = { en: 'Hello', fr: 'Bonjour', hero: 'a.jpg' }
 
 describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () => {
   test('each names its versions, who merged it and the version before it, compared with it', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(FIRST)
     await s.merged('Spring campaign', key, { ...FIRST, en: 'Hi' })
@@ -175,7 +173,6 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
   }, 60_000)
 
   test('one language lists the merges that changed it or what all share', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(FIRST)
     await s.merged('English', key, { ...FIRST, en: 'Hi' })
@@ -190,7 +187,6 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
   }, 60_000)
 
   test('one that wrote no version of the page is listed, with none to compare', async () => {
-    aboutMain('1119')
     const s = await site()
     const other = await s.create(FIRST)
     const key = await s.create(FIRST)
@@ -208,7 +204,6 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
   }, 60_000)
 
   test('one whose versions cleanup removed stays, their records its own', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(FIRST)
     await s.merged('Long ago', key, { ...FIRST, en: 'Hi' })
@@ -239,7 +234,6 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
   }, 60_000)
 
   test('a workspace’s own versions are no merge’s, and follow what they were copied from', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(FIRST)
     const mine = await s.opened('Mine')
@@ -257,7 +251,6 @@ describe(`the merges in a page's history (${dialectUnderTest}, story 714)`, () =
   }, 60_000)
 
   test('a Library item’s history has its versions alone', async () => {
-    aboutMain('1119')
     const s = await site()
     const made = await s.send('POST', `${V1}/element`, {
       documentType: { id: SYSTEM_CONTENT_TYPE_KEYS.Menu },

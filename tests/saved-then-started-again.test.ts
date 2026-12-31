@@ -11,7 +11,6 @@ import {
   newerByVersionAlone,
 } from '@crombolo/schema'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -73,7 +72,6 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
 
   beforeEach(async () => {
     s = await operationsSite()
-    aboutMain('1119')
   })
   afterEach(async () => {
     for (const other of others.splice(0)) await other.close()

@@ -3,7 +3,7 @@
 export const UNDO_WORDS = {
   undo: 'Undo',
   now: 'Undo now',
-  inWorkspace: 'Undo in a workspace',
+  held: 'This makes a change to publish. Nothing changes on the site until then.',
   cancel: 'Cancel',
   close: 'Close',
   since: 'Changed again since:',
@@ -19,14 +19,11 @@ const BECOMES = {
 }
 const NOT_BACK = { draft: 'Its draft' }
 
-/** What is not put back; where the workspace is only one of two ways, a draft is lost only there. */
-function notBackRows({ notBack = [], emptied = [], mayChoose }, inWorkspace) {
+/** What is not put back. */
+function notBackRows({ notBack = [], emptied = [] }) {
   const rows = [
     ...notBack.map(({ name, what }) => ({ name, says: NOT_BACK[what] })),
     ...emptied.map(({ name }) => ({ name, says: 'What was in it' })),
-    ...(mayChoose ? (inWorkspace?.notBack ?? []) : [])
-      .filter(({ what }) => what === 'draft')
-      .map(({ name }) => ({ name, says: 'Its draft, in a workspace' })),
   ]
   return rows.length > 0 ? { line: UNDO_WORDS.notBack, rows } : undefined
 }
@@ -40,11 +37,11 @@ const liveAgain = ({ live }) =>
 
 /**
  * The dialog: its title, its lines, its rows and its actions, each with what it asks the server.
- * What is in the way leaves nothing to do but close it. `inWorkspace` is the answer for the
- * undo made in a workspace, read where the person chooses.
+ * What is in the way leaves nothing to do but close it. `atOnce` is why it is done in Main at
+ * once, where no workspace holds something in it.
  */
-export function undoDialog(name, preview, inWorkspace) {
-  const { items, covered, mayChoose, inTheWay, says, goes = [], left = [] } = preview
+export function undoDialog(name, preview) {
+  const { items, covered, inTheWay, says, atOnce, goes = [], left = [] } = preview
   if (inTheWay.length > 0 || says.length > 0)
     return {
       title: `${name} can't be undone`,
@@ -53,13 +50,12 @@ export function undoDialog(name, preview, inWorkspace) {
       close: UNDO_WORDS.close,
       actions: [],
     }
-  const held = { kind: 'primary', label: UNDO_WORDS.inWorkspace, body: { inWorkspace: true } }
   // Only what is said here is accepted: more written since is asked again.
   const accept = goes.length > 0 ? { accept: goes.map((one) => one.accept) } : {}
-  const now = (label) => ({ kind: 'danger', label, body: accept })
   return {
     title: `Undo ${name}?`,
     lines: [
+      atOnce ?? UNDO_WORDS.held,
       ...covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
       ...goes.map((one) => one.says),
       ...left,
@@ -71,12 +67,12 @@ export function undoDialog(name, preview, inWorkspace) {
         says: `${BECOMES[item.becomes]}${item.below ? `, with ${item.below} below it` : ''}${liveAgain(item)}`,
       })),
     close: UNDO_WORDS.cancel,
-    notBack: notBackRows(preview, inWorkspace),
-    actions: preview.inWorkspace
-      ? [held]
-      : mayChoose
-        ? [now(UNDO_WORDS.now), held]
-        : [now(UNDO_WORDS.undo)],
+    notBack: notBackRows(preview),
+    actions: [
+      atOnce
+        ? { kind: 'danger', label: UNDO_WORDS.now, body: accept }
+        : { kind: 'primary', label: UNDO_WORDS.undo, body: {} },
+    ],
   }
 }
 

@@ -5,7 +5,6 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { DocumentRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
@@ -21,7 +20,6 @@ for (const [where, start] of WAYS)
     afterAll(() => way.close())
 
     test('it says how many come back below it, and each is live again as it was', async () => {
-      aboutMain('1119')
       const { s } = way
       const name = s.fresh('Top')
       const top = await s.make('document', name)

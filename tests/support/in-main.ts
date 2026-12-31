@@ -131,6 +131,29 @@ export async function inMain<T>(
   return made
 }
 
+const UNDO = /\/crombolo\/api\/changes\/[0-9a-f-]{36}\/revert$/i
+
+/**
+ * Publishes what an undo made, for whoever undid it, on a site that publishes each change. One
+ * that names its workspace, is covered or is not theirs to publish is left as it is.
+ */
+export async function undoPublished(
+  h: Harness,
+  path: string,
+  init: RequestInit,
+  answer: Response,
+): Promise<void> {
+  if (!answer.ok || !UNDO.test(path) || /"inWorkspace"/.test(String(init.body ?? ''))) return
+  const { change } = (await answer.clone().json()) as { change?: { key: string } }
+  if (!change) return
+  const plan = await h.call(`${WORKSPACES}/${change.key}/publish`)
+  if (!plan.ok || ((await plan.json()) as { covered: boolean }).covered) return
+  const setUp = { server: h.server, workspace: change.key, accept: [], all: true }
+  await published(h, change.key, setUp).catch((error: unknown) => {
+    if (!/refused with 403/.test(String(error))) throw error
+  })
+}
+
 const PUBLISH = /^(.*\/(?:document|element)\/([0-9a-f-]{36}))\/publish$/i
 
 /**

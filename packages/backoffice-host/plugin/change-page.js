@@ -147,7 +147,7 @@ export class CromboloChangePageElement extends UmbLitElement {
         const done = await undoPublished(change.id, name)
         if (!done) return
         workspacesChanged()
-        if (done.undoWorkspace) return showWorkspace(done.undoWorkspace.key)
+        if (done.change) return showChange(done.change.key)
         this._says = (done.warnings ?? []).join(' ')
         await this.#load()
       }

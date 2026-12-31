@@ -13,7 +13,6 @@ import {
   mediaStorage,
   removeUnneededMedia,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
@@ -400,7 +399,6 @@ describe(`media history (${dialectUnderTest})`, () => {
   })
 
   test('version clean-up takes the files of the versions it removes, and no other', async () => {
-    aboutMain('1119')
     const s = await site()
     const { key, old, now } = await replaced(s)
     await s.save(key, 'Store', [await s.file(null, 'third.png')])

@@ -12,7 +12,6 @@ import {
   writeDictionaryUdt,
   writeUdt,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -59,7 +58,6 @@ async function site() {
 
 describe('dictionary items', () => {
   test('create, read, list, tree and update', async () => {
-    aboutMain('1119')
     const { h, create, key } = await site()
     const labels = await key('Labels', null, {})
     const readMore = await key('Labels.ReadMore', labels, {

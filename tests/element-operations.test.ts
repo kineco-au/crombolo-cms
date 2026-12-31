@@ -24,7 +24,6 @@ import {
 } from '@crombolo/core'
 import { AuditLog, NodeRepository } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -134,7 +133,6 @@ describe('the audit entries', () => {
   })
 
   test('the back office writes them once too, from the operations and not the router', async () => {
-    aboutMain('1119')
     const { h, audit } = await site()
     const response = await h.post(`${V1}/element`, {
       documentType: { id: SYSTEM_CONTENT_TYPE_KEYS.Menu },

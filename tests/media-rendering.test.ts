@@ -12,7 +12,6 @@ import { ContentTypeRepository, queryFor } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { createPublishedContentSource, decodePng, encodePng } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -165,7 +164,6 @@ const pick = (mediaKey: string, extra: Record<string, unknown> = {}) => ({
 
 describe('media on pages', () => {
   test('a picked image renders as a resized crop around its focal point, which the media route serves', async () => {
-    aboutMain('1119')
     const { h, image, page, upload } = await site()
     // The focal point is on the green half
     const hero = await image('Hero', { left: 0.9, top: 0.5 })
@@ -308,7 +306,6 @@ describe('crops in the Delivery API', () => {
 
 describe('media cached apart from the pages (story 197)', () => {
   test('a saved, moved or trashed item is dropped from the media cache, and the pages are not rebuilt', async () => {
-    aboutMain('1119')
     const { h, image, page } = await site()
     const hero = await image('Hero')
     const other = await image('Other')
@@ -392,7 +389,6 @@ describe('media cached apart from the pages (story 197)', () => {
 
 describe('a rich text image follows its media item (story 355)', () => {
   test('an image whose file was replaced renders from the new file, its query kept', async () => {
-    aboutMain('1119')
     const { h, image, page, upload } = await site()
     const hero = await image('Hero')
     const udi = `umb://media/${hero.key.replaceAll('-', '')}`

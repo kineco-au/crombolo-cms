@@ -88,7 +88,7 @@ for (const { kind, byHand } of WAYS)
         const first = await operationsSite({
           from: saved,
           config: CONFIG,
-          ...(byHand ? { writesMain: '1119' } : {}),
+          ...(byHand ? { eachPublished: true } : {}),
         })
         sites.push(first)
         const second = await operationsSite({ from: saved, config: CONFIG })

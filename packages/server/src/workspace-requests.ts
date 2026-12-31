@@ -14,10 +14,8 @@ import {
   type ContentPrincipal,
   type CoveredBy,
   type CoveredWrite,
-  coveredWords,
   inReleaseWords,
   type MergePlan,
-  type SkipInMain,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
 import {
@@ -479,26 +477,16 @@ export async function coveredInMain(
   return undefined
 }
 
-/**
- * Where Main takes changes only from a workspace (`CROMBOLO_MAIN_WORKSPACE_ONLY`): every write to Main is
- * covered, as if a workflow covered it, naming the page it is about and any workflow covering it.
- */
-export async function mergeOnlyInMain(
+/** Every write to Main, refused naming the page it is about; one that isn't there is answered as not found. */
+export async function onlyFromWorkspace(
   db: Db,
   writes: readonly CoveredWrite[],
 ): Promise<CoveredBy | undefined> {
-  const write = writes[0]
+  const [write] = writes
   if (!write) return undefined
-  // Story 703: the workflow covering it too, so the prompt says why it needs a workspace.
-  const by = await coveredInMain(db, writes)
-  const workflow = by ? { workflow: by.workflow } : {}
-  if (write.does === 'make')
-    return { workspaceOnly: true, ...workflow, page: write.name, key: null }
-  // A page that is not there is answered as not found, as a covered write's is.
+  if (write.does === 'make') return { workspaceOnly: true, page: write.name, key: null }
   const node = await new NodeRepository(db).byKey(normaliseUuid(write.key))
-  return node
-    ? { workspaceOnly: true, ...workflow, page: node.text ?? node.key, key: node.key }
-    : undefined
+  return node ? { workspaceOnly: true, page: node.text ?? node.key, key: node.key } : undefined
 }
 
 /** Story 671: who asks to skip a workflow, as far as the skip needs to know them. */
@@ -531,77 +519,6 @@ export function skipRefusal(
   if (!principal || (!principal.isAdmin && !chains.every(mayPublish)))
     return SKIP_WORDS.mayNotPublish(workflow.name)
   return undefined
-}
-
-/** Story 671: the writes to Main a publisher may make without approval: saving and publishing. */
-const SKIPPABLE: ReadonlySet<CoveredWrite['does']> = new Set([
-  'make',
-  'change',
-  'publish',
-  'unpublish',
-])
-
-/**
- * Story 671: whether this person may make these writes to Main without approval: every
- * workflow covering them lets them skip it. Moving, copying, sorting and deleting are made in
- * a workspace whoever asks.
- */
-export async function skipInMain(
-  db: Db,
-  principal: SkipPrincipal | undefined,
-  writes: readonly CoveredWrite[],
-): Promise<SkipInMain> {
-  const stored = await readWorkflows(db)
-  const all = stored.map((s) => s.workflow)
-  const nodes = new NodeRepository(db)
-  const places = placesIn(db, nodes)
-  const covering = new Map<string, { workflow: SchemaWorkflow; chains: string[][] }>()
-  for (const write of writes) {
-    const at = await placeOfWrite(nodes, places, write)
-    if (!at) continue
-    for (const [id, workflow] of coveringPage(all, at.chains, at.typeAlias, [write.does])) {
-      if (!SKIPPABLE.has(write.does))
-        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
-      const held = covering.get(id) ?? { workflow, chains: [] }
-      held.chains.push(...at.chains)
-      covering.set(id, held)
-    }
-  }
-  for (const { workflow, chains } of covering.values()) {
-    const refused = skipRefusal(workflow, chains, principal)
-    if (refused) return { refused }
-  }
-  return { workflows: [...covering.values()].map((c) => c.workflow.name) }
-}
-
-/**
- * Story 672: whether this person may make these writes to Main without approval with this
- * reason, past every workflow covering them, on a site that allows it; with no reason, whether
- * it would be offered. Saving and publishing only, as a publisher's skip.
- */
-export async function withoutApprovalInMain(
-  db: Db,
-  principal: ContentPrincipal | undefined,
-  writes: readonly CoveredWrite[],
-  on: boolean,
-  reason?: string,
-): Promise<SkipInMain> {
-  const stored = await readWorkflows(db)
-  const all = stored.map((s) => s.workflow)
-  const nodes = new NodeRepository(db)
-  const places = placesIn(db, nodes)
-  const names: string[] = []
-  for (const write of writes) {
-    const at = await placeOfWrite(nodes, places, write)
-    if (!at) continue
-    for (const workflow of coveringPage(all, at.chains, at.typeAlias, [write.does]).values()) {
-      if (!SKIPPABLE.has(write.does))
-        return { refused: coveredWords({ workflow: workflow.name, page: at.page, key: at.key }) }
-      if (!names.includes(workflow.name)) names.push(workflow.name)
-    }
-  }
-  const refused = await withoutApprovalRefused(db, principal, on, reason)
-  return refused ? { refused } : { workflows: names }
 }
 
 /**

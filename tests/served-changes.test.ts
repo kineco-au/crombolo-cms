@@ -37,7 +37,6 @@ import {
   withoutUnserved,
 } from '../packages/server/src/served-schema.ts'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -296,7 +295,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('once reported, schema outside a named workspace is refused; in one it is made', async () => {
-    aboutMain('1119')
     const s = await site()
     expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
     const refused = await s.send('POST', `${V1}/document-type`, newType('news'))
@@ -323,7 +321,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('schema past the mark stays in Settings, and is offered for content once reported', async () => {
-    aboutMain('1119')
     const s = await site()
     const before = (await s.newest())?.key as string
     const made = await madeEvent(s)
@@ -360,7 +357,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('a publish using something past the mark goes ahead, and its event names what it needs', async () => {
-    aboutMain('1119')
     const s = await site()
     const before = (await s.newest())?.key as string
     const made = await madeEvent(s)
@@ -401,7 +397,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('a publish by a tool acting for a person says so', async () => {
-    aboutMain('1119')
     const s = await site({
       backofficeIdentityProviders: [
         oidc({
@@ -611,7 +606,6 @@ async function convertedSite() {
 
 describe(`a type converted from TOML is still served (story 551, ${dialectUnderTest})`, () => {
   test('a served type and its template go through the conversion; one made since stays held back by the change that made it', async () => {
-    aboutMain('1119')
     const s = await convertedSite()
     const start = Date.now() - 3_600_000
     const page = await s.recorded(start, [
@@ -654,7 +648,6 @@ describe(`a type converted from TOML is still served (story 551, ${dialectUnderT
   }, 30_000)
 
   test('a conversion that left the TOML unrecorded is read from the lists the site kept', async () => {
-    aboutMain('1119')
     const s = await convertedSite()
     const files = new SiteFileRepository(s.db)
     await files.set([['schema/content-types/contentPage.toml', toml(s.typeKey, 'contentPage')]])

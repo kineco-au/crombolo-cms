@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -70,7 +69,6 @@ const AREAS = [
 
 describe.each(AREAS)('$route files', (area) => {
   test('folders and files: create, read, update, rename, the tree and items, delete', async () => {
-    aboutMain('1119')
     const { h, root } = await site()
     const base = `${V1}/${area.route}`
     const enc = encodeURIComponent

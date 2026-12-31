@@ -24,7 +24,6 @@ import {
 } from '../packages/backoffice-host/plugin/middleware-model.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
-import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -391,7 +390,6 @@ describe('changing one in the back office', () => {
   })
 
   test('nor in a Main that takes changes only from a workspace, though one is still turned off', async () => {
-    aboutMain('1119')
     const s = await site({ mainWorkspaceOnly: true })
     const before = s.text('region.ts')
     for (const response of [

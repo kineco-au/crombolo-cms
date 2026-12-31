@@ -58,8 +58,6 @@ export interface ImportToStage {
   workspace?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Story 1120: staged whatever covers it. */
-  always?: boolean
   /** Story 1120: whether a name no open workspace has opens one; so where it isn't said. */
   opens?: boolean
   /** Published at once as its importer, unless a workflow covers it: a deploy's. */
@@ -133,14 +131,8 @@ export interface StagedImport {
   edits?: KeepingEdits
 }
 
-/**
- * Story 695: staged, no workflow asks to approve any of it after all, as a workspace's
- * coverage reads it: set aside again, and the import is written as one nothing covers.
- */
-export const NOT_COVERED = 'not-covered' as const
-
-/** What staging an import came to: staged, not covered after all, or nothing to change. */
-export type ImportStageOutcome = StagedImport | NothingStaged | typeof NOT_COVERED | undefined
+/** What staging an import came to: staged, or nothing to change. */
+export type ImportStageOutcome = StagedImport | NothingStaged | undefined
 
 /** A refusal: nothing was staged. */
 export class ImportStagingRefused extends Error {
@@ -440,20 +432,6 @@ export function createImportStaging(options: ImportStagingOptions) {
       return nothing
     }
     const requests = options.requests()
-    if (
-      !options.config.mainWorkspaceOnly &&
-      !input.always &&
-      !existing &&
-      deleteFiles.length === 0 &&
-      !input.keepEdits &&
-      // Written to Main, one left here for its draft would go round the workflow that may cover it.
-      staged.draftsLeft === 0 &&
-      requests &&
-      (await requests.coverage(workspace)).workflows.length === 0
-    ) {
-      await workspaces.discard(workspace.id, principal.id, { quiet: true })
-      return NOT_COVERED
-    }
     const where = { key: workspace.key, name: workspace.name }
     // Story 877: the people working in it send it when they have finished.
     if (updated) return { workspace: where, request: null, notStaged, ...said, ...edits }

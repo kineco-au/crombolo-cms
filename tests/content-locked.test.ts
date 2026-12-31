@@ -31,7 +31,6 @@ import {
   linkable,
   lockedNotice,
 } from '../packages/backoffice-host/plugin/content-locked.js'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -381,7 +380,6 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
   })
 
   test('a publish where content is made closes the change and raises an event naming it', async () => {
-    aboutMain('1119')
     const s = await site()
     const announced = async () =>
       (
@@ -416,7 +414,6 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
   })
 
   test('the change a publish closed carries the page to the serving copy', async () => {
-    aboutMain('1119')
     const source = await site()
     await source.edit(HOME, { title: 'Spring sale' })
     const edits = (await source.changes()).filter((c) => c.kind === 'edit')
@@ -630,7 +627,6 @@ const stateOf = async (s: Awaited<ReturnType<typeof site>>, key: string, workspa
 
 describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectUnderTest}, story 411)`, () => {
   test('straight in Main, each closes the change and is announced once, saying what it did', async () => {
-    aboutMain('1119')
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -673,7 +669,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
   }, 30_000)
 
   test('each change, taken to the serving copy, does the same there', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -712,7 +707,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
   }, 60_000)
 
   test('a reorder the serving copy made since is a conflict', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -761,7 +755,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
   }, 30_000)
 
   test('a restore is announced as a move, and a delete for good from outside the bin as a delete', async () => {
-    aboutMain('1119')
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -784,7 +777,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
 
 describe(`a change a workflow covers here (${dialectUnderTest}, story 669)`, () => {
   test('a page a workflow covers is not merged as it came: its workflow is named (story 669)', async () => {
-    aboutMain('1119')
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
@@ -858,7 +850,6 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
   }
 
   test('pages that arrive in another order end in the order they were made in, and a reorder follows', async () => {
-    aboutMain('1119')
     const source = await site()
     const told = announcements(source)
     await told.fresh()
@@ -890,7 +881,6 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
   }, 90_000)
 
   test('where content is locked a reorder is applied over another order; a merge keeps the place of a page it made', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -1086,7 +1076,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }
 
   test('one moved to the bin is binned with its history and branch, and the restore takes it out', async () => {
-    aboutMain('1119')
     const [deleted, restored] = await made(async (s, take) => {
       await bin(s)
       await take()
@@ -1123,7 +1112,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('one deleted for good is binned; one already in the bin needs nothing; its address is free', async () => {
-    aboutMain('1119')
     const [deleted] = await made(async (s) => {
       expect((await s.send('DELETE', `${V1}/document/${GAMMA}`)).status).toBe(200)
     })
@@ -1153,7 +1141,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('reverting the delete takes it out of the bin, published as it was', async () => {
-    aboutMain('1119')
     let reverted: Bytes | undefined
     let asReverted: string | undefined
     const [deleted] = await made(async (s, take) => {
@@ -1190,7 +1177,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('an old version naming the page does not hold it; a value in use does', async () => {
-    aboutMain('1119')
     const [deleted] = await made((s) => bin(s))
     const s = await target()
     await s.edit(BETA, { title: GAMMA })
@@ -1207,7 +1193,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('a later change to a page binned here takes it out, edited and published', async () => {
-    aboutMain('1119')
     const [edited] = await made((s) => s.edit(GAMMA, { title: 'Later' }))
     const s = await target()
     await bin(s)
@@ -1306,7 +1291,6 @@ export const card = blockType({
 
 describe(`a staged change is thrown away on a locked site (${dialectUnderTest}, story 557)`, () => {
   test('a workspace only staged is discarded; one opened to work in is refused in the lock’s words', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)

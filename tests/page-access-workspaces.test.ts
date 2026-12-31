@@ -9,7 +9,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -176,7 +175,6 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
   }, 30_000)
 
   test('set straight in Main, it closes the change and is announced, as a publish is', async () => {
-    aboutMain('1119')
     const s = await site()
     const announced = async () =>
       (

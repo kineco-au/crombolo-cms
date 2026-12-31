@@ -26,7 +26,6 @@ import {
   siteFileDifferences,
   siteFileSourceFor,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
@@ -205,7 +204,6 @@ describe(`changes (${dialectUnderTest})`, () => {
   })
 
   test('a type, data type and file edited straight in Main are a change by their author', async () => {
-    aboutMain('1119')
     const { h, send, typeKey, home } = await site()
     const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
     const type = (await (await send('GET', `${V1}/document-type/${typeKey}`)).json()) as Record<
@@ -279,7 +277,6 @@ describe(`changes (${dialectUnderTest})`, () => {
   })
 
   test('a file’s versions are the changes that touched it, compared with it now', async () => {
-    aboutMain('1119')
     const { h, send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)

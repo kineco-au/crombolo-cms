@@ -4,7 +4,6 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
@@ -248,7 +247,6 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
       expect(await writtenIn(there, key)).toBe('Its own')
     })
     test(`in ${place}, in the place of one of its name`, async () => {
-      aboutMain('1119')
       const at = await between(PAGE, 'two types')
       await add(at, EXTRA())
       const here = place === 'Main' ? undefined : await s.opened()
@@ -262,7 +260,6 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
       await isMoved(at, field)
     })
     test(`in ${place}, with the group it is in, which the first still has`, async () => {
-      aboutMain('1119')
       const group = {
         id: crypto.randomUUID(),
         parent: null,

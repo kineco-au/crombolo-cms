@@ -1,7 +1,6 @@
 /** Story 1161: undoing an earlier edit leaves a page down where it has come down since. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type ContentKind, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
@@ -129,7 +128,6 @@ describe(`an undo leaves down what came down since (${dialectUnderTest}, story 1
       })
 
       test('a draft of it saved in Main', async () => {
-        aboutMain('1119')
         await site()
         const { item, below } = await branch()
         await s.change('document', below, 'Newer')

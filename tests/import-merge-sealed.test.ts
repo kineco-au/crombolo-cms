@@ -74,7 +74,6 @@ async function site(name: string, config: { mainWorkspaceOnly?: boolean } = {}) 
   })
   const h = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

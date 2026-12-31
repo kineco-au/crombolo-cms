@@ -241,10 +241,10 @@ export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Whether a site may be running in this folder, whose views are left where they are. */
   besideSite?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
@@ -1030,7 +1030,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
-    asBefore669: hooks.asBefore669,
+    mainWritten: hooks.mainWritten,
     mediaFiles,
     email,
     notifier,

@@ -12,7 +12,6 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { eventsOf, make, releaseCall, runs, show } from './support/releases.ts'
@@ -251,7 +250,6 @@ describe(`a scheduled release (${dialectUnderTest}, story 790)`, () => {
   })
 
   test('a write to Main in its way is refused, naming no more than its writer may know', async () => {
-    aboutMain('1119')
     const s = await site()
     const { memo } = await scheduled(s)
     const publish = (who: Harness) =>

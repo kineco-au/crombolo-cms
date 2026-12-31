@@ -26,7 +26,6 @@ import {
   routeWord,
 } from '../packages/backoffice-host/plugin/routes-model.js'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
-import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -368,7 +367,6 @@ describe('changing a route in the back office', () => {
   })
 
   test('a problem another file already has does not stop a sound save', async () => {
-    aboutMain('1119')
     const s = await site()
     writeFileSync(s.at('helpers.ts'), 'export const format = String\n')
     expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)

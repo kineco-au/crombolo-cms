@@ -1,14 +1,12 @@
 /**
  * Story 785: one request for each publishing action, the same for the back office, the command
- * line and a site's own back-office code (`@crombolo/crombolo/publishing`). The route is the
- * site's: in the caller's workspace, in Main directly, or through a workspace named after the
- * page that is merged at once or sent for approval. It opens, writes, merges and undoes what it
- * opened. docs/workspaces.md, "Publishing in one request".
+ * line and a site's own back-office code (`@crombolo/crombolo/publishing`). A page is worked on in
+ * the caller's workspace, in one opened for it, or as a change with no workspace; Main is changed
+ * by publishing a workspace. docs/workspaces.md, "One request for each publishing action".
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { mayChangeAt } from '@crombolo/api-management/domain'
-import type { CoveredWrite } from '@crombolo/content'
 import {
   type ActorOrigin,
   type DocumentInput,
@@ -17,6 +15,7 @@ import {
   inBinRefusal,
   LIVE_WITH_WORKSPACE,
   MADE_IN_WORKSPACE,
+  MAIN_MERGE_ONLY_WORDS,
   PAGE_HAS_NO_TIME,
   type Refusal,
   userActor,
@@ -27,14 +26,12 @@ import {
   type Db,
   DocumentRepository,
   goingAhead,
-  InTheWayError,
   NodeRepository,
   type NodeRow,
   nodePlaces,
   type Workspace,
 } from '@crombolo/data'
-import { ACCEPT_SCHEDULED, askBeforeServing } from './scheduled-in-main.ts'
-import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
+import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 
 export const PUBLISHING_ACTIONS = [
   'save-draft',
@@ -44,6 +41,7 @@ export const PUBLISHING_ACTIONS = [
   'workspace',
 ] as const
 export type PublishingAction = (typeof PUBLISHING_ACTIONS)[number]
+type PageAction = Exclude<PublishingAction, 'workspace'>
 
 /** A page as an answer names it. */
 export interface PublishedPage {
@@ -57,8 +55,8 @@ interface Place {
   name: string
 }
 
-/** Where the work went: the caller's workspace, Main directly, or Main from a workspace. */
-export type PublishingRoute = 'workspace' | 'main' | 'to-main'
+/** Where the work went: a workspace, or Main as one was published. */
+export type PublishingRoute = 'workspace' | 'to-main'
 
 export type PublishingAnswer =
   | {
@@ -102,7 +100,6 @@ export type PublishingAnswer =
       kind?: string
       errors?: Array<{ alias: string; culture: string | null; messages: string[] }>
       blocked?: Array<{ name: string; reasons: string[] }>
-      covered?: { workflow: string; page: string }
       /** Story 887: the languages to name, for one that named none. */
       languages?: string[]
       dryRun?: true
@@ -116,8 +113,6 @@ export interface PublishingAsked {
   below: boolean
   /** When a workspace is published. */
   publishAt: Date | null
-  /** The back office's *Publish with descendants*: a branch publish, its drafts below included or not. */
-  includeUnpublished: boolean | null
   into: { key: string } | { name: string } | null
   workspace: string | null
   send: boolean
@@ -126,8 +121,6 @@ export interface PublishingAsked {
   dryRun: boolean
   /** Story 1118: a page of Main taken down or brought back in a change with no workspace. */
   asChange: boolean
-  /** The command line's before 0.118.0, straight to Main: a page a workflow covers is refused, not sent. */
-  ifCovered: 'send' | 'refuse'
   accept: string[]
 }
 
@@ -179,8 +172,6 @@ export function publishingAsked(
       : null,
     below: body.below === true,
     publishAt,
-    includeUnpublished:
-      typeof body.includeUnpublished === 'boolean' ? body.includeUnpublished : null,
     into:
       typeof into?.key === 'string'
         ? { key: into.key }
@@ -193,7 +184,6 @@ export function publishingAsked(
     withoutApproval,
     dryRun: body.dryRun === true,
     asChange,
-    ifCovered: body.ifCovered === 'refuse' ? 'refuse' : 'send',
     accept: Array.isArray(body.accept)
       ? body.accept.filter((a): a is string => typeof a === 'string')
       : [],
@@ -246,8 +236,6 @@ export interface PublishingDeps {
   documents(workspace?: Workspace, toAsk?: boolean): DocumentOperations | undefined
   /** A workspace's Library operations: an item there is brought back as a page is. */
   elements(workspace: Workspace): ElementOperations | undefined
-  workspaceOnly(): boolean
-  withoutApprovalOn(): boolean
   /** Why this person may not work in workspaces here, if not. */
   workspacesRefusal(principal: Principal): string | undefined
   /**
@@ -351,23 +339,9 @@ function reasonsOf(result: Refusal): {
 
 type PublishingErrors = Array<{ alias: string; culture: string | null; messages: string[] }>
 
-const verbsOf = (
-  action: PublishingAction,
-  saves: boolean,
-): Array<'update' | 'publish' | 'unpublish'> =>
-  action === 'unpublish'
-    ? ['unpublish']
-    : action === 'save-draft'
-      ? ['update']
-      : saves
-        ? ['update', 'publish']
-        : ['publish']
-
-const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
-  action === 'unpublish' ? 'unpublish' : action === 'save-draft' ? 'change' : 'publish'
-
-/** Story 793: a page is brought back in a workspace alone. */
-const BRING_BACK_IN_MAIN = 'A page is brought back in a workspace. In Main, publish it.'
+/** What an action asks to be allowed of a page. */
+const verbOf = (action: PageAction): 'save' | 'publish' | 'unpublish' =>
+  action === 'save-draft' ? 'save' : action === 'unpublish' ? 'unpublish' : 'publish'
 
 const NO_PAGE = 'There is no such page.'
 const LIVE_ALREADY = 'This page is live already.'
@@ -422,7 +396,7 @@ export function createPublishing(deps: PublishingDeps) {
   const mayNotAt = async (
     ops: DocumentOperations | undefined,
     principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
+    action: PageAction,
     asked: PublishingAsked,
     pages: ReadonlyArray<{ key: string }>,
   ): Promise<boolean> => {
@@ -430,41 +404,10 @@ export function createPublishing(deps: PublishingDeps) {
     const actor = userActor(principal, deps.origin ?? {}, {})
     if (asked.page === null) {
       const parent = ref(asked.values?.parent) ?? 'root'
-      return (
-        !(await ops.permits(actor, 'create', parent)) ||
-        (action === 'publish' && !(await ops.permits(actor, 'publish', parent)))
-      )
+      return !(await ops.permits(actor, 'create', parent))
     }
-    for (const { key } of pages) {
-      const saves = key === asked.page && asked.values !== null
-      for (const verb of verbsOf(action, saves))
-        if (!(await ops.permits(actor, verb === 'update' ? 'save' : verb, key))) return true
-    }
+    for (const { key } of pages) if (!(await ops.permits(actor, verbOf(action), key))) return true
     return false
-  }
-
-  /** Why saving and publishing a page, tried out, would be refused for what is in its fields. */
-  const lacking = async (
-    action: PublishingAction,
-    asked: PublishingAsked,
-    key: string,
-  ): Promise<Refusal | undefined> => {
-    if (!asked.dryRun || !asked.values || action !== 'publish' || asked.below) return undefined
-    const docs = deps.documents()?.repository
-    if (!docs) return undefined
-    const input = inputOf(key, asked.values)
-    const errors = await docs.validate(
-      { ...input, contentTypeKey: (await docs.byKey(key))?.contentTypeKey ?? input.contentTypeKey },
-      asked.cultures && asked.cultures.length > 0 ? asked.cultures : null,
-    )
-    if (errors.length === 0) return undefined
-    return {
-      ok: false,
-      kind: 'validation',
-      status: 400,
-      reason: 'One or more properties did not pass validation',
-      errors,
-    }
   }
 
   /** The page and, with `below`, the pages under it, as the place they are in has them. */
@@ -498,98 +441,65 @@ export function createPublishing(deps: PublishingDeps) {
     return ids.flatMap((id) => (byId.has(id) ? [byId.get(id) as string] : []))
   }
 
-  /** The action done with `ops`, as `actor`: the values saved first, then what it does. */
+  /** The action done in a workspace: the values saved first, then what it does. */
   async function work(
     ops: DocumentOperations,
     principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
+    action: PageAction,
     asked: PublishingAsked,
     key: string,
     exists: boolean,
-    workspaceId: number | undefined,
-    actorOptions: { withoutApproval?: boolean; reason?: string } = {},
+    workspaceId: number,
   ): Promise<
     | { ok: true; key: string; saved: boolean; pages: PublishedPage[]; warnings: string[] }
     | { ok: false; saved: boolean; refusal: Refusal }
   > {
-    const actor = userActor(principal, deps.origin ?? {}, actorOptions)
+    const actor = userActor(principal, deps.origin ?? {}, {})
     const warnings: string[] = []
     let saved = false
-    let done = false
     let pageKey = key
     const cultures = asked.cultures && asked.cultures.length > 0 ? asked.cultures : null
-    const note = (result: { warnings?: string[] }) => warnings.push(...(result.warnings ?? []))
     if (asked.values) {
       const input = inputOf(key, asked.values)
-      const once = action === 'publish' && !asked.below
       if (!exists) {
-        const made = once
-          ? await ops.createAndPublish(actor, input, cultures)
-          : await ops.create(actor, input)
+        const made = await ops.create(actor, input)
         if (!made.ok) return { ok: false, saved, refusal: made }
-        note(made)
+        warnings.push(...(made.warnings ?? []))
         pageKey = normaliseUuid(made.key)
-        done = once
       } else {
-        const docs = new DocumentRepository(db)
-        const current = await (workspaceId === undefined
-          ? docs
-          : docs.inWorkspace(workspaceId)
-        ).byKey(key)
-        if (workspaceId === undefined && !once && action !== 'save-draft' && action !== 'unpublish')
-          await askBeforeServing(db, key, { values: input.values })
+        const current = await new DocumentRepository(db).inWorkspace(workspaceId).byKey(key)
         const whole = { ...input, contentTypeKey: current?.contentTypeKey ?? input.contentTypeKey }
-        const result = once
-          ? await ops.saveAndPublish(actor, key, whole, cultures, { overwrite: true })
-          : await ops.save(actor, key, whole, { overwrite: true })
+        const result = await ops.save(actor, key, whole, { overwrite: true })
         if (!result.ok) return { ok: false, saved, refusal: result }
-        note(result)
-        done = once
+        warnings.push(...(result.warnings ?? []))
       }
       saved = true
     }
     const targets =
       (await targetsOf(pageKey, asked.below && action !== 'save-draft', workspaceId)) ?? []
-    let changed = new Set<string>(done || action === 'save-draft' ? [pageKey] : [])
+    let changed = new Set<string>([pageKey])
     if (action === 'bring-back') {
       const result = await ops.bringBack(actor, pageKey, cultures)
       if (!result.ok) return { ok: false, saved, refusal: result }
-      changed.add(pageKey)
-    } else if (!done && action === 'publish' && asked.below && asked.includeUnpublished !== null) {
-      const result = await ops.publishBranch(actor, pageKey, cultures, asked.includeUnpublished)
-      if (!result.ok) return { ok: false, saved, refusal: result }
-      changed = new Set(result.published.map(normaliseUuid))
-      warnings.push(...result.failed.map((f) => f.reason))
-    } else if (!done && action === 'publish' && !asked.below) {
-      const result = await ops.publish(actor, pageKey, { cultures })
-      if (!result.ok) return { ok: false, saved, refusal: result }
-      changed.add(pageKey)
-    } else if (!done && (action === 'publish' || action === 'unpublish')) {
-      const result =
-        asked.below || action === 'publish'
-          ? await ops.publishMany(
-              actor,
-              targets.map((t) => t.key),
-              cultures,
-              action,
-            )
-          : undefined
-      if (result) {
-        if (!result.ok) {
-          const blocked = (result as { blocked?: Array<{ key: string; reasons: string[] }> })
-            .blocked
-          const named = blocked?.map((b) => ({
-            ...b,
-            name: targets.find((t) => t.key === normaliseUuid(b.key))?.name ?? b.key,
-          }))
-          return { ok: false, saved, refusal: { ...result, ...(named ? { blocked: named } : {}) } }
-        }
-        changed = new Set(result.changed.map(normaliseUuid))
-      } else {
-        const one = await ops.unpublish(actor, pageKey, cultures)
-        if (!one.ok) return { ok: false, saved, refusal: one }
-        changed.add(pageKey)
+    } else if (action === 'unpublish' && asked.below) {
+      const result = await ops.publishMany(
+        actor,
+        targets.map((t) => t.key),
+        cultures,
+        action,
+      )
+      if (!result.ok) {
+        const blocked = (result as { blocked?: Array<{ key: string; reasons: string[] }> }).blocked
+        const named = blocked?.map((b) => ({
+          ...b,
+          name: targets.find((t) => t.key === normaliseUuid(b.key))?.name ?? b.key,
+        }))
+        return { ok: false, saved, refusal: { ...result, ...(named ? { blocked: named } : {}) } }
       }
+      changed = new Set(result.changed.map(normaliseUuid))
+    } else if (action === 'unpublish') {
+      const result = await ops.unpublish(actor, pageKey, cultures)
+      if (!result.ok) return { ok: false, saved, refusal: result }
     }
     return {
       ok: true,
@@ -630,9 +540,6 @@ export function createPublishing(deps: PublishingDeps) {
     return gone && refusedAnswer(reasonsOf(gone).reasons, 'work', { dryRun: true, kind: gone.kind })
   }
 
-  /** The workflow covering the work in Main, if one does. */
-  const coveredBy = async (writes: CoveredWrite[]) => coveredInMain(db, writes)
-
   /** Story 1118: a page of Main taken down or brought back in a change of its own, named after it. */
   async function madeAsChange(
     principal: Principal,
@@ -655,7 +562,7 @@ export function createPublishing(deps: PublishingDeps) {
     if (!(parts?.length ? parts : [{ live: stands?.live }]).some((part) => part.live === live))
       return refusedAnswer([live ? NOT_LIVE : LIVE_ALREADY], 'check', { kind: 'conflict' })
     const { value, change } = await deps.asChange(page.name, principal, (workspace) =>
-      inWorkspace(principal, action, asked, workspace, true),
+      inWorkspace(principal, action, asked, workspace),
     )
     return value.outcome === 'done' && change
       ? { ...value, workspace: null, change: { key: change.key, name: change.name } }
@@ -664,7 +571,7 @@ export function createPublishing(deps: PublishingDeps) {
 
   async function pageAction(
     principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
+    action: PageAction,
     asked: PublishingAsked,
     callerWorkspace: string | null,
   ): Promise<PublishingAnswer> {
@@ -687,267 +594,74 @@ export function createPublishing(deps: PublishingDeps) {
           ? await deps.alreadyChanges(found, page.key)
           : undefined
       if (already) return refusedAnswer([already], 'check', { ...dry, kind: 'conflict' })
-      return inWorkspace(principal, action, asked, found, false)
+      return inWorkspace(principal, action, asked, found)
     }
-    if (action === 'bring-back')
-      return refusedAnswer([BRING_BACK_IN_MAIN], 'check', { ...dry, kind: 'conflict' })
+    const { into } = asked
+    if (action !== 'save-draft' || !into || !('name' in into))
+      return refusedAnswer([MAIN_MERGE_ONLY_WORDS], 'check', { ...dry, kind: 'conflict' })
+    return savedInNew(principal, asked, into.name)
+  }
+
+  /** A draft saved into a workspace opened for it by this name, which is kept where it holds it. */
+  async function savedInNew(
+    principal: Principal,
+    asked: PublishingAsked,
+    into: string,
+  ): Promise<PublishingAnswer> {
+    const dry = asked.dryRun ? { dryRun: true as const } : {}
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
     const binned = exists && (await inBinWords(principal, key))
     if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
-    const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
-    const [first] = targets ?? []
+    const [page] = (exists && (await targetsOf(key, false))) || []
     if (
-      (exists && !(first && (await opens(principal, first.node)))) ||
+      (exists && !(page && (await opens(principal, page.node)))) ||
       !(await opensParent(principal, asked))
     )
       return refusedAnswer([NO_PAGE], 'check', { ...dry, kind: 'notFound' })
-    const pages = targets ?? []
     const name =
-      pages[0]?.name ??
+      page?.name ??
       (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')
     // No workspace is opened for someone who may not do it at all.
-    for (const page of pages) {
-      const verbs = verbsOf(action, page.key === key && asked.values !== null)
-      if (!mayChangeAt(principal, 'document', await chainOf(page.key), verbs))
-        return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
-    }
-    if (!exists && (await mayNotAt(deps.documents(), principal, action, asked, [])))
-      return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
-    const barred = await languagesRefused(
-      deps.documents(),
-      principal,
-      action,
-      asked,
-      pages.map((p) => p.key),
-      dry,
-    )
-    if (barred) return barred
+    const barred = page
+      ? !mayChangeAt(principal, 'document', await chainOf(page.key), ['update'])
+      : await mayNotAt(deps.documents(), principal, 'save-draft', asked, [])
+    if (barred) return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     const gone = await startless(deps.documents(), asked, key)
     if (gone) return gone
-    const writes: CoveredWrite[] = exists
-      ? pages.map((p) => ({
-          key: p.key,
-          // A command line before 0.118.0, asked to go straight to Main, refuses a page any workflow covers, its take-down too.
-          does: asked.ifCovered === 'refuse' ? ('publish' as const) : doesOf(action),
-        }))
-      : [
-          {
-            parentKey: ref(asked.values?.parent),
-            contentTypeKey: ref(asked.values?.documentType) ?? '',
-            name,
-            does: 'make',
-          },
-        ]
-    if (exists && asked.values && action !== 'unpublish' && action !== 'save-draft')
-      writes.unshift({ key, does: 'change' })
-    const covered = await coveredBy(writes)
-    const workspaceOnly = deps.workspaceOnly()
-    const named = (p: { key: string; name: string }) => ({ key: p.key, name: p.name })
-    const listed: PublishedPage[] = pages.map((p) => ({ ...named(p), changed: false }))
-    const intoMain = async (w: Workspace, takes: Place[]): Promise<PublishingAnswer> => {
-      const merged = await deps.merge(w, principal, {
-        accept: asked.below ? ['publishes-shared-draft'] : [],
-      })
-      if (merged.status >= 200 && merged.status < 300)
-        return {
-          outcome: 'done',
-          route: 'to-main',
-          name,
-          pages: listed,
-          workspace: placeOf(w),
-          changeId: typeof merged.body.changeId === 'string' ? merged.body.changeId : null,
-          takes,
-          warnings: Array.isArray(merged.body.warnings) ? (merged.body.warnings as string[]) : [],
-        }
-      throw Object.assign(new Error(mergeWords(merged.body)), {
-        status: merged.status,
-        items: itemsOf(merged.body),
-        merge: true,
-      })
-    }
-    // Saved into a new workspace by name: held there, nothing merged.
-    if (action === 'save-draft' && asked.into && 'name' in asked.into) {
-      const into = asked.into.name
-      return throughWorkspace(
-        principal,
-        action,
-        asked,
-        into,
-        key,
-        exists,
-        listed,
-        dry,
-        async (w) => ({
-          outcome: 'done',
-          route: 'workspace',
-          name,
-          pages: listed,
-          workspace: placeOf(w),
-          changeId: null,
-          takes: [],
-          warnings: [],
-        }),
-      )
-    }
-    if (covered) {
-      const said = { workflow: covered.workflow, page: covered.page }
-      if (asked.ifCovered === 'refuse')
-        return refusedAnswer([`${covered.workflow} covers "${covered.page}".`], 'check', {
-          ...dry,
-          covered: said,
-        })
-      if (asked.withoutApproval !== undefined) {
-        const skip = await withoutApprovalInMain(
-          db,
-          principal,
-          writes,
-          deps.withoutApprovalOn(),
-          asked.withoutApproval,
-        )
-        if ('refused' in skip && skip.refused) return refusedAnswer([skip.refused], 'check', dry)
-        if (!workspaceOnly) {
-          if (asked.dryRun)
-            return {
-              outcome: 'done',
-              route: 'main',
-              name,
-              pages: listed,
-              workspace: null,
-              changeId: null,
-              takes: [],
-              warnings: [],
-              ...dry,
-            }
-          return inMain(principal, action, asked, key, exists, name, {
-            withoutApproval: true,
-            reason: asked.withoutApproval,
-          })
-        }
-        return throughWorkspace(
-          principal,
-          action,
-          asked,
-          name,
-          key,
-          exists,
-          listed,
-          dry,
-          async (w) => {
-            const done = await deps.mergeWithoutApproval(principal, w, {
-              reason: asked.withoutApproval as string,
-              accept: asked.below ? ['publishes-shared-draft'] : [],
-              rehearse: false,
-            })
-            return {
-              outcome: 'done',
-              route: 'to-main',
-              name,
-              pages: listed,
-              workspace: placeOf(w),
-              changeId: done.changeId,
-              takes: [],
-              warnings: done.warnings,
-            }
-          },
-        )
-      }
-      return throughWorkspace(
-        principal,
-        action,
-        asked,
-        name,
-        key,
-        exists,
-        listed,
-        dry,
-        async (w) => {
-          // The covered page below was a draft left out of the branch, so nothing here is covered.
-          if (workspaceOnly && asked.includeUnpublished === false && !(await deps.covered(w)))
-            return intoMain(w, (await draftsTaken(pages, action, asked)).pages)
-          const { asPublished: _, ...kept } = w
-          const workflows = await deps.workflowsOf(kept)
-          const first = workflows[0] ?? covered.workflow
-          if (asked.send)
-            await deps.send(principal, kept, {
-              note: asked.note,
-              at: null,
-              check: false,
-              accept: [],
-            })
-          return {
-            outcome: asked.send ? 'sent' : 'needs-approval',
-            name,
-            workflow: { name: first },
-            workflows: workflows.length > 0 ? workflows : [covered.workflow],
-            workspace: placeOf(w),
-            pages: listed,
-          }
-        },
-        { workflow: covered.workflow },
-      )
-    }
-    const lacks = await lacking(action, asked, key)
-    if (lacks) {
-      const { reasons, errors } = reasonsOf(lacks)
-      return refusedAnswer(reasons, 'work', {
-        ...dry,
-        kind: lacks.kind,
-        ...(errors ? { errors } : {}),
-      })
-    }
-    if (!workspaceOnly) {
-      if (asked.dryRun)
-        return {
-          outcome: 'done',
-          route: 'main',
-          name,
-          pages: listed,
-          workspace: null,
-          changeId: null,
-          takes: [],
-          warnings: [],
-          ...dry,
-        }
-      return inMain(principal, action, asked, key, exists, name)
-    }
-    const takes = await draftsTaken(pages, action, asked)
-    if (asked.dryRun && takes.refusal) return refusedAnswer([takes.refusal], 'publish', dry)
-    return throughWorkspace(
-      principal,
-      action,
-      asked,
+    const refusal = deps.workspacesRefusal(principal)
+    if (refusal) return refusedAnswer([refusal], 'check', dry)
+    const saved = (workspace: Workspace | null, pages: PublishedPage[], warnings: string[]) => ({
+      outcome: 'done' as const,
+      route: 'workspace' as const,
       name,
-      key,
-      exists,
-      listed,
-      dry,
-      (w) => intoMain(w, takes.pages),
-      undefined,
-      takes.pages,
-    )
-  }
-
-  /** Main's drafts of the pages below that publishing them takes too; the page's own refuses. */
-  async function draftsTaken(
-    pages: ReadonlyArray<{ key: string; name: string }>,
-    action: PublishingAction,
-    asked: PublishingAsked,
-  ): Promise<{ pages: Place[]; refusal?: string }> {
-    if (action !== 'publish') return { pages: [] }
-    const docs = new DocumentRepository(db)
-    const out: Place[] = []
-    for (const [n, page] of pages.entries()) {
-      const doc = await docs.byKey(page.key)
-      if (!doc?.edited) continue
-      if (n === 0 && !asked.values)
-        return {
-          pages: out,
-          refusal: `Publishing "${page.name}" also publishes changes made to it in Main that were not published.`,
-        }
-      if (n > 0) out.push({ key: page.key, name: page.name })
+      pages,
+      workspace: placeOf(workspace),
+      changeId: null,
+      takes: [],
+      warnings,
+      ...dry,
+    })
+    if (asked.dryRun)
+      return saved(null, page ? [{ key: page.key, name: page.name, changed: false }] : [], [])
+    const workspace = await deps.open(into, principal)
+    let holds = false
+    try {
+      const ops = deps.documents(workspace)
+      if (!ops) throw new Error('Publishing is not available here.')
+      const done = await work(ops, principal, 'save-draft', asked, key, exists, workspace.id)
+      holds = done.saved
+      if (done.ok) return saved(workspace, done.pages, done.warnings)
+      const { reasons, errors, blocked } = reasonsOf(done.refusal)
+      return refusedAnswer(reasons, 'work', {
+        kind: done.refusal.kind,
+        keptIn: holds ? placeOf(workspace) : null,
+        ...(errors ? { errors } : {}),
+        ...(blocked ? { blocked } : {}),
+      })
+    } finally {
+      if (!holds) await asServer(() => deps.discard(workspace, principal)).catch(() => {})
     }
-    return { pages: out }
   }
 
   const itemsOf = (body: Record<string, unknown>): string[] =>
@@ -958,39 +672,6 @@ export function createPublishing(deps: PublishingDeps) {
     const items = itemsOf(body)
     if (items.length > 0) return items.join(' ')
     return String(body.message ?? body.title ?? 'It could not be published.')
-  }
-
-  /** The work done in Main itself, where it may be changed directly. */
-  async function inMain(
-    principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
-    asked: PublishingAsked,
-    key: string,
-    exists: boolean,
-    name: string,
-    actorOptions: { withoutApproval?: boolean; reason?: string } = {},
-  ): Promise<PublishingAnswer> {
-    const ops = deps.documents()
-    if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
-    const done = await work(ops, principal, action, asked, key, exists, undefined, actorOptions)
-    if (!done.ok) {
-      const { reasons, errors, blocked } = reasonsOf(done.refusal)
-      return refusedAnswer(reasons, 'work', {
-        kind: done.refusal.kind,
-        ...(errors ? { errors } : {}),
-        ...(blocked ? { blocked } : {}),
-      })
-    }
-    return {
-      outcome: 'done',
-      route: 'main',
-      name,
-      pages: done.pages,
-      workspace: null,
-      changeId: null,
-      takes: [],
-      warnings: done.warnings,
-    }
   }
 
   /** Story 793: why a workspace's pages are not published in it, nor one made there taken down. */
@@ -1051,10 +732,9 @@ export function createPublishing(deps: PublishingDeps) {
   /** The work done in a workspace the caller already works in, held there. */
   async function inWorkspace(
     principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
+    action: PageAction,
     asked: PublishingAsked,
     workspace: Workspace,
-    _opened: boolean,
   ): Promise<PublishingAnswer> {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
@@ -1133,93 +813,6 @@ export function createPublishing(deps: PublishingDeps) {
       changeId: null,
       takes: [],
       warnings: done.warnings,
-    }
-  }
-
-  /**
-   * A workspace named `name` opened, the work done there and `then` asked of it. One that
-   * holds nothing, refused or failed, is discarded; one that holds the work is kept and named.
-   */
-  async function throughWorkspace(
-    principal: Principal,
-    action: Exclude<PublishingAction, 'workspace'>,
-    asked: PublishingAsked,
-    name: string,
-    key: string,
-    exists: boolean,
-    listed: PublishedPage[],
-    dry: { dryRun?: true },
-    then: (workspace: Workspace) => Promise<PublishingAnswer>,
-    covered?: { workflow: string },
-    takes: Place[] = [],
-  ): Promise<PublishingAnswer> {
-    const refusal = deps.workspacesRefusal(principal)
-    if (refusal) return refusedAnswer([refusal], 'check', dry)
-    if (asked.dryRun) {
-      if (covered)
-        return {
-          outcome: asked.send ? 'sent' : 'needs-approval',
-          name,
-          workflow: { name: covered.workflow },
-          workflows: [covered.workflow],
-          workspace: null,
-          pages: listed,
-          ...dry,
-        }
-      return {
-        outcome: 'done',
-        route: action === 'save-draft' && asked.into ? 'workspace' : 'to-main',
-        name,
-        pages: listed,
-        workspace: null,
-        changeId: null,
-        takes,
-        warnings: [],
-        ...dry,
-      }
-    }
-    const opened = await deps.open(name, principal)
-    // Story 793: merged at once, only what this publishes goes live; kept, it is published whole.
-    const workspace: Workspace = { ...opened, asPublished: true }
-    let holds = false
-    try {
-      const ops = deps.documents(workspace)
-      if (!ops) throw new Error('Publishing is not available here.')
-      const done = await work(ops, principal, action, asked, key, exists, workspace.id)
-      holds = done.saved
-      if (!done.ok) {
-        const { reasons, errors, blocked } = reasonsOf(done.refusal)
-        return refusedAnswer(reasons, 'work', {
-          kind: done.refusal.kind,
-          keptIn: holds ? placeOf(workspace) : null,
-          ...(errors ? { errors } : {}),
-          ...(blocked ? { blocked } : {}),
-        })
-      }
-      listed.splice(0, listed.length, ...done.pages)
-      const answer = await then(workspace)
-      if (answer.outcome === 'done') answer.warnings = [...done.warnings, ...answer.warnings]
-      return answer
-    } catch (error) {
-      const thrown = error as Thrown & { merge?: boolean }
-      // Story 789: asked first, so nothing is written until they say to go ahead.
-      if (error instanceof InTheWayError) holds = false
-      if (!holds) throw error
-      // Not theirs to merge: nothing stays written, as with the merge route's own refusal.
-      if (thrown.merge && (thrown.status === 400 || thrown.status === 403)) {
-        holds = false
-        return refusedAnswer([thrown.message], 'publish', { kind: 'forbidden' })
-      }
-      if (typeof thrown.status !== 'number') throw error
-      return refusedAnswer(
-        thrown.items && thrown.items.length > 0 && !thrown.merge
-          ? [thrown.message, ...thrown.items]
-          : [thrown.message],
-        'publish',
-        { keptIn: placeOf(workspace) },
-      )
-    } finally {
-      if (!holds) await asServer(() => deps.discard(workspace, principal)).catch(() => {})
     }
   }
 
@@ -1348,12 +941,7 @@ export function createPublishing(deps: PublishingDeps) {
       const run = () =>
         action === 'workspace'
           ? mergeAction(principal, asked)
-          : pageAction(
-              principal,
-              action as Exclude<PublishingAction, 'workspace'>,
-              asked,
-              callerWorkspace,
-            )
+          : pageAction(principal, action as PageAction, asked, callerWorkspace)
       return Response.json(
         await (asked.accept.includes(ACCEPT_SCHEDULED) ? goingAhead(run) : run()),
       )

@@ -134,7 +134,7 @@ async function site(rule?: Rule, options: { withReason?: boolean; served?: boole
     ...(rule === 'workflow' ? { 'components/workflows/review.ts': REVIEW } : {}),
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

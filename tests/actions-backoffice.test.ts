@@ -58,7 +58,6 @@ import {
 } from '../packages/server/src/action-modules.ts'
 import { FOLDERS_IN_MAIN } from '../packages/server/src/actions-api.ts'
 import { areaOfFile } from '../packages/server/src/change-areas.ts'
-import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
@@ -452,7 +451,6 @@ describe('making, renaming and deleting actions (story 713)', () => {
     s.send('PUT', `${V1}/partial-view/${enc(`/actions/${path}`)}/rename`, { name }, workspace)
 
   test('the first on a site with none is made with its folder, listed and answered', async () => {
-    aboutMain('1119')
     const s = await site()
     rmSync(join(s.root, 'components', 'actions'), { recursive: true })
     expect((await s.list()).modules).toEqual([])
@@ -492,7 +490,6 @@ describe('making, renaming and deleting actions (story 713)', () => {
   })
 
   test('a module is renamed, its extension too, and deleted', async () => {
-    aboutMain('1119')
     const s = await site()
     expect((await rename(s, 'cart.ts', 'cart.tsx')).status).toBe(201)
     expect((await rename(s, 'cart.tsx', 'basket.ts')).status).toBe(201)

@@ -31,7 +31,6 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -390,7 +389,6 @@ describe('media goes through its own operations', () => {
   })
 
   test('through the backoffice, a media write is recorded once', async () => {
-    aboutMain('1119')
     const { h, create, folderType, imageType, audit } = await media()
     const brand = await create('Brand', null, folderType)
     const logo = await create('Logo', null, imageType)

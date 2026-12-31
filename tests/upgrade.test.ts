@@ -36,7 +36,6 @@ import {
   runUpgrade,
   type ValueMigration,
 } from '@crombolo/schema'
-import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
@@ -644,7 +643,6 @@ describe('an old instance through an upgrade (sqlite)', () => {
   test.skipIf(dialectUnderTest !== 'sqlite')(
     'serves reads throughout, then reports 503 and refuses writes after the cut-over',
     async () => {
-      aboutMain('1119')
       const root = mkdtempSync(join(process.cwd(), 'output', 'upgrade-site-'))
       dirs.push(root)
       const v1 = schemaDir('1.0.0', {

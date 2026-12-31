@@ -20,7 +20,6 @@ import {
 import { describeFileChange } from '@crombolo/schema'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { rowsFor } from '../packages/backoffice-host/plugin/environment-values.js'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -308,7 +307,6 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
   })
 
   test('each environment serves its own value, and the shared value where it has none', async () => {
-    aboutMain('1119')
     const s = await site()
     const set = (environment: string, value: string | null) =>
       s.send('PUT', `${VALUES}/${HOME}`, { alias: 'title', environment, value })
@@ -351,7 +349,6 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
   }, 20_000)
 
   test("production's value set on staging is what production serves once the change is applied", async () => {
-    aboutMain('1119')
     const staging = await site()
     expect(
       (
@@ -554,7 +551,6 @@ export const contentPage = pageType({
   }
 
   test('set in a workspace, it is the workspace’s until it is published, and undone with it', async () => {
-    aboutMain('1119')
     const s = await site()
     const main = dialogOf(s)
     await main.set('title', 'production', 'Live title')

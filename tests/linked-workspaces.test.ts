@@ -119,7 +119,6 @@ async function site(name: string, options: { mainWorkspaceOnly?: boolean; review
   })
   const h = await signedInServer({
     eachPublished: true,
-    ...(options.review ? { server: { asBefore669: true } } : {}),
     config: {
       siteName: name,
       stylesheetsDir: join(root, 'css'),

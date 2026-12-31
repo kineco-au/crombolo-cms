@@ -17,7 +17,6 @@ import {
   convertedSet,
   HOME,
 } from './fixtures/consumers/converter.ts'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 
@@ -91,7 +90,6 @@ describe('a site written through the public package (story 508)', () => {
   })
 
   test('loads with no problems, its templates pass the type check, and its bundle applies', async () => {
-    aboutMain('1119')
     const local = converted()
     const loaded = loadSchemaDirectory(local.config.schemaDir, {
       componentsDir: local.config.componentsDir,

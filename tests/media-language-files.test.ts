@@ -11,7 +11,6 @@ import { fileSystemMediaStore } from '@crombolo/server'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { createFileIntake } from '../packages/server/src/file-intake.ts'
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -204,7 +203,6 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
   })
 
   test('two saves at once leave one file shown for each language', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(NAMES, [await s.file(EN, 'en.png'), await s.file(DE, 'de.png')])
     const [a, b, c] = [

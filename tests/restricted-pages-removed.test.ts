@@ -8,7 +8,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { NodeRepository } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type AccessSite, accessSite } from './support/access-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
@@ -139,7 +138,6 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
   }, 30_000)
 
   test('a restricted page is not restored before its sign-in page', async () => {
-    aboutMain('1119')
     const s = await site()
     await done(await s.trash(s.members))
     await done(await s.trash(s.login))

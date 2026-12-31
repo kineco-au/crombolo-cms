@@ -146,8 +146,6 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
   })
   const admin = await signedInServer({
     eachPublished: true,
-    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -129,8 +129,6 @@ async function site(
     maxUpload?: number
     /** Story 494: the live site, which holds this one's members (545). */
     liveSite?: { address: string; client: { id: string; secret: string } }
-    /** Story 669: its pages made in Main though a workflow covers them, as before. */
-    asBefore669?: boolean
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -150,7 +148,6 @@ async function site(
   }
   const h = await signedInServer({
     eachPublished: true,
-    ...(options.asBefore669 ? { server: { asBefore669: true } } : {}),
     config: {
       // Every folder a replace may clear is the test's own: the defaults are this repository's.
       stylesheetsDir: join(root, 'css'),
@@ -1752,7 +1749,6 @@ async function conflicting(options: { styles?: boolean } = {}) {
 
 describe(`a staged change that conflicts goes back to where it was made (${dialectUnderTest}, story 458)`, () => {
   test('a page and a file changed on both sites go round the trip and apply, keeping both sites’ edits', async () => {
-    aboutMain('1119')
     const { source, target, a, h, workspace } = await conflicting({ styles: true })
     // The merge report names the change here behind each conflict.
     const report = (await (
@@ -3506,7 +3502,6 @@ describe(`an opened staged change merged on approval (${dialectUnderTest}, story
 
     const target = await siteBeside({
       files: { 'components/workflows/pageReview.ts': PAGE_REVIEW_TS },
-      asBefore669: true,
     })
     const staged = await target.put(a.bundle, '?stage=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
@@ -4385,7 +4380,6 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
   }, 60_000)
 
   test('since a time: media moved to the bin goes, and media moved elsewhere is named', async () => {
-    aboutMain('1119')
     const [source, target] = [await three(), await three(true)]
     const [gone, moved] = [await source.image('Gone'), await source.image('Moved')]
     const folder = crypto.randomUUID()

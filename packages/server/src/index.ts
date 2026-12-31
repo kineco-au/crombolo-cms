@@ -228,11 +228,11 @@ export {
   importNote,
   importWorkspaceName,
   type KeepingEdits,
-  NOT_COVERED,
   type NothingStaged,
   type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
+export { type WrittenToMain, writtenToMain } from './import-to-main.ts'
 export {
   type Intercept,
   type InterceptedRun,

@@ -34,7 +34,6 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -626,7 +625,6 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
     )
 
   test('the site listens with the larger limit', async () => {
-    aboutMain('1119')
     const on = await site({ maxRequestBodyBytes: SMALL })
     expect(on.h.server.serveOptions.maxRequestBodySize).toBe(16 * 1024 ** 2)
   }, 30_000)

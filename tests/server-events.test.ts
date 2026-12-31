@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { serverEventFor } from '@crombolo/api-management'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import type { Server } from 'bun'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const RS = '\u001e'
@@ -152,7 +151,6 @@ describe('server events from changes', () => {
   })
 
   test('a connected backoffice hears about a change as it is made', async () => {
-    aboutMain('1119')
     const { h, url } = await listening()
     const ws = new WebSocket(`${url}?access_token=%5Bredacted%5D`, {
       headers: { cookie: h.cookie() },

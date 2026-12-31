@@ -144,6 +144,7 @@ import {
   VERSION,
   type Vouch,
   webhookFilesLeft,
+  writtenToMain,
 } from '@crombolo/server'
 import { resolveWithin } from '@crombolo/server/content-commands'
 import {
@@ -275,11 +276,7 @@ export async function contentImport(
   const stager = stagerServerOf(rest.stage)
   if (given) stager?.use(given)
   // Where the import is always staged, the stager's server is made now and shared.
-  const server =
-    given ??
-    (await stager?.server(
-      (rest.aside === true || config.mainWorkspaceOnly === true) && rest.firstContent !== true,
-    ))
+  const server = given ?? (await stager?.server(writtenToMain(rest) === undefined))
   const db = server ? server.db : (await bootstrapDatabase(config)).db
   try {
     // The operator's own shell: a bundle's templates come in, as its code does (story 336).

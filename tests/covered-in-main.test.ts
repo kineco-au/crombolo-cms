@@ -78,7 +78,7 @@ async function site() {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

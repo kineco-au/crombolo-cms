@@ -1,21 +1,25 @@
 /**
- * Story 716: the bottom bar of a covered page in Main, as the server answers it. Which buttons
- * show (`GET workspaces/save-choices`), an administrator's plain Save keeping the draft in Main
- * on the record, and the workspaces a page is saved into from Main: one already changing it,
- * one waiting for approval and one not the person's refused.
+ * Story 716: the bottom bar of a page open in Main, as the server answers it. Nothing is saved
+ * there (story 1119): the workspaces a page is saved into from Main are named, and one already
+ * changing it, one waiting for approval and one not the person's are refused.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DRAFT_IN_MAIN_DETAIL } from '@crombolo/content'
 import { ContentTypeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  ASKS_MAIN,
+  BACKOFFICE,
+  type Harness,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
+import { pagesInMain } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
-const DRAFT = { 'crombolo-draft-in-main': 'true' }
 
 const type = (
   alias: string,
@@ -91,7 +95,7 @@ async function site(config: Record<string, unknown> = {}) {
   files['components/workflows/editorial.ts'] = workflow('editorial', 'Editorial', 'policy', true)
   writeFiles(root, files)
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -134,14 +138,13 @@ async function site(config: Record<string, unknown> = {}) {
     values: values(`${name} text`),
     variants: [{ culture: null, segment: null, name }],
   })
-  /** A page made in Main by the administrator's plain Save: answers its key. */
-  const page = async (typeAlias: string, name: string) => {
-    const made = await ok(
-      await call(admin, 'POST', `${V1}/document`, await newPage(typeAlias, name), DRAFT),
-      201,
-    )
-    return made.headers.get('umb-generated-resource') as string
-  }
+  /** A page live in Main: answers its key. */
+  const page = async (typeAlias: string, name: string) =>
+    (
+      await pagesInMain(admin, [{ type: typeAlias, name, values: { body: `${name} text` } }], {
+        reason: 'Set up',
+      })
+    )[0] as string
   const read = async (who: Harness, key: string, headers: Record<string, string> = {}) => {
     const response = await call(who, 'GET', `${V1}/document/${key}`, undefined, headers)
     const body = (await response.json()) as {
@@ -209,55 +212,24 @@ async function site(config: Record<string, unknown> = {}) {
 }
 
 describe(`which buttons a page in Main shows (${dialectUnderTest}, story 716)`, () => {
-  test('a page no workflow covers keeps its buttons; a covered one asks by who is asking', async () => {
+  test('nothing is saved or published there, whoever asks, with a workflow or without', async () => {
     const s = await site()
     const plain = await s.page('plain', 'Opening hours')
     const notice = await s.page('notice', 'Recall notice')
-    const policy = await s.page('policy', 'Returns policy')
-
-    expect(await s.choices(s.people.editor, `page=${plain}`)).toEqual({
-      covered: false,
-      saveInMain: false,
-      withoutApproval: false,
-      publish: 'keep',
-      offered: true,
-      into: false,
-    })
-    // Legal lets no publisher skip it: only an administrator publishes, with a reason.
-    expect(await s.choices(s.admin, `page=${notice}`)).toMatchObject({
-      covered: true,
-      saveInMain: true,
-      publish: 'reason',
-    })
-    expect(await s.choices(s.people.editor, `page=${notice}`)).toMatchObject({
-      covered: true,
-      saveInMain: false,
-      publish: 'none',
-    })
-    // Editorial lets a publisher skip it; a writer, who may not publish, still sees none.
-    expect((await s.choices(s.people.editor, `page=${policy}`)).publish).toBe('skip')
-    expect((await s.choices(s.people.writer, `page=${policy}`)).publish).toBe('none')
-    expect((await s.choices(s.admin, `page=${policy}`)).publish).toBe('skip')
-  })
-
-  test('a new page beneath a covered one is covered from the start', async () => {
-    const s = await site()
-    const notice = await s.page('notice', 'Recall notice')
-    const below = await s.choices(
-      s.people.editor,
-      `parent=${notice}&type=${await s.typeKey('notice')}&name=Child`,
-    )
-    expect(below).toMatchObject({ covered: true, saveInMain: false, publish: 'none' })
-    const plain = await s.choices(s.people.editor, `parent=&type=${await s.typeKey('plain')}`)
-    expect(plain.covered).toBe(false)
+    for (const who of [s.admin, s.people.editor, s.people.writer])
+      for (const asked of [
+        `page=${plain}`,
+        `page=${notice}`,
+        `parent=${notice}&type=${await s.typeKey('notice')}&name=Child`,
+      ])
+        expect(await s.choices(who, asked)).toEqual({
+          covered: true,
+          saveInMain: false,
+          withoutApproval: false,
+          publish: 'keep',
+          into: false,
+        })
     expect((await s.call(s.people.editor, 'GET', `${WORKSPACES}/save-choices`)).status).toBe(400)
-  })
-
-  test('a page whose workflow is turned off keeps its buttons', async () => {
-    const s = await site()
-    const notice = await s.page('notice', 'Recall notice')
-    await s.ok(await s.call(s.admin, 'POST', `${APPROVALS}/switch/legal`, { on: false }))
-    expect((await s.choices(s.people.editor, `page=${notice}`)).covered).toBe(false)
   })
 
   test('the workspaces offered: open, the person’s to change, not waiting; whose, how many changes, and whether one is to this page', async () => {
@@ -295,13 +267,13 @@ describe(`which buttons a page in Main shows (${dialectUnderTest}, story 716)`, 
   })
 })
 
-describe(`a page nothing covers, where Main can be changed (${dialectUnderTest}, story 777)`, () => {
-  test('is offered a workspace, a new page too; opening it reads whether there is one, choosing lists them', async () => {
+describe(`a page is told of the workspaces to save into (${dialectUnderTest}, story 777)`, () => {
+  test('a new page too; opening it reads whether there is one, choosing lists them', async () => {
     const s = await site()
     const plain = await s.page('plain', 'Opening hours')
     const fresh = `parent=&type=${await s.typeKey('plain')}`
     for (const asked of [`page=${plain}`, fresh])
-      expect(await s.choices(s.people.editor, asked)).toMatchObject({ offered: true, into: false })
+      expect(await s.choices(s.people.editor, asked)).toMatchObject({ into: false })
     expect((await s.choices(s.people.editor, `page=${plain}&workspaces=true`)).workspaces).toEqual(
       [],
     )
@@ -311,7 +283,7 @@ describe(`a page nothing covers, where Main can be changed (${dialectUnderTest},
     await s.workspace(s.people.editor, 'Harbour news')
     for (const asked of [`page=${plain}`, fresh]) {
       const opened = await s.choices(s.people.editor, asked)
-      expect(opened).toMatchObject({ covered: false, offered: true, into: true })
+      expect(opened).toMatchObject({ into: true })
       expect(opened).not.toHaveProperty('workspaces')
     }
     const listed = await s.choices(s.people.editor, `page=${plain}&workspaces=true`)
@@ -321,84 +293,33 @@ describe(`a page nothing covers, where Main can be changed (${dialectUnderTest},
     ])
     // Another person's workspaces are not theirs to save into.
     expect(await s.choices(s.people.writer, `page=${plain}`)).toMatchObject({
-      offered: true,
-      into: false,
-    })
-  })
-
-  test('saved into a workspace it leaves Main alone; one already changing it refuses; a plain save is Main’s', async () => {
-    const s = await site()
-    const plain = await s.page('plain', 'Opening hours')
-    const spring = await s.workspace(s.people.editor, 'Spring campaign')
-    const into = { 'crombolo-workspace': spring, 'crombolo-saved-from-main': 'true' }
-    await s.ok(await s.save(s.people.editor, plain, 'In spring', into))
-    expect((await s.read(s.people.editor, plain)).body).toBe('Opening hours text')
-    const again = await s.save(s.people.editor, plain, 'Again', into)
-    expect(again.status).toBe(409)
-    expect(((await again.json()) as { title: string }).title).toBe(
-      'Spring campaign already changes this page.',
-    )
-    await s.ok(await s.save(s.people.editor, plain, 'In Main'))
-    expect((await s.read(s.people.editor, plain)).body).toBe('In Main')
-    expect((await s.read(s.people.editor, plain, { 'crombolo-workspace': spring })).body).toBe(
-      'In spring',
-    )
-  })
-
-  test('nothing is offered on a site whose content is locked', async () => {
-    const s = await site({ contentEditing: 'locked' })
-    expect(await s.choices(s.admin, `parent=&type=${await s.typeKey('plain')}`)).toMatchObject({
-      covered: false,
-      offered: false,
       into: false,
     })
   })
 })
 
-describe(`an administrator's plain Save keeps the draft in Main (${dialectUnderTest}, story 716)`, () => {
-  test('saved in Main, publishing nothing, on the record; refused to anyone else and without the header', async () => {
+describe(`a save in Main (${dialectUnderTest}, story 1119)`, () => {
+  test('is refused, an administrator’s too, and with what an earlier back office sent to keep a draft', async () => {
     const s = await site()
-    const notice = await s.page('notice', 'Recall notice')
-    expect((await s.audit(notice)).at(-1)?.detail).toBe(DRAFT_IN_MAIN_DETAIL(['Legal']))
-
-    await s.ok(await s.save(s.admin, notice, 'Draft in Main', DRAFT))
-    const now = await s.read(s.admin, notice)
-    expect(now.body).toBe('Draft in Main')
-    expect(now.state).not.toBe('Published')
-    const audited = await s.audit(notice)
-    expect(audited.at(-1)?.detail).toBe('Saved as a draft in Main, which "Legal" covers')
-
-    // The same save without it meets the covered refusal, as does anyone else's with it.
-    expect((await s.save(s.admin, notice, 'No header')).status).toBe(409)
-    const editor = await s.save(s.people.editor, notice, 'Editor', DRAFT)
-    expect(editor.status).toBe(409)
-    expect(((await editor.json()) as { operationStatus: string }).operationStatus).toBe('Covered')
-    expect((await s.read(s.admin, notice)).body).toBe('Draft in Main')
-
-    // A publish is never let past by it.
-    const published = await s.call(
-      s.admin,
-      'PUT',
-      `${V1}/document/${notice}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      DRAFT,
-    )
-    expect(published.status).toBe(409)
-  })
-
-  test('where Main takes changes only from a workspace there is no plain Save', async () => {
-    const s = await site({ mainWorkspaceOnly: true })
-    const made = await s.call(
-      s.admin,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('plain', 'Opening hours'),
-      DRAFT,
-    )
-    expect(made.status).toBe(409)
-    expect(
-      await s.choices(s.admin, `parent=&type=${await s.typeKey('plain')}&name=Opening%20hours`),
-    ).toMatchObject({ covered: true, saveInMain: false, publish: 'keep' })
+    for (const type of ['plain', 'notice']) {
+      const page = await s.page(type, 'Opening hours')
+      for (const header of ['x-nothing', 'crombolo-draft-in-main']) {
+        const refused = await s.call(
+          s.admin,
+          'PUT',
+          `${V1}/document/${page}`,
+          {
+            template: null,
+            values: [{ alias: 'body', culture: null, segment: null, value: 'Typed' }],
+            variants: [{ culture: null, segment: null, name: 'Opening hours' }],
+          },
+          { 'if-match': '*', [ASKS_MAIN]: 'true', [header]: 'true' },
+        )
+        expect(refused.status).toBe(409)
+        expect(await refused.json()).toMatchObject({ operationStatus: 'Covered' })
+        expect((await s.read(s.admin, page)).body).toBe('Opening hours text')
+      }
+    }
   })
 })
 

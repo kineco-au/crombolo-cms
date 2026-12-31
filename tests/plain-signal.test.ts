@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import { FormEntryRepository, UserGroupRepository } from '@crombolo/data'
 import { compileSeed, installBundleContent, seedKey } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'plain-signal')
@@ -46,6 +45,7 @@ beforeAll(async () => {
   const dir = join(root, 'seed-package')
   writeSeedPackage(build, dir)
   await installBundleContent(h.server.db, h.server.config, {
+    firstContent: true,
     bundle: dir,
     withoutSchema: true,
     withoutFiles: true,
@@ -211,7 +211,6 @@ describe('Plain Signal', () => {
   })
 
   test('an article is changed in a workspace, never published in Main, administrators included', async () => {
-    aboutMain('1119')
     // A seeded page's key comes from its path.
     const key = seedKey('content/plain-signal/health/antibiotics-designed-from-scratch')
     const published = await h.put(`${V1}/document/${key}/publish`, {

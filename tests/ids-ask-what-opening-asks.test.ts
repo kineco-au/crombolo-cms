@@ -14,7 +14,6 @@ import {
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { listRoutes } from '../packages/server/src/route-table.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -137,7 +136,6 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
   }
 
   beforeAll(async () => {
-    aboutMain('1119')
     site = await hostedContent()
     const { h, db } = site
     theirs = await itemsCalled(site, 'Theirs')

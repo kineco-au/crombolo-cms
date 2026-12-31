@@ -957,8 +957,8 @@ export interface ChangeTransferOptions {
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
   /**
-   * Story 695: sends a change applied as it came for approval where a workflow covers it here,
-   * or leaves it staged under Main merge-only; undefined where it is merged as it is.
+   * Sends a change applied as it came for approval where a workflow covers it here, or leaves it
+   * for its owner to publish; undefined where it is merged as it is, on a locked site.
    */
   sendStaged?: (
     workspace: Workspace,

@@ -8,7 +8,6 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { typeTemplateKey } from '@crombolo/core'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { notShipped, SHIPPED_IN_LIBRARY } from './support/shipped.ts'
 
@@ -147,7 +146,6 @@ describe('content types', () => {
   })
 
   test('persists tabs and properties, in order', async () => {
-    aboutMain('1119')
     const h = await harness()
     const contentTab = crypto.randomUUID()
     const seoTab = crypto.randomUUID()
@@ -367,7 +365,6 @@ describe('content types', () => {
   })
 
   test('flipping a type to an element drops what a route needs, so the file stays valid', async () => {
-    aboutMain('1119')
     const h = await harness()
     // A page type with a template and children, as an ordinary one has.
     const created = await h.post(
@@ -442,7 +439,6 @@ describe('content types', () => {
   })
 
   test('offers only flagged element types in the library', async () => {
-    aboutMain('1119')
     const h = await harness()
     await h.post(
       `${V1}/document-type`,

@@ -141,9 +141,9 @@ const asWorkSite = (s: OperationsSite): WorkSite => {
 
 /** Two sites with a page type `kept`, made in the first and taken by the second. */
 async function pair() {
-  const from = await operationsSite({ writesMain: '1119', config: CONFIG })
+  const from = await operationsSite({ config: CONFIG })
   sites.push(from)
-  const to = await beside(() => operationsSite({ writesMain: '1119', config: CONFIG }))
+  const to = await beside(() => operationsSite({ config: CONFIG }))
   sites.push(to)
   for (const s of [from, to]) {
     await giveAdminsInstallCode(s.h)

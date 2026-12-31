@@ -18,7 +18,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -148,7 +147,6 @@ export default function Home({ model }) {
   }, 10_000)
 
   test('is announced to the other nodes as a views instruction', async () => {
-    aboutMain('1119')
     const where = await site()
     const writer = await boot(where, 'writer-node', true)
     await publishHome(writer)

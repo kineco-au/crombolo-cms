@@ -70,6 +70,7 @@ import {
   type TransferChange,
   TransferRunRepository,
   UNDO_SOURCE,
+  type Workspace,
   WorkspaceFileRepository,
   WorkspaceRefusedError,
   WorkspaceRepository,
@@ -1686,7 +1687,19 @@ async function losesDraft(documents: DocumentRepository, page: UndoPage): Promis
   return false
 }
 
-/** Why a file cannot be held in a workspace, for the first that cannot. */
+/** What the change that undoes one is called. */
+export const undoName = ({ name }: { name: string | null }): string => `Undo ${name ?? 'a change'}`
+
+const BACK_IN_BIN =
+  'What was deleted from the recycle bin goes back there, which is done in Main only.'
+
+/** Whether all it does is put back in the bin what was deleted from it. */
+const onlyBackInBin = ({ pages, files, folders, orders }: ChangeUndo): boolean =>
+  pages.length > 0 &&
+  files.length + folders.length + orders.length === 0 &&
+  pages.every((page) => page.wasInBin && page.remake !== undefined)
+
+/** Why it can't be a change to publish, for the first thing in it that no workspace holds. */
 export function cannotHold(undo: ChangeUndo): string | undefined {
   for (const { path } of undo.files) {
     const why = changeFileProblem(path)
@@ -1694,7 +1707,7 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
   }
   if (undo.folders.some(({ made }) => !made))
     return 'The Library’s folders are the site’s, and are changed in Main.'
-  return undefined
+  return onlyBackInBin(undo) ? BACK_IN_BIN : undefined
 }
 
 /** What of a change its work reopened in a workspace leaves out, as a workspace holds none (story 1018). */
@@ -1727,8 +1740,9 @@ export function reopenedInWorkspace(
 }
 
 /**
- * Opens a workspace holding everything the change touched as it was before it. `within` is a
- * transaction of the caller's, which takes the workspace away again where this fails.
+ * Puts everything the change touched, as it was before it, in a workspace: `into`, one the caller
+ * opened, or one opened here. `within` is a transaction of the caller's. Where this fails with
+ * either, the caller takes the workspace away.
  */
 export async function undoInWorkspace(
   db: Db,
@@ -1736,21 +1750,20 @@ export async function undoInWorkspace(
   principal: Principal,
   schema: WorkspaceSchema | undefined,
   {
-    name = `Undo ${undo.change.name ?? 'a change'}`,
+    name = undoName(undo.change),
     within = false,
-  }: { name?: string; within?: boolean } = {},
+    into,
+  }: { name?: string; within?: boolean; into?: Workspace } = {},
 ): Promise<{ key: string; name: string; notBack: NotBack[] }> {
   const why = cannotHold(undo)
   if (why) throw new UndoRefused(why)
   const workspaces = new WorkspaceRepository(db)
   const store = new WorkspaceFileRepository(db)
-  const opened = await workspaces.open({
-    name: name.slice(0, 255),
-    ownerKey: principal.id,
-  })
+  const opened =
+    into ?? (await workspaces.open({ name: name.slice(0, 255), ownerKey: principal.id }))
   const notBack = await notBackOf(db, undo, true)
   try {
-    await (within ? schema?.snapshot(opened.id, db) : schema?.snapshot(opened.id))
+    if (!into) await (within ? schema?.snapshot(opened.id, db) : schema?.snapshot(opened.id))
     for (const file of undo.files) {
       await store.rebase(opened.id, file.path, file.after, file.after)
       const before =
@@ -1814,7 +1827,7 @@ export async function undoInWorkspace(
       error instanceof DefinitionsRefused
         ? await problemsTold(db, principal, error, opened.id)
         : undefined
-    if (!within) {
+    if (!within && !into) {
       await store.discard(opened.id)
       await workspaces.discard(opened.id, principal.id, { quiet: true })
     }
