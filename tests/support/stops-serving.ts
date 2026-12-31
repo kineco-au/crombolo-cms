@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs'
 import { atStopPoints } from '@crombolo/core'
 import { JobRepository } from '@crombolo/data'
 import { installBundleContent } from '@crombolo/server'
+import { answeredBy } from './as-jobs.ts'
 import { ORIGIN, signedInServer, V1 } from './harness.ts'
-import type { WhatStops } from './stops.ts'
+import { JOB_BEAT_SECONDS, type WhatStops } from './stops.ts'
 
 const what = JSON.parse(readFileSync(process.argv[2] as string, 'utf8')) as WhatStops
 const h = await signedInServer({
@@ -15,6 +16,7 @@ const h = await signedInServer({
   writesMain: '1119',
   keepDatabase: true,
   config: what.config,
+  server: { jobBeatSeconds: JOB_BEAT_SECONDS },
 })
 let times = 0
 atStopPoints((at) => {
@@ -28,7 +30,7 @@ if (what.upload) {
 }
 console.log('It begins.')
 const said: string[] = []
-for (const { method, path, body, workspace, file } of what.requests ?? []) {
+for (const { method, path, body, workspace, file, job } of what.requests ?? []) {
   const sent = file === undefined ? undefined : readFileSync(file)
   const headers = {
     ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -37,17 +39,26 @@ for (const { method, path, body, workspace, file } of what.requests ?? []) {
       ? {
           'content-type': 'application/gzip',
           'crombolo-sha256': new Bun.CryptoHasher('sha256').update(sent).digest('hex'),
-          authorization: `Bearer ${await h.bearer()}`,
         }
       : {}),
+    ...(sent || job ? { authorization: `Bearer ${await h.bearer()}` } : {}),
   }
-  const answer = sent
-    ? await h.server.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body: sent }))
-    : await h.call(path, {
-        method,
-        headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      })
+  const answer =
+    sent || job
+      ? await answeredBy(
+          h.server,
+          new Request(`${ORIGIN}${path}`, {
+            method,
+            headers,
+            body: sent ?? (body === undefined ? undefined : JSON.stringify(body)),
+          }),
+          job,
+        )
+      : await h.call(path, {
+          method,
+          headers,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        })
   said.push(`${method} ${path}: ${answer.status} ${await answer.text()}`)
 }
 if (what.job) {

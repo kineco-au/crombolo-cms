@@ -1,0 +1,108 @@
+/**
+ * A job whose server is killed (story 1257): done where its change is in Main or its workspace is
+ * there, and failed with nothing changed where not, for whoever asks the server started after it.
+ */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { StopPoint } from '@crombolo/core'
+import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE, type Harness, ORIGIN } from './support/harness.ts'
+import type { Cleanup } from './support/one-language-sites.ts'
+import { openOnes, twoChanged } from './support/two-changed.ts'
+
+setDefaultTimeout(600_000)
+
+const API = `${BACKOFFICE}/crombolo/api`
+const cleanup: Cleanup = []
+afterEach(async () => {
+  while (cleanup.length > 0) await cleanup.pop()?.()
+})
+
+interface Job {
+  key: string
+  state: string
+  stage: string | null
+  change?: string
+  problem?: { title: string }
+}
+
+/** How the job of this key ended, asked for until it has. */
+const ended = async (h: Harness, key: string): Promise<Job> => {
+  for (let tries = 0; tries < 200; tries++) {
+    const { items } = await h.json<{ items: Job[] }>(`${API}/changes/jobs`)
+    const job = items.find((one) => one.key === key)
+    if (!job) throw new Error('There is no such job')
+    if (job.state !== 'running' && job.stage !== 'finishing') return job
+    await Bun.sleep(100)
+  }
+  throw new Error('It never ended')
+}
+
+const changesOf = async (h: Harness) =>
+  (await h.json<{ items: Array<{ id: string; name: string; undone?: boolean }> }>(`${API}/changes`))
+    .items
+
+const STOPPED = 'The server stopped before this finished. Nothing was changed. Try again.'
+
+for (const beside of [false, true])
+  describe(`a job whose server is killed (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1257)`, () => {
+    test('a publish and an undo are failed before their commit, and done after it', async () => {
+      const { s, workspace } = await twoChanged(cleanup, beside)
+      let key = 0
+      const killed = async (path: string, point: StopPoint) => {
+        const job = `killed-job-${++key}`
+        const requests = [{ method: 'POST', path: `${API}/${path}`, body: {}, job }]
+        expect(await s.killed({ point, requests }), s.answered()).toBe(true)
+        return s.started(async (h) => {
+          const { state, problem, change } = await ended(h, job)
+          return { state, title: problem?.title, change, changes: (await changesOf(h)).length }
+        })
+      }
+      const publish = `workspaces/${workspace}/publish`
+      const before = await s.started(async (h) => (await changesOf(h)).length)
+      expect(await killed(publish, 'publish:all-written')).toEqual({
+        state: 'failed',
+        title: STOPPED,
+        change: undefined,
+        changes: before,
+      })
+      const made = await killed(publish, 'publish:to-place')
+      expect(made).toMatchObject({ state: 'done', changes: before + 1 })
+      const undo = `changes/${made.change}/revert`
+      expect(await killed(undo, 'publish:all-written')).toMatchObject({
+        state: 'failed',
+        title: STOPPED,
+        changes: before + 1,
+      })
+      expect(await killed(undo, 'publish:to-place')).toMatchObject({
+        state: 'done',
+        changes: before + 2,
+      })
+    })
+
+    test('a staging is failed with no workspace left, and asked for again is done', async () => {
+      const { s, workspace } = await twoChanged(cleanup, beside)
+      const sent = await s.h.server.fetch(
+        new Request(`${ORIGIN}${API}/workspaces/${workspace}/change`, {
+          headers: { authorization: `Bearer ${await s.h.bearer()}` },
+        }),
+      )
+      expect(sent.status).toBe(200)
+      const file = join(s.folder, 'change.tgz')
+      writeFileSync(file, new Uint8Array(await sent.arrayBuffer()))
+      expect((await s.h.del(`${API}/workspaces/${workspace}`)).status).toBeLessThan(300)
+      const request = { method: 'PUT', path: `${API}/changes?stage=true`, file }
+      const requests = [{ ...request, job: 'staging-stopped' }]
+      expect(await s.killed({ point: 'staging:part-written', requests })).toBe(true)
+      const [stopped, left] = await s.started(async (h) => [
+        (await ended(h, 'staging-stopped')).state,
+        await openOnes(h),
+      ])
+      expect([stopped, left]).toEqual(['failed', []])
+      expect(await s.killed({ requests: [{ ...request, job: 'staging-again' }] })).toBe(false)
+      expect(
+        await s.started(async (h) => [(await ended(h, 'staging-again')).state, await openOnes(h)]),
+      ).toEqual(['done', ['Spring']])
+    })
+  })
