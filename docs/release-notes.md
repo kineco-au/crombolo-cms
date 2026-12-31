@@ -134,6 +134,10 @@ point at `docs/stories/`.
 
   *Upgrading:* a server of 0.117.0 beside this one shows a request as waiting for approval with nobody asked. It neither publishes nor ends it.
 
+- **A writer's Inbox and pages ask only for what they may see (1217).** Opening them asked for form entries and for a type's files too, and the browser's console showed each refused. Nothing on the screens changes.
+
+  No migration and no new command. *Upgrading:* nothing to do.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.

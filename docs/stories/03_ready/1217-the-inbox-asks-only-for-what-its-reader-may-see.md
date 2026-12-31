@@ -21,7 +21,18 @@ The same day, by the same builder: opening *Content* as a writer gives a 403 in 
 
 ## Acceptance criteria
 
-- [ ] A writer opens *Content* and no request is answered 403.
-- [ ] A writer who may not read form entries opens the Inbox and no request is answered 403.
-- [ ] Someone who may read them sees them as before.
-- [ ] `1138`'s browser test no longer allows for a refused request.
+- [x] A writer opens *Content* and no request is answered 403.
+- [x] A writer who may not read form entries opens the Inbox and no request is answered 403.
+- [x] Someone who may read them sees them as before.
+- [x] `1138`'s browser test no longer allows for a refused request.
+
+## Implementation
+
+**The test first.** `1138`'s browser test, no longer allowing for a refused request and starting at *Content*, showed both: 403 from `GET types/<key>/files`, and 403 from `GET form-entries`.
+
+- **The Inbox** (`inbox-view.js`) reads the forms its filters offer only for someone who holds *Read form entries*, by the current user's own permissions (`holds`, `sides.js`), and again where that changes.
+- **A page's *Info*** asks for its type's files to offer *Edit template*. `typeTemplateHooks` (`type-tabs.js`) asks only for someone who may open *Components*, whom the server lets read them.
+- **The other kinds** need nothing. The Inbox's own list answers only the kinds its reader may read, whether workflows are on is answered to everyone, and the received files are on the live side alone, where the Inbox shows only to someone who may read entries.
+- **No command and no setting:** the server answers as it did.
+
+**Tests:** `tests/browser/writer-reads.browser.ts`: a writer opens *Content*, a page's *Info* and the Inbox with nothing refused, and an administrator still has *Edit template* and the forms. `1138`'s browser test starts at *Content* and allows for nothing.

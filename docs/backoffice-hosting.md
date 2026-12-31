@@ -746,11 +746,13 @@ covers the item in Main (story 867): a new one is named in `SAVING_ACTIONS` too,
 
 A page's template is its type's (story 498). The page's Info names it and, for those who may
 change it, offers "Edit template", which opens the type's Template tab: the fork asks
-`umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
+`umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files, asking for
+them only for someone who may open Components (story 1217).
 
 The Inbox is the section `Crombolo.Section.Approvals`, its tab after Site. It is no area a group holds (story 854): the current
 user's `allowedSections` has it for whoever `seesInbox` (`ports.ts`), as [permissions](permissions.md#the-inbox) says. It has no sidebar (story `632`): `inbox-view.js` is the list with its pills and filters,
 `inbox-item.js` the chosen item beside it, and `inbox-model.js` the address, the pills and the rows.
+The forms its filters offer are asked for only for someone who may read form entries (story `1217`).
 The views `approvals`, `entries` and `received` in the manifest are addresses from before, which open the
 same element.
 
