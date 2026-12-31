@@ -93,6 +93,7 @@ export default class WorkspaceList extends BaseCommand {
           updatedAt: string | null
           conflicts?: number
           sent?: boolean
+          requested?: boolean
           approvedAt?: string | null
           linked?: unknown
           goLive?: ShownGoLive
@@ -130,7 +131,7 @@ export default class WorkspaceList extends BaseCommand {
           : w.approvedAt
             ? `  approved since ${w.approvedAt.slice(0, 16).replace('T', ' ')}`
             : w.sent
-              ? '  waiting for approval'
+              ? `  ${w.requested ? 'requested' : 'waiting for approval'}`
               : ''
         this.say(
           `  ${w.name.padEnd(32)} ${w.state.padEnd(7)} ${(w.updatedAt ?? '').slice(0, 16)}${sent}${w.release ? `  in release ${w.release.name}` : ''}${w.conflicts ? `  ${w.conflicts} in conflict` : ''}${link ? `  linked to ${standingWords(link)}` : ''}`,

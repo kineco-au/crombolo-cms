@@ -29,6 +29,7 @@ import {
 } from './workspace-client.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
 import { barLabel, besideName } from './workspace-request-model.js'
+import { withAsk } from './workspace-scheduling-model.js'
 import { showScheduling, showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
@@ -637,7 +638,7 @@ export async function deleteWorkspace(host, workspace) {
 
 /**
  * What follows the switch in the strip: for the workspace the tab is in, how many changes it holds
- * and *Publish* or *Send for approval* (story 1115, `besideName`), then icons, each with its words
+ * and *Publish*, *Request to publish* or *Send for approval* (story 1115, `besideName`), then icons, each with its words
  * as a tooltip: a new workspace, sharing and deleting. In Main the last two do nothing, and say why.
  */
 export class CromboloWorkspaceControlsElement extends UmbLitElement {
@@ -651,6 +652,8 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
   #workspaces = []
   #changes = 0
   #request = { state: 'open' }
+  /** Story 1138: the workspace read alone, where it may be one to ask for. */
+  #alone
 
   constructor() {
     super()
@@ -681,9 +684,12 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
     const current = here()
     this.#changes = current ? await heldIn(current.key) : 0
-    this.#request = await requestOf(
-      current ? this.#workspaces.find((w) => w.key === current.key) : undefined,
-    )
+    const listed = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
+    this.#request = await requestOf(listed)
+    this.#alone =
+      listed && this.#changes > 0 && !listed.covered && !listed.sent
+        ? await workspacesApi.view(listed.key).catch(() => undefined)
+        : undefined
     this.requestUpdate()
   })
 
@@ -772,7 +778,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
     const { count, main, others } = besideName({
-      view,
+      view: withAsk(view, this.#alone),
       changes: this.#changes,
       ...this.#request,
       publish: merge,

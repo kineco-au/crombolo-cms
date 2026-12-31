@@ -9,6 +9,11 @@ export const SEND_LABEL = 'Send for approval'
 export const WAITING_LABEL = 'Waiting for approval'
 export const SENT_BACK_LABEL = 'Sent back'
 export const WITHDRAW_LABEL = 'Withdraw'
+/** Story 1138: asked to be published by someone who may not. */
+export const REQUEST_LABEL = 'Request to publish'
+export const REQUESTED_LABEL = 'Requested'
+export const SENT_BACK_ACTION = 'Send back'
+export const REQUESTED_READ_ONLY_LINE = "Requested, so it can't be changed."
 export const VIEW_REQUEST = 'View request'
 export const SEE_CHANGES = 'See changes'
 export const READ_ONLY_LINE = "Waiting for approval, so it can't be changed."
@@ -25,7 +30,9 @@ export const readOnlyLine = (marks) =>
     ? GO_LIVE_WORDS.readOnly
     : marks?.approved === true
       ? APPROVED_READ_ONLY_LINE
-      : READ_ONLY_LINE
+      : marks?.requested === true
+        ? REQUESTED_READ_ONLY_LINE
+        : READ_ONLY_LINE
 /** The site's own words for someone else's request, said beside a Withdraw they may not use. */
 export const NOT_THEIRS = 'Only the person who sent it can withdraw it.'
 
@@ -36,6 +43,7 @@ export const NOT_THEIRS = 'Only the person who sent it can withdraw it.'
 export function requestState(view, answer) {
   // Story 788: a time says more than the approval it stands on.
   if (view?.goLive) return view.goLive.state
+  if (view?.requested) return 'requested'
   if (answer?.request) return answer.request.state === 'approved' ? 'approved' : 'waiting'
   if (view?.approvedAt) return 'approved'
   if (view?.sent) return 'waiting'
@@ -59,8 +67,8 @@ export const shownRequest = (answer) =>
 export const barLabel = (name, state, at, timeZone, now = Date.now()) =>
   GO_LIVE_TAGS[state]
     ? `${name} · ${GO_LIVE_TAGS[state].says}${state === 'scheduled' && at ? ` ${dayMoment(at, timeZone, now)}` : ''}`
-    : state === 'waiting'
-      ? `${name} · ${WAITING_LABEL}`
+    : state === 'waiting' || state === 'requested'
+      ? `${name} · ${state === 'waiting' ? WAITING_LABEL : REQUESTED_LABEL}`
       : state === 'approved'
         ? `${name} · ${APPROVED_LABEL}`
         : state === 'sent-back'
@@ -75,7 +83,7 @@ const PUBLISH_MENU = [
 
 /**
  * Story 1115: what is beside a workspace's name on every screen: how many changes it holds, its
- * one button, *Publish* or *Send for approval*, none while it waits or is empty; and `others`,
+ * one button, *Publish*, *Request to publish* (story 1138) or *Send for approval*, none while it waits or is empty; and `others`,
  * *Withdraw* while it waits for approval and *Change it* once approved.
  *
  * @param {{ view?: any, changes?: number, state?: string, request?: any, publish?: { enabled: boolean, why?: string } }} at
@@ -103,11 +111,13 @@ export function besideName({
     others.push({ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit', enabled: true })
   const offered = { action: 'publish', label: PUBLISH_LABEL, ...publish, menu: PUBLISH_MENU }
   const main = () => {
-    if (!count || ['waiting', 'scheduled', 'cannot-publish'].includes(state)) return undefined
+    if (!count || ['waiting', 'requested', 'scheduled', 'cannot-publish'].includes(state))
+      return undefined
     if (state === 'approved')
       return request?.can?.publish ? { ...offered, enabled: true, why: undefined } : undefined
     if (view.covered && state !== 'not-published')
       return { action: 'send', label: SEND_LABEL, enabled: view.member !== false, menu: [] }
+    if (view.mayAsk) return { action: 'publish', label: REQUEST_LABEL, enabled: true, menu: [] }
     return offered
   }
   return { count, main: main(), others }

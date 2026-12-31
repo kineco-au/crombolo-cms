@@ -31,7 +31,13 @@ export const WAITING_STATES = ['open', 'scheduled', 'not-published'] as const
 export type WaitingState = (typeof WAITING_STATES)[number]
 
 /** Story 1149: how a change stands, as a list says it: its state, and what it waits for. */
-export type ChangeStands = ChangeState | 'staged' | 'waiting' | 'approved' | 'cannot-publish'
+export type ChangeStands =
+  | ChangeState
+  | 'staged'
+  | 'waiting'
+  | 'requested'
+  | 'approved'
+  | 'cannot-publish'
 
 export const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
 
@@ -41,6 +47,7 @@ export const standsOf = (workspace: Workspace): ChangeStands => {
     return workspace.goLive?.reason && !workspace.release ? 'cannot-publish' : state
   if (state !== 'open') return state
   if (workspace.approvedAt) return 'approved'
+  if (workspace.asks) return 'requested'
   if (workspace.sent) return 'waiting'
   return workspace.stagedAsCame ? 'staged' : state
 }
@@ -48,6 +55,8 @@ export const standsOf = (workspace: Workspace): ChangeStands => {
 export interface WaitingChangesOptions {
   /** Whether someone looks round a workspace they are not in, as who decides its request does. */
   looksRound(principal: Principal, workspace: Workspace): Promise<boolean>
+  /** Whether all it holds is told to them, whatever they may open of it. */
+  seesAll(principal: Principal, workspace: Workspace): Promise<boolean>
   /** Story 1117: the pages a change that takes some down passes over. */
   passedOver(workspace: Workspace): Promise<string[]>
   /** Story 1148: whether someone not in a change with no workspace may do all it does. */
@@ -70,12 +79,8 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
 
   const open = async () => (await workspaces.all()).filter((one) => one.state === 'open')
 
-  /** Whether all it holds is told to them, whatever they may open of it. */
-  const seesWhole = async (principal: Principal, workspace: Workspace) =>
-    principal.isAdmin || (await options.looksRound(principal, workspace))
-
   const held = async (principal: Principal, workspace: Workspace) =>
-    readHeld(db, principal, workspace, await seesWhole(principal, workspace))
+    readHeld(db, principal, workspace, await options.seesAll(principal, workspace))
 
   const ownersOf = async (list: readonly Workspace[]) =>
     new Map(
@@ -88,7 +93,9 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
   /** When one waiting for approval was asked to be published. */
   const askedOf = async (workspace: Workspace) => {
     if (!workspace.sent || workspace.approvedAt) return {}
-    const at = (await new WorkspaceRequestRepository(db).waitingFor(workspace.id))?.publishAt
+    const waiting =
+      workspace.asks ?? (await new WorkspaceRequestRepository(db).waitingFor(workspace.id))
+    const at = waiting?.publishAt
     return at ? { asked: { at } } : {}
   }
 

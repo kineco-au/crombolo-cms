@@ -494,6 +494,8 @@ export async function publishWorkspaces(
     settle?: string[]
     /** Story 1117: when the pages it puts up are unpublished again; null for never. */
     until?: Date | null | undefined
+    /** Story 1138: now, though it was requested for a time. */
+    now?: boolean
   },
   /** Story 788: scheduled for then, rather than published now. */
   at?: Date,
@@ -506,7 +508,7 @@ export async function publishWorkspaces(
     accept: flags['accept-lossy'] ?? [],
     rehearse,
     ...(release ? {} : { workspaces: keys }),
-    ...(goesLiveAt ? { at: goesLiveAt } : {}),
+    ...(goesLiveAt || flags.now ? { at: goesLiveAt } : {}),
     ...(flags.until === undefined ? {} : { until: flags.until?.toISOString() ?? null }),
   }
   // One published on its approvals answers with its request, not with the pages.

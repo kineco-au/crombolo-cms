@@ -130,13 +130,15 @@ export function mergeRows(workspaces) {
             ? { icon: 'icon-download-alt', tone: 'warning', label: 'Staged from another site' }
             : w.goLive
               ? { icon: 'icon-time', tone: 'default', label: goLiveTag(w.goLive).says }
-              : w.sent
-                ? w.approvedAt
-                  ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
-                  : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
-                : !w.member
-                  ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
-                  : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
+              : w.requested
+                ? { icon: 'icon-time', tone: 'default', label: 'Requested' }
+                : w.sent
+                  ? w.approvedAt
+                    ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
+                    : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
+                  : !w.member
+                    ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
+                    : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
       const merge =
         w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
@@ -239,7 +241,7 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
     // Story 668: sent for approval where a workflow covers it, and its request once sent.
     const view = workspaces.find((w) => w.key === current.key)
     // Story 788: one with a time and no request has none to show.
-    if (state !== 'open' && !(view?.goLive && !view.approvedAt))
+    if (!['open', 'requested'].includes(state) && !(view?.goLive && !view.approvedAt))
       items.push({ action: 'request', section: 'actions', label: 'View request' })
     const decided = state !== 'open' && state !== 'sent-back'
     const send = !decided && view?.covered && view.member && changes > 0
@@ -642,7 +644,7 @@ export function workspaceRows({ current, workspaces }) {
             ? {
                 tag: w.approvedAt
                   ? { says: 'Approved', color: 'positive' }
-                  : { says: 'Waiting for approval', color: 'default' },
+                  : { says: w.requested ? 'Requested' : 'Waiting for approval', color: 'default' },
                 about: [
                   w.owner,
                   w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
@@ -935,6 +937,12 @@ export const workspacesApi = {
   /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
   send: (key, body, ahead) => call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead) }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** Story 1138: the groups that may publish it, `{ groups: [{ key, name, chosen }] }`. */
+  publishGroups: (key) => call(`/${key}/request-publish`),
+  /** Asked for of those chosen: `{ groups, note, at, until }`. */
+  requestPublish: (key, body) => call(`/${key}/request-publish`, { method: 'POST', body }),
+  /** One asked for, sent back with a note by someone who may publish it. */
+  decline: (key, note) => call(`/${key}/decline`, { method: 'POST', body: { note } }),
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */

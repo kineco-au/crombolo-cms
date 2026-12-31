@@ -10,8 +10,6 @@ import {
   ApprovalNoticeRepository,
   ContentTypeRepository,
   DbDate,
-  readAllWorkflows,
-  WORKFLOWS_KEY,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -29,6 +27,7 @@ import {
   API,
   another,
   closeSites,
+  cover,
   type Shown,
   type Site,
   site,
@@ -85,34 +84,6 @@ const raised = async (s: Site) =>
         : undefined,
     }
   })
-
-/** A workflow synced since, over this type. */
-async function cover(s: Site, typeAlias: string, name: string) {
-  const all = await readAllWorkflows(s.db)
-  const [like] = all
-  if (!like) throw new Error('No workflow is synced.')
-  const text = JSON.stringify(like)
-  const {
-    alias,
-    name: called,
-    appliesTo,
-  } = like.workflow as unknown as {
-    alias: string
-    name: string
-    appliesTo: { contentTypes: string[] }
-  }
-  const made = JSON.parse(
-    text
-      .replaceAll(`"${alias}"`, '"notesReview"')
-      .replaceAll(`"${called}"`, JSON.stringify(name))
-      .replaceAll(`"${appliesTo.contentTypes[0]}"`, `"${typeAlias}"`),
-  )
-  await s.db.q
-    .updateTable('key_value')
-    .set({ value: JSON.stringify([...all, made]) })
-    .where('key', '=', WORKFLOWS_KEY)
-    .execute()
-}
 
 const lockOut = (s: Site, user: string, locked: boolean) =>
   s.db.q

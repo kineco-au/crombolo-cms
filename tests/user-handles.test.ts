@@ -10,7 +10,7 @@ import {
   handlesIn,
   isHandle,
   migrate,
-  movedFromMainMigration,
+  publishRequestsMigration,
   readState,
   UserRepository,
   userHandlesMigration,
@@ -121,7 +121,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      movedFromMainMigration.to,
+      publishRequestsMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
@@ -133,8 +133,9 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddChangesOnly',
       'AddWorkspaceUntil',
       'AddMovedFromMain',
+      'AddPublishRequests',
     ])
-    expect(await readState(db)).toBe(movedFromMainMigration.to)
+    expect(await readState(db)).toBe(publishRequestsMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

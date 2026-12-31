@@ -160,6 +160,14 @@ import {
 } from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
+import {
+  ASKED_SAID,
+  type AskedView,
+  type AskerTold,
+  createPublishRequests,
+  noteAsked,
+  type PublishRequests,
+} from './publish-requests.ts'
 import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
@@ -171,7 +179,12 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { standsOf, timeOf } from './waiting-changes.ts'
-import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
+import {
+  mayDraftInMain,
+  type TellOptions,
+  type Told,
+  withoutApprovalRefused,
+} from './without-approval.ts'
 import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
@@ -485,6 +498,11 @@ export interface WorkspaceView {
   linked?: { site: string; name: string }
   /** Story 664: sent for approval and not merged, so read only until it is decided. */
   sent: boolean
+  /** Story 1138: asked to be published by someone who may not, and not answered. */
+  requested: boolean
+  /** The request, for whoever may open it; and whether the person asking may make one. */
+  asks?: AskedView | undefined
+  mayAsk?: boolean
   /** Story 1148: only a change: in no list of workspaces, and read only until it is made one. */
   changeOnly: boolean
   /** Story 787: since when it is approved and waiting to be merged; null otherwise. */
@@ -587,14 +605,18 @@ const viewOf = (
     (workspace.goLive ? workspace.stagedAsCame : workspace.stagedReadOnly === true),
   sent: workspace.sent === true,
   changeOnly: workspace.changeOnly,
+  requested: workspace.asks !== undefined,
   approvedAt: workspace.approvedAt?.toISOString() ?? null,
   mayPublish:
     !covered &&
     !workspace.release &&
+    !workspace.asks &&
     (mayMerge(workspace, principal, mayApply) || mayMergeApproved(workspace, principal, mayApply)),
   covered,
   mayRelease:
-    (releasable || workspace.release !== undefined) && mayMergeOpen(workspace, principal, mayApply),
+    (releasable || workspace.release !== undefined) &&
+    !workspace.asks &&
+    mayMergeOpen(workspace, principal, mayApply),
   ...(workspace.release
     ? { release: { key: workspace.release.key, name: workspace.release.name } }
     : {}),
@@ -628,6 +650,7 @@ export const MAIN_VIEW = {
   conflicts: 0,
   staged: false,
   sent: false,
+  requested: false,
   approvedAt: null,
   mayPublish: false,
   covered: false,
@@ -761,7 +784,7 @@ export const SENT = { title: 'Waiting for approval', detail: SENT_READ_ONLY } as
 /** Story 787: why one approved and waiting to be merged takes no change. */
 export const APPROVED_READ_ONLY = "Approved, so it can't be changed."
 
-type SentWorkspace = Pick<Workspace, 'approvedAt' | 'goLive'>
+type SentWorkspace = Pick<Workspace, 'approvedAt' | 'goLive' | 'asks'>
 
 /** Story 788: scheduled, and nothing else: no workflow covered it. */
 const onlyScheduled = (workspace: SentWorkspace): boolean =>
@@ -773,7 +796,9 @@ export const sentReadOnly = (workspace: SentWorkspace): string =>
     ? GO_LIVE_SAID.readOnly
     : workspace.approvedAt
       ? APPROVED_READ_ONLY
-      : SENT_READ_ONLY
+      : workspace.asks
+        ? ASKED_SAID.readOnly
+        : SENT_READ_ONLY
 
 /** The same, as a problem's title and detail. Pure. */
 export const sentProblem = (workspace: SentWorkspace) =>
@@ -781,7 +806,9 @@ export const sentProblem = (workspace: SentWorkspace) =>
     ? { title: 'Scheduled', detail: GO_LIVE_SAID.readOnly }
     : workspace.approvedAt
       ? { title: 'Approved', detail: APPROVED_READ_ONLY }
-      : SENT
+      : workspace.asks
+        ? { title: 'Requested', detail: ASKED_SAID.readOnly }
+        : SENT
 
 /** "Prices is waiting for approval", or approved: for what another workspace asks of it. Pure. */
 export const sentWords = (workspace: SentWorkspace & { name: string }, quoted = true): string =>
@@ -792,11 +819,13 @@ const sentState = (workspace: SentWorkspace): string =>
     ? 'scheduled'
     : workspace.approvedAt
       ? 'approved and not published yet'
-      : 'waiting for approval'
+      : workspace.asks
+        ? 'requested'
+        : 'waiting for approval'
 
 /** Story 968: why an open workspace is in use however long nobody has worked in it. Pure. */
 export const inUseWords = (
-  workspace: Pick<Workspace, 'approvedAt' | 'goLive' | 'release' | 'sent'>,
+  workspace: Pick<Workspace, 'approvedAt' | 'asks' | 'goLive' | 'release' | 'sent'>,
 ): string | undefined =>
   workspace.release
     ? `It is in the release “${workspace.release.name}”.`
@@ -806,7 +835,7 @@ export const inUseWords = (
 
 /** Story 1148: what has to be done before a change is made a workspace; undefined where nothing has. Pure. */
 export const notEditable = (
-  workspace: Pick<Workspace, 'approvedAt' | 'goLive' | 'release' | 'sent'>,
+  workspace: Pick<Workspace, 'approvedAt' | 'asks' | 'goLive' | 'release' | 'sent'>,
 ): string | undefined =>
   workspace.release
     ? `It is in the release “${workspace.release.name}”: take it out first.`
@@ -831,6 +860,9 @@ const OPEN_WHILE_SENT = new Set([
   'groups',
   'send',
   'withdraw',
+  // Story 1138: asked for twice, or sent back by someone asked.
+  'request-publish',
+  'decline',
   // Story 1148: refused there, with what to do first.
   'editable',
   'without-approval',
@@ -1036,7 +1068,8 @@ export const mayMerge = (
   principal: Principal,
   mayApply: (principal: Principal) => boolean,
 ): boolean =>
-  (!workspace.sent || onlyScheduled(workspace)) && mayMergeOpen(workspace, principal, mayApply)
+  (!workspace.sent || onlyScheduled(workspace) || workspace.asks !== undefined) &&
+  mayMergeOpen(workspace, principal, mayApply)
 
 /** Story 787: whether someone may merge one approved and waiting, by the same rule. */
 export const mayMergeApproved = (
@@ -1051,7 +1084,9 @@ const mayMergeOpen = (
   mayApply: (principal: Principal) => boolean,
 ): boolean =>
   workspace.state === 'open' &&
-  (principal.isAdmin || mayUse(workspace, principal)) &&
+  (principal.isAdmin ||
+    mayUse(workspace, principal) ||
+    workspace.askedOf === normaliseUuid(principal.id)) &&
   (!workspace.stagedChanges || mayApply(principal))
 
 /** Each item's kind and where it stands in each of `places`, a workspace or Main, by its key. */
@@ -2009,6 +2044,8 @@ export function createWorkspacesApi(
     tell?: (told: Told) => Promise<void>
     /** Story 787: whoever sent and held a workspace, told it is approved and ready to merge. */
     tellReady?: (ready: ReadyToMerge) => Promise<void>
+    /** Story 1138: what e-mails whoever asked for a publish. */
+    askerEmail?: () => TellOptions
     /** Story 788: whoever scheduled a workspace, told it can't be, or was not, published. */
     tellGoLive?: (told: GoLiveTold) => Promise<void>
     /** Story 788: the files of a publish a server stopped in, put right. */
@@ -2071,16 +2108,23 @@ export function createWorkspacesApi(
     ...(await Promise.all(inUse.map((one) => typeKeptTold(db, reader, one, workspace)))),
   ]
 
+  /** All a workspace holds, as `ownRefusals` weighs it. */
+  const seenOf = async (merging: WorkspaceMerging, one: Workspace) => ({
+    plan: await merging.preview(one),
+    files: await options.schema?.()?.plan(one.id),
+  })
+
   /** What of a workspace no workflow covers this person may not change. */
   const ownRefusals = async (
     merging: WorkspaceMerging,
     one: Workspace,
     principal: Principal,
+    seen?: Awaited<ReturnType<typeof seenOf>>,
   ): Promise<string[]> => {
-    const own = await mergeRefusals(db, principal, await merging.preview(one), one)
+    const { plan, files } = seen ?? (await seenOf(merging, one))
+    const own = await mergeRefusals(db, principal, plan, one)
     // Its files need what saving them directly would (stories 376, 377, 650).
-    const schema = options.schema?.()
-    if (schema) own.push(...planRefusals(principal, await schema.plan(one.id), !!one.stagedChanges))
+    if (files) own.push(...planRefusals(principal, files, !!one.stagedChanges))
     return own
   }
 
@@ -2132,14 +2176,53 @@ export function createWorkspacesApi(
     })
   }
 
-  /** A workspace as someone acts in it: a change with no workspace as theirs too, where they may do all it does. */
-  const acting = async (one: Workspace, principal: Principal): Promise<Workspace> =>
+  /**
+   * A workspace as someone acts in it: a change with no workspace as theirs too, where they may do
+   * all it does; and one of those they were asked to publish (story 1138), while that waits.
+   */
+  const acting = async (one: Workspace, principal: Principal): Promise<Workspace> => {
+    const theirs = await actingIn(one, principal)
+    return !mayUse(theirs, principal) && asking.isTold(principal, one)
+      ? { ...theirs, askedOf: normaliseUuid(principal.id) }
+      : theirs
+  }
+
+  const actingIn = async (one: Workspace, principal: Principal): Promise<Workspace> =>
     one.changeOnly &&
     one.state === 'open' &&
     !mayUse(one, principal) &&
     (principal.isAdmin || (await mayDoAll(one, principal)))
       ? { ...one, actsFor: normaliseUuid(principal.id) }
       : one
+
+  /** Story 1138: what a merge does with the requests to publish these: as it runs, and once it has. */
+  const endingAsks = (
+    chosen: readonly Workspace[],
+    by: { id: string; name: string },
+    note: string | null = null,
+  ) => {
+    const told: Array<AskerTold | undefined> = []
+    return {
+      run: {
+        still: async (tx: Db) => {
+          for (const { asks } of chosen) {
+            const ended = asks && (await asking.still(tx, asks))
+            if (ended) return ended
+          }
+          return undefined
+        },
+        closing: async (tx: Db, change: { key: string }) => {
+          for (const one of chosen)
+            told.push(
+              await asking.end(tx, one, by, { state: 'merged', changeKey: change.key, note }),
+            )
+        },
+      },
+      mail: async () => {
+        for (const one of told) await asking.mail(one)
+      },
+    }
+  }
 
   /** Merges one workspace or several as one, as `principal`, auditing each. */
   const mergeNow = async (
@@ -2209,8 +2292,10 @@ export function createWorkspacesApi(
     const publishing = accepted.includes(ACCEPT_SCHEDULED)
       ? goingAhead
       : <T>(work: () => T): T => work()
+    const ending = endingAsks(chosen, principal, noteAsked(asked.note))
     const outcome = await publishing(async () =>
       merging.run(chosen, principal, {
+        ...ending.run,
         accepted,
         rehearse: asked.rehearse === true,
         ...(await userIdOf(db, principal)),
@@ -2236,6 +2321,7 @@ export function createWorkspacesApi(
       )
     if (!outcome.rehearsed) {
       for (const one of chosen) options.onClosed?.(one.key)
+      await ending.mail()
       await untils.makeDue()
       afterWrite(() => void goLive.recheckOthers())
       const together =
@@ -2325,6 +2411,7 @@ export function createWorkspacesApi(
     // Story 681: the changes from other sites it holds are applied by it, as the merge route's.
     const staged = one.stagedChanges ?? []
     const appliedChanges = appliedWith(staged)
+    const ending = endingAsks([one], principal)
     const outcome = await merging
       .run(one, principal, {
         accepted: run.accepted,
@@ -2335,7 +2422,10 @@ export function createWorkspacesApi(
         // Rehearsed as it will be made: on its approval (story 669).
         approved: !run.uncovered,
         ...(run.still ? { still: run.still } : {}),
-        ...(run.closing ? { closing: run.closing } : {}),
+        closing: async (tx, change) => {
+          await ending.run.closing(tx, change)
+          await run.closing?.(tx, change)
+        },
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.told === undefined ? {} : { told: run.told }),
         ...(run.until === undefined ? {} : { until: run.until }),
@@ -2345,6 +2435,7 @@ export function createWorkspacesApi(
         return { ok: false as const, blockers: [error.message] }
       })
     if (!outcome.ok) return { refusals: [], blockers: outcome.blockers }
+    await ending.mail()
     return {
       refusals: [],
       blockers: [],
@@ -2355,6 +2446,19 @@ export function createWorkspacesApi(
       ...(outcome.warnings ? { warnings: outcome.warnings } : {}),
     }
   }
+
+  /** Story 1138: a workspace asked to be published by someone who may not. */
+  const asking: PublishRequests = createPublishRequests({
+    db,
+    email: () => options.askerEmail?.(),
+    seen: (one) => seenOf(mergingHere(), one),
+    refusals: (one, principal, seen) =>
+      ownRefusals(mergingHere(), one, principal, seen as Awaited<ReturnType<typeof seenOf>>),
+    mayMerge: (one, principal) => mayMergeOpen(one, principal, mayApply),
+    mayApply,
+    covered: (one) => coveredByWorkflow(one),
+    changedInMain: (one) => changedInMain(one),
+  })
 
   /** The names of what Main changed since that is in the way of a workspace's merge. */
   const changedInMain = async (one: Workspace): Promise<string[]> => {
@@ -2585,6 +2689,11 @@ export function createWorkspacesApi(
     releases: () => releases.timer,
     untils: () => untils.makeDue(),
     reopen: (principal, one) => requests.settled(principal, one),
+    asked: {
+      still: (tx, request) => asking.still(tx, request),
+      end: (tx, one, by, how) => asking.end(tx, one, by, { state: 'scheduled', ...how }),
+      mail: (told) => asking.mail(told),
+    },
     merge: async (one, principal, { scheduled, ...run }) => {
       const done = await checkedMerge(one, principal, {
         ...run,
@@ -2805,19 +2914,37 @@ export function createWorkspacesApi(
       : refused('Give the time as an ISO date and time.', 400)
   }
 
+  /**
+   * Story 1138: one asked to be published takes the times it was asked with, those still ahead,
+   * where whoever publishes it gives none: as theirs, by their own rights.
+   */
+  const withTimesAsked = (one: Workspace, asked: Record<string, unknown>) => {
+    if (!one.asks) return asked
+    const ahead = (time: Date | null | undefined) =>
+      time && time.getTime() > Date.now() ? time.toISOString() : null
+    return {
+      ...asked,
+      at: asked.at === undefined ? ahead(one.asks.publishAt) : asked.at,
+      until: asked.until === undefined ? ahead(one.until?.at) : asked.until,
+    }
+  }
+
   /** Story 1117: a time to unpublish asked for: null for none, undefined for as it has it. */
   const untilAsked = async (
     one: Workspace,
     principal: Principal,
     asked: Record<string, unknown>,
     at?: Date | null,
-    /** Published past the workflows that cover it, which are not asked of this either. */
-    past = false,
+    /**
+     * `past`: published past the workflows that cover it, which are not asked of this either;
+     * `asking`: set by someone who may not publish it, for whoever does to give it as theirs.
+     */
+    how: { past?: boolean; asking?: boolean } = {},
   ): Promise<WorkspaceUntil | null | Response | undefined> => {
     const time = asked.until === null ? null : timeAsked({ at: asked.until })
     if (time instanceof Response) return time
     try {
-      return await untils.asked(one, principal, time, { at, past })
+      return await untils.asked(one, principal, time, { at, ...how })
     } catch (error) {
       return requestRefused(error)
     }
@@ -2844,7 +2971,7 @@ export function createWorkspacesApi(
     until?: WorkspaceUntil | null,
   ): Promise<Response> => {
     if (one.release) return refused(inReleaseWords(one.release), 409)
-    if (one.sent && !one.approvedAt && !one.goLive) return refused(SENT_READ_ONLY, 409)
+    if (one.sent && !one.approvedAt && !one.goLive && !one.asks) return refused(SENT_READ_ONLY, 409)
     if (!one.approvedAt && (await coveredByWorkflow(one))) return refused(COVERED, 409)
     if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
       return json({ message: LEFT_BEHIND.title, refusals: [LEFT_BEHIND.detail] }, 409)
@@ -2860,6 +2987,7 @@ export function createWorkspacesApi(
         rehearse: asked.rehearse === true,
         ...(answers ? { answers } : {}),
         until,
+        note: noteAsked(asked.note),
       })
       const now = asked.rehearse === true ? one : ((await workspaces.byId(one.id)) ?? one)
       const scheduled = (await scheduledViews([now], principal)).get(now.id)
@@ -2944,15 +3072,19 @@ export function createWorkspacesApi(
    * Story 667: whoever decides its waiting request looks round it; story 675: its approvers
    * too while it is sent back, to take part in its comments. Never a write.
    */
-  const looksRound = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
+  const decidesOn = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
     (workspace.sent === true && (await requests.approves(principal, workspace))) ||
     (await approverIn(db, workspace, principal)) ||
     // Story 693: an administrator opens one in progress from its workflow's page.
     (principal.isAdmin && !principal.ci && (await inAWorkflow(db, workspace)))
 
+  /** They, and (story 1138) someone asked to publish it, who opens in it what they may in Main. */
+  const looksRound = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
+    asking.isTold(principal, workspace) || (await decidesOn(principal, workspace))
+
   /** Whether someone sees all a workspace holds: an administrator, and who decides its request. */
   const seesAll = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
-    principal.isAdmin || (await looksRound(principal, workspace))
+    principal.isAdmin || (await decidesOn(principal, workspace))
 
   /** Story 893: an answer to someone working in these workspaces, by what they may open there. */
   const toMember = async <T>(
@@ -3056,6 +3188,10 @@ export function createWorkspacesApi(
     ...(workspace.goLive
       ? { goLive: (await scheduledViews([workspace], principal)).get(workspace.id) }
       : {}),
+    ...(workspace.asks && (mayUse(workspace, principal) || workspace.askedOf || principal.isAdmin)
+      ? { asks: await asking.view(principal, workspace) }
+      : {}),
+    mayAsk: await mayAsk(principal, workspace),
     ...(workspace.takesDown ? { passedOver: await untils.passedOver(workspace) } : {}),
     ...(workspace.untilMade ? await untilStands(workspace.untilMade) : {}),
     ...(workspace.wentLive
@@ -3072,6 +3208,11 @@ export function createWorkspacesApi(
         }
       : {}),
   })
+
+  const mayAsk = async (principal: Principal, one: Workspace): Promise<boolean> =>
+    options.merge?.() !== undefined &&
+    (await new WorkspaceFileRepository(db).leftBehind(one.id)).length === 0 &&
+    (await asking.mayAsk(principal, one))
 
   const changeSaid = (change: WorkspaceChangeSaid | undefined) => (change ? { change } : {})
 
@@ -3270,17 +3411,26 @@ export function createWorkspacesApi(
     // Story 672: and merges one without approval, whoever it is shared with.
     const adminMerge =
       request.method === 'POST' &&
-      (sub === 'publish' || sub === 'without-approval' || sub === 'unschedule') &&
+      (sub === 'publish' ||
+        sub === 'without-approval' ||
+        sub === 'unschedule' ||
+        sub === 'decline') &&
       !member &&
       principal.isAdmin
+    // Story 1138: someone asked to publish it does, or sends it back.
+    const askedOf =
+      request.method === 'POST' &&
+      !member &&
+      (sub === 'publish' || sub === 'decline' || (sub === 'unschedule' && !found?.asks))
     const adminRead = !usable && principal.isAdmin && (aRead || adminMerge)
     // Story 666: whoever decides its waiting request looks round it and compares its changes.
     const approverRead =
       found !== undefined &&
       !usable &&
       !adminRead &&
-      (aRead || (request.method === 'GET' && sub === 'changes' && member === 'diff')) &&
-      (await looksRound(principal, found))
+      ((askedOf && found.askedOf !== undefined) ||
+        ((aRead || (request.method === 'GET' && sub === 'changes' && member === 'diff')) &&
+          (await looksRound(principal, found))))
     // Story 384: one its owner shows to every editor is read by them, and changed by its
     // members; story 416: every read, by someone with the Content section.
     const readable = found?.visibility === 'editors' && hasSection(principal, 'site') && aRead
@@ -3291,7 +3441,7 @@ export function createWorkspacesApi(
       json(
         heldToAccess
           ? await mayRead.hold(value)
-          : usable
+          : usable || approverRead
             ? await toMember(principal, [found], value)
             : value,
         status,
@@ -3346,7 +3496,9 @@ export function createWorkspacesApi(
           call.request.method,
           sub,
           member,
-          w.found.approvedAt !== undefined || w.found.goLive !== undefined,
+          w.found.approvedAt !== undefined ||
+            w.found.goLive !== undefined ||
+            w.found.asks !== undefined,
         )
       )
         return refused(sentReadOnly(w.found), 409)
@@ -4877,7 +5029,7 @@ export function createWorkspacesApi(
         for (const k of new Set(keys.map(normaliseUuid))) {
           const named = await workspaces.byKey(k)
           const one = named && (await acting(named, principal))
-          if (!one || !(mayUse(one, principal) || principal.isAdmin))
+          if (!one || !(mayUse(one, principal) || principal.isAdmin || one.askedOf))
             return refused('There is no such workspace.', 404)
           if (one.state === 'merged') return refused(`"${one.name}" was published already.`, 409)
           if (one.release)
@@ -4892,17 +5044,22 @@ export function createWorkspacesApi(
             return refused(`"${one.name}" is approved: publish it on its own.`, 409)
           if (one.goLive && new Set(keys.map(normaliseUuid)).size > 1)
             return refused(`${sentWords(one)}: publish it on its own.`, 409)
-          if (one.sent && !one.approvedAt && !one.goLive) return refused(`${sentWords(one)}.`, 409)
+          if (one.asks && keys.length > 1) return refused(ASKED_SAID.alone(one.name), 409)
+          if (one.sent && !one.approvedAt && !one.goLive && !one.asks)
+            return refused(`${sentWords(one)}.`, 409)
           chosen.push(one)
         }
         if (chosen.length === 0) return refused('Name the workspaces to publish.', 400)
-        const at = timeAsked(asked)
+        const [only] = chosen
+        const given = only ? withTimesAsked(only, asked) : asked
+        const at = timeAsked(given)
         if (at instanceof Response) return at
         if (at && chosen.length > 1) return refused('Schedule each workspace on its own.', 400)
-        const [only] = chosen
-        if (at && only) return lockedMerge(chosen) ?? scheduleOne(only, principal, asked, at)
+        const until = only?.asks ? await untilAsked(only, principal, given, at) : undefined
+        if (until instanceof Response) return until
+        if (at && only) return lockedMerge(chosen) ?? scheduleOne(only, principal, given, at, until)
         if (only?.approvedAt) return lockedMerge(chosen) ?? mergeApproved(only, principal, asked)
-        return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, asked, client)
+        return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, given, client, until)
       }),
     ),
 
@@ -5221,6 +5378,8 @@ export function createWorkspacesApi(
               sent: found.sent === true,
               // Story 787: approved and waiting to be merged, read only as well.
               approved: Boolean(found.approvedAt),
+              // Story 1138: asked to be published by someone who may not.
+              requested: found.asks !== undefined,
               // Story 788: scheduled, which is what its read-only line says.
               scheduled: found.goLive !== undefined,
               // Story 667: each change's workflows and the mark standing on it, once it was sent.
@@ -5573,7 +5732,8 @@ export function createWorkspacesApi(
         const skip = Array.isArray(asked.skip)
           ? asked.skip.filter((a): a is string => typeof a === 'string')
           : []
-        const until = await untilAsked(found, principal, asked, at, true)
+        if (found.asks) return refused(ASKED_SAID.readOnly, 409)
+        const until = await untilAsked(found, principal, asked, at, { past: true })
         if (until instanceof Response) return until
         try {
           if (asked.check === true)
@@ -5601,7 +5761,72 @@ export function createWorkspacesApi(
         const locked = lockedMerge([found])
         if (locked) return locked
         try {
+          if (found.asks) {
+            return json(await asking.withdraw(principal, found))
+          }
           return json(await requests.withdraw(principal, found))
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Story 1138: the groups whose rights publish all of it, as this person has them ticked.
+    read(
+      ':key/request-publish',
+      inOne(async ({ principal }, { found }) => {
+        const merging = await mergeable(found)
+        if (merging instanceof Response) return merging
+        try {
+          return json({ groups: await asking.groupsFor(principal, found) })
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Asked for: `{ groups, note, at, until }`; with `check`, only who would be told.
+    write(
+      'POST',
+      ':key/request-publish',
+      'allowed',
+      inOne(async ({ principal, body }, { found }) => {
+        const merging = await mergeable(found)
+        if (merging instanceof Response) return merging
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        const asked = await body()
+        const at = timeAsked(asked)
+        if (at instanceof Response) return at
+        const until = await untilAsked(found, principal, asked, at, { asking: true })
+        if (until instanceof Response) return until
+        try {
+          const groups = await asking.ask(principal, found, {
+            ...(Array.isArray(asked.groups)
+              ? { groups: asked.groups.filter((g): g is string => typeof g === 'string') }
+              : {}),
+            ...(typeof asked.note === 'string' ? { note: asked.note } : {}),
+            at,
+            until,
+            check: asked.check === true,
+          })
+          if (asked.check === true) return json({ groups })
+          return json(await viewed((await workspaces.byId(found.id)) ?? found, principal), 201)
+        } catch (error) {
+          return requestRefused(error)
+        }
+      }),
+    ),
+    // Sent back by someone who may publish it: `{ note }`.
+    write(
+      'POST',
+      ':key/decline',
+      'allowed',
+      inOne(async ({ principal, body }, { found }) => {
+        const locked = lockedMerge([found])
+        if (locked) return locked
+        const { note } = await body()
+        try {
+          await asking.sendBack(principal, found, typeof note === 'string' ? note : undefined)
+          return json({ sentBack: true })
         } catch (error) {
           return requestRefused(error)
         }
@@ -5651,7 +5876,7 @@ export function createWorkspacesApi(
         const accept = Array.isArray(asked.accept)
           ? asked.accept.filter((a): a is string => typeof a === 'string')
           : []
-        const until = await untilAsked(found, principal, asked, null, true)
+        const until = await untilAsked(found, principal, asked, null, { past: true })
         if (until instanceof Response) return until
         try {
           return json(
@@ -5893,7 +6118,7 @@ export function createWorkspacesApi(
         if (request.method !== 'POST') return undefined
         const locked = lockedMerge([found])
         if (locked) return locked
-        const asked = await body()
+        const asked = withTimesAsked(found, await body())
         // Story 788: with a time, scheduled or its time changed; one that is not a time is
         // refused, never published now.
         const at = timeAsked(asked)
@@ -6207,6 +6432,9 @@ export function createWorkspacesApi(
     /** Story 788: the scheduled workspaces, published at their time by the server's timer. */
     goLive,
     looksRound,
+    seesAll,
+    /** Story 1138: the workspaces asked to be published, for the Inbox. */
+    asking,
     /** Story 1148: whether someone not in a change with no workspace may do all it does. */
     passedOver: (one: Workspace): Promise<string[]> => untils.passedOver(one),
     mayAct: async (principal: Principal, one: Workspace): Promise<boolean> =>

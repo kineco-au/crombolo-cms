@@ -299,6 +299,7 @@ describe('the media verbs (story 088)', () => {
       'AddChangesOnly',
       'AddWorkspaceUntil',
       'AddMovedFromMain',
+      'AddPublishRequests',
     ])
     const held = async (key: string) =>
       (

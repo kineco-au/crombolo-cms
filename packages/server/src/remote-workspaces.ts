@@ -6,6 +6,7 @@
  * as the person, by the same rules as the back office.
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import type { PublishRequests } from './publish-requests.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import type { WorkspaceRequests } from './workspace-requests.ts'
@@ -37,6 +38,8 @@ export interface WorkspaceRouteOptions {
         }
         /** Story 664: workspaces sent for approval, decided through the approval routes. */
         requests?: WorkspaceRequests
+        /** Story 1138: those requested, for the inbox. */
+        asking?: PublishRequests
         /** Story 785: one publishing action in one request. */
         publishing?(
           request: Request,
@@ -123,7 +126,14 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   return {
     capabilities(): string[] {
       return options.atLeast('content') && options.workspaces()
-        ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspace-until', 'workspaces']
+        ? [
+            'publish-requests',
+            'releases',
+            'workspace-publish',
+            'workspace-schedules',
+            'workspace-until',
+            'workspaces',
+          ]
         : []
     },
 

@@ -70,5 +70,8 @@ export const markNotApprovedRead = (key) => markRead('not-approved', key)
 /** Story 788: a scheduled workspace that can't be, or was not, published, marked read. */
 export const markGoLiveRead = (key) => markRead('go-live', key)
 
+/** Story 1138: how what the reader asked for was answered, marked read. */
+export const markRequestRead = (key) => markRead('request', key)
+
 /** Story 787: a workspace told to the reader as approved and ready, marked read. */
 export const markReadyRead = (key) => markRead('ready', key)
