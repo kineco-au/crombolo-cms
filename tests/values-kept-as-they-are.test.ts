@@ -101,6 +101,7 @@ async function started() {
         'AddChangesOnly',
         'AddWorkspaceUntil',
         'AddMovedFromMain',
+        'AddPublishRequests',
       ])
     },
     live: async (page: string) =>

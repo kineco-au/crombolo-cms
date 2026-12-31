@@ -18,8 +18,8 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
-  movedFromMainMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -459,7 +459,7 @@ test('an upgrade keeps what each group could do', async () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        movedFromMainMigration.to,
+        publishRequestsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

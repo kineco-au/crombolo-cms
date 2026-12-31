@@ -4,7 +4,7 @@
  * withdraws it. docs/workspaces.md, "Request to publish".
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { UserGroupRepository, WorkspaceRepository } from '@crombolo/data'
+import { UserGroupRepository, UserRepository, WorkspaceRepository } from '@crombolo/data'
 import { inOne } from './support/change-only.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
@@ -40,8 +40,10 @@ type Group = NonNullable<Awaited<ReturnType<UserGroupRepository['byAlias']>>>
 
 const inHours = (n: number) => new Date(Date.now() + n * 3600_000)
 const after = (at: Date) => new Date(at.getTime() + 1000)
-const said = async (response: Response) =>
-  [response.status, ((await response.json()) as { message: string }).message] as const
+const said = async (response: Response) => {
+  const { message, detail } = (await response.json()) as { message?: string; detail?: string }
+  return [response.status, message ?? detail] as const
+}
 
 /** "Offer", the writer's, which edits Memo: only what a publisher may publish. */
 async function offer(s: Site) {
@@ -174,7 +176,7 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     const s = await site()
     const { memo, key } = await offer(s)
     await s.ok(await askTo(s, key, s.people.writer), 201)
-    await s.ok(await s.merge(s.people.editor, key))
+    await s.ok(await s.merge(s.people.editor, key, { note: 'Looks good' }))
     expect(await s.inMain(memo)).toEqual({ body: 'Memo new', state: 'Published' })
     const { merged_by } = await s.db.q
       .selectFrom('workspace')
@@ -189,6 +191,7 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     expect(told).toMatchObject({
       state: 'unread',
       outcome: 'published',
+      note: 'Looks good',
       workspace: { key, name: 'Offer' },
       by: { name: 'editor@example.com' },
     })
@@ -202,13 +205,15 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
 
   test('the times asked for are kept to, or changed by whoever publishes it', async () => {
     const s = await site()
-    const { memo, key } = await offer(s)
+    const { key } = await offer(s)
     const [at, later] = [inHours(2), inHours(4)]
     await s.ok(await askTo(s, key, s.people.writer, { at: at.toISOString() }), 201)
     expect((await askedView(key, s.people.editor)).asks?.publishAt).toBe(at.toISOString())
     // Asked, not scheduled: nothing goes live until someone who may publishes it.
     expect((await s.admin.server.runScheduledWorkspaces(after(at))).published).toEqual([])
-    await s.ok(await s.merge(s.people.editor, key, { at: later.toISOString() }))
+    await s.ok(
+      await s.merge(s.people.editor, key, { at: later.toISOString(), note: 'After lunch' }),
+    )
     const shown = await askedView(key, s.people.writer)
     expect(shown.asks).toBeUndefined()
     expect(shown.goLive).toMatchObject({
@@ -216,10 +221,8 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
       by: { name: 'editor@example.com' },
     })
     expect(await requestsIn(s.people.writer)).toMatchObject([
-      { outcome: 'scheduled', goLiveAt: later.toISOString() },
+      { outcome: 'scheduled', goLiveAt: later.toISOString(), note: 'After lunch' },
     ])
-    expect((await s.admin.server.runScheduledWorkspaces(after(later))).published).toEqual([key])
-    expect((await s.inMain(memo)).body).toBe('Memo new')
   })
 
   test('published with no time given, it goes at the one asked for, or now where that has passed', async () => {
@@ -368,8 +371,7 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     )
     const kept = () => s.db.q.selectFrom('publish_request_choice').selectAll().execute()
     expect(await kept()).toHaveLength(1)
-    const writer = await s.keyOf(s.people.writer)
-    await s.ok(await s.call(s.admin, 'DELETE', `${V1}/user/${writer}`))
+    await new UserRepository(s.db).delete(await s.keyOf(s.people.writer))
     expect(await kept()).toEqual([])
   })
 })

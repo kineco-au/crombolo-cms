@@ -20,9 +20,9 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
-  movedFromMainMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   readKeyValue,
   rejectionThreadsMigration,
   scheduledClashesMigration,
@@ -76,7 +76,7 @@ async function before151(db: Db): Promise<void> {
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
       workspaceUntilMigration.to,
-      movedFromMainMigration.to,
+      publishRequestsMigration.to,
     ],
   )
 }

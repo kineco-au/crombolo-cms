@@ -17,13 +17,13 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
-  movedFromMainMigration,
   NodeRepository,
   openPageRequestSays,
   openPageRequestsRefusal,
   pageRequestsOpen,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -164,7 +164,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        movedFromMainMigration.to,
+        publishRequestsMigration.to,
       ],
     )
     return { db, requests, page, part, step }

@@ -3617,6 +3617,7 @@ export async function createServer(
     tell: (told) => tellApprovers(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
+    askerEmail: () => ({ email, backOfficeUrl: backOfficeUrl(config) }),
     tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     recoverPublishes: async () => {
       try {
@@ -3999,6 +4000,7 @@ export async function createServer(
   })
   const waitingChanges = createWaitingChanges(db, {
     looksRound: workspacesApi.looksRound,
+    seesAll: workspacesApi.seesAll,
     mayAct: workspacesApi.mayAct,
     passedOver: workspacesApi.passedOver,
   })
@@ -8712,6 +8714,7 @@ export async function createServer(
     db,
     approvals: core.operations.approvals,
     workspaceRequests: () => workspacesApi.requests,
+    publishRequests: () => workspacesApi.asking,
     comments: core.operations.comments,
     translations: core.operations.translations,
     forms: entryDeps.entryForms,
@@ -8801,7 +8804,7 @@ export async function createServer(
   const apiNotApprovedRead: PluginApiHandler = async ({ request, pathname }) => {
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
-    const id = Number(/\/(?:not-approved|ready)\/(\d+)\/read$/.exec(pathname)?.[1])
+    const id = Number(/\/(?:not-approved|ready|request)\/(\d+)\/read$/.exec(pathname)?.[1])
     if (!Number.isInteger(id)) return new Response('Bad Request', { status: 400 })
     const done = await new ApprovalNoticeRepository(db).markRead(id, principal.id)
     return done ? new Response(null, { status: 204 }) : new Response('Not Found', { status: 404 })
@@ -9276,6 +9279,7 @@ export async function createServer(
     write('POST', 'inbox/handovers/:id/read', 'allowed', apiHandoverRead),
     write('POST', 'inbox/not-approved/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/ready/:id/read', 'allowed', apiNotApprovedRead),
+    write('POST', 'inbox/request/:id/read', 'allowed', apiNotApprovedRead),
     write('POST', 'inbox/go-live/:id/read', 'allowed', apiNotApprovedRead),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),

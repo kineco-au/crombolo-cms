@@ -16,8 +16,8 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
-  movedFromMainMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -76,7 +76,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        movedFromMainMigration.to,
+        publishRequestsMigration.to,
       ],
     )
     const now = new Date().toISOString()
