@@ -7,7 +7,7 @@
  * involved, which their port enforces. See docs/backoffice-hosting.md for the
  * tables' provenance.
  */
-import { ELEMENT_VERBS as L, WRITE_VERBS as W } from '@crombolo/content/rules'
+import { givenWhole, ELEMENT_VERBS as L, WRITE_VERBS as W } from '@crombolo/content/rules'
 import type { OperationInfo } from '@crombolo/contracts'
 import {
   type AppAlias,
@@ -534,18 +534,6 @@ const fixedPlaceAllows = (start: StartNodes, principal: Principal, verbs: readon
   const granted = permissionsForPath(principal.groups, [])
   return verbs.every((v) => granted.has(v))
 }
-
-/**
- * Whether someone is given the whole of a tree, so that an item whose place can't be found is the
- * handler's to answer; to anyone else it is refused (story 988). For pages, by a group that holds
- * the verbs and sets none on a page of its own.
- */
-const givenWhole = (start: StartNodes, principal: Principal, verbs?: readonly string[]): boolean =>
-  start.root &&
-  (verbs === undefined ||
-    verbs.every((verb) =>
-      principal.groups.some((g) => g.granular.size === 0 && g.defaults.includes(verb)),
-    ))
 
 async function resolveKeys(
   ref: NodeRef,

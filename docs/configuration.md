@@ -947,7 +947,9 @@ provider's key sealed with `CROMBOLO_SECRET_KEY`; without that key the card can'
 keep one. A kept key is used only with the provider and address it was entered
 for, so changing either needs it entered again. A change takes effect at once on
 the server that saved it, and on the others within 30 seconds, with no restart.
-Saving and removing are audited, never with the key.
+Saving and removing are audited, never with the key. A key that can't be opened,
+because `CROMBOLO_SECRET_KEY` was changed, stops the site's e-mail: each send
+fails saying so, until the key is entered again (story 1267).
 
 Opt-in, and off by default. Nothing is installed, no SMTP is spoken, and a site
 that configures no provider sends no e-mail — which is a supported state, not a

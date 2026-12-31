@@ -48,3 +48,4 @@ until a proposal is accepted.
 | [Decisions apart from reads and writes: long functions for 0.119.0](decisions-apart-from-reads-and-writes.md) | accepted, stories `1186`–`1202`, built first in 0.119.0 | 2026-12-31 |
 | [Main is read only: it changes when a workspace is published](no-drafts-in-main.md) | accepted for 0.118.0, design approved; stories `1114` to `1125` | 2026-12-30 |
 | [A workspace holds only the types it changes](workspace-types-as-changes.md) | proposed, a trial first | 2026-12-30 |
+| [A model in six sentences: a workspace before publishing, a change after, and a short list of settings](a-model-in-six-sentences.md) | proposed | 2027-01-01 |

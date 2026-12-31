@@ -1932,6 +1932,7 @@ hands its work to a job asks before it does (`askAhead`), and one of two steps b
   request, then workspace.
 - **Not asked, only told:** the site's own code writing outside a person's request, and files changed on disk or by a deploy. The scheduler is told on the timer's next look.
 - **Not held,** as no workspace holds them: hostnames, blueprints, users and groups, webhooks, and workflows.
+  A change from another site can still hold a user group's file. Whether it goes on doing so waits for question 4 of `1258`.
 - **Kept** in `workspace.go_live_main`, `go_live_answers` and `go_live_about` (migration 167).
 
 ### Releases (story 790)

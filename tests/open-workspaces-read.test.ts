@@ -57,7 +57,8 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'data/src/repositories/media-access.ts': [2, 'sees them', 'it may change who sees a file'],
   'data/src/repositories/page-comments.ts': [1, 'sees them', 'the notes on one sent for approval'],
   'data/src/repositories/page-times.ts': [1, 'sees them', 'its pages may have times of their own'],
-  'data/src/repositories/recast-fields.ts': [1, 'sees them', 'its values change with a field'],
+  'data/src/repositories/recast-fields.ts': [2, 'sees them', 'its values change with a field'],
+  'data/src/repositories/shared-places.ts': [1, 'sees them', 'it may give two items one place'],
   'data/src/repositories/stored-damage.ts': [2, 'sees them', 'what is damaged in one'],
   'data/src/repositories/type-uses.ts': [2, 'sees them', 'it may use a type that goes'],
   'data/src/repositories/workspace-files.ts': [2, 'sees them', 'the files it changes'],
@@ -93,7 +94,7 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'server/src/content-commands/check.ts': [1, 'sees them', 'what is wrong with one'],
   'server/src/forms-before.ts': [1, 'sees them', 'a form as one has it'],
   'server/src/import-staging.ts': [
-    4,
+    5,
     'leaves them out',
     'for the name an import goes into, but for one staged',
   ],

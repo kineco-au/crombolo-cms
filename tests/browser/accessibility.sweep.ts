@@ -25,7 +25,14 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const FAILING = new Set(['serious', 'critical'])
 
 /** Findings inside Umbraco's own components, too large to change in the fork: listed in docs/backoffice-hosting.md. */
-const KNOWN: Array<{ rule: string; inside: string; theme?: string; why: string }> = [
+const KNOWN: Array<{
+  rule: string
+  inside: string
+  theme?: string
+  /** The screens it is let through on, by name: every one where none is named. */
+  screens?: string[]
+  why: string
+}> = [
   {
     rule: 'color-contrast',
     inside: 'uui-input-lock',
@@ -36,6 +43,12 @@ const KNOWN: Array<{ rule: string; inside: string; theme?: string; why: string }
     inside: 'umb-code-editor',
     theme: 'high-contrast',
     why: "The code editor's own high contrast colours for markup, 3.99:1",
+  },
+  {
+    rule: 'color-contrast',
+    inside: 'umb-input-entity-data >> #btn-add',
+    screens: ['A page in the recycle bin', 'Where a deleted page is restored to'],
+    why: "Choose in a picker that is read only: disabled, but UUI draws it as a link without an address, which axe can't tell is inactive",
   },
 ]
 
@@ -68,7 +81,8 @@ const known = (finding: Finding, theme: string) =>
     (k) =>
       k.rule === finding.rule &&
       finding.target.includes(k.inside) &&
-      (k.theme === undefined || k.theme === theme),
+      (k.theme === undefined || k.theme === theme) &&
+      (k.screens === undefined || k.screens.includes(finding.screen)),
   )
 
 async function choose(page: Page, label: string): Promise<void> {
