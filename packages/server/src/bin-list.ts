@@ -17,7 +17,7 @@ import {
   WorkspaceRepository,
   whyNotOutOfBin,
 } from '@crombolo/data'
-import { readableNodes } from './openable.ts'
+import { opensInBin } from './openable.ts'
 import { type BinKind, type BinTop, binDetails, binKindsOf, binTops, type Who } from './undo.ts'
 
 export interface BinAsked {
@@ -128,20 +128,6 @@ export function mayInBin(
     delete: mayInLibrary(person, 'delete'),
     empty: mayInLibrary(person, 'emptyBin'),
   }
-}
-
-/** Of these, those the person may open, by id. */
-export async function opensInBin(
-  db: Db,
-  person: Principal,
-  nodes: readonly NodeRow[],
-): Promise<ReadonlySet<number>> {
-  const library = mayInLibrary(person, 'read')
-  return readableNodes(
-    db,
-    person,
-    nodes.filter((node) => library || node.objectType !== ObjectTypes.ElementContainer),
-  )
 }
 
 /** How many are below something, in the bin with it. */

@@ -105,12 +105,7 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import {
-  folderInTheWay,
-  isFolder,
-  keepingFiles,
-  WORKSPACE_SCHEMA_PREFIX,
-} from './adapters/schema-files.ts'
+import { inTheWay, keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -742,7 +737,7 @@ export function createWorkspaceSchema(
     const before = laid.getStore()?.get(key)
     if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
-    return existsSync(file) && !isFolder(file) ? readFileSync(file, 'utf8') : null
+    return existsSync(file) && !statSync(file).isDirectory() ? readFileSync(file, 'utf8') : null
   }
 
   /** Where a file is written, by its key; undefined for one kept elsewhere than on disk. */
@@ -791,7 +786,9 @@ export function createWorkspaceSchema(
         const [prefix, place] = places.find(([start]) => key.startsWith(start)) ?? []
         if (prefix === undefined || place === undefined) continue
         const target = join(place, ...key.slice(prefix.length).split('/'))
-        // A folder in its way too: the site has it, and is not written to.
+        // What is in its way too, a folder there or a file above: the site has it, and is not written to.
+        for (let above = dirname(target); above !== place; above = dirname(above))
+          if (existsSync(above) && !statSync(above).isDirectory()) rmSync(above)
         rmSync(target, { recursive: true, force: true })
         if (text !== null) {
           mkdirSync(dirname(target), { recursive: true })
@@ -1669,7 +1666,9 @@ export function createWorkspaceSchema(
     refusals.push(...(languagesOut?.refusals ?? []))
     for (const [key, text] of Object.entries(writes)) {
       const target = text === null || misplaced.includes(key) ? undefined : targetOf(key)
-      if (target && isFolder(target)) refusals.push(folderInTheWay(key))
+      const place = target && relative(config.siteDir, target).split(sep).join('/')
+      const why = target && inTheWay(target, !place || place.startsWith('..') ? key : place)
+      if (why) refusals.push(why)
     }
     refusals.push(...lost.map(lostTextWords))
     // Story 549: rows for a table this site does not have yet wait for its code.

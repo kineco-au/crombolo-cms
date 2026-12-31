@@ -52,6 +52,13 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A type saved in Main no longer stops the other servers (1229).** On a site with several servers, a page, media or member type was saved in Main, and later one server started again. Every other then refused each change with *This server has to be restarted to take the types that were published*, until it was. Nothing was lost. They now go on.
+  **Affected:** sites on more than one server, 0.117.0 included. No migration and no new command. `docs/schema-as-code.md`, “Raised by a server”.
+
+  *Upgrading:* nothing to do. While servers of 0.117 and 0.118 run together, one of 0.117 that starts again can still stop the others; upgrade them all.
+- **A workspace whose losses have long titles can be approved (1214).** On Postgres, approving one failed where the title of something it loses was over 255 characters, as for a deleted page with a very long name. The approver's mark now keeps the first 255 characters of the title. No migration and no new command.
+
+  *Upgrading:* nothing to do. Approve such a workspace again.
 
 - **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
   - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
@@ -292,6 +299,13 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+- **A language unpublished in Main comes down on the other site too (1216).** Edits since a time, taken by another site, left live there what had been unpublished here: one language of a page or a Library item, with an edit or without, and a whole Library item. It now comes down there, and the other languages stay.
+  - The audit log doesn't say which language of a Library item was unpublished by hand. Where that can't be worked out, the item is named in `leftOut`, and in `notes` where the change is staged, to be done there by hand.
+
+  No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what stayed live is not taken down by the upgrade. If a site took edits since a time (`changes/since`) from a site on 0.117 or before, look on it for pages and Library items live in a language that is unpublished on the site they came from, and unpublish them. The site that gives the edits is the one that needs this release.
+
 - **A template deleted in a workspace is deleted where Main has moved it (1205).** Where a page type was moved to a folder in Main after a workspace was opened, and the workspace had changed no file yet, its template was left at the old place there. Deleting it was then published as *already gone from Main*, and the template stayed; changing it was asked about as a conflict. It now moves with its type, and the publish asks about the deletion and names the file where it is.
   **Affected:** sites whose types have moved to another folder while a workspace was open. No migration and no new command.
 
@@ -399,6 +413,9 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do.
 - **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are made, renamed and
   deleted in Main: a folder of forms made in a workspace was answered as made and not kept, and is now refused. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
+- **A field renamed in an upgrade keeps its old name for the servers still running** (story `1127`), also where the new files
+  use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
+  because a renamed one took its name is now reported.
 
 ## v0.117.0 — 2026-12-31
 

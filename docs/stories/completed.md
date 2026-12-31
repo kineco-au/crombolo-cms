@@ -970,8 +970,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | done | 1116, 1117, 1121, 1148 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
 | `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
+| `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | done | — |
 | `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | done | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
+| `1214` | A loss with a long title can be approved (0.118.0) | should | S | done | — |
+| `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
@@ -1021,6 +1024,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | done | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | done | 1111 |
+| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | done | — |
+| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | done | 977 |
 
 
 ### Epic U — The Components tab

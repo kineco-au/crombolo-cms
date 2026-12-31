@@ -36,7 +36,7 @@ import {
 } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
-import { holdsNothingElse, withoutSetInMain } from './change-left-out.ts'
+import { holdsNothingElse, setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import {
   ChangeExportRefused,
   type ChangeTransfer,
@@ -667,6 +667,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           return linkedAnswer(done, checking)
         }
         const nothingToDo = holdsNothingElse(received.change)
+        const own = (received.change.leftOut ?? []).filter(setInMainAlone)
+        const leftOut = own.length > 0 ? { leftOut: own } : {}
         // Story 386: what applying it here would do, staged and set aside again.
         if (checking) {
           const outcome = await transfer.stage(
@@ -694,6 +696,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             )
           return Response.json({
             ...(nothingToDo ? { nothingToDo } : {}),
+            ...leftOut,
             // Story 729: what the workspace staging it opens is called.
             name: stagedName([received.change]),
             skipped: outcome.skipped,
@@ -745,6 +748,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
                 conflicts: done.ok ? [] : done.conflicts,
                 actions: [],
                 ...(done.ok ? { nothingToDo } : { refused: true }),
+                ...leftOut,
                 ...(done.ok && done.notes ? { notes: done.notes } : {}),
               },
               { status: done.ok ? 200 : 409 },
@@ -765,6 +769,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               conflicts: outcome.conflicts,
               // Story 723: its action modules apart, as the check lists them.
               actions: changedActions(received.change.files),
+              ...leftOut,
               // Story 462: refused before anything was staged, as the check says.
               ...(outcome.refused ? { refused: true } : {}),
               ...(outcome.nameTaken ? { nameTaken: outcome.nameTaken } : {}),
@@ -776,7 +781,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           )
         }
         const outcome = await transfer.apply([received], principal, { accepted })
-        return Response.json(outcome, { status: outcome.ok ? 200 : 409 })
+        return Response.json({ ...outcome, ...leftOut }, { status: outcome.ok ? 200 : 409 })
       }),
     ),
     // Story 690: an import declared before the restart onto its files, or no longer coming.

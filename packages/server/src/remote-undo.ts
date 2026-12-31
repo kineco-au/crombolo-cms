@@ -21,8 +21,8 @@ import {
   NodeRepository,
   nodePlaces,
 } from '@crombolo/data'
-import { opensInBin } from './bin-list.ts'
 import { languageHint } from './content-commands/pages.ts'
+import { opensInBin } from './openable.ts'
 import { mergedThreads, pageChange, pageChanges } from './page-changes.ts'
 import { compareVersions, historyKindOf, itemHistory, rollsBack } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'

@@ -76,6 +76,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/data/src/content-query.ts': { count: 1, why: "Main's object types only" },
   'packages/data/src/overview.ts': { count: 1, why: "Main's document type only" },
+  'packages/data/src/repositories/bin-expiry.ts': {
+    count: 1,
+    why: "Main's bins only, workspace_id IS NULL",
+  },
   'packages/data/src/repositories/binned-from.ts': {
     count: 1,
     why: 'filters workspace_id IS NULL',
