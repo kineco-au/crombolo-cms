@@ -207,7 +207,7 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
           ? await send(h, 'DELETE', `${V1}/${kind}/${key}`, undefined, third)
           : await send(h, 'PUT', `${V1}/${kind}/${key}/move-to-recycle-bin`, {}, third)
       expect(gone.status, await gone.clone().text()).toBe(200)
-      await ok(h, 'POST', `${WORKSPACES}/${third}/publish`, {})
+      await ok(h, 'POST', `${WORKSPACES}/${third}/publish`, { accept: ['page-deleted'] })
       const deleted = (await said(key)).slice(made.length + renamed.length)
       expect(deleted.length).toBeGreaterThan(1)
       for (const entry of deleted) expect(entry.slice(1)).toEqual([entity, 'Summer one'])
