@@ -67,7 +67,8 @@ export default class ComponentsNew extends TypesCommand {
     }),
     ...kindFlags,
   }
-  static override access = 'none' as const
+  static override access = 'site' as const
+  static override section = 'code' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

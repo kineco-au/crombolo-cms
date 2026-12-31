@@ -19,7 +19,8 @@ export default class AssetsNew extends BaseCommand {
     name: Args.string({ required: true, description: 'its file name' }),
   }
   static override flags = { ...kindFlags }
-  static override access = 'none' as const
+  static override access = 'site' as const
+  static override section = 'code' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',

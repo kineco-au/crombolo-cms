@@ -17,14 +17,17 @@ import {
   type KindItem,
   kindCoveredInMain,
   MainMovedOn,
+  recordAudit,
   recordKindPassed,
   type SettingAsked,
   saveSettingAsked,
   siteFilesInTheWay,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { commandActorName } from '../operations/commands.ts'
 import { acceptFlag } from './accept.ts'
-import { commandActor } from './acting.ts'
+import { commandActor, signedIn } from './acting.ts'
+import { fileAudit } from './file-audit.ts'
 import { goneFlags } from './gone-flags.ts'
 import {
   askerHere,
@@ -134,12 +137,13 @@ export type KindPlace = { workspace: Workspace } | { main: true; after?: () => P
 /**
  * Where a change to these files goes: into the workspace `--workspace` names, written there
  * now; or Main, where a workflow naming their kind refuses it unless an administrator gives a
- * reason, recorded once the change is made (`after`).
+ * reason, recorded once the change is made (`after`). With `audited`, one a workspace takes is in the audit log.
  */
 export async function placeForFiles(
   config: TypesConfig,
   files: readonly Written[],
   flags: KindFlags,
+  { audited = false } = {},
 ): Promise<KindPlace> {
   const items = itemsOf(config, files)
   if (flags.workspace === undefined) await askOfFiles(config, files)
@@ -167,6 +171,17 @@ export async function placeForFiles(
       await editInWorkspace(db, config.main ?? config, workspace, edits).catch((error: unknown) => {
         throw editRefused(error, workspace)
       })
+      const by = signedIn()
+      if (audited)
+        await recordAudit(
+          db,
+          edits.map(({ key, from, next }) => ({
+            ...fileAudit(key, from, next, workspace.name),
+            source: 'cli',
+            ...(by ? { userKey: by.key } : {}),
+            userName: by?.name ?? commandActorName(),
+          })),
+        )
       return { workspace }
     }
     if (flags.workspace !== undefined) await askOfFiles(config, files)
@@ -206,7 +221,7 @@ export async function writeFileWhere(
   text: string | null,
   flags: KindFlags,
 ): Promise<Workspace | undefined> {
-  const place = await placeForFiles(config, [{ file, next: text }], flags)
+  const place = await placeForFiles(config, [{ file, next: text }], flags, { audited: true })
   if ('workspace' in place) {
     io.say(heldIn(place.workspace))
     return place.workspace
