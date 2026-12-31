@@ -14,6 +14,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin.
+  **Affected:** sites where some editors may open only part of the content. Somebody who could restore an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
+
+  *Upgrading:* nothing to do.
+
 - **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
   **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
 

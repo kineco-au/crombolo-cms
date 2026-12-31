@@ -359,6 +359,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | done | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
+| `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 
 ### Epic J — Forms
 
