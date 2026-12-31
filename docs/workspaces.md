@@ -1142,7 +1142,7 @@ from it.
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
-  Changes panel, and refused by the site.
+  Changes panel, not on the workspace's page (story 1218), and refused by the site.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 

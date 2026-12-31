@@ -32,6 +32,10 @@ export const requestLabel = (part) =>
 /** *Publish*, or *Request to publish* for whoever may only ask, by the workspace read alone. */
 export const publishLabel = (view) => (view?.mayAsk ? REQUEST_LABEL : PUBLISH_LABEL)
 
+/** Whether a change is offered to be undone on its workspace's page: not while it is sent. Pure. */
+export const offersUndo = (view, change) =>
+  Boolean(view.member && !view.sent && !view.requested && change.key)
+
 /** Why the tab's workspace cannot be changed, from its marks. */
 export const readOnlyLine = (marks) =>
   marks?.scheduled === true

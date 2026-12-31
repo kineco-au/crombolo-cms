@@ -19,6 +19,17 @@ Read 2026-12-31 while `1138` was built, in `packages/backoffice-host/plugin/work
 
 ## Acceptance criteria
 
-- [ ] What happens today is written here, from a run.
-- [ ] A workspace sent for approval has no *Undo change* on its page, and has it again once sent back or withdrawn.
-- [ ] The server refuses an undo in a workspace that waits, by a test.
+- [x] What happens today is written here, from a run.
+- [x] A workspace sent for approval has no *Undo change* on its page, and has it again once sent back or withdrawn.
+- [x] The server refuses an undo in a workspace that waits, by a test.
+
+## Implementation
+
+**What happened, from a run** of the new browser test before the change: sent for approval, the workspace's page still had *Undo change*. Pressed, it asked "Undo the changes to …?", and once confirmed the page said "Waiting for approval, so it can't be changed." Nothing was undone.
+
+- **Hidden** by `offersUndo` (`workspace-request-model.js`), for a workspace that is sent, which one approved, scheduled or requested is too.
+- **The server's refusal** was held by a test already: `tests/workspace-requests.test.ts` undoes a change of a workspace that waits, and is answered 409 with those words.
+
+No operation or command is added.
+
+**Tests:** `tests/workspace-publish-request-model.test.ts`, and `tests/browser/workspace-send.browser.ts`: there before it is sent, gone while it waits, back once withdrawn.
