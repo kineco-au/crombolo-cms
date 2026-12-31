@@ -1793,9 +1793,12 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
   the same restore again, or one of the backup it took first, to have the site as it was. `crombolo health` says so too, under “Work cut short”.
   A server that was running all along goes on, and serves what the database holds by then.
-- **No server starts from the site's folder while a restore writes to it** (story 1136). The restore keeps a note beside the backups, `.restoring.json`, from when it has taken its backup until it is done. One stopped in another
-  container can't be told from one still running for an hour, so the message then says that it may still be running and when it began. If it was stopped, run it again at once: nothing waits for the hour.
-  A server with a disk and a backups folder of its own doesn't see the note.
+- **No server starts while a restore runs, and no second restore does** (stories 1136 and 1144), from before it takes its backup until it is done. Each is refused with the backup's name and when its restore began, wherever it runs:
+  on Postgres the restore holds a lock in the database, and on SQLite a lock file beside it. `crombolo health` says so too, under “Work cut short”. A restore waits up to 15 seconds for a server that is starting.
+  - **One that was stopped** has let its lock go. Before it had taken its backup nothing was written, and the site starts. After that a note, `.restoring.json` in its backups folder, keeps servers off until it is run again. On SQLite the
+    note is beside the database too, as `<database>-restoring`. One stopped in another container can't be told from one still running for an hour, so the message says that it may be. Run it again at once: that is refused only while it does run.
+  - **On Postgres, a server with a backups folder of its own doesn't see the note** of a restore that was stopped, and starts. Run the restore again before you start one.
+  - Servers and restores of 0.117 look only for the note in their own backups folder.
 - **A change of Main that a server stopped in is finished by the next one** (story 1097): any server of the site, as it starts or within a minute, puts the
   files in its own folder. `crombolo health` lists it under “Work cut short” until then. One that stays says why the last try failed, such as a full disk
   or a schema store that doesn't answer: put that right, and it is done within a minute. Nothing dismisses it, and until its files are in place no other definition

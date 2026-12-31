@@ -403,6 +403,16 @@ point at `docs/stories/`.
   **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
 
   *Upgrading:* a proxy or load balancer in front of the site has a limit of its own, often 60 seconds. Raise it where changes are large.
+- **Nothing starts on a site, or restores over it, while a restore runs (1144).** A server was refused only once the restore had taken its first backup, and only where both used one backups folder, and two restores begun together both ran. So a site could end part one and part the other. Now:
+  - A server and a second restore are refused from the moment a restore begins until it is done, whichever backups folder and machine they use. They say which backup is being restored and when that began, and so does `crombolo health`.
+  - The servers still running are looked for again once no other can start, and `-o json` lists those.
+  - A restore that was stopped is run again at once, as before. Stopped before it had taken its backup, it wrote nothing, and the site starts.
+
+  No migration and no new command. `docs/operations.md`, "Backing up and restoring".
+
+  *Upgrading:* a server or a `crombolo restore` of 0.117 sees only a note in its own backups folder. On Postgres, a server with a backups folder of its own still starts after a restore that was stopped: run the restore again first.
+
+- **A dry run says that a new page's blueprint is gone (1144).** The publishing request's dry run said that the page could be saved or published, and doing so was then refused. A blueprint's id that isn't one is now refused with a 400, there and in the `Crombolo-Blueprint` header. On Postgres it could be a server error.
 
 - **Changing one workflow in Settings leaves the others as they are (1228).** A site deployed with files from before a workflow was changed in Settings goes by Settings. The next workflow saved, deleted, or turned on or off there read them all from the older files again: one made in Settings was removed and what waited under it was withdrawn, so its pages could be published without approval. One changed there went back, and one deleted there came back.
   **Affected:** sites in production whose workflows are changed in Settings and whose code is deployed from elsewhere, in 0.117.1 and before. Now the save changes that one alone, and writes the others into the site's own files as Settings has them. No migration and no new command. `docs/workflows.md`.
