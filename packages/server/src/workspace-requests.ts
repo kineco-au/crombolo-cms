@@ -42,6 +42,7 @@ import {
   keptText,
   mainWriter,
   NodeRepository,
+  PublishRequestRepository,
   readWorkflows,
   requestOpen,
   type StoredWorkflow,
@@ -1103,6 +1104,7 @@ const SAID = {
   noStage: 'There is no stage waiting for your decision on this workspace.',
   past: 'Pick a time in the future.',
   sendRefused: 'You may not make every change it holds.',
+  requested: 'It was requested already.',
   sendBlocked: 'It cannot be sent as it is.',
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
   notYours: 'There is nothing for you to decide in this workspace.',
@@ -2488,6 +2490,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
       const { request, complete } = await db.transaction(async (tx) => {
+        await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
+        if (await new PublishRequestRepository(tx).waitingOn(workspace.id))
+          throw new RequestRefused(SAID.requested, 409)
         const request = await records(tx).create({
           workspaceId: workspace.id,
           sentBy: principal.id,

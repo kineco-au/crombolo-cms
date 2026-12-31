@@ -352,6 +352,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'schema-edit',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
         // Story 790: workspaces that go live together.
+        // Story 1138: a workspace asked to be published by someone who may not.
+        'publish-requests',
         'releases',
         'workspace-publish',
         // Story 788: a workspace given a time.

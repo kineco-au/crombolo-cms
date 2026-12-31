@@ -117,7 +117,7 @@ describe('a workspace asked to be published at the command line (story 1138)', (
       const one = await workspaces.byKey(key)
       if (one) await workspaces.makeChangeOnly(one.id, 'Prices')
     })
-    refused(['workspace', 'request', 'Prices'], 'refused', 'crombolo changes request')
+    refused(['workspace', 'request', 'Prices'], 'not_found', 'no open workspace')
     ok('changes', 'request', 'Prices', '--note', 'Please')
     expect(ok('changes', 'withdraw', 'Prices')).toContain('Prices  withdrawn')
     ok('changes', 'request', 'Prices')

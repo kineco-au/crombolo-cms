@@ -27,6 +27,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  withAsk,
 } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
 
 const NOW = Date.parse('2027-01-04T01:00:00Z')
@@ -150,4 +151,15 @@ describe('in the Inbox', () => {
     ])
     expect(chosenIn('/section/inbox/view/items', '?kind=request').kind).toBe('request')
   })
+})
+
+test('the list says it is requested, and only the workspace alone has who asked and who may', () => {
+  const listed = { key: 'offer', name: 'Offer', requested: false }
+  expect(withAsk(listed, { key: 'offer', mayAsk: true })).toEqual({ ...listed, mayAsk: true })
+  const requested = { ...listed, requested: true }
+  expect(withAsk(requested, { key: 'offer', asks: asks() }).asks.by).toEqual(MAYA)
+  // Read before it was withdrawn, or of another, it says nothing.
+  expect(withAsk(listed, { key: 'offer', asks: asks() }).asks).toBeUndefined()
+  expect(withAsk(listed, { key: 'other', mayAsk: true })).toBe(listed)
+  expect(withAsk(undefined, undefined)).toBeUndefined()
 })

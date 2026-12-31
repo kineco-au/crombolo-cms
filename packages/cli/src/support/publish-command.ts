@@ -3,6 +3,7 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { acceptFlag } from './accept.ts'
 import { type LosingPages, losingLines, withPages } from './losses.ts'
+import { timesRequested } from './publish-requests.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 import {
@@ -30,6 +31,7 @@ import {
   needsUntil,
   requestCall,
   type ShownGoLive,
+  timeAsked,
   untilAsked,
 } from './workspace-requests.ts'
 
@@ -39,8 +41,9 @@ export const publishFlags = {
   'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
   yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
   at: Flags.string({
-    summary: 'schedule it for this time instead, as an ISO date and time',
-    helpValue: '<time>',
+    summary:
+      'schedule it for this time instead, as an ISO date and time; now for one requested for a time',
+    helpValue: '<time>|now',
     exclusive: ['without-approval'],
   }),
   until: Flags.string({
@@ -70,6 +73,10 @@ export const publishFlags = {
     dependsOn: ['without-approval'],
   }),
 }
+
+/** `--at` of a publish: a time still to come, or `now`. */
+export const publishTime = (value: string | undefined): Date | 'now' | undefined =>
+  value === undefined ? undefined : value.trim().toLowerCase() === 'now' ? 'now' : timeAsked(value)
 
 export const publishFields = [
   whereField,
@@ -130,9 +137,16 @@ export async function publishChosen(
   site: WorkSite,
   keys: string[],
   flags: PublishAsked,
-  at?: Date,
+  given?: Date | 'now',
 ) {
-  const until = untilAsked(flags.until, at)
+  // Story 1138: one requested goes at the times it was requested with, unless others are given.
+  const requested =
+    keys.length === 1 && !flags['without-approval']
+      ? await timesRequested(site, keys[0] as string)
+      : {}
+  const at = given === 'now' ? undefined : (given ?? requested.at)
+  if (at && !given) io.say(`  requested for ${minute(at.toISOString())}`)
+  const until = untilAsked(flags.until, at) ?? (flags.until ? null : requested.until)
   if (until !== undefined) {
     needsUntil(site)
     if (keys.length > 1) throw new CliError('usage', 'Give --until to one workspace at a time.')
@@ -144,7 +158,7 @@ export async function publishChosen(
         reason: flags.reason as string,
         until,
       })
-    : await publishWorkspaces(io, site, keys, { ...flags, until }, at)
+    : await publishWorkspaces(io, site, keys, { ...flags, until, now: given === 'now' }, at)
   if (!until || done.blockers.length > 0) return { ...done, ...changes }
   io.say(`  unpublished again ${minute(until.toISOString())}`)
   return { ...done, until: until.toISOString(), ...changes }

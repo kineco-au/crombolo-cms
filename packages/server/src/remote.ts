@@ -635,6 +635,7 @@ export function createRemote(options: RemoteOptions): Remote {
     db,
     approvals: options.operations?.approvals,
     workspaceRequests: () => options.workspaces?.()?.requests,
+    publishRequests: () => options.workspaces?.()?.asking,
     comments: options.operations?.comments,
     translations: options.operations?.translations,
     forms: async () => (await options.formEntries?.entryForms()) ?? entryFormsOf([]),

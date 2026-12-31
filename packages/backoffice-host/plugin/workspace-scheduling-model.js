@@ -216,6 +216,12 @@ export function schedulingState({ workspace, release, published }) {
   return workspace.sent ? 'waiting' : 'open'
 }
 
+/** Story 1138: one as the list has it, with its request or whether it may be requested, which only it alone answers. Pure. */
+export const withAsk = (listed, alone) => {
+  if (!listed || alone?.key !== listed.key) return listed
+  return listed.requested ? { ...listed, asks: alone.asks } : { ...listed, mayAsk: alone.mayAsk }
+}
+
 /**
  * Story 1138: whether its reader is one who was asked for it, and not who asks: told, or in it
  * and able to publish it.

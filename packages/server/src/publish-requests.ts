@@ -394,7 +394,8 @@ export function createPublishRequests(options: PublishRequestOptions) {
       return groups
     },
 
-    async withdraw(principal: Principal, one: Workspace): Promise<void> {
+    /** Taken back; said as a request withdrawn is, with no workflow in it. */
+    async withdraw(principal: Principal, one: Workspace) {
       const request = waitingOf(one)
       if (principal.ci || normaliseUuid(principal.id) !== request.sentBy)
         throw new ApprovalRefused(ASKED_SAID.notTheirs, 403)
@@ -404,6 +405,18 @@ export function createPublishRequests(options: PublishRequestOptions) {
         await new WorkspaceRequestRepository(tx).finish(request.id, 'withdrawn', null)
       })
       await audit(principal, 'Withdrew publish request', one, `Withdrew "${one.name}"`)
+      return {
+        key: request.key,
+        workspace: { key: one.key, name: one.name },
+        state: 'withdrawn' as const,
+        sentBy: { key: request.sentBy, name: await nameOf(request.sentBy) },
+        sentAt: request.sentAt.toISOString(),
+        note: request.note,
+        publishAt: request.publishAt?.toISOString() ?? null,
+        outcome: null,
+        changeKey: null,
+        workflows: [],
+      }
     },
 
     /** Sent back by someone who may publish it, for whoever asked to go on with. */

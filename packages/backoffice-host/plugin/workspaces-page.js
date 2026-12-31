@@ -60,7 +60,7 @@ import {
 } from './workspace-request-model.js'
 import './workspace-notifications.js'
 import './workspace-scheduling.js'
-import { readsAsk } from './workspace-scheduling-model.js'
+import { readsAsk, withAsk } from './workspace-scheduling-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   atWorkspaces,
@@ -227,7 +227,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #view() {
-    return this.#workspaces.find((w) => w.key === this._chosen)
+    return withAsk(
+      this.#workspaces.find((w) => w.key === this._chosen),
+      this._detail?.alone,
+    )
   }
 
   async #choose(key) {
@@ -248,12 +251,13 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     if (change) return atWorkspaces() ? showChange(change, true) : undefined
     if (chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
-    const [members, changes, files, records, link] = await Promise.all([
+    const [members, changes, files, records, link, alone] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
       workspacesApi.changes(view.key).catch(() => ({ items: [] })),
       workspacesApi.listedFiles(view.key).catch(() => ({ changes: [] })),
       workspacesApi.records(view.key).catch(() => ({ items: [], kinds: [] })),
       view.linked ? workspacesApi.link(view.key).catch(() => ({ link: null })) : { link: null },
+      workspacesApi.view(view.key).catch(() => undefined),
     ])
     if (this._chosen === view.key)
       this._detail = {
@@ -264,6 +268,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         held: heldCount(changes, files),
         records: { items: records.items ?? [], kinds: records.kinds ?? [] },
         link: link.link ?? null,
+        alone,
       }
   }
 
@@ -308,7 +313,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 <strong>${change.name}</strong>
                 <span class="hint">${changeWords(change)}</span>
                 ${
-                  view.member && change.key
+                  view.member && !view.requested && change.key
                     ? html`<button
                         type="button"
                         class="link"

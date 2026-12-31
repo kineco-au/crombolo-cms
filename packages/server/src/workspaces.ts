@@ -5742,8 +5742,7 @@ export function createWorkspacesApi(
         if (locked) return locked
         try {
           if (found.asks) {
-            await asking.withdraw(principal, found)
-            return json(await viewed((await workspaces.byId(found.id)) ?? found, principal))
+            return json(await asking.withdraw(principal, found))
           }
           return json(await requests.withdraw(principal, found))
         } catch (error) {

@@ -6,6 +6,9 @@ export const schedulingStyles = css`
     display: block;
     scroll-margin-top: var(--uui-size-space-5);
   }
+  crombolo-notifications {
+    margin-top: 18px;
+  }
   section {
     overflow: hidden;
     border: 1px solid var(--uui-color-border);

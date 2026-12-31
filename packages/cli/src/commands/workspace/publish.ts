@@ -1,9 +1,14 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { publishChosen, publishFields, publishFlags } from '../../support/publish-command.ts'
+import {
+  publishChosen,
+  publishFields,
+  publishFlags,
+  publishTime,
+} from '../../support/publish-command.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import { onSite } from '../../support/workspace-commands.ts'
-import { needsSchedules, timeAsked } from '../../support/workspace-requests.ts'
+import { needsSchedules } from '../../support/workspace-requests.ts'
 
 export default class WorkspacePublish extends BaseCommand {
   static override summary =
@@ -45,7 +50,7 @@ export default class WorkspacePublish extends BaseCommand {
       .map((n) => n.trim())
       .filter(Boolean)
     const first = names.length === 1 ? names[0] : undefined
-    const at = flags.at === undefined ? undefined : timeAsked(flags.at)
+    const at = publishTime(flags.at)
     if (flags['without-approval']) {
       if (!first) this.fail('usage', 'Publish one workspace at a time without approval.')
       return onSite(this, flags, first, async (site, chosen) => {
@@ -63,8 +68,9 @@ export default class WorkspacePublish extends BaseCommand {
         : whole
           ? [whole.key]
           : await Promise.all(names.map(async (n) => (await workspaceNamed(site, n)).key))
-      if (at) needsSchedules(site)
-      if (at && keys.length > 1) this.fail('usage', 'Schedule one workspace at a time.')
+      if (at && at !== 'now') needsSchedules(site)
+      if (at && at !== 'now' && keys.length > 1)
+        this.fail('usage', 'Schedule one workspace at a time.')
       if (!chosen && !whole) this.say(`  publishing ${names.join(', ')} as one`)
       return this.#told(await publishChosen(this, site, keys, flags, at))
     })
