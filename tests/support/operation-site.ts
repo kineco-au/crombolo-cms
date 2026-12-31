@@ -88,6 +88,8 @@ export type SequenceSite = OperationsSite & {
   liveThere: Set<string>
   /** What each thing in the bin was in. */
   binnedFrom: Map<string, string | null>
+  /** Its place among the others there. */
+  binnedAt: Map<string, number>
   /** What was deleted from the bin, as it was then. */
   goneAs: Map<string, Item>
   /** The imports made, which are undone by a command of their own. */
@@ -446,6 +448,7 @@ export async function sequenceSite(
     movedThere: new Set(),
     liveThere: new Set(),
     binnedFrom: new Map(),
+    binnedAt: new Map(),
     goneAs: new Map(),
     imports,
     beganWith: start.writes,
@@ -527,12 +530,18 @@ export async function reverted(
 }
 
 /** What an item is in, kept for when it is restored. */
-export function noteBinned(s: SequenceSite, before: State, after: State): void {
+export function noteBinned(s: SequenceSite, before: State, after: State, byHand = true): void {
   for (const [key, item] of before) if (item.binned && !after.has(key)) s.goneAs.set(key, item)
   for (const [key, item] of after) {
     const was = before.get(key)
-    if (item.binned && item.parent === null && was && !(was.binned && was.parent === null))
+    if (item.binned && item.parent === null && was && !(was.binned && was.parent === null)) {
       s.binnedFrom.set(key, was.parent)
-    else if (!item.binned) s.binnedFrom.delete(key)
+      // Media binned by hand is in no change that keeps its place (docs/changes.md).
+      if (byHand && item.kind === 'media') s.binnedAt.delete(key)
+      else s.binnedAt.set(key, was.at)
+    } else if (!item.binned) {
+      s.binnedFrom.delete(key)
+      s.binnedAt.delete(key)
+    }
   }
 }
