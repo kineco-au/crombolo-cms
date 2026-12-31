@@ -1116,6 +1116,9 @@ Management API's (above, "Moving a change without the remote").
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
   in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
+- **Which languages were live then** (story `1216`) comes from the first change to the item since, which keeps what it found live. An item only taken down since, in one language or all, is part of it.
+  A Library item unpublished by hand in Main makes no change, and the audit log says that it was unpublished and not in which language. A language published by then and down now was live then, unless the log also has an unpublish between the two or doesn't go back that far. Then
+  *the unpublishing of some languages of* the item is named in `leftOut`, and the other site keeps what it has live. With nothing left live it was taken down whole, and comes down whole there. A page is read the same way where no change says, as when a site's own code took it down.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
 - **A copy holds the changes its source holds** (story `731`). A site export lists, in

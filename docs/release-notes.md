@@ -262,6 +262,13 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+- **A language unpublished in Main comes down on the other site too (1216).** Edits since a time, taken by another site, left live there what had been unpublished here: one language of a page or a Library item, with an edit or without, and a whole Library item. It now comes down there, and the other languages stay.
+  - The audit log doesn't say which language of a Library item was unpublished by hand. Where that can't be worked out, the item is named in `leftOut`, and in `notes` where the change is staged, to be done there by hand.
+
+  No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what stayed live is not taken down by the upgrade. If a site took edits since a time (`changes/since`) from a site on 0.117 or before, look on it for pages and Library items live in a language that is unpublished on the site they came from, and unpublish them. The site that gives the edits is the one that needs this release.
+
 ### Content files and imports
 
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
