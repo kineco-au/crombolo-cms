@@ -7982,6 +7982,7 @@ crombolo site import site.tgz --workspace "Deploy" --new --keep-edits
 - `takesDown` (array of object)
 - `staysLive` (array of object)
 - `rulesLeft` (array of object)
+- `left` (array of object)
 - `filesRemoved` (array of string)
 - `change` (object)
   - `id` (string)
@@ -8608,6 +8609,7 @@ crombolo pull --from production --to riverside-copy
 - `started` (boolean)
 - `runId` (string)
 - `changes` (integer)
+- `left` (array of object)
 - `media` (object)
 - `servers` (array of string)
 - `serving` (object)
@@ -8665,6 +8667,7 @@ crombolo push --from riverside-copy --to staging
 - `started` (boolean)
 - `runId` (string)
 - `changes` (integer)
+- `left` (array of object)
 - `media` (object)
 - `servers` (array of string)
 

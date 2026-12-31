@@ -15,7 +15,12 @@ import { existsSync, realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type CromboloConfig, mediaStoreFor, writeRemoteMedia } from '@crombolo/server'
+import {
+  type CromboloConfig,
+  type LeftHere,
+  mediaStoreFor,
+  writeRemoteMedia,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
@@ -57,6 +62,7 @@ import {
   findingsOf,
   printTransferFindings,
   sayHeldChanges,
+  sayLeft,
   sayRulesLeft,
   sayTakesDown,
 } from './describe.ts'
@@ -168,6 +174,13 @@ export const copySpec = {
       nullable: true,
       description:
         "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release",
+    },
+    {
+      name: 'left',
+      type: 'array',
+      items: { type: 'object' },
+      description:
+        'the member types, user groups and workflows left as they are, which the file has otherwise',
     },
     { name: 'media', type: 'object', nullable: true },
     serversField,
@@ -328,6 +341,8 @@ export interface CopyResult {
    * file did not say, as one from an earlier release does not, and for a hosted copy.
    */
   changes: number | null
+  /** Story 1222: what of the whole site it leaves that the file has otherwise. */
+  left: LeftHere[]
   media: {
     fetched: number
     skipped: number
@@ -395,6 +410,7 @@ export async function copySite(
     runId: null,
     servers: [],
     changes: null,
+    left: [],
     media: null,
   }
   const timeoutMs = (flags.timeout ?? 1800) * 1000
@@ -417,6 +433,7 @@ export async function copySite(
             io.say(`  recycles ${counted(c.recycles)} on ${toLabel}`)
           sayTakesDown(io, c)
           sayRulesLeft(io, c)
+          sayLeft(io, c.left)
           if (c.removesFiles.length > 0)
             io.say(`  removes  ${c.removesFiles.join(', ')} on ${toLabel}`)
         }
@@ -471,6 +488,7 @@ export async function copySite(
       }
     }
     result.check = pushed.check
+    result.left = pushed.check.left ?? []
     if (!pushed.job) {
       io.say(`\n  Nothing was sent: that is what replacing ${toLabel} would replace.`)
       return result
@@ -545,7 +563,7 @@ export async function copySite(
       if (flags.agents !== false) await guidesAfterPull(io, into.dir, from, source?.discovery)
     } else {
       const config = await deps.configOf(into.dir)
-      const { summary } = await ops.siteReplaceCheck(config, {
+      const { summary, check } = await ops.siteReplaceCheck(config, {
         bundle: file,
         passphrase,
         replace: 'replace',
@@ -557,6 +575,8 @@ export async function copySite(
         io.say(`  restores ${counted(summary.restoring ?? {})} in ${toLabel} from the recycle bin`)
       sayTakesDown(io, summary)
       sayRulesLeft(io, summary)
+      sayLeft(io, check.left)
+      result.left = check.left ?? []
       if (summary.filesRemoved.length > 0)
         io.say(`  removes  ${summary.filesRemoved.length} file(s) in ${toLabel}, kept for a revert`)
       if (flags['dry-run']) {

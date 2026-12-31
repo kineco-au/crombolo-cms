@@ -337,6 +337,12 @@ export interface ReplaceSchema {
   refused?: string
 }
 
+/** Whether anybody has used the site: it has a member, or a page that isn't of its first content. */
+export async function siteUsed(db: Db, firstContent = false): Promise<boolean> {
+  const members = await db.q.selectFrom('member').select('node_id').limit(1).execute()
+  return members.length > 0 || (!firstContent && (await new ChangeRepository(db).holdsPages()))
+}
+
 /**
  * What a replace takes of the file: not the member types, user groups or workflows, where the site
  * is in use (story 1222). A new site still has its first ones from the file, until 1258.
@@ -347,10 +353,7 @@ export async function replacingWith(
   carried: CarriedSections,
   firstContent = false,
 ): Promise<{ carried: CarriedSections; left: LeftHere[] }> {
-  const members = await db.q.selectFrom('member').select('node_id').limit(1).execute()
-  const used =
-    members.length > 0 || (!firstContent && (await new ChangeRepository(db).holdsPages()))
-  return used
+  return (await siteUsed(db, firstContent))
     ? withSitesOwn(config, carried)
     : { carried: keepSiteWorkflows(config, carried), left: [] }
 }

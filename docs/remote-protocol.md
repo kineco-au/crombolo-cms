@@ -464,18 +464,21 @@ A push to a protected environment needs the protected-push permission (403
 
 **Checking a push first** (`push-check`, optional). `POST
 <api>/environments/{id}/pushes/check` takes `{ "nodes": [keys], "files":
-[paths], "live": { key: [languages] }, "saysNoRule": { key: kind } }`: the file's node keys, the bundle paths
+[paths], "live": { key: [languages] }, "saysNoRule": { key: kind },
+"sitesOwn": { path: text } }`: the file's node keys, the bundle paths
 of the sections it carries, and the languages each of its pages and Library
 items is live in: `[null]` for one that has no languages, `[]` for one that is
 unpublished. `saysNoRule` has the pages (`document`) and media items (`media`) the file
-carries without saying who may see them. Nothing is uploaded, and nothing is written. The answer says what
+carries without saying who may see them. `sitesOwn` has the text of the file's member types, user groups and
+workflows. Nothing is uploaded, and nothing is written. The answer says what
 the push would do here:
 
 ```json
 { "environment": "production", "recycles": { "document": 3, "media": 1 },
   "removesFiles": ["styles/old.css"], "keepsPeople": true,
   "takesDown": [{ "key": "…", "kind": "document", "name": "News", "cultures": ["fr-FR"] }],
-  "rulesLeft": [{ "key": "…", "kind": "document", "name": "Club" }] }
+  "rulesLeft": [{ "key": "…", "kind": "document", "name": "Club" }],
+  "left": [{ "kind": "member-type", "name": "customer", "how": "differs" }] }
 ```
 
 `takesDown` names what is live here and unpublished in the file, which the push
@@ -487,6 +490,11 @@ pages live; a client says so before it sends.
 `rulesLeft` names what the push leaves for the people it is for here, as the file doesn't
 say who may see it (story 978). It is left out where the request has no `saysNoRule`, and by a
 remote from before 0.117.0. The name is the key here too for one the caller may not open.
+
+`left` names the member types, user groups and workflows (`member-type`, `user-group`, `workflow`) that
+stay as they are here and that the file has otherwise (story 1222): `differs`, `only-here` or `only-in-file`.
+It is empty for a site nobody has used, which takes them from the file. It is left out where the request has
+no `sitesOwn`, and by a remote from before 0.118.0, whose member types and user groups a push replaces.
 
 `removesFiles` is named by section, never by the remote's own paths. It needs
 the same permissions as the push. A client without it can only describe what

@@ -12,6 +12,7 @@ import {
   exportSite,
   extractTarball,
   installBundleContent,
+  type LeftHere,
   type MemberPorts,
   newMember,
   showMember,
@@ -270,7 +271,7 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
     })
     await newMember(ports, ADMIN, { email: bo, type: 'supplier', sets: [['company', 'Acme']] })
 
-    const left = [
+    const left: LeftHere[] = [
       { kind: 'member-type', name: 'customer', how: 'differs' },
       { kind: 'member-type', name: 'supplier', how: 'only-here' },
       { kind: 'member-type', name: 'visitor', how: 'only-in-file' },

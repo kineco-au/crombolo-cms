@@ -18061,6 +18061,14 @@
           "description": "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release"
         },
         {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "media",
           "type": "object",
           "nullable": true
@@ -18254,6 +18262,14 @@
           "type": "integer",
           "nullable": true,
           "description": "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release"
+        },
+        {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
+          "items": {
+            "type": "object"
+          }
         },
         {
           "name": "media",
@@ -22116,6 +22132,14 @@
           "name": "rulesLeft",
           "type": "array",
           "description": "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
           "items": {
             "type": "object"
           }

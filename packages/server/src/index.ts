@@ -444,6 +444,7 @@ export {
 export * from './site-sections.ts'
 export { siteToTry } from './site-to-try.ts'
 export * from './site-trust.ts'
+export type { LeftHere } from './sites-own.ts'
 export { StagingUnavailable } from './staging-unavailable.ts'
 export * from './status.ts'
 export * from './status-pages.ts'
