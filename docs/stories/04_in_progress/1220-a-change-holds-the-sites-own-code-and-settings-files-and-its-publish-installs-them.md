@@ -81,7 +81,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - [ ] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again.
 - [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
 - [ ] Where packages can't be installed, the publish is refused with nothing written.
-- [ ] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it.
+- [x] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it. (`packages-tried`, `packages-tried-at-their-time`)
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
 - [x] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*. (`site-code-in-change`, `one-set-of-permissions`)
 - [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
