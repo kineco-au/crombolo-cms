@@ -89,6 +89,7 @@ export async function holdsAnything(db: Db, id: number): Promise<boolean> {
   const workspaces = new WorkspaceRepository(db)
   return (
     (await workspaces.changes(id)).length > 0 ||
-    (await new WorkspaceFileRepository(db).changes(id)).length > 0
+    (await new WorkspaceFileRepository(db).changes(id)).length > 0 ||
+    ((await workspaces.byId(id))?.stagedChanges ?? []).some((c) => c.foldersMade?.length)
   )
 }

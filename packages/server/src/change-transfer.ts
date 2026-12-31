@@ -183,9 +183,11 @@ import {
 } from './adapters/workspace-dictionary.ts'
 import {
   type FoldersMoved,
+  foldersInOrder,
   foldersMoved,
   foldersStaged,
   stageFoldersIn,
+  stageFoldersMade,
   stageFoldersOut,
   withoutFoldersOut,
 } from './change-folders.ts'
@@ -362,6 +364,8 @@ export type SiteStageOutcome =
       files: Array<{ path: string; class: string }>
       /** Story 984: how many parents' children it puts in another order. */
       orders: number
+      /** Story 1293: how many folders it makes. */
+      folders?: number
       /** Story 980: what an import brought, where it changed nothing here. */
       brought?: BroughtItems
       /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
@@ -1834,6 +1838,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(input.foldersMoved?.foldersRestored.length
         ? { foldersRestored: input.foldersMoved.foldersRestored }
         : {}),
+      ...(input.foldersMoved?.foldersMade?.length
+        ? { foldersMade: input.foldersMoved.foldersMade }
+        : {}),
       files: input.files,
       pages: input.pages,
       media: [...added].sort(),
@@ -2904,6 +2911,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const notApplied = new Set<string>()
     const filedOf = new Map<string, Filed[]>()
     const foldersOf = new Map<string, NonNullable<StagedChange['foldersBinned']>>()
+    const madeOf = new Map<string, NonNullable<StagedChange['foldersMade']>>()
     const draftsOf = new Map<string, StagedDraft[]>()
     for (const each of todo) {
       const { media } = each
@@ -3138,6 +3146,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         change.key,
         await stageFoldersIn(db, workspace, change, { note: noteOf, filed: filing.filed }),
       )
+      madeOf.set(change.key, await stageFoldersMade(db, change, noteOf))
       if (job.notLive.size > 0)
         liveNotes.push({
           change: change.key,
@@ -3202,8 +3211,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const named = names.of.get(change.key)
       const already = staged.findIndex((s) => normaliseUuid(s.key) === normaliseUuid(change.key))
       // Story 730: what the other end's workspace brought before, with what it brings now.
-      const { foldersBinned: _, ...before } = ((linked && staged[already]) ||
-        {}) as Partial<StagedChange>
+      const {
+        foldersBinned: _,
+        foldersMade: __,
+        ...before
+      } = ((linked && staged[already]) || {}) as Partial<StagedChange>
       if (already < 0 || linked)
         staged.splice(already < 0 ? staged.length : already, already < 0 ? 0 : 1, {
           ...before,
@@ -3220,6 +3232,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(foldersOf.get(change.key)?.length
             ? { foldersBinned: foldersOf.get(change.key) }
             : {}),
+          ...(madeOf.get(change.key)?.length ? { foldersMade: madeOf.get(change.key) } : {}),
           ...(named?.beside.length ? { beside: [...(before?.beside ?? []), ...named.beside] } : {}),
           ...(named?.together.length
             ? { together: [...(before?.together ?? []), ...named.together] }
@@ -3339,7 +3352,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** Story 1043: whether a workspace holds nothing of a change just staged in it. */
   async function didNothing(workspace: Workspace, change: ChangeBundle): Promise<boolean> {
-    if (change.files.length > 0 || (change.orders ?? []).length > 0) return false
+    if (change.files.length > 0 || change.orders?.length || change.foldersMade?.length) return false
     const its = new Set(change.pages.map((page) => normaliseUuid(page.key)))
     const made = await Promise.all(
       PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()),
@@ -5460,7 +5473,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // One that would lose a language is refused as it is staged.
       return fitted && !('refused' in fitted) ? fitted : state
     }
-    const folders = new Map<string, ChangeFolder>()
+    const folders = new Map<string, ChangeFolder & { sortOrder: number }>()
     const placing: Array<{
       key: string
       kind: string
@@ -5531,6 +5544,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           kind: BUNDLE_FOLDERS[node.kind].holds,
           name: node.variants[0]?.name ?? '',
           parentKey: parentIn(node, BUNDLE_FOLDERS[node.kind].holds),
+          sortOrder: node.sortOrder,
         })
         continue
       }
@@ -5931,7 +5945,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const among = siblings.get(orderedUnder(page.kind, page.parentKey) ?? 'root')
         if (among) page.siblings = among
       }
-    // Story 616: the folders above what it brings. One nothing brought is in stays behind.
+    // Story 616: the folders above what it brings.
     const needed = new Set<string>()
     for (const page of pages) {
       if (page.action === 'delete') continue
@@ -5942,13 +5956,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
         needed.add(at.key)
     }
-    const hereNow = new Set(
-      (await repo('document').nodes.byKeys([...folders.keys()])).map((n) => normaliseUuid(n.key)),
-    )
-    for (const key of folders.keys())
-      if (!needed.has(key) && !hereNow.has(key)) leftOut.push(`nodes/${key}.json`)
+    const foldersHere = await repo('document').nodes.byKeys([...folders.keys()])
+    const standing = new Set(foldersHere.flatMap((n) => (n.trashed ? [] : [normaliseUuid(n.key)])))
+    // Story 1293: each this site lacks is made, those with nothing in them too.
+    const carriedFolders = foldersInOrder([...folders.values()])
     const change = bundleOf({
-      folders: [...folders.values()].filter((f) => needed.has(f.key)),
+      folders: carriedFolders.filter((f) => needed.has(f.key)),
+      foldersMoved: {
+        foldersBinned: [],
+        foldersRestored: [],
+        foldersMade: carriedFolders.filter((f) => !standing.has(f.key)),
+      },
       key: crypto.randomUUID(),
       name: input.into,
       kind: 'site',
@@ -5988,6 +6006,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })),
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       orders: orders.length,
+      folders: carriedFolders.length - foldersHere.length,
       ...(brought ? { brought } : {}),
       actions: changedActions(change.files),
       leftOut,

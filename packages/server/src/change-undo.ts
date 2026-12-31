@@ -710,7 +710,6 @@ export async function readUndo(
     ({ made, stays, node }) =>
       !stays && (!made || !drafts.some((path) => path.split(',').includes(String(node?.id)))),
   )
-  for (const { key, name, made } of folders) if (made) left.push({ key, name, why: 'folder' })
   await sayLimits(db, change.id, pages, left)
   for (const page of pages) {
     const { key, kind, name, node, row, backTo, wasInBin } = page
@@ -1762,6 +1761,9 @@ export async function undoInWorkspace(
         await repo.delete(page.key, { accessChecked: true })
       else await repo.moveToRecycleBin(page.key, { accessChecked: true })
     }
+    // Story 1293: the folders it made, outermost first, as they were made.
+    for (const { node, made } of [...undo.folders].reverse())
+      if (made && node && !node.trashed) await workspaces.binsFolder(opened.id, node)
     if (undo.files.some((f) => isDefinitionKey(f.path)))
       await schema?.build(
         { id: opened.id, key: opened.key },

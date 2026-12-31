@@ -140,6 +140,11 @@ export class ChangeSourceRepository {
     return { hosts, versions, rules, binned, drafts }
   }
 
+  /** Whether publishing a workspace undoes a change. */
+  async isUndo(workspaceId: number): Promise<boolean> {
+    return (await this.stagedIn(workspaceId))?.source.startsWith(UNDO_SOURCE) === true
+  }
+
   /** What the undo a workspace is puts back in the recycle bin, of the change it undoes; nothing for any other. */
   async binnedBy(workspaceId: number): Promise<{ undoes: string; binned: BinBack[] } | undefined> {
     const { binned } = await this.givenBackBy(workspaceId)

@@ -241,6 +241,11 @@ export interface ChangeBundle {
    */
   foldersBinned?: ChangeFolder[]
   foldersRestored?: ChangeFolder[]
+  /**
+   * Story 1293: the folders it makes whether or not anything goes in them, outermost first and in
+   * their order. Absent when there are none, and before 0.118.0, which left empty ones out.
+   */
+  foldersMade?: ChangeFolder[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

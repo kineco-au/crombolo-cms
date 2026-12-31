@@ -416,7 +416,8 @@ export function createImportStaging(options: ImportStagingOptions) {
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
       ...(staged.staysDown ? { staysDown: staged.staysDown } : {}),
     }
-    const empty = staged.pages.length === 0 && staged.files.length === 0 && staged.orders === 0
+    const { pages, files, orders, folders = 0 } = staged
+    const empty = pages.length + files.length + orders + folders === 0
     const updated = input.keepEdits === true && staged.opened === false
     if (updated) existing = true
     const edits: { edits?: KeepingEdits } = input.keepEdits

@@ -76,6 +76,10 @@ point at `docs/stories/`.
   - **Before you deploy or import content in a language the site doesn't have,** add the language there, in Settings → Languages or with `crombolo languages add <code>`.
   - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
 
+- **An import brings folders with nothing in them (1293).** A folder of the Library or of blueprints with nothing in it was left out of an import that goes into a change, and named only by its key. It is now made when the change is published, in its place and in the file's order, and undoing the change puts it in the recycle bin. The workspace names the folders that will be empty. A folder that is in the recycle bin here stays there, and is named. No migration and no new command. `docs/changes.md`, “Library folders”.
+
+  *Upgrading:* nothing to do.
+
 - **A publish that is stopped has happened or not (1098). The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.
   - A file that can't be written refuses the publish as before, and now no file of the site has been touched.
   - If a file can't be put in place after that, the publish stands and says some of it isn't finished. The site tries again every minute, `crombolo health` names the file, and until then nothing else that changes files is published or undone.

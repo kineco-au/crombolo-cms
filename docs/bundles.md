@@ -379,7 +379,7 @@ parent and sort order, and no values (story 283). `ELEMENT_FOLDER_TYPE`, from
 - **Import:** folders are made first, keeping their keys, so an element lands in
   its folder and a picker's `startNodeId` resolves. A folder already here is left
   as it is: a rename or a move at the source does not follow. A folder of the same
-  name under another key sits beside it.
+  name under another key sits beside it. One with nothing in it is made too (story 1293).
 - **Revert:** the folders an import made go to the recycle bin, unless something
   else now sits in them, and then they stay with their parents. An import brings
   back a folder from the recycle bin.

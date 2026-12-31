@@ -649,7 +649,7 @@ refused, as its change there is a later one.
 
 A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
 
-A Library folder the change made stays where something else has been put in it since. What the change put in it goes to the bin by itself, and `left` names both.
+A Library folder the change made goes to the bin, with something in it or not (story `1293`). It stays where something else has been put in it since: what the change put in it goes to the bin by itself, and `left` names both.
 
 A Library item, or a folder, moved out of its folder since is not put in the bin by undoing what took that folder out of it: the undo is refused and names it.
 
@@ -877,6 +877,15 @@ While the folder is still in the recycle bin the undo is a change to publish, as
 
 ### Library folders
 
+**Made by a change** (story `1293`). An import makes each folder its file has and the site lacks, whether or not anything is in it, blueprints' folders too, each in the one it is in and in the file's order. They are listed as `foldersMade` in the bundle, and with the change that is staged. The workspace names those that nothing goes in, and a change taken by another site makes them there. One in the recycle bin here stays there, and is named. Undoing the change puts those of the Library in the bin; blueprints' folders have none, and stay until `1302`.
+
+| A folder with nothing in it | On the site that takes the change |
+| --- | --- |
+| Made by the change | Made (`1293`) |
+| Put in the recycle bin, or deleted | Put in the recycle bin (`1078`) |
+| Restored, and still in the bin there | Comes out (`1078`) |
+| Restored, and deleted for good there | Not made, and named. `1078` decides it |
+
 **Taken by another site** (story `1078`). A change names the Library folders it put in the recycle bin, deleted or took out of it: `foldersBinned` and `foldersRestored` in its bundle, each with its key, name and place, outermost first.
 `packages/server/src/change-folders.ts` reads and stages them, and `packages/content/src/folders-binned.ts` bins them.
 
@@ -1103,7 +1112,7 @@ Management API's (above, "Moving a change without the remote").
 - **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
   published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
 - **An open workspace goes as its publish will leave it** (story `1083`): a page or Library item it made is sent as live, in each language its publish makes live, and is live on the other site once published there. The folders that its publish will make, for what a package
-  imported into it put in them, go with it, each item in its own, and so do the folders a change staged in it puts in the bin or takes out (story `1078`). A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
+  imported into it put in them, go with it, each item in its own, and so do the folders a change staged in it puts in the bin or takes out (story `1078`). So do the folders with nothing in them that an import staged in it makes (story `1293`). A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
 - **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
   is left where it was written, as before (story `793`).
 - **Several changes staged into one workspace** end the same as staged and published one at a time (stories `1203` and `1207`). A page or Library item that one of them made is weighed as it goes live with the workspace, in each language: a later change that takes it down
