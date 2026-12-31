@@ -11,50 +11,79 @@ As a developer, I want to know what an import decides after its check, straight 
 
 Part 3 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md), accepted by the maintainer 2026-12-30. Every import starts with one check (`checkBundle` in `packages/transfer/src/check.ts`), which says of each item whether it is made, updated or left, and which fields are kept. Then one of two writes it:
 
-- **Straight to Main,** where no workflow covers it: `packages/transfer/src/import.ts`, 906 lines, in one transaction.
-- **Staged into a workspace,** where a workflow covers it or Main takes changes only from a workspace (`695`): `packages/server/src/change-transfer.ts`, 5,444 lines, which also carries a change between sites. It works out each page as it would be after the import and writes that into a locked workspace, published later.
+- **Straight to Main:** `applyBundle` in `packages/transfer/src/import.ts`, 872 lines, in one transaction. It runs the check again itself.
+- **Staged into a workspace:** `stageSite` in `packages/server/src/change-transfer.ts`, about 885 lines of the file's 6,343. It works out each page as it would be after the import, and writes that into a workspace, published later.
 
-The staged one decides again where an item goes, whether a draft stays, what goes live, its names and who may see it: it asks 37 times whether it is an import. `978` to `985` are eight stories of its answers differing from the other's, and `1085` another. `1090` takes where an item goes out of both; this is about the rest.
+`978` to `985` are eight stories of the staged one's answers differing from the other's, and `1085` another.
 
-**Open decision, for the maintainer, once the criteria below are met.**
+**What has changed since this was written.** Read in the code of the 0.118.0 branch 2026-12-31, nothing run.
 
-| | A: one path | B: one plan |
+- After `1119`, `1120` and `1222` whatever a person imports, pushes, pulls or deploys to a site that has content is staged. For a person, the two answers for one import are gone.
+- **Two things are still written straight to Main:** a new site's first content (`serve.ts`, and `firstContent` in `bundle-install.ts`), and an extension's own content when it is installed or updated (`applyExtensionContent` in `server.ts`, `applyContent` in `bundle-admin.ts`). The second is on a site that has content, so it does meet what is there already. An earlier plan here missed it.
+- What is left to mend is that **the check decides, and the staging decides again.**
+- `stageSite` is also called without a plan: by `serve.ts` for content files at a start, and by `changes/from-site` (`crombolo changes stage`), where it decides everything itself.
+
+## A first reading
+
+`asImport` is on 37 lines of `change-transfer.ts`; one is its type and one another method's name. To be done again in step 1, as `1078` to `1082`, `1090`, `1123` and `1222` change these lines.
+
+| About | Where, in `stageSite` | Has the check's plan got it? |
 |---|---|---|
-| How | An import straight to Main is staged and published at once | The check's plan says everything, and both only write it |
-| For | One path: its undo, events and records are a publish's | A smaller change, with no risk to speed |
-| Against | A large import pays for a workspace and a publish for each item | Two that write remain, though neither decides |
-| Not known | Whether the large site of `945` is still imported fast enough | How many of the 37 are decisions |
+| Where an item goes, and its order | `goesInto`, `parentIn`, `placeSide` where there is no plan, `ordersIn` | Partly: `moveTo`, `order`. Goes with `1090` |
+| What the person answered | `readAnswers`, `keptOut`, `keepsRest`, `answeredState` | Yes |
+| Names | `namesInFile` | Yes, `names` |
+| Rules left as they are | `rulesLeftBy` | Yes, `rulesLeft` |
+| Left out, as something above it is in the bin | `binnedAbove` | Only for the item itself |
+| What is live in each language, and what stays down | `staysDown`, `asImported` | No |
+| What the file doesn't say stays as it is here | `unsaidAsHere` | No |
+| What it is measured from, and what no import deletes | Near the start | No |
+| A draft kept | `draftsHere` | Not needed: goes with `1123` |
+| Which workspace it goes into | Three lines near the end | Not of an item: `whichWorkspace` in `1192` |
+| Files deleted, what it brought, the record of the import | The writes | Writing, not a decision |
 
-Recommended: B, unless what is listed shows that the two that write can't be kept from deciding.
+About ten lines are decisions the check hasn't made. The list is short.
+
+**`import.ts` decides after the check:** the parent of a made item and of a folder, where a restored one goes, the order (`1090` takes these), who may see an item, media access, redirects, and what is taken down or published.
+
+**`compile.ts` decides before it:** keys, what is under what, whether a type may be placed there, a name already taken, the order, and which languages are live. All but the name and the parent are read from the files alone.
+
+**What the plan's item would have to say, besides what it says now:** the parent of a made item; that it is left out because of what is above it; what is live in each language and what stays down; who may see it; what the file doesn't say; the order its parent ends in; redirects left; and what is to be remembered as brought.
+
+## To decide
+
+**What writes the content that goes live in one step:** a new site's first content, and an extension's own if it stays so (decision 2 of `1222`). Nobody using a site sees the difference, except in time and in what they can undo.
+
+| | For | Against |
+|---|---|---|
+| **C: the straight writer stays for these two, and only writes the plan it is given** (recommended) | The least change, and a first start is as fast as now. On a new site there is nothing to decide against | Two that write remain. An extension's content and first content are still undone by the undo of an import (`1103`) |
+| **A: it is staged and published at once, as any import** | One path, one undo, one record | A new site pays for a workspace and a publish for each item. The straight writer does things only an extension needs (its root, its shop types, what it takes over), which staging would have to learn |
+| **B: both write one plan, for any site** | Nothing is ruled out | Keeps a way to write to a site with content that nothing uses after `1222` |
+
+If `1222` decides that an extension's content is staged, C is for a new site alone.
+
+## What it waits for
+
+`1090`, `1119`, `1120`, `1123` and `1222`. All of them change the lines listed. The decision above needs none of them.
 
 ## Plan
 
-**What has changed since this was written.** The maintainer's decision that Main is read only settles most of the choice above. After `1119` and `1120` an import to a site that has content always lands in a workspace and is published. `import.ts` is then called only for a new site's first content (`firstContent` in `bundle-install.ts`, and `serve.ts` at a first start), where there is no draft, no place, no person's change and no workflow to decide against. One thing is: a first start given several files writes them one after another, so the second can meet what the first brought. So “straight to Main, where no workflow covers it” is going, and with it the two answers for one import.
+Provisional: written for the recommended options above; it is settled with the maintainer once 0.118.0 is finished.
 
-**In the code today**
+**Recommended: this is the first step of `1095`, and the two are closed together.** The first reading shows the list is short. Kept apart, it is:
 
-- 37 lines of `change-transfer.ts` ask `asImport`, as said. Many already take the check's plan where they are given one (since `980`). `serve.ts` stages at a start **without** a plan, and there the staging decides everything itself.
-- A page's times and drafts go with `1121` to `1123`, so the plan needn't say them. Criterion three lists them as “not needed, and why”.
+1. Once the five are in, read `stageSite`, `stagePage`, `applyBundle` and `compile.ts` again, and correct the tables above, line by line.
+2. Write the type of the plan's item as it has to be, in this doc.
+3. Only if the maintainer leans to A: time the large site of `945` as a new site's first content, written straight, and staged and published, with memory, on SQLite and Postgres. The script isn't kept.
+4. Correct `1095`'s criteria to the decision.
 
-**What is done**
-
-1. After `1119`, `1120`, `1123` and `1090`: list the lines, here, in three tables (`change-transfer.ts`, `import.ts`, `compile.ts`): line, what is asked, decision or writing, and whether the check has it.
-2. Write the type of the plan's item as it would have to be.
-3. Measure: the large site of `945` as a new site's first content, written straight and staged and published, on both databases.
-
-**To be decided:** what writes a new site's first content. **A:** it is staged and published like any import. **B:** both writers stay and write one plan. **C:** the straight writer stays for an empty site only, and everything it decides about what is there already is taken out. Recommended: C, unless the measure shows A costs little.
-
-**Tests, risk and upgrade.** None: it lists. The measure is a script in `tests/load`, not kept in CI.
-
-**Shares:** if the list is short, do it as the first step of `1095` and close both together.
-
-**Size:** S.
+**Size:** S. It goes if folded into `1095`.
 
 ## Acceptance criteria
 
 - [ ] Each place where `change-transfer.ts` asks whether it is an import is listed as a decision, which the check made already or should make, or as writing.
-- [ ] The same for what `import.ts` decides after the check, and for what `packages/server/src/seed/compile.ts` decides before it.
-- [ ] What the check's plan would have to say of an item for neither to decide is written down: its fields and names, a draft kept, what is live in each language, who may see it, its schedules and its redirects.
-- [ ] Option A is measured: the large site of `945` imported straight to Main as a new site’s first content, and staged and published at once, with time and memory on SQLite and Postgres here.
-- [ ] The maintainer's decision is recorded here, and `1095`'s criteria are corrected to it. Nothing in `packages/` changes in this story.
+- [ ] The same for what `import.ts` decides after the check, and for what `compile.ts` decides before it.
+- [ ] What the check's plan has to say of an item for neither to decide is written down.
+- [ ] If A is still open, it is measured as step 3 says, with the figures here.
+- [ ] The maintainer's decision is recorded here, and `1095`'s criteria are corrected to it.
+- [ ] Nothing in `packages/` changes, so there is no test, release note or migration.
 - [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
