@@ -29,6 +29,7 @@ The words are `1138`'s, *Request to publish*, with *Request to unpublish* made t
 
 ## Acceptance criteria
 
+- [ ] No other place says *Publish* to someone who may only ask: *Publish (n)* in the workspace switch's menu, *Publish…* in the message after a save, and the button of a change's page that only unpublishes, which reads *Request to unpublish*.
 - [ ] Someone who may publish a page sees *Publish…* or *Unpublish…*, as now.
 - [ ] Someone who may change it and not publish it sees *Request to publish…* or *Request to unpublish…*, under a workflow and without one, and a press opens a change they can send or request.
 - [ ] Someone who may not change it sees neither.

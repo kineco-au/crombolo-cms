@@ -127,6 +127,18 @@ keeps its id, its versions, the order of what is below it and its comments, and 
 - **A workspace opened on 0.117.0 or before** that changed something in Main's bin, or moved it out, is published as it stands, and asks what it asked then.
 - The rule of a media item is asked about once, before it is written, as it is kept outside the tree's lock.
 
+### The recycle bin in the back office (story 1154)
+
+Content, Media and the Library each have one *Recycle bin* in their tree. It opens a list, newest first, and nothing opens out below it.
+
+- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where its place is gone, and where its type is.
+- **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
+- **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
+- **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
+- **Delete** and **Empty** ask once, naming what goes. Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
+- **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
+
 ## How it is stored
 
 The model is in [data-model](data-model.md#values-are-append-only-and-versions-are-events):

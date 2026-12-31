@@ -1036,6 +1036,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     merge: () => merge,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
+    webhooks: options.webhooks,
   })
   return {
     valueIntake: repository.valueIntake,

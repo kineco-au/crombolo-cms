@@ -1,6 +1,6 @@
 ---
 title: Volver atrás y planificar
-summary: Compara una página con una versión anterior, recupera esa versión y publica cuando tú elijas.
+summary: Compara una página con una versión anterior, recupera esa versión o una página borrada y publica cuando tú elijas.
 ---
 
 ## Vuelve atrás
@@ -28,6 +28,20 @@ Elige **Restore as draft**. Para recuperar solo una parte, marca esas propiedade
 Elige **Save and publish**.
 
 > Verás el título anterior en el sitio. *Hello* sigue en el historial.
+
+## Recupera lo que borraste
+
+### Encuéntralo
+
+Borra una página en un espacio de trabajo y publica ese espacio. Después elige **Recycle bin**, al final del árbol.
+
+> Verás la página al principio de la lista, con dónde estaba, quién la borró y cuántos días quedan.
+
+### Restáurala
+
+Abre la página y elige **Restore**. Deja el lugar donde estaba o elige **Another place**, y después elige **Restore**.
+
+> Verás la página otra vez en el árbol, sin publicar, con todo lo que tenía debajo.
 
 ## Planifica
 
