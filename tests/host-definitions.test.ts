@@ -3,7 +3,7 @@
  * in use, from a process of its own beside the servers, which take each change up as they run.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { LanguageRepository, notAccepted } from '@crombolo/data'
@@ -22,10 +22,11 @@ import {
 } from '@crombolo/server'
 import { treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
+import { type Harness, resumed, V1 } from './support/harness.ts'
 import { type HostCall, hostCalls } from './support/host-process.ts'
 import { localSite } from './support/local-site.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
+import { secondServer } from './support/second-server.ts'
 
 setDefaultTimeout(180_000)
 
@@ -248,6 +249,35 @@ describe(`member types set by the host (${dialectUnderTest})`, () => {
     expect(done).toMatchObject({ changed: true, problems: [] })
     expect(existsSync(join(s.dir, FILE))).toBe(false)
     await until(() => served(s.h), {})
+  })
+
+  test('a server with files of its own takes it up, and starts again in production', async () => {
+    const s = await site()
+    const own = `${s.dir}-own`
+    cpSync(s.dir, own, { recursive: true, filter: (path) => !path.includes('site.sqlite') })
+    cleanup.push(() => rmSync(own, { recursive: true, force: true }))
+    const config = {
+      siteDir: own,
+      schemaDir: join(own, 'schema'),
+      componentsDir: join(own, 'components'),
+      schemaWritable: false,
+      development: false,
+    }
+    const other = await secondServer(s.h.server, config)
+    const wanted = { nickname: false, city: false, phone: false }
+    try {
+      await s.call('setDefinitions', { files: { [FILE]: customer('nickname', 'city', 'phone') } })
+      await until(() => served(resumed(other, s.h.cookie())), wanted)
+    } finally {
+      await other.close()
+    }
+    expect(readFileSync(join(own, FILE), 'utf8')).toBe(customer('nickname', 'city'))
+    const again = await secondServer(s.h.server, config)
+    try {
+      expect(await served(resumed(again, s.h.cookie()))).toEqual(wanted)
+    } finally {
+      await again.close()
+    }
   })
 
   test('it is set where the site takes its definitions from its own code', async () => {

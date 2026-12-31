@@ -62,6 +62,16 @@ What they asked for, 2026-12-31:
 
 **The pairs of `938`:** a member type and a workflow aren't among the kinds tried there. Proposed: a workflow set while a request waits, and a member type's field removed while a member is saved, each as a race of its own.
 
+## As built
+
+- **What members lose** is counted in the sync's own transaction (`packages/data/src/repositories/member-answers.ts`), a composition's fields under each type that has them. `answersAccepted` refuses the sync where more goes; a deployment doesn't pass it and is asked nothing. Members can't be saved meanwhile.
+- **One edit for all three who make it** (`edit` in `packages/server/src/schema-transfer.ts`): whoever changes the schema, an administrator, and the host. What each may hold and whether it goes ahead are `editProblem` and `editDecided`, tried in `tests/definition-edit-decisions.test.ts`.
+- **Workflow files older than Settings** are brought level first (`1228`), so an edit never puts an older workflow back.
+- **`--profile`** lays the site's definitions out in a temporary folder and makes the change there as in a site's own (`packages/cli/src/support/definitions-there.ts`). Only `schema/…` and `components/…` files are taken from the site. Only the flag names the site: `CROMBOLO_PROFILE` doesn't move these commands, as a change made in a folder would then go to a live site.
+- **The host's calls** (`packages/server/src/host-definitions.ts`) run under a node name of their own, so no server passes over what they tell the others.
+- **No command for the host's calls:** they are the functions of a process, and `types`, `workflows` and `languages` are the commands of the same operations.
+- **A branch** that a workflow covers is named by its page's id with `--profile`.
+
 ## Acceptance criteria
 
 - [ ] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
