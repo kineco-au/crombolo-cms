@@ -17,7 +17,6 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { encodePng } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -227,17 +226,5 @@ describe(`a merge checks each kind as it is checked directly (${dialectUnderTest
     const library = await person('librarypeople', LIBRARY, [E.Read, E.Create, E.Publish], sale.key)
     expect(await refusals(library, sale.key)).toEqual([])
     expect((await send(library, 'POST', `${WORKSPACES}/${sale.key}/publish`, {})).status).toBe(200)
-  })
-
-  test('a schedule set in a workspace needs Publish, as setting it directly does', async () => {
-    const { h, opened, person, refusals, page } = await site()
-    const home = await page('Home')
-    const sale = await opened('Spring sale')
-    const next = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    await timeHeldInWorkspace(h.server.db, sale.key, home, next)
-    const writer = await person('savers', PAGES, [D.Read, D.Update], sale.key)
-    expect(await refusals(writer, sale.key)).toContain('You may not schedule the page "Home".')
-    const publisher = await person('publishers', PAGES, [D.Read, D.Update, D.Publish], sale.key)
-    expect(await refusals(publisher, sale.key)).toEqual([])
   })
 })

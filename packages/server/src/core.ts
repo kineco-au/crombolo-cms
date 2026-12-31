@@ -1847,7 +1847,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     db,
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     cache,
-    operations: operations.documents,
     dispatcher,
     eventRetentionDays: config.eventRetentionDays,
     nodeState: schema.nodeState,

@@ -13,7 +13,7 @@ setDefaultTimeout(60_000)
 afterEach(closeReplaceSites)
 
 const HOUR = 60 * 60 * 1000
-const later = (hours: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + hours * HOUR)
+const _later = (hours: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + hours * HOUR)
 
 describe(`a replace takes down what its file has unpublished (story 836, ${dialectUnderTest})`, () => {
   /** The file's content as the import reads it. */
@@ -128,91 +128,6 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     expect(await s.live(quote)).toEqual([])
   })
 
-  test('the times to publish and unpublish become the file’s, and a revert puts back these', async () => {
-    const s = await site()
-    const [news, kept, home, quote] = [
-      await s.make('plain', 'News'),
-      await s.make('plain', 'Kept'),
-      await s.make('localised', 'Home'),
-      await s.make('quote', 'Quote'),
-    ]
-    const [one, two, three] = [later(24), later(48), later(72)]
-    await s.down(news)
-    await s.down(quote)
-    await s.at(kept, null, two)
-    const file = await s.file()
-    await s.at(news, one, null)
-    await s.at(quote, one, two)
-    await s.at(kept, null, three)
-    await s.at(home, null, three, 'fr-FR')
-    const run = await s.replace(file)
-    expect(await s.times(news)).toEqual([])
-    expect(await s.times(quote)).toEqual([])
-    expect(await s.times(home)).toEqual([])
-    expect(await s.times(kept)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: two.toISOString() },
-    ])
-
-    const undone = await s.revert(run)
-    expect(await s.times(news)).toEqual([
-      { culture: null, publishTime: one.toISOString(), unpublishTime: null },
-    ])
-    expect(await s.times(quote)).toEqual([
-      { culture: null, publishTime: one.toISOString(), unpublishTime: two.toISOString() },
-    ])
-    expect(await s.times(home)).toEqual([
-      { culture: 'fr-FR', publishTime: null, unpublishTime: three.toISOString() },
-    ])
-    expect(await s.times(kept)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: three.toISOString() },
-    ])
-    await s.revert(undone)
-    expect(await s.times(news)).toEqual([])
-    expect(await s.times(kept)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: two.toISOString() },
-    ])
-  })
-
-  test('a file that does not say when its Library items go live or down leaves their times', async () => {
-    const s = await site()
-    const quote = await s.make('quote', 'Quote')
-    const set = await read(await s.file())
-    await s.at(quote, null, later(24))
-    const { saysLibraryTimes, ...unsaid } = set.manifest
-    expect(saysLibraryTimes).toBe(true)
-    const older = { ...set, manifest: unsaid }
-    const options = { replace: true, takeDown: true, publish: true, resolveAll: 'take-bundle' }
-    expect((await importBundle(s.db, older, options as never)).runId).toBeDefined()
-    expect(await s.times(quote)).toHaveLength(1)
-  })
-
-  test('times changed since the replace are left by its revert', async () => {
-    const s = await site()
-    const kept = await s.make('plain', 'Kept')
-    const file = await s.file()
-    await s.at(kept, null, later(24))
-    const run = await s.replace(file)
-    const since = later(48)
-    await s.at(kept, null, since)
-    await s.revert(run)
-    expect(await s.times(kept)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: since.toISOString() },
-    ])
-  })
-
-  test('a Library item’s times travel in the file', async () => {
-    const s = await site()
-    const quote = await s.make('quote', 'Quote')
-    const [one, two] = [later(24), later(48)]
-    await s.at(quote, null, one)
-    const file = await s.file()
-    await s.at(quote, null, two)
-    await s.replace(file)
-    expect(await s.times(quote)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: one.toISOString() },
-    ])
-  })
-
   test('the same where content is locked', async () => {
     const s = await site({ contentEditing: 'locked' })
     const news = await s.make('plain', 'News')
@@ -225,13 +140,12 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     expect(await s.live(news)).toEqual(['whole'])
   })
 
-  test('a failure after it leaves the page live, and its times', async () => {
+  test('a failure after it leaves the page live', async () => {
     const s = await site()
     const news = await s.make('plain', 'News')
     await s.down(news)
     const set = await read(await s.file())
     await s.up(news)
-    await s.at(news, null, later(24))
     const failed = s.db.transaction(async (tx) => {
       const { runId } = await importBundle(tx, set, {
         replace: true,
@@ -245,7 +159,6 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     expect(failed).rejects.toThrow('stopped')
     await failed.catch(() => {})
     expect(await s.live(news)).toEqual(['whole'])
-    expect(await s.times(news)).toHaveLength(1)
   })
 
   test('a file of drafts takes down what it says was not live, and one that cannot say takes down nothing', async () => {
@@ -276,7 +189,6 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     await s.down(news)
     const file = await s.file()
     await s.up(news)
-    await s.at(news, null, later(24))
     const over = await contentImport(s.h.server.config, {
       bundle: file,
       publish: true,
@@ -285,7 +197,6 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     })
     expect(over.runId).toBeDefined()
     expect(await s.live(news)).toEqual(['whole'])
-    expect(await s.times(news)).toHaveLength(1)
     const quiet = await contentImport(s.h.server.config, {
       bundle: file,
       replace: 'replace',

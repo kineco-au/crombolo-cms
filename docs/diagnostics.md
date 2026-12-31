@@ -58,12 +58,11 @@ is lost. Each finding has its kind, the item, what is wrong and what to do; `-o 
 | `area-gone` | blocks in an area their grid no longer has, where it can't be told which area they belong to |
 | `reference-gone` | a picker, or a link or picture in rich text, blocks' own among them, that names something that is nowhere |
 | `sign-in-page-gone` | public access whose sign-in or no-access page is in the recycle bin or is no page |
-| `schedule-gone` | a time set in a workspace that is no longer open, or for a language the item isn't in |
 | `file-gone` | a media item whose file, as it is now in Main, isn't in the store |
 | `workspace-change-gone` | an open workspace's change to something that is nowhere, and an item made in a workspace that is no longer open |
 | `blocks` | a page or Library item whose blocks its next save would refuse, with each problem's path in `items` |
 
-What is by design isn't damage: a field taken out of its type keeps what was written in it, a page in the recycle bin keeps its schedule, a reference may name
+What is by design isn't damage: a field taken out of its type keeps what was written in it, a reference may name
 something in the recycle bin, and a workspace's change to what Main has deleted is asked about when it is published. References and fields are read from
 Main's drafts, not from earlier versions or a workspace's copies.
 

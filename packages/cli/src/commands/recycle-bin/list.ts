@@ -97,6 +97,12 @@ export default class RecycleBinList extends BaseCommand {
     cardinality: 'bounded',
     outputFields: [
       { name: 'items', type: 'array', items: { type: 'object', fields: binItemFields } },
+      {
+        name: 'hidden',
+        type: 'integer',
+        optional: true,
+        description: 'how many more you may not open; absent where none',
+      },
     ],
     errors: ['refused', 'usage', 'unavailable'],
   } as const
@@ -107,7 +113,7 @@ export default class RecycleBinList extends BaseCommand {
       (kind) => (!flags.content && !flags.media && !flags.library) || flags[kind],
     )
     return withUndo(flags, 'recycle-bin', async (site) => {
-      const items = await site.bin(kinds, flags['older-than'])
+      const { items, hidden } = await site.bin(kinds, flags['older-than'])
       const now = Date.now()
       for (const item of items) {
         const from = item.from.gone ? 'from a place that is gone' : `from ${item.from.path ?? '/'}`
@@ -118,8 +124,9 @@ export default class RecycleBinList extends BaseCommand {
         )
         for (const says of lacksSaid(item)) this.say(`          ${says}`)
       }
-      if (items.length === 0) this.say('  The recycle bin is empty.')
-      return { items }
+      if (hidden > 0) this.say(`  ${hidden} ${hidden === 1 ? 'item' : 'items'} you may not open`)
+      else if (items.length === 0) this.say('  The recycle bin is empty.')
+      return { items, ...(hidden > 0 ? { hidden } : {}) }
     })
   }
 }

@@ -172,7 +172,6 @@ describe(`all that two sites should share is compared (${dialectUnderTest}, stor
     [asks('sort', 'Section'), /^order .* order$/m],
     [asks('bin', 'Photo'), /^item .* bin$/m],
     [asks('close', 'Section'), /^item .* for$/m],
-    [asks('time', 'Section'), /^item .* time/m],
     [asks('replaceFile', 'Photo'), /^item .* file$/m],
     [asks('make', 'Section'), /^item .* there$/m],
     [asks('translate', 'Bye'), new RegExp(`^word .* word in ${EN}$`, 'm')],

@@ -29,6 +29,7 @@ import {
   markHandoverRead,
   markNotApprovedRead,
   markReadyRead,
+  markRequestRead,
   readItem,
 } from './inbox-client.js'
 import { inboxChanged } from './inbox-count.js'
@@ -40,6 +41,7 @@ import {
   itemNamed,
   kindWord,
   READY_SAYS,
+  rowOf,
   stateTag,
   translationAbout,
 } from './inbox-model.js'
@@ -52,6 +54,8 @@ import { personIcon, personWhen } from './person.js'
 
 const when = (at) =>
   new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+const READS = { ready: markReadyRead, request: markRequestRead }
 
 export class CromboloInboxItemElement extends UmbLitElement {
   static properties = {
@@ -104,6 +108,11 @@ export class CromboloInboxItemElement extends UmbLitElement {
     // Story 787: one approved and ready is all in its row too.
     if (named.kind === 'ready') {
       if (this.item?.kind === 'ready') this._full = { ...this.item }
+      return
+    }
+    // Story 1138: and one asked for.
+    if (named.kind === 'request') {
+      if (this.item?.kind === 'request') this._full = { ...this.item }
       return
     }
     // Story 788: so is what its scheduler is told of a workspace.
@@ -222,6 +231,10 @@ export class CromboloInboxItemElement extends UmbLitElement {
       return this.#head('handover', full.workspace.name, handoverSays(full), stateTag(full))
     if (full.kind === 'ready')
       return this.#head('ready', full.workspace.name, READY_SAYS, stateTag(full))
+    if (full.kind === 'request')
+      return html`${this.#head('request', full.workspace.name, personWhen({ ...full.by, when: when(full.at) }), stateTag(full))}
+        <p>${rowOf(full).says}</p>
+        ${full.note ? html`<blockquote>${full.note}</blockquote>` : nothing}`
     if (GO_LIVE_KINDS.includes(full.kind))
       return this.#head(full.kind, goLiveOf(full).name, toldWords(full), stateTag(full))
     if (full.kind === 'not-approved')
@@ -246,7 +259,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
     if (full.kind === 'entry') return this.#entryActions(full)
     if (full.kind === 'handover') return this.#handoverActions(full)
     if (full.kind === 'not-approved') return this.#notApprovedActions(full)
-    if (full.kind === 'ready' || GO_LIVE_KINDS.includes(full.kind)) return this.#readyActions(full)
+    if (['ready', 'request', ...GO_LIVE_KINDS].includes(full.kind)) return this.#readyActions(full)
     return full.kind === 'comment' ? this.#commentActions(full) : nothing
   }
 
@@ -266,12 +279,16 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   #readyActions(told) {
     return html`<footer>
-      <uui-button
-        look="primary"
-        label="Open"
-        @click=${() => (told.release ? showRelease(told.release.key) : showWorkspace(told.workspace.key))}></uui-button>
       ${
-        told.state === 'read'
+        told.page
+          ? nothing
+          : html`<uui-button
+              look="primary"
+              label="Open"
+              @click=${() => (told.release ? showRelease(told.release.key) : showWorkspace(told.workspace.key))}></uui-button>`
+      }
+      ${
+        told.state !== 'unread'
           ? nothing
           : html`<uui-button
               look="secondary"
@@ -279,9 +296,7 @@ export class CromboloInboxItemElement extends UmbLitElement {
               ?disabled=${this._busy}
               @click=${() =>
                 this.#run('Marked as read', () =>
-                  (told.kind === 'ready' ? markReadyRead : markGoLiveRead)(told.key).then(
-                    inboxChanged,
-                  ),
+                  (READS[told.kind] ?? markGoLiveRead)(told.key).then(inboxChanged),
                 )}></uui-button>`
       }
     </footer>`

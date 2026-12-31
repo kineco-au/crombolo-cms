@@ -22,6 +22,7 @@ import {
   InTheWayError,
   Locks,
   mainStamps,
+  PublishRequestRepository,
   RELEASE_CANNOT_PUBLISH,
   RELEASE_CHANGED,
   RELEASE_MADE,
@@ -49,6 +50,7 @@ import {
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { readHeld } from './change-does.ts'
 import { logger } from './logging.ts'
+import { ASKED_SAID } from './publish-requests.ts'
 import { createReleasesList } from './releases-list.ts'
 import {
   ACCEPT_SCHEDULED,
@@ -120,7 +122,7 @@ export const RELEASE_SAID = {
 } as const
 
 /** What a workspace is asked only because of those published before it. */
-const lossesInTurn = ({ plan, files, schedules }: AskedInTurn) =>
+const lossesInTurn = ({ plan, files }: AskedInTurn) =>
   lossesOf(
     plan,
     files.map((file) => ({
@@ -129,7 +131,6 @@ const lossesInTurn = ({ plan, files, schedules }: AskedInTurn) =>
       says: withoutAccept(file.says),
       accept: true,
     })),
-    schedules,
   )
 
 /** A release refused until what its workspaces do to each other is accepted (story 1027). */
@@ -800,6 +801,8 @@ export function createReleases(options: ReleasesOptions) {
     const notices = new ApprovalNoticeRepository(tx)
     for (const one of chosen) {
       const now = (await times(tx).locked(one.id)).goLive
+      if (one.asks || (await new PublishRequestRepository(tx).waitingOn(one.id)))
+        throw new ApprovalRefused(ASKED_SAID.alone(one.name), 409)
       const request = await records.openFor(one.id)
       const sentFor = request?.state === 'waiting' ? request.publishAt : null
       const at = now?.at ?? sentFor

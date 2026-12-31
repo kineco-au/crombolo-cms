@@ -290,19 +290,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A page brought back by an undo has no times, and keeps them on the other site.
-    story: 1122,
-    fault: /^carried: .*: time in .* is “.*”, not nothing/,
-    after: [/ in Main: time/, / in Main: delete/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: given a time, deleted, and that undone',
-        trees: ['mixed'],
-        steps: ['Main: time Old', 'Main: delete Old', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
     // A copy of a page with a draft the other site was never sent asks for that draft.
     story: 1145,
     fault: /^carried: it has a conflict, .* needs ".*", which this site does not have/,

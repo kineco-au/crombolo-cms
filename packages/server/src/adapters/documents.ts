@@ -153,7 +153,6 @@ export function createDocumentPort(
     },
 
     atVersion: (versionId) => repo.atVersion(versionId),
-    schedule: (key, entries) => repo.setSchedule(key, entries),
 
     async domains(key) {
       const node = await repo.nodes.byKey(key)

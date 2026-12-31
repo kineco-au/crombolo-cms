@@ -680,6 +680,7 @@ export class UserRepository {
         'auth_token',
         'agent_authorization',
         'user_login_session',
+        'publish_request_choice',
       ] as const)
         await tx.q.deleteFrom(table).where('user_id', '=', user.id).execute()
       // Their provider accounts too, which are keyed by the user rather than the row.

@@ -25,10 +25,10 @@ import {
   mergeChoicesMigration,
   mergedCommentsMigration,
   migrate,
-  movedFromMainMigration,
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publishRequestsMigration,
   rejectionThreadsMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
@@ -210,7 +210,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        movedFromMainMigration.to,
+        publishRequestsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

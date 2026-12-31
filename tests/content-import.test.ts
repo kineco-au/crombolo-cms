@@ -20,6 +20,7 @@ import { type BundleNode, type ContentSet, exportBundle, importBundle } from '@c
 import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { timesLeft } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = `import { contentPicker, pageType, textarea, textstring } from '@crombolo/crombolo/schema'
@@ -182,33 +183,29 @@ describe(`importing a bundle (${dialectUnderTest})`, () => {
     }
   })
 
-  test('a page’s publish schedule travels with it, each time where it was', async () => {
+  test('a time a file gives a page, passed or to come, is left out and said (story 1122)', async () => {
     const source = await site()
     const page = await make(source.h, source.typeKey, 'Launch', null)
-    const publishAt = new Date('2031-03-01T09:00:00.000Z')
-    const unpublishAt = new Date('2031-04-01T09:00:00.000Z')
-    await new DocumentRepository(source.h.server.db).setSchedule(page, [
-      { culture: null, publishTime: publishAt, unpublishTime: unpublishAt },
-    ])
     const bundle = await exportFrom(source.h, [await nodeOf(source.h, page)], true)
-    expect(bundle.nodes[0]?.schedule).toHaveLength(2)
+    const [node] = bundle.nodes as [BundleNode]
+    expect(node.schedule).toBeUndefined()
+    node.schedule = [
+      { culture: null, action: 'publish', date: '2020-03-01T09:00:00.000Z' },
+      { culture: null, action: 'unpublish', date: '2020-04-01T09:00:00.000Z' },
+      { culture: null, action: 'unpublish', date: '2031-04-01T09:00:00.000Z' },
+    ]
 
     const target = await site()
-    const result = await importBundle(target.h.server.db, bundle, { nodeId: 'target' })
-    expect(result.rules?.schedules).toBe(2)
-    const schedule = await new DocumentRepository(target.h.server.db).schedules(page)
-    expect(
-      schedule
-        .map((entry) => ({
-          culture: entry.culture,
-          action: entry.action,
-          date: entry.date.toISOString(),
-        }))
-        .sort((a, b) => a.date.localeCompare(b.date)),
-    ).toEqual([
-      { culture: null, action: 'Release', date: publishAt.toISOString() },
-      { culture: null, action: 'Expire', date: unpublishAt.toISOString() },
+    const { db } = target.h.server
+    const result = await importBundle(db, bundle, { nodeId: 'target' })
+    expect(result.runId).toBeDefined()
+    expect(result.timesLeft).toEqual([
+      '“Launch” was to go live on 2020-03-01 09:00 UTC. That has passed, so the time was left out.',
+      '“Launch” was to come down on 2020-04-01 09:00 UTC. That has passed, so the time was left out.',
+      '“Launch” was to come down on 2031-04-01 09:00 UTC. A page has no time of its own, so the time was left out.',
     ])
+    expect(await timesLeft(db)).toBe(0)
+    expect((await new DocumentRepository(db).byKey(page))?.published).toBe(false)
   })
 
   test('a bundle that omits a property does not clear it', async () => {

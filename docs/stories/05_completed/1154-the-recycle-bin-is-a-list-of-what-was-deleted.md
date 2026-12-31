@@ -43,11 +43,32 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 
 ## Acceptance criteria
 
-- [ ] The maintainer has approved a design board with each screen and state listed above, and its link is here.
-- [ ] The bin in Content, Media and the Library is a list, newest first, that says of each item what it is, where it was, who deleted it and when, how many went with it, and when it goes.
-- [ ] An item opened from it is read only, with what went with it. Nothing in the list or in the item offers an edit, a move, a sort or a publish.
-- [ ] *Restore* puts it back where it was or where the person chooses, and says before it is confirmed that it comes back unpublished.
-- [ ] Someone who may not restore, delete or empty isn’t offered it. What a person may not open isn’t named, and how many such there are is said.
-- [ ] Each control is reached by keyboard and named to a screen reader.
-- [ ] No new `crombolo` command: `recycle-bin list`, `restore` and `empty` do all of it (`1151`, `1152`). No operation added: the screen calls theirs.
-- [ ] A browser test. The guide’s page on deleting, English and Spanish. Release notes, and `bun run generate`.
+- [x] The maintainer has approved a design board with each screen and state listed above, and its link is here. *The link and version are above.*
+- [x] The bin in Content, Media and the Library is a list, newest first, that says of each item what it is, where it was, who deleted it and when, how many went with it, and when it goes. *`recycle-bin-list.test.ts`, with ten thousand deleted pages read a page at a time.*
+- [x] An item opened from it is read only, with what went with it. Nothing in the list or in the item offers an edit, a move, a sort or a publish. *`recycle-bin.browser.ts`, and the client's own *Read-only*.*
+- [x] *Restore* puts it back where it was or where the person chooses, and says before it is confirmed that it comes back unpublished. *`recycle-bin-list.test.ts` and the browser test, for a place that is there, in the bin and gone. Media has no draft and comes back live, which the dialog says instead.*
+- [x] Someone who may not restore, delete or empty isn’t offered it. What a person may not open isn’t named, and how many such there are is said. *`recycle-bin-list.test.ts`, "who the recycle bin is for".*
+- [x] Each control is reached by keyboard and named to a screen reader. *Links, buttons, a search box, radio buttons and named regions. The browser test finds each by its role and name.*
+- [x] No new `crombolo` command: `recycle-bin list`, `restore` and `empty` do all of it (`1151`, `1152`). No operation added: the screen calls theirs. *The rows and dialogs ask the plugin's own reading route, and `crombolo recycle-bin` does the same.*
+- [x] A browser test. The guide’s page on deleting, English and Spanish. Release notes, and `bun run generate`. *`tests/browser/recycle-bin.browser.ts`. The guide had no page on deleting: its part is in the walkthrough *Go back, and plan ahead*.*
+
+## Implementation
+
+**Failing first:** `recycle-bin-list-model.test.ts`, as there was no model. The route's test was committed before the route and not run without it. The restore to the top level was found by the browser test, and its case in `recycle-bin-list.test.ts` failed for pages and media.
+
+**What runs.** `bin-list.ts` and `bin-routes.ts` (`packages/server/src`) read the bin for whoever asks, on `binItems`' own reading in `undo.ts`. `recycle-bin*.js` in the plugin is the entry, the list, the facts, the buttons and the dialogs. How it behaves is in `docs/workspaces.md`, "The recycle bin in the back office".
+
+**In the fork:** `crombolo-screen-foot`, a place at the foot of an item's screen, for what was deleted with it (`docs/backoffice-hosting.md`).
+
+**Chosen here**
+
+- **The top level is named as such.** On the Management API a null `target` for a page or a media item is where it was, and scripts rely on it, so choosing *Top level* put the item back where it was, or was refused with that place in the bin. The screen sends `top` beside it (`docs/changes.md`, "Restoring is a change").
+- **The tag *In the recycle bin* is in the facts,** not beside the heading, which the plugin can't reach. The client's *Read-only* is there.
+- **Media says *Live*** where a page says *Unpublished*. A Library item says nothing of who will see it, as it is on no address.
+- **Where the person may not restore to the place it was in,** only another place is offered.
+- **One deleted with something else** says with what, and has neither button.
+- **In a workspace, and where content is changed on another site,** nothing is offered.
+- **A search doesn't count what it left out,** as that would say that a hidden item has that name.
+- **The item's *Actions* menu** has *Restore* and *Delete* too.
+
+**In the pairs and sequences of `938`:** nothing, as no operation is added. Restoring, deleting and emptying are in them already.

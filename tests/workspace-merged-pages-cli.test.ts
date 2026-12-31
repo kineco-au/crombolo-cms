@@ -1,7 +1,7 @@
 /**
  * Story 783: a workspace published from the command line names its pages in `Crombolo.WorkspacePublished`, as
  * one from the back office does: `--merge` on the content commands, each of *Publish to Main*'s
- * ways (now, at a time, with the pages below, taken down), and `workspace merge`.
+ * ways (now, with the pages below, taken down), and `workspace merge`.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'

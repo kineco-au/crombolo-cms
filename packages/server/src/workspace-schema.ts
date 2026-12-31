@@ -1581,7 +1581,12 @@ export function createWorkspaceSchema(
       handle,
       described.map((item) => {
         const template = item.kind === 'file-removed' ? undrawn.get(item.subject) : undefined
-        return template ? { ...item, template } : item
+        const draws =
+          ['file-removed', 'file-moved'].includes(item.kind) &&
+          item.subject.startsWith('components/')
+            ? templateTypeOf(item.subject.slice('components/'.length))
+            : undefined
+        return { ...item, ...(template ? { template } : {}), ...(draws ? { draws } : {}) }
       }),
       workspaceId,
     )

@@ -72,7 +72,6 @@ const TAKES_NONE: Record<string, readonly string[]> = {
     'types sync',
     'upgrade definitions',
   ],
-  'a time taken off what is live, by the flag or in Main': ['content unschedule'],
   'a middleware turned on or off, live or by the flag': ['components middleware'],
 }
 

@@ -1,11 +1,12 @@
 /**
  * Story 1049: sequences on a site with two languages, pages, media and Library items that use one
- * another, words of the dictionary, times and types. They are judged by the second site alone: it
+ * another, words of the dictionary and types. They are judged by the second site alone: it
  * takes each change, and has what the first has.
  */
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
+import { askedBack, askedFirst } from './operation-asked.ts'
 import { DAYS_PASS, daysPass } from './operation-days.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
@@ -199,8 +200,8 @@ const rename = (culture: string) => (doing: Doing) =>
     if (own) own.name = name
     else now.variants.push(named(culture, name))
   })
-const schedules = (cultures: readonly (string | null)[], schedule?: object) => ({
-  publishSchedules: cultures.map((culture) => ({ culture, ...(schedule ? { schedule } : {}) })),
+const schedules = (cultures: readonly (string | null)[]) => ({
+  publishSchedules: cultures.map((culture) => ({ culture })),
 })
 const culturesOf = async ({ s, key, kind, workspace }: Doing) => {
   const read = await s.send('GET', `/${kind}/${key}`, undefined, workspace)
@@ -339,19 +340,6 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   unpublishDanish: asItem(PUBLISHED, ({ s, key, kind, workspace }) =>
     s.send('PUT', `/${kind}/${key}/unpublish`, { cultures: [DA] }, workspace),
   ),
-  time: {
-    kinds: PUBLISHED,
-    only: 'Main',
-    run: async (doing) =>
-      doing.s.send(
-        'PUT',
-        `/${doing.kind}/${doing.key}/publish`,
-        schedules(await culturesOf(doing), {
-          publishTime: null,
-          unpublishTime: '2031-05-01T09:00:00Z',
-        }),
-      ),
-  },
   close: asItem(['document'], async ({ s, key, workspace, keys }) => {
     const path = `/document/${key}/public-access`
     const now = await s.send('GET', path, undefined, workspace)
@@ -684,12 +672,14 @@ export async function playedMixed(
     ahead,
     once,
     until,
+    asked,
   }: {
     between?: readonly [DialectName, DialectName] | undefined
     alone: boolean
     ahead: boolean
     once: boolean
     until: boolean
+    asked: boolean
   },
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
@@ -751,11 +741,17 @@ export async function playedMixed(
     ]
     if (once) await asOnlyAChange(s.h, workspace)
     if (ahead && !late.has(place)) await second?.takeOpen(workspace)
+    const requested = asked ? await askedFirst(s, workspace) : undefined
+    if (requested) {
+      said.push(`${place}, ${requested.says}`)
+      faults.push(...breaks('meant', requested.faults))
+    }
     const comes = await withUntil(s, workspace, down)
     const [answer, changes] = await inMain(() =>
       s.send('POST', `${at}/publish`, { accept, ...comes.body }),
     )
     if (!(await tell(`${place}, publish`, answer))) {
+      if (requested?.asked) await askedBack(s, workspace)
       if (once) await editedInWorkspace(s.h, workspace)
       if (second && ahead) second.parted = true
       return []

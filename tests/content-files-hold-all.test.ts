@@ -1,7 +1,6 @@
 /** Story 983: a site written out as content files holds all it was made from, or says what it doesn't. */
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ObjectTypes } from '@crombolo/core'
-import { DocumentRepository } from '@crombolo/data'
 import { dropBesides } from './support/beside.ts'
 import {
   blocksOf,
@@ -115,18 +114,5 @@ describe(`content files hold all of what they are made from (story 983, ${dialec
     const { written } = await s.writeOut()
     expect(written.filter((path) => path.endsWith('/.folder.ts'))).toHaveLength(1)
     expect(s.read('library/apple/.folder.ts')).not.toContain('order')
-  })
-
-  test('what a file can’t say is named', async () => {
-    const s = await site()
-    const key = await s.page([{ alias: 'title', culture: EN, value: 'Title' }])
-    const repo = new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState })
-    await repo.setSchedule(key, [
-      { culture: EN as string, publishTime: null, unpublishTime: new Date('2099-01-01') },
-    ])
-    const { unsaid } = (await s.writeOut()) as { unsaid?: unknown }
-    expect(unsaid).toEqual([
-      { file: 'content/pages/page-en-us.ts', what: ['when it goes live or comes down'] },
-    ])
   })
 })

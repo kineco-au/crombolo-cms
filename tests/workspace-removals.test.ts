@@ -14,7 +14,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { editInWorkspace } from '@crombolo/server'
-import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
@@ -77,10 +77,8 @@ describe('from the command line', () => {
     expect(change?.base).toContain('strapline')
     expect(change?.now).not.toContain('strapline')
     expect(diffed('Fields')).toEqual([PAGE])
-    const asked = run('workspace', 'publish', 'Fields', '--yes')
-    expect(asked.code).toBe(OUTCOMES.lossy_unaccepted.code)
-    expect(asked.out + asked.err).toContain('"Strapline" is removed from "Page"')
-    ok('workspace', 'publish', 'Fields', '--yes', '--accept-lossy', 'property-retired')
+    // Nothing is made of the type, so there is nothing to accept (story 1166).
+    ok('workspace', 'publish', 'Fields', '--yes')
     expect(main(PAGE)).not.toContain('strapline')
     expect(main(PAGE)).toContain('title')
   }, 120_000)

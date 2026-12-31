@@ -12,7 +12,7 @@ import {
   cromboloPlan,
   DocumentRepository,
   migrate,
-  movedFromMainMigration,
+  publishRequestsMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'
@@ -28,7 +28,6 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -462,23 +461,6 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     expect((await s.docs().byKey(parent))?.published).toBe(false)
   }, 60_000)
 
-  test('a page with a time of its own waits for it, and is said as scheduled', async () => {
-    const s = await site()
-    const ws = await s.opened()
-    const at = { workspace: ws }
-    const offers = await s.page('Offers', at)
-    const publishTime = new Date(Date.now() + 3_600_000).toISOString()
-    await timeHeldInWorkspace(s.h.server.db, ws, offers, publishTime)
-    expect((await s.plan(ws)).pages).toEqual([
-      expect.objectContaining({ name: 'Offers', publish: null, scheduled: { cultures: null } }),
-    ])
-    await s.merge(ws)
-    expect((await s.docs().byKey(offers))?.published).toBe(false)
-    expect((await s.docs().schedules(offers)).map((e) => e.date.toISOString())).toEqual([
-      publishTime,
-    ])
-  }, 60_000)
-
   test('several workspaces merged as one follow the same rule', async () => {
     const s = await site()
     const home = await s.page('Home')
@@ -649,7 +631,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      movedFromMainMigration.to,
+      publishRequestsMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

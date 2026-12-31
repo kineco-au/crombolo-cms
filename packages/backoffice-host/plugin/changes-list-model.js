@@ -24,6 +24,7 @@ export const AMBER = { background: '#fdf1d6', color: '#5c4600' }
 /** How one stands, as its tag; none for one that only waits to be published. */
 export const CHANGE_TAGS = {
   waiting: { says: 'Waiting for approval', ...GREY },
+  requested: { ...GO_LIVE_TAGS.scheduled, says: 'Requested' },
   approved: { says: 'Approved', ...GREEN },
   staged: { says: 'From another site', ...GREY },
   ...GO_LIVE_TAGS,

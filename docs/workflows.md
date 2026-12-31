@@ -272,7 +272,7 @@ clients alike. Who is acting decides only whether it applies:
 - **A person, a command-line run or an API client** is refused, administrators included,
   unless they ask to skip it and may (story 671), or an administrator publishes without
   approval, with a reason (story 672): [Publishing without approval](#publishing-without-approval-story-672).
-- **The site itself** — the schedule, an approved request — acts on what was
+- **The site itself** — an approved request, a form — acts on what was
   already decided and is not gated.
 - **Not gated:** the recycle bin, kept in Main alone (restoring, emptying, deleting from it), and
   a page's domains.
@@ -490,7 +490,7 @@ them.
 
 A site whose content is locked (`CROMBOLO_CONTENT=locked`, [`changes.md`](changes.md)) takes
 a change a workflow let through where it was made: its own copy of the workflow doesn't ask
-again, so a change published there publishes, takes down and schedules as it says to.
+again, so a change published there publishes and takes down as it says to.
 
 - **The change carries who let it through** (`approvals` in its bundle): each workflow that
   approved its workspace, with who approved; each its sender skipped (`skippedBy`); each an
@@ -574,7 +574,7 @@ being sent on its own at its publish.
 
 ## What a workspace takes away (story 842)
 
-A property, type or language removed, a page's draft in Main published over, a schedule changed, an
+A property, type or language removed, a page's draft in Main published over, an
 address gone: whatever a publish asks to be accepted by name ([what a change
 costs](schema-as-code.md#what-a-change-costs-and-what-is-accepted-by-name-story-382)) is accepted by an approver. The
 sender sends the workspace without accepting it; a conflict or a refusal still stops the send.
@@ -737,7 +737,7 @@ workflow names a kind of is as it was.
   settings); by the type designer's routes and those of forms, `seo/type` and the
   schema import; by `schema/edits` on the remote protocol; and by the command line's file
   writes (`packages/cli/src/support/kinds.ts`).
-- **Who is asked.** People, the command line and API clients. The system (schedules, publishes,
+- **Who is asked.** People, the command line and API clients. The system (publishes,
   migrations) and members are not, as for pages.
 - **The refusal.** `409`, `operationStatus: Covered`, titled *"<workflow>" covers <kind>*
   (*Brand covers Media*), its `covered` carrying `kind`. A workflow file is not a covered
@@ -932,7 +932,7 @@ signed in (`crombolo login`):
   `--without-approval <workflow>`, repeatable, skips a workflow that lets the person signed in
   skip it (story 671); with every one skipped it is published at once, and what it takes away is
   accepted with `--accept-lossy`, which is otherwise left to the approvers (story 842). `content new|update|publish|
-  unpublish|unschedule` and `content block …` take `--without-approval` for a covered change in
+  unpublish` and `content block …` take `--without-approval` for a covered change in
   Main.
 - `crombolo workflows off|on [<workflow>]` turns them all, or one, off and on (story 687),
   each waiting workspace named with `--accept` or `--reject`, and `--keep` or `--remove` for

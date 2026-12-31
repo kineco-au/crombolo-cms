@@ -449,8 +449,17 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 184 on SQLite and Postgres (story 1121). */
+/** The statements that undo 185 on SQLite and Postgres (story 1138): nobody asks for a publish. */
+export const PUBLISH_REQUESTS_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS publish_request_choice',
+  'ALTER TABLE workspace_request DROP COLUMN asks',
+  'ALTER TABLE workspace_request DROP COLUMN told',
+  "DELETE FROM migration_history WHERE name = 'AddPublishRequests'",
+]
+
+/** The statements that undo 184, and 185 after it, on SQLite and Postgres (story 1121). */
 export const MOVED_FROM_MAIN_REWIND: readonly string[] = [
+  ...PUBLISH_REQUESTS_REWIND,
   'ALTER TABLE workspace DROP COLUMN moved_from_main',
   "DELETE FROM migration_history WHERE name = 'AddMovedFromMain'",
 ]

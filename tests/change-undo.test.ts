@@ -881,7 +881,7 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
   })
 
   for (const inWorkspace of [false, true])
-    test(`a schedule and a draft are named before as they are after ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
+    test(`a draft is named before as they are after ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
       aboutMain('1123')
       const s = await site()
       const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
@@ -899,37 +899,18 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
         }),
       )
       const space = await s.workspace(s.admin, 'Sale')
-      const own = new DocumentRepository(s.admin.server.db).inWorkspace(
-        Number(
-          (
-            await s.admin.server.db.q
-              .selectFrom('workspace')
-              .select('id')
-              .where('key', '=', space)
-              .executeTakeFirstOrThrow()
-          ).id,
-        ),
-      )
       await s.edit(s.admin, home, 'Home', 'Sale on', space)
       await s.edit(s.admin, about, 'About', 'About the sale', space)
       await s.edit(s.admin, plain, 'Plain', 'Plain sale', space)
       const offers = await s.make(s.admin, 'Offers', { workspace: space })
-      const soon = new Date(Date.now() + 86_400_000)
-      await own.setSchedule(home, [{ culture: null, publishTime: null, unpublishTime: soon }])
-      await own.setSchedule(offers, [{ culture: null, publishTime: soon, unpublishTime: null }])
       const change = await s.publish(s.admin, space)
-      expect(await s.documents.schedules(offers)).toHaveLength(1)
       const asked = inWorkspace ? '?inWorkspace=true' : ''
       const before = await who.json<Preview>(`${CHANGES}/${change}/revert${asked}`)
-      expect(before.notBack).toEqual([
-        { name: 'Home', what: 'schedule' },
-        ...(inWorkspace ? [{ name: 'About', what: 'draft' }] : []),
-      ])
+      expect(before.notBack).toEqual(inWorkspace ? [{ name: 'About', what: 'draft' }] : [])
       const done = await undone(s, who, change, { inWorkspace })
       expect(done.notBack).toEqual(before.notBack)
       expect(done.drafts).toEqual([{ key: offers, name: 'Offers' }])
       if (inWorkspace) await s.publish(who, done.undoWorkspace?.key as string)
-      expect(await s.documents.schedules(offers)).toEqual([])
       expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
       expect(await s.bodyOf(about)).toEqual({
         body: inWorkspace ? 'About first' : 'About, half done',

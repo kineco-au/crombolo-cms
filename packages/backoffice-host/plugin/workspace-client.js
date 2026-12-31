@@ -18,6 +18,7 @@ import { forScreen, publishingForScreen } from './screen-words.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
+import { publishLabel } from './workspace-request-model.js'
 
 export { callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders }
 
@@ -130,13 +131,15 @@ export function mergeRows(workspaces) {
             ? { icon: 'icon-download-alt', tone: 'warning', label: 'Staged from another site' }
             : w.goLive
               ? { icon: 'icon-time', tone: 'default', label: goLiveTag(w.goLive).says }
-              : w.sent
-                ? w.approvedAt
-                  ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
-                  : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
-                : !w.member
-                  ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
-                  : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
+              : w.requested
+                ? { icon: 'icon-time', tone: 'default', label: 'Requested' }
+                : w.sent
+                  ? w.approvedAt
+                    ? { icon: 'icon-check', tone: 'positive', label: 'Approved' }
+                    : { icon: 'icon-time', tone: 'default', label: 'Waiting for approval' }
+                  : !w.member
+                    ? { icon: 'icon-eye', tone: 'default', label: 'Yours to look at' }
+                    : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
       const merge =
         w.conflicts > 0 && !w.approvedAt && !w.goLive
           ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
@@ -146,13 +149,14 @@ export function mergeRows(workspaces) {
               ? { enabled: false, why: goLiveTag(w.goLive).says }
               : {
                   enabled: true,
-                  why: `Publish ${w.name}`,
+                  why: `${publishLabel(w)} ${w.name}`,
                 }
       return {
         key: w.key,
         name: w.name,
         colour: colourOf(w.key),
         status,
+        label: publishLabel(w),
         merge,
       }
     })
@@ -239,7 +243,7 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
     // Story 668: sent for approval where a workflow covers it, and its request once sent.
     const view = workspaces.find((w) => w.key === current.key)
     // Story 788: one with a time and no request has none to show.
-    if (state !== 'open' && !(view?.goLive && !view.approvedAt))
+    if (!['open', 'requested'].includes(state) && !(view?.goLive && !view.approvedAt))
       items.push({ action: 'request', section: 'actions', label: 'View request' })
     const decided = state !== 'open' && state !== 'sent-back'
     const send = !decided && view?.covered && view.member && changes > 0
@@ -248,7 +252,7 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
       items.push({
         action: 'publish',
         section: 'actions',
-        label: `Publish (${changes})`,
+        label: `${publishLabel(view)} (${changes})`,
       })
     items.push({ action: 'address', section: 'actions', label: 'Open at its address' })
   }
@@ -563,11 +567,11 @@ const BINS = {
   ],
 }
 
-/** The recycle bin a deleted item is in; undefined where it is in none, or `user` may not open it. Pure. */
+/** A deleted item in its recycle bin; undefined where it is in none, or `user` may not open that. Pure. */
 export function binLink(row, user) {
   const [section, root, path] = BINS[row.of ?? 'document'] ?? []
   const opens = row.inBin && user?.allowedSections?.includes(section) && user[root]
-  return opens ? `${path}-recycle-bin-root` : undefined
+  return opens ? `${path}/edit/${row.key}` : undefined
 }
 
 /** Where a changed file is opened: a component in Code's editor, the rest at their place. Pure. */
@@ -642,7 +646,7 @@ export function workspaceRows({ current, workspaces }) {
             ? {
                 tag: w.approvedAt
                   ? { says: 'Approved', color: 'positive' }
-                  : { says: 'Waiting for approval', color: 'default' },
+                  : { says: w.requested ? 'Requested' : 'Waiting for approval', color: 'default' },
                 about: [
                   w.owner,
                   w.changes === undefined ? '' : `${w.changes} change${w.changes === 1 ? '' : 's'}`,
@@ -935,6 +939,12 @@ export const workspacesApi = {
   /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
   send: (key, body, ahead) => call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead) }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
+  /** Story 1138: the groups that may publish it, `{ groups: [{ key, name, chosen }] }`. */
+  publishGroups: (key) => call(`/${key}/request-publish`),
+  /** Asked for of those chosen: `{ groups, note, at, until }`. */
+  requestPublish: (key, body) => call(`/${key}/request-publish`, { method: 'POST', body }),
+  /** One asked for, sent back with a note by someone who may publish it. */
+  decline: (key, note) => call(`/${key}/decline`, { method: 'POST', body: { note } }),
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */
@@ -949,6 +959,15 @@ export const workspacesApi = {
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),
 }
+
+/**
+ * One of the list read alone, where it may be one to ask for: `mayAsk` is in its own answer only
+ * (`withAsk`). Undefined for any other.
+ */
+export const readAlone = async (listed) =>
+  listed && !listed.covered && !listed.sent
+    ? await workspacesApi.view(listed.key).catch(() => undefined)
+    : undefined
 
 /**
  * Story 723: how many changes a workspace holds to merge, from `changes` (its pages, moves and

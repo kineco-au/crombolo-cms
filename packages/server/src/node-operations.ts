@@ -35,14 +35,13 @@ import {
   type RestoreAsChange,
   runWorkspaceMerge,
   SILENT,
-  schedulesChanged,
   systemActor,
   userActor,
   type WorkspaceFileMerging,
   type WorkspaceMergeOutcome,
   workspaceAuditSink,
 } from '@crombolo/content'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
   ChangeRepository,
@@ -145,8 +144,11 @@ export interface NodeOperations {
   tracker: RedirectTracker
   approvals: Approvals
   documents: DocumentOperations
-  /** The document operations in a workspace (story 375). */
-  documentsIn(workspace: Workspace): DocumentOperations
+  /**
+   * The document operations in a workspace (story 375). With `toAsk` (story 1211), a page may be
+   * taken down or put up there by whoever may change it, for a change someone else publishes.
+   */
+  documentsIn(workspace: Workspace, toAsk?: boolean): DocumentOperations
   /** Story 726: Main's document operations that check a write and make none. */
   checks: DocumentOperations
   /** Story 726: a workspace's, that check a write and make none. */
@@ -573,6 +575,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const documentsIn = (
     workspace: Workspace,
     checkOnly: DocumentOperationsOptions['checkOnly'] = false,
+    toAsk = false,
   ): DocumentOperations =>
     createWorkspaceOperations(
       {
@@ -581,7 +584,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         refusalReason,
         checkItem,
         protectedPage,
-        approvedHere: (principal, key, act) => workflowApproves(db, workspace, principal, key, act),
+        approvedHere: async (principal, key, act) =>
+          toAsk || (await workflowApproves(db, workspace, principal, key, act)),
         ...(checkOnly ? { checkOnly } : {}),
         ...(workspace.asPublished ? { publishesHere: true } : {}),
       },
@@ -826,7 +830,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       return lossesOf(
         { ...plan, findings: [...plan.findings, ...found] },
         (await workspaceSchema?.plan(workspace.id))?.items ?? [],
-        await schedulesChanged(db, repository, workspace.id),
       )
     },
     async pagesOf(workspace, id) {
@@ -1002,6 +1005,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       for (const page of pages) {
         const node = await main.byKey(page.key)
         if (!node || node.trashed) continue
+        if (node.objectType === ObjectTypes.Element) {
+          await new DocumentRepository(tx, { ...repository, kind: 'element' })
+            .inWorkspace(workspace.id)
+            .unpublish(page.key, page.cultures)
+          continue
+        }
         const done = await inIt.unpublish(
           systemActor('publishing', { user: by }),
           page.key,
@@ -1032,6 +1041,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     merge: () => merge,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
+    webhooks: options.webhooks,
   })
   return {
     valueIntake: repository.valueIntake,
@@ -1041,7 +1051,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     comments,
     translations,
     documents,
-    documentsIn: (workspace: Workspace) => documentsIn(workspace),
+    documentsIn: (workspace: Workspace, toAsk = false) => documentsIn(workspace, false, toAsk),
     checks,
     checksIn,
     mediaIn,

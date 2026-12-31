@@ -157,8 +157,6 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       ['content', 'publish', '/Home', ...json],
       ['content', 'publish', '/Gone'],
       ['content', 'publish', '/Home', '--at', '2098-01-04T09:00:00Z'],
-      ['content', 'unschedule', '/Home', '--dry-run'],
-      ['content', 'unschedule', '/Home', '--descendants', ...json],
       ['content', 'unschedule', '/Home'],
       ['content', 'unpublish', '/Home/Press', '--dry-run', ...json],
       ['content', 'unpublish', '/Home/Press'],
@@ -322,7 +320,6 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       ['content', 'update', '/Home', '--set', 'title=x'],
       ['content', 'delete', '/Home'],
       ['content', 'unpublish', '/Home', '--workspace', 'Down'],
-      ['content', 'unschedule', '/Home'],
     ])
     expect(JSON.stringify(await hosted.audit())).toContain('Åbning i dag')
   })

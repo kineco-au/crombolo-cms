@@ -19,12 +19,14 @@ import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
   asMainWriter,
+  asTimed,
   ContentBusyError,
   type Db,
   ensureKeyValue,
   type GoLiveEvent,
   InTheWayError,
   mainStamps,
+  PublishRequestRepository,
   readWorkflows,
   type ScheduledAnswer,
   type ScheduledChange,
@@ -48,6 +50,7 @@ import {
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { logger } from './logging.ts'
+import type { AskerTold } from './publish-requests.ts'
 import {
   ACCEPT_SCHEDULED,
   answerTo,
@@ -265,6 +268,17 @@ export interface GoLiveOptions {
   ): Promise<string[]>
   /** Story 789: ends an approval, its time with it, as settling the workspace changes what it does. */
   reopen(principal: Principal, workspace: Workspace): Promise<unknown>
+  /** Story 1138: the request to publish it that its time answers. */
+  asked: {
+    still(tx: Db, request: { id: number }): Promise<string | undefined>
+    end(
+      tx: Db,
+      workspace: Workspace,
+      by: Principal,
+      how: { at: Date; note: string | null },
+    ): Promise<AskerTold | undefined>
+    mail(told: AskerTold | undefined): Promise<void>
+  }
   /** Publishes one no workflow covers, as this person. */
   merge(
     workspace: Workspace,
@@ -350,6 +364,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     workspace: Workspace,
     approval: ScheduledApproval | undefined,
   ): Promise<string | undefined> => {
+    // Story 1122: as the time its page had would have done.
+    if (asTimed(workspace)) return undefined
     const approvedIt = new Set(approval?.approvedBy.map((w) => workflowIdentity(w.workflow)))
     const come = (await options.covering(workspace)).filter(
       (w) => !approvedIt.has(workflowIdentity(w)),
@@ -929,6 +945,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         answers?: Readonly<Record<string, 'mine' | 'theirs'>>
         /** Story 1117: when what it puts up comes down again; null for never, as it has it otherwise. */
         until?: WorkspaceUntil | null | undefined
+        /** Story 1138: said to whoever asked for it. */
+        note?: string | null
       },
     ): Promise<{ outcome: WorkspaceMergeOutcome | undefined; reopened?: true }> {
       if (workspace.state !== 'open') throw new ApprovalRefused(GO_LIVE_SAID.published, 409)
@@ -942,6 +960,12 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const setter = principal.ci ? undefined : await requests.senderOf(principal.id)
       if (!setter) throw new ApprovalRefused(GO_LIVE_SAID.signedIn, 403)
       const approval = await requests.approvalOf(workspace)
+      // Story 1122: with no approval at the time its page had, and at no other.
+      const come =
+        asTimed(workspace) && asked.at.getTime() !== workspace.goLive?.at.getTime()
+          ? await comeToCover({ ...workspace, movedFromMain: undefined }, approval)
+          : undefined
+      if (come) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [`${come}.`])
       const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
       if (lost.length > 0)
         throw new RequestRefused(
@@ -1014,21 +1038,29 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         await recheckOthers(workspace.id)
         return { outcome: met.outcome, reopened: true }
       }
-      await db.transaction(async (tx) => {
+      const asker = await db.transaction(async (tx) => {
+        const ended = workspace.asks && (await options.asked.still(tx, workspace.asks))
+        if (ended) throw new ApprovalRefused(ended, 409)
         if (approval) {
           const request = await new WorkspaceRequestRepository(tx).locked(approval.requestId)
           if (request?.state !== 'approved') throw new ApprovalRefused(GO_LIVE_SAID.meanwhile, 409)
         }
         const found = await times(tx).locked(workspace.id)
         const sent = await new WorkspaceRequestRepository(tx).waitingFor(workspace.id)
+        const asks = await new PublishRequestRepository(tx).waitingOn(workspace.id)
         if (
           !found.open ||
           sent ||
+          asks?.id !== workspace.asks?.id ||
           (await new WorkspaceReleaseRepository(tx).openFor([workspace.id])).size > 0 ||
           found.goLive?.token !== workspace.goLive?.token ||
           (await workspaceHolds(tx, workspace.id)) !== holds
         )
           throw new ApprovalRefused(GO_LIVE_SAID.meanwhile, 409)
+        const told = await options.asked.end(tx, workspace, principal, {
+          at: asked.at,
+          note: asked.note ?? null,
+        })
         await times(tx).set(workspace.id, {
           at: asked.at,
           by: principal.id,
@@ -1043,7 +1075,9 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         await notices.goLiveSettled(workspace.key)
         await notices.noLongerReady(workspace.key)
         await raise(WORKSPACE_SCHEDULED, workspace, { at: asked.at, by: principal.id }, { tx })
+        return told
       })
+      await options.asked.mail(asker)
       options.nudge()
       await options.audit(
         principal,

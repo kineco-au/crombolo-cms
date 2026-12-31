@@ -19,7 +19,6 @@ const NONE: LanguageUse = {
   files: 0,
   words: 0,
   hostNames: 0,
-  schedules: 0,
   groups: [],
   takenDown: [],
   leftWithout: [],

@@ -210,16 +210,6 @@ const WAYS: readonly Way[] = [
       includeUnpublishedDescendants: true,
     })),
   },
-  {
-    does: 'given a time',
-    kinds: PUBLISHED,
-    only: 'Main',
-    send: put(it('/publish'), () => ({
-      publishSchedules: [
-        { culture: null, schedule: { publishTime: '2031-05-01T09:00:00Z', unpublishTime: null } },
-      ],
-    })),
-  },
   { does: 'taken down', kinds: PUBLISHED, send: put(it('/unpublish'), () => ({ cultures: null })) },
   {
     does: 'set to go live again',

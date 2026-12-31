@@ -15,7 +15,6 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent, SITE } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
-import { timesInMain } from './support/main-draft.ts'
 import { commandBesideLive } from './support/published.ts'
 import { countingQueries } from './support/query-count.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -237,21 +236,6 @@ describe(`used by, and suggestions, on a site (${dialectUnderTest})`, () => {
     const access = ['users', 'groups', 'access', 'show', 'newsroom', '/Home/Nope']
     const group = await site.runAs(token, ...access)
     expect(group.out + group.err).not.toContain('Secret')
-  })
-
-  test('unscheduling a branch in a workspace names no page below they may not open', async () => {
-    const at = new Date(Date.now() + 86_400_000).toISOString()
-    await timesInMain(site.db, keys['/Home/News/Branch/Kept'] as string, { at })
-    const asked = async (as = site.token) => {
-      const mine = as === token ? 'Newsroom later' : 'Later'
-      ok(await site.runAs(as, 'workspace', 'open', mine))
-      const branch = [keys['/Home/News/Branch'] as string, '--descendants', '--workspace', mine]
-      return JSON.parse(ok(await site.runAs(as, 'content', 'unschedule', ...branch, ...json))) as {
-        scheduledInMain: Array<{ name: string }>
-      }
-    }
-    expect((await asked()).scheduledInMain.map((one) => one.name)).toEqual(['Kept'])
-    expect((await asked(token)).scheduledInMain).toEqual([])
   })
 
   test('finding and showing pages asks for the Pages section', async () => {

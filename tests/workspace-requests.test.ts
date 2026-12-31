@@ -883,56 +883,6 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
     expect((await s.inMain(leaflet)).state).not.toBe('Published')
   })
 
-  test('a schedule on a covered page is sent and set on approval without Publish', async () => {
-    const s = await site()
-    const privacy = await s.page('policy', 'Privacy')
-    const w = await writer(s, 'savers', WRITES)
-    const key = await shared(s, 'Later', w.key)
-    const here = inWorkspace(s, w.who, key)
-    const at = inAnHour()
-    await here.edit(privacy, 'Privacy new')
-    await here.schedule(privacy, { publishTime: at.toISOString() })
-    await s.ok(await sendAs(s, w.who, key), 201)
-    const merged = (await (
-      await s.ok(await s.decide(s.people.legal, 'Later', 'approve'))
-    ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('published')
-    expect((await s.inMain(privacy)).state).not.toBe('Published')
-    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy new', state: 'Published' })
-  })
-
-  test('a workspace holding only a schedule on a covered page is sent, and set on approval', async () => {
-    aboutMain('1122')
-    const s = await site()
-    const privacy = await s.page('policy', 'Privacy')
-    const w = await writer(s, 'savers', WRITES)
-    const key = await shared(s, 'Only later', w.key)
-    const at = inAnHour()
-    await inWorkspace(s, w.who, key).schedule(privacy, { publishTime: at.toISOString() })
-    const checked = await s.ok(await sendAs(s, w.who, key, { check: true }))
-    expect(await checked.json()).toEqual({
-      asksSender: false,
-      toAccept: [],
-      workflows: [
-        {
-          alias: 'legalReview',
-          name: 'Legal',
-          items: [{ kind: 'page', key: privacy, name: 'Privacy', does: ['publish'] }],
-          maySkip: false,
-        },
-      ],
-    })
-    await s.ok(await sendAs(s, w.who, key), 201)
-    const merged = (await (
-      await s.ok(await s.decide(s.people.legal, 'Only later', 'approve'))
-    ).json()) as Shown
-    expect(merged.state, merged.outcome ?? '').toBe('published')
-    expect((await s.inMain(privacy)).state).not.toBe('Published')
-    await s.admin.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await s.inMain(privacy)).toEqual({ body: 'Privacy first', state: 'Published' })
-  })
-
   test('a sender who lost a permission while it waited has it sent back, naming it', async () => {
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')

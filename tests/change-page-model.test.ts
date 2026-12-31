@@ -143,7 +143,7 @@ describe('an item', () => {
     expect(shown({ did: 'deleted', forGood: true }).link).toBeUndefined()
     expect(shown({ did: 'deleted', trashed: true }).link).toEqual({
       label: 'Recycle bin',
-      path: 'section/content/workspace/document-recycle-bin-root',
+      path: 'section/content/workspace/document/edit/k1',
     })
     // One edited then, and in the recycle bin since.
     expect(shown({ trashed: true }).link?.label).toBe('Recycle bin')

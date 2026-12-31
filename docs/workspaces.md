@@ -127,6 +127,18 @@ keeps its id, its versions, the order of what is below it and its comments, and 
 - **A workspace opened on 0.117.0 or before** that changed something in Main's bin, or moved it out, is published as it stands, and asks what it asked then.
 - The rule of a media item is asked about once, before it is written, as it is kept outside the tree's lock.
 
+### The recycle bin in the back office (story 1154)
+
+Content, Media and the Library each have one *Recycle bin* in their tree. It opens a list, newest first, and nothing opens out below it.
+
+- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where its place is gone, and where its type is.
+- **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
+- **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
+- **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
+- **Delete** and **Empty** ask once, naming what goes. Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
+- **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
+
 ## How it is stored
 
 The model is in [data-model](data-model.md#values-are-append-only-and-versions-are-events):
@@ -146,7 +158,7 @@ wrote it.
 - **Every Main read of history** ("latest as of an event", "the newest by id") is
   filtered to `workspace_id IS NULL`: page reads, a page's revision (so a Main editor's
   copy is never made stale by a workspace save), publishing, the published cache, site
-  search, clean-up and schedules. `tests/workspaces.test.ts` holds each of these.
+  search and clean-up. `tests/workspaces.test.ts` holds each of these.
 - **A page made in a workspace** has a node carrying it and an object type of its own
   (`ObjectTypes.WorkspaceDocument`), so Main's node queries, which name their type,
   never return it.
@@ -392,7 +404,7 @@ wrote it.
   until the type is back. An item out of the bin, in a draft or an open workspace, still stops the deletion, named.
   So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
 - **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
-  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`).
+  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`), and not even that where nothing is made of it (story `1166`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -820,7 +832,7 @@ why it is Main's. An operation on pages in neither `WORKSPACE_OPERATIONS` nor `W
 A media or Library item is checked before a save against the workspace's own type too, and what is above it is as the workspace has it
 (story `1019`, `tests/media-and-library-in-a-workspace.test.ts`).
 
-A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
+A publish goes ahead whole or not at all: a move, order or removal Main refuses stops it, with the reason,
 and the workspace is kept.
 
 ## Media and the Library (story 390)
@@ -868,7 +880,7 @@ and the workspace is kept.
   removes is accepted as below. The first change to them keeps Main's languages then as what it began from.
 - **A language it removes** (story `888`) is deleted from Main as the workspace is published, with all it holds, as one
   deleted in Main is ([Deleting a language](data-model.md#deleting-a-language)). `workspace-language-removal.ts` plans it, and
-  `LanguageRepository.drop` does it last in the publish's transaction (`atEnd`), once the pages, the schedules and the change are
+  `LanguageRepository.drop` does it last in the publish's transaction (`atEnd`), once the pages and the change are
   written, as those may name it. The files it leaves unnamed go after the commit.
   - Only what the workspace took out goes: in the copy it began from or was last updated from, not in its own, and still in Main's.
     Any other language the published file would lack is kept in it. One an import into the workspace did not bring is left out of
@@ -890,7 +902,7 @@ and the workspace is kept.
   values are kept against a language of Main's. A save with a name or a value in one is refused, saying so, as one in a
   language nobody has is, and nothing of it is saved; an empty version in one is left out. `DocumentRepository` checks every
   create and update of a page, a Library item, a blueprint and media, so every way in is covered. A publish, an unpublish, a
-  schedule and a bring-back that name such a language are refused in the same words (`cultureLacking`). In the workspace the back
+  bring-back that name such a language are refused in the same words (`cultureLacking`). In the workspace the back
   office leaves the language out of the picker and the editors (`app-languages.js`); the Languages screen and the dictionary
   have it. Story `946` makes languages settings of the whole site, so that they can be written in at once.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
@@ -1003,9 +1015,7 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   not running.
 - **Every answer** is `private, no-store`, `X-Robots-Tag: noindex, nofollow`, with no ETag;
   `robots.txt` disallows everything and there is no sitemap. A workspace's publish fires
-  no webhook, runs no schedule and changes nothing in Main's search (story 375). A
-  schedule set there is kept with what Main had then, and goes into Main with the
-  publish (story 414, [`changes.md`](changes.md)).
+  no webhook and changes nothing in Main's search (story 375).
 - **The preview link** (`368`) takes a workspace: `{ document, workspace }` answers a link
   to the workspace's draft of the page, on the site's own address
   ([Previews in a workspace](#previews-in-a-workspace-story-721)). It no longer opens the page
@@ -1103,8 +1113,8 @@ from it.
   `Crombolo.Condition.ChangedInWorkspace`; the type, data-type and form trees add it
   to their own menus). It asks first, with the back office's own confirmation: "Undo the
   changes to <item>?", *Undo change* or *Cancel*. The command line does not ask.
-- **A page** loses the workspace's versions, values, languages, schedule and pending move,
-  reorder or delete (`dropPage`, `dropPending`, `dropSchedule`); one made there is deleted
+- **A page** loses the workspace's versions, values, languages and pending move,
+  reorder or delete (`dropPage`, `dropPending`); one made there is deleted
   there with what is below it, as a delete in the workspace does. A page's conflict is
   settled with it.
 - **It goes where Main has it now** (story `1054`), in what the workspace has that in: out of the recycle bin where the workspace has moved what it is in
@@ -1161,7 +1171,7 @@ workspace, or needed in two, is not made again by hand.
     first compared it with (story `926`). It is published there only
     where the first workspace published it as it stands; one edited since arrives as a draft;
     one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
-    or delete is recorded again there. A new order alone is not copied, nor a schedule.
+    or delete is recorded again there. A new order alone is not copied.
     One with pages below it, made there or moved there, is not moved but only copied, and the refusal names them (story `1141`).
     One that would only come along stays where others are moved into it.
   - **Where it was moved to** arrives too (story `970`), the top level included. A page only the first workspace holds comes along to be moved beneath. Where the second can't put it there, as that is
@@ -1178,7 +1188,7 @@ workspace, or needed in two, is not made again by hand.
     answer and the audit log count the rest: "1 item you may not open comes too." The answer's `comesUnnamed` is how many. A refusal for one of them doesn't name it either.
 - **The second workspace's own change to the item** is said in the ask ("<workspace> already
   changed <item>. Its change will be replaced.") and replaced: a page of Main's loses its
-  versions, schedule and pending changes there first.
+  versions and pending changes there first.
 - **A move** undoes the item in the first workspace once it is in the second (story 677's
   undo), then what came along, where nothing left there uses it: a type its pages there use,
   a definition another file there imports, a media item another page there names and a page
@@ -1331,7 +1341,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep?, against? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; `against` as for `conflicts`, refused with the clashes as they are now; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
-| `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458). `files.items` is each change to the types and files, with `accept` and how many items it affects (story 832) |
+| `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), or stays down (`stays`, with `arrives` for one new here), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458). `files.items` is each change to the types and files, with `accept` and how many items it affects (story 832) |
 | `GET /{key}/losing` `?item=&skip=&take=` | the pages one thing to accept takes something from (story [`842`](workflows.md#what-a-workspace-takes-away-story-842)) |
 | `POST /{key}/publish` `{ accept?, rehearse? }` | publishes it (see below); `rehearse` runs it all and undoes it |
 | `POST /publish` `{ workspaces, accept? }` | publishes several as one |
@@ -1531,7 +1541,9 @@ tree's lock:
   deleted, and (story 382) each page the workspace deletes (`page-deleted`) and each
   change to its files that loses data, removes or renames, listed in the preview's
   `files.items` with its class and the pages a lossy one touches
-  ([schema-as-code](schema-as-code.md)). A value the workspace gave a property Main has
+  ([schema-as-code](schema-as-code.md)). Nothing is asked for a type nothing is made of, one with none in the
+  bin or in blocks either: it, its fields and its template can be renamed or removed, and nothing warns of a
+  component that still uses the old name (story `1166`). A value the workspace gave a property Main has
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
   kept on the retired property, and comes back if the property is restored. It is asked whatever the
   workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and
@@ -1676,9 +1688,7 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **Publishing one page there is refused,** through the Management API, the remote protocol, an API
   client, the command line, a site's own code and `publish()`: `LIVE_WITH_WORKSPACE`. So is taking
   down a page made there: `MADE_IN_WORKSPACE`. So is a time on
-  one page or Library item (story `788`), *A workspace goes live whole, so its pages are not scheduled
-  on their own. Schedule the workspace instead.*: `SCHEDULE_THE_WORKSPACE`. One already set, in a
-  workspace open at the upgrade or carried from another site, is set in Main at the publish.
+  one page or Library item, there and in Main (stories `788` and `1122`): *A page has no time of its own. Schedule the workspace.*, `PAGE_HAS_NO_TIME`.
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
@@ -1686,7 +1696,7 @@ remote protocol, several workspaces together, a request's last approval and a he
   down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
   goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
   (story `1014`). One in the recycle bin is refused, naming what to restore; one deleted, saying that it or what it was in is gone.
-- **The publishing request's own workspace** (*Publish to Main*, a schedule to Main)
+- **The publishing request's own workspace** (*Publish to Main*)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.
 - **How it is kept:** `base_published` is null on a page or language made in the workspace, and on one
@@ -1834,8 +1844,7 @@ hands its work to a job asks before it does (`askAhead`), and one of two steps b
 - **Order.** A write waits on the same lock as a publish. One that waited while a scheduled workspace was published is
   asked about what that changed (`published: true`), so it never writes over it unsaid. Locks are taken
   request, then workspace.
-- **Not asked, only told:** the site's own code writing outside a person's request, a page's own time
-  coming, and files changed on disk or by a deploy. The scheduler is told on the timer's next look.
+- **Not asked, only told:** the site's own code writing outside a person's request, and files changed on disk or by a deploy. The scheduler is told on the timer's next look.
 - **Not held,** as no workspace holds them: hostnames, blueprints, users and groups, webhooks, and workflows.
 - **Kept** in `workspace.go_live_main`, `go_live_answers` and `go_live_about` (migration 167).
 
@@ -1989,9 +1998,9 @@ straight away; what each workflow does with it is in
   ([workflows](workflows.md#what-a-workspace-takes-away-story-842)). A workspace no workflow covers is not sent: it is published;
   one a workflow covers is never published directly. Only someone working in it sends it.
 - **The approval stands in for Publish** (story 665): a page a covering workflow approves
-  needs no Publish of its sender, its schedules included, nor Unpublish where the workflow
-  covers take-downs; nor of anyone working in the workspace who brings it back, schedules it or
-  takes it down there. A page only scheduled in it counts as covered ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
+  needs no Publish of its sender, nor Unpublish where the workflow
+  covers take-downs; nor of anyone working in the workspace who brings it back or
+  takes it down there ([permissions](permissions.md#sending-a-workspace-for-approval-story-665)).
   `check: true` (`crombolo workspace send --dry-run`) makes every check sending makes and
   sends nothing, answering `{ workflows, toAccept, asksSender }`.
 - **While it waits it is read only,** as a staged change is: every route that changes it is
@@ -2078,6 +2087,34 @@ workspace's page at Workspaces.
   The site refuses every write anyway (story 664). An approver of a current stage has the
   review bar in its place (story 667, below).
 - **No new command:** `crombolo workspace send`, `withdraw` and `status` do each of these.
+
+### Request to publish (story 1138)
+
+Someone who may not publish all a workspace holds asks the people who may, where no workflow covers it. It is `packages/server/src/publish-requests.ts`, and a row of
+`workspace_request` with `asks` `publish` and the groups `told` (migration 185, `AddPublishRequests`).
+
+- ***Notifications*** stands below *Scheduling* on the workspace's page, and on the page of a change with no workspace (`workspace-notifications.js`). *Groups* has a tick box for every user group that may publish all of it, by itself:
+  Someone who may only by two groups together isn't found by it, and may still publish it. Where no group may, it says so and there is no button. *Note* is optional, and at least one group stays ticked.
+- **The button beside the workspace's name** reads *Request to publish* for whoever may only ask, and leads there.
+  So do *Publish (n)* in the switch's menu, *Publish…* in the message after a save and *Publish* in Main's list of workspaces (story 1211). A workspace says `mayAsk` only when it is read alone (`readAlone`), so each of these reads it.
+- **A change that only takes pages down** is asked for with *Request to unpublish* (`requestLabel`).
+- **The groups a person takes out** are remembered for that person (`publish_request_choice`), and are unticked the next time. A group made since is ticked.
+- **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
+  A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may
+  change it or take it off, and it is published as them. Anybody in the workspace may ask, and so share it this way.
+- **A change with no workspace is shared with nobody** (decided by the maintainer, 2026-12-31). The people told may open it while the request waits, and no longer by it: afterwards it is opened by the rule in
+  [permissions](permissions.md#a-change-with-no-workspace-story-1148). A change from another site is applied or rejected, and can't be requested.
+- **While it waits** it is read only for everyone and says *Requested*, with who was told, when, and the note. Whoever asked may *Withdraw*. Sent back or withdrawn, its members may change it again.
+- **Who is told:** everyone in a group told has it in their Inbox, as *Request to publish*. Someone in two of them has it once, someone who joins one meanwhile has it too, and one who leaves loses it. *Notifications* chooses who is told, not who may publish.
+- **Published** by anyone who may publish all of it, as them and with their rights as they press *Publish*. It goes at the times asked for, unless they change them. Someone told who no longer may reads why in place of the button. ***Send back*** takes a note.
+- **Whoever asked is told** in their Inbox, and by e-mail where the site sends any, that it was published, scheduled or sent back, by whom and with what note.
+- **Two at once:** publishing, sending back and withdrawing wait for one another on the request's row, and the second is refused. A second request while one waits is refused.
+- **Several published together** can't have a requested one among them. One requested can't join a release until it is answered.
+- **Over HTTP:** `GET /{key}/request-publish` answers the groups, `chosen` being those that would be told. `POST /{key}/request-publish` `{ groups?, note?, at?, until?, check? }` asks. `POST /{key}/withdraw` takes it back, `POST /{key}/decline` `{ note? }` sends it back, and
+  `POST /{key}/publish` publishes it: with no `at` it keeps to the time asked for, and `at: null` is now. The workspace answers `mayAsk`, `requested`, and `asks` while it waits.
+- **From the command line:** `crombolo workspace request <name>`, with `--notify <group>` for each group, `--note`, `--at`, `--until` and `--dry-run`, `workspace withdraw`, `workspace send-back <name> --note`, and `workspace publish`, where `--at now` publishes one requested for a time.
+  `crombolo inbox --kind request` lists them. A site on an earlier release is refused before anything is sent (`publish-requests`).
+- **Beside a server of 0.117.0,** a request shows there as waiting for approval with nobody asked. That server neither publishes nor ends it, and whoever asked can withdraw it there. What they were told of its end shows there as published without approval.
 
 ### Where its approvals stand (story 697)
 
@@ -2252,10 +2289,30 @@ person's drafts are moved into one of their own, *Priya Nair's drafts, 5 Jan 202
   An item where either differs is left as it was, is named with the reason, and is tried again.
 - **What Main gets** is a new version with what is live, dated as the live one was. No webhook, no redirect and no check of its fields: nothing live changes. The saves stay in its history. A language that was never live keeps what it has.
 - **A workspace open over the draft** is moved onto that version, and has no conflict because of it. One scheduled or approved that had agreed to publish the draft with it is given the draft's values, and stays scheduled or approved.
-- **Left in Main:** what is not live, as a page never published or taken down has one version; what is in the recycle bin; and an item with a time to be published, whose draft goes with that time (story `1122`).
+- **Left in Main:** what is not live, as a page never published or taken down has one version; and what is in the recycle bin.
 - **Told once,** at their next sign-in: *Your drafts have moved*, with *Open* beside each workspace (`GET` and `POST workspaces/moved`).
 
 `crombolo upgrade check` and `crombolo upgrade --plan` say how many drafts move and into how many workspaces (`drafts` in their JSON), and `crombolo upgrade` says what it moved and what it left.
+
+## Times moved at the upgrade (story 1122)
+
+A page and a Library item had times of their own, to publish and to unpublish, in `content_schedule`. They have none since: a workspace or a change is what is scheduled. `settleMain`, beside the
+drafts above and item by item in the same transactions, makes of each time waiting a change with no workspace, scheduled for it (`packages/server/src/times-settled.ts`).
+
+- **To publish:** the change is named after the item and holds its draft, or brings it back where it is down. That draft goes with the time and into nobody's workspace.
+- **To unpublish:** the change takes the item down. Its draft goes where drafts go.
+- **Both:** on an item that is down, one change with a time to unpublish ([Until a time](#until-a-time-story-1117)). On one that is live, a second change, "Offers, until", takes it down.
+- **Languages** with different times get a change each. A time that would do nothing, such as one to publish what is live with no draft, makes no change.
+- **By whom:** whoever set the time, where the change that carried it or the audit log says, and otherwise whoever last saved the item. Where they have left, an administrator owns it and it says that it can't be published until somebody takes it over.
+- **Asks nothing as it is made.** What is in its way, a person who may no longer publish or another scheduled workspace with the same page, is found by the timer's next look and told as for any other.
+- **A workflow doesn't stop it** at that time, as it didn't stop the time it was. Given another time or made a workspace, it is sent as any other is.
+- **Passed already:** the timer's rule. Up to an hour late it is published. After that it is *Not published*, and says so.
+- **No change can be made** of an item in the recycle bin, or of one that lacks what it needs to go live. The time is taken off, and whoever set it, or the administrators, get a notice in their Inbox.
+- **In an open workspace** a time set on a page before 0.111.0, or staged with a change, is taken off, and the workspace's owner is told the page and the time. One already approved or scheduled is asked about again. Nothing goes live by it.
+- **Told once,** in the same dialog as the drafts, *Your scheduled pages have moved* where only times did.
+
+`crombolo upgrade check` and `crombolo upgrade --plan` say how many times become scheduled changes, and name each that is taken off with its workspace. `content_schedule` and `workspace_schedule` stay,
+empty, for a server of 0.117.0 beside this one. What it writes there is moved once it has gone.
 
 ### Main takes changes only from a workspace
 
@@ -2269,7 +2326,7 @@ back office nothing is saved in Main on any site ([Main in the back
 office](#main-in-the-back-office-story-1114)); the command line takes `--workspace <name>` and an API client
 the `Crombolo-Workspace` header. A workspace is published by whoever holds each change's
 permissions (story 650): directly where no workflow covers it, by approval where one does.
-Schedules set in a workspace take effect at its publish. Not affected: a site's first start,
+Not affected: a site's first start,
 syncing files already on disk, pushes, the site's own code and workflow files, the recycle
 bin, a page's domains, and a staged change a workflow let through where it was made applied on
 a locked site. Every import is staged into a workspace (story 695), and one no workflow covers is
@@ -2285,7 +2342,7 @@ which it read, is answered for a tab opened before the upgrade, until story 1119
 ### One request for each publishing action (story 785)
 
 `POST <backoffice>/crombolo/api/publishing/{action}`, and `publishing/{action}` on the remote
-protocol, with `save-draft`, `publish`, `schedule`, `unpublish`, `bring-back` or `workspace` (`publishing.ts`, beside
+protocol, with `save-draft`, `publish`, `unpublish`, `bring-back` or `workspace` (`publishing.ts`, beside
 the workspace routes). `@crombolo/crombolo/publishing` uses it. On the remote
 protocol CI is refused each but `workspace` (story `831`).
 
@@ -2298,17 +2355,14 @@ protocol CI is refused each but `workspace` (story `831`).
   pages below (`publishes-shared-draft`). Otherwise it is done in Main.
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
-  `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `publish`, `send`, `note`,
+  `into`, `workspace` for `publish`, `send`, `note`,
   `withoutApproval`, `dryRun`, `asChange` ([Main in the back office](#main-in-the-back-office-story-1114)), and `ifCovered: 'refuse'`, which the command line sends so a page
-  a workflow covers is refused rather than sent. Two more are the back
-  office's, so its buttons write as Umbraco's did: `schedules`, each language's
-  `{ culture, publishAt, unpublishAt }`, publishes with those times as Umbraco's *Schedule
-  publish* does; `includeUnpublished` with `below` publishes the branch as Umbraco's *Publish with
+  a workflow covers is refused rather than sent. One more is the back
+  office's, so its buttons write as Umbraco's did: `includeUnpublished` with `below` publishes the branch as Umbraco's *Publish with
   descendants* does, its unpublished pages too or not (a covered one left out holds nothing back).
-  Without them a schedule sets the times and
-  `below` publishes each page, as the command line always has.
-- **A time sent with `publish`** (`publishAt` or `unpublishAt`) is refused with a `400`, *A publish
-  takes no time: it goes into Main now.*, and nothing is published. `workspace` takes `publishAt`
+  Without it `below` publishes each page, as the command line always has.
+- **A time for a page** (`publishAt`, `unpublishAt` or `schedules`, or the action `schedule` there was before 0.118.0) is refused with a `409`, *A page has no time of its own.
+  Schedule the workspace.*, and nothing is published (story `1122`). `workspace` takes `publishAt`
   (story `788`) and answers `scheduled` with `at`; a site before 0.111.0 refuses it, publishing nothing.
 - **The answer is `200`** for every outcome: `done` (`route`, `pages`, `workspace`, `changeId`,
   `takes`, `warnings`), `sent` and `needs-approval` (`workflow`, `workspace`), or `refused`
@@ -2423,8 +2477,7 @@ and forth as one piece and publishes once. Nothing a push or a pull does publish
   command says so with and without `--yes`. A pull from another site is refused.
 - **Rights are staging's:** *Apply changes* there (and *Install code* for code), and a member of
   that workspace; a site whose Main takes only publishes is no different.
-- **Not carried,** as a push never has: a reorder of pages Main holds, and a schedule set in the
-  workspace. A move of a page Main holds is, since this story.
+- **Not carried,** as a push never has: a reorder of pages Main holds. A move of a page Main holds is, since this story.
 - **A workspace there linked elsewhere already** is still pulled, as a copy of its own that is
   not linked, and the command says so.
 
@@ -2485,7 +2538,7 @@ A command that changes something a workspace can hold makes the change in a work
   and the filters are asked of them apart, in the same words, then `pageTogether` puts both in the database's own order. The search
   index holds Main's words alone, so a workspace's own are read from their values.
 - **`components list` and `assets list`** ask for no sign-in, but with a workspace named they need the one the site's other commands do.
-- **`content unschedule`, `content comment` and `content history keep`** act in the workspace named, or in Main with none, as each acts on
+- **`content comment` and `content history keep`** act in the workspace named, or in Main with none, as each acts on
   what is in Main already.
 - **On a hosted site** each needs the capability `workspace-new` for `--new` and for what works in a workspace since 0.118.0. An older
   one is told apart before anything is sent.
@@ -2523,9 +2576,6 @@ published is checked together by `changes check --since <change>` (story `406`,
   one. A profile that still names an environment is refused, saying to add it again.
 - **A page the workspace made** is found by its path there, with its types as the workspace has them; a page renamed or moved
   there keeps its Main path until the publish. Whoever is signed in has to be in the workspace, and nobody signed in may use any.
-- **`content unschedule` in a workspace** clears only a time set there. A page with a time in Main and none in the workspace is
-  named with when, as *scheduled in Main*, and left as it is: the command without `--workspace` clears it (story `865`). `-o json`
-  has them as `scheduledInMain`.
 - **A time** (story `788`): `crombolo workspace publish <name> --at <time>`, tried first with `--dry-run`, given
   again for another time; `workspace unschedule <name> --yes`; `workspace list --scheduled`; and `workspace
   status`, which says the time, whose it is and why it can't be published (`goLive` in the JSON). A site on an earlier release
@@ -2597,9 +2647,15 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     name, and Main is as it was until the change is published from its page, which opens.
   - A page in several languages asks which first, with Umbraco's dialogs.
   - `GET /in-main?page=<key>&page=<key>`, a hundred at most, says of each page the reader may open
-    whether it is `live`, in which of the languages they work in, and what they `may` do, by the rule
-    `GET /{key}/live/{page}` has: a workflow whose approval covers the act stands in for the right to
-    it. A tree's rows are asked for together (`main-standing.js`).
+    whether it is `live`, in which of the languages they work in, what they `may` do, by their own
+    right to it, and what it `asks` of them: true of an act for whoever may change the page and lacks
+    the right. A tree's rows are asked for together (`main-standing.js`).
+  - **Someone who may change the page and not publish it (story 1211)** has *Request to unpublish…* and
+    *Request to publish…* in their place, with a workflow or without. A press makes the same change,
+    which they request ([above](#request-to-publish-story-1138)) or, where a workflow covers it, send
+    for approval. With `asChange` alone, taking the page down or bringing it back needs *Update* and
+    not *Unpublish* or *Publish*; publishing the change needs them as before. In a workspace
+    and in Main the act is refused as it was. Someone who may not change the page has neither.
 - **The trees and lists.** Copying, moving, sorting, deleting, unpublishing several, renaming a file, putting
   back a version, and setting who may see a page ask the same before anything is sent
   (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked

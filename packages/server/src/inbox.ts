@@ -32,6 +32,7 @@ import { entryAccess } from './form-entries-api.ts'
 import { type EntryFailed, entriesShown } from './form-entries-routes.ts'
 import { ENTRY_FILTERS, type EntryFilters, entryFiltersOf } from './inbox-query.ts'
 import type { PageComments, UnreadView } from './page-comments.ts'
+import type { PublishRequests } from './publish-requests.ts'
 import type { InboxTranslation, Translations } from './translation.ts'
 import type { WorkspaceRequests, WorkspaceRequestView } from './workspace-requests.ts'
 
@@ -61,6 +62,8 @@ export const INBOX_KINDS = [
   'ready',
   'cannot-publish',
   'not-published',
+  'time-removed',
+  'request',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
@@ -117,17 +120,43 @@ export interface InboxReady {
   at: string
 }
 
-/** Story 788: a scheduled workspace that can't be, or was not, published, told to its scheduler. */
+/**
+ * Story 788: a scheduled workspace that can't be, or was not, published, told to its scheduler.
+ * Story 1122: `time-removed`, the time a page had that was taken off, told to its workspace's owner.
+ */
 export interface InboxGoLive {
-  kind: 'cannot-publish' | 'not-published'
+  kind: 'cannot-publish' | 'not-published' | 'time-removed'
   key: string
   workspace?: { key: string; name: string }
   /** Story 790: the release it is about, in place of a workspace. */
   release?: { key: string; name: string }
+  /** Story 1122: the page or Library item, where its time was in Main. */
+  page?: { key: string; name: string }
   /** The time it was to go live at. */
   goLiveAt: string
   reason: string
   state: 'read' | 'unread'
+  at: string
+}
+
+/**
+ * Story 1138: a workspace someone asks this person to publish, while it waits; or, once whoever
+ * was asked has answered, one this person asked for.
+ */
+export interface InboxRequest {
+  kind: 'request'
+  key: string
+  workspace: { key: string; name: string; changeOnly?: true }
+  /** Who asks, or who answered. */
+  by: { key: string; name: string }
+  state: 'waiting' | 'read' | 'unread'
+  /** What it does, of what they may open; only while it waits. */
+  does?: string
+  /** How it was answered. */
+  outcome?: 'published' | 'scheduled' | 'sent-back'
+  note: string | null
+  /** The time it was given. */
+  goLiveAt?: string
   at: string
 }
 
@@ -161,6 +190,7 @@ export type InboxListed =
   | InboxNotApproved
   | InboxReady
   | InboxGoLive
+  | InboxRequest
 
 export type { InboxTranslation }
 
@@ -198,6 +228,7 @@ export type InboxItem =
   | InboxNotApproved
   | InboxReady
   | InboxGoLive
+  | InboxRequest
 
 export interface InboxPage {
   total: number
@@ -209,6 +240,8 @@ export interface InboxOptions {
   approvals?: Approvals
   /** Story 666: workspaces sent for approval, where workspaces are on. */
   workspaceRequests?: () => Pick<WorkspaceRequests, 'involves' | 'list'> | undefined
+  /** Story 1138: workspaces asked to be published, where workspaces are on. */
+  publishRequests?: () => Pick<PublishRequests, 'waitingOn'> | undefined
   comments?: Pick<PageComments, 'unread'>
   translations?: Pick<Translations, 'inbox'>
   /** Story 682: workspaces handed to someone, where workspaces are on. */
@@ -245,6 +278,7 @@ export function createInbox({
   db,
   approvals,
   workspaceRequests,
+  publishRequests,
   comments,
   translations,
   forms,
@@ -281,12 +315,13 @@ export function createInbox({
     kind?: InboxGoLive['kind'],
   ) {
     return (await noticesShown(principal, show)).flatMap((n): InboxGoLive[] =>
-      (n.kind === 'cannot-publish' || n.kind === 'not-published') && (!kind || n.kind === kind)
+      (n.kind === 'cannot-publish' || n.kind === 'not-published' || n.kind === 'time-removed') &&
+      (!kind || n.kind === kind)
         ? [
             {
               kind: n.kind,
               key: String(n.id),
-              [n.subject.kind === 'release' ? 'release' : 'workspace']: {
+              [n.subject.kind === 'item' ? 'page' : n.subject.kind]: {
                 key: n.subject.key,
                 name: n.subject.name,
               },
@@ -298,6 +333,48 @@ export function createInbox({
           ]
         : [],
     )
+  }
+
+  /** Story 1138: those asked of this person, and how those they asked for were answered. */
+  async function askedShown(principal: Principal, show: EntryFilters['show']) {
+    const waiting = show === 'done' ? [] : ((await publishRequests?.()?.waitingOn(principal)) ?? [])
+    const found = waiting.map(({ request, workspace, item }) => ({
+      key: request.key,
+      at: request.sentAt.getTime(),
+      item: async (): Promise<InboxRequest> => ({
+        kind: 'request',
+        key: request.key,
+        workspace: {
+          key: workspace.key,
+          name: workspace.name,
+          ...(workspace.changeOnly ? { changeOnly: true } : {}),
+        },
+        state: 'waiting',
+        note: request.note,
+        at: request.sentAt.toISOString(),
+        ...(await item()),
+      }),
+    }))
+    for (const n of await noticesShown(principal, show)) {
+      const outcome = n.kind
+      if (outcome !== 'published' && outcome !== 'scheduled' && outcome !== 'sent-back') continue
+      found.push({
+        key: String(n.id),
+        at: n.at.getTime(),
+        item: async () => ({
+          kind: 'request',
+          key: String(n.id),
+          workspace: { key: n.subject.key, name: n.subject.name },
+          by: n.by,
+          state: n.readAt ? 'read' : 'unread',
+          outcome,
+          note: n.reason || null,
+          ...(n.goLiveAt ? { goLiveAt: n.goLiveAt.toISOString() } : {}),
+          at: n.at.toISOString(),
+        }),
+      })
+    }
+    return { total: found.length, found }
   }
 
   /** Story 672: what was published without approval, told to this person, as `show` asks. */
@@ -524,6 +601,8 @@ export function createInbox({
         ready: (await readyShown(principal, 'everything')).length > 0,
         'cannot-publish': (await goLiveShown(principal, 'everything', 'cannot-publish')).length > 0,
         'not-published': (await goLiveShown(principal, 'everything', 'not-published')).length > 0,
+        'time-removed': (await goLiveShown(principal, 'everything', 'time-removed')).length > 0,
+        request: (await askedShown(principal, 'everything')).total > 0,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -538,9 +617,13 @@ export function createInbox({
                   ? notApprovedListed(principal, query.show)
                   : kind === 'ready'
                     ? readyListed(principal, query.show)
-                    : kind === 'cannot-publish' || kind === 'not-published'
+                    : kind === 'cannot-publish' ||
+                        kind === 'not-published' ||
+                        kind === 'time-removed'
                       ? goLiveListed(principal, query.show, kind)
-                      : translationsShown(principal, query.show)
+                      : kind === 'request'
+                        ? askedShown(principal, query.show)
+                        : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }
       const counts: InboxList['counts'] = {}
       const found: Found[] = []
@@ -578,6 +661,7 @@ export function createInbox({
       const passedOver = await notApprovedShown(principal, 'you')
       const ready = await readyShown(principal, 'you')
       const goLive = await goLiveShown(principal, 'you')
+      const asked = await askedShown(principal, 'you')
       const total =
         workspaces.total +
         entries.total +
@@ -586,7 +670,8 @@ export function createInbox({
         handed.length +
         passedOver.length +
         ready.length +
-        goLive.length
+        goLive.length +
+        asked.total
       if (take === 0) return { total, items: [] }
       const items: InboxItem[] = [
         ...workspaces.items.map(workspaceItem),
@@ -596,6 +681,7 @@ export function createInbox({
         ...passedOver,
         ...ready,
         ...goLive,
+        ...(await Promise.all(asked.found.map((each) => each.item()))),
         ...entries.found.map(
           ({ entry, form }): InboxEntry => ({
             kind: 'entry',

@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import {
   type ContentKind,
   type OperationsSite,
@@ -32,7 +31,7 @@ interface Item {
 }
 type Act = (item: Item, workspace: string, which: 0 | 1) => Promise<unknown>
 
-const inHours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
+const _inHours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
 
 const acts = (kind: ContentKind): Record<string, Act> => ({
   edit: ({ key }, ws, n) => s.change(kind, key, `Edited ${n}`, ws),
@@ -63,13 +62,6 @@ const acts = (kind: ContentKind): Record<string, Act> => ({
         'take down': ({ key }: Item, ws: string) =>
           s.ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, ws),
       }),
-  ...(kind === 'document'
-    ? {
-        // Kept from before a workspace went live whole, or brought by another site's.
-        time: ({ key }: Item, ws: string, n: 0 | 1) =>
-          timeHeldInWorkspace(s.db, ws, key, inHours(5 + n), null, 'unpublish'),
-      }
-    : {}),
 })
 
 /** What stands in the way of a publish; none where it can go. */
@@ -134,19 +126,18 @@ const ANY = [
 ]
 /**
  * Those one after the other refuses or asks about; what it lets through, so does together: what
- * Main has binned since can be deleted (1021), so "bin, then delete" is not among them.
+ * Main has binned since can be deleted (1021) and is left out of an order (1141), so "bin, then
+ * delete" and "bin, then order" are not among them.
  */
 const REFUSED: Record<string, string[]> = {
   document: [
     ...ANY,
-    'bin, then order',
     'delete, then edit',
     'delete, then move',
     'delete, then take down',
     'move, then move',
-    'time, then time',
   ],
-  media: [...ANY, 'bin, then order', 'delete, then edit', 'delete, then move', 'move, then move'],
+  media: [...ANY, 'delete, then edit', 'delete, then move', 'move, then move'],
   element: [
     ...ANY,
     'delete, then edit',
@@ -155,9 +146,6 @@ const REFUSED: Record<string, string[]> = {
     'move, then move',
   ],
 }
-
-/** Refused together, where one after the other drops the time with its page and says nothing. */
-const MORE = ['document delete, then time']
 
 for (const kind of ['document', 'media', 'element'] as const)
   describe(`${kind} (${dialectUnderTest}, story 967)`, () => {
@@ -173,8 +161,7 @@ for (const kind of ['document', 'media', 'element'] as const)
             async () => [await s.seen(kind), await s.standing()],
           )
           if (after.length > 0) refused.push(`${one}, then ${two}`)
-          const expected = after.length > 0 || MORE.includes(`${kind} ${one}, then ${two}`)
-          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(expected)
+          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(after.length > 0)
         })
     test('which of them are refused', () => {
       expect(refused).toEqual(REFUSED[kind] as string[])
@@ -234,11 +221,8 @@ describe(`the dictionary (${dialectUnderTest}, story 967)`, () => {
 })
 
 describe(`what is accepted (${dialectUnderTest}, story 967)`, () => {
-  test('changed times, and changes to a page the one before deletes, go ahead once accepted', async () => {
-    for (const [one, two, accept] of [
-      ['time', 'time', 'schedule-changed'],
-      ['delete', 'edit', 'gone'],
-    ] as const) {
+  test('changes to a page the one before deletes go ahead once accepted', async () => {
+    for (const [one, two, accept] of [['delete', 'edit', 'gone']] as const) {
       const item = await itemOf('document')
       const keys = [await s.opened(), await s.opened()]
       await (acts('document')[one] as Act)(item, keys[0] as string, 0)

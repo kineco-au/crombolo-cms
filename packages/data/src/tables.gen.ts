@@ -896,6 +896,10 @@ export interface CoreTables {
     rule_type: string
     rule_value: string
   }
+  publish_request_choice: {
+    left_out: string
+    user_id: Generated<number>
+  }
   rate_limit_hit: {
     bucket: string
     hit_at: Timestamp
@@ -1527,6 +1531,7 @@ export interface CoreTables {
     accepted: string | null
     approved_at: Timestamp | null
     approved_holds: string | null
+    asks: string | null
     change_key: string | null
     choices: string | null
     finished_at: Timestamp | null
@@ -1541,6 +1546,7 @@ export interface CoreTables {
     sent_by: string
     stands_in: string | null
     state: string
+    told: string | null
     workspace_id: number
   }
   workspace_schedule: {

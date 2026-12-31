@@ -1483,6 +1483,9 @@ The sequences below carry every change they make (story `1049`).
 **In one step.** `tests/operation-one-step.test.ts` does each operation as a change with no workspace (story `1148`), publishes it as it is, or once it is made a workspace and changed again, has the second site take it, and undoes it.
 One seed in four of the sequences below publishes each of its workspaces as such a change (`onceOf`), and is kept with `once: true`.
 
+**Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
+One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
+
 **The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
@@ -1675,7 +1678,7 @@ before story 1126 are run this way; a new one uses `inMain`, which publishes onc
 What a workspace does otherwise than Main shows in such a test:
 
 - a page made is live, and publishing it again does nothing; to have one that is not, take it down
-- a page's own time to go live is refused: schedule the workspace, or say `aboutMain('1122')`
+- a page's own time to go live is refused, as it is everywhere: schedule the workspace
 - the list of workspaces, an item's history and the audit log have "Set up" in them
 - the site has a components folder of its own, unless the test gives it one
 
@@ -1708,32 +1711,25 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/approvals.test.ts` | `1123` | A draft in Main beside what is live, or never published (22 tests) |
 | `tests/approver-comments.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
-| `tests/audit.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/block-types-in-use.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/change-transfer.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
-| `tests/change-transfer.test.ts` | `1122` | A page's own times in Main (6 tests) |
 | `tests/change-transfer.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
 | `tests/change-undo-cli.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/change-undo.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/changes-announced.test.ts` | `1119` | What a change made straight to Main does, records or refuses (6 tests) |
 | `tests/changes-management-api.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/changes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
-| `tests/closed-items-counted.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/commerce-pickers.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/composed-types.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/concurrency.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/content-checkpoint.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
-| `tests/content-editing.test.ts` | `1122` | A page's own times in Main (3 tests) |
 | `tests/content-editing.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/content-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/content-export.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/content-import.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
-| `tests/content-locked.test.ts` | `1119` | What a change made straight to Main does, records or refuses (14 tests) |
-| `tests/content-locked.test.ts` | `1122` | A page's own times in Main (6 tests) |
+| `tests/content-locked.test.ts` | `1119` | What a change made straight to Main does, records or refuses (15 tests) |
 | `tests/content-notifications.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
-| `tests/content-notifications.test.ts` | `1122` | A page's own times in Main (1 test) |
-| `tests/content-operations.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/content-operations.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/content-query.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/content-revert.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
@@ -1748,7 +1744,6 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/dictionary.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/documents.test.ts` | `1123` | A draft in Main beside what is live, or never published (15 tests) |
 | `tests/element-operations.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
-| `tests/elements.test.ts` | `1122` | A page's own times in Main (2 tests) |
 | `tests/elements.test.ts` | `1123` | A draft in Main beside what is live, or never published (7 tests) |
 | `tests/environment-values.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/every-change-has-a-place.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
@@ -1763,8 +1758,6 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/import-leaves-what-changed.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/inbox.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/kinds-in-main.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
-| `tests/language-deletion-parts.test.ts` | `1122` | A page's own times in Main (2 tests) |
-| `tests/language-deletion.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/language-not-here.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/language-permission.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/library-folder-recycle-bin.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
@@ -1798,9 +1791,8 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/plain-signal.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/preview-label.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/preview-link.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
-| `tests/publish-alone.test.ts` | `1122` | A page's own times in Main (1 test) |
+| `tests/publish-alone.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/publish-reads-no-addresses.test.ts` | `1119` | What a change made straight to Main does, records or refuses (7 tests) |
-| `tests/publish-reads-no-addresses.test.ts` | `1122` | A page's own times in Main (2 tests) |
 | `tests/published-validator.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/publishing.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/read-only-group.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
@@ -1809,18 +1801,15 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/restricted-pages-removed.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/revert-serves.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/routes-backoffice.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
-| `tests/schedule-cleared.test.ts` | `1122` | A page's own times in Main |
 | `tests/scheduled-clashes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (9 tests) |
 | `tests/scheduled-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/scheduled-release-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
-| `tests/scheduled-times-kept.test.ts` | `1122` | A page's own times in Main |
 | `tests/schema-version.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/search-providers.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/second-site.test.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/seo-server.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/served-after-import.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/served-changes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (6 tests) |
-| `tests/served-changes.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/server-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/settings-shows-what-they-may-open.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/shared-page-preview.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
@@ -1837,6 +1826,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/support/stops-serving.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/support/two-copies.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/workspace-operations.ts` | `1123` | A draft in Main beside what is live, or never published |
+| `tests/times-settled.test.ts` | `1123` | A time a page or Library item had of its own, moved at the upgrade |
 | `tests/transfer-rehearse.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/translation.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/type-in-use.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
@@ -1848,16 +1838,12 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/types-gone.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/types-moved-in-main.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/undo-cli.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
-| `tests/undo-deletion-whole-branch.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/undo-deletion-whole-branch.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/undo-keeps-others-work.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
-| `tests/undo-keeps-who-may-see.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/undo-leaves-down.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
-| `tests/undo-leaves-down.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/undo-leaves-nothing-out.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/undo-never-opens.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/undo-one-after-another.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
-| `tests/undo-one-after-another.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/undo-recycling-whole-branch-cli.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/undo-recycling-whole-branch.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/upgrade-forms-sends.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
@@ -1866,14 +1852,12 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/version-names.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/view-as.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/views-reload.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
-| `tests/webhooks.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/without-approval.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/workflow-skip.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/workflows-off.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/workspace-accepting.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/workspace-designers.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/workspace-from-another-site.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
-| `tests/workspace-go-live.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/workspace-languages.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/workspace-main-drafts-approval.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/workspace-main-drafts-languages.test.ts` | `1123` | A draft in Main beside what is live, or never published |
@@ -1883,7 +1867,6 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/workspace-preview.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/workspace-published-whole.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/workspace-requests-cli.test.ts` | `1123` | A draft in Main beside what is live, or never published |
-| `tests/workspace-requests.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/workspace-requests.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/workspace-rollback.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/workspace-schema-api.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
@@ -2055,6 +2038,8 @@ files, where the database plays no part.
 | `tests/workspace-islands.test.ts` | with no process, as a database in memory has, they are built and served the same | sqlite | only a SQLite database in memory leaves a workspace with no process of its own; on Postgres each has one |
 | `tests/workspace-requests.test.ts` | the last stages of two workflows approved at the same moment merge it exactly once | postgres | row locks taken by decisions at the same moment are Postgres's; SQLite has one writer, so two decisions already run one after the other, and the outcome is proven on both by the shapes tests beside it |
 | `tests/workspace-requests.test.ts` | the last approval and a withdraw at the same moment: one wins, merged or withdrawn and never both | postgres | row locks taken by decisions at the same moment are Postgres's; SQLite has one writer, so two decisions already run one after the other, and the outcome is proven on both by the shapes tests beside it |
+| `tests/workspace-publish-request.test.ts` | two publishers: one publishes it, and it is told once | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
+| `tests/workspace-publish-request.test.ts` | published against withdrawn: one of the two happens, whole | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
 | `tests/workspace-holds.test.ts` | a merge by hand and an opening: one wins, merged or opened and never both | postgres | row locks taken at the same moment are Postgres's; SQLite has one writer, so the two already run one after the other, and each outcome is proven on both by the tests beside it |
 | `tests/integration/first-boot.integration.ts` | a database the previous release left is upgraded by `crombolo upgrade`, and then starts | sqlite | the rewind to the last release edits SQLite's file; on Postgres the same upgrade is `tests/upgrade-from-release.test.ts`, from a real release's database |
 | `tests/integration/server-roles.integration.ts` | a worker is refused on a database it cannot share | sqlite | the refusal is SQLite's: a worker needs a database other processes share, which on Postgres it has, as the row below shows |

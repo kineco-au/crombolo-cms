@@ -6,13 +6,13 @@
  */
 import type { MadeChange, Refusal } from '@crombolo/content'
 import type { RestoreNote, RollbackPlan } from '@crombolo/core'
-import { DocumentRepository, looksLikeKey, type NameTaken } from '@crombolo/data'
+import { type Db, DocumentRepository, looksLikeKey, type NameTaken } from '@crombolo/data'
 import {
   type BinItem,
   type BinKind,
-  binItems,
   binKindsOf,
   binMatches,
+  binTold,
   bootstrapDatabase,
   type Compared,
   compareVersions,
@@ -23,6 +23,8 @@ import {
   type ItemHistory,
   itemHistory,
   LIBRARY_RECYCLE_BIN,
+  type Opens,
+  opensInBin,
   type PageVersion,
   pageVersion,
   placeGone,
@@ -82,11 +84,17 @@ export interface UndoSite {
     options: { publish: boolean; skipApproval: boolean } & RollbackScope,
   ): Promise<Renamed>
   keep(id: string, keep: boolean): Promise<void>
-  bin(kinds: readonly BinKind[], olderThanDays?: number): Promise<BinItem[]>
+  /** What is in them, and how many more whoever asks may not open. */
+  bin(kinds: readonly BinKind[], olderThanDays?: number): Promise<Binned>
   /** Story 1150: refuses one that went to the bin with something else, naming that. */
   refuseWentWith(key: string, kinds: readonly BinKind[]): Promise<void>
   place(kind: BinKind, ref: string): Promise<Place>
   restore(io: Io, item: BinItem, to: Place | undefined): Promise<PutBack>
+}
+
+interface Binned {
+  items: BinItem[]
+  hidden: number
 }
 
 /** Story 739: a page put back beside one of its name: what it is called now, and why. */
@@ -139,6 +147,12 @@ function binsSeen(kinds: readonly BinKind[]): BinKind[] {
       `You may not see the ${kinds.length === 1 ? `${kinds[0]} ` : ''}recycle bin here`,
     )
   return seen
+}
+
+/** What whoever is signed in may open; everything with nobody. */
+function opensHere(db: Db): Opens | undefined {
+  const person = signedInPerson()
+  return person && ((nodes) => opensInBin(db, person, nodes))
 }
 
 /** Runs `work` on the site chosen: this one, a folder profile's, or a hosted one. */
@@ -234,13 +248,14 @@ export async function withUndo<T>(
           throw new CliError('not_found', `There is no version ${id}.`)
       },
       bin: (kinds, olderThanDays) =>
-        binItems(db, {
+        binTold(db, {
+          opens: opensHere(db),
           kinds: binsSeen(kinds),
           ...(olderThanDays !== undefined ? { olderThanDays } : {}),
           recycleBinDays: config.recycleBinDays,
         }),
       async refuseWentWith(key, kinds) {
-        const nested = await wentWith(db, key, binsSeen(kinds))
+        const nested = await wentWith(db, key, binsSeen(kinds), opensHere(db))
         if (nested) throw new CliError('refused', nested.says)
       },
       async place(kind, ref) {
@@ -363,14 +378,16 @@ async function hostedUndo(
       await send(`content/versions/${id}/keep`, 'PUT', { keep })
     },
     async bin(kinds, olderThanDays) {
-      const items = async (kind?: BinKind) => {
+      const items = async (kind?: BinKind): Promise<Binned> => {
         const query = new URLSearchParams()
         if (kind) query.set('kind', kind)
         if (olderThanDays !== undefined) query.set('olderThan', String(olderThanDays))
         const asked = query.size > 0 ? `?${query}` : ''
-        const { items } = await client.json<{ items: BinItem[] }>(`${env}/recycle-bin${asked}`)
-        // A site on an earlier release doesn't say.
-        return items.map((item) => ({ ...item, goesAt: item.goesAt ?? null }))
+        const { items, hidden = 0 } = await client.json<{ items: BinItem[]; hidden?: number }>(
+          `${env}/recycle-bin${asked}`,
+        )
+        // A site on an earlier release doesn't say either.
+        return { items: items.map((item) => ({ ...item, goesAt: item.goesAt ?? null })), hidden }
       }
       const library = discovery.capabilities?.includes(LIBRARY_RECYCLE_BIN)
       if (kinds.length === 1) {
@@ -393,7 +410,10 @@ async function hostedUndo(
       )
       if (failed?.status === 'rejected') throw failed.reason
       if (seen.length === 0 && read[0]?.status === 'rejected') throw read[0].reason
-      return seen.flat()
+      return {
+        items: seen.flatMap(({ items }) => items),
+        hidden: seen.reduce((sum, { hidden }) => sum + hidden, 0),
+      }
     },
     async refuseWentWith(key) {
       // Nothing that is listed is asked for here, so nothing is restored by it.

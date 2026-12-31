@@ -15,7 +15,6 @@ import {
   withoutBlockLanguage,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
@@ -210,7 +209,6 @@ describe(`a language deleted with what it holds (${dialectUnderTest})`, () => {
       files: 1,
       words: 1,
       hostNames: 1,
-      schedules: 0,
       groups: [editor.name, writer.name].sort(),
       takenDown: ['Seulement'],
       leftWithout: [editor.name],
@@ -325,8 +323,7 @@ export const home = pageType({
     })
   })
 
-  test('Library items and schedules in it go, and the others’ stay', async () => {
-    aboutMain('1122')
+  test('Library items in it go, and the others’ stay', async () => {
     const s = await site({
       type: { varies: true },
       files: {
@@ -359,18 +356,8 @@ export const quote = blockType({
         publishSchedules: [EN, FR].map((culture) => ({ culture })),
       }),
     )
-    const page = await s.page({})
-    const later = new Date(Date.now() + 86_400_000).toISOString()
-    await s.done(
-      await s.h.put(`${V1}/document/${page}/publish`, {
-        publishSchedules: [EN, FR].map((culture) => ({
-          culture,
-          schedule: { publishTime: null, unpublishTime: later },
-        })),
-      }),
-    )
     const { use } = await look(s, FR)
-    expect([use.libraryItems, use.libraryItemsLive, use.schedules]).toEqual([1, 1, 1])
+    expect([use.libraryItems, use.libraryItemsLive]).toEqual([1, 1])
     await deleted(s, FR)
     const element = await s.h.json<{
       values: Array<{ culture: string }>
@@ -378,8 +365,6 @@ export const quote = blockType({
     }>(`${V1}/element/${key}`)
     expect(element.values.map((v) => v.culture)).toEqual([EN])
     expect(element.variants.map((v) => v.culture)).toEqual([EN])
-    const schedules = await s.db.q.selectFrom('content_schedule').select('language_id').execute()
-    expect(schedules.map((row) => Number(row.language_id))).toEqual([await idOf(s, EN)])
   })
 
   test('a file another language or an earlier version uses stays', async () => {

@@ -306,7 +306,7 @@ within it only the properties that say so too; every other has one value for all
 - **A type starting to vary** gives its items the default language; one that stops shows the
   default's and keeps the others for its return. Deleting a language takes those with it.
 - **A language in use is not deleted** (story `838`): `409`, or a refusal from `crombolo languages remove`, saying how many
-  pages, Library items, media items, dictionary words, host names and schedules use it, and which user groups. Earlier
+  pages, Library items, media items, dictionary words and host names use it, and which user groups. Earlier
   versions, the recycle bin and open workspaces count. In a workspace it is taken out of the workspace's languages, and
   publishing asks for the loss to be accepted, then deletes it from Main (story `888`).
 - **Segments** are refused on a media type, and a member type may vary by neither.
@@ -329,9 +329,9 @@ names it.
 `dropLanguage` (`language-removal.ts`) deletes it in one transaction, under the Schema, MediaTree and ContentTree locks and
 with the language's row locked, so nothing is saved in it meanwhile:
 
-- its values, names, versions' names, schedules, host names, dictionary words, comments and user groups' rows;
+- its values, names, versions' names, host names, dictionary words, comments and user groups' rows;
 - its text inside a block a value shares between languages;
-- what unsent workspaces keep in it: their items, staged changes, schedules and dictionary;
+- what unsent workspaces keep in it: their items, staged changes and dictionary;
 - the search index's rows for it, and the redirects kept by themselves as its pages moved;
 - translations still out, which are cancelled, and page approvals waiting on it alone, which are withdrawn.
 
@@ -1003,8 +1003,8 @@ stored. What pages hold did not change.
 - `member_property_type` (migration 008) and the rich text editor UI fix
   (migration 009).
 - **Migration 010, story `024`:** `content_schedule(node_id, language_id, action
-  'Release' | 'Expire', date)` for scheduled publishing, claimed with
-  `DELETE … RETURNING` in the transaction that publishes or unpublishes (story `962`), so a schedule runs once across nodes;
+  'Release' | 'Expire', date)`, the times pages and Library items had of their own. Empty since story `1122`,
+  as is `workspace_schedule`: both stay for a server of 0.117.0 running beside this one;
   `user_notification(user_id, node_id, action)` for notification
   subscriptions, indexed by page and action; `content_notification`, the
   outbox those subscriptions are delivered from (story 045, migration 043): one

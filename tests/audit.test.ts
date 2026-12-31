@@ -268,28 +268,6 @@ describe('what is recorded', () => {
       entityType: 'User',
     })
   })
-
-  test('scheduled publishing is recorded as the job that did it', async () => {
-    aboutMain('1122')
-    const { h, create, entries } = await site()
-    const home = await create('Home')
-    const inAnHour = new Date(Date.now() + 60 * 60_000)
-    expect(
-      (
-        await h.put(`${V1}/document/${home}/publish`, {
-          publishSchedules: [{ culture: null, schedule: { publishTime: inAnHour.toISOString() } }],
-        })
-      ).status,
-    ).toBe(200)
-    await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 1000))
-    expect((await entries({ entityKey: home })).at(-1)).toMatchObject({
-      action: 'Publish',
-      source: 'job',
-      userKey: null,
-      entityName: 'Home',
-      detail: 'Scheduled',
-    })
-  })
 })
 
 describe('reading it', () => {

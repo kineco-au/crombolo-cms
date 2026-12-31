@@ -420,8 +420,6 @@ export async function exportSeed(
       return limits ? ['who may see it'] : []
     }
     const what: string[] = []
-    if ((await repos[kind].schedules(node.key)).length > 0)
-      what.push('when it goes live or comes down')
     if (kind === 'library') return what
     if (await access.ruleOfNode(node.id)) what.push('who may see it')
     if ((await domains.forNode(node.id)).domains.length > 0) what.push('its hostnames')

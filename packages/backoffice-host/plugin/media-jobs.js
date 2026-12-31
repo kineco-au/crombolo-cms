@@ -10,6 +10,7 @@ import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external
 import { UMB_MANAGEMENT_API_SERVER_EVENT_CONTEXT } from '@umbraco-cms/backoffice/management-api'
 import { apiUrl } from './api.js'
 import { mediaJobWords } from './media-jobs-words.js'
+import { tellWorkspacesChanged } from './workspace-client.js'
 
 const POLL_MS = 2000
 const SHOWN_AFTER_MS = 5000
@@ -68,10 +69,11 @@ export default class CromboloMediaJobsElement extends UmbElementMixin(LitElement
   }
 
   #finished(id) {
-    for (const entityType of ['media-root', 'media-recycle-bin-root'])
-      this.#actions?.dispatchEvent(
-        new UmbRequestReloadChildrenOfEntityEvent({ entityType, unique: null }),
-      )
+    this.#actions?.dispatchEvent(
+      new UmbRequestReloadChildrenOfEntityEvent({ entityType: 'media-root', unique: null }),
+    )
+    // The recycle bin's list is read again.
+    tellWorkspacesChanged()
     setTimeout(() => {
       const next = new Map(this._jobs)
       next.delete(id)

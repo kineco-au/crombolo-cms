@@ -135,20 +135,9 @@ const scheduleWithout = (text: string, iso: string): string | null => {
   return kept.length > 0 ? JSON.stringify(kept) : null
 }
 
-/** What open workspaces keep outside their items: schedules, staged changes and their dictionary. */
+/** What open workspaces keep outside their items: staged changes and their dictionary. */
 async function dropFromWorkspaces(tx: Db, language: Gone): Promise<void> {
   const iso = language.isoCode
-  for (const row of await tx.q.selectFrom('workspace_schedule').selectAll().execute()) {
-    const base = JSON.parse(row.base) as Array<{ culture: string | null }>
-    const kept = entriesWithout(base, iso)
-    if (kept.length < base.length)
-      await tx.q
-        .updateTable('workspace_schedule')
-        .set({ base: JSON.stringify(kept) })
-        .where('workspace_id', '=', Number(row.workspace_id))
-        .where('node_id', '=', Number(row.node_id))
-        .execute()
-  }
   for (const row of await tx.q
     .selectFrom('workspace_document')
     .select(['workspace_id', 'node_id', 'kept_bases'])
@@ -198,11 +187,6 @@ function mainWithout(text: string, language: Gone): string {
   const main = JSON.parse(text) as MainThen
   for (const item of Object.values(main.items ?? {})) {
     if (item.cultures) item.cultures = item.cultures.filter((c) => !sameIso(c, language.isoCode))
-    if (!item.schedule) continue
-    const times = (JSON.parse(item.schedule) as Array<[number | null, ...unknown[]]>).filter(
-      ([id]) => id !== language.id,
-    )
-    item.schedule = times.length > 0 ? JSON.stringify(times) : null
   }
   return JSON.stringify(main)
 }

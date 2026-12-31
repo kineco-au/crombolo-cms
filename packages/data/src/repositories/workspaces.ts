@@ -39,7 +39,7 @@ import {
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
-import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
+import { OPEN_REQUEST_STATES, requestFrom, type WorkspaceRequest } from './workspace-requests.ts'
 import {
   type TakesDown,
   takesDownOf,
@@ -189,11 +189,15 @@ export interface Workspace {
   changeOnly: boolean
   /** Story 1148: someone not in it who was found to be able to do all it does, for what they asked. */
   actsFor?: string
+  /** Story 1138: someone not in it who was asked to publish it, for what they asked. */
+  askedOf?: string
   /**
    * Story 664: sent for approval and not ended, so read only until it is decided. Story 788: set
    * for a scheduled one too, which `goLive` says.
    */
   sent?: boolean
+  /** Story 1138: asked to be published, of the groups it says, and not ended; `sent` is true too. */
+  asks?: WorkspaceRequest
   /** Story 787: approved since when, waiting to be merged; `sent` is true too. */
   approvedAt?: Date
   /** Story 788: the time it is published at, while it waits or once it was not published. */
@@ -1239,20 +1243,6 @@ export class WorkspaceRepository {
     }))
   }
 
-  /** Story 414: a page's schedule gone into Shared with a merge of it alone. */
-  async dropSchedule(id: number, nodeId: number): Promise<void> {
-    await this.#db.q
-      .deleteFrom('content_schedule')
-      .where('workspace_id', '=', id)
-      .where('node_id', '=', nodeId)
-      .execute()
-    await this.#db.q
-      .deleteFrom('workspace_schedule')
-      .where('workspace_id', '=', id)
-      .where('node_id', '=', nodeId)
-      .execute()
-  }
-
   async dropPending(
     id: number,
     nodeId: number,
@@ -1580,6 +1570,7 @@ export class WorkspaceRepository {
             key: String(row.key),
             approved:
               row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+            ...(row.asks ? { asks: requestFrom(row) } : {}),
           },
         ]),
     )
@@ -1621,6 +1612,7 @@ export class WorkspaceRepository {
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
       ...readOnlyOf(row, sent.get(Number(row.id))?.approved, goLiveOf(row)),
       ...untilAnd(row, sent.get(Number(row.id))?.key),
+      ...asksOf(sent.get(Number(row.id))?.asks),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       ...(row.release_id && releases.has(Number(row.release_id))
         ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
@@ -1763,6 +1755,9 @@ const untilAnd = (
     ...(untilMade ? { untilMade } : {}),
   }
 }
+
+const asksOf = (request: WorkspaceRequest | undefined): Pick<Workspace, 'asks'> =>
+  request ? { asks: request } : {}
 
 const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()
 

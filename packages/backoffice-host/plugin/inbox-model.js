@@ -4,7 +4,7 @@
  */
 import { commentSays } from './comments-model.js'
 import { sharedWithWords } from './translation-model.js'
-import { GO_LIVE_TAGS, toldWords } from './workspace-go-live-model.js'
+import { GO_LIVE_TAGS, shortMoment, toldWords } from './workspace-go-live-model.js'
 
 /** Items a page of the list holds. */
 export const INBOX_PAGE = 25
@@ -19,12 +19,14 @@ export const SHOWS = [
 ]
 
 /** Story 788: what whoever scheduled a workspace is told of it. */
-export const GO_LIVE_KINDS = ['cannot-publish', 'not-published']
+export const GO_LIVE_KINDS = ['cannot-publish', 'not-published', 'time-removed']
 
 const KINDS = {
   // The pill's name; a workspace's request is what it lists (stories 666, 692).
   approval: { pill: 'Approvals', one: 'Approval' },
   workspace: { one: 'Approval' },
+  // Story 1138: asked of the reader by someone who may not publish it, or how theirs was answered.
+  request: { pill: 'Requests to publish', one: 'Request to publish' },
   entry: { pill: 'Form entries', one: 'Form entry' },
   comment: { pill: 'Comments', one: 'Comment' },
   translation: { pill: 'Translations', one: 'Translation' },
@@ -43,6 +45,8 @@ const KINDS = {
     pill: GO_LIVE_TAGS['not-published'].says,
     one: GO_LIVE_TAGS['not-published'].says,
   },
+  // Story 1122: the time a page had, taken off at the upgrade.
+  'time-removed': { pill: 'Times removed', one: 'Time removed' },
   received: { pill: 'Received files' },
 }
 
@@ -72,7 +76,7 @@ export function chosenIn(pathname, search, side = 'here') {
   const allowed =
     side === 'live'
       ? ['entry', 'received']
-      : ['approval', 'ready', ...GO_LIVE_KINDS, 'entry', 'comment', 'translation']
+      : ['approval', 'request', 'ready', ...GO_LIVE_KINDS, 'entry', 'comment', 'translation']
   const kind = allowed.includes(asked) ? asked : side === 'live' ? 'entry' : ''
   const show = SHOWS.some(([id]) => id === query.get('show')) ? query.get('show') : 'you'
   const chosen = { kind, show, page: Math.max(1, Number(query.get('page')) || 1) }
@@ -128,6 +132,7 @@ export function pillsFor(side, counts) {
           'comment',
           'entry',
           'approval',
+          'request',
           'ready',
           ...GO_LIVE_KINDS,
           'not-approved',
@@ -190,11 +195,26 @@ export const notApprovedSays = (item) => `${item.workflows.join(', ')}. ${item.r
 /** Story 787: what follows a workspace's name once it is approved and waits to be merged. */
 export const READY_SAYS = 'is approved and ready to publish'
 
+/** Story 1138: what a request changes, or how it was answered. */
+const requestSays = ({ outcome, does, goLiveAt }) =>
+  outcome === 'published'
+    ? 'was published'
+    : outcome === 'scheduled'
+      ? `is scheduled for ${shortMoment(goLiveAt)}`
+      : outcome === 'sent-back'
+        ? 'was sent back'
+        : does
+
 /** An item's state as its tag says it: a colour and words; undefined where there is nothing to say. */
 export function stateTag(item) {
   if (item.kind === 'translation') return TRANSLATION_STATES[item.state]
   if (item.kind === 'workspace') return WORKSPACE_STATES[item.state] ?? ['default', item.state]
-  if (['comment', 'handover', 'not-approved', 'ready', ...GO_LIVE_KINDS].includes(item.kind))
+  if (item.kind === 'request' && item.state === 'waiting') return ['warning', 'Waiting']
+  if (
+    ['comment', 'request', 'handover', 'not-approved', 'ready', ...GO_LIVE_KINDS].includes(
+      item.kind,
+    )
+  )
     return item.state === 'read' ? ['default', 'Read'] : ['warning', 'Unread']
   // An entry of a form nobody reviews waits for nobody.
   if (item.state === 'submitted' && item.reviewed === false) return undefined
@@ -202,7 +222,7 @@ export function stateTag(item) {
 }
 
 /** Stories 788, 790: the workspace or release an item says can't be, or was not, published. */
-export const goLiveOf = (item) => item.release ?? item.workspace
+export const goLiveOf = (item) => item.release ?? item.workspace ?? item.page
 
 /** An item as a row of the list: what it is of, what it says, and who it is from. */
 export function rowOf(item) {
@@ -214,6 +234,8 @@ export function rowOf(item) {
     return { title: item.name, says: translationSays(item), who: item.sentBy }
   if (item.kind === 'workspace')
     return { title: item.workspace.name, says: 'Workspace for approval', who: item.sentBy }
+  if (item.kind === 'request')
+    return { title: item.workspace.name, says: requestSays(item), who: item.by }
   if (item.kind === 'handover')
     return { title: item.workspace.name, says: handoverSays(item), who: item.by ?? undefined }
   if (item.kind === 'ready') return { title: item.workspace.name, says: READY_SAYS, who: undefined }
@@ -229,7 +251,7 @@ export const itemId = (item) =>
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
   const found =
-    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready|cannot-publish|not-published):([^/]+)/.exec(
+    /^(approval|workspace|request|entry|comment|translation|handover|not-approved|ready|cannot-publish|not-published|time-removed):([^/]+)/.exec(
       id ?? '',
     )
   return found ? { kind: found[1], key: found[2] } : undefined

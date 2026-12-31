@@ -35,13 +35,13 @@ import {
   type ChangeApproval,
   ChangeRepository,
   type Db,
-  DocumentRepository,
   goingAhead,
   hasSide,
   isWorkspaceMember,
   keptText,
   mainWriter,
   NodeRepository,
+  PublishRequestRepository,
   readWorkflows,
   requestOpen,
   type StoredWorkflow,
@@ -255,16 +255,8 @@ export async function workspaceCoverage(
 ): Promise<WorkspaceCoverage> {
   // Story 1151: nothing goes live by a restore, so none is asked.
   if (await onlyRestores(db, workspace, plan)) workflows = []
-  const pages = new DocumentRepository(db).inWorkspace(workspace.id)
-  const scheduled = await Promise.all(
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).map(async (row) => ({
-      ...row,
-      entries: await pages.scheduleEntries(row.key),
-    })),
-  )
   return coverageOf(db, plan, {
     workspace: workspace.id,
-    scheduled,
     files: await new WorkspaceFileRepository(db).changes(workspace.id),
     workflows,
   })
@@ -276,7 +268,6 @@ export async function coverageOf(
   plan: Pick<MergePlan, 'pages' | 'pending'>,
   held: {
     workspace?: number
-    scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number; entries?: unknown }>
     files: ReadonlyArray<{
       path: string
       base: string | null
@@ -360,18 +351,6 @@ export async function coverageOf(
     where.set(key, held)
   }
 
-  // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
-  for (const row of held.scheduled ?? []) {
-    const { entries, ...facts } = row
-    fact(row.key, entries ? [facts, entries] : facts, facts)
-    note({ kind: 'page', key: row.key, name: row.name }, 'publish')
-    if (!where.has(row.key))
-      where.set(row.key, {
-        chains: [await chainOfNode(row.nodeId)],
-        typeAlias: await aliasOfNode(row.nodeId),
-      })
-  }
-
   // Story 673: its files of types and code, and of settings; an action module among them (story 722).
   for (const change of held.files) {
     const kind = workflowKindOfFile(change.path)
@@ -440,17 +419,6 @@ export async function workflowApproves(
     [act],
   )
   return covering.size > 0
-}
-
-/** Story 1118: `workflowApproves` of a change begun in Main, for several pages: by a page's node id. */
-export async function approvesFromMain(
-  db: Db,
-): Promise<(nodeId: number, act: 'publish' | 'unpublish') => Promise<boolean>> {
-  const all = (await readWorkflows(db)).map((s) => s.workflow)
-  if (all.length === 0) return async () => false
-  const { chainOfNode, aliasOfNode } = placesIn(db, new NodeRepository(db))
-  return async (nodeId, act) =>
-    coveringPage(all, [await chainOfNode(nodeId)], await aliasOfNode(nodeId), [act]).size > 0
 }
 
 /** Story 669: a write to Main where coverage reads it: its chains, its type and its page. */
@@ -1115,6 +1083,7 @@ const SAID = {
   noStage: 'There is no stage waiting for your decision on this workspace.',
   past: 'Pick a time in the future.',
   sendRefused: 'You may not make every change it holds.',
+  requested: 'It was requested already.',
   sendBlocked: 'It cannot be sent as it is.',
   staged: 'A staged change is not sent for approval: apply it, or open it to work in.',
   notYours: 'There is nothing for you to decide in this workspace.',
@@ -2500,6 +2469,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
       const { request, complete } = await db.transaction(async (tx) => {
+        await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
+        if (await new PublishRequestRepository(tx).waitingOn(workspace.id))
+          throw new RequestRefused(SAID.requested, 409)
         const request = await records(tx).create({
           workspaceId: workspace.id,
           sentBy: principal.id,

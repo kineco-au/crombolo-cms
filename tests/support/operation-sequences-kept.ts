@@ -21,6 +21,8 @@ export interface Kept {
   once?: true
   /** What each workspace puts up comes down at a time, after the last step (story 1117). */
   until?: true
+  /** Each workspace is asked for before it goes live (story 1138). */
+  asked?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }
@@ -1210,12 +1212,6 @@ export const KEPT: readonly Kept[] = [
     name: 'put in order inside what is binned, and the bin undone (1150)',
     trees: ['pages'],
     steps: ['Main: bin Item', 'Main: sort Newer', 'Main: undo step 1'],
-  },
-  {
-    name: 'carried: given a time in the bin (1150)',
-    trees: ['mixed'],
-    carried: true,
-    steps: ['Main: bin About', 'Main: time About'],
   },
   {
     name: 'carried: binned by itself out of the bin, taken while open (1150)',

@@ -326,7 +326,7 @@ describe('a split deployment, as separate processes', () => {
   )
 
   /**
-   * Scheduled publishing runs once a minute on the node that runs the jobs: the
+   * A workspace is published at its time by the node that runs the jobs: the
    * api node on SQLite, and on Postgres the worker, the api node having left
    * them. Either way it is a process other than the one that recorded the
    * schedule, and other than the ones that then serve the page.

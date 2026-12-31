@@ -58,6 +58,7 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 | `crombolo changes publish <change>` | publishes it, or schedules it with `--at`; `--accept` and `--without-approval` as for a workspace |
 | `crombolo changes unschedule <change>` | takes its time off |
 | `crombolo changes send <change>` · `withdraw <change>` | sends it for approval, and takes that back |
+| `crombolo changes request <change>` · `send-back <change> --note <text>` | asks the groups that may to publish it, and sends one asked for back (story `1138`); `withdraw` takes a request back too |
 | `crombolo changes discard <change>` | discards it |
 | `crombolo changes edit <change>` | makes it a workspace |
 
@@ -70,6 +71,7 @@ A site on an earlier release is refused before anything is sent (`change-actions
 all that was deleted with it. What else the same change deleted stays in the bin, where undoing that change would bring all of it back. The answer has the change as `change`: `id`, which `crombolo revert` takes, `key` and `name`.
 
 - **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
+- **Which place,** on the Management API: with no `target`, or a null one, it is where it was, and the top level where that is gone. `"target": null, "top": true` is the top level itself, for pages and media (story 1154). For a Library item a null `target` is the top level.
 - **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
 - **Open to nobody it was closed to:** see [who may see what comes back](#who-may-see-what-comes-back). In another place it keeps a rule of its own, and is under that place's rules.
 - **Refused, with nothing left of it:** what [`workspaces.md`](workspaces.md#what-is-in-the-recycle-bin-story-1150) says stays in the bin, one whose type is gone or whose sign-in page is in the bin, and one whose place is gone or in the bin, until another place is named.
@@ -107,6 +109,7 @@ A page taken down in one language is unpublished, and one to be put up again is 
 
 - **Not published yet:** what it changes, then *Scheduling* ([workspaces](workspaces.md)), then *Edit in workspace* and *Discard* for whoever may act on it. *Discard* asks first, naming all it holds. A scheduled one has no *Edit in workspace* until it is unscheduled,
   and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
+- **For someone who may not publish it:** *Notifications* and *Request to publish* below *Scheduling* ([workspaces](workspaces.md#request-to-publish-story-1138)). Requested, it says so in the list and on its page.
 - **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
 - **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
   *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
@@ -606,7 +609,7 @@ A Library folder the change made stays where something else has been put in it s
 
 A Library item, or a folder, moved out of its folder since is not put in the bin by undoing what took that folder out of it: the undo is refused and names it.
 
-A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
+A language the change deleted comes back with nothing in it (story `888`): its values, words and hostnames are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
 
@@ -754,7 +757,7 @@ takes its place too (`backInPlace` in `change-undo.ts`): where that is between o
 
 What an undo brings back is open to nobody it was closed to before. Each item a change removes, the top one and those below, is kept with its
 `limits` (`keptLimits` in `@crombolo/data`): a page's own access rule and the nearest one above it, a media item's or folder's the same with its own
-read and write policies, a page's hostnames, and whether it had a schedule. They are read before a publish changes or drops any rule. A renamed
+read and write policies, and a page's hostnames. They are read before a publish changes or drops any rule. A renamed
 member group is renamed in them (story [`850`](data-model.md)). `limitsBack` decides how each comes back, and `putLimits` sets it in the transaction
 that makes the item:
 
@@ -799,7 +802,7 @@ In a workspace a rule is held with the page and goes live with it, so publishing
 An undo straight in Main does not ask it.
 
 Hostnames come back in Main where no other page has them since and their language is there; the rest are said. A workspace holds no hostnames, so an undo
-put in one says which are to be set again. A schedule does not come back, and is in `notBack`.
+put in one says which are to be set again.
 
 Tried with 2,000 pages of 500 letters each: the publish takes about 0.1 s more on SQLite and 0.2 s on Postgres, and the change keeps 2.5 MB (1.2 KB a page). Its undo
 in Main takes 3 s and 8 s, and in a workspace 3 s and 9 s.
@@ -854,10 +857,9 @@ The rights and what is in the way are asked again under the locks, before anythi
   made below it, as a page in the bin can't be restored without its type (story `1013`). `becomes` says `removed`. The
   revert keeps each whole, so reverting that brings the type and its items back as they were. It is the same in a workspace.
 - **One edited since, or with pages added below it since,** is in the way, as it is for someone who may delete it.
-- **Its schedule goes,** so it does not go live by itself. Where a page that comes back has its name, the draft takes
+- Where a page that comes back has its name, the draft takes
   another, "Offers (1)".
-- **`notBack`** names what does not go back, before (`GET`) and after (`POST`) alike: a schedule the change set on a page
-  that was there, whose earlier times no change records, and in a workspace a draft a page had on top of its live
+- **`notBack`** names what does not go back, before (`GET`) and after (`POST`) alike: in a workspace, a draft a page had on top of its live
   version. `POST` answers the pages that stayed as `drafts`. The back office's dialog and `crombolo revert` say both.
 
 ### Reverted in a workspace (story 833)
@@ -870,7 +872,7 @@ the change made as moved to the recycle bin or unpublished, what it moved there 
 and order, and each file and definition as it was. If any of it is refused, the workspace is discarded.
 
 - **Not held, and named in `notBack`:** a draft a page had on top of its live version (it stays in
-  the page's history), and a schedule the change set, whose earlier times no change records.
+  the page's history).
 - **A file no workspace holds** (a workflow, a member type) refuses it, 409, naming the file.
 - `toWorkspace` is refused, 409, where the revert is put in a workspace.
 - Publishing that workspace is a change of its own: the first one stays *Published* in the list.
@@ -1017,8 +1019,8 @@ Management API's (above, "Moving a change without the remote").
   change already published has no rule left to send: in the other site's bin it is for whoever could see it there.
   A rule is taken only with the deletion: where the page isn't deleted on the other site, as one changed there since, who may see it stays as it is there. The preview and the stage name each such page, in `rules` and in `notes`.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
-  wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
-  A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since
+  wrote, changed or not, as `access/<page key>`; and where a page it moved stood.
+  A whole site staged (`changes/from-site`) carries each page's rule, and edits since
   a date (`changes/since`) the rule of each page made or closed since. Undoing a change puts back
   the rules it found.
 - **An import made before 0.101.0 kept no rules.** Its change is exported with `openPages`: the
@@ -1102,7 +1104,7 @@ Management API's (above, "Moving a change without the remote").
   Imports come this way ([workflows](workflows.md#imports-go-through-the-workflows-story-695)).
 - **An open workspace** exports as the change its publish will be, under the workspace's
   key, since a whole workspace's publish takes its key as its change's. It carries where a page
-  Main holds was moved to (story `730`), but no reorder or schedule set there.
+  Main holds was moved to (story `730`), but no reorder.
 - **A workspace pushed or pulled is linked to its copy** (story `730`): its change goes into the
   one it is linked to, merged three ways from what the two last agreed, whether that one is
   locked or opened to work in ([workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)).
@@ -1465,7 +1467,8 @@ way, with `Change.Kind` saying which (story `411`):
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.
 - **The recycle bin is the delete.** Emptying it announces nothing more; restoring from it
-  is announced as a move.
+  is announced as a move. The change that restores it has no workspace (story `1151`), so its publish raises
+  `Crombolo.WorkspacePublished` too, with the same `Change.Key`. One published later than it was made raises only that.
 
 
 ### What the served copy holds
@@ -1509,9 +1512,6 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **A page using anything not served** still saves and publishes, and its
   `Crombolo.ChangePublished` lists the changes it `Needs` and what for
   ([`webhooks.md`](webhooks.md)), so a host can hold it for the release.
-- **Setting or clearing a schedule** closes the person's change and raises the event,
-  as a publish does. The change carries the page's schedule, and applying it sets the
-  same schedule there, which fires at its time.
 - **A workspace sent for approval passes on one change,** the one its publish makes at the
   last approval (story `664`), which a workspace's publish does not raise: it waits for a release
   like any other. It carries who let it through (`approvals`: each workflow that approved,
@@ -1539,31 +1539,9 @@ which ones it applied (story `395`), so editors there are offered only what is l
   when the page is published there already, and `crombolo workspace publish` says it changed
   nothing in Main. A change made on 0.109.0 or earlier does not say it publishes, unless it is
   taken from the site that made it once that runs 0.110.0.
-- **A change that only schedules says so** (story `417`): `Change.Kind: "schedule"`, with
-  the times as `Change.Schedule`. A publish that also sets or clears a time (live now,
-  down on Friday) says no kind and carries `Change.Schedule` too. Clearing a page's times is a
-  change of the same kind with an empty `Schedule`; before 0.116.0 clearing them through the Management
-  API's publish published the page as well (story `911`).
-- **A schedule set in a workspace goes with its change** (story `414`). A publish sets
-  each page's schedule in Main as the workspace has it, a cleared one cleared, and its
-  change holds it as one set in Main does; a page made there arrives unpublished, with
-  its schedule. A schedule Main changed since the workspace set its own is a conflict, settled by
-  accepting `schedule-changed`, which keeps the workspace's.
-- **A staged change's schedule is set by the publish** (story `423`), however the workspace
-  it was staged in is published: `PUT changes` with no `stage`, `POST workspaces/{key}/publish`,
-  the back office or the command line. It replaces what Main had for the page, names
-  the change that carried it when it fires, and is held by the change the publish makes,
-  so a site taking it from here has it too. A rehearsal sets nothing.
-- **A schedule never publishes a page a workflow covers without its approval** (stories `423`,
-  `664`, `669`). A workspace's times are set on its pages by the publish its last approval makes,
-  or at the time its sender chose for the whole request. A staged change applied as it came
-  that brings a time for such a page is refused as its publish is, naming the workflow, unless
-  content is locked and a workflow let the change through where it was made: then the time is
-  set at once ([`workflows.md`](workflows.md#a-locked-site-takes-what-was-let-through-stories-598-676)).
-- **Both sites fire a schedule,** each its own, at the same instant: times are kept and
-  carried in UTC. As it fires, each raises the page's ordinary webhooks and
-  `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a
-  page coming down). A host taking that change again finds it applied already.
+- **A change carries no times** (story `1122`). A scheduled change is carried once it is published, so its pages go live on another site when it is applied there, not at the same minute.
+  A time in a change from a site before 0.118.0 is left out as it is staged or applied, and its notes say so (`timeLeftWords`, `packages/transfer/src/times-left.ts`): *“Offers” was to go live on
+  2027-03-01 09:00 UTC. Schedule this change to keep that time.* One that has passed is never acted on.
 - **A workspace's publish raises none:** it waits for a release.
 - **The event says who made the change:** `By: "person"`, or `"tool"` for a sign-in
   exchanged with an actor (story `364`), named in `Tool`.

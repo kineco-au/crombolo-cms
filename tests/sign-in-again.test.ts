@@ -7,7 +7,7 @@ import { cookieNames } from '@crombolo/auth'
 import {
   cromboloPlan,
   migrate,
-  movedFromMainMigration,
+  publishRequestsMigration,
   STATE_DEVELOPER_REPORTS,
   sessionSignedInWithMigration,
 } from '@crombolo/data'
@@ -69,7 +69,7 @@ describe(`migration 170 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       STATE_DEVELOPER_REPORTS,
-      movedFromMainMigration.to,
+      publishRequestsMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT signed_in_with FROM user_login_session')).toEqual([])

@@ -41,7 +41,9 @@ Components tab (`Crombolo.Section.Types`) is no area of its own: whoever has Cod
 The Inbox (`Crombolo.Section.Approvals`) is no area either (story `854`). It is shown to whoever has *Site*, may read
 form entries, or has a request for approval that involves them, whatever their group holds.
 
-A request is listed only to an administrator and to whoever it involves: someone asked to decide it, someone who
+A *Request to publish* (story `1138`) is listed to the people in the groups told, and its answer to whoever asked.
+
+A request for approval is listed only to an administrator and to whoever it involves: someone asked to decide it, someone who
 decided it, who sent it, and who works in its workspace. That holds for the Inbox and its count, `crombolo inbox` and
 `crombolo approvals`. Who may approve is the workflow's to say (`workflows.md`). `mayRead` in `workspace-requests.ts`
 answers it, and `involves` whether there is any.
@@ -156,7 +158,7 @@ the verb a group stores, and what it allows.
 | `pages:create` | `Umb.Document.Create` | Create pages, and move one into a page |
 | `pages:update` | `Umb.Document.Update` | Change pages |
 | `pages:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
-| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved, and schedule them |
+| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved |
 | `pages:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
 | `pages:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
 | `pages:duplicate` | `Umb.Document.Duplicate` | Copy pages |
@@ -173,7 +175,7 @@ the verb a group stores, and what it allows.
 | `library:delete` | `Umb.Element.Delete` | Delete Library items and folders |
 | `library:move` | `Umb.Element.Move` | Move Library items and folders |
 | `library:duplicate` | `Umb.Element.Duplicate` | Copy Library items |
-| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved, and schedule them |
+| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved |
 | `library:unpublish` | `Umb.Element.Unpublish` | Unpublish Library items |
 | `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
 | `media:read` | `Crombolo.Media.Read` | See media |
@@ -364,6 +366,8 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
   change in, and each change in it needs what publishing it would.
+- **Someone who may not** asks the groups that may, with *Request to publish* (story `1138`, [workspaces](workspaces.md#request-to-publish-story-1138)). It is shared with each group asked from then on, so its people may work in it as any member may, with their own rights to what it holds.
+- **From a page in Main** whoever may update it may make the change that takes it down or brings it back, to be asked for (story `1211`). Publishing that change needs *Unpublish* or *Publish*, as before.
 - Each workspace answers `mayPublish` for the person asking; the back office's Publish
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).
@@ -373,6 +377,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **Whoever made it,** an administrator, and **anyone who may do everything it does** may see it, publish it, give it a time or take that off, send it, discard it and edit it in a workspace. That is the right to publish each item it
   holds, as it stands when they act (`mayAct`, `packages/server/src/workspaces.ts`). One from another site needs *Apply changes* as well.
 - **A workflow** is asked as for whoever made it.
+- **Requested** (story `1138`), it may also be opened by the people told, while the request waits. It is shared with nobody.
 - **Anyone else who may open an item it changes** is told whose it is, what it does to that item, and its time if it has one. They aren't told its name or what else it holds.
 - **One that restores something** (story `1151`) reaches Main with the right to restore and no right to publish, and no workflow is asked, as nothing goes live by it: *Move pages* over the whole tree for a page, *Move* for a Library item or folder, *Update* for media, each with the start folder at the top
   that the recycle bin asks. A permission set on the page itself isn't asked for the move. That holds only while the change has the one restore in it, no edit, no file, no time to publish a page and nothing else (`restoreHeld`, `@crombolo/content`). Publishing it asks the same again.
@@ -605,7 +610,6 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Who may see media | Media | The same |
 | The site's own table rows (`data/`) | An administrator | Apply changes in a staged change; otherwise an administrator |
 | `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
-| A schedule on a page | Publish at its place, in its languages | The same |
 
 **Every page a workspace makes live needs Publish** (story 793), though nobody published it in the
 workspace: one made there, a live one changed there, and one brought back. Someone who may only
@@ -620,7 +624,7 @@ A workspace a workflow covers is not published: it is sent for approval
 - **Anyone working in it may send it:** its owner, a member, someone in a group it is shared
   with. An editor it is only shown to may not, nor an administrator who is not in it.
 - **The approval stands in for Publish** on each page a covering workflow approves: its
-  publish, and a publish or take-down schedule on it, need no Publish of the sender. Its
+  publish needs no Publish of the sender. Its
   take-down needs no Unpublish where that workflow covers taking pages down (`unpublish`).
   Everything else is asked as at a publish: create, update, who may see it, move, sort,
   delete, its languages and the workspace's files. A page no workflow covers still needs
@@ -628,13 +632,11 @@ A workspace a workflow covers is not published: it is sent for approval
 - **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
   **again at the last approval**, as the sender: a permission lost while it waited sends it
   back, naming each change.
-- **Inside a workspace, too:** bringing back, scheduling or taking down a page a workflow
+- **Inside a workspace, too:** bringing back or taking down a page a workflow
   covers needs Update rather than Publish or Unpublish of someone working in the workspace,
   since nothing goes live until its approvers decide; a take-down only where the workflow
   covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
   Main nothing changes. Languages are checked as before.
-- **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
-  as covered, so a workspace holding only that is sent, not published.
 - **Rights taken away from an owner** (story 682): a change to a user, a group or a
   sign-in that would leave someone's open workspace with a refusal it did not have asks for
   a new owner who could make every change in all of them, and hands them over with it

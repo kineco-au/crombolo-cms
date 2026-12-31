@@ -101,6 +101,7 @@ export function publish(
   page: string,
   options?: PublishingOptions & { cultures?: string[]; below?: boolean },
 ): Promise<PublishingAnswer>
+/** Refused since 0.118.0: a page has no time of its own. A workspace is what is scheduled. */
 export function schedule(
   page: string,
   options?: PublishingOptions & {

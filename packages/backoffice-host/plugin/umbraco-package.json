@@ -182,6 +182,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.RecycleBin",
+      "name": "Crombolo Recycle Bin",
+      "js": "/crombolo-plugin/recycle-bin.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.ContentLocked",
       "name": "Crombolo Content Locked",
       "js": "/crombolo-plugin/content-locked.js"

@@ -9,7 +9,9 @@ import {
   APPROVED_LABEL,
   HOLD_LABEL,
   PUBLISH_LABEL,
+  REQUEST_LABEL,
   SEND_LABEL,
+  SENT_BACK_ACTION,
   WITHDRAW_LABEL,
 } from './workspace-request-model.js'
 
@@ -46,6 +48,12 @@ export const SCHEDULING_WORDS = {
   workIn: 'Edit in workspace',
   notYours: 'You may not publish this workspace.',
   viewAll: 'View all changes',
+  request: REQUEST_LABEL,
+  notifications: 'Notifications',
+  groups: 'Groups',
+  from: 'From',
+  decline: SENT_BACK_ACTION,
+  nobody: 'No group may publish all of it.',
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -56,7 +64,7 @@ export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {
   const { cultures } = page[which] ?? {}
-  const ways = ['publish', 'unpublish', 'stays', 'scheduled'].filter((way) => page[way])
+  const ways = ['publish', 'unpublish', 'stays'].filter((way) => page[way])
   return cultures && ways.length > 1 ? `${page.name} (${cultures.join(', ')})` : page.name
 }
 
@@ -99,7 +107,6 @@ export function publishingDoes(plan, files = []) {
   const also = [
     named('unpublish', 'comes down', 'come down'),
     named('stays', 'stays down', 'stay down'),
-    named('scheduled', 'waits for its own time', 'wait for their own times'),
     alsoWords({
       images: media.filter((p) => p.image).length,
       files: media.filter((p) => !p.image).length,
@@ -111,8 +118,7 @@ export function publishingDoes(plan, files = []) {
   const onlyDown =
     down.length > 0 &&
     down.length === pages.length &&
-    live.length + pending.length + files.length === 0 &&
-    going('scheduled').length === 0
+    live.length + pending.length + files.length === 0
   return {
     part: onlyDown ? SCHEDULING_WORDS.unpublish : SCHEDULING_WORDS.publish,
     does: counts || (also.shift() ?? ''),
@@ -189,7 +195,7 @@ export const formButton = ({
 /** @typedef {{ workspace?: any, release?: any, published?: { at: string, by?: any, wentLive?: any, until?: string } }} About */
 
 /**
- * How it stands: `open` to be published, `waiting` for approval, `held` once approved, its time's
+ * How it stands: `open` to be published, `requested` of someone who may, `waiting` for approval, `held` once approved, its time's
  * own state, `in-release`, `published` at its time, or `none` where there is nothing to say.
  *
  * @param {About} about
@@ -204,8 +210,27 @@ export function schedulingState({ workspace, release, published }) {
   if (workspace.release) return 'in-release'
   if (workspace.goLive) return workspace.goLive.state
   if (workspace.approvedAt) return 'held'
+  if (workspace.requested || workspace.asks) return 'requested'
   return workspace.sent ? 'waiting' : 'open'
 }
+
+/** Story 1138: one as the list has it, with its request or whether it may be requested, which only it alone answers. Pure. */
+export const withAsk = (listed, alone) => {
+  if (!listed || alone?.key !== listed.key) return listed
+  return listed.requested ? { ...listed, asks: alone.asks } : { ...listed, mayAsk: alone.mayAsk }
+}
+
+/**
+ * Story 1138: whether its reader is one who was asked for it, and not who asks: told, or in it
+ * and able to publish it.
+ *
+ * @param {any} workspace
+ */
+export const readsAsk = ({ asks } = {}) =>
+  Boolean(asks && !asks.mayWithdraw && (asks.told || asks.mayPublish))
+
+/** Whether they may publish it, so that its times are theirs to set. */
+export const decidesAsk = ({ asks } = {}) => Boolean(asks && !asks.mayWithdraw && asks.mayPublish)
 
 /** What a reason calls whoever set the time, the last where their account has gone. */
 const setterNames = (by) => [by.name, 'Its scheduler']
@@ -248,6 +273,13 @@ export function schedulingLines(about, { request, now = Date.now(), timeZone } =
         : {}),
       ...until,
       by: wentLive?.by ?? by,
+    }
+  }
+  if (state === 'requested') {
+    const at = about.workspace.asks?.publishAt
+    return {
+      says: at ? moment(at) : SCHEDULING_WORDS.now,
+      until: down ? moment(down) : SCHEDULING_WORDS.noTime,
     }
   }
   if (state === 'waiting' || state === 'held') {

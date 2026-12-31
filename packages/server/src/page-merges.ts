@@ -47,6 +47,7 @@ export async function mergesOf(db: Db, key: string): Promise<PageMerge[]> {
           .selectFrom('workspace_request')
           .select(['id', 'change_key', 'sent_by', 'publish_at'])
           .where('change_key', 'in', changeKeys)
+          .where('asks', 'is', null)
           .execute()
       : []
   const decided =

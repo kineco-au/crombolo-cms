@@ -27,11 +27,14 @@ import {
   type MediaItemAccess,
   MediaPermissions,
   type MediaPolicy,
+  type MediaRule,
   mediaCultures,
   mediaEdit,
   mediaViewOf,
+  nearestMediaRule,
   normaliseUuid,
   ObjectTypes,
+  OPEN_MEDIA,
   parseMediaPolicy,
   SystemNodes,
   sameValue,
@@ -60,6 +63,7 @@ import {
   nodePlaces,
   notHeld,
   pageTogether,
+  placesIn,
   ReferenceRepository,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
@@ -69,12 +73,13 @@ import {
 import { createMediaPort } from './adapters/media.ts'
 import { groupNamesHere, namedGroups } from './adapters/public-access.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
-import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import { type KeyedItem, mergeKeyedLines, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { type ItemKind, kindOfItem, openable } from './openable.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
 import { schemaLookup, siteValueRefs, typedValue, valueWriter } from './seed/values.ts'
 import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
+import { mediaAccessFile } from './settings-files.ts'
 import { namedPath } from './undo.ts'
 import { currentWorkspace } from './workspaces.ts'
 
@@ -1240,14 +1245,18 @@ const ruleLine = (nodeKey: string, rule: RuleBody): KeyedItem => ({
   memberMaxBytes: rule.memberMaxBytes,
 })
 
-/** The workspace's own copy of the media access file, by key; undefined until it holds one. */
+/** The media access file as a publish of the workspace leaves it, by key; undefined where it is Main's. */
 async function workspaceView(
   db: Db,
   workspace = currentWorkspace()?.id,
 ): Promise<Map<string, KeyedItem> | undefined> {
   if (workspace === undefined) return undefined
-  const held = await new WorkspaceFileRepository(db).held(workspace, SETTINGS_MEDIA_ACCESS_FILE)
-  return held ? readKeyedLines(held.text) : undefined
+  const files = new WorkspaceFileRepository(db)
+  const own = (await files.changes(workspace, SETTINGS_MEDIA_ACCESS_FILE)).at(0)
+  if (!own) return undefined
+  const main = await mediaAccessFile.shared(db, SETTINGS_MEDIA_ACCESS_FILE)
+  const merged = mergeKeyedLines(own.base, own.now, main, { prefer: 'mine' })
+  return readKeyedLines(merged?.text ?? own.now)
 }
 
 /** Gives media copied from one workspace to another the policies and creator it has there. */
@@ -1317,6 +1326,40 @@ function itemInView(
     readPolicy: parseMediaPolicy(line?.read),
     writePolicy: parseMediaPolicy(line?.write),
     creatorMemberKey: held.creatorMemberKey,
+  }
+}
+
+/** Who may read an item of a workspace's, as its settings and its place will be once it is published. */
+export async function mediaOncePublished(
+  db: Db,
+  workspace: number,
+  nodeId: number,
+): Promise<{ access: MediaItemAccess; rule: MediaRule | undefined; trashed: boolean } | undefined> {
+  const nodes = new NodeRepository(db, { workspace })
+  const found = await nodes.byId(nodeId)
+  if (!found) return undefined
+  const place = (await placesIn(db, workspace)).of(found)
+  const node = { ...found, path: place.ids.join(',') }
+  const repo = new MediaAccessRepository(db, { workspace })
+  const view = await workspaceView(db, workspace)
+  const rules = view ? undefined : new Map((await repo.allRules()).map((r) => [r.nodeId, r]))
+  const own = view && ruleInView(view, node)
+  const over = view && (await inheritedInView(view, node, nodes))
+  const above = rules
+    ? nearestMediaRule(place.ids.slice(0, -1).join(','), rules)
+    : over && ruleOf(over)
+  const held = (await repo.itemsAccess([node.id])).get(node.id) ?? OPEN_MEDIA
+  const isSet = view?.has(`${ITEM}${normaliseUuid(node.key)}`)
+  const access =
+    node.workspaceId && !isSet && (await repo.stampedAtPublish(node.key))
+      ? { ...held, ...stampedPolicies(above) }
+      : view && (isSet || (!node.workspaceId && !held.creatorMemberKey))
+        ? itemInView(view, node.key, held)
+        : held
+  return {
+    access,
+    rule: rules?.get(node.id) ?? (own ? ruleOf(own) : above),
+    trashed: place.binned || place.gone,
   }
 }
 

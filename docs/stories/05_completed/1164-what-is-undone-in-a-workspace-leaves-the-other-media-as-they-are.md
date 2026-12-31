@@ -45,7 +45,7 @@ Found 2026-12-31 by random sequences on SQLite while building `1148`, and there 
 **Mended again, 2026-12-31, after `1151`.** Two of the tests above gave A, C, D, B and not D, B, C, A once `1151` had a restore put an item where it was. The change was right; staging it was not. Where the item goes was worked out from Main's order, so an order staged in that workspace before it was written over. It had passed because a restore used to put the item last, where nothing needed to be written.
 
 - **Failing first,** for pages and media, each after an order staged in the same workspace: an item restored that is in the recycle bin there; an item made, which gave A, B, X, C, D and not D, C, A, B, X; and a second order, which was refused as put in another order there since.
-- **The fix** (`inTheirOrder` in `change-transfer.ts`): all three read a parent's children as the workspace will leave them. An order somebody gave in that workspace by hand is now a conflict too, where it was written over.
+- **The fix** (`inTheirOrder` in `change-transfer.ts`): all three read a parent's children as the workspace will leave them. A workspace that holds a staged change takes no order by hand (it answers 409, "A staged change is not edited here"), so no such order is there for it to meet: tried 2026-12-31 for pages and media on SQLite.
 
 **Left to `1079`:** a deletion that the first site *undid*, where the undo puts the item between others. The bundle of an undo doesn't say where the item stood, so it goes last on the other site however it is staged.
 

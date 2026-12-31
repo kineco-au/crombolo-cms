@@ -24,6 +24,8 @@ export const workspaceSiteScope = new AsyncLocalStorage<{
   poster?: () => Promise<SitePoster>
   /** Story 724: whether it came on the workspace's own host, rather than by a cookie on Main's. */
   hosted?: boolean
+  /** Whether a link alone let the request in, rather than someone signed in. */
+  byLink?: boolean
 }>()
 
 /** The workspace whose site the request being answered is on; undefined on the site itself. */

@@ -109,8 +109,6 @@ export interface MainChange {
   after: MainStamp | undefined
   /** What it serves then and now; empty while it is not live. */
   served: { before: ReadonlyMap<string, unknown>; after: ReadonlyMap<string, unknown> }
-  /** What a time just set on it will publish. */
-  toServe?: ReadonlyMap<string, unknown>
 }
 
 const cultureOf = (field: string): string | null =>
@@ -151,7 +149,6 @@ export function clashesWithMain(own: Touch, change: MainChange): string[] {
         if (!sameValue(now.get(field), served.before.get(field))) out.add('@deleted')
   }
   if (after.live) differs(served.after)
-  if (change.toServe) differs(change.toServe)
   const access = own.fields.get('@access')
   if (
     access &&
@@ -159,8 +156,6 @@ export function clashesWithMain(own: Touch, change: MainChange): string[] {
     !sameValue(parsedRule(after.access), access.value)
   )
     out.add('@access')
-  if (before.schedule !== after.schedule && after.schedule?.includes('"Expire"'))
-    if (changes && !own.going && !down('')) out.add('@published')
   return [...out]
 }
 
