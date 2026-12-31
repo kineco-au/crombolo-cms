@@ -519,6 +519,7 @@ export async function problemOf(response: Response): Promise<RemoteError> {
     ...(body.items ? { items: body.items } : {}),
     ...(typeof body.hint === 'string' ? { hint: body.hint } : {}),
     ...(body.scheduled ? { scheduled: body.scheduled } : {}),
+    ...(Array.isArray(body.lost) ? { lost: body.lost } : {}),
   })
 }
 
