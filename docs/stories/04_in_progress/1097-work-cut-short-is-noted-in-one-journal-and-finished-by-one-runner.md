@@ -92,7 +92,7 @@ Not in it: a definition's change is recorded as its author's after its files are
 
 **Found by the random stops, and there before this story:**
 
-- A type saved in Main raises the version in `schema.ts` alone, and the hash kept in `schema_state` is taken with the new version in it. So `sameDefinitions` (`packages/schema/src/sync.ts`) is false at the next start of any server, the state is recorded as a deployment's, and the servers beside it refuse writes until they are restarted. No stop is needed. In `test:stops` a site where a definition was made is not used again, for this reason.
+- A type saved in Main, and its server started again, left the servers beside it refusing changes until they were restarted. Mended in `1229`.
 - After a restore that was cut short, a command that only reads, such as `content show`, answers from the half-restored site; the next that writes is refused. `test:stops` finds it on Postgres in most runs.
 
 ### Part B, to be built

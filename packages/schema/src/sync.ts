@@ -85,6 +85,7 @@ import {
 } from './model.ts'
 import { validateSchemaSet } from './validate.ts'
 import { convertValue } from './value-migrations.ts'
+import { newerByVersionAlone } from './version-alone.ts'
 import { workflowVersion } from './workflows.ts'
 
 export interface SyncNode extends NodeSchemaState {
@@ -374,11 +375,7 @@ async function syncOnce(
               })
           }
 
-          // A save that raised its file's version alone: other servers have these definitions.
-          const sameDefinitions =
-            set.version !== current.version &&
-            node.revision === current.revision &&
-            hashSchemaSet({ ...set, version: current.version }) === current.hash
+          const nothingNew = newerByVersionAlone(loaded, node.revision, current)
 
           const report = emptySyncReport('applied')
           // A workspace's copies are written under the state Main is at: no new one.
@@ -392,7 +389,7 @@ async function syncOnce(
                   hash,
                   status,
                   by: node.nodeId,
-                  ...(status === 'current' && (options.running || sameDefinitions)
+                  ...(status === 'current' && (options.running || nothingNew)
                     ? { raisedIn: options.release }
                     : {}),
                 })

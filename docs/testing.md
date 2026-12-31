@@ -1564,8 +1564,7 @@ those files. What the site is afterwards is the work done, or not begun.
 **Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
-night for ten minutes on each database, after the sequences. A site where a definition was made is not used for the next stop, as the server beside the one
-killed has to be restarted by then (`1097`, “Found by the random stops”).
+night for ten minutes on each database, after the sequences.
 
 ## When a test may read source
 
@@ -1805,6 +1804,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/restricted-pages-removed.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/revert-serves.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/routes-backoffice.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
+| `tests/saved-then-started-again.test.ts` | `1119` | A type saved in Main, and what a server that starts after it says (6 tests) |
 | `tests/scheduled-clashes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (9 tests) |
 | `tests/scheduled-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/scheduled-release-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |

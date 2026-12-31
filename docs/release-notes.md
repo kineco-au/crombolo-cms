@@ -48,6 +48,10 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A type saved in Main no longer stops the other servers (1229).** On a site with several servers, a page, media or member type was saved in Main, and later one server started again. Every other then refused each change with *This server has to be restarted to take the types that were published*, until it was. Nothing was lost. They now go on.
+  **Affected:** sites on more than one server, 0.117.0 included. No migration and no new command. `docs/schema-as-code.md`, “Raised by a server”.
+
+  *Upgrading:* nothing to do. While servers of 0.117 and 0.118 run together, one of 0.117 that starts again can still stop the others; upgrade them all.
 
 - **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
   - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.

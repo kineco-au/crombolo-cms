@@ -308,6 +308,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | ready | 1136 |
+| `1230` | Commands say when a restore was cut short (0.118.0) | should | S | ready | — |
 | `1178` | What only Main keeps in files is saved by one function (0.119.0) | should | L | backlog | 1097, 946 |
 | `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157, 1188 |
 | `1186` | A long function can’t grow, or arrive, unnoticed (0.119.0) | should | S | backlog | 1100 |
@@ -418,6 +419,7 @@ it.
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
+| `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
