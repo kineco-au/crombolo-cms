@@ -68,6 +68,8 @@ interface Model {
 
 const at = (t: TypeSite) => `/${TYPES[t.of].path}`
 const EXTRA = /^(extra|renamed)/
+/** A data type whose editor keeps a line of text otherwise than a text box does (story 1142). */
+const AS_LINES = '5d0b8a51-6a0e-4a0b-9d0c-7f1142000001'
 
 /** An item's text by field, or nothing where there is none. */
 async function valuesAt(s: OperationsSite, path: string, workspace: string | undefined) {
@@ -131,11 +133,12 @@ async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   else if (answer.ok) {
     const model = (await answer.json()) as Model
     lines.set('the type', 'there')
-    for (const { alias, name, container } of model.properties) {
+    for (const { alias, name, container, dataType } of model.properties) {
       const group =
         model.containers.find((c) => c.id === (container as { id: string } | null)?.id)?.name ??
         'none'
       lines.set(`field ${alias}`, `${name} in ${group}`)
+      if (dataType.id === AS_LINES) lines.set(`field editor ${alias}`, 'lines')
     }
   } else if (answer.status !== 404) throw new Error(`The type was answered ${answer.status}.`)
   else await answer.text()
@@ -312,6 +315,28 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
       return new Map(now).set(`field ${alias}`, `${name} in Group ${Number(group ?? 0) + 1}`)
     },
   },
+  'another editor': {
+    says: 'the field given another editor',
+    async run(t, now, workspace) {
+      const whole = await model(t, workspace)
+      const alias = fieldOf(now)
+      const { dataType } = property('extra', 'Extra')
+      const properties = whole.properties.map((p) =>
+        p.alias === alias
+          ? { ...p, dataType: p.dataType.id === AS_LINES ? dataType : { id: AS_LINES } }
+          : p,
+      )
+      return save(t, { ...whole, properties }, workspace)
+    },
+    meant: (_t, now) => {
+      if (!now.has('the type')) return NO_TYPE
+      const alias = fieldOf(now)
+      if (!alias) return NO_FIELD
+      const next = new Map(now)
+      if (!next.delete(`field editor ${alias}`)) next.set(`field editor ${alias}`, 'lines')
+      return next
+    },
+  },
   delete: {
     says: 'the type deleted',
     run: (t, _now, workspace) => t.s.send('DELETE', `${at(t)}/${t.type}`, undefined, workspace),
@@ -428,6 +453,8 @@ export function typePairs(where: Where): TypePair[] {
 export function whyNotTyped({ of, where, first, then }: TypePair): string | undefined {
   if ([first, then].some((name) => (of === 'with a template') !== TEMPLATED.includes(name)))
     return 'a type is moved with its template, and that deleted, on one that has one'
+  if ([first, then].includes('another editor') && of !== 'page' && of !== 'composition')
+    return 'what a field holds is converted alike for each, so a page’s own and one it is built with'
   const across = where !== 'in Main' && where !== 'in a workspace'
   if (first === 'make again' && of !== 'unused') return 'a type with items is not deleted'
   if (then === 'make again' && of !== 'unused') return 'a type with items is not deleted'
@@ -479,6 +506,14 @@ export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
     const s = await operationsSite({ writesMain: '1124' })
     const kind = TYPES[of]
+    await s.ok('POST', '/data-type', {
+      id: AS_LINES,
+      name: 'As lines',
+      parent: null,
+      editorAlias: 'Umbraco.MultipleTextstring',
+      editorUiAlias: 'Umb.PropertyEditorUi.MultipleTextString',
+      values: [],
+    })
     const composed = of === 'composition'
     const type = await makeType(s, kind, undefined, {
       alias: 'kept',
@@ -669,7 +704,9 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
   const answered = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.type\.ts$/.test(path))
   const keptTemplate = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.tsx$/.test(path))
   const inBoth = [...began.keys()].some((line) => {
-    const [b, m, o] = [began, here, main].map((l) => l.get(line))
+    const [b, m, o] = [began, here, main].map(
+      (l) => `${l.get(line)} ${l.get(line.replace('field ', 'field editor '))}`,
+    )
     return line.startsWith('field ') && m !== b && o !== b && m !== o
   })
   // One deleted on a side, or made on both, is asked about whole.
