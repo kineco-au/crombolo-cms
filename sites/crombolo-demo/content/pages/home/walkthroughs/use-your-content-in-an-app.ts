@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Use your content in an app', 'es-ES': 'Usar tu contenido en una aplicación' },
-  order: 48,
+  order: 49,
   values: {
     umbracoUrlName: 'use-your-content-in-an-app',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/use-your-content-in-an-app.md`,

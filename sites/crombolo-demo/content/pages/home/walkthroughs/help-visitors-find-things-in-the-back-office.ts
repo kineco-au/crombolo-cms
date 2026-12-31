@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Help visitors find things in the back office',
     'es-ES': 'Ayudar a los visitantes a encontrar lo que buscan en el panel',
   },
-  order: 46,
+  order: 47,
   values: {
     umbracoUrlName: 'help-visitors-find-things-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/help-visitors-find-things-in-the-back-office.md`,

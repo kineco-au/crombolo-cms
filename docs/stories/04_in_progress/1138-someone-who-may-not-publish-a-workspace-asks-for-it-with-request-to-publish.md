@@ -69,7 +69,7 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 - [x] From the command line: `crombolo workspace request <name>` with `--notify <group>` any number of times and `--note`, `workspace withdraw`, and the publisher's `workspace publish` and `workspace send-back <name> --note`, each saying what the screen says. With no `--notify` it takes the person's remembered groups.
 - [x] A change with no workspace is requested, withdrawn, sent back and published the same way, from its page and with `crombolo changes request`, `withdraw`, `send-back --note` and `publish`. `changes send-back --out` does what it did.
 - [x] Requesting, withdrawing and sending back join the pairs and sequences of operations (`938`), beside publish, delete and a second request.
-- [ ] `docs/workspaces.md` and `docs/permissions.md` say it, a walkthrough covers it (its text approved first), and the release notes.
+- [x] `docs/workspaces.md` and `docs/permissions.md` say it, a walkthrough covers it (its text approved first), and the release notes.
 
 ## Implementation
 
@@ -81,4 +81,4 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 - **Operations** (`938`): `tests/operation-asked.test.ts` does each two of requesting, withdrawing, sending back, publishing and deleting, a second request among them, on a workspace that is open and on one that is requested. One seed in three of the sequences requests its workspaces before they go live (`askedOf`).
 - **What the tests showed first.** `tests/workspace-publish-request.test.ts` failed whole, as nothing answered `request-publish`: "There is nothing here." Those of sharing failed at the people told, who were no members once the request had ended. `tests/workspace-publish-request-model.test.ts` had nothing of a request in the back office's words, and
   `tests/workspace-publish-request-cli.test.ts` no command. The last then found that the command line's Inbox was given no requests, which the back office's was.
-- **Not done:** the walkthrough, whose text is to be approved first.
+- **The walkthrough** is *Request to publish in the back office*, in English and Spanish, after *Work in a workspace*. It has no command-line pair.

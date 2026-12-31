@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Undo a published workspace in the back office',
     'es-ES': 'Deshacer un espacio de trabajo publicado en el panel',
   },
-  order: 39,
+  order: 40,
   values: {
     umbracoUrlName: 'undo-a-published-workspace-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/undo-a-published-workspace-in-the-back-office.md`,

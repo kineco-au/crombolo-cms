@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Release workspaces together',
     'es-ES': 'Publicar varios espacios de trabajo juntos',
   },
-  order: 15,
+  order: 16,
   values: {
     umbracoUrlName: 'release-workspaces-together',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/release-workspaces-together.md`,
