@@ -38,6 +38,7 @@ import {
   type StoredWorkflow,
   UserGroupRepository,
   WorkspaceRequestRepository,
+  workBegins,
   workHappened,
 } from '@crombolo/data'
 import { type EmailPort, emailReady } from './email.ts'
@@ -194,6 +195,8 @@ export interface Approvals {
     stage: string | undefined,
     comment: string | undefined,
     hold?: boolean,
+    /** Approving it publishes the workspace, which may take long. */
+    publishes?: boolean,
   ): Promise<{ part: RequestView; merge: boolean }>
   /**
    * Story 664: the parts still waiting end with the workspace's request, saying why; story
@@ -822,6 +825,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
     stage?: string,
     comment?: string,
     hold = false,
+    publishes = false,
   ): Promise<{ view: RequestView; merge: boolean }> => {
     refuseUnattended(principal)
     const request = await waitingRequest(requestKey)
@@ -837,6 +841,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       )
     if (needsComment(request.workflow, 'approve', comment))
       throw new ApprovalRefused('This workflow asks for a comment with every decision.')
+    await workBegins(!publishes)
     const outcome = await db.transaction(async (tx) => {
       const repo = requests(tx)
       const fresh = await lockOpen(tx, repo, request)
@@ -1138,10 +1143,10 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       return Promise.all(parts.map((r) => view(principal, r)))
     },
 
-    async decideWorkspacePart(principal, requestKey, verb, stage, comment, hold) {
+    async decideWorkspacePart(principal, requestKey, verb, stage, comment, hold, publishes) {
       const { view: part, merge } =
         verb === 'approve'
-          ? await approveRequest(principal, requestKey, stage, comment, hold)
+          ? await approveRequest(principal, requestKey, stage, comment, hold, publishes)
           : await sendBackRequest(principal, requestKey, stage, comment)
       return { part, merge }
     },

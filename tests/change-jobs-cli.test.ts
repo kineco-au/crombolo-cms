@@ -8,6 +8,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { deviceToken } from './support/device-sign-in.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
 
@@ -136,11 +137,16 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
   test('so do a last approval and a send past every approval (story 1262)', async () => {
     const s = await site(LEGAL)
     const past = ['--without-approval', 'legal']
+    const me = await deviceToken(s.h)
     await s.workspace('Spring')
     const sent = await s.ok('workspace', 'send', 'Spring', ...past)
     await s.workspace('Summer')
     await s.ok('workspace', 'send', 'Summer')
-    const approved = await s.ok('approvals', 'approve', 'Summer')
+    const unattended = await s.run('approvals', 'approve', 'Summer')
+    expect(unattended.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(unattended.err).not.toContain('publishing…')
+    const approved = await s.runAs(me, 'approvals', 'approve', 'Summer')
+    expect(approved.code, approved.err).toBe(0)
     expect(await s.title()).toBe('Summer')
 
     slow(4000)
@@ -153,7 +159,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(sending.err).toContain('publishing…')
     await s.workspace('Winter')
     await s.ok('workspace', 'send', 'Winter')
-    const approving = await s.run('approvals', 'approve', 'Winter')
+    const approving = await s.runAs(me, 'approvals', 'approve', 'Winter')
     expect(approving.code, approving.err).toBe(0)
     expect(untimed(approving.out)).toBe(untimed(approved.out).replaceAll('Summer', 'Winter'))
     expect(approving.err).toContain('publishing…')

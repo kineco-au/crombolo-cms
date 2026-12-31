@@ -3360,9 +3360,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           keep: true,
         })
         if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
-        const waits = asked.hold || request.heldBy || request.publishAt || workspace.release
-        await workBegins(Boolean(waits) || !approvesWhole(parts, [part]))
       }
+      const waits = asked.hold || request.heldBy || request.publishAt || workspace.release
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)
       const { part: decided, merge } = await engine().decideWorkspacePart(
@@ -3372,6 +3371,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         asked.stage,
         asked.note,
         asked.hold === true,
+        !waits && approvesWhole(parts, [part]),
       )
       // The stage decided: the newest of this person's decisions in its history.
       const stage = decided.history

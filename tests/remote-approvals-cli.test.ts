@@ -7,25 +7,18 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
+import { REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { RemoteJobRepository, RemoteTrustRepository, type TrustRule } from '@crombolo/data'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
-import {
-  BACKOFFICE,
-  type Harness,
-  ORIGIN,
-  signedInServer,
-  signInAsGroup,
-  V1,
-} from './support/harness.ts'
+import { deviceToken } from './support/device-sign-in.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
 
 // Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
 setDefaultTimeout(60_000)
 
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'
-const SECURITY = `${V1}/security/back-office`
 const GITHUB = 'https://token.actions.githubusercontent.com'
 
 let h: Harness
@@ -39,31 +32,6 @@ let origin: string
 let adminId: string
 let colleagueId: string
 let cliToken: string
-
-/** A device sign-in's access token for whoever `who` is signed in as. */
-async function deviceToken(who: Harness): Promise<string> {
-  const form = (fields: Record<string, string>) =>
-    who.server.fetch(
-      new Request(`${ORIGIN}${SECURITY}/${fields.grant_type ? 'token' : 'device'}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(fields).toString(),
-      }),
-    )
-  const codes = (await (await form({ client_id: REMOTE_CLIENT_ID })).json()) as {
-    device_code: string
-    user_code: string
-  }
-  await who.post(`${SECURITY}/device/decide`, { userCode: codes.user_code, approve: true })
-  const tokens = (await (
-    await form({
-      grant_type: DEVICE_CODE_GRANT,
-      device_code: codes.device_code,
-      client_id: REMOTE_CLIENT_ID,
-    })
-  ).json()) as { access_token: string }
-  return tokens.access_token
-}
 
 const keep = (file: string, accessToken: string) =>
   saveSignIn(fileKeychain(join(dir, file)), origin, {
