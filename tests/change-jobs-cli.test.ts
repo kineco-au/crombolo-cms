@@ -66,15 +66,30 @@ const isLook = (request: Request) => request.url.includes('/changes/jobs/')
 /** A proxy that answers for a site which has said nothing for so long. */
 const givesUpAfter = (s: HostedContent, ms: number) => {
   let gaveUp = 0
-  s.between.before = (request) =>
-    Promise.race([
+  s.between.before = async (request) => {
+    const answered = await Promise.race([
       s.h.server.fetch(request.clone() as Request),
-      Bun.sleep(ms).then(() => {
-        gaveUp++
-        return new Response('<h1>Gateway Timeout</h1>', { status: 504 })
-      }),
+      Bun.sleep(ms).then(() => undefined),
     ])
+    if (answered) return answered
+    gaveUp++
+    return new Response('<h1>Gateway Timeout</h1>', { status: 504 })
+  }
   return () => gaveUp
+}
+
+/** A site from before jobs, by what it says that it offers. */
+function withoutJobs(s: HostedContent) {
+  s.between.before = async (request) => {
+    if (new URL(request.url).pathname !== REMOTE_DISCOVERY_PATH) return undefined
+    const found = (await (await s.h.server.fetch(request.clone() as Request)).json()) as {
+      capabilities: string[]
+    }
+    return Response.json({
+      ...found,
+      capabilities: found.capabilities.filter((one) => one !== 'change-jobs'),
+    })
+  }
 }
 
 const json = ['-o', 'json']
@@ -105,7 +120,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
   test('answers lost on the way are asked for again, and the work is done once', async () => {
     const s = await site()
     await s.workspace('Spring')
-    slow(1500)
+    slow(8000)
     let begun = 0
     let looks = 0
     s.between.before = async (request) => {
@@ -140,7 +155,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     const ran = await s.run('workspace', 'publish', 'Spring', '--yes', '--timeout', '1')
     expect(ran.code).toBe(ERROR_KINDS.timeout.exitCode)
     const id = /crombolo jobs show ([0-9a-f]{8}) --profile prod/.exec(ran.err)?.[1] as string
-    expect(ran.err).toContain('It is still going on at Riverside › production (main).')
+    expect(ran.err).toContain('It is still going on at prod › production (main).')
     const running = await s.ok('jobs', 'show', id, ...json)
     expect(JSON.parse(running.out)).toMatchObject({ name: 'changes.publish', state: 'running' })
     while (JSON.parse((await s.ok('jobs', 'show', id, ...json)).out).state === 'running')
@@ -172,16 +187,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
         ? new Response('', { status: 504 })
         : answer
     }
-    s.between.before = async (request) => {
-      if (new URL(request.url).pathname !== REMOTE_DISCOVERY_PATH) return undefined
-      const found = (await (await s.h.server.fetch(request.clone() as Request)).json()) as {
-        capabilities: string[]
-      }
-      return Response.json({
-        ...found,
-        capabilities: found.capabilities.filter((one) => one !== 'change-jobs'),
-      })
-    }
+    withoutJobs(s)
     const ran = await s.run('revert', await s.changeId('Spring'), '--yes')
     expect(ran.code).toBe(ERROR_KINDS.timeout.exitCode)
     expect(ran.err).toContain('It may still be undoing the change there.')
@@ -194,9 +200,11 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     await s.workspace('Spring')
     await s.workspace('Summer')
     await s.ok('workspace', 'publish', 'Summer', '--yes')
-    const ran = await s.run('workspace', 'publish', 'Spring', '--yes', ...json)
-    expect(JSON.parse(ran.out)).toMatchObject({ published: false, changeId: null })
-    expect(ran.code).toBeGreaterThan(0)
+    const ran = await s.run('workspace', 'publish', 'Spring', '--yes')
+    withoutJobs(s)
+    const before = await s.run('workspace', 'publish', 'Spring', '--yes')
+    expect(before.code).toBeGreaterThan(0)
+    expect({ code: ran.code, out: ran.out }).toEqual({ code: before.code, out: before.out })
     expect(await s.title()).toBe('Summer')
   })
 })

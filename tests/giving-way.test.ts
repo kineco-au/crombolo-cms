@@ -76,11 +76,11 @@ describe('a job’s work on SQLite (story 1257)', () => {
         throw new Error('It fails')
       }),
     )
-    const failed = expect(work).rejects.toThrow('It fails')
+    const failed = work.catch((error: Error) => error.message)
     await begun(order)
     const mine = db.exec("INSERT INTO line (says) VALUES ('mine')")
     expect(order).not.toContain('three')
-    await failed
+    expect(await failed).toBe('It fails')
     await mine
     expect(await lines()).toEqual(['mine'])
   })
