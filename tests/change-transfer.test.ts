@@ -5556,7 +5556,14 @@ export const note = blockType({
   ] as const
   for (const [what, kind] of BOTH)
     test(`${what} is found in use by its key in either form, short or long (story 1213)`, async () => {
-      const [source, target] = [await site({ files: NOTE }), await siteBeside({ files: NOTE })]
+      const made = {
+        files: NOTE,
+        pageType: PAGE_TS.replace('pageType, textstring', 'pageType, textarea, textstring').replace(
+          'intro: { type: textstring',
+          'intro: { type: textarea',
+        ),
+      }
+      const [source, target] = [await site(made), await siteBeside(made)]
       for (const s of [source, target])
         if (kind === 'document') await s.page('Picture', { title: 'Picture' }, { key: PIC })
         else if (kind === 'element') await makeNote(s, PIC, 'Picture')
