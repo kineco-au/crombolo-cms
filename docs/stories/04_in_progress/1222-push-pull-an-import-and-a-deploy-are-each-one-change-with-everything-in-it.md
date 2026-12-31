@@ -22,6 +22,11 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 
 **Workflows and member types. Decided by the maintainer, 2026-12-31:** a push, a replace and a deploy leave them as they are, say which of them differ, and name the command that brings them. One command brings only those two, at once, for an administrator, and is recorded in the audit log. No change holds them: `540` and `674` stand. It has a dry run that says what would change, a remote route with a capability name, and words for a site that is older.
 
+**User groups. Decided by the maintainer, 2026-12-31:** a push, a pull, a replace and a deploy never bring them, whoever asks. They are left as they are and named where they differ, with the commands that set them: "they can be set via CLI commands". A deploy brings them today, so the release notes say under *Upgrading* that it no longer does. What an ordinary change does with `schema/user-groups/*.ts` stays as it is.
+
+- **In a site's own folder** the commands set all of a group: `crombolo users groups new`, `update` (name, description, icon, sections, permissions, languages, start places, shared fields, owners), `access`, `export` and `remove`.
+- **On a hosted site they don't yet.** With `--profile`, `update` changes only start places, shared fields and owners, and `access` a page's permissions; there is no making, listing, showing, renaming or removing, and no sections, permissions or languages. This decision rests on that being closed, in a story of its own.
+
 **People who host Crombolo** answer whole-site pushes to their sites themselves, through `contentImport()`; what they need of it is in `1119`'s plan and is not changed by this story. The design is shown to them before it is built.
 
 **From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
@@ -125,6 +130,7 @@ The second and third rows are to be decided by the maintainer. People who host f
 - [ ] Making, publishing and undoing such a change are jobs where asked, read from another server, and never failed where the change is live; a job whose server went away ends within a minute.
 - [ ] The change is made again from the file the site has, and needs approval again.
 - [ ] A push, a replace and a deploy leave workflows and member types, name those that differ and the command that brings them. The command brings only those two, for an administrator alone, is in the audit log, and says beforehand with a dry run what would change; a remote without its capability is said in words.
+- [ ] A push, a pull, a replace and a deploy leave user groups, and name those that differ and the commands that set them. The release notes say it under *Upgrading*.
 - [ ] Carried to another site, it takes away only what it names and what is below that.
 - [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
