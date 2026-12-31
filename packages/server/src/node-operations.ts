@@ -113,6 +113,7 @@ import {
   type TranslationServiceOptions,
   type Translations,
 } from './translation.ts'
+import { putBackInBin, undoneFiles } from './undo-bin.ts'
 import type { WebhookService } from './webhooks.ts'
 import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
@@ -959,6 +960,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ...(files ? { files } : {}),
           ...(run.still ? { still: run.still } : {}),
           follow: after,
+          binBack: async (tx, undo, runId) => {
+            const files = undo.binned.flatMap(({ files }) => files)
+            if (!run.rehearse && files.length > 0) await deleted.bringBack(new Set(files), tx)
+            return putBackInBin(tx, { ...undo, runId }, principal, deleted.holds)
+          },
           closing: async (tx, made) => {
             for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
             await tracker.keep(tx, before)
@@ -1030,13 +1036,20 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           },
         })
       }
-      const outcome =
-        workspaceSchema && !run.rehearse
-          ? await workspaceSchema.withPublic(
-              list.map(({ id }) => id),
-              publish,
-            )
-          : await publish()
+      const back = run.rehearse ? [] : await undoneFiles(db, list)
+      if (back.length > 0) await deleted.bringBack(back)
+      let outcome: WorkspaceMergeOutcome | undefined
+      try {
+        outcome =
+          workspaceSchema && !run.rehearse
+            ? await workspaceSchema.withPublic(
+                list.map(({ id }) => id),
+                publish,
+              )
+            : await publish()
+      } finally {
+        if (back.length > 0 && !outcome?.ok) await deleted.putAway(back)
+      }
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
       if (outcome.rehearsed) return outcome
       if (nudge) options.nudgeEvents?.()

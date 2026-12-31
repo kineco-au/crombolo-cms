@@ -11,5 +11,6 @@ export { deletableInBin, lackedBelow, lackedOf, lackedSaid, sameBelow } from './
 export * from './rules.ts'
 export * from './scheduled-clash.ts'
 export * from './translation-units.ts'
+export * from './undo-gives-back.ts'
 export * from './workspace-merge.ts'
 export * from './workspace-merge-run.ts'

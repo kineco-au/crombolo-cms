@@ -40,11 +40,19 @@ bunx crombolo revert <the id>
 bunx crombolo revert <the id> --yes
 ```
 
-> Verás `reverted`, y la página de inicio dice lo mismo que antes.
+> Verás `made the change "Undo Winter hours"` y el comando que lo publica. La página de inicio no cambia hasta entonces.
+
+### Publica lo deshecho
+
+```sh
+bunx crombolo changes publish "Undo Winter hours" --yes
+```
+
+> La página de inicio dice lo mismo que antes.
 
 > **¿Ha vuelto a cambiar desde entonces?** Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se deshace nada y se nombra la página. Devuelve solo esa página a una versión anterior con `content rollback`.
 
-> **¿Alguien tiene que aprobarlo?** `--in-workspace` deja lo deshecho en un espacio de trabajo, para poder enviarlo a aprobación. `--to-workspace "Winter hours, again"` lo deshace y vuelve a abrir el trabajo, para seguir con él.
+> **¿Quieres recuperar el trabajo?** Deshaz lo que deshizo: también está en `crombolo changes`, como *Undo Winter hours*. Para seguir con él antes de publicarlo, conviértelo en un espacio de trabajo con `crombolo changes edit`, y publícalo cuando esté listo.
 
 ### Y ahora qué
 

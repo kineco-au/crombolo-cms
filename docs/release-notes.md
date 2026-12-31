@@ -331,6 +331,10 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
+- **What an undo deletes stays together in the recycle bin (1275).** Undoing a change in a workspace put each page that the change had made in the recycle bin by itself, and media the same. Restoring a page then brought it back without the pages below it. They now go as they stood, and restoring the top one brings back the rest.
+
+  **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.
+
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.

@@ -45,11 +45,19 @@ bunx crombolo revert <the id>
 bunx crombolo revert <the id> --yes
 ```
 
-> You'll see `reverted`, and the home page reads as it did before.
+> You'll see `made the change "Undo Winter hours"`, and the command that publishes it. The home page is as it was until then.
+
+### Publish the undo
+
+```sh
+bunx crombolo changes publish "Undo Winter hours" --yes
+```
+
+> The home page reads as it did before.
 
 > **Changed again since?** If someone has changed one of the same pages after the workspace was published, nothing is undone and the page is named. Go back on that page alone with `content rollback`.
 
-> **Does someone have to approve it?** `--in-workspace` puts the undo in a workspace, so it can be sent for approval. `--to-workspace "Winter hours, again"` undoes it and reopens the work, to carry on with.
+> **Want the work back?** Undo the undo: it is in `crombolo changes` too, as *Undo Winter hours*. To carry on with it before it goes live, make that undo a workspace with `crombolo changes edit`, and publish the workspace when it is ready.
 
 ### Where next
 

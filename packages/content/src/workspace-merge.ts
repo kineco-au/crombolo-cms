@@ -81,6 +81,8 @@ export interface MergePlanOptions {
   goesWith?: ReadonlyMap<number, number>
   /** Story 926: a mark of the newer drafts in Main that go for good with each it deletes, by its node. */
   draftsLost?: ReadonlyMap<number, string>
+  /** Story 1119: those an undo gives back what was live of, whose draft in Main stays a version. */
+  draftsLeft?: ReadonlySet<string>
 }
 
 /** What waits for the merge, and whether it can go. */
@@ -419,7 +421,8 @@ export function planWorkspaceMerge(
         says: `"${plan.name}" can't be published, because its id is already in use by something else in Main. Make it again, and delete this one.`,
         blocking: true,
       })
-    if (plan.publish && draftPublished(page, plan.publish.cultures))
+    const draftLeft = options.draftsLeft?.has(page.key) && page.sharedHead === page.baseEvent
+    if (plan.publish && !draftLeft && draftPublished(page, plan.publish.cultures))
       findings.push({
         id: `${SHARED_DRAFT}:${page.key}`,
         key: page.key,

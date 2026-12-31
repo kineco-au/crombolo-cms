@@ -40,7 +40,7 @@ import { packChange } from '../packages/server/src/remote-changes.ts'
 import { aboutMain } from './support/about-main.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
+import { asAnEarlierRelease, folderBinnedWithItems } from './support/earlier-release.ts'
 import {
   BACKOFFICE,
   giveAdminsInstallCode,
@@ -428,12 +428,12 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
   const skippedAsUndone = async (target: Site, made: { key: string; bundle: Bytes }) => {
     for (const how of ['?stage=true', '']) {
       const again = (await (await target.put(made.bundle, how)).json()) as {
-        workspace?: string
+        workspace?: string | null
         skipped: string[]
         notes?: Array<{ change: string; item: string; says: string }>
       }
       expect(again.skipped).toEqual([made.key])
-      expect(again.workspace).toBeUndefined()
+      expect(again.workspace ?? null).toBeNull()
       expect(again.notes).toEqual([
         {
           change: made.key,
@@ -1697,14 +1697,17 @@ async function conflicting(options: { styles?: boolean } = {}) {
     await source.styles(STYLES.replace('a { color: black; }', 'a { color: blue; }'), work.key)
   await source.merge(work.key)
   const a = await newest(source)
+  const ours = await target.opened('Ours')
   if (options.styles)
     await target.styles(
       STYLES.replace('a { color: black; }', 'a { color: red; }').replace(
         'c { color: black; }',
         'c { color: green; }',
       ),
+      ours.key,
     )
-  await target.edit(HOME, { title: 'Ours', intro: 'Ours too' })
+  await target.edit(HOME, { title: 'Ours', intro: 'Ours too' }, ours.key)
+  await target.merge(ours.key)
   const h = (await target.changes())[0] as { id: string; key: string }
   const staged = await target.put(a.bundle, '?stage=true')
   expect(staged.status).toBe(409)
@@ -3917,7 +3920,7 @@ export const varied = pageType({
         await target.close()
 
         const atOnce = await holding(earlier)
-        const applied = await atOnce.applied(change)
+        const applied = await atOnce.applied(change, asks ? [FINDING] : [])
         expect(applied.status, await applied.clone().text()).toBe(200)
         expect(await applied.json()).not.toHaveProperty('nothingToDo')
         expect(await states(atOnce)).toEqual({ all: 'Published' })
@@ -3986,7 +3989,7 @@ export const varied = pageType({
     const target = await site({ files: VARIED })
     await danish(target)
     expect((await target.applied(drafted)).status).toBe(200)
-    expect((await target.applied(change)).status).toBe(200)
+    expect((await target.applied(change, [FINDING])).status).toBe(200)
     expect(await states(target)).toEqual(there)
   }, 60_000)
 
@@ -4342,7 +4345,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     expect((await state(THREE))?.state).toBe('Published')
   }, 60_000)
 
-  test('since a time: media moved to the bin goes, and media moved elsewhere is named', async () => {
+  test('since a time: media moved to the bin goes, and media an earlier release moved elsewhere is named', async () => {
     const [source, target] = [await three(), await three(true)]
     const [gone, moved] = [await source.image('Gone'), await source.image('Moved')]
     const folder = crypto.randomUUID()
@@ -4355,7 +4358,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     })
     const taken = await since()
     await source.bin(gone.key, 'media')
-    await source.move(moved.key, folder, undefined, 'media')
+    await asAnEarlierRelease(source.h, () => source.move(moved.key, folder, undefined, 'media'))
     const bundle = await source.take(taken)
     expect(pagesOf(bundle)).toEqual([[gone.key, 'delete']])
     expect(carried(bundle).leftOut?.join()).toContain('"Moved"')

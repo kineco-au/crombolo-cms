@@ -27,31 +27,38 @@ async function undone(operation: 'unpublish' | 'change') {
   const revert = `${API}/changes/${change}/revert`
   const asked = await s.h.json<{ left: string[] }>(revert)
   const answer = await s.h.post(revert, {})
-  expect(answer.status, await answer.clone().text()).toBe(200)
-  return { asked: asked.left, left: ((await answer.json()) as { left: string[] }).left }
+  const { left, message } = (await answer.json()) as { left?: string[]; message?: string }
+  return { asked: asked.left, status: answer.status, ...(answer.ok ? { left } : { message }) }
 }
 
 describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () => {
-  test('says that a page taken down isn’t live again, before and after', async () => {
-    const says = ['Not live again, as it is in the recycle bin: "Deep". Publish it once it is out.']
-    expect(await undone('unpublish')).toEqual({ asked: says, left: says })
+  test('says that a page taken down isn’t live again, and is refused where that is all it did', async () => {
+    const says = 'Not live again, as it is in the recycle bin: "Deep". Publish it once it is out.'
+    expect(await undone('unpublish')).toEqual({
+      asked: [says],
+      status: 409,
+      message: `Nothing it changed is left to undo. ${says}`,
+    })
   })
 
   test('says nothing of one it didn’t take down', async () => {
-    expect(await undone('change')).toEqual({ asked: [], left: [] })
+    expect(await undone('change')).toEqual({ asked: [], status: 200, left: [] })
   })
 
-  test('puts what was moved into it back where it was before, in the bin with it', async () => {
+  test('leaves what was moved into it where Main has it, as before it was taken out', async () => {
     const run = await begun()
     const { deep, target } = s.keys
     run.workspace = await s.opened('Here')
     await step(run, { ...there, operation: 'move', key: deep })
     await step(run, { ...main, operation: 'bin', key: target })
     const before = (await stateOf(s, run.workspace)).get(deep)
-    expect(before).toMatchObject({ parent: target, binned: true })
+    expect(before).toMatchObject({ parent: s.keys.below, binned: false })
     // As a workspace of 0.117.0 took it out.
     await takenOut(s.h.server.db, 'document', target as string, null, run.workspace)
-    expect((await stateOf(s, run.workspace)).get(deep)?.binned).toBe(false)
+    expect((await stateOf(s, run.workspace)).get(deep)).toMatchObject({
+      parent: target,
+      binned: false,
+    })
     await step(run, { ...there, operation: 'undo', key: target })
     expect((await stateOf(s, run.workspace)).get(deep)).toEqual(before)
     expect(run.faults).toEqual([])

@@ -17,6 +17,7 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
+  type BinBack,
   type BroughtItems,
   type ChangeItemInput,
   ChangeRepository,
@@ -92,6 +93,7 @@ import type { DocumentEvent, EventSink } from './events.ts'
 import { binFolders, folderStaysWords } from './folders-binned.ts'
 import { mergedPages, type PageOutcome } from './merged-pages.ts'
 import { outOfTheBin, restoreHeld } from './restore-change.ts'
+import { hostsPutBack, versionsDue } from './undo-gives-back.ts'
 import {
   changedInBin,
   fieldWords,
@@ -197,6 +199,12 @@ export interface WorkspaceMergeOptions {
       binnedFrom: string | null | undefined
     },
   ): Promise<void>
+  /** Puts back what an undo's publish puts in the recycle bin, in this change; answers what is said. */
+  binBack?(
+    tx: Db,
+    undo: { undoes: string; binned: readonly BinBack[] },
+    changeId: string,
+  ): Promise<string[]>
   /** Story 1078: a Library folder a staged change put in the recycle bin, told in the same way. */
   folderBinned?(tx: Db, key: string): Promise<void>
 }
@@ -574,6 +582,7 @@ async function planFor(
       ...(workspace.asPublished ? { asPublished: true } : {}),
       goesWith: new Map([...below].map(([id, items]) => [id, items.length])),
       draftsLost: await draftsLost(db, pending, below),
+      draftsLeft: new Set((await new ChangeSourceRepository(db).givenBackBy(workspace.id)).drafts),
     }),
     settled,
     where,
@@ -1203,6 +1212,7 @@ export async function runWorkspaceMerge(
         const refusals: string[] = []
         /** Story 1027: what it does that nobody is asked to accept. */
         const noted: string[] = []
+        const binnedAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
         const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
@@ -1400,14 +1410,16 @@ export async function runWorkspaceMerge(
               after: JSON.stringify(await shared.ofKind(kind).childOrder(parentKey)),
             })
           }
-          Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
+          const madeHere = plan.pages.flatMap(({ page }) => (page.made ? [page.key] : []))
+          for (const says of await hostsPutBack(tx, workspace.id, madeHere))
+            noted.push(inIts({ says, key: null }))
+          const sources = new ChangeSourceRepository(tx)
+          Object.assign(brought, await sources.broughtIn(workspace.id))
+          const again = await sources.binnedBy(workspace.id)
+          if (again) binnedAgain.push({ ...again, name: workspace.name })
           await workspaces.closeMerged(workspace.id, options.userKey)
           // Story 1039: what another workspace has under the key of one made here is its change of it.
-          await settleTwins(
-            tx,
-            shared,
-            plan.pages.flatMap(({ page }) => (page.made ? [page.key] : [])),
-          )
+          await settleTwins(tx, shared, madeHere)
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
         if (refusals.length + unagreed.length > 0) {
@@ -1424,6 +1436,9 @@ export async function runWorkspaceMerge(
         // Story 980: what an import brought is what the next compares with, once it is in Main.
         const remembered = await new ContentAppliedRepository(tx).published(brought, changeId)
         await new ChangeRepository(tx).items(changeId, remembered)
+        for (const { name, ...undo } of binnedAgain)
+          for (const says of (await options.binBack?.(tx, undo, changeId)) ?? [])
+            noted.push(list.length > 1 ? `In "${name}": ${says}` : says)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
         await keepMergedComments(
           tx,
@@ -1876,6 +1891,7 @@ async function apply(
     if (held < 0) out.removed.push(item)
     else out.removed[held] = item
   }
+  const earlierOf = await versionsDue(tx, out.workspace)
   // Nothing moves until every page is written, so where each is and its type are read once.
   await sharedAll.writingTogether(keys, async (writer) => {
     for (const pagePlan of plan.pages) {
@@ -1915,6 +1931,8 @@ async function apply(
             invalid = true
             out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
           }
+        const earlier = page.made ? earlierOf.get(normaliseUuid(page.key)) : undefined
+        if (earlier) await shared.earlierVersionsBack(save, earlier)
         await shared.update(save, { answer: false })
         await out.later({ type: page.made ? 'created' : 'saved', key: page.key }, page.kind)
         say('changed', null)

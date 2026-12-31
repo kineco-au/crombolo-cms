@@ -66,6 +66,7 @@ import {
   BASELINE_NODE_STATE,
   type ChangeItem,
   ChangeRepository,
+  ChangeSourceRepository,
   ContentTypeRepository,
   cannotUndo,
   changeKeyOf,
@@ -1673,6 +1674,11 @@ export async function mergeRefusals(
   const may = (kind: ChangeKind, nodeId: number, acts: readonly ChangeAct[]) =>
     mayChangeAt(principal, kind, chainOf(nodeId), acts)
 
+  // Story 1119: an undo puts back who could see a page, which asks nothing while it is just that.
+  const { rules, binned: toBin } = workspace
+    ? await new ChangeSourceRepository(db).givenBackBy(workspace.id)
+    : { rules: [], binned: [] }
+  const ruleKept = new Map(rules.map(({ key, access }) => [normaliseUuid(key), access]))
   // Story 793: publishing a workspace publishes each page that goes live with it.
   const unpublishable: string[] = []
   for (const { page, name, take, publish, unpublish } of plan.pages) {
@@ -1685,7 +1691,9 @@ export async function mergeRefusals(
     else if (fields.length > 0) acts.push('update')
     // A copy may keep the rule it was copied with (story 1010).
     const asCopied = page.made && sameValue(access?.mine ?? null, page.ruleCopied ?? null)
-    if (access && !asCopied) acts.push('access')
+    const kept = ruleKept.get(normaliseUuid(page.key))
+    const same = access ? kept && sameValue(access.mine, kept) : !(kept && page.made)
+    if (!same && !(access && !kept && asCopied)) acts.push('access')
     if (publish && !approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       unpublishable.push(name)
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
@@ -1701,6 +1709,14 @@ export async function mergeRefusals(
       out.push(`"${name}" changes a language you do not work in.`)
   }
   if (unpublishable.length > 0) out.unshift(cannotPublish(unpublishable))
+  for (const { kind: of, name, chain, cultures } of toBin) {
+    const kind = asKind(of)
+    if (!kind) continue
+    if (!mayChangeAt(principal, kind, chain, ['create', 'delete']))
+      out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
+    if (!hasCultureAccess(principal, cultures))
+      out.push(`"${name}" changes a language you do not work in.`)
+  }
 
   const ACT = { move: 'move', sort: 'sort', trash: 'delete', delete: 'delete' } as const
   for (const { pending } of plan.pending) {

@@ -95,15 +95,18 @@ const acting = (s: SequenceSite, tree: Tree) => {
       const events = await s.db.q
         .selectFrom('content_event')
         .select('facts')
-        .where('kind', '=', 'change-published')
+        .where('kind', 'in', ['change-published', 'workspace-merged'])
         .execute()
       const announced = events
         .map(
           (e) =>
-            (JSON.parse(String(e.facts)) as { webhook: { change: { key: string; kind?: string } } })
-              .webhook.change,
+            (
+              JSON.parse(String(e.facts)) as {
+                webhook: { change?: { key: string; kind?: string } }
+              }
+            ).webhook.change,
         )
-        .filter((c) => c.key === change.key)
+        .flatMap((c) => (c?.key === change.key ? [c] : []))
       return { ...change, announced: announced.map((c) => c.kind ?? 'publish') }
     },
     undo: async (id: string) => {
@@ -216,14 +219,15 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   })
 
   describe('restored', () => {
-    // Moving media and Library items is in no change, so nothing later says that they moved.
     for (const tree of ['media', 'library'] as const)
       test(`${tree}: something moved out of it since stops the undo, and stays where it is`, () =>
         inMain(tree, async ({ bin, restore, changeOf, undo, state, key, s }) => {
           await bin('item')
           const change = await changeOf(() => restore('item', 'above'))
           await s.ok('PUT', `/${KIND[tree]}/${key('deep')}/move`, { target: { id: key('target') } })
-          expect(await undo(change.id)).toBe('Something it changed was changed again since.')
+          expect(await undo(change.id)).toBe(
+            'Something changed later touches the same things; revert that first.',
+          )
           const deep = (await state()).get(key('deep'))
           expect([deep?.parent, deep?.binned]).toEqual([key('target'), false])
         }))

@@ -201,7 +201,8 @@ for (const beside of [false, true])
       expect(await publishUndo('publish:all-written'), s.answered()).toBe(true)
       expect(await s.started(both)).toEqual([moved, there])
       expect(await publishUndo('redirects:to-record'), s.answered()).toBe(true)
-      expect(await s.started(both)).toEqual([there, never])
+      // The undo is published as any change is, so the address it takes away redirects too.
+      expect(await s.started(both)).toEqual([there, [301, '/about']])
     })
 
     test('an upload is an item with its file, or neither', async () => {
@@ -253,6 +254,7 @@ for (const beside of [false, true])
       expect(
         await s.killed({
           point: 'media:files-to-delete',
+          nth: 2,
           requests: [{ method: 'DELETE', path: `${V1}/media/${one.key}` }],
         }),
       ).toBe(true)

@@ -214,7 +214,7 @@ export async function publishedAlone(
   // A save that also publishes is a save there: it goes live with the workspace.
   const change = back ?? {
     path: path.replace(
-      /\/(document|element)\/(?:create-and-publish|([0-9a-f-]{36})\/update-and-publish)$/i,
+      /\/(document|element)\/(?:create-and-publish|([^/]+)\/update-and-publish)$/i,
       (_, kind, key) => (key ? `/${kind}/${key}` : `/${kind}`),
     ),
     init,

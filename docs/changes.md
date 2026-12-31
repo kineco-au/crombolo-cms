@@ -406,7 +406,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left, warnings? }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
+| `POST /{id}/revert` `{ accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, notBack, emptied, drafts, left, warnings? }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -561,25 +561,16 @@ files go back to their text before the change, synced and written as a publish's
 is refused where a later change, still applied, touched the same file or page, naming
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
-were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. Whoever had the workspace that was published has this one too (see [Who has reopened work](#who-has-reopened-work)). It holds what undoing the
-undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
-in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
-(`?toWorkspace=true`). An import a command makes is a change too, undone here (story `1120`); one written straight into Main, by a release before 0.118.0 or as a new site's first content, is reverted with `crombolo site revert`.
+were open together, which names the other. A definition only laid out differently is the same.
+An import a command makes is a change too, undone here (story `1120`); one written straight into Main, by a release before 0.118.0 or as a new site's first content, is reverted with `crombolo site revert`.
 
-### Who has reopened work
+### To have undone work back
 
-Work reopened with `toWorkspace` is shared with whoever had the workspace the change published (story `1072`, `reopened-for.ts`): its owner, its members and its groups. Every
-editor may look at it where they might look at that one. Whoever reverted it owns it. A person deleted or disabled since is left out, and so is a deleted group.
+Undo the undo. It is a change to publish like any other, and it holds what the first change did. *Edit in workspace* on its page (`crombolo changes edit`) makes it a workspace to carry on in, which
+belongs to whoever pressed it, and is shared by hand. Until 0.118.0 an undo could reopen the work in a workspace as it was made (`toWorkspace`, `crombolo revert --to-workspace`). A client that still sends
+`toWorkspace` is refused, 409, with what to do instead, and nothing is undone.
 
-- **Reverted by an API client,** which nobody signs in as, it belongs to the owner of the one published, or else to somebody else who had it, who can share it. The client is a member, so a
-  pipeline can go on with it.
-- **Several workspaces published together** are reopened as one, so it is shared only with the people and groups who were in every one of them: nobody is given work they couldn't open
-  before. Where nobody was, it stays with whoever reverted it, who is told.
-- **Which workspaces a change held** is read from its release, from its name, or from the events kept of each publish. Those are cleared away in time. Where they can't be told any more, it is shared with nobody, and the answer says so.
-- **A change with no workspace behind it** is reopened for whoever reverted it alone.
-
-The answer says whom it is shared with in `shared`, as `crombolo revert --to-workspace` does. The audit log has an entry for each, a person by key, as for sharing by hand.
+An undo that is not published yet is discarded, not undone: `POST /{id}/revert` with its id answers 409 and says so.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.
@@ -827,8 +818,8 @@ item keeps what it found (`media-access/<key>`), so its revert puts that back. O
 In a workspace a rule is held with the page and goes live with it, so publishing it asks for the right to set who may see a page, as any rule does.
 An undo straight in Main does not ask it.
 
-Hostnames come back in Main where no other page has them since and their language is there; the rest are said. A workspace holds no hostnames, so an undo
-put in one says which are to be set again.
+Hostnames come back too, as the undo is published, where no other page has them by then and their language is there. The rest are said, by the undo as it is made
+and by its publish. The undo's workspace doesn't show them, as a workspace holds no hostnames, and a page taken out of it gets none.
 
 Tried with 2,000 pages of 500 letters each: the publish takes about 0.1 s more on SQLite and 0.2 s on Postgres, and the change keeps 2.5 MB (1.2 KB a page). Its undo
 in Main takes 3 s and 8 s, and in a workspace 3 s and 9 s.
@@ -912,7 +903,6 @@ and order, and each file and definition as it was. If any of it is refused, the 
 - **Not held, and named in `notBack`:** a draft a page had on top of its live version (it stays in
   the page's history).
 - **A file no workspace holds** (a workflow, a member type) refuses it, 409, naming the file.
-- `toWorkspace` is refused, 409, where the revert is put in a workspace.
 - Publishing that workspace is a change of its own: the first one stays *Published* in the list.
 
 ## Between sites
@@ -979,11 +969,13 @@ Management API's (above, "Moving a change without the remote").
   publish applies it, recording the change under its own key with every change it holds
   in `applied_change` (migration 088), so a change is applied once. One undone where it
   was applied is still held, as the undo is a change of its own that leaves it `applied` (story
-  `1119`). Brought again it is skipped, with a note that names what undid it, and `changes/held`
-  says the same of it in `undone`: undoing that undo is what brings it back. Only one whose undo
-  was done at once, as `crombolo site revert` and what no workspace can hold are, is held no longer:
-  staged again it applies again, under a run of its own that `applied_change` then names. One
-  made here stays held however it was undone, so it never comes back by another route. Several can be
+  `1119`), and `changes/held` says so of it in `undone`. Staged or applied again it is skipped, and
+  `notes` says so, with `item` `undone`:
+  *"Spring sale" is here already, and "Undo Spring sale" undid it. To have it back, undo "Undo Spring sale".* `workspace pull --from` and `workspace open --from` say the same.
+  Only one whose undo was done at once, as `crombolo site revert` and what no workspace can hold
+  are, is held no longer: staged again it applies again, under a run of its own that
+  `applied_change` then names. One made here stays held however it was undone, so it never comes
+  back by another route. Several can be
   staged into one (`&into=`) and applied together. Each is staged over what the ones
   before it left (story `421`): a change staged there counts as held for a later one's
   `depends`, a page is looked for in the workspace before Main, so one an earlier change

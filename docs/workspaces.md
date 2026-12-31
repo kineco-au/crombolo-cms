@@ -1027,8 +1027,8 @@ card in Settings, in Main, and take effect at once ([workflows](workflows.md#whe
   carrying one staged into a workspace, packed from another site or not (`its file "<path>" is
   a workflow, and workflows are set in Main, in Settings`). A site bundle staged as a change
   (story 680) leaves its workflows out and names them (`workflows`, and a note).
-- **Not marked, published or reopened:** `workspace-marks` passes a workflow file by, a publish
-  leaves one out, and a change reopened as a workspace holds none.
+- **Not marked or published:** `workspace-marks` passes a workflow file by, a publish
+  leaves one out.
 - **The upgrade** (migration 145, `TakeWorkflowsOutOfWorkspaces`) takes every workflow file out
   of each open workspace's list. `crombolo upgrade check` names each workspace whose changes to
   a workflow it takes out (`workflowChanges`), before it runs.

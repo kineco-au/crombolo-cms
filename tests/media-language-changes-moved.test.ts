@@ -71,7 +71,9 @@ describe(`media in languages carried by a change (${dialectUnderTest})`, () => {
     await undo(to)
     expect((await to.held(key)).names).toEqual({ [EN]: 'Hours', [DE]: 'Zeiten' })
     expect(await to.src(key, FR)).toBe('')
-    await to.done(await to.take(french))
+    // Brought again it is here already: what has it back is the undo undone.
+    await undo(to)
+    expect(await to.whole(key)).toEqual(await from.whole(key))
 
     const without = await changed(from, key, { [DE]: '' } as never, [])
     await to.done(await to.take(without))

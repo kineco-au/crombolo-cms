@@ -63,7 +63,7 @@ export default class Revert extends BaseCommand {
     'What is not put back is named: a schedule the change replaced, and a draft a page had on top of its live version.',
     'What was deleted for good comes back with all that was below it. What is left, and why, is said.',
     'A language the change added is deleted again. Where something is in it, what goes is named, and --accept <item> goes ahead.',
-    'The undo is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace.',
+    'The undo is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace. To have the work back, undo the undo.',
     'A change with something no workspace holds, such as a member type, is undone in Main at once, all of it, and only by an administrator.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> revert 6f1c… --yes']
@@ -76,12 +76,6 @@ export default class Revert extends BaseCommand {
     'in-workspace': Flags.boolean({
       summary: 'as it always is: Main changes only once the undo is published',
       hidden: true,
-      exclusive: ['to-workspace'],
-    }),
-    'to-workspace': Flags.string({
-      summary:
-        'where an administrator undoes it at once: reopen its work in a workspace of this name',
-      helpValue: '<name>',
     }),
     yes: Flags.boolean({ summary: 'make the undo, rather than only saying what would change' }),
   }
@@ -94,18 +88,6 @@ export default class Revert extends BaseCommand {
     outputFields: [
       whereField,
       { name: 'reverted', type: 'boolean', description: 'whether Main was changed back' },
-      {
-        name: 'workspace',
-        type: 'string',
-        nullable: true,
-        description: 'the workspace its work was reopened in',
-      },
-      {
-        name: 'shared',
-        type: 'array',
-        items: { type: 'string' },
-        description: 'whom that workspace belongs to and is shared with',
-      },
       {
         name: 'undoWorkspace',
         type: 'string',
@@ -144,11 +126,7 @@ export default class Revert extends BaseCommand {
       if (!flags.yes) {
         const answered = await site.call(
           'GET',
-          flags['in-workspace']
-            ? `${path}?inWorkspace=true`
-            : flags['to-workspace']
-              ? `${path}?toWorkspace=true`
-              : path,
+          flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
         )
         // A site from before 0.113.0 has no such route.
         const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
@@ -157,8 +135,6 @@ export default class Revert extends BaseCommand {
         this.changedNothing = true
         return {
           reverted: false,
-          workspace: null,
-          shared: [],
           undoWorkspace: null,
           items: preview?.items ?? [],
           notBack: preview ? lost(preview) : [],
@@ -167,8 +143,6 @@ export default class Revert extends BaseCommand {
         }
       }
       const done = await site.json<{
-        workspace?: string
-        shared?: string[]
         undoWorkspace?: { key: string; name: string }
         /** The same, from 0.118.0, where the undo is a change with no workspace. */
         change?: { key: string; name: string }
@@ -178,7 +152,6 @@ export default class Revert extends BaseCommand {
         left?: string[]
         warnings?: string[]
       }>('POST', path, {
-        ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
         ...(accept.length > 0 ? { accept } : {}),
       })
@@ -188,15 +161,12 @@ export default class Revert extends BaseCommand {
         )
       else if (done.undoWorkspace)
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
-      else this.say(done.workspace ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
-      for (const line of done.shared ?? []) this.say(`  ${line}`)
+      else this.say('  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
       this.#left(lost(done), done.left)
       for (const warning of done.warnings ?? []) this.say(`  ${warning}`)
       return {
         reverted: !done.undoWorkspace,
-        workspace: done.workspace ?? null,
-        shared: done.shared ?? [],
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
         notBack: lost(done),

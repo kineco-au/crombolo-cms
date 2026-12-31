@@ -35,7 +35,6 @@ import {
   UserRepository,
   type Workspace,
   WorkspaceRefusedError,
-  WorkspaceRepository,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -50,12 +49,9 @@ import {
   draftsLeft,
   filesBack,
   languagesEmptied,
-  type NotBack,
   notBackOf,
-  notReopened,
   placesBack,
   readUndo,
-  reopenedInWorkspace,
   type UndoItem,
   UndoRefused,
   undoAsks,
@@ -76,13 +72,12 @@ import type { PersonalDetailsGuard } from './personal-details.ts'
 import type { ReadyPublicFiles } from './public-ready.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
 import { codeWaits, type PublishedCode, publishedCode } from './published-code.ts'
-import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
 import { WAITING_STATES, type WaitingChanges, type WaitingState } from './waiting-changes.ts'
 import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
-import { hiddenInChange, isMainName, MAIN_NAME_TAKEN, mayOpenAmong } from './workspaces.ts'
+import { hiddenInChange, mayOpenAmong } from './workspaces.ts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -229,8 +224,9 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 const NOTHING_LEFT = 'Nothing it changed is left to undo.'
-const NOT_YET_REOPENED =
-  'Its work can’t be reopened before it is undone, and this makes a change to publish. Undo it and publish that, then undo the undo and choose *Edit in workspace*.'
+const NO_REOPENING =
+  'Undoing no longer opens a workspace. Undo it and publish that. To have the work back, undo the undo.'
+const NOT_PUBLISHED = 'This is not published, so there is nothing to undo. Discard it instead.'
 
 /** Whether all it would put back is left, and not only what it made itself. Pure. */
 const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
@@ -238,9 +234,6 @@ const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
 
 /** What a person asks with an undo. `inWorkspace`, from a client before 0.118.0, changes nothing. */
 interface UndoAsked {
-  toWorkspace: boolean
-  /** What the reopened workspace is called. */
-  name?: string | undefined
   /** What goes with it that they accept. */
   accept: readonly string[]
 }
@@ -504,6 +497,12 @@ export function createChangesApi(
     return nodes.filter((node) => node.trashed).map((node) => node.key)
   }
 
+  /** Whether this names a change not published yet that this person may see. */
+  const waitsHere = async (id: string, principal: Principal) => {
+    const seen = await found(id, principal)
+    return seen !== undefined && !(await changes.byId(seen.id))
+  }
+
   /** Why this change is not undone at all, for whoever asks. */
   async function undoable(
     id: string,
@@ -513,7 +512,12 @@ export function createChangesApi(
     if (!hasSection(principal, 'site'))
       return { no: refused('Changes are for people who look after content.', 403) }
     const change = await changes.byId(id)
-    if (!change) return { no: refused('There is no such change.', 404) }
+    if (!change)
+      return {
+        no: (await waitsHere(id, principal))
+          ? refused(NOT_PUBLISHED, 409)
+          : refused('There is no such change.', 404),
+      }
     if (change.kind === 'bundle')
       return {
         no: refused('An applied bundle is reverted with `crombolo site revert`.', 409),
@@ -558,11 +562,7 @@ export function createChangesApi(
     (await languagesEmptied(db, undo)).map(({ iso, name }) => ({ isoCode: iso, name }))
 
   /** What undoing a change would do, for the person asking: nothing is changed. */
-  async function preview(
-    id: string,
-    principal: Principal,
-    toWorkspace: boolean,
-  ): Promise<Response> {
+  async function preview(id: string, principal: Principal): Promise<Response> {
     const found = await undoable(id, principal)
     if ('no' in found) return found.no
     const { undo } = found
@@ -581,7 +581,6 @@ export function createChangesApi(
     if (atOnce && !principal.isAdmin) says.push(atOnce)
     if (!held) says.push(...(plan?.refusals ?? []))
     if (nothingBack(undo)) says.push(...leftSaid(undo.left, held))
-    if (toWorkspace && held) says.push(NOT_YET_REOPENED)
     const emptied = await emptiedBy(undo)
     const languages = await new LanguageRepository(db).all()
     return json({
@@ -604,7 +603,7 @@ export function createChangesApi(
       says,
       notBack: await notBackOf(db, undo, held),
       emptied: namesOf(emptied),
-      left: [...leftSaid(undo.left, held), ...(toWorkspace ? notReopened(undo) : [])],
+      left: leftSaid(undo.left, held),
     })
   }
 
@@ -631,7 +630,7 @@ export function createChangesApi(
         (into) => undoInWorkspace(db, undo, principal, options.schema(), { into }),
       )
       change = step.change
-      if (!change) throw new UndoRefused(NOTHING_LEFT)
+      if (!change) throw new UndoRefused([NOTHING_LEFT, ...leftSaid(undo.left, true)].join(' '))
       // Again, now that something names them, in case they were cleared away meanwhile.
       await options.media?.bringBack(files)
     } catch (error) {
@@ -668,39 +667,10 @@ export function createChangesApi(
       forwardedFor: client.forwardedFor,
     })
 
-  /** Story 1072: whom a reopened workspace is shared with, as sharing it by hand is recorded: people by key. */
-  const sharedAudit = async (
-    key: string,
-    { owner, people, groups }: ReopenedFor,
-    principal: Principal,
-    client: Client,
-  ) => {
-    const workspace = await new WorkspaceRepository(db).byKey(key)
-    for (const [action, detail] of [
-      ...(owner ? [['Reassign', `Belongs to ${owner.key}, as an API client reopened it`]] : []),
-      ...people.map((one) => ['Share', `Shared with ${one.key}`]),
-      ...groups.map((one) => ['Share', `Shared with the group "${one.name}" (${one.key})`]),
-    ] as Array<[string, string]>)
-      await recordAudit(db, {
-        category: 'content',
-        action,
-        source: 'request',
-        userKey: principal.id,
-        userName: principal.name,
-        entityType: 'Workspace',
-        entityKey: key,
-        entityName: workspace?.name ?? null,
-        detail,
-        ipAddress: client.ipAddress,
-        forwardedFor: client.forwardedFor,
-      })
-  }
-
   /**
    * Puts a change back, as a change of its own: its pages through a run's revert,
-   * its files as they were before it, all or nothing; then, when asked, its work
-   * reopened as a workspace to carry on with. All that only where no workspace holds
-   * something in it: any other undo is a change to publish (stories 833 and 1119).
+   * its files as they were before it, all or nothing. All that only where no workspace
+   * holds something in it: any other undo is a change to publish (stories 833 and 1119).
    */
   async function revert(id: string, principal: Principal, asked: UndoAsked, client: Client) {
     await options.recover?.()
@@ -715,7 +685,6 @@ export function createChangesApi(
     if (locked) return locked
     if (atOnce && !principal.isAdmin) return refused(atOnce, 409)
     if (nothingBack(reading)) return refused(leftSaid(reading.left, !atOnce).join(' '), 409)
-    if (asked.toWorkspace && !atOnce) return refused(NOT_YET_REOPENED, 409)
     const mayOpen = mayOpenPage(db, userActor(principal))
     const way = await undoInTheWay(db, reading, options.schema(), mayOpen)
     if (way.changes.length > 0)
@@ -759,10 +728,8 @@ export function createChangesApi(
     let publicReady: ReadyPublicFiles | undefined
     let revertId = ''
     let committed = false
-    let reopened: { key: string; left: string[]; shared?: ReopenedFor } | undefined
     let written = false
-    // A workspace takes a copy of Main's files as it opens.
-    const withFiles = schema !== undefined && (items.length > 0 || asked.toWorkspace)
+    const withFiles = schema !== undefined && items.length > 0
     const warnings: string[] = codeWaits(code)
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
@@ -902,18 +869,6 @@ export function createChangesApi(
 
         await settleStanding(tx, reverting)
         await record.closeEditsHolding(reverting)
-        if (asked.toWorkspace) {
-          const open = () =>
-            reopen(
-              tx,
-              asked.name ?? `Reopened: ${change.name ?? 'A change'}`,
-              reverting,
-              principal,
-              holds,
-              change,
-            )
-          reopened = await (applied ? applied.withFiles(open) : open())
-        }
         await reached('publish:all-written')
         written = true
       }
@@ -933,8 +888,7 @@ export function createChangesApi(
         await options.media?.putAway(media)
         if (error instanceof UndoNotAllowed)
           return refused(error.message, 403, { refusals: error.refusals })
-        if (error instanceof UndoRefused)
-          return refused(`Its work can’t be reopened, so nothing was undone. ${error.message}`, 409)
+        if (error instanceof UndoRefused) return refused(error.message, 409)
         if (error instanceof RevertRefused)
           return refused(error.message, 409, { findings: error.findings })
         if (error instanceof TypeInUseRefused)
@@ -949,20 +903,15 @@ export function createChangesApi(
         throw error
       }
     }
-    await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
-    if (reopened?.shared) await sharedAudit(reopened.key, reopened.shared, principal, client)
+    await audited(reading, principal, client)
     await options.onReverted?.()
     if (code.installs.length > 0) warnings.push(...((await options.packagesSaid?.()) ?? []))
     return json({
       revertId,
-      ...(reopened ? { workspace: reopened.key, shared: reopened.shared?.says ?? [] } : {}),
       notBack,
       emptied,
       drafts,
-      left: [
-        ...leftSaid(reading.left, false),
-        ...(reopened ? [...notReopened(reading), ...reopened.left] : []),
-      ],
+      left: leftSaid(reading.left, false),
       ...(warnings.length > 0 ? { warnings } : {}),
     })
   }
@@ -978,32 +927,6 @@ export function createChangesApi(
         .executeTakeFirst()
       return change !== '' && (await wasMade(tx, { workspaces: [], change }))
     })
-
-  /** A workspace holding what a change held, now it is undone: its key, and what of it is left out. */
-  async function reopen(
-    tx: Db,
-    name: string,
-    undone: string,
-    principal: Principal,
-    holds: HoldsFile,
-    published: Change,
-  ): Promise<{ key: string; left: string[]; shared?: ReopenedFor }> {
-    const change = await new ChangeRepository(tx).byId(undone)
-    if (!change) throw new Error(`The undo ${undone} was not recorded.`)
-    const undo = await readUndo(tx, change, principal, holds)
-    const { key, notBack } = await reopenedInWorkspace(tx, undo, principal, options.schema(), name)
-    const lost = (what: NotBack['what']) =>
-      notBack.flatMap((each) => (each.what === what ? [`"${each.name}"`] : [])).join(', ')
-    const shared = await shareReopened(tx, published, key, principal)
-    return {
-      key,
-      ...(shared ? { shared } : {}),
-      left: [
-        ...leftSaid(undo.left, true),
-        ...(lost('draft') ? [`Reopened without their draft: ${lost('draft')}.`] : []),
-      ],
-    }
-  }
 
   interface Call {
     request: Request
@@ -1076,24 +999,17 @@ export function createChangesApi(
     }),
     // Story 833: what undoing it would do, what covers it and what is in the way.
     read(':id/revert', ({ url, principal }, { id }) =>
-      preview(
-        normaliseUuid(id as string),
-        principal,
-        url.searchParams.get('toWorkspace') === 'true',
-      ),
+      url.searchParams.get('toWorkspace') === 'true'
+        ? refused(NO_REOPENING, 409)
+        : preview(normaliseUuid(id as string), principal),
     ),
     write('POST', ':id/revert', 'content', async ({ request, principal, client }, { id }) => {
       const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-      const name = typeof asked.name === 'string' ? asked.name.trim() : ''
-      if (name.length > 255)
-        return refused('A workspace needs a name of up to 255 characters.', 400)
-      if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
+      if (asked.toWorkspace) return refused(NO_REOPENING, 409)
       return revert(
         normaliseUuid(id as string),
         principal,
         {
-          toWorkspace: asked.toWorkspace === true,
-          name: name || undefined,
           accept: Array.isArray(asked.accept)
             ? asked.accept.filter((a): a is string => typeof a === 'string')
             : [],

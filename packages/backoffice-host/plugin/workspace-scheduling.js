@@ -66,6 +66,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  settledWhere,
   settleFirst,
   stillTicked,
   takesDownAgain,
@@ -739,9 +740,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   /** What it and Main, or it and its copy on another site, both changed. */
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
-    // A change from another site is answered by whoever may apply it.
-    const { staged, mayPublish, covered } = this.workspace ?? {}
-    const mayKeep = staged !== true || mayPublish === true || covered === true
+    const where = settledWhere(this.workspace)
+    const mayKeep = where === 'here'
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
@@ -749,6 +749,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
         : html`<div class="block">
             ${title ? html`<h3>${title}</h3>` : nothing}
             ${open.map((one) => this.#conflict(one, other(one), mayKeep))}
+            ${where === 'workspace' && open.length > 0 ? html`<p class="quiet">${WORDS.settleThere}</p>` : nothing}
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>

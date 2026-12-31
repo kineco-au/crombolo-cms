@@ -46,6 +46,7 @@ import {
   type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
+  type ChangeUndone,
   ContentAppliedRepository,
   type ContentKind,
   changeKeyOf,
@@ -188,7 +189,7 @@ import {
   stageFoldersOut,
   withoutFoldersOut,
 } from './change-folders.ts'
-import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
+import { holdsNothingElse, setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
 import { heldOnceChanged } from './database-files.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
@@ -853,6 +854,12 @@ export interface StageOutcome {
   accept?: string[]
   /** Story 729: refused because an open workspace here has the name it would open under. */
   nameTaken?: string
+}
+
+/** Story 1119: a change that is here and was undone here is not applied again, and this says why. */
+export const undoneHereSaid = ({ key, name, undoneBy }: ChangeUndone): string => {
+  const undo = undoneBy.name ?? undoneBy.id
+  return `"${name ?? key}" is here already, and "${undo}" undid it. To have it back, undo "${undo}".`
 }
 
 /** Story 729: the name a workspace opened for staged changes has: a change's own, or how many. */
@@ -2726,7 +2733,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     const conflicts: ChangeConflict[] = []
     const accept: string[] = []
-    if (todo.length === 0) return { workspace: into, skipped, conflicts }
+    const undoneNotes = (await new ChangeSourceRepository(db).undoneHere(skipped)).map((one) => ({
+      change: one.key,
+      item: 'undone',
+      says: undoneHereSaid(one),
+    }))
+    if (todo.length === 0)
+      return {
+        workspace: into,
+        skipped,
+        conflicts,
+        ...(undoneNotes.length > 0 ? { notes: undoneNotes } : {}),
+      }
 
     const elsewhere = heldElsewhere(todo.map(({ change }) => change))
     if (elsewhere.length > 0)
@@ -3218,6 +3236,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : !todo.some((b) => b.change.kind === SENT_BACK),
     )
     const notes = [
+      ...undoneNotes,
       ...versionNotes,
       ...liveNotes,
       ...(await groupsLacking(todo, toldOf, madeHere, principal)),
@@ -4745,7 +4764,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (staged.refused)
       return { ok: false, skipped: staged.skipped, conflicts: staged.conflicts, workspace: null }
     const workspace = staged.workspace
-    if (!workspace) return { ok: true, skipped: staged.skipped, changeId: null }
+    if (!workspace)
+      return {
+        ok: true,
+        skipped: staged.skipped,
+        changeId: null,
+        ...(staged.notes ? { notes: staged.notes } : {}),
+      }
     if (staged.accept) run = { ...run, accepted: [...(run.accepted ?? []), ...staged.accept] }
     // Story 457: left locked, to be rejected, sent back, or opened to work in.
     if (staged.conflicts.length > 0)
@@ -4770,7 +4795,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     // Story 695: what a workflow covers here goes through it, rather than being refused.
-    const sent = await orNothing(async () => options.sendStaged?.(workspace, principal))
+    // With nothing in it to publish or approve, it is only recorded (story 1204).
+    const nothing = bundles.every(({ change }) => holdsNothingElse(change))
+    const sent = nothing
+      ? undefined
+      : await orNothing(async () => options.sendStaged?.(workspace, principal))
     if (sent)
       return {
         ok: true,
