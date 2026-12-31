@@ -16,6 +16,10 @@ point at `docs/stories/`.
 
   *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
 
+- **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.

@@ -45,6 +45,13 @@ A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. O
 
 The rules of the sequences (`tests/support/operation-rules.ts`) read such a move the same way. They took what was moved so to be in the recycle bin.
 
+## A page's permissions that stopped counting
+
+Found by the tests of who may open it, and mended with it. A page can be refused to a group by permissions set on a page above it. Say *Read* was refused so on *Shop*, *Target* was in *Shop*, and a workspace moved *Below* into *Target*. Nobody of that group could open *Below* in the workspace. Once *Target* was moved to the recycle bin in Main it was no longer in *Shop*, so they could open *Below* there, with what the workspace had changed in it, if they were a member of the workspace.
+
+- **Which releases have it:** 0.116.0, 0.117.0 and 0.117.1. Since 0.116.0 (`890`) a page is judged in a workspace by where the workspace has moved it. Before that it was judged by where Main has it.
+- **Now** what *Target* was in counts as it did before it was binned: `tests/start-in-what-main-deleted.test.ts`, “those of shop still hold what was moved below it”.
+
 ## Acceptance criteria
 
 - [x] What the workspace shows and refuses once *Target* is gone is said here, from a test.
