@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test'
 import {
   editInWorkspace,
   expect,
+  inMain,
   publishNow,
   scheduling,
   settle,
@@ -291,7 +292,9 @@ test('a workspace’s changed action is listed first in its merge, and merged in
     await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
     expect(await read()).toBe(changed)
   } finally {
-    const back = await page.request.put(at, { data: { content: mains } })
+    const back = await inMain(page, (headers) =>
+      page.request.put(at, { headers, data: { content: mains } }),
+    )
     expect(back.status()).toBe(200)
   }
 })
