@@ -5,6 +5,7 @@
  * its own, made outside the back office. Story 685: an import's run stays pending until the
  * next start-up, whose sync puts what it finds in that run's change: the code it brought.
  */
+import { isOldLayoutKey } from '@crombolo/core'
 import {
   type ChangeItemInput,
   ChangeRepository,
@@ -229,8 +230,10 @@ async function madeHere(
   differences: readonly SiteFileDifference[],
   { had, dirs }: { had?: ReadonlyMap<string, string> | undefined; dirs?: FolderDirs | undefined },
 ): Promise<SiteFileDifference[]> {
-  // The sync has said already whether this folder's definitions are Main's.
-  const ofFolder = ({ path }: SiteFileDifference) => !isDatabaseFile(path) && !isDefinitionKey(path)
+  // The sync has said already whether this folder's definitions are Main's, and no folder
+  // this release starts on has a file where releases before 0.94 kept them.
+  const ofFolder = ({ path }: SiteFileDifference) =>
+    !isDatabaseFile(path) && !isDefinitionKey(path) && !isOldLayoutKey(path)
   const wereMains = await files.everHeld(
     differences
       .filter(ofFolder)
