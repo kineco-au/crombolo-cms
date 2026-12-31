@@ -3858,7 +3858,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const waits = await filing?.lacks(page)
       await move(waits ? null : page.parentKey)
       if (waits) await filing?.file(page, null)
-      await doing('place', () => placeAmong(here, page, job))
+      const mains = node.workspaceId === null
+      await doing('place', () => placeAmong(here, page, job, undefined, mains && !waits))
       // Story 986: what the change did to it besides comes too.
       const goes = after.published && !page.draft
       if (page.restored && !goes && same(fieldsSorted(page.before), fieldsSorted(after))) return
@@ -4162,15 +4163,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     job: ReturnType<typeof stagingJob>,
     /** Where the order is kept, to be set once for them all. */
     sorted?: Map<string | null, string[]>,
+    /** Main's, on its way out of the recycle bin: its place goes with the move. */
+    leavesBin = false,
   ) {
     if (!page.siblings || !isOrdered(page.kind)) return
     const key = normaliseUuid(page.key)
     const now = await job.among(here, page)
     const wanted = page.siblings.map(normaliseUuid)
     const at = wanted.indexOf(key)
-    if (at < 0 || !now.includes(key)) return
+    if (at < 0 || !(leavesBin || now.includes(key))) return
     const next = placedIn(now, key, wanted)
-    if (!next || next.join() === now.join()) return
+    if (!next) return
+    if (leavesBin) {
+      const after = next[next.indexOf(key) + 1]
+      if (after === undefined) return
+      const beside = (await here.children(page.parentKey, 0, 10_000)).items
+      const sortOrder = beside.find((n) => normaliseUuid(n.key) === after)?.sortOrder
+      if (sortOrder === undefined) return
+      await here.move(page.key, page.parentKey, { keepNames: true, sortOrder })
+      return job.sorted(page, next)
+    }
+    if (next.join() === now.join()) return
     if (sorted) sorted.set(page.parentKey, next)
     else
       await here.sort(
