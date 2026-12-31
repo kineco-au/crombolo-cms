@@ -6,7 +6,7 @@ import { workflowPartProblems } from '@crombolo/schema'
 import { BACKOFFICE, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
-const stage = { alias: 'review', approvers: ['administrators'], next: [] }
+const stage = { alias: 'review', approvers: ['admin'], next: [] }
 const whole = {
   alias: 'deskCheck',
   name: 'Desk check',

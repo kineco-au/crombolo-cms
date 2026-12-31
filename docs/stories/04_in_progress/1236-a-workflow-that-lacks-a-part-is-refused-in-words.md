@@ -32,10 +32,10 @@ Found 2026-12-31 while the test of a workflow covering Types and code was put ri
 
 ## Acceptance criteria
 
-- [ ] A workflow without its name, `appliesTo`, `branches`, `contentTypes` or `stages`, or with a stage without its alias, `approvers` or `next`, is answered 400 with a sentence naming what is missing. So is one that gives any of them as something else.
-- [ ] Its preview answers the same, and neither writes a file.
-- [ ] A part that has a default outside these may still be left out, as today.
-- [ ] The tests fail before the change.
+- [x] A workflow without its name, `appliesTo`, `branches`, `contentTypes` or `stages`, or with a stage without its alias, `approvers` or `next`, is answered 400 with a sentence naming what is missing. So is one that gives any of them as something else.
+- [x] Its preview answers the same, and neither writes a file.
+- [x] A part that has a default outside these may still be left out, as today.
+- [x] The tests fail before the change.
 
 ## Implementation
 
