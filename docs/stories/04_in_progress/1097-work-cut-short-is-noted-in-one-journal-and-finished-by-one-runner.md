@@ -97,4 +97,4 @@ Not in it: a definition's change is recorded as its author's after its files are
 
 ### Part B, to be built
 
-A workflow, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types, a site file's definitions, and a component's files with a middleware moved. It waits for the mend of `designWorkflow`.
+A workflow, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types, a site file's definitions, and a component's files with a middleware moved. It goes on top of the mend of `designWorkflow` in `1224`, which is here: a workflow saved in Settings records the hash of the definitions, and part B keeps that as it takes the save over.

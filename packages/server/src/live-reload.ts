@@ -5,6 +5,7 @@
  */
 import { watch } from 'node:fs'
 import type { LiveChange, LiveStyles, LiveTypes } from '@crombolo/render'
+import { isPreparedPath } from './prepared-names.ts'
 
 export interface LiveReloadOptions {
   /** This process's identity; a page that reconnects to a different one reloads. */
@@ -259,7 +260,8 @@ export function typesOf(problems: readonly string[]): LiveTypes {
 /** Calls `onChange` once a burst of changes under `dir` has settled; development only. */
 export function watchDirectory(dir: string, onChange: () => void, settleMs = 100) {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const watcher = watch(dir, { recursive: true }, () => {
+  const watcher = watch(dir, { recursive: true }, (_event, name) => {
+    if (name && isPreparedPath(name.toString())) return
     clearTimeout(timer)
     timer = setTimeout(onChange, settleMs)
   })

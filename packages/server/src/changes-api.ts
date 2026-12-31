@@ -453,7 +453,12 @@ export function createChangesApi(
   }
 
   /** One transaction under the locks a merge takes, in its order: the schema's first, with files. */
-  function asOne<T>(files: boolean, fn: (tx: Db) => Promise<T>): Promise<T> {
+  function asOne(
+    files: boolean,
+    undo: MergeUndo,
+    fn: (tx: Db) => Promise<void>,
+    how: Parameters<MergeUndo['committed']>[1],
+  ): Promise<void> {
     const content = () =>
       db.locks.withLock(Locks.MediaTree, () =>
         db.locks.withLock(Locks.ContentTree, () =>
@@ -463,10 +468,11 @@ export function createChangesApi(
           }),
         ),
       )
-    if (!files) return content()
+    const whole = () => undo.committed(content, how)
+    if (!files) return whole()
     return db.locks.withLock(Locks.Schema, async () => {
       await options.recover?.()
-      return content()
+      return whole()
     })
   }
 
@@ -722,9 +728,12 @@ export function createChangesApi(
           after(): Promise<void>
           typesFree(): Promise<void>
           atEnd(): Promise<void>
+          /** Runs `work` on Main with its files as they are to be. */
+          withFiles<T>(work: () => Promise<T>): Promise<T>
         }
       | undefined
     let revertId = ''
+    let committed = false
     let reopened: { key: string; left: string[]; shared?: ReopenedFor } | undefined
     let written = false
     // A workspace takes a copy of Main's files as it opens.
@@ -734,9 +743,24 @@ export function createChangesApi(
     const notBack = await notBackOf(db, reading, false)
     const emptied = namesOf(await emptiedBy(reading))
     const media = filesBack(reading)
+    const follow = async (work: () => Promise<void>) => {
+      const done = await (options.follow?.(change.name ?? 'A change', work) ??
+        work().then(() => true))
+      if (!done && !warnings.includes(UNDONE_NOT_FINISHED)) warnings.push(UNDONE_NOT_FINISHED)
+    }
+    const following: Parameters<MergeUndo['committed']>[1] = {
+      written: () => written,
+      made: () => wasUndone(id, revertId),
+      async follow() {
+        committed = true
+        if (!applied) return
+        await reached('publish:to-place')
+        await follow(applied.after)
+      },
+    }
     try {
       await options.media?.bringBack(media)
-      revertId = await asOne(withFiles, async (tx) => {
+      const undoneIn = async (tx: Db) => {
         const record = new ChangeRepository(tx)
         // Asked again under the locks: nothing that decides it has changed since.
         const standing = await record.byId(id)
@@ -799,7 +823,7 @@ export function createChangesApi(
           )
         }
 
-        undo.change = reverting
+        revertId = reverting
         await deleteForGood(tx, undoing)
         // Then its files, each as it was before the change.
         if (items.length > 0 && schema && going) {
@@ -856,25 +880,25 @@ export function createChangesApi(
 
         await settleStanding(tx, reverting)
         await record.closeEditsHolding(reverting)
-        if (asked.toWorkspace)
-          reopened = await reopen(
-            tx,
-            asked.name ?? `Reopened: ${change.name ?? 'A change'}`,
-            reverting,
-            principal,
-            holds,
-            change,
-          )
+        if (asked.toWorkspace) {
+          const open = () =>
+            reopen(
+              tx,
+              asked.name ?? `Reopened: ${change.name ?? 'A change'}`,
+              reverting,
+              principal,
+              holds,
+              change,
+            )
+          reopened = await (applied ? applied.withFiles(open) : open())
+        }
         await reached('publish:all-written')
         written = true
-        return reverting
-      })
+      }
+      await asOne(withFiles, undo, undoneIn, following)
     } catch (error) {
-      if (written && (await undo.madeAfterAll(() => wasUndone(id, undo.change))))
-        revertId = undo.change as string
-      // The database is as it was: so are the files.
-      else undo.undo()
-      if (revertId === '') {
+      if (!committed) {
+        undo.undo()
         await options.media?.putAway(media)
         if (error instanceof UndoNotAllowed)
           return refused(error.message, 403, { refusals: error.refusals })
@@ -894,14 +918,6 @@ export function createChangesApi(
         throw error
       }
     }
-    const follow = async (work: () => Promise<void>) => {
-      const done = await (options.follow?.(change.name ?? 'A change', work) ??
-        work().then(() => true))
-      if (!done && !warnings.includes(UNDONE_NOT_FINISHED)) warnings.push(UNDONE_NOT_FINISHED)
-      return done
-    }
-    undo.over((await follow(async () => applied?.after())) ? 'over' : 'to-follow')
-
     await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
     if (reopened?.shared) await sharedAudit(reopened.key, reopened.shared, principal, client)
     await options.onReverted?.()
@@ -920,7 +936,7 @@ export function createChangesApi(
   }
 
   /** Whether an undo whose commit was not answered was made: the change's row is locked first, to wait for it. */
-  const wasUndone = (id: string, change: string | undefined) =>
+  const wasUndone = (id: string, change: string) =>
     db.transaction(async (tx) => {
       await tx.q
         .selectFrom('content_transfer_run')
@@ -928,7 +944,7 @@ export function createChangesApi(
         .where('id', '=', id)
         .$call(rowLock(tx, 'update'))
         .executeTakeFirst()
-      return change !== undefined && (await wasMade(tx, { workspaces: [], change }))
+      return change !== '' && (await wasMade(tx, { workspaces: [], change }))
     })
 
   /** A workspace holding what a change held, now it is undone: its key, and what of it is left out. */

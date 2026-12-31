@@ -1541,7 +1541,7 @@ FOUND seed 604, 3 of 5 steps:
 - `stoppedAt(point, work, nth)` leaves the work there for good, as a server that died, and the test goes on with another server on the same database.
 - `meanwhile(point, then, work)` runs something else there, then lets the work go on.
 
-The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file on disk, for a publish and an undo; `publish:committed` is just after it.
+The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file prepared under another name, for a publish and an undo. `publish:to-place` is just after its commit, with none in place and the locks still held, and `publish:file-renamed` comes after each file is; stop there only in a process of its own. `publish:committed` is after the locks, with all of them in place.
 `revert:committed` is an import's undo with its content back and nothing else, and `revert:step` comes after each step that follows, before and after it is noted.
 
 A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
@@ -1553,7 +1553,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
 - `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
-  The journal itself, with its cases, is `tests/journal.test.ts`.
+  And to a publish's files, its undo's and a release's (story 1098). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.

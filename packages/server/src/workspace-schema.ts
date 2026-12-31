@@ -25,7 +25,7 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
-import { type MergeUndo, NotPutBack, type Restore, valueHash } from '@crombolo/content'
+import { type MergeUndo, valueHash } from '@crombolo/content'
 import {
   atVersionOf,
   CHANGE_CLASSES,
@@ -163,14 +163,19 @@ import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
 import {
   afterFilesHands,
+  type FileChange,
   filesHands,
+  filesWaiting,
   finishEarlierFiles,
   MAIN_FILES,
   type MainFiles,
+  saidOnDisk,
 } from './main-files.ts'
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
-import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
+import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
+import { preparedId } from './prepared-names.ts'
+import { databaseId, recoverPublishes } from './publish-journal.ts'
 import { publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
@@ -304,6 +309,10 @@ const laidOverMain = (path: string): boolean =>
   [WORKSPACE_SCHEMA_PREFIX, 'components/', 'stylesheets/', 'scripts/'].some((area) =>
     path.startsWith(area),
   )
+
+/** Why nothing is published while an earlier change's files can't be put in place. */
+const STILL_PLACING =
+  'The files of an earlier change are still being put in place on the site’s server, so nothing was changed. The site tries again every minute.'
 
 /** The areas, as this site has them. */
 export function fileAreasOf(config: CromboloConfig): FileArea[] {
@@ -723,10 +732,13 @@ export function createWorkspaceSchema(
       const key = `${WORKSPACE_SCHEMA_PREFIX}${path}`
       if (!isMemberTypeKey(key)) out.set(key, text)
     }
-    for (const area of areas.filter((a) => a.copied))
+    const copied = areas.filter((a) => a.copied)
+    for (const area of copied)
       for (const [path, text] of filesOfArea(area))
         if (!isWorkflowKey(`${area.prefix}${path}`)) out.set(`${area.prefix}${path}`, text)
-    return out
+    return layOver(out, (key) =>
+      copied.some(({ prefix }) => key.startsWith(prefix)) && !isWorkflowKey(key) ? key : undefined,
+    )
   }
 
   /** One file as Main has it now, by its key; null where there is none. */
@@ -1191,49 +1203,38 @@ export function createWorkspaceSchema(
     return { said: out, moved }
   }
 
-  /** Writes files where they live, returning how to put them back. */
-  function writeOut(entries: ReadonlyArray<[string, string | null]>): Restore {
-    const written: Array<{ target: string; was: string | null; text: string | null }> = []
-    const now = (target: string) => (existsSync(target) ? readFileSync(target, 'utf8') : null)
-    const write = (target: string, text: string | null) => {
-      if (text === null) return rmSync(target, { force: true })
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, text)
-    }
-    /** Puts back what is still as it was written here, or as far as that got. */
-    const restore = () => {
-      const left: string[] = []
-      for (const { target, was, text } of written.toReversed())
-        try {
-          const has = now(target)
-          if (has !== was && (has === text || (has !== null && text?.startsWith(has))))
-            write(target, was)
-        } catch {
-          left.push(target)
-        }
-      if (left.length > 0) throw new NotPutBack(left.join(', '))
-    }
-    for (const [target, text] of entries)
+  /**
+   * Main's files of a publish as they are and as they are to be, each written under another name
+   * until it has committed (story 1098).
+   */
+  function readied(
+    undo: MergeUndo,
+    database: string | undefined,
+    entries: ReadonlyArray<readonly [key: string, after: string | null]>,
+  ): FileChange[] {
+    const files = entries.map(([key, after]) => {
+      const before = laid.getStore()?.get(key)
+      return { key, before: before === undefined ? saidOnDisk(config, key) : before, after }
+    })
+    if (undo.rehearsing) return files
+    let prepared = files
+    undo.keep(() => {
       try {
-        written.push({ target, was: now(target), text })
-        write(target, text)
+        const done = prepareFiles(config, files, preparedId(database, crypto.randomUUID()))
+        prepared = done.files
+        return Object.assign(done.remove, { file: true as const })
       } catch (error) {
+        if (!(error instanceof NotPrepared)) throw error
         logger('publish').error('{file} could not be written: {error}', {
-          file: target,
-          error: String(error),
+          file: error.file,
+          error: String(error.cause),
         })
-        const words = `${relative(config.siteDir, target)} can't be written on the site's server, so nothing was changed.`
-        try {
-          restore()
-        } catch (left) {
-          logger('publish').error('Files written before it could not be put back yet: {files}', {
-            files: (left as Error).message,
-          })
-          throw new NotPutBack(words, { cause: new FileMergeRefused(words) })
-        }
-        throw new FileMergeRefused(words)
+        throw new FileMergeRefused(
+          `${relative(config.siteDir, error.file)} can't be written on the site's server, so nothing was changed.`,
+        )
       }
-    return Object.assign(restore, { file: true as const })
+    })
+    return prepared
   }
 
   const sharedTextNow = async (key: string): Promise<string | null> => {
@@ -1834,6 +1835,8 @@ export function createWorkspaceSchema(
     typesFree(): Promise<void>
     mediaSaid?: ReturnType<typeof mediaPoliciesIn>
     atEnd(): Promise<void>
+    /** Runs `work` on Main with these files as they are to be. */
+    withFiles<T>(work: () => Promise<T>): Promise<T>
     items: ChangeItemInput[]
   }> {
     const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
@@ -1841,18 +1844,13 @@ export function createWorkspaceSchema(
       throw new FileMergeRefused(
         `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
       )
-    // Story 788: noted before the first is written, for a server stopped before the commit.
-    const database = await databaseId(tx)
-    const write = (entries: ReadonlyArray<[string, string | null]>) => {
-      if (undo.rehearsing || entries.length === 0) return
-      if (!undo.journal) {
-        const journal = openJournal(config.siteDir, undo, database)
-        undo.journal = journal
-        undo.whenOver(journal.over)
-      }
-      undo.journal.add(entries)
-      undo.keep(() => writeOut(entries))
-    }
+    const writing: Array<[string, string | null]> = []
+    if (
+      !plan.onTopOf?.length &&
+      Object.keys(plan.writes).some((key) => !isDatabaseFile(key)) &&
+      (await filesWaiting(tx))
+    )
+      throw new FileMergeRefused(STILL_PLACING)
     // Each file as the change records it (story 381): its text before and after.
     const { said: described, moved } = await describeWrites(
       tx,
@@ -1899,7 +1897,6 @@ export function createWorkspaceSchema(
       ) ?? [])
         if (!here.some((l) => sameIso(l.isoCode, iso))) items.push(languageAdded(iso, name))
     }
-    let settingsBefore: string | null = null
     if (definitions.length > 0) {
       // Story 1004: what is there but can't be read is never taken for deleted.
       const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
@@ -1960,32 +1957,21 @@ export function createWorkspaceSchema(
         }
       })
       if (existsSync(config.schemaDir) && config.schemaWritable) {
-        const versionFile = join(config.schemaDir, shown(settings))
-        if (existsSync(versionFile)) settingsBefore = readFileSync(versionFile, 'utf8')
+        const raised = files.get(settings) ?? null
         // A type's file under `components/` is written with the other components.
-        write(
-          [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
-            .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
-            .map(
-              ([key, text]) =>
-                [join(config.schemaDir, ...shown(key).split('/')), text] as [string, string | null],
-            ),
+        writing.push(
+          ...definitions.filter(
+            ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) && key !== settings,
+          ),
+          [settings, raised],
         )
+        // The site's list has the version it raises with the rest of it, not at the next comparison.
+        const list = new SiteFileRepository(tx)
+        if ((await list.currentTree()) !== undefined) await list.set([[settings, raised]])
       }
     }
     if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
-    const others = Object.entries(plan.writes).flatMap(([key, text]) => {
-      const area = areaOf(key)
-      return area
-        ? [
-            [join(area.dir, ...key.slice(area.prefix.length).split('/')), text] as [
-              string,
-              string | null,
-            ],
-          ]
-        : []
-    })
-    if (others.length > 0) write(others)
+    writing.push(...Object.entries(plan.writes).filter(([key]) => areaOf(key)))
     // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
     // settings once the pages are in, as they name media the workspace made.
     const dictionary = plan.writes[WORKSPACE_DICTIONARY]
@@ -1995,25 +1981,18 @@ export function createWorkspaceSchema(
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
     )
     const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
-    if (plan.domains) write([[plan.domains.file, plan.domains.after]])
+    if (plan.domains)
+      writing.push([
+        `site/${relative(config.siteDir, plan.domains.file).split(sep).join('/')}`,
+        plan.domains.after,
+      ])
     // One the site's code imports reads its settings only as the site starts.
     const restart = settings
       .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
       .filter((id) => importedBySite(config, id))
     const { restarts: code } = publishedCode(plan.writes, plan.befores)
-    const versioned = plan.versioned
     const following: MainFiles = {
-      placed: true,
-      files: [
-        ...Object.entries(plan.writes).map(([key, after]) => ({
-          key,
-          before: plan.befores[key] ?? null,
-          after,
-        })),
-        ...(versioned && !(versioned[0] in plan.writes)
-          ? [{ key: versioned[0], before: settingsBefore, after: versioned[1] }]
-          : []),
-      ],
+      files: readied(undo, await databaseId(tx), writing),
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
@@ -2021,7 +2000,8 @@ export function createWorkspaceSchema(
       ...(views ? { views } : {}),
       ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
     }
-    const noted = following.files.length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
+    const noted =
+      Object.keys(plan.writes).length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
     const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,
@@ -2043,6 +2023,7 @@ export function createWorkspaceSchema(
         if (media.length > 0 && noted !== undefined)
           await new UnfinishedWorkRepository(tx).amend(noted, { payload: { ...following, media } })
       },
+      withFiles: (work) => over(new Map(writing), work),
       async afterPages() {
         for (const [key, text] of settings)
           await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
@@ -2105,6 +2086,7 @@ export function createWorkspaceSchema(
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
     await finishEarlierFiles(db, handsWith(undefined))
+    await endPrepared(db, config)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
