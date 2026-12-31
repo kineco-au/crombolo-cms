@@ -247,23 +247,6 @@ describe(`a draft in Main at the upgrade (${dialectUnderTest}, story 1121)`, () 
     expect(await moved(db)).toEqual([])
   })
 
-  test('that a time in Main waits on is left with its time', async () => {
-    const { s, page, db } = await drafted()
-    const [before, draft] = [await live(db, page), await says(db, page)]
-    await s.ok(
-      await s.call(s.admin, 'PUT', `${V1}/document/${page}/publish`, {
-        publishSchedules: [
-          { culture: null, schedule: { publishTime: new Date(Date.now() + 30 * HOUR) } },
-        ],
-      }),
-    )
-    expect(await draftsToMove(db)).toEqual({ drafts: 0, workspaces: 0 })
-    expect(await settle(s.admin)).toEqual({ moved: 0, same: 0, workspaces: [], left: [] })
-    expect(await says(db, page)).toBe(draft as string)
-    expect(await live(db, page)).toEqual(before)
-    expect(await moved(db)).toEqual([])
-  })
-
   test('of someone no longer there goes to an administrator, saying whose it was', async () => {
     const { s, page, db } = await drafted()
     const about = await s.page('note', 'About')
@@ -687,13 +670,13 @@ describe(`other drafts in Main (${dialectUnderTest}, story 1121)`, () => {
           await some.update(input(key, n, 'draft'), { answer: false })
         }
       })
-    expect(await draftsToMove(db)).toEqual({ drafts: MANY, workspaces: 1 })
+    expect(await draftsToMove(db)).toMatchObject({ drafts: MANY, workspaces: 1 })
     const began = performance.now()
     const result = await settle(s.admin)
     console.log(`${MANY} drafts moved in ${Math.round(performance.now() - began)} ms`)
     // The site's own timer moves some, where this takes longer than a minute.
     expect(result.left).toEqual([])
-    expect(await draftsToMove(db)).toEqual({ drafts: 0, workspaces: 0 })
+    expect(await draftsToMove(db)).toMatchObject({ drafts: 0, workspaces: 0 })
     const { key } = await only(db)
     const workspaces = new WorkspaceRepository(db)
     const { id, name } = (await workspaces.byKey(key)) as { id: number; name: string }

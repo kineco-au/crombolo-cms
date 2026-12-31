@@ -9,16 +9,21 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 
-export type ApprovalNoticeKind = 'ready' | 'cannot-publish' | 'not-published'
+export type ApprovalNoticeKind = 'ready' | 'cannot-publish' | 'not-published' | 'time-removed'
 
-const KINDS: ReadonlySet<unknown> = new Set(['ready', 'cannot-publish', 'not-published'])
+const KINDS: ReadonlySet<unknown> = new Set([
+  'ready',
+  'cannot-publish',
+  'not-published',
+  'time-removed',
+])
 
 export interface ApprovalNotice {
   id: number
   /**
    * Null for a publish without approval; `ready` for a workspace approved and waiting; story
    * 788: `cannot-publish` for a scheduled one with something in its way, `not-published` for
-   * one its time passed.
+   * one its time passed. Story 1122: `time-removed`, for a time a page had that was taken off.
    */
   kind: ApprovalNoticeKind | null
   /** Story 788: the time a scheduled workspace was to go live at. */

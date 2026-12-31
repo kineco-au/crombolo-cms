@@ -548,10 +548,13 @@ export function settlePlan(
   return { ...plan, pages, pending, conflicts }
 }
 
-/** Story 1117: the pages publishing puts up: not live before it, and live after. Pure. */
-export function putUpBy(plan: Pick<MergePlan, 'pages'>): PutUp[] {
+/**
+ * Story 1117: the pages publishing puts up: not live before it, and live after. Library items too
+ * where `items`, as for a change made of the times one had (story 1122). Pure.
+ */
+export function putUpBy(plan: Pick<MergePlan, 'pages'>, items = false): PutUp[] {
   return plan.pages.flatMap(({ page, name, publish }) => {
-    if (!publish || page.kind !== 'document') return []
+    if (!publish || (page.kind !== 'document' && !(items && page.kind === 'element'))) return []
     const wasDown = page.made || page.trashed === true
     const liveIn = wasDown ? [] : page.cultures.flatMap((c) => (c.theirs ? [c.iso] : []))
     // Live in Main as a page of no language, it is up already in each it has now.

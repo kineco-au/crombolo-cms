@@ -19,7 +19,7 @@ export const SHOWS = [
 ]
 
 /** Story 788: what whoever scheduled a workspace is told of it. */
-export const GO_LIVE_KINDS = ['cannot-publish', 'not-published']
+export const GO_LIVE_KINDS = ['cannot-publish', 'not-published', 'time-removed']
 
 const KINDS = {
   // The pill's name; a workspace's request is what it lists (stories 666, 692).
@@ -43,6 +43,8 @@ const KINDS = {
     pill: GO_LIVE_TAGS['not-published'].says,
     one: GO_LIVE_TAGS['not-published'].says,
   },
+  // Story 1122: the time a page had, taken off at the upgrade.
+  'time-removed': { pill: 'Times removed', one: 'Time removed' },
   received: { pill: 'Received files' },
 }
 
@@ -202,7 +204,7 @@ export function stateTag(item) {
 }
 
 /** Stories 788, 790: the workspace or release an item says can't be, or was not, published. */
-export const goLiveOf = (item) => item.release ?? item.workspace
+export const goLiveOf = (item) => item.release ?? item.workspace ?? item.page
 
 /** An item as a row of the list: what it is of, what it says, and who it is from. */
 export function rowOf(item) {
@@ -229,7 +231,7 @@ export const itemId = (item) =>
 /** What an address's item is, and the key it is read by; undefined when it names none. */
 export function itemNamed(id) {
   const found =
-    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready|cannot-publish|not-published):([^/]+)/.exec(
+    /^(approval|workspace|entry|comment|translation|handover|not-approved|ready|cannot-publish|not-published|time-removed):([^/]+)/.exec(
       id ?? '',
     )
   return found ? { kind: found[1], key: found[2] } : undefined

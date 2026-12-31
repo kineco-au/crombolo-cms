@@ -63,6 +63,7 @@ import {
   afterWrite,
   appliedWith,
   assertNodeMayWrite,
+  asTimed,
   BASELINE_NODE_STATE,
   type ChangeItem,
   ChangeRepository,
@@ -2340,7 +2341,7 @@ export function createWorkspacesApi(
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         changeKey: changeKeyOf(one),
         // Rehearsed as it will be made: on its approval (story 669).
-        approved: !run.uncovered,
+        approved: !run.uncovered || asTimed(one),
         ...(run.still ? { still: run.still } : {}),
         ...(run.closing ? { closing: run.closing } : {}),
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
@@ -4618,12 +4619,15 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told.
+    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told;
+    // and (story 1122) how many of their pages' times wait as scheduled changes.
     read(
       'moved',
       guarded(async ({ principal }) => {
-        const mine = await movedOf(principal)
+        const all = await movedOf(principal)
+        const mine = all.filter((w) => w.movedFromMain?.what === 'drafts')
         return json({
+          scheduled: all.length - mine.length,
           workspaces: await Promise.all(
             mine.map(async (w) => {
               const keys = [...new Set((await workspaces.changes(w.id)).map((c) => c.key))]

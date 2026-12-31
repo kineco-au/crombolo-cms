@@ -266,10 +266,14 @@ export class CromboloInboxItemElement extends UmbLitElement {
 
   #readyActions(told) {
     return html`<footer>
-      <uui-button
-        look="primary"
-        label="Open"
-        @click=${() => (told.release ? showRelease(told.release.key) : showWorkspace(told.workspace.key))}></uui-button>
+      ${
+        told.page
+          ? nothing
+          : html`<uui-button
+              look="primary"
+              label="Open"
+              @click=${() => (told.release ? showRelease(told.release.key) : showWorkspace(told.workspace.key))}></uui-button>`
+      }
       ${
         told.state === 'read'
           ? nothing

@@ -1464,7 +1464,7 @@ export async function runWorkspaceMerge(
           }
           if (refusals.length > 0) break
           pagesDone.set(workspace.id, {
-            up: putUpBy(plan),
+            up: putUpBy(plan, workspace.movedFromMain?.what === 'times'),
             down: new Set(plan.pages.flatMap((p) => (p.unpublish ? [p.page.key] : []))),
           })
           const writer = shared.reading({

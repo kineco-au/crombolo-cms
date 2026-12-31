@@ -61,6 +61,7 @@ export const INBOX_KINDS = [
   'ready',
   'cannot-publish',
   'not-published',
+  'time-removed',
 ] as const
 export type InboxKind = (typeof INBOX_KINDS)[number]
 
@@ -117,13 +118,18 @@ export interface InboxReady {
   at: string
 }
 
-/** Story 788: a scheduled workspace that can't be, or was not, published, told to its scheduler. */
+/**
+ * Story 788: a scheduled workspace that can't be, or was not, published, told to its scheduler.
+ * Story 1122: `time-removed`, the time a page had that was taken off, told to its workspace's owner.
+ */
 export interface InboxGoLive {
-  kind: 'cannot-publish' | 'not-published'
+  kind: 'cannot-publish' | 'not-published' | 'time-removed'
   key: string
   workspace?: { key: string; name: string }
   /** Story 790: the release it is about, in place of a workspace. */
   release?: { key: string; name: string }
+  /** Story 1122: the page or Library item, where its time was in Main. */
+  page?: { key: string; name: string }
   /** The time it was to go live at. */
   goLiveAt: string
   reason: string
@@ -281,12 +287,13 @@ export function createInbox({
     kind?: InboxGoLive['kind'],
   ) {
     return (await noticesShown(principal, show)).flatMap((n): InboxGoLive[] =>
-      (n.kind === 'cannot-publish' || n.kind === 'not-published') && (!kind || n.kind === kind)
+      (n.kind === 'cannot-publish' || n.kind === 'not-published' || n.kind === 'time-removed') &&
+      (!kind || n.kind === kind)
         ? [
             {
               kind: n.kind,
               key: String(n.id),
-              [n.subject.kind === 'release' ? 'release' : 'workspace']: {
+              [n.subject.kind === 'item' ? 'page' : n.subject.kind]: {
                 key: n.subject.key,
                 name: n.subject.name,
               },
@@ -524,6 +531,7 @@ export function createInbox({
         ready: (await readyShown(principal, 'everything')).length > 0,
         'cannot-publish': (await goLiveShown(principal, 'everything', 'cannot-publish')).length > 0,
         'not-published': (await goLiveShown(principal, 'everything', 'not-published')).length > 0,
+        'time-removed': (await goLiveShown(principal, 'everything', 'time-removed')).length > 0,
       }
       const read = (kind: InboxKind, take: number, filters: InboxQuery) =>
         kind === 'approval'
@@ -538,7 +546,9 @@ export function createInbox({
                   ? notApprovedListed(principal, query.show)
                   : kind === 'ready'
                     ? readyListed(principal, query.show)
-                    : kind === 'cannot-publish' || kind === 'not-published'
+                    : kind === 'cannot-publish' ||
+                        kind === 'not-published' ||
+                        kind === 'time-removed'
                       ? goLiveListed(principal, query.show, kind)
                       : translationsShown(principal, query.show)
       const plain: InboxQuery = { show: query.show, skip: 0, take: 0 }

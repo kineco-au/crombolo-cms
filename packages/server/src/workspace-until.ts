@@ -91,6 +91,11 @@ export function createWorkspaceUntil(options: UntilOptions) {
         await untils.made(first, change && { id: change.id, key: change.key, pages })
         if (!change) return undefined
         await new WorkspaceRequestRepository(tx).approvedAs(first.id, change.id, by)
+        const workspaces = new WorkspaceRepository(tx)
+        // Story 1122: made of a page's times, neither asks for approval, and its owner knows of both.
+        const { movedFromMain: moved, ownerKey } = (await workspaces.byId(first.id)) ?? {}
+        if (moved?.what === 'times')
+          await workspaces.movedFrom(change.id, { ...moved, told: ownerKey ? [ownerKey] : [], at })
         await new WorkspaceGoLiveRepository(tx).set(change.id, {
           at,
           by,
@@ -98,7 +103,7 @@ export function createWorkspaceUntil(options: UntilOptions) {
           accepted: [],
           tried: false,
         })
-        await new WorkspaceRepository(tx).announceGoLive(
+        await workspaces.announceGoLive(
           change.id,
           WORKSPACE_SCHEDULED,
           { at: at.toISOString() },

@@ -97,6 +97,7 @@ import {
   keepAnnounced,
   membersRuns as listMembersRuns,
   usersRuns as listUsersRuns,
+  type MainAhead,
   MediaFileStore,
   type MembersExportOptions,
   type MembersExportResult,
@@ -651,8 +652,8 @@ export interface UpgradePlanResult {
   /** Each wired bundle that owns tables, with the steps it would run after core's. */
   bundles: { id: string; name: string; steps: PlannedStepResult[] }[]
   site: { checked: boolean; action: string | null; classification: string | null }
-  /** The drafts in Main it would move, and into how many workspaces (story 1121). */
-  drafts: { drafts: number; workspaces: number }
+  /** The drafts in Main it would move (story 1121), and the times (story 1122). */
+  drafts: MainAhead
 }
 
 const plannedStep = (step: PlannedStep): PlannedStepResult => ({
@@ -690,7 +691,8 @@ export async function upgradePlan(config: CromboloConfig): Promise<UpgradePlanRe
 }
 
 /** Story 1121: what the upgrade moves out of Main. Before the first migration there is nothing to read. */
-const draftsMoving = (db: Db) => draftsToMove(db).catch(() => ({ drafts: 0, workspaces: 0 }))
+const draftsMoving = (db: Db): Promise<MainAhead> =>
+  draftsToMove(db).catch(() => ({ drafts: 0, workspaces: 0, scheduled: 0, timesOff: [] }))
 
 /** The pre-upgrade report. Its findings go to the Upgrades and imports dashboard once the site is checkable. */
 export async function upgradeCheck(

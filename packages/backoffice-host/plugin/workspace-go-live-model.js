@@ -90,8 +90,15 @@ export const goLiveAbout = (goLive, changes, timeZone) =>
 
 const WEEK_MS = 6 * 86_400_000
 
-/** What follows its name where its scheduler is told of it, in the Inbox. */
-export function toldWords({ kind, goLiveAt, reason, at }, timeZone) {
+/**
+ * What follows its name where its scheduler is told of it, in the Inbox.
+ *
+ * @param {{ kind: string, goLiveAt: string, reason: string, at: string, workspace?: object }} told
+ * @param {string} [timeZone]
+ */
+export function toldWords({ kind, goLiveAt, reason, at, workspace }, timeZone) {
+  if (kind === 'time-removed')
+    return `${reason} ${longMoment(goLiveAt, timeZone)}.${workspace ? ' Schedule the workspace to keep that time.' : ''}`
   if (kind === 'not-published')
     return `was not published at ${clock(goLiveAt, timeZone)}: ${forScreen(reason)}`
   const soon = new Date(goLiveAt).getTime() - new Date(at).getTime() < WEEK_MS

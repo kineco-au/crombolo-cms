@@ -27,6 +27,7 @@ import {
   serversToRestart,
   siteFileSourceFor,
   syncSchemaDirectory,
+  type TimeOff,
   webhookFileLeftSays,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
@@ -185,6 +186,38 @@ export const sameNameSays = ({ name, culture, place, pages }: PagesOfOneName): s
 export const draftsMoveSays = ({ drafts, workspaces }: { drafts: number; workspaces: number }) =>
   `the upgrade moves ${drafts === 1 ? '1 draft' : `${drafts} drafts`} in Main into ${workspaces === 1 ? '1 workspace' : `${workspaces} workspaces, one for each person`}`
 
+/** Story 1122: what the upgrade does with the times pages have of their own. */
+export const timesMoveSays = (scheduled: number) =>
+  `the upgrade makes ${scheduled === 1 ? '1 scheduled change' : `${scheduled} scheduled changes`} of the times pages and Library items have`
+
+export const timeOffSays = ({ name, does, at, workspace }: TimeOff) =>
+  `"${name}"${workspace ? ` in the workspace "${workspace.name}"` : ''} was to ${does === 'publish' ? 'go live' : 'come down'} on ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+
+/** A time as a command's result has it. */
+export const timeOffRow = ({ key, name, does, at, workspace }: TimeOff) => ({
+  key,
+  name,
+  does,
+  at: at.toISOString(),
+  workspace: workspace?.name ?? null,
+})
+
+export const timesOffField = (description: string) => ({
+  name: 'timesOff',
+  type: 'array' as const,
+  description,
+  items: {
+    type: 'object' as const,
+    fields: [
+      { name: 'key', type: 'string' as const },
+      { name: 'name', type: 'string' as const },
+      { name: 'does', type: 'string' as const, enum: ['publish', 'unpublish'] },
+      { name: 'at', type: 'string' as const },
+      { name: 'workspace', type: 'string' as const, nullable: true as const },
+    ],
+  },
+})
+
 /** What the deployed `schema/` would do to this database's data: the check an upgrade runs. */
 export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<string, unknown>) {
   const report = await ops.upgradeCheck(config, { set })
@@ -216,6 +249,9 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
       `  workspace  ${held.pages.length === 1 ? '1 page now goes' : `${held.pages.length} pages now go`} live with "${held.workspace}": ${held.pages.join(', ')}`,
     )
   if (report.drafts.drafts > 0) io.say(`  drafts   ${draftsMoveSays(report.drafts)}`)
+  if (report.drafts.scheduled > 0) io.say(`  times    ${timesMoveSays(report.drafts.scheduled)}`)
+  for (const time of report.drafts.timesOff)
+    io.say(`  times    ${timeOffSays(time)}: the upgrade takes the time off, and tells its owner`)
   for (const held of report.webhookChanges)
     io.say(
       `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,
