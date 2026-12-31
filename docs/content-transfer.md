@@ -1542,8 +1542,7 @@ bunx crombolo site runs
 # going live, separately from landing the content
 bunx crombolo content publish "/Campaigns/Autumn 2026" --descendants --workspace "My changes" --new
 bunx crombolo content unpublish "/Campaigns/Autumn 2026" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
-
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `--root` and `--under` both take a path by name or a uuid (`--under` also the path something

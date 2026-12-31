@@ -27,7 +27,7 @@ bunx crombolo types new contactMessage --kind form --name "Contact message" \
   --workspace "My changes" --new
 bunx crombolo types property add contactMessage message --type textarea --name Message --mandatory \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `added the form's type "Contact message"`, then the message it gains.
@@ -39,7 +39,7 @@ Write the form. It draws each question in turn, then a button.
 ```sh
 bunx crombolo forms new contact --type contactMessage --name "Contact us" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/forms/contact.tsx`.
@@ -54,7 +54,7 @@ Give the page a field that picks a form, and pick yours on the home page.
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
   --workspace "My changes" --new
 bunx crombolo content update /Home --set contactForm=contact --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `saved /Home`, then `published`.

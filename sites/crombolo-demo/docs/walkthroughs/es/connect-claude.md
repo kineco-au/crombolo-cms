@@ -45,7 +45,7 @@ Permite que haya una página debajo de otra. Claude cambia páginas, no sus tipo
 
 ```sh
 bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás que permite páginas debajo de ella.

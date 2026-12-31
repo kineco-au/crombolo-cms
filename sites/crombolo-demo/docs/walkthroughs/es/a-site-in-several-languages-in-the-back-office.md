@@ -23,7 +23,7 @@ Qué campos varían según el idioma, la dirección de cada idioma y el selector
 bunx crombolo types update contentPage --vary-by-culture --workspace "My changes" --new
 bunx crombolo types property update contentPage title --vary-by-culture \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
 ```
 

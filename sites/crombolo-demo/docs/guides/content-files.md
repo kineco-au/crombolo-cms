@@ -88,7 +88,7 @@ crombolo content block add /Home blocks --type highlight --alias sourdough --set
 crombolo content block update /Home blocks sourdough --set detail="Three days from starter to loaf." \
   --workspace "My changes" --new
 crombolo content block move /Home blocks sourdough --first --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 ```
 

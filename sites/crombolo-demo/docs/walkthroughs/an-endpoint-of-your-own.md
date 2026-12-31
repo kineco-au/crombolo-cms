@@ -17,7 +17,7 @@ Make a file for the route. The site can go on running.
 
 ```sh
 bunx crombolo components new routes/bread --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/routes/bread.ts`.

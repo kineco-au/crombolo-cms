@@ -67,6 +67,9 @@ interface Run {
 /** What a command says of a value it was given and does not use. */
 const LEFT_OUT = /"[^"]+" is left out:.*/
 
+/** What a walkthrough says a command prints, whose new words the maintainer has still to approve (story 1120). */
+const TO_REWORD = 'Everything is written to Main without approval.'
+
 /** How a test follows a walkthrough beyond running its commands. */
 interface Following {
   /** Done by hand before the step of that title: what it asks for outside the terminal. */
@@ -267,6 +270,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       const quoted = unescapeHtml(html as string)
       // A command the step ran, named by what follows `crombolo`: its output is the step's
       if (ran.some((args) => args.join(' ') === quoted || args[1] === quoted)) continue
+      if (quoted === TO_REWORD) continue
       const file = names[quoted]
       if (file) {
         expect(readFileSync(join(siteDir(at), file), 'utf8'), `${slug}, ${title}`).toContain(quoted)
@@ -635,7 +639,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   test('Work on pages from the command line: moved, put back, and up again (story 873)', async () => {
     const site = await bakery('pages')
     await follow('work-on-pages-from-the-command-line', site, [], {
-      vars: { "<the version's number>": /\(the draft, live\)[\s\S]*?\n\s+(\d+)\s+Published/ },
+      vars: { "<the version's number>": /\(the draft, live[\s\S]*?\n\s+(\d+)\s+Published/ },
     })
     const server = await serve(site)
     expect(await page(server, '/visit-us')).toContain('<h1>Open again</h1>')
@@ -776,7 +780,24 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     await follow('when-the-usual-way-wont-do', site, [], {
       by: {
         'Import a site': async (at) => {
-          await ok(at, 'site', 'export', '--out', 'site.tgz')
+          // Another site, with a page this one has not.
+          const other = await copyOf(at, 'usual-elsewhere')
+          await ok(
+            other,
+            ...['content', 'new', '/Easter', '--type', 'contentPage', '--set', 'title=Easter'],
+            ...['--workspace', 'Easter', '--new'],
+          )
+          await ok(
+            other,
+            ...['workspace', 'publish', 'Easter', '--without-approval', '--yes'],
+            ...['--reason', 'The page to import'],
+          )
+          await ok(
+            other,
+            ...['site', 'export', '--include-content', '--allow-content-unencrypted'],
+            ...['--out', 'site.tgz'],
+          )
+          cpSync(join(siteDir(other), 'site.tgz'), join(siteDir(at), 'site.tgz'))
         },
         // The people the example names: Ada in two groups, so one can be taken away.
         'Hand work over': async (at) => {
@@ -1371,7 +1392,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       expect(env).toContain(`${line}\n`)
   }, 300_000)
 
-  test('Make a page with Claude: the page an agent made and published, as the person signed in', async () => {
+  test('Make a page with Claude: the page an agent made as the person signed in, who publishes it', async () => {
     const site = await bakery('claude')
     let server: Serving | undefined
     await follow('connect-claude', site, [], {
@@ -1383,7 +1404,8 @@ describe('a site built from the command line, and shipped as a bundle', () => {
         },
       },
       by: {
-        // What Claude Code does with the prompt: Crombolo's tools, through `crombolo mcp`.
+        // What Claude Code does with the prompt: Crombolo's tools, through `crombolo mcp`. It makes
+        // the page in a workspace, which the reader publishes: the tools it has by default do not.
         'Ask for it': async (at) => {
           const claude = new Client({ name: 'claude-code', version: '2.0.0' })
           await claude.connect(
@@ -1399,13 +1421,26 @@ describe('a site built from the command line, and shipped as a bundle', () => {
             const { tools } = await claude.listTools()
             const tool = (name: string) => tools.find((t) => t.name === name)
             expect(tool('content_new')?.annotations?.readOnlyHint).toBe(false)
-            expect(tool('content_publish')).toBeDefined()
+            expect(tool('workspace_publish')).toBeUndefined()
             for (const [name, args] of [
               [
                 'content_new',
-                { path: '/Home/Opening hours', type: 'contentPage', set: ['title=Opening hours'] },
+                {
+                  path: '/Home/Opening hours',
+                  type: 'contentPage',
+                  set: ['title=Opening'],
+                  workspace: 'Opening hours',
+                  new: true,
+                },
               ],
-              ['content_publish', { page: '/Home/Opening hours' }],
+              [
+                'content_update',
+                {
+                  page: '/Home/Opening hours',
+                  set: ['title=Opening hours'],
+                  workspace: 'Opening hours',
+                },
+              ],
             ] as const) {
               const result = await claude.callTool({ name, arguments: args })
               expect(result.isError, `${name}: ${JSON.stringify(result.content)}`).toBeFalsy()
@@ -1413,13 +1448,14 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           } finally {
             await claude.close()
           }
+          await ok(at, 'workspace', 'publish', 'Opening hours', '--yes')
         },
       },
     })
     // As the reader sees it, with the site still running: a start makes a new password,
     // which ends the sign-in.
     if (!server) throw new Error('the site was not started')
-    // The agent published from a process of its own: the running site hears of it at its
+    // It was published from a process of its own: the running site hears of it at its
     // next look at the cache instructions, a moment later, longer on a loaded runner.
     const running = server
     const served = async () => (await fetch(new URL('/opening-hours', running.url))).status

@@ -36,7 +36,7 @@ bunx crombolo types new content-type feature --element --name Feature --workspac
 bunx crombolo types new content-type landingPage --compose article --allow-child article \
   --workspace "My changes" --new
 bunx crombolo types new media-type brochure --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 A content type starts with a mandatory title. Its file is `components/content-types/article.type.ts`, with its view beside it at `components/content-types/article.tsx` (`--no-view` leaves the view out). A type composed of one that has a title takes that one instead, and `--no-title` starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; `--title` and `--library` give it a title and offer it in the Library.
@@ -55,7 +55,7 @@ bunx crombolo types property remove article subtitle --workspace "My changes" --
 bunx crombolo types tab add article SEO --after Content --workspace "My changes" --new
 bunx crombolo types tab rename article Extras More --workspace "My changes" --new
 bunx crombolo types tab remove article More --move-to Content --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 A property's `--type` is a data type. The common ones are built in: `textstring`, `textarea`, `richtext`, `numeric`, `trueFalse`, `datePicker`, `contentPicker`, `imageMediaPicker`, `tags`, `formPicker` and more. Your own come from `types new data-type`.
@@ -66,7 +66,7 @@ A composition shares properties between types: a type composed of `seoFields` ha
 
 ```sh
 bunx crombolo types update article --compose seoFields --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo types show article
 ```
 
@@ -79,7 +79,7 @@ bunx crombolo types update article --name "News story" --allow-child quote \
   --workspace "My changes" --new
 bunx crombolo types update article --no-at-root --workspace "My changes" --new
 bunx crombolo types remove oldBanner --workspace "My changes" --new                      # refused while pages use it; --retire keeps them
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Each change is checked against the site first. A type, data type or view it names has to exist, and a change the content cannot take, such as a data type its stored values do not convert to, is refused with the reason and nothing written. Then it is applied at once. `--dry-run` says what would change and changes nothing; asking for what is already so changes nothing and says so. `--no-` turns a setting off.
@@ -105,7 +105,7 @@ bunx crombolo types update articlePicker --allow article --start-at /Home/News \
 bunx crombolo types update gallery --set multiple=true --set 'validationLimit={"max":12}' \
   --workspace "My changes" --new
 bunx crombolo types remove shortText --workspace "My changes" --new                      # refused while a property uses it
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `--editor` takes any editor the back office offers, by its short name (`textstring`, `markdown`, `slider`, `color-picker`, `document-picker` and the rest `types editors` lists) or its full name (`Umbraco.ColorPicker`). A new data type starts with the settings the back office would give it, and its flags change the ones a person sets most. `--set` stores any other setting by name, on `types new` or `types update`, read as JSON when it parses. The data types every site has built in are not changed: make the site's own with `types new data-type` and use that.
@@ -116,7 +116,7 @@ bunx crombolo workspace publish "My changes"
 bunx crombolo types rename newsItem article --workspace "My changes" --new                     # a type; its pages keep their content
 bunx crombolo types property rename article subtitle standfirst --workspace "My changes" --new # a property; its values stay with it
 bunx crombolo types rename shortText headline --kind data --workspace "My changes" --new       # a data type
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo types rename newsItem article --everywhere --dry-run --workspace "My changes" --new
 ```
 

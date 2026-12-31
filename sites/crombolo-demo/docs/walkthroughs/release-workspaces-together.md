@@ -16,7 +16,7 @@ Let a page sit beneath another.
 
 ```sh
 bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see that it allows page beneath it.

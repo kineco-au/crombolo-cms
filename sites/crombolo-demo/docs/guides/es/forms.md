@@ -20,7 +20,7 @@ bunx crombolo types property add tableBooking guests --type numeric --name Guest
   --workspace "My changes" --new
 bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 El tipo de un formulario nuevo empieza con un nombre y un correo. `forms new` escribe `components/forms/tableBookings.tsx`, que dibuja cada pregunta en orden y, al final, un botón. `forms list` muestra todos los formularios, con su tipo, su acción y cuántas respuestas guardan, y `forms show tableBookings` muestra uno.
@@ -51,7 +51,7 @@ bunx crombolo types property move tableBooking allergies --after guests \
   --workspace "My changes" --new
 bunx crombolo types property rename tableBooking allergies diet --workspace "My changes" --new
 bunx crombolo types property remove tableBooking diet --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Cualquier pregunta admite `--mandatory`, `--autocomplete` para lo que rellena el navegador y `--sensitive` para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. `types property update` también admite `--regex` para lo que debe cumplir una respuesta, y `--mandatory-message` y `--regex-message` para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con `--choices-from-page`, o los elementos que hay debajo de uno del diccionario, con `--choices-from-dictionary`.
@@ -63,7 +63,7 @@ Una extensión instalada puede añadir sus propias clases de pregunta, que se us
 ```sh
 bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Un formulario enviado antes del primer valor se guarda como spam y, cuando tiene tantas respuestas como indica el segundo, no admite más.
@@ -77,7 +77,7 @@ bunx crombolo types property update tableBooking company --show-always \
   --workspace "My changes" --new
 bunx crombolo types property update tableBooking company --show-when occasion=Business \
   --show-when "guests>6" --when-any --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `--show-when` hace una pregunta solo cuando otra anterior tiene esa respuesta: `field=value`, o con `!=`, `>` o `<`. Da varias para que se cumplan todas, y añade `--when-any` para que baste con una. `--hide-when` hace lo contrario, y `--show-always` quita la condición. Una pregunta que no se hace nunca se guarda, se envíe lo que se envíe.
@@ -164,7 +164,7 @@ bunx crombolo components intercept bookings.book name=Ada email=ada@example.com 
 
 ```sh
 bunx crombolo types update tableBooking --requires-approval --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Ahora cada respuesta espera en el Inbox hasta que alguien la aprueba o la rechaza. Lo que hace cada decisión es una función junto a la acción:
@@ -202,7 +202,7 @@ bunx crombolo types property add contentPage bookingForm --type formPicker --nam
   --workspace "My changes" --new
 bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 La vista dibuja el que se haya elegido:
@@ -226,7 +226,7 @@ Un formulario puede usar un tipo de miembro, para que la gente se registre o cam
 ```sh
 bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Una contraseña se comprueba con las reglas del sitio, se entrega a la acción y no se guarda en ningún otro lugar. [Un formulario de registro](/docs/walkthroughs/a-sign-up-form/) crea este.
@@ -248,7 +248,7 @@ Las respuestas se leen en tu nombre, así que inicia sesión primero. `entries l
 
 ```sh
 bunx crombolo forms remove tableBookings --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Un formulario que elige una página o que dibuja un componente no se quita hasta que nada lo use. Sus respuestas se conservan.

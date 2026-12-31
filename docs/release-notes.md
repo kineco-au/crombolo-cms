@@ -90,16 +90,16 @@ point at `docs/stories/`.
   |---|---|
   | `content update /Home --set title=Hi --publish` | `content update /Home --set title=Hi --workspace Hours --new`, then `workspace publish Hours --yes` |
   | `content update /Home … --workspace Hours`, where no workspace was called that | the same with `--new` |
-  | `content publish /Home` of a page being worked on in Main | change it in a workspace, then `workspace publish <name>` |
-  | `content publish /Home --at <time>`, `--until <time>` | `workspace publish <name> --at <time>`, `--until <time>` |
-  | `content publish`, `unpublish`, `update … --to-main` | leave it out, then `workspace publish <name>` |
-  | `--without-approval --reason <text>`, `--skip-approval` on a content command | `workspace publish <name> --without-approval --reason <text>` |
-  | `site import <file> --publish`, `--to-main` | `site import <file>`, then `changes publish <id>` |
-  | `site import <file> --skip-workflows` | `site import <file>`, then `changes publish <id> --without-approval --reason <text>` |
-  | `site apply --publish` | `site apply`, then `changes publish <id>` |
+  | `content publish /Home` of a page being worked on in Main | change it in a workspace, then `workspace publish <name> --yes` |
+  | `content publish /Home --at <time>`, `--until <time>` | `workspace publish <name> --at <time> --yes`, `--until <time>` |
+  | `content publish`, `unpublish`, `update … --to-main` | leave it out, then `workspace publish <name> --yes` |
+  | `--without-approval --reason <text>`, `--skip-approval` on a content command | `workspace publish <name> --without-approval --reason <text> --yes` |
+  | `site import <file> --publish`, `--to-main` | `site import <file>`, then `changes publish <id> --yes` |
+  | `site import <file> --skip-workflows` | `site import <file>`, then `changes publish <id> --without-approval --reason <text> --yes` |
+  | `site apply --publish` | `site apply`, then `changes publish <id> --yes` |
   | `site deploy --publish` | `site deploy` |
   | `start --bundle . --publish` | `start --bundle .`, with `--owner <user>` on a site that has content |
-  | `types new product` | `types new product --workspace Shop --new`, then `workspace publish Shop` |
+  | `types new product` | `types new product --workspace Shop --new`, then `workspace publish Shop --yes` |
 
   - **Look in start scripts and containers for `--publish`.** `crombolo start --bundle . --publish` doesn't start the site.
   - **A CI job that runs `site deploy` needs *Apply changes* too.** Give its rule `--may apply-changes`, in *Settings → CI access*. Without it the change waits, nothing is live and the job ends with an error.

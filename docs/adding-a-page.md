@@ -25,7 +25,7 @@ bunx crombolo types property add eventsPage intro --name "Introduction" --type r
   --workspace "My changes" --new
 bunx crombolo types property add eventsPage feedUrl --name "Events feed URL" --type textstring --mandatory \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 A new type starts with a mandatory `title` on a Content tab. `--type` names a data

@@ -56,7 +56,7 @@ bunx crombolo types property add highlight detail --type textarea --name Detail 
 
 bunx crombolo types new data-type pageBlocks --editor block-list --block highlight \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Then the pages. A content page has a title, a body and blocks. The home page is
@@ -75,7 +75,7 @@ bunx crombolo types update contentPage --allow-child contentPage --workspace "My
 
 bunx crombolo types new content-type homePage --name "Home page" --at-root \
   --compose contentPage --allow-child contentPage --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 The home page gets no `title` of its own: it takes the content page's, and a
@@ -100,7 +100,7 @@ each page type, and `components new --block` writes one for a block:
 
 ```sh
 bunx crombolo components new --block highlight --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `components/content-types/homePage.tsx` was then changed to render the body and blocks:
@@ -134,8 +134,7 @@ bunx crombolo types property add enquiry message --type textarea --name Message 
 bunx crombolo forms new contact --type enquiry --name "Contact us" --workspace "My changes" --new
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
-
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo users groups new editors --name Editors --section site --section media \
   --permission pages:read --permission pages:update \
   --permission pages:publish --language all
@@ -163,7 +162,7 @@ bunx crombolo content block add /Home blocks --type highlight --alias sourdough 
 bunx crombolo content new "/Home/Visit us" --type contentPage \
   --set title="Visit us" --set body="Open every day from 7am." --set contactForm=contact \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content show /Home
 ```
 
@@ -184,7 +183,7 @@ bunx crombolo content new "/Home/Spring sale" --blueprint "Landing page" \
 bunx crombolo content blueprint list --type contentPage
 bunx crombolo content blueprint remove "Landing page" --type contentPage --yes \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 The new page takes the blueprint's type, values and other languages, named by
@@ -204,7 +203,7 @@ bunx crombolo content menu add main /Home --label Home --workspace "My changes" 
 bunx crombolo content menu add main "/Home/Visit us" --workspace "My changes" --new
 bunx crombolo content menu show main
 bunx crombolo content publish library:/Main --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `update`, `show`, `find --under library:/`, `move`, `copy`, `delete`,
@@ -220,7 +219,7 @@ section and are audited as the back office's are
 
 ```sh
 bunx crombolo content publish /Home --descendants --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Once it is live, a workflow can cover the home page. From then on a change to
@@ -230,7 +229,7 @@ it is refused in Main, naming the workflow (story 669):
 bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
 bunx crombolo content update /Home --set title="Riverside Bakery & Café" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```
@@ -266,7 +265,7 @@ The server listens on port 8080 unless `PORT` says otherwise. The walk ran
 
 ```sh
 bunx crombolo media import ./photos --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```

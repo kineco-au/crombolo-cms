@@ -96,7 +96,7 @@ Pages arrive as drafts, for someone to review and publish. Media is live as soon
 
 ```sh
 bunx crombolo site apply bundles/campaign --label "autumn campaign" --workspace "Autumn campaign" --new
-bunx crombolo workspace publish "Autumn campaign"
+bunx crombolo workspace publish "Autumn campaign" --yes
 ```
 
 Values are laid over what is there, so a bundle carrying a page's title cannot empty its summary. Importing the same bundle twice writes nothing the second time.
@@ -105,7 +105,7 @@ Going live can also be a step of its own:
 
 ```sh
 bunx crombolo content publish "/Campaigns/Autumn" --descendants --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ## Putting it back

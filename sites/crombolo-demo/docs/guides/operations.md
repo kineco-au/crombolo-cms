@@ -143,7 +143,7 @@ bunx crombolo content history show /Home previous --diff  # what that version wo
 bunx crombolo content rollback /Home previous --workspace "My changes" --new   # make it the draft, and publish it
 bunx crombolo content rollback /Home 1040 --culture fr-FR --workspace "My changes" --new # bring back French alone
 bunx crombolo content rollback /Home 1040 --property hero --workspace "My changes" --new # bring back one property
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content history keep /Home latest-published # keep a version from cleanup
 bunx crombolo recycle-bin list                            # what is in the bin, and where it came from
 bunx crombolo recycle-bin restore "/Home/Visit us"        # put it back, with what was below it
@@ -164,7 +164,7 @@ bunx crombolo members reset-password ana@example.com            # a new password
 bunx crombolo members groups list                               # each group, and how many are in it
 bunx crombolo content access set /Members --group Subscribers --login-page "/Sign in" --no-access-page /Subscribe \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content access show /Members/News                 # who may see a page
 ```
 

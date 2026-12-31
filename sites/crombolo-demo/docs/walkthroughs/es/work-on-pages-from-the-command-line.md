@@ -15,7 +15,7 @@ Permite que haya páginas debajo de otra y añade una debajo de la página de in
 bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
 bunx crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `made  /Home/Visit us  (Page)` y después `published`.
@@ -40,7 +40,7 @@ bunx crombolo content copy "/Home/Visit us" --to /Home --dry-run --workspace "My
 bunx crombolo content copy "/Home/Visit us" --to /Home --workspace "My changes" --new
 bunx crombolo content update "/Home/Visit us (1)" --name Parking --set title="Where to park" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `would copy`, después `copied` y después `named "Parking"`.
@@ -51,7 +51,7 @@ Mueve la página nueva debajo de *Visit us*.
 
 ```sh
 bunx crombolo content move /Home/Parking --to "/Home/Visit us" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás que la página se ha movido. Su dirección también cambia, y quien visite la antigua llega a la nueva.
@@ -67,7 +67,7 @@ bunx crombolo content new library:/Main --type menu --set alias=main --workspace
 bunx crombolo content menu add main "/Home/Visit us" --workspace "My changes" --new
 bunx crombolo content menu add main /Home --label "The bakery" --first \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `added "Visit us"` y después `added "The bakery"`.
@@ -89,11 +89,11 @@ Cambia el título, muestra las versiones de la página y vuelve a la anterior al
 ```sh
 bunx crombolo content update "/Home/Visit us" --set title="Find us by the river" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content history "/Home/Visit us"
 bunx crombolo content rollback "/Home/Visit us" --workspace "My changes" --new \
   <the version's number>
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás cada versión, con quién la guardó y qué cambió, y después `restored`; la página vuelve a decir *Visit us*.
@@ -104,8 +104,8 @@ Retira la página. Después cámbiala en un espacio de trabajo y pide que vuelva
 
 ```sh
 bunx crombolo content unpublish "/Home/Visit us" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
-bunx crombolo content update "/Home/Visit us" --workspace "Reopening" --set title="Open again"
+bunx crombolo workspace publish "My changes" --yes
+bunx crombolo content update "/Home/Visit us" --workspace "Reopening" --new --set title="Open again"
 bunx crombolo content bring-back "/Home/Visit us" --workspace "Reopening"
 bunx crombolo workspace publish "Reopening" --yes
 ```

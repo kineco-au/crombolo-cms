@@ -671,7 +671,7 @@ crombolo types new tableBooking --kind form --workspace "My changes" --new
 crombolo types property add blog blocks --type pageBlocks --workspace "My changes" --new
 crombolo languages add fr-FR --fallback en-US
 crombolo forms new tableBookings --type tableBooking --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo workflows new mediaReview --kind media --approver editor
 ```
@@ -1743,7 +1743,7 @@ bunx crombolo types new data-type pageBlocks --editor block-list --block feature
   --workspace "My changes" --new
 bunx crombolo types property add article summary --type textarea --mandatory \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo types check --static   # parse and validate, no database
 bunx crombolo types check            # …and report what a sync would do
 bunx crombolo types sync             # apply (a deploy step, or leave it to boot)

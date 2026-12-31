@@ -93,7 +93,7 @@ Cambia el título de la página de inicio y escríbelo en el repositorio.
 
 ```sh
 bunx crombolo content update /Home --set title="Fresh every morning" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content export --root /Home
 ```
 

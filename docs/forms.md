@@ -247,7 +247,7 @@ crombolo types property update tableBooking guests --min 1 --max 12 --workspace 
 crombolo types property update tableBooking seat --show-always --workspace "My changes" --new
 crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 --requires-approval \
   --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 ```
 
 A rule is `<field>=<value>`, with `!=`, `>` or `<` as well, or `'<field> <operator> <value>'` with one of
@@ -348,7 +348,7 @@ crombolo forms new tableBookings --type tableBooking --action bookings.book \
   --workspace "My changes" --new
 crombolo forms new signUp --type member --field name --field email --field password --folder members \
   --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 ```
 
 - **The name** gives the file's: "Table bookings" is `tableBookings.tsx`, exporting `TableBookings`. A name

@@ -31,7 +31,7 @@ written into a site, type-checked and run by `tests/docs-actions.test.ts`.
 
 ```sh
 crombolo components new actions/profile --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 ```
 
 This writes `components/actions/profile.ts` with a working action in it, `send`, as **New action**

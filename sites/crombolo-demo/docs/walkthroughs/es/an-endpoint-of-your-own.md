@@ -13,7 +13,7 @@ Crea un archivo para la ruta. El sitio puede seguir en marcha.
 
 ```sh
 bunx crombolo components new routes/bread --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `created components/routes/bread.ts`.

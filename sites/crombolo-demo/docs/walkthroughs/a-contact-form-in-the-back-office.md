@@ -19,7 +19,7 @@ A page shows a form through its view, which is code. Stop the site with Ctrl+C, 
 ```sh
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/contentPage.tsx

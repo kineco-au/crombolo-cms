@@ -24,7 +24,7 @@ bunx crombolo types new content-type highlight --element --name Highlight --no-v
   --workspace "My changes" --new
 bunx crombolo types property add highlight heading --type shortText --name Heading \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás que cada comando dice lo que ha añadido: un tipo de datos y después el tipo de elemento "Highlight", que gana "heading".
@@ -39,7 +39,7 @@ bunx crombolo types new data-type pageBlocks --editor block-list --block highlig
 bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks \
   --workspace "My changes" --new
 bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `The content type "Page" gains "blocks"` y después que permite páginas debajo de ella.
@@ -52,7 +52,7 @@ Escribe una vista para el bloque.
 
 ```sh
 bunx crombolo components new --block highlight --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `created components/content-types/highlight.tsx`.

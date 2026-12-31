@@ -14,7 +14,7 @@ Una página muestra un formulario a través de su vista, que es código. Detén 
 ```sh
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/contentPage.tsx

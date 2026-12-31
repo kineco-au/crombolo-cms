@@ -456,15 +456,10 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
   }
 }
 
-/**
- * A site with content files of its own, no pages and nothing imported: one just made from a
- * template, whose first start applies them as `--bundle .` would (story 537). Any
- * page or import run means the site has content of its own, which only `--bundle .` changes.
- */
-async function isNewSite(server: ServerHandle, config: CromboloConfig): Promise<boolean> {
+/** No pages and nothing imported: a site just made, whose first content goes live (story 537). */
+async function isNewSite(server: ServerHandle): Promise<boolean> {
   if ((await new TransferRunRepository(server.db).count()) > 0) return false
-  if ((await new DocumentRepository(server.db).children(null, 0, 1)).total > 0) return false
-  return readSeed(config.siteDir).items.length > 0
+  return (await new DocumentRepository(server.db).children(null, 0, 1)).total === 0
 }
 
 /**
@@ -483,9 +478,11 @@ async function importStartupBundles(
   config: CromboloConfig,
   options: StartOptions,
 ): Promise<{ lines: string[]; reboot: boolean }> {
-  // A new site has no pages and nothing imported, so nothing a backup would keep.
-  const isNew = Boolean(server.seededAdminPassword) || (await isNewSite(server, config))
-  if (!options.seed && options.seedIfNew && isNew)
+  const justInstalled = Boolean(server.seededAdminPassword)
+  const isNew = justInstalled || (await isNewSite(server))
+  // Its own content files, where it has any, as `--bundle .` would; there is nothing to back up.
+  const ownFiles = () => justInstalled || readSeed(config.siteDir).items.length > 0
+  if (!options.seed && options.seedIfNew && isNew && ownFiles())
     options = { ...options, seed: true, backupTaken: true }
   // Story 1120: a site with content takes a bundle as a change or into the workspace named; one
   // being made has nothing in Main to keep, so its first content is written whole, and live.

@@ -548,6 +548,7 @@ describe('media in two languages deployed to a remote', () => {
         sent = await cli('laptop-guides', ['site', 'deploy', '--yes'], await identity())
       }
       expect(sent.code, sent.out).toBe(0)
+      return sent.out
     }
     const held = async (name: string) => {
       const out = join(dir, name)
@@ -566,8 +567,8 @@ describe('media in two languages deployed to a remote', () => {
     })
 
     writeFileSync(join(media, 'hours.de-DE.guide'), 'länger offen')
-    await deploy('the German hours change')
-    expect(await held('guides-second')).toEqual({
+    const said = await deploy('the German hours change')
+    expect(await held('guides-second'), said).toEqual({
       'hours.guide': 'open',
       'hours.de-DE.guide': 'länger offen',
     })

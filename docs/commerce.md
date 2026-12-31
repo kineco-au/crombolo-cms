@@ -847,7 +847,7 @@ products are in the shop, each page is pointed at its products by the SKUs it ho
 crombolo commerce match --by sku --property sku --into products --dry-run \
   --workspace "My changes" --new
 crombolo commerce match --by sku --property sku --into products --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 ```
 
 - **Which pages:** every page in Main, published or not, whose type has both properties

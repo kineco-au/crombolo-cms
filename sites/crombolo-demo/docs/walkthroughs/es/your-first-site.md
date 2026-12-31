@@ -97,7 +97,7 @@ Indica qué contiene una página: esta tiene un título y una vista que lo muest
 ```sh
 bunx crombolo types new content-type contentPage --name Page --at-root \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `added the content type "Page"` y `created components/content-types/contentPage.tsx`.
@@ -108,7 +108,7 @@ Crea la página de inicio y publícala.
 
 ```sh
 bunx crombolo content new /Home --type contentPage --set title=Home --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `made /Home (Page)` y después `published`.

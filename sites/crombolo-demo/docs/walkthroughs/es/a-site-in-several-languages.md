@@ -32,7 +32,7 @@ Deja que una página, y su título, se escriban una vez en cada idioma.
 bunx crombolo types update contentPage --vary-by-culture --workspace "My changes" --new
 bunx crombolo types property update contentPage title --vary-by-culture \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `varies by language`, primero para la página y después para su título.
@@ -56,7 +56,7 @@ Da a la página de inicio un nombre y un título en francés, y publícalos.
 ```sh
 bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `saved  /Home`, `named "Accueil"` y después `published`. La página en inglés queda como estaba.

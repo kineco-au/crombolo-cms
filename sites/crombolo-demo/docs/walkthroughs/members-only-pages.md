@@ -41,7 +41,7 @@ bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in
   --workspace "My changes" --new
 bunx crombolo content new /Home/Members --type contentPage --set title=Members \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/content-types/signInPage.tsx`, then `made /Home/Sign in (Sign-in page)` and `made /Home/Members (Page)`, each followed by `published`.
@@ -53,7 +53,7 @@ Let only the Customers group see the members' page. Anyone not signed in gets th
 ```sh
 bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `/Home/Members is now for Customers.` `bunx crombolo content access show /Home/Members` shows who may see it.

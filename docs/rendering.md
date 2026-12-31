@@ -2198,7 +2198,7 @@ crombolo content menu move main About/Our team --top --after Home --workspace "M
 crombolo content menu remove main Shop --workspace "My changes" --new
 crombolo content menu show main
 crombolo content publish library:/Menus/Main --workspace "My changes" --new
-crombolo workspace publish "My changes"
+crombolo workspace publish "My changes" --yes
 ```
 
 - **A link** is read as a content file reads one: an address with a scheme, else
@@ -2427,7 +2427,7 @@ bunx crombolo components new commerceCart/temporaryOrder --workspace "My changes
 bunx crombolo components new --block quote --workspace "My changes" --new        # quote.tsx beside its definition, for an element type
 bunx crombolo assets list             # the stylesheets and scripts beside them
 bunx crombolo assets new stylesheet print.css --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Every `.tsx` is transpiled and then imported, which is what a render does, so an

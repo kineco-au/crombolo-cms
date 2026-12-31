@@ -97,7 +97,7 @@ Change the home page's title, and write it into the repository.
 
 ```sh
 bunx crombolo content update /Home --set title="Fresh every morning" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 bunx crombolo content export --root /Home
 ```
 

@@ -30,7 +30,7 @@ Crea un archivo para la acción.
 
 ```sh
 bunx crombolo components new actions/notes --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `created components/actions/notes.ts`.

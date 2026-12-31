@@ -63,6 +63,28 @@ describe('what tells somebody what to type', () => {
     expect(without).toEqual([])
   })
 
+  test('opens a workspace before a change is made in it in a guide', () => {
+    const unopened = files
+      .filter((file) => file.endsWith('.md'))
+      .flatMap((file) => {
+        const open = new Set<string>()
+        return commandLines(textOf(file)).flatMap((parts) => {
+          const at = parts.indexOf('--workspace') + 1
+          const named = at > 0 ? (parts[at] as string) : undefined
+          if (parts[0] === 'workspace') {
+            const names = (parts[2] ?? '').split(',').map((name) => name.trim())
+            if (parts[1] === 'open') open.add(names[0] as string)
+            if (/^(publish|discard)$/.test(parts[1] ?? '') && !parts.includes('--at'))
+              for (const name of names) open.delete(name)
+          } else if (parts.includes('--new') && named) open.add(named)
+          else if (named && named !== 'main' && !open.has(named))
+            return [`${file}: crombolo ${parts.join(' ')}`]
+          return []
+        })
+      })
+    expect(unopened).toEqual([])
+  })
+
   // Without it the command only says what it would do.
   test('publishes with --yes in a guide', () => {
     const publishes = files

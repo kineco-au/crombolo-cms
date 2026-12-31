@@ -17,7 +17,7 @@ bunx crombolo types update member --at-root
 bunx crombolo types new content-type signInPage --name "Sign-in page" --workspace "My changes" --new
 bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `added the member type "Member"` y después `created components/content-types/signInPage.tsx`.

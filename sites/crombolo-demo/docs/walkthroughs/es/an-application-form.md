@@ -29,7 +29,7 @@ bunx crombolo types property add tradeApplication companyNumber --type textstrin
   --mandatory --show-when "applyingAs=A business" --workspace "My changes" --new
 bunx crombolo types property add tradeApplication loaves --type numeric --name "Loaves a week" \
   --mandatory --min 20 --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `added the form's type "Trade application"` y después cada pregunta que gana. Las dos de la empresa dicen `asked when applyingAs equals A business`.
@@ -40,7 +40,7 @@ Haz que cada solicitud espere a que alguien la apruebe o la rechace.
 
 ```sh
 bunx crombolo types update tradeApplication --requires-approval --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `entries wait for approval`.
@@ -76,7 +76,7 @@ Crea el formulario a partir del tipo y de la acción.
 ```sh
 bunx crombolo forms new tradeAccount --type tradeApplication --name "Trade account" --action trade.apply \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `created components/forms/tradeAccount.tsx`.
@@ -124,7 +124,7 @@ bunx crombolo types property add contentPage form --type formPicker --name Form 
   --workspace "My changes" --new
 bunx crombolo content new "/Home/Trade account" --type contentPage --set title="Trade account" \
   --set form=tradeAccount --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/contentPage.tsx
@@ -187,7 +187,7 @@ bunx crombolo types new content-type passwordPage --name "Password page" \
 bunx crombolo types update contentPage --allow-child passwordPage --workspace "My changes" --new
 bunx crombolo content new /Home/Password --type passwordPage --set title="Set a password" \
   --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/passwordPage.tsx

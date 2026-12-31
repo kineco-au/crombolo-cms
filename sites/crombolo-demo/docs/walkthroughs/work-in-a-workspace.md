@@ -50,7 +50,7 @@ Someone else changes the same title in Main while you work. Play them: change it
 
 ```sh
 bunx crombolo content update /Home --set title="Baked every morning" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes"
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `saved /Home`, then `published`. The site now reads *Baked every morning*.
