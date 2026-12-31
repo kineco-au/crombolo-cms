@@ -23,8 +23,29 @@ Found 2026-12-31 while the browser tests of `1114` were moved to workspaces. The
 
 ## Acceptance criteria
 
-- [ ] *History* of a page made in a workspace offers its languages and lists one at a time.
-- [ ] A workspace's trees have the folders Main has.
-- [ ] No field in Main takes typing with the keyboard where the screen is read only.
-- [ ] No new `crombolo` command and no operation added.
-- [ ] Release notes.
+- [x] *History* of a page made in a workspace offers its languages and lists one at a time.
+- [x] A workspace's trees have the folders Main has.
+- [x] No field in Main takes typing with the keyboard where the screen is read only.
+- [x] No new `crombolo` command and no operation added.
+- [x] Release notes.
+
+## Implementation
+
+**What the tests showed first** (`tests/workspace-shows-as-main.test.ts`, all five failing): the type trees, forms,
+actions, routes, middleware, components, stylesheets and scripts of a workspace had none of Main's empty folders, and a
+page made in a workspace answered `varies: false`.
+
+- **History.** `#nodeVaries` reads the page's type where it has no language rows. *Show* then offers its languages.
+- **Folders.** The workspace's copy of its definitions is laid out with Main's empty folders (`layEmptyFolders`, for types
+  and forms), the lists of actions, routes and middleware take them in (`withEmptyFolders`), and so does the port of its
+  components, stylesheets and scripts (`createWorkspaceFilePort`). They are read from Main's folder each time and kept nowhere.
+- **One inside a folder the workspace has renamed or emptied isn't shown,** or the old name would stay in the tree beside the new.
+- **An empty folder is Main's alone,** so a folder of types or forms renamed or deleted in a workspace while empty is
+  refused with 409, saying it is done in Main. It would be back at the next read otherwise.
+- **The keyboard.** `covered-fields.js` stops keys, typing, paste, cut and drop in an editor the client only covers, in one
+  place for every screen: the cover is the client's own mark that the field is read only and can't say so. The field isn't
+  made `inert`, which would hide its value from a screen reader. `main-read-only.browser.ts` focuses each such field on each
+  screen and presses keys; `tests/covered-fields.test.ts` has the keys that pass. With the listener taken out the browser test fails
+  on a data type's *Details*, where two number fields took an 8.
+
+No migration, command, setting or operation, so nothing joins the pairs and sequences of `938`.
