@@ -240,7 +240,10 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     `tests/query-builders.test.ts` refuses another.
   - Who waits goes on waiting while the transaction works, however long. Where it has run no statement for as long as a
     lock is waited for (`CROMBOLO_LOCK_TIMEOUT_SECONDS`), it may be waiting for the one who waits: that one is
-    answered busy.
+    answered busy. Time in which the process is at work counts an eighth, as a transaction that works in memory, on
+    the published pages of a large site, runs no statement either. So with the 15 seconds set at first a wait that
+    can't end is refused after 15 seconds on a quiet server and two minutes on one that never rests. What the thread
+    was held for, as where the machine is short of memory, comes on top.
   - The time a request waits so isn't counted in the two minutes it may hold a content lock.
   - A beat, a lease renewed and a claim are asked in order too, so whoever looks for work left behind is behind every
     beat asked before it.

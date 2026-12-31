@@ -22,6 +22,16 @@ export interface QueueWatch {
 const WATCH = Symbol.for('crombolo.sqlite.queue')
 const watch = () => (globalThis as { [WATCH]?: QueueWatch })[WATCH]
 
+/** How often in the lock's time a waiter looks whether the open transaction is at work. */
+const STEPS = 20
+/** A look at a process at work counts this much of one at rest, so that no wait is without an end. */
+const AT_WORK = 1 / 8
+
+/** How much of the lock's time one look counts for (ms): a step at most, though the thread was held for longer. */
+export function countedIn(took: number, worked: number, step: number): number {
+  return Math.min(took, step) * (worked >= took / 2 ? AT_WORK : 1)
+}
+
 interface Open {
   store: AmbientTransaction<unknown>
   /** When it last ran a statement, and which. */
@@ -91,25 +101,39 @@ export class ConnectionQueue {
   /**
    * A transaction that runs nothing for as long as a content lock is waited for may be waiting
    * for the very work that waits here: it is refused as busy, so that neither waits for ever.
+   * Time the process is at work counts for less: one that works in memory runs nothing either.
    */
   #unlessIdle(previous: Promise<void>, sql: string | undefined): Promise<void> {
     const limit = Math.min(this.#idleMs, watch()?.idleMs ?? this.#idleMs)
     const waiter = new Error(`Waited for a transaction that ran nothing: ${sql ?? 'BEGIN'}`)
     return new Promise<void>((resolve, reject) => {
-      const look = () => {
-        const left = this.#open ? limit - (performance.now() - this.#open.ran) : limit
-        if (left > 0) timer = setTimeout(look, left)
-        else {
-          waiter.message += `\nThe last it ran: ${this.#open?.last}`
-          watch()?.stalled(waiter)
-          const busy = new ContentBusyError('lockTimeout')
-          busy.cause = waiter
-          reject(busy)
+      const step = limit / STEPS
+      let counted = 0
+      let ran = this.#open?.ran
+      let at = performance.now()
+      let cpu = process.cpuUsage()
+      const look = setInterval(() => {
+        const now = performance.now()
+        const used = process.cpuUsage(cpu)
+        const took = now - at
+        at = now
+        cpu = process.cpuUsage()
+        if (ran === undefined || ran !== this.#open?.ran) {
+          ran = this.#open?.ran
+          counted = 0
+          return
         }
-      }
-      let timer = setTimeout(look, limit)
+        counted += countedIn(took, (used.user + used.system) / 1000, step)
+        if (counted < limit) return
+        clearInterval(look)
+        waiter.message += `\nThe last it ran: ${this.#open?.last}`
+        watch()?.stalled(waiter)
+        const busy = new ContentBusyError('lockTimeout')
+        busy.cause = waiter
+        reject(busy)
+      }, step)
       void previous.then(() => {
-        clearTimeout(timer)
+        clearInterval(look)
         resolve()
       })
     })

@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ContentBusyError, connect, type Db, sql } from '@crombolo/data'
+import { countedIn } from '../packages/data/src/connection-queue.ts'
 import { stalledWaits } from './support/stalled-waits.ts'
 
 const ends: Array<() => unknown> = []
@@ -182,5 +183,77 @@ describe.each([
     await say(db, 'other')
     await working
     expect((await said(db)).at(-1)).toBe('other')
+  })
+
+  test('is waited for while its transaction works in memory and runs nothing', async () => {
+    const db = await database(file, 200)
+    const working = db.transaction(async (tx) => {
+      await say(tx, 'mine')
+      const until = performance.now() + 800
+      while (performance.now() < until) {
+        for (let n = 0; n < 200_000; n++) Math.sqrt(n)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      await say(tx, 'mine')
+    })
+    await Bun.sleep(5)
+    await say(db, 'other')
+    await working
+    expect(await said(db)).toEqual(['mine', 'mine', 'other'])
+    expect(stalledWaits()).toEqual([])
+  })
+
+  test('is refused, where the two wait for each other, though the process never rests', async () => {
+    const db = await database(file, 200)
+    let over = false
+    const busy = (async () => {
+      while (!over) {
+        for (let n = 0; n < 200_000; n++) Math.sqrt(n)
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    })()
+    const asked = elsewhere(() => say(db, 'other'))
+    const from = performance.now()
+    const refused = await db
+      .transaction(async (tx) => {
+        await say(tx, 'mine')
+        await asked()
+      })
+      .then(
+        () => undefined,
+        (thrown: unknown) => thrown,
+      )
+    over = true
+    await busy
+    expect(refused).toBeInstanceOf(ContentBusyError)
+    expect(performance.now() - from).toBeGreaterThan(400)
+    expect(stalledWaits()).toHaveLength(1)
+    expect(await said(db)).toEqual([])
+  })
+
+  test('is waited for though the thread was held longer than that', async () => {
+    const db = await database(file, 200)
+    const held = db.transaction(async (tx) => {
+      await say(tx, 'mine')
+      await Bun.sleep(20)
+      Bun.sleepSync(600)
+      await Bun.sleep(20)
+      await say(tx, 'mine')
+    })
+    await Bun.sleep(5)
+    await say(db, 'other')
+    await held
+    expect(await said(db)).toEqual(['mine', 'mine', 'other'])
+    expect(stalledWaits()).toEqual([])
+  })
+
+  test.each([
+    ['at rest all of it', 100, 3, 100, 100],
+    ['at work half of it', 100, 50, 100, 12.5],
+    ['at work on more than one core', 100, 240, 100, 12.5],
+    ['held, by memory or a debugger', 40_000, 10, 100, 100],
+    ['held, then at work', 40_000, 30_000, 100, 12.5],
+  ])('a look: %s', (_, took, worked, step, counted) => {
+    expect(countedIn(took, worked, step)).toBe(counted)
   })
 })
