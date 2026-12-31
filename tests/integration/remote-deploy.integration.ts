@@ -499,7 +499,11 @@ describe('a template edited locally and deployed to a remote', () => {
       deployed = await cli('laptop-deploy', ['site', 'deploy', '--yes'], await identity())
     }
     expect(deployed.code, deployed.out).toBe(0)
-    expect(deployed.out).toContain(`is live on ${new URL(live.url).host}`)
+    // As the walkthrough says it: a site named by its address is called by its host alone.
+    const said = deployed.out.split('\n').find((line) => line.startsWith('Deployed: ')) ?? ''
+    expect(said.replace(/[0-9a-f-]{36}/, '…')).toStartWith(
+      `Deployed: the change … is live on ${new URL(live.url).host}. `,
+    )
 
     const home = await page(live, '/')
     expect(home.status).toBe(200)

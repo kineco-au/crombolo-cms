@@ -1,6 +1,6 @@
 ---
 title: Make a page with Claude
-summary: Connect Claude Code to your site, and have it write and publish a page.
+summary: Connect Claude Code to your site, have it write a page, and publish it.
 order: 20
 start: your-first-site
 way: command-line
@@ -64,10 +64,20 @@ claude
 Then type:
 
 ```text
-Make a page called "Opening hours" under Home and publish it.
+Make a page called "Opening hours" under Home, in a new workspace called "Opening hours".
 ```
 
-> You'll see Claude ask to use Crombolo's tools to make the page and publish it. Allow each one, and it says when the page is live.
+> You'll see Claude ask to use Crombolo's tools to make the page. Allow each one, and it says when the page is ready in the workspace.
+
+### Publish it
+
+Nothing is live until you publish it.
+
+```sh
+bunx crombolo workspace publish "Opening hours" --yes
+```
+
+> You'll see `published`.
 
 ### See it
 
