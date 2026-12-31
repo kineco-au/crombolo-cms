@@ -425,6 +425,8 @@ export async function played(
       sortedThere: new Map(),
       movedThere: new Set(),
       liveThere: new Set(),
+      downThere: new Set(),
+      outOfBinThere: new Set(),
     }
     const run: Open = {
       ...shared,

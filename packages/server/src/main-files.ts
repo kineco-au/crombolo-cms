@@ -4,6 +4,7 @@
  */
 import {
   accessSync,
+  chmodSync,
   constants,
   existsSync,
   mkdirSync,
@@ -16,7 +17,7 @@ import {
   statSync,
 } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
-import { isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
+import { heldAsBytes, isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
 import {
   afterCommit,
   appendCacheInstruction,
@@ -27,9 +28,12 @@ import {
 import { writeFileAtomic } from './atomic-write.ts'
 import { afterDatabaseFile } from './database-files.ts'
 import { removeEmptied } from './file-moves.ts'
+import { noteFiles } from './folder-note.ts'
+import { saidOfCode } from './held-code.ts'
 import { finishWork, noteWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
+import { markPackagesWait } from './packages-wait.ts'
 import { hashAhead, moveHash, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import { besidePublic } from './public-ready.ts'
 import { restartReason } from './published-code.ts'
@@ -59,6 +63,8 @@ export interface MainFiles {
   restart?: string[]
   /** The site's own code, by path in the site, which is read only as it starts. */
   code?: string[]
+  /** Folders whose packages its files change, by path in the site. */
+  packages?: string[]
   /** Templates or definitions changed, so each server looks at them again. */
   views?: true
   /** Files the open workspaces are told of. */
@@ -117,20 +123,13 @@ export const keyedRoots = ({ schemaDir, componentsDir }: FilesDirs) =>
 
 const siteOf = (dirs: FilesDirs) => dirs.siteDir ?? dirname(dirs.schemaDir)
 
-/** Every folder a publish may write in, by how a key in each begins; `deep` where its folders are too. */
+/** Every folder a publish may write in, by how a key in each begins. */
 export const publishedRoots = (dirs: FilesDirs) => [
-  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir, deep: true })),
-  ...(dirs.stylesheetsDir
-    ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir, deep: true }]
-    : []),
-  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir, deep: true }] : []),
-  ...(dirs.publicDir ? [{ prefix: PUBLIC_FILES, dir: dirs.publicDir, deep: true }] : []),
-  ...['routes', 'jobs', 'middleware', 'handlers'].map((name) => ({
-    prefix: `site/${name}/`,
-    dir: join(siteOf(dirs), name),
-    deep: true,
-  })),
-  { prefix: 'site/', dir: siteOf(dirs), deep: false },
+  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir })),
+  ...(dirs.stylesheetsDir ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir }] : []),
+  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir }] : []),
+  ...(dirs.publicDir ? [{ prefix: PUBLIC_FILES as string, dir: dirs.publicDir }] : []),
+  { prefix: 'site/', dir: siteOf(dirs) },
 ]
 
 export function fileAt(dirs: FilesDirs, key: string): string {
@@ -160,8 +159,13 @@ export function saidOnDisk(dirs: FilesDirs, key: string): string | null {
   const [asked, real] = [named(file).join('/'), named(realpathSync.native(file)).join('/')]
   const alike = asked.normalize().toLowerCase() === real.normalize().toLowerCase()
   if (alike && asked.normalize() !== real.normalize()) return null
-  return isPublicFileKey(key) ? publicLineAt(file) : saidOfFile(readFileSync(file))
+  if (isPublicFileKey(key)) return publicLineAt(file)
+  return key.startsWith('site/') ? saidOfCode(file) : saidOfFile(readFileSync(file))
 }
+
+/** The folder on the same disk as a file held as bytes that its copy is written in first. */
+const besideBytes = (dirs: FilesDirs, key: string): string =>
+  isPublicFileKey(key) ? fileAt(dirs, PUBLIC_FILES) : join(siteOf(dirs), '.crombolo')
 
 /** Fails where a file could not be written, before the change is kept. */
 export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
@@ -175,15 +179,16 @@ export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
   }
 }
 
-/** Puts a public file in place: the one made ready, or its bytes from where they are kept. */
+/** Puts a file held as bytes in place: the one made ready, or its bytes from where they are kept. */
 async function putPublic(
   file: string,
   line: string,
   from: string | undefined,
-  { dir, bytes }: { dir: string; bytes: PublicBytesFor | undefined },
+  { dir, bytes, mode }: { dir: string; bytes: PublicBytesFor | undefined; mode?: number },
 ): Promise<void> {
   const put = (ready: string) => {
     mkdirSync(dirname(file), { recursive: true })
+    if (mode !== undefined) chmodSync(ready, mode)
     renameSync(ready, file)
     moveHash(ready, file)
   }
@@ -205,7 +210,9 @@ export async function putFiles(
   bytes?: PublicBytesFor,
 ): Promise<void> {
   await hashAhead(
-    work.files.filter(({ key }) => isPublicFileKey(key)).map(({ key }) => fileAt(dirs, key)),
+    work.files
+      .filter(({ key, before, after }) => [before, after].some((text) => heldAsBytes(key, text)))
+      .map(({ key }) => fileAt(dirs, key)),
   )
   const next = work.files.map((file) => ({
     ...file,
@@ -249,17 +256,24 @@ export async function putFiles(
     if (each.after !== null) {
       const file = fileAt(dirs, each.key)
       const from = ready(each)
-      if (isPublicFileKey(each.key)) {
-        await putPublic(file, each.after, from, { dir: fileAt(dirs, PUBLIC_FILES), bytes })
+      const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
+      if (heldAsBytes(each.key, each.after)) {
+        await putPublic(file, each.after, from, {
+          dir: besideBytes(dirs, each.key),
+          bytes,
+          ...(mode !== undefined && !isPublicFileKey(each.key) ? { mode } : {}),
+        })
       } else if (from && existsSync(from) && saidOfFile(readFileSync(from)) === each.after)
         renameSync(from, file)
-      else {
-        const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
-        writeFileAtomic(file, bytesOf(each.after), mode)
-      }
+      else writeFileAtomic(file, bytesOf(each.after), mode)
       await done(each)
     }
   tidy()
+  const { siteDir = siteOf(dirs) } = dirs
+  noteFiles(
+    { ...dirs, siteDir },
+    next.filter((file) => file.next !== 'leave').map(({ key, after }) => [key, after]),
+  )
 }
 
 /** The schema store given each definition that changed, where it still has the one from before. */
@@ -290,7 +304,10 @@ export const filesHands = ({
   sendAll,
 }: MainFilesHost): WorkHands<MainFiles> => ({
   steps: {
-    files: (work) => putFiles(dirs(), work, bytes),
+    async files(work) {
+      if (work.packages?.length) markPackagesWait(siteOf(dirs()), work.packages)
+      await putFiles(dirs(), work, bytes)
+    },
     async emptied(work) {
       for (const key of work.emptied ?? []) {
         const folder = fileAt(dirs(), key)

@@ -222,7 +222,7 @@ export default class SiteDeploy extends BaseCommand {
 
     this.say(into.workspace !== undefined ? '\nSending…' : '\nPublishing…')
     const applied = await applyToRemote(this, remote, dir, base, bytes)
-    const { result, published, unwritten, codeLeft } = applied
+    const { result, published, unwritten, notInstalled, codeLeft } = applied
     const { counts, runId, notStaged, notes } = result
     const said = { change: published, runId, workspace: null, remote: to, counts, notStaged, notes }
     if (into.workspace !== undefined)
@@ -247,6 +247,14 @@ export default class SiteDeploy extends BaseCommand {
         'refused',
         `${published ? `The change ${published} is live on ${to}` : `Nothing is live on ${to}`}, but what no change holds could not be written, so it was not restarted.`,
         { details: unwritten },
+      )
+    if (notInstalled)
+      throw new CliError(
+        'refused',
+        `${published ? `The change ${published} is live on ${to}` : `Nothing is live on ${to}`}, but it was not restarted. ${notInstalled}`,
+        published
+          ? { hint: `\`crombolo revert ${published}${profileArg(remote)}\` undoes it.` }
+          : {},
       )
     if (flags['no-restart']) return { ...said, restarted: false }
 

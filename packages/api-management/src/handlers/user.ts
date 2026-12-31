@@ -181,6 +181,11 @@ const GROUP_PROBLEMS: Partial<Record<UserGroupStatus, [number, string, string]>>
     "The administrators group, and a group that can move sites or install code, can't have owners: only an administrator chooses who is in them.",
   ],
   OwnerNotFound: [404, 'Owner not found', 'One of the owner groups could not be found.'],
+  OwnerInFiles: [
+    409,
+    "Kept in the site's files",
+    "A group in the site's files names this group as its owner. Take it off that group first.",
+  ],
   DeclaredInFiles: [
     409,
     "Kept in the site's files",

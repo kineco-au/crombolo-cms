@@ -34,6 +34,7 @@ import {
   fieldsNamed,
   fieldWords,
   inReleaseWords,
+  lackedBelow,
   type MergePlan,
   mergeBlockers,
   putUpBy,
@@ -149,7 +150,7 @@ import {
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
-import type { WorkspaceMerging } from './node-operations.ts'
+import type { PublishMade, WorkspaceMerging } from './node-operations.ts'
 import {
   HIDDEN_ITEM,
   namesJoined,
@@ -221,7 +222,13 @@ import {
 import { losingAsked, losingPagesFor } from './workspace-loss-pages.ts'
 import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
-import { putPublicFile, removePublicFile } from './workspace-public-files.ts'
+import {
+  type PublicFileAnswer,
+  putCodeFile,
+  putPublicFile,
+  removeCodeFile,
+  removePublicFile,
+} from './workspace-public-files.ts'
 import {
   type ApprovedActs,
   approvedActs,
@@ -249,8 +256,18 @@ import {
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
-const ONE_OR_THE_OTHER =
-  'A public file is kept as it is here or as Main has it, never written as text.'
+/** What putting a file in a workspace, or taking one out, answers. */
+const putSaid = (done: PublicFileAnswer & { ok: true }, method: 'PUT' | 'DELETE') => ({
+  path: done.path,
+  ...(done.size === undefined ? {} : { size: done.size }),
+  ...(method === 'PUT' ? { replaced: done.change === 'replaced' } : {}),
+  ...(done.change === 'as-it-is' ? { unchanged: true } : {}),
+})
+
+const oneOrTheOther = (key: string) =>
+  isPublicFileKey(key)
+    ? 'A public file is kept as it is here or as Main has it, never written as text.'
+    : 'This file isn’t text: it is kept as it is here or as Main has it.'
 
 const held = new AsyncLocalStorage<Workspace>()
 
@@ -1579,6 +1596,38 @@ export const cannotPublish = (names: readonly string[]) => {
   return `You can’t publish ${each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${last}` : last}`
 }
 
+/** The pages of a plan that go, or stand elsewhere, by themselves and not with one above them. Pure. */
+const placedApart = (pending: MergePlan['pending'], workspace?: number): ReadonlySet<string> =>
+  new Set(
+    pending.flatMap(({ pending: { kind, key } }) =>
+      // What a workspace has moved is read where it has it; an undo's moves are in its plan alone.
+      key && (kind === 'trash' || kind === 'delete' || (kind === 'move' && workspace === undefined))
+        ? [normaliseUuid(key)]
+        : [],
+    ),
+  )
+
+/** What a plan deletes along with a page that the person may not (story 1250). */
+async function belowRefusals(
+  db: Db,
+  principal: Principal,
+  { pending }: MergePlan,
+  workspace?: number,
+): Promise<string[]> {
+  const apart = placedApart(pending, workspace)
+  const out: string[] = []
+  for (const { pending: gone } of pending) {
+    if ((gone.kind !== 'trash' && gone.kind !== 'delete') || gone.key === null) continue
+    if ((asKind(gone.objectKind) ?? 'document') !== 'document') continue
+    const lacked = await lackedBelow(db, principal, gone.key, { workspace, apart })
+    if (lacked > 0)
+      out.push(
+        `You may not delete ${lacked} ${lacked === 1 ? 'page' : 'pages'} below "${gone.name}".`,
+      )
+  }
+  return out
+}
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
@@ -1674,6 +1723,8 @@ export async function mergeRefusals(
         `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} the ${KIND_WORDS[kind]} "${pending.name}".`,
       )
   }
+
+  out.push(...(await belowRefusals(db, principal, plan, workspace?.id)))
 
   // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
   for (const draft of drafts) {
@@ -2267,6 +2318,22 @@ export function createWorkspacesApi(
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
         ...(until === undefined ? {} : { until }),
+        made: async (made) => {
+          for (const one of chosen) options.onClosed?.(one.key)
+          await ending.mail()
+          await untils.makeDue()
+          afterWrite(() => void goLive.recheckOthers())
+          const together =
+            chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
+          for (const one of chosen)
+            await audit(
+              principal,
+              'Publish',
+              one,
+              `Published "${one.name}"${together}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${namesSaid(made.warnings)}`,
+              client,
+            )
+        },
       }),
     ).catch(async (thrown: unknown) => {
       const error = asRequestRefused(thrown)
@@ -2284,22 +2351,6 @@ export function createWorkspacesApi(
         },
         409,
       )
-    if (!outcome.rehearsed) {
-      for (const one of chosen) options.onClosed?.(one.key)
-      await ending.mail()
-      await untils.makeDue()
-      afterWrite(() => void goLive.recheckOthers())
-      const together =
-        chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
-      for (const one of chosen)
-        await audit(
-          principal,
-          'Publish',
-          one,
-          `Published "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
-          client,
-        )
-    }
     return json(publishedAs(outcome))
   }
 
@@ -2359,6 +2410,8 @@ export function createWorkspacesApi(
       imported?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
+      /** What follows it at once, before its packages are installed. */
+      made?: (outcome: PublishMade) => Promise<void>
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
       until?: WorkspaceUntil | null | undefined
     },
@@ -2400,13 +2453,17 @@ export function createWorkspacesApi(
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.told === undefined ? {} : { told: run.told }),
         ...(run.until === undefined ? {} : { until: run.until }),
+        made: async (made) => {
+          await ending.mail()
+          await run.made?.(made)
+        },
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error
         return { ok: false as const, blockers: [error.message] }
       })
     if (!outcome.ok) return { refusals: [], blockers: outcome.blockers }
-    await ending.mail()
+    if (outcome.rehearsed) await ending.mail()
     return {
       refusals: [],
       blockers: [],
@@ -2553,17 +2610,20 @@ export function createWorkspacesApi(
         ...asked,
         rehearse: false,
         ...(scheduled ? { scheduledFor: scheduled.at } : {}),
+        made: async (made) => {
+          if (!made.changeId) return
+          options.onClosed?.(fresh.key)
+          await audit(
+            sender,
+            'Publish',
+            fresh,
+            `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(made.warnings)}`,
+            scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(fresh.key)
-      await audit(
-        sender,
-        'Publish',
-        fresh,
-        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(done.warnings)}`,
-        scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
-      )
       return {
         ok: true,
         changeId: done.changeId,
@@ -2681,17 +2741,19 @@ export function createWorkspacesApi(
         rehearse: false,
         uncovered: true,
         scheduledFor: scheduled.at,
+        made: async (made) => {
+          options.onClosed?.(one.key)
+          await audit(
+            principal,
+            'Publish',
+            one,
+            `Published "${one.name}": ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s), ${scheduled.said()}${namesSaid(made.warnings)}`,
+            NOBODY_ASKING,
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(one.key)
-      await audit(
-        principal,
-        'Publish',
-        one,
-        `Published "${one.name}": ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s), ${scheduled.said()}${namesSaid(done.warnings)}`,
-        NOBODY_ASKING,
-      )
       return { ok: true }
     },
     settle: async (one) => {
@@ -4156,7 +4218,7 @@ export function createWorkspacesApi(
     return json({
       item: { path: schema.shown(item.path), name: item.name },
       // One answered with a side alone, never with a text.
-      code: !isPublicFileKey(item.path),
+      code: !(await schema.isBytes(found.id, item.path)),
       changedInMain: against?.behind === true,
       cards: shownCards(item.path, against ? fileCards(against.now, against.mine) : []),
       clashes: shownCards(item.path, asking?.clashes ?? []),
@@ -4249,8 +4311,11 @@ export function createWorkspacesApi(
         )
       )
         return refused('The text still holds conflict markers.', 400)
-      if (Object.values(answers).some((a) => typeof a === 'object') && isPublicFileKey(item.path))
-        return refused(ONE_OR_THE_OTHER, 400)
+      if (
+        Object.values(answers).some((a) => typeof a === 'object') &&
+        (await schema.isBytes(found.id, item.path))
+      )
+        return refused(oneOrTheOther(item.path), 400)
       if (
         Object.values(answers).some((a) => typeof a === 'object') &&
         !mayWriteText(principal, item.path)
@@ -5535,33 +5600,47 @@ export function createWorkspacesApi(
         })
       }),
     ),
-    // Story 377: a file the site reads only as it starts, carried to the merge.
-    write(
-      'PUT',
-      ':key/site-files',
-      'content',
-      inOne(async ({ principal, body }, { found }) => {
-        const schema = options.schema?.()
-        if (!schema) return undefined
-        if (!mayChangeArea(principal, 'siteCode'))
-          return refused('Changing the site’s own code needs "Install code on this site".', 403)
-        if (options.codeFromHost?.())
-          return refused(
-            'This site’s code is installed elsewhere, so a workspace can’t change it.',
-            409,
-          )
-        if (found.state === 'merged') return refused('This workspace was published already.', 409)
-        const asked = await body()
-        const path = typeof asked.path === 'string' ? asked.path : ''
-        const text =
-          typeof asked.text === 'string' ? asked.text : asked.text === null ? null : undefined
-        if (text === undefined || !(await schema.carry(found.id, path, text)))
-          return refused(
-            'Name the package, the config, or a route, job or middleware file, with its text or null.',
-            400,
-          )
-        return json({ path, takesEffect: 'at publish' })
-      }),
+    // Story 377: a file the site reads only as it starts, carried to the merge: its text or null, or
+    // with `?path=` the file itself, whether or not it is text (story 1259).
+    ...(['PUT', 'DELETE'] as const).map((method) =>
+      write(
+        method,
+        ':key/site-files',
+        'content',
+        inOne(async ({ request, principal, body }, { found }) => {
+          const schema = options.schema?.()
+          if (!schema) return undefined
+          if (!mayChangeArea(principal, 'siteCode'))
+            return refused('Changing the site’s own code needs "Install code on this site".', 403)
+          if (options.codeFromHost?.())
+            return refused(
+              'This site’s code is installed elsewhere, so a workspace can’t change it.',
+              409,
+            )
+          if (found.state === 'merged') return refused('This workspace was published already.', 409)
+          const named = new URL(request.url).searchParams.get('path')
+          if (method === 'DELETE' || named !== null) {
+            const at = { workspace: found.id, path: named ?? '' }
+            const limit = options.maxUploadBytes?.() ?? Number.POSITIVE_INFINITY
+            const done =
+              method === 'PUT'
+                ? await putCodeFile(db, schema, request, { ...at, limit })
+                : await removeCodeFile(schema, at)
+            if (!done.ok) return refused(done.says, done.status)
+            return json({ ...putSaid(done, method), takesEffect: 'at publish' })
+          }
+          const asked = await body()
+          const path = typeof asked.path === 'string' ? asked.path : ''
+          const text =
+            typeof asked.text === 'string' ? asked.text : asked.text === null ? null : undefined
+          if (text === undefined || !(await schema.carry(found.id, path, text)))
+            return refused(
+              'Name the package, the config, or a route, job or middleware file, with its text or null.',
+              400,
+            )
+          return json({ path, takesEffect: 'at publish' })
+        }),
+      ),
     ),
     // Story 1221: `?path=images/logo.png`, put in `public/` or taken from it at the publish.
     ...(['PUT', 'DELETE'] as const).map((method) =>
@@ -5589,12 +5668,7 @@ export function createWorkspacesApi(
                 })
               : await removePublicFile(schema, { workspace: found.id, path })
           if (!done.ok) return refused(done.says, done.status)
-          return json({
-            path: done.path,
-            ...(done.size === undefined ? {} : { size: done.size }),
-            ...(method === 'PUT' ? { replaced: done.change === 'replaced' } : {}),
-            ...(done.change === 'as-it-is' ? { unchanged: true } : {}),
-          })
+          return json(putSaid(done, method))
         }),
       ),
     ),
@@ -6010,7 +6084,8 @@ export function createWorkspacesApi(
           return refused('The site’s code is locked, so this file is not changed here.', 409)
         if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text))
           return refused('The text still holds conflict markers.', 400)
-        if ('text' in answer && isPublicFileKey(key)) return refused(ONE_OR_THE_OTHER, 400)
+        if ('text' in answer && (await schema.isBytes(found.id, key)))
+          return refused(oneOrTheOther(key), 400)
         if ('text' in answer && !mayWriteText(principal, key)) return refused(ROWS_HIDDEN, 403)
         // Story 730: one with its copy on another site, rather than with Main.
         const against = typeof asked.against === 'string' ? asked.against : undefined

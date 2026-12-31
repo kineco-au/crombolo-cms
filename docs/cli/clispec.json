@@ -18411,7 +18411,7 @@
         {
           "name": "hidden",
           "type": "integer",
-          "description": "ones you may not open, which stay"
+          "description": "ones you may not open, or not delete with all below them, which stay"
         },
         {
           "name": "files",
@@ -30555,6 +30555,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": [
@@ -30598,6 +30608,18 @@
               }
             ]
           }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal"]
@@ -30846,6 +30868,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
@@ -30966,6 +30998,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave the database as it is"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": [
@@ -31020,9 +31062,19 @@
           "type": "string",
           "required": true,
           "description": "the group's alias"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
       "name": "users groups update",
@@ -33702,6 +33754,112 @@
       ],
       "errors": ["usage", "internal", "auth", "not_found"],
       "outcomes": ["problems_found"]
+    },
+    {
+      "name": "workspace code remove",
+      "description": "remove a file of the site’s own code in a workspace, or take out one it added",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "its path in the site’s folder"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+    },
+    {
+      "name": "workspace code set",
+      "description": "add a file of the site’s own code to a workspace, or replace one",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "name": "size",
+          "type": "integer"
+        },
+        {
+          "name": "replaced",
+          "type": "boolean",
+          "description": "whether there was a file at that path"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": true,
+          "description": "the file on this machine"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--as",
+          "type": "string",
+          "description": "its path in the site’s folder"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
     },
     {
       "name": "workspace comment",

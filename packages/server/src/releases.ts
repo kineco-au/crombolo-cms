@@ -302,6 +302,8 @@ export interface ReleasesOptions {
       goesAhead?: boolean
       /** Story 920: who is told why it is refused; null where it is kept for more than one. */
       told: Principal | null
+      /** What follows it at once, before its packages are installed. */
+      made?(outcome: Extract<WorkspaceMergeOutcome, { ok: true }>): Promise<void>
     },
   ): Promise<Outcome>
   /** What follows a publish's commit, for each. */
@@ -1361,6 +1363,16 @@ export function createReleases(options: ReleasesOptions) {
           return undefined
         },
         closing: closing.closing,
+        made: async (made) => {
+          for (const one of members) options.closed(one)
+          await publishedAudit(
+            setter,
+            release,
+            ready,
+            made,
+            scheduledSaid(goLive.at, new Date(now.getTime() + Date.now() - started)),
+          )
+        },
       })
       const refusal = met.refusals[0]
       const blocker = met.blockers[0]
@@ -1375,14 +1387,6 @@ export function createReleases(options: ReleasesOptions) {
         )
         return await failed(why.reason, why.about)
       }
-      for (const one of members) options.closed(one)
-      await publishedAudit(
-        setter,
-        release,
-        ready,
-        met.outcome,
-        scheduledSaid(goLive.at, new Date(now.getTime() + Date.now() - started)),
-      )
       options.nudge()
       trials.over(release.key)
       await releases().settled(id)
@@ -1908,6 +1912,11 @@ export function createReleases(options: ReleasesOptions) {
           return stopped === AGAIN ? GO_LIVE_SAID.meanwhile : stopped
         },
         closing: closing.closing,
+        made: async (made) => {
+          for (const one of members) options.closed(one)
+          options.nudge()
+          await publishedAudit(principal, release, ready, made)
+        },
       })
       if (met.refusals.length > 0)
         throw new RequestRefused(
@@ -1917,9 +1926,6 @@ export function createReleases(options: ReleasesOptions) {
         )
       if (met.blockers.length > 0) throw await cannotGo(met, members, accepted, principal)
       if (asks.rehearse) return met.outcome
-      for (const one of members) options.closed(one)
-      options.nudge()
-      await publishedAudit(principal, release, ready, met.outcome)
       recheck()
       return met.outcome
     },

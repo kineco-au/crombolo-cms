@@ -31,7 +31,7 @@ Shown by failing tests the same day, and mended with it:
 - The older tree routes of the bin (`root`, `children`, `siblings`, and `original-parent` for a page) named every deleted item. They leave out what the reader may not open, and count only the rest.
 - `crombolo recycle-bin empty` named media and Library items its reader may not open in its plan, and `POST recycle-bin/empty` deleted any key it was sent, one its own plan said would stay among them. The plan names none of them and counts them as staying, and the route passes over them.
 
-What is inside an item isn't asked: restoring or deleting one the reader may open takes what is in it along, and the back office's list says how many of those there are.
+What is inside an item isn't asked when it is restored: what is in it comes along, and the back office's list says how many of those there are. Deleting one asked nothing of what is inside it either, which `1250` puts right: a page goes only where every page below it is the person's to open and delete.
 
 **Decided by the maintainer, 2026-12-31:** *Empty* deletes what its reader may open and leaves the rest, in the back office as from the command line, and says how many stay. Its question counts only what goes. It deleted everything of its kind before.
 

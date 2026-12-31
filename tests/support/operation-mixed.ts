@@ -506,6 +506,16 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
       if (own) own.name = doing.s.fresh('Field')
     }),
   ),
+  /** A file the site reads as it starts, in the change with the rest (story 1220). */
+  writeStartUpFile: {
+    kinds: ['type'],
+    only: 'a workspace',
+    run: ({ s, workspace }) =>
+      s.send('PUT', `${WORKSPACES}/${workspace}/site-files`, {
+        path: 'routes/said.ts',
+        text: `export default ${JSON.stringify(s.fresh('Said'))}\n`,
+      }),
+  },
   undo: {
     kinds: ITEMS,
     run: ({ s, key, workspace }) =>

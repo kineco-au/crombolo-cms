@@ -123,7 +123,9 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import { createHostedGroups, type HostedGroupsOptions } from './hosted-groups.ts'
 import { filesToDelete } from './import-deletes.ts'
+import { BUNDLE_OPTIONS, importOptions } from './import-options.ts'
 import {
   type ImportAsked,
   type ImportStageOutcome,
@@ -198,6 +200,7 @@ import { mayWriteDefinitions } from './schema-follow.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
+import { packagesWaiting } from './site-packages.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
@@ -316,6 +319,8 @@ export interface RemoteOptions {
   onAccessChange?: () => void
   /** The server's own user ports, as the Users section uses them; absent, made over the database. */
   userPorts?: () => Pick<UserPorts, 'users' | 'groups'> | undefined
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  handover?: HostedGroupsOptions['handover']
   /** When this node began waiting for a background worker that is not running (story 223), or null. */
   jobsWaitingSince?: () => string | null
   /** The extension activity recorder's flush and the counts' window (story 362); absent, those routes are not offered. */
@@ -908,6 +913,16 @@ export function createRemote(options: RemoteOptions): Remote {
     problem,
     levelRefusal: () =>
       atLeast('content') ? undefined : notAtLevel('content', 'changes to users'),
+    ...(options.schema && options.handover
+      ? {
+          groups: createHostedGroups({
+            db,
+            config,
+            transfer: options.schema,
+            handover: options.handover,
+          }),
+        }
+      : {}),
   })
 
   const trust = new RemoteTrustRepository(db)
@@ -1348,13 +1363,7 @@ export function createRemote(options: RemoteOptions): Remote {
   }
 
   /** The options a site apply was sent with, in `Crombolo-Options` (story 167). */
-  const applyOptions = (request: Request) => {
-    let raw: Record<string, unknown> = {}
-    try {
-      raw = JSON.parse(request.headers.get('crombolo-options') ?? '{}') as Record<string, unknown>
-    } catch {
-      raw = {}
-    }
+  const applyOptions = (raw: Record<string, unknown>) => {
     const resolutions =
       raw.resolutions && typeof raw.resolutions === 'object'
         ? (raw.resolutions as Record<string, NodeResolutions>)
@@ -1440,7 +1449,9 @@ export function createRemote(options: RemoteOptions): Remote {
     const declared = request.headers.get('crombolo-sha256')?.toLowerCase()
     if (!declared || !/^[0-9a-f]{64}$/.test(declared))
       return problem(400, { code: 'hash-required', title: 'Crombolo-Sha256 is required' })
-    const asked = applyOptions(request)
+    const sent = importOptions(request.headers.get('crombolo-options'), BUNDLE_OPTIONS)
+    if ('refused' in sent) return problem(400, { code: 'bad-options', title: sent.refused })
+    const asked = applyOptions(sent.asked)
     // Story 1120: ignored, what it asked to publish would be left waiting with nobody told.
     if (asked.publishedAtOnce)
       return problem(400, {
@@ -1561,7 +1572,7 @@ export function createRemote(options: RemoteOptions): Remote {
         : installsRefused(
             [...code, ...deleteFiles].map((file) => file.path),
             goes,
-            heldByChange,
+            (path) => heldByChange(path),
           )
       if (uninstallable.length > 0)
         return problem(409, {
@@ -1677,6 +1688,7 @@ export function createRemote(options: RemoteOptions): Remote {
         asked.deploys && !asked.workspace && result.staged !== undefined && live
           ? await deployRest(input, carried, config)
           : undefined
+      const notInstalled = live ? await packagesWaiting(db, config.siteDir) : undefined
       if (result.staged !== undefined) {
         await audit(
           principal,
@@ -1701,6 +1713,7 @@ export function createRemote(options: RemoteOptions): Remote {
           change: result.staged?.change ?? null,
           staysDown: result.staged?.staysDown ?? [],
           ...(rest ? { rest } : {}),
+          ...(notInstalled ? { notInstalled } : {}),
           notStaged: result.staged?.notStaged ?? result.notStaged ?? [],
           codeLeftOut: codeLeft,
           notes: result.staged?.notes ?? result.notes ?? [],

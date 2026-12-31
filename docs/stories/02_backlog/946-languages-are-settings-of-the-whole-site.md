@@ -55,6 +55,14 @@ Settled here: what every language shares comes in as it would. A language left o
 
 **Decided by the maintainer, 2026-12-30:** a language not shown yet can be mandatory, and counts as mandatory only once it is shown. Until then nothing is refused for want of it. Showing it says first how many live pages have nothing published in it; they stay live in their other languages, and need it at their next publish. `crombolo languages update --shown` says the number too.
 
+**From people who host Crombolo, 2026-12-31** (from reading their code; nothing run). Languages reach their sites with content today in three ways: a move from another CMS by `contentImport()` with `firstContent: true`, which may go into a site that has content; a whole first site put over its live site by a replace, where the first site has gained a language; and an ordinary publish that adds one, carried as a change. They accept that each is refused by name before anything is written, and will add the language first, provided the way to add it is in the same release. **To be decided by the maintainer** whether a host gets these in its own process; they ask for:
+
+- **What is missing, as data:** `contentImport` with a check, and staging a change, list the languages the site lacks with code, name, fallback, mandatory and default, not only in a sentence.
+- **Adding, changing and removing a language in process** on a site in use, `vouchedBy: 'host'`, with no restart, taken up by every server, and where content editing is locked. Adding one that is there does nothing. A removal counts first what it takes away.
+- **`languages` as an option of `contentImport()`**, as `--languages` is of the command.
+- **Nothing broken in between:** a language added just before an import, mandatory or not, takes no page down and stops none being published until it is shown, and one with no content is in nothing visitors see. The switch above and the decision on a mandatory language not shown yet are meant to give this: a test says so for a host's order of work (add, not shown; import; show).
+- **Two servers a few minutes apart:** a change made on 0.117 that carries a language, published once the receiving site is on this release, is refused by name as any other, and adds no language. The release notes say so.
+
 **Drawn on a design board first:** the *Languages* list with the mark of one not shown; the language's editor with the switch, for an ordinary, a mandatory and the default language; showing it, with how many pages
 go live; removing one, with the workspaces that hold something in it; the screen while a workspace is open, read only, with the way to Main; the mark in the language picker of a page; and what a workspace says of a change left out at the upgrade.
 

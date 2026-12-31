@@ -448,6 +448,9 @@ the command line with `--profile` and MCP. No command was added for it.
   no folder for blueprints still starts pages from any.
 - **What can't be named is counted:** clearing the times of a page and those below is refused with how many pages are in the way, and
   emptying the recycle bin leaves what the person may not open in it, and says how many (`hidden`).
+- **Deleting a page asks *Delete* of every page below it too** (story `1250`), as they go with it. That is so for moving it to the recycle bin and for deleting it, in Main and in a workspace, and is asked again of whoever publishes that workspace or
+  undoes a change that made the page. Where one isn't theirs to delete, nothing goes and the refusal has a count and no names: *You may not delete 1 page below it, so nothing was deleted.*
+  - One in the recycle bin is theirs to delete for good only where they may open and delete every page that went with it. *Empty*, and `crombolo recycle-bin empty`, leave the others and count them as staying.
 - **A members-only page** is drawn from a visit's temporary store, or round a temporary order, only for a member who may see it, or for
   someone previewing who may read it.
 

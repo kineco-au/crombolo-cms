@@ -155,6 +155,11 @@ export const subEditors = userGroup({
   administrator fills. A language the site does not have stops the sync, naming the group.
 - **Removing a file leaves the group,** as one made in Users, so taking a file
   away never takes its members' access away unannounced.
+- **`crombolo users groups` changes the file and the database together** (stories 251 and
+  1255): `new`, `update`, `export` and `remove` in the site's folder, or with `--profile` on a
+  hosted site, at once, for an administrator signed in as themselves. `remove` takes the group
+  away too, moving its people with `--move-users-to`. A hosted site's change is in its own files
+  only: bring it into the site's code, or the next deploy of older files puts the group back.
 - Bundles and site files carry `schema/user-groups/` with the rest of `schema/`.
 - **Over the remote, a group's file is an administrator's to bring** (story 482). A
   change, a schema edit or a bundle carrying one that is new, or differs from the site's,
@@ -900,6 +905,13 @@ is the one comparison. A pending property's name arrives in the editor as
 — and publish validation, the published model and the create menu all consult
 the same flag.
 
+**A site can go to a lower version** (story 1261): a replace takes the package's files whatever their version, and the undo
+of an import can put the older ones back. What the site keeps would then wait for a version it was already at. So as a sync at the
+site's current state ends, and as one with nothing new does, every type and field marked with a state the site has gone back from
+is marked with the state it is at (`moveOvertakenMarkers`, `overtaken-states.ts`). A state only prepared by `upgrade check --fix`
+is not one the site was at, so what it made still waits, and so does what a file's `since` holds back. An older server beside a
+newer one is not affected: the newer's state is the last, so nothing is overtaken.
+
 Framework-shipped schema (the built-in data types) uses the same key compared
 against the framework version. `until` is the symmetric marker for the contract
 side — *removed in 3.0* — and belongs to the same mechanism.
@@ -1368,6 +1380,13 @@ Removing a property from a file does **not** delete anything:
 - **A field given another alias with its `key` kept is renamed, not removed** (story 977). The sync names it
   once, as `renamed article.summary to intro`, and keeps its values. Prepared ahead of a cut-over, it is
   `article.summary (rename to intro)` among what waits.
+- **A name can pass from one definition to another in one sync** (story 1251): a type or data type renamed with another
+  under its old name, one renamed to a removed one's, or two that change names. Each is known by its key, and types
+  leave their names before any is saved (`namesTaken`, `names-taken.ts`). Prepared ahead of a cut-over, a removed type's
+  name can't be given to another yet, and the sync says so.
+- **A file with no `key` means the definition with its derived key**, where the site has it, whatever has the alias now,
+  and else the one with its alias (story 1251, `keysClaimed`). So files put back by an undo give each type, field and
+  data type its own name again.
 - **Reintroducing the property revives it.** By `key` when the file still has
   one. When a hand-edited file re-adds the alias *without* a key, the sync
   matches a retired property of that alias on the same type and revives it,

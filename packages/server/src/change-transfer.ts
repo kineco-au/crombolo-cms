@@ -14,6 +14,7 @@ import { planWorkspaceMerge, previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '
 import {
   type DocumentAggregate,
   fitMedia,
+  heldAsBytes,
   isFileObjectKey,
   isPublicFileKey,
   type MediaItemAccess,
@@ -192,6 +193,7 @@ import {
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import { mayHoldCode, saidOfCode } from './held-code.ts'
 import {
   type DeletesFrom,
   type FilesDeleted,
@@ -214,13 +216,7 @@ import {
   waitsTold,
 } from './openable.ts'
 import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
-import {
-  CODE_LEFT_OUT,
-  type CodeLeftOut,
-  isPackageFile,
-  sentCodeRefused,
-  siteCodeIn,
-} from './published-code.ts'
+import { CODE_LEFT_OUT, type CodeLeftOut, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
@@ -241,12 +237,7 @@ import {
 import { readUdt, type UdtItem } from './udt.ts'
 import { publicTooLarge } from './upload-limit.ts'
 import { fileName } from './workspace-marks.ts'
-import {
-  changeFileProblem,
-  MEMBER_TYPE_PLACE,
-  SITE_FILES,
-  WORKFLOW_PLACE,
-} from './workspace-schema.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -456,9 +447,8 @@ export function siteFileKey(path: string): string | undefined {
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
   if (!path.startsWith(`${CODE_DIR}/`)) return undefined
-  // The files packages are installed from stay out until a publish installs them (story 1220).
   const own = path.slice(CODE_DIR.length + 1)
-  return SITE_FILES.test(own) && !isPackageFile(own) ? `site/${own}` : undefined
+  return mayHoldCode(own) ? `site/${own}` : undefined
 }
 
 /** Where a whole site's bundle carries its dictionary. */
@@ -2874,7 +2864,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
       let typesChanged = false
       for (const file of change.files) {
-        // A workspace holds the dictionary only once it changes it: until then it is Main's.
         const now = versioned.text(
           file.path,
           (await store.files(workspace.id, file.path)).get(file.path) ??
@@ -5288,13 +5277,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
     const leavesCode = await options.codeLeftOut?.()
     let codeLeft = false
-    /** Its public files, each where the bundle has it (story 1221). */
+    /** Its files held as bytes, each where the bundle has it (stories 1221, 1259). */
     const publicOnDisk = new Map<string, string>()
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
       if (leavesCode && path.startsWith(`${CODE_DIR}/`)) {
         const own = `site/${path.slice(CODE_DIR.length + 1)}`
-        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text())) {
+        if ((await options.schema()?.textNow?.(own)) !== saidOfCode(onDisk)) {
           leftOut.push(path)
           codeLeft = true
         }
@@ -5330,7 +5319,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           'It carries a file no change may',
           `Its file "${path}" ${problem}.`,
         )
-      if (key) after.files[key] = await Bun.file(onDisk).text()
+      if (key?.startsWith('site/')) {
+        const said = saidOfCode(onDisk)
+        after.files[key] = said
+        if (heldAsBytes(key, said)) publicOnDisk.set(key, onDisk)
+      } else if (key) after.files[key] = await Bun.file(onDisk).text()
       else if (path === SITE_DICTIONARY) {
         const lines = siteDictionaryLines(await Bun.file(onDisk).text())
         if (lines !== undefined) after.files[WORKSPACE_DICTIONARY] = lines

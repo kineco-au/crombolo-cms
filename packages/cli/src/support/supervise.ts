@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
+import { installBeforeStart } from '@crombolo/server/folder-install'
 import type { Subprocess } from 'bun'
 
 /** Set on the server child, so `start` serves instead of supervising. */
@@ -188,6 +189,13 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
   let restarting: Promise<Outcome> | undefined
   const alone = stopsFirst(process.constrainedMemory())
   const retired = new Set<Subprocess>()
+  const leaving = new AbortController()
+
+  /** Before a server reads the site's code: the packages of what was published, where they wait. */
+  const packagesFirst = async () => {
+    const why = await installBeforeStart(siteDir, { signal: leaving.signal }).catch(String)
+    if (why && !stopping) process.stderr.write(`crombolo: ${why}\n`)
+  }
 
   const spawnChild = (asRestart: boolean): Child => {
     let readied: (port: number | undefined) => void = () => {}
@@ -258,7 +266,11 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
   }
 
   /** Starts a new server and waits until it serves, or has failed. */
-  const boot = async (): Promise<{ next: Child; failed?: string }> => {
+  const boot = async (): Promise<
+    { next: Child; failed?: string } | { next?: undefined; failed: string }
+  > => {
+    await packagesFirst()
+    if (stopping) return { failed: STOPPING }
     const next = spawnChild(true)
     replacing = next
     const timer = setTimeout(() => next.proc.kill('SIGKILL'), READY_MS)
@@ -285,7 +297,7 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
   /** The new server beside the old one, which goes once the new one serves. */
   const swap = async (): Promise<Outcome> => {
     const { next, failed } = await boot()
-    if (failed) return { ok: false, reason: failed }
+    if (!next || failed) return { ok: false, reason: failed ?? STOPPING }
     const old = current
     serveWith(next)
     if (old) {
@@ -315,12 +327,12 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
     }
     if (stopping) return { ok: false, reason: STOPPING }
     const { next, failed } = await boot()
-    if (!failed) {
+    if (next && !failed) {
       serveWith(next)
       return { ok: true }
     }
-    if (!stopping) failedWith = next.proc.exitCode || 1
-    return { ok: false, reason: failed, stopped: true }
+    if (!stopping) failedWith = next?.proc.exitCode || 1
+    return { ok: false, reason: failed ?? STOPPING, stopped: true }
   }
   /** What to leave with, when a new server did not start and nothing is left serving. */
   let failedWith: number | undefined
@@ -362,6 +374,7 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
       leave(130)
     }
     stopping = true
+    leaving.abort()
     setTimeout(() => {
       for (const child of [current, replacing]) child?.proc.kill('SIGKILL')
       leave(130)
@@ -379,6 +392,7 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
     if (!stopping && current) void restart()
   })
 
+  await packagesFirst()
   const first = spawnChild(false)
   current = first
   watch(first)

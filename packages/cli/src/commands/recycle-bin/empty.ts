@@ -65,7 +65,11 @@ export default class RecycleBinEmpty extends BaseCommand {
         },
       },
       { name: 'kept', type: 'integer', description: 'trashed too recently, or at an unknown time' },
-      { name: 'hidden', type: 'integer', description: 'ones you may not open, which stay' },
+      {
+        name: 'hidden',
+        type: 'integer',
+        description: 'ones you may not open, or not delete with all below them, which stay',
+      },
       {
         name: 'files',
         type: 'integer',
@@ -101,7 +105,7 @@ export default class RecycleBinEmpty extends BaseCommand {
         )
       if (kept > 0)
         this.say(`  keeps    ${kept} item(s) trashed too recently, or before the date was recorded`)
-      if (hidden > 0) this.say(`  keeps    ${hidden} item(s) you may not open`)
+      if (hidden > 0) this.say(`  keeps    ${hidden} item(s) you may not open or delete`)
       if (left) this.say('  keeps    the Library’s recycle bin, which you may not empty')
       if (files)
         this.say(

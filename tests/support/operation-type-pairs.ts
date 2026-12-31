@@ -3,6 +3,7 @@
  * the type deleted and made again, and what was done undone, with an item of it to lose text from.
  */
 import { describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
@@ -35,6 +36,8 @@ const TYPES = {
   unused: PAGE,
   /** With a template beside it, and nothing made of it (story 1205). */
   'with a template': PAGE,
+  /** With a file beside it that the site reads as it starts (story 1220). */
+  'with a start-up file': PAGE,
 } as const
 export type Of = keyof typeof TYPES
 const itemKind = (of: Of) =>
@@ -112,6 +115,17 @@ async function placesOf(s: OperationsSite, workspace?: number): Promise<Lines> {
   return lines
 }
 
+/** The start-up file as it is in Main or a workspace. */
+async function codeIn(s: OperationsSite, workspace?: number): Promise<string | undefined> {
+  if (workspace) {
+    const changes = await new WorkspaceFileRepository(s.db).changes(workspace, CODE)
+    const own = changes.find(({ path }) => path === CODE)
+    if (own) return own.now ?? undefined
+  }
+  const file = join(s.h.server.config.siteDir, CODE.slice('site/'.length))
+  return existsSync(file) ? readFileSync(file, 'utf8') : undefined
+}
+
 async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   const { s } = t
   const lines = new Map<string, string>()
@@ -144,6 +158,10 @@ async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   else await answer.text()
   if (t.of === 'with a template')
     for (const [line, says] of await placesOf(s, own || undefined)) lines.set(line, says)
+  if (t.of === 'with a start-up file') {
+    const code = await codeIn(s, own || undefined)
+    if (code !== undefined) lines.set('the code', code)
+  }
   for (const [n, key] of t.items.entries()) {
     const path = `/${itemKind(t.of)}/${key}`
     const has = await valuesAt(s, path, workspace)
@@ -211,8 +229,18 @@ interface TypeOperation {
 const NO_TYPE = 'the type is gone'
 const NO_FIELD = 'the field is gone'
 const NO_TEMPLATE = 'the template is gone'
+const NO_CODE = 'the start-up file is gone'
+const CODE = 'site/routes/kept.ts'
 /** Tried on a type that has a template beside it, and no other is. */
 export const TEMPLATED = ['move to a folder', 'delete the template']
+/** Tried in a workspace alone, which is where such a file is changed. */
+const CODED = ['write its code', 'delete its code']
+const codeAfter = (now: Lines) => `export default ${(now.get('the code')?.length ?? 0) + 1}\n`
+const putCode = (t: TypeSite, text: string | null, workspace?: string) =>
+  t.s.send('PUT', `${WORKSPACES}/${workspace}/site-files`, {
+    path: CODE.slice('site/'.length),
+    text,
+  })
 
 /** The lines of one field, under another name or none. */
 function fieldTo(now: Lines, from: string, to: string | undefined): Map<string, string> {
@@ -409,6 +437,17 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
         ? new Map([...now].filter(([line]) => line !== 'the template'))
         : NO_TEMPLATE,
   },
+  'write its code': {
+    says: 'its start-up file written',
+    run: (t, now, workspace) => putCode(t, codeAfter(now), workspace),
+    meant: (_t, now) => new Map(now).set('the code', codeAfter(now)),
+  },
+  'delete its code': {
+    says: 'its start-up file deleted',
+    run: (t, _now, workspace) => putCode(t, null, workspace),
+    meant: (_t, now) =>
+      now.has('the code') ? new Map([...now].filter(([line]) => line !== 'the code')) : NO_CODE,
+  },
   undo: {
     says: 'what was done to it undone',
     // Asked by the runner, which knows what is undone.
@@ -454,6 +493,14 @@ export function typePairs(where: Where): TypePair[] {
 export function whyNotTyped({ of, where, first, then }: TypePair): string | undefined {
   if ([first, then].some((name) => (of === 'with a template') !== TEMPLATED.includes(name)))
     return 'a type is moved with its template, and that deleted, on one that has one'
+  const coded = [first, then].map((name) => CODED.includes(name))
+  if (of !== 'with a start-up file' && coded.includes(true))
+    return 'the site’s own code is changed alike whatever is beside it'
+  if (of === 'with a start-up file') {
+    if (where !== 'in a workspace') return 'the site’s own code is changed in a workspace alone'
+    if (!coded.includes(true) || [first, then].some((n, i) => !coded[i] && n !== 'undo'))
+      return 'the rest is tried on a type without'
+  }
   if ([first, then].includes('another editor') && of !== 'page' && of !== 'composition')
     return 'what a field holds is converted alike for each, so a page’s own and one it is built with'
   const across = where !== 'in Main' && where !== 'in a workspace'
@@ -529,7 +576,7 @@ export async function typeSite(of: Of): Promise<TypeSite> {
     const t = { s, of, type, made } as TypeSite
     if (of === 'in blocks') await pageWithBlock(s, type)
     if (of === 'with a template') await s.ok('POST', '/template', { name: 'kept', alias: 'kept' })
-    const items = ['unused', 'in blocks', 'with a template'].includes(of)
+    const items = ['unused', 'in blocks', 'with a template', 'with a start-up file'].includes(of)
       ? []
       : [await item(t, 'Kept')]
     const other = await s.opened('Other')
@@ -593,7 +640,7 @@ async function changedThere(t: TypeSite, workspace = t.workspace): Promise<strin
   const { changes } = await t.s.read<{ changes: Array<{ path: string }> }>(
     `${WORKSPACES}/${workspace}/files`,
   )
-  return changes.find((c) => /kept\.type\.ts$/.test(c.path))?.path
+  return changes.find((c) => /kept\.type\.ts$/.test(c.path) || c.path === CODE)?.path
 }
 
 async function step(
@@ -621,6 +668,7 @@ async function step(
     expected === NO_TYPE ||
     expected === NO_FIELD ||
     expected === NO_TEMPLATE ||
+    expected === NO_CODE ||
     expected === 'it is there'
   ) {
     t.steps.push(`${where}, ${name}: ${expected}`)
@@ -759,6 +807,18 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
   }
 }
 
+/** Undoes the publish of a start-up file, which is as it was before. */
+async function publishUndone(t: TypeSite, before: Lines, had: readonly string[]) {
+  const change = (await changesOf(t.s)).find((each) => !had.includes(each))
+  if (!change) return
+  const now = await linesOf(t)
+  const reason = await refusedOr(t, await reverted(t.s, change), now)
+  await closeChanges(t.s)
+  t.steps.push(`undo the publish: ${reason === undefined ? 'done' : `refused: ${reason}`}`)
+  if (reason !== undefined) flag(t, 'refused', [`undoing the publish was refused: ${reason}`])
+  else flag(t, 'undone', differ(before, await linesOf(t)))
+}
+
 /** Another workspace changes the type's words and an item's, and publishes: the rest is as it was. */
 async function publishAnother(t: TypeSite) {
   const { s } = t
@@ -852,7 +912,9 @@ export async function triedTypes(pair: TypePair): Promise<{ faults: Fault[]; ste
       ...inWorkspace(two),
       ...(pair.then === 'undo' && !two ? { undoes: undoesOwn ? did : (earlier.did as Did) } : {}),
     })
+    const had = await changesOf(s)
     if (workspace) await publish(t, workspace, began, one === two)
+    if (pair.of === 'with a start-up file') await publishUndone(t, began, had)
     await publishAnother(t)
   } finally {
     await expectUndamaged(s.h).catch((error: Error) => {

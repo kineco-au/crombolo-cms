@@ -64,7 +64,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
-import { closedInBin, mayOpenPage, openInBin } from './access-pages.ts'
+import { closedInBin, mayOpenPage } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
@@ -92,6 +92,7 @@ import {
   writesEveryProperty,
 } from './policy.ts'
 import { type MadeChange, type RestoreAsChange, restoringAsks } from './restore-change.ts'
+import { deletableInBin, lackedBelow, lackedSaid } from './rights-below.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A page as a save sends it. */
@@ -945,22 +946,37 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   /** The pages of a selection the actor may not `kind`, as one refusal naming each. */
+  /** Why a page of their own doesn't go: what is below it goes too, and some isn't theirs to delete. */
+  const lackingBelow = async (
+    actor: Actor,
+    key: string,
+    inBin = false,
+  ): Promise<string | undefined> => {
+    if (actor.kind !== 'user') return undefined
+    const lacked = await lackedBelow(db, actor.principal, key, { workspace, inBin })
+    return lacked > 0 ? lackedSaid(lacked) : undefined
+  }
+
   const deniedOf = async (
     actor: Actor,
     kind: WriteKind,
     found: readonly NodeRow[],
   ): Promise<(Refusal & { blocked: Blocked }) | undefined> => {
     const blocked: Blocked = []
-    for (const node of found)
-      if (!(await permits(actor, kind, node.key)))
-        blocked.push({ key: node.key, reasons: ['You may not do that to this page.'] })
-    if (blocked.length === 0) return undefined
+    for (const node of found) {
+      const reason = (await permits(actor, kind, node.key))
+        ? kind === 'trash' && !node.trashed && (await lackingBelow(actor, node.key))
+        : 'You may not do that to this page.'
+      if (reason) blocked.push({ key: node.key, reasons: [reason] })
+    }
+    const [first] = blocked
+    if (!first) return undefined
     return {
       ...refuse(
         'forbidden',
         403,
         found.length === 1
-          ? 'You may not do that to this page.'
+          ? (first.reasons[0] as string)
           : `You may not change ${blocked.length} of ${found.length} page(s), so nothing was changed.`,
       ),
       blocked,
@@ -1814,7 +1830,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async trash(actor: Actor, key: string): Promise<Result> {
       const result = await trashMany(actor, [key])
       if (result.ok) return { ok: true }
-      return result.kind === 'forbidden' ? forbidden() : result
+      if (result.kind !== 'forbidden') return result
+      const { blocked: _, ...refusal } = result as Refusal & { blocked?: Blocked }
+      return refusal
     },
 
     trashMany,
@@ -1829,6 +1847,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
       if (options_.fromBin && (await closedInBin(db, actor, key)))
         return refuse('notFound', 404, NOT_FOUND)
+      const lacking = await lackingBelow(actor, key, node.trashed)
+      if (lacking) return refuse('forbidden', 403, lacking)
       // A workspace takes nothing out of a bin; in Main what was deleted goes, with all that went with it.
       const act = workspace === undefined ? 'remove' : 'change'
       const binned = await binRefusal(actor, [key], act)
@@ -1864,7 +1884,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return { ok: true }
     },
 
-    /** Deletes what is in the bin and the actor may open; `stays` is how many more there are. */
+    /** Deletes what is in the bin and is the actor's to delete; `stays` is how many more there are. */
     async emptyBin(actor: Actor): Promise<Result<{ deleted: number; stays: number }>> {
       if (workspace !== undefined)
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
@@ -1876,7 +1896,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           async (tx, txDb) => {
             const all = await tx.trashedRoots()
-            const roots = await openInBin(txDb, actor, all)
+            const roots = await deletableInBin(txDb, actor, all)
             const keys = await branchKeys(db, roots)
             const stays = all.length - roots.length
             return { gone: await deleteTogether(tx, roots), keys, stays }
@@ -1913,6 +1933,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal(found, 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', 'bin'))) return forbidden()
+      if ((await deletableInBin(db, actor, found)).length < found.length) return forbidden()
       const binned = await binRefusal(actor, keys, 'remove')
       if (binned) return binned
       if (many.dryRun)

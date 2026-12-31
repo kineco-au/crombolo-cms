@@ -181,6 +181,7 @@ import { removeUnsavedMedia } from './placed-media.ts'
 import { endPrepared } from './prepared-files.ts'
 import { publicBytesFor } from './public-bytes.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
+import { restartReason } from './published-code.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { markRestartPending } from './restart-pending.ts'
@@ -216,6 +217,7 @@ import {
   middlewareGenerations,
   servesMiddleware,
 } from './site-middleware.ts'
+import { installPackages, packagesSaid } from './site-packages.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from './site-routes.ts'
 import { removeOldSearches } from './site-searches.ts'
@@ -645,8 +647,22 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       store: config.schemaStore,
       bytes: publicBytesFor(db, config),
     })
-    // One that is starting reads the site's code, and the settings that code imports, as they are now.
-    journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
+    // One that is starting reads the settings its code imports as they are now. Its config it has
+    // read already, so the code it puts in place itself waits for the next start.
+    const putHere = new WeakSet<object>()
+    journal.register(MAIN_FILES, {
+      steps: {
+        ...files.steps,
+        async files(work, how) {
+          await files.steps.files?.(work, how)
+          putHere.add(work)
+        },
+        async restart(work) {
+          if (work.code?.length && putHere.has(work))
+            markRestartPending(config.siteDir, restartReason(work.code))
+        },
+      },
+    })
     await finishWork()
     await endPrepared(db, config).catch((error: unknown) =>
       logger('publish').error('Files of a stopped publish could not be put right: {error}', {
@@ -2143,9 +2159,12 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
           else wakeRunners()
         })
     },
-    /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
-    /** Gives up the packages being tried before a publish (story 1220). */
+    /** Installs the packages a publish or an undo left to install (story 1220). */
+    installPackages: () => installPackages(db, config.siteDir, { signal: stopping.signal }),
+    packagesSaid: () => packagesSaid(db, config.siteDir, stopping.signal),
+    /** Gives up the packages being tried before a publish, or installed after one (story 1220). */
     stopTrials: () => stopping.abort(),
+    /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
     async stopJobs(): Promise<void> {
       await memory?.stop()
       workerWatch.stop()

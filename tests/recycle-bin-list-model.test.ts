@@ -241,5 +241,12 @@ describe('what is asked', () => {
         { label: '2 you can’t open', says: 'Stay' },
       ],
     })
+    expect(emptyAsk('content', { total: 22, hidden: 2, held: 1 })).toEqual({
+      title,
+      rows: [
+        { label: 'Pages', says: '21' },
+        { label: '3 you can’t open or delete', says: 'Stay' },
+      ],
+    })
   })
 })

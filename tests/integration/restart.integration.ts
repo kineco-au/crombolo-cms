@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
   dropSiteDatabases,
   postgresEnv,
@@ -139,6 +139,19 @@ describe('restarting a supervised site, end to end', () => {
       join(site(), '.crombolo', 'restart-pending.json'),
       JSON.stringify({ since: new Date().toISOString(), reasons: ['a bundle'] }),
     )
+    // Story 1220: packages a stopped server had still to install are, before the new one reads the code.
+    const words = join(site(), 'extensions', 'words')
+    const needs = '"name": "words", "dependencies": { "one": "file:one" }'
+    for (const [path, text] of Object.entries({
+      'package.json': `{ ${needs} }`,
+      'one/package.json': '{ "name": "one", "version": "1.0.0" }',
+      'bun.lock': `{ "lockfileVersion": 1, "workspaces": { "": { ${needs} } }, "packages": { "one": ["one@file:one", {}] } }`,
+    })) {
+      mkdirSync(dirname(join(words, path)), { recursive: true })
+      writeFileSync(join(words, path), text)
+    }
+    const waits = join(site(), '.crombolo', 'packages-wait.json')
+    writeFileSync(waits, JSON.stringify({ folders: ['extensions/words'] }))
     const run = await cli('restart', '-o', 'json')
     expect(run.code, run.out).toBe(0)
     const after = read('.crombolo/supervisor.json')
@@ -147,6 +160,7 @@ describe('restarting a supervised site, end to end', () => {
     expect(await healthy()).toBe(200)
     expect(read('.crombolo/restart.json').ok).toBe(true)
     expect(() => read('.crombolo/restart-pending.json')).toThrow()
+    expect(read('extensions/words/node_modules/one/package.json').name).toBe('one')
   }, 200_000)
 
   test('a new server that fails to boot leaves the old one serving, and says why', async () => {
