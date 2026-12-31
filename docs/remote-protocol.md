@@ -455,6 +455,9 @@ without `answer`:
 
 - **`failed` changed nothing.** The last write of the work's own transaction marks the job, only while it is still
   called running. A server that was only slow, and whose job was called failed meanwhile, rolls its work back.
+- **A content lock is held for at most two minutes** by a job too, as by any request
+  ([`architecture.md`](architecture.md), "Bounded holds and waits"). Past that nothing is changed, and the job ends
+  `refused` with a 503 in its `answer`.
 - **`done` with no `answer`** is one whose server stopped after its commit. Read the change, or the workspace, instead.
 - **Only whoever started it reads it.** Anyone else, an administrator too, is answered 404.
 - **It is kept for a day** after it ended.
