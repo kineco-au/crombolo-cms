@@ -900,6 +900,13 @@ is the one comparison. A pending property's name arrives in the editor as
 — and publish validation, the published model and the create menu all consult
 the same flag.
 
+**A site can go to a lower version** (story 1261): a replace takes the package's files whatever their version, and the undo
+of an import can put the older ones back. What the site keeps would then wait for a version it was already at. So as a sync at the
+site's current state ends, and as one with nothing new does, every type and field marked with a state the site has gone back from
+is marked with the state it is at (`moveOvertakenMarkers`, `overtaken-states.ts`). A state only prepared by `upgrade check --fix`
+is not one the site was at, so what it made still waits, and so does what a file's `since` holds back. An older server beside a
+newer one is not affected: the newer's state is the last, so nothing is overtaken.
+
 Framework-shipped schema (the built-in data types) uses the same key compared
 against the framework version. `until` is the symmetric marker for the contract
 side — *removed in 3.0* — and belongs to the same mechanism.

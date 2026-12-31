@@ -561,8 +561,8 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
   administrator, installs the packages it changes ([`workspaces.md`](workspaces.md)), and the site then waits for a restart.
 - **Its public files go in the change** (story `1221`): one it adds, one it replaces, and one it removes where the import removes files. A hidden file
   (one that begins with a dot, outside `.well-known/`) is left out by name: the site never serves one. No package Crombolo writes has one.
-- **What an import puts in no change** is named and left out: files of the site's code that aren't text (a package kept in
-  `bundles/`, say), member types and workflows. The files are left out only until story `1259`.
+- **What an import puts in no change** is named and left out: member types and workflows. Files of the site's code that aren't text (a package kept in
+  `bundles/`, say) go in it by their bytes, as public files do (story `1259`).
 - **Where the site installs nothing while it runs** (`runtimeInstalls` off), an import that goes into a workspace or a change is
   taken, with the code in it, as it is published there. A deploy is refused for the code it would install beside its change,
   naming those files.

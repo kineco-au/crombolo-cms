@@ -24,6 +24,20 @@ export default page(contentPage, {
 <p>For example:</p>
 <pre><code>crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot; --all</code></pre>
+<h2 id="workspace-code-remove"><code>crombolo workspace code remove</code></h2>
+<p>Remove a file of the site’s own code in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace code remove &lt;workspace&gt; &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>path</code></td><td>Its path in the site’s folder. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public remove &quot;Spring sale&quot; bundles/crm-1.1.0.tgz
+crombolo workspace public remove &quot;Spring sale&quot; jobs/old.ts --profile riverside --env production</code></pre>
+<h2 id="workspace-code-set"><code>crombolo workspace code set</code></h2>
+<p>Add a file of the site’s own code to a workspace, or replace one. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace code set &lt;workspace&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--as &lt;as&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>file</code></td><td>The file on this machine. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--as</code></td><td>Its path in the site’s folder.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public set &quot;Spring sale&quot; ../crm-1.2.0.tgz --as bundles/crm-1.2.0.tgz
+crombolo workspace public set &quot;Spring sale&quot; package.json --profile riverside --env production</code></pre>
 <h2 id="workspace-comment"><code>crombolo workspace comment</code></h2>
 <p>Comment on an item an approver rejected in a workspace. Each run acts again.</p>
 <pre><code>crombolo workspace comment &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
@@ -433,6 +447,20 @@ crombolo revert 6f1c… --to-workspace &quot;Spring sale, again&quot; --yes</cod
 <p>For example:</p>
 <pre><code>crombolo workspace check &quot;Spring sale&quot;
 crombolo workspace check &quot;Spring sale&quot; --all</code></pre>
+<h2 id="workspace-code-remove"><code>crombolo workspace code remove</code></h2>
+<p>Remove a file of the site’s own code in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace code remove &lt;workspace&gt; &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>path</code></td><td>Its path in the site’s folder. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public remove &quot;Spring sale&quot; bundles/crm-1.1.0.tgz
+crombolo workspace public remove &quot;Spring sale&quot; jobs/old.ts --profile riverside --env production</code></pre>
+<h2 id="workspace-code-set"><code>crombolo workspace code set</code></h2>
+<p>Add a file of the site’s own code to a workspace, or replace one. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace code set &lt;workspace&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--as &lt;as&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>file</code></td><td>The file on this machine. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--as</code></td><td>Its path in the site’s folder.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public set &quot;Spring sale&quot; ../crm-1.2.0.tgz --as bundles/crm-1.2.0.tgz
+crombolo workspace public set &quot;Spring sale&quot; package.json --profile riverside --env production</code></pre>
 <h2 id="workspace-comment"><code>crombolo workspace comment</code></h2>
 <p>Comment on an item an approver rejected in a workspace. Each run acts again.</p>
 <pre><code>crombolo workspace comment &lt;workspace&gt; &lt;item&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>

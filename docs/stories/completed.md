@@ -1004,6 +1004,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | done | — |
 | `1248` | A conflict is asked about when the item was restored in Main since (0.118.0) | should | S | done | — |
 | `1246` | A deletion undone in a workspace leaves what is shown there as it was (0.118.0) | should | S | done | — |
+| `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | done | 1098, 1120 |
 
 
 ### Epic T — Types and templates
