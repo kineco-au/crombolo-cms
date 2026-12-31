@@ -391,8 +391,7 @@ it.
 | `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | in progress | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
-| `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | in progress | 1114 |
-| `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | backlog | 1116, 1117, 1121, 1148 |
+| `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | in progress | 1116, 1117, 1121, 1148 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
