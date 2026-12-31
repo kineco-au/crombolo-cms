@@ -8,6 +8,7 @@ import {
 import { NodeRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { remoteAs } from './support/remote-as.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(120_000)
@@ -96,4 +97,122 @@ describe(`the recycle bin, for somebody who may not open what is in it (${dialec
       expect(await inBin(key)).toBeUndefined()
     })
   }
+
+  interface Tree {
+    total?: number
+    totalBefore?: number
+    totalAfter?: number
+    items: Array<{ id: string }>
+  }
+  const tree = async (who: Harness, path: string) => {
+    const answer = await who.call(`${V1}/recycle-bin/${path}`)
+    const found = answer.ok ? ((await answer.json()) as Tree) : { items: [] }
+    return { ...found, status: answer.status, items: found.items.map(({ id }) => id) }
+  }
+
+  test('document: its tree has what they may open, and nothing of the rest', async () => {
+    s = await operationsSite()
+    const top = async (name: string) => {
+      const key = await s.make('document', name)
+      const below = [await s.make('document', 'Open', key), await s.make('document', 'Shut', key)]
+      return { key, open: below[0] as string, shut: below[1] as string }
+    }
+    const [first, shut, last] = [await top('First'), await top('Shut'), await top('Last')]
+    for (const { key } of [first, shut, last])
+      await s.ok('PUT', `/document/${key}/move-to-recycle-bin`, {})
+    const some = await closedTo([shut.key, first.shut, last.shut])
+    const all = await tree(s.h, 'document/root?skip=0&take=10')
+    expect(all.items.toSorted()).toEqual([first.key, shut.key, last.key].toSorted())
+    const [one, two] = all.items.filter((key) => key !== shut.key) as [string, string]
+    expect(await tree(some, 'document/root?skip=0&take=10')).toMatchObject({
+      total: 2,
+      items: [one, two],
+    })
+    expect(await tree(some, 'document/root?skip=1&take=1')).toMatchObject({
+      total: 2,
+      items: [two],
+    })
+    const children = (key: string) => `document/children?parentId=${key}&skip=0&take=10`
+    expect(await tree(some, children(first.key))).toMatchObject({ total: 1, items: [first.open] })
+    expect(await tree(some, children(shut.key))).toMatchObject({ total: 0, items: [] })
+    const siblings = (key: string, before = 5, after = 5) =>
+      `document/siblings?target=${key}&before=${before}&after=${after}`
+    expect(await tree(some, siblings(one))).toMatchObject({
+      totalBefore: 0,
+      totalAfter: 0,
+      items: [one, two],
+    })
+    expect(await tree(some, siblings(two, 0, 0))).toMatchObject({
+      totalBefore: 1,
+      totalAfter: 0,
+      items: [two],
+    })
+    expect((await tree(some, siblings(shut.key))).status).toBe(404)
+    const parentOf = (key: string) => some.call(`${V1}/recycle-bin/document/${key}/original-parent`)
+    expect((await parentOf(shut.key)).status).toBe(404)
+    expect((await parentOf(first.key)).status).toBe(200)
+  })
+
+  for (const kind of ['media', 'element'] as const)
+    test(`${kind}: its tree has nothing for somebody who may open none of them`, async () => {
+      s = await operationsSite()
+      const key = await (kind === 'media' ? KINDS.media() : KINDS['element/folder']())
+      const below = await s.make(kind, 'Within', key)
+      const binned = kind === 'media' ? 'media' : 'element/folder'
+      await s.ok('PUT', `/${binned}/${key}/move-to-recycle-bin`, {})
+      const some = await closedTo([], M.Read, E.Read)
+      const root = `${kind}/root?skip=0&take=10`
+      const children = `${kind}/children?parentId=${key}&skip=0&take=10`
+      const siblings = `${kind}/siblings?target=${key}&before=5&after=5`
+      expect((await tree(s.h, root)).items).toEqual([key])
+      expect((await tree(s.h, children)).items).toEqual([below])
+      expect((await tree(s.h, siblings)).items).toEqual([key])
+      expect(await tree(some, root)).toMatchObject({ total: 0, items: [] })
+      expect(await tree(some, children)).toMatchObject({ total: 0, items: [] })
+      expect((await tree(some, siblings)).status).toBe(404)
+    })
+
+  test('emptied from the command line, what they may not open is counted, unnamed, and stays', async () => {
+    s = await operationsSite({
+      config: {
+        remote: {
+          enabled: true,
+          environment: 'production',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 3,
+        },
+      },
+    } as never)
+    const shut = {
+      content: await KINDS.document(),
+      media: await KINDS.media(),
+      library: await KINDS['element/folder'](),
+    }
+    const open = await s.make('document', 'Seen')
+    for (const [binned, key] of [
+      ['document', shut.content],
+      ['media', shut.media],
+      ['element/folder', shut.library],
+      ['document', open],
+    ])
+      await s.ok('PUT', `/${binned}/${key}/move-to-recycle-bin`, {})
+    const remote = await remoteAs(await closedTo([shut.content], M.Read, E.Read))
+    const planned = await remote('recycle-bin/plan-empty', 'POST', {
+      kinds: ['content', 'media', 'library'],
+    })
+    const plan = await planned.text()
+    expect(planned.status, plan).toBe(200)
+    expect(plan).not.toContain('Shut')
+    expect(JSON.parse(plan)).toMatchObject({ items: [{ key: open }], hidden: 3 })
+    const items = [
+      ...Object.entries(shut).map(([kind, key]) => ({ kind, key })),
+      { kind: 'content', key: open },
+    ]
+    const emptied = await remote('recycle-bin/empty', 'POST', { items })
+    expect(emptied.status).toBe(200)
+    expect(((await emptied.json()) as { deleted: string[] }).deleted).toEqual([open])
+    for (const key of Object.values(shut)) expect(await inBin(key)).toBe(true)
+    expect(await inBin(open)).toBeUndefined()
+  })
 })
