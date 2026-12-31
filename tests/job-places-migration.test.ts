@@ -21,7 +21,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  unfinishedWorkMigration,
+  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceActionsMigration,
@@ -76,7 +76,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        unfinishedWorkMigration.to,
+        serverPlaceMigration.to,
       ],
     )
     const now = new Date().toISOString()

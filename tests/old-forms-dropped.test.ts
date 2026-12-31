@@ -21,8 +21,8 @@ import {
   readLedger,
   readState,
   STATE_ENTRY_WORK,
+  STATE_SERVER_PLACE,
   STATE_SITE_FILES,
-  STATE_UNFINISHED_WORK,
   UpgradeRefusedError,
 } from '@crombolo/data'
 import { bootstrapDatabase, installDatabase, loadConfig } from '@crombolo/server'
@@ -269,8 +269,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddMovedFromMain',
       'AddPublishRequests',
       'AddUnfinishedWork',
+      'AddServerPlace',
     ])
-    expect(await readState(db)).toBe(STATE_UNFINISHED_WORK)
+    expect(await readState(db)).toBe(STATE_SERVER_PLACE)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

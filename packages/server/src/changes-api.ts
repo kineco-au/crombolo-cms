@@ -70,7 +70,7 @@ import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
-import { codeRefused, codeWaits, publishedCode, type TakesCode } from './published-code.ts'
+import { codeWaits, type PublishedCode, publishedCode } from './published-code.ts'
 import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
@@ -252,7 +252,7 @@ export function createChangesApi(
   options: {
     schema: () => WorkspaceSchema | undefined
     /** What the site takes of its own code while it runs (story 1220). */
-    takesCode: () => TakesCode
+    codeNotTaken(code: PublishedCode): Promise<string | undefined>
     nodeState?: NodeSchemaState
     /** Told after a revert that changed what is served. */
     onReverted?: () => void | Promise<void>
@@ -711,7 +711,7 @@ export function createChangesApi(
       Object.fromEntries(items.map((item) => [item.path, item.before])),
       Object.fromEntries(items.map((item) => [item.path, item.after])),
     )
-    const notTaken = codeRefused(code, options.takesCode())
+    const notTaken = await options.codeNotTaken(code)
     if (notTaken) return refused(notTaken, 409)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)

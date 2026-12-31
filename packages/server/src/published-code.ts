@@ -94,6 +94,28 @@ export function codeRefused(code: PublishedCode, site: TakesCode): string | unde
   return undefined
 }
 
+export interface CodeServer {
+  /** The id of the folder it runs in; null where that has none. */
+  place: string | null
+  /** Its release says no folder. */
+  older: boolean
+}
+
+/** Why it can't be published where the servers running don't share the folder it goes in, or undefined. */
+export function foldersRefused(
+  code: PublishedCode,
+  here: string | undefined,
+  servers: readonly CodeServer[],
+): string | undefined {
+  if (code.restarts.length === 0) return undefined
+  const what = `so a change to ${listed.format(code.restarts)} can’t be published here`
+  if (servers.some(({ older }) => older))
+    return `A server of this site still runs an earlier release, ${what} yet. Upgrade or stop that server, then publish a minute later.`
+  return new Set([here ?? null, ...servers.map(({ place }) => place)]).size > 1
+    ? `This site’s servers don’t share a folder, ${what}. Put it on each server with the site’s code.`
+    : undefined
+}
+
 /** Of a change's files, by their keys in a workspace, the site's own code, by path in the site. */
 export const siteCodeIn = (keys: readonly string[]): string[] =>
   keys.flatMap((key) => (key.startsWith(SITE) ? [key.slice(SITE.length)] : [])).sort()

@@ -11,8 +11,8 @@ import {
   isHandle,
   migrate,
   readState,
+  serverPlaceMigration,
   UserRepository,
-  unfinishedWorkMigration,
   userHandlesMigration,
 } from '@crombolo/data'
 import { handleGiver } from '../packages/data/src/handles.ts'
@@ -121,7 +121,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      unfinishedWorkMigration.to,
+      serverPlaceMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
@@ -135,8 +135,9 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddMovedFromMain',
       'AddPublishRequests',
       'AddUnfinishedWork',
+      'AddServerPlace',
     ])
-    expect(await readState(db)).toBe(unfinishedWorkMigration.to)
+    expect(await readState(db)).toBe(serverPlaceMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

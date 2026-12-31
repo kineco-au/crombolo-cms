@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   codeRefused,
   codeWaits,
+  foldersRefused,
   installsRefused,
   publishedCode,
   restartReason,
@@ -96,6 +97,24 @@ describe('what a publish of the site’s own code asks', () => {
     expect(installsRefused(code, 'to the site', held)).toEqual(code)
     expect(installsRefused(code, 'as a deploy', held)).toEqual(['code/package.json'])
     expect(installsRefused(code, 'into a workspace', held)).toEqual([])
+  })
+
+  const at = (place: string | null, older = false) => ({ place, older })
+  test.each([
+    ['alone', 'a', [], undefined],
+    ['alone, in a folder with no id', undefined, [], undefined],
+    ['beside one in the same folder', 'a', [at('a'), at('a')], undefined],
+    ['beside one in another', 'a', [at('a'), at('b')], 'don’t share a folder'],
+    ['beside one whose folder has no id', 'a', [at(null)], 'don’t share a folder'],
+    ['a command, whose own folder has none', undefined, [at('a')], 'don’t share a folder'],
+    ['beside one of an earlier release', 'a', [at(null, true)], 'an earlier release'],
+    ['beside both', 'a', [at('b'), at(null, true)], 'an earlier release'],
+  ])('a server %s', (_what, here, servers, says) => {
+    const code = { restarts: ['routes/a.ts'], installs: [] }
+    const refused = foldersRefused(code, here, servers)
+    if (says === undefined) expect(refused).toBeUndefined()
+    else expect(refused).toContain(says)
+    expect(foldersRefused({ restarts: [], installs: [] }, here, servers)).toBeUndefined()
   })
 
   test('a restart is asked for by what waits for it', () => {

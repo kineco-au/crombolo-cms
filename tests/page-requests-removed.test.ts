@@ -27,7 +27,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  unfinishedWorkMigration,
+  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceRepository,
@@ -164,7 +164,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        unfinishedWorkMigration.to,
+        serverPlaceMigration.to,
       ],
     )
     return { db, requests, page, part, step }

@@ -139,6 +139,7 @@ import { searchRemovalsMigration } from './search-removals.ts'
 import { searchSynonymsMigration } from './search-synonyms.ts'
 import { sentBackChangesMigration } from './sent-back-changes.ts'
 import { servedChangesMigration } from './served-changes.ts'
+import { serverPlaceMigration } from './server-place.ts'
 import { serverRoleMigration } from './server-role.ts'
 import { serviceAccountSecretsMigration } from './service-account-secrets.ts'
 import { sessionSignedInWithMigration } from './session-signed-in-with.ts'
@@ -387,4 +388,5 @@ export const cromboloPlan = new MigrationPlan([
   movedFromMainMigration,
   publishRequestsMigration,
   unfinishedWorkMigration,
+  serverPlaceMigration,
 ])

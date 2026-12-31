@@ -26,7 +26,7 @@ beforeAll(async () => {
 afterAll(() => site.close())
 beforeEach(() => site.h.server.db.q.deleteFrom('server').execute())
 
-const running = async (nodeId: string, more: Partial<ServerIdentity> & { place?: string }) =>
+const running = async (nodeId: string, more: Partial<ServerIdentity>) =>
   touchServer(site.h.server.db, {
     nodeId,
     version: '1',

@@ -2562,6 +2562,29 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** What of these changes is held outside this site, so that it takes none that carries it. */
+  function heldElsewhere(changes: readonly ChangeBundle[]): ChangeConflict[] {
+    return changes.flatMap((change) => {
+      const name = change.name ?? change.key
+      const keys = change.files.map((f) => f.path)
+      // Story 405: a group's definition is the directory's, never a change's.
+      const groups = options.groupsManaged?.() === true && keys.some(isGroupFile)
+      const code = options.codeFromHost?.() ? sentCodeRefused(name, keys) : undefined
+      return [
+        ...(groups
+          ? [
+              {
+                change: change.key,
+                item: 'user groups',
+                says: `"${name}": this site's user groups are defined outside it, so the change cannot carry one.`,
+              },
+            ]
+          : []),
+        ...(code ? [{ change: change.key, item: siteCodeIn(keys).join(', '), says: code }] : []),
+      ]
+    })
+  }
+
   async function stageInto(
     made: { undo?: () => Promise<void> },
     bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
@@ -2611,30 +2634,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const accept: string[] = []
     if (todo.length === 0) return { workspace: into, skipped, conflicts }
 
-    // Story 405: a group's definition is the directory's, never a change's.
-    if (options.groupsManaged?.()) {
-      const carrying = todo.filter((b) => b.change.files.some((f) => isGroupFile(f.path)))
-      if (carrying.length > 0)
-        return {
-          workspace: undefined,
-          skipped,
-          refused: true,
-          conflicts: carrying.map((b) => ({
-            change: b.change.key,
-            item: 'user groups',
-            says: `"${b.change.name ?? b.change.key}": this site's user groups are defined outside it, so the change cannot carry one.`,
-          })),
-        }
-    }
-    if (options.codeFromHost?.()) {
-      const coded = todo.flatMap(({ change }) => {
-        const keys = change.files.map((f) => f.path)
-        const says = sentCodeRefused(change.name ?? change.key, keys)
-        return says ? [{ change: change.key, item: siteCodeIn(keys).join(', '), says }] : []
-      })
-      if (coded.length > 0)
-        return { workspace: undefined, skipped, refused: true, conflicts: coded }
-    }
+    const elsewhere = heldElsewhere(todo.map(({ change }) => change))
+    if (elsewhere.length > 0)
+      return { workspace: undefined, skipped, refused: true, conflicts: elsewhere }
     // Story 674: workflows are set in Main, so no change brings one into a workspace.
     const workflowFiles = todo.flatMap((b) =>
       b.change.files
@@ -6255,6 +6257,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     touchedSince,
     exportSince,
     assertWritable,
+    heldElsewhere,
     wholly,
     stage,
     stageSite,

@@ -430,10 +430,13 @@ export function createLinkedWorkspaces(options: {
       await transfer().assertWritable()
       const { found, link } = await linkedHere(asked, principal)
       const { reconciled, change } = await plan(await receivedHere(received), link, found)
+      const elsewhere = transfer().heldElsewhere([change])
       return {
         workspace: found,
         skipped: [],
-        conflicts: said(received.change, reconciled.fresh),
+        ...(elsewhere.length > 0
+          ? { refused: true, conflicts: elsewhere }
+          : { conflicts: said(received.change, reconciled.fresh) }),
         ...listed(change),
       }
     },
