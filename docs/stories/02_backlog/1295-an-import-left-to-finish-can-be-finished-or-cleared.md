@@ -15,6 +15,8 @@ An import run in a container of its own shares the site's `components/`, `css/`,
 
 Since 1290 an import that lost its lock finishes itself, so this is left for one that is killed, or can't have its lock again.
 
+An undo of an import has the same gap from the other side. Its content is put back first, and its files after, from the folder of the import it undoes. One that is cut short there doesn't finish itself, even where only its lock was lost: it says so and leaves the rest to a server with that folder. So A and D are to be judged by what they do for an undo too: whether a server can finish it, and whether its note can be cleared.
+
 ## The ways
 
 | Way | Size | What it leaves |
@@ -29,9 +31,10 @@ Since 1290 an import that lost its lock finishes itself, so this is left for one
 ## Plan for C
 
 1. The note says which bundle the import was of: its package and what the import covered.
-2. An import that has gone in whole, its files too, clears the notes of earlier imports of the same bundle. A whole replace clears every earlier import's, as nothing of theirs is left to put in.
+2. An import that has gone in whole, its files too, clears the notes of earlier imports of the same bundle. A whole replace clears every earlier import's, as none of their files belong on the site after it. The import's answer and the log name each one cleared.
 3. An import isn't finished where a later one that would clear its note has gone in: its note is cleared instead, and the log says so. So an old import never puts its files over a newer one's.
-4. The media and staged files of one so cleared are taken away where its folder is, except media that something names.
+4. An undo of an import so cleared is tried, and the doc says what it does: that import's files never went in, so the undo has none to put back.
+5. The media and staged files of one so cleared are taken away where its folder is, except media that something names.
 
 Which notes a finished import clears is a function of the notes and the import, in a file of its own and tried with a table of cases.
 
@@ -39,6 +42,8 @@ Which notes a finished import clears is a function of the notes and the import, 
 
 - [ ] An import killed once its content is in, its folder gone, and the same bundle imported again: its files and media are in, and `crombolo health` no longer names the first.
 - [ ] An import of another bundle doesn't clear it. A whole replace does.
+- [ ] The import that clears a note names it in its answer and in the log.
+- [ ] An import whose note was cleared is undone: its content goes back, no file that another import put in is changed, and `docs/content-transfer.md` says so.
 - [ ] A second import that is refused, or is cut short itself, clears nothing.
 - [ ] A server that starts with the folder of an older import, a newer one of the same bundle having gone in, puts none of its files in place and clears its note.
 - [ ] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
