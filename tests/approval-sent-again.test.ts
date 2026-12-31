@@ -23,7 +23,7 @@ export const legal = workflow({
   name: 'Legal',
   appliesTo: { contentTypes: [contentPage] },
   stages: [
-    { alias: 'first', name: 'First', approvers: ['admin'], sendBack: 'editor', next: 'second' },
+    { alias: 'first', name: 'First', approvers: ['admin'], sendBack: 'editor', next: ['second'] },
     { alias: 'second', name: 'Second', approvers: ['admin'], sendBack: 'editor' },
   ],
 })
