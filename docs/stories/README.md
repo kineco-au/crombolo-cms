@@ -400,7 +400,6 @@ it.
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | in progress | 1116, 1117, 1148, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
-| `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
@@ -418,7 +417,7 @@ it.
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
-| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | backlog | 1138 |
+| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | in progress | 1138 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
