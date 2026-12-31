@@ -101,6 +101,7 @@ import { fromStorage, toStorage } from '../value-columns.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
 import { binnedFrom } from './binned-from.ts'
 import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
+import { childrenByParent, inPlacedOrder } from './branch-here.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
@@ -3197,8 +3198,8 @@ export class DocumentRepository {
   }
 
   /** All of a parent's children, each with the number it has: in a workspace, as its publish leaves them. */
-  async placedChildren(parentKey: string | null): Promise<NodeRow[]> {
-    const items = await this.everyChild(parentKey)
+  async placedChildren(parentKey: string | null, where?: { inBin?: boolean }): Promise<NodeRow[]> {
+    const items = await this.everyChild(parentKey, where)
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
     if (this.#workspace === undefined || parentId === undefined) return items
     return asPlaced(this.#db, this.#workspace, parentId, this.objectType, items)
@@ -6576,20 +6577,31 @@ export class DocumentRepository {
     return copyBranch(copied.get(source.key) as BranchToCopy, targetKey, options.key)
   }
 
+  /** What is below a page here, by its parent: what a copy of its branch takes, and is asked about. */
+  async #belowHere(top: NodeRow): Promise<Map<number, Array<NodeRow & { place: NodePlace }>>> {
+    // Where this place has it: Main may have binned since what a workspace moved.
+    const binned = (await nodePlaces(this.#db, [top], this.#workspace)).get(top.id)?.trashed
+    const found = (await pagesBelow(this.#db, top.key, this.#workspace, this.objectType)).filter(
+      ({ trashed }) => trashed === binned,
+    )
+    const places = await this.placesOf(found.map(({ node }) => node))
+    return childrenByParent(
+      top.id,
+      found.map(({ node, key: _key, ...place }) => ({
+        ...node,
+        place,
+        ids: (places.get(node.id) as WorkspacePlace).ids,
+      })),
+    )
+  }
+
   /** The pages below one that a copy of its branch takes, each with its place. */
   async placesToCopy(key: string): Promise<Array<NodePlace & { key: string }>> {
-    const below = await pagesBelow(this.#db, key, this.#workspace)
-    const gone = new Set(
-      (await this.#nodes.byIds([...(await this.#deletedHere())])).map((node) =>
-        normaliseUuid(node.key),
-      ),
-    )
-    const top = normaliseUuid(key)
-    const inBin = (await this.#nodes.byKey(top))?.trashed === true
-    return below.filter(
-      ({ chain, trashed }) =>
-        trashed === inBin && !chain.slice(chain.indexOf(top) + 1).some((one) => gone.has(one)),
-    )
+    const top = await this.#nodes.byKey(key)
+    if (!top) return []
+    return [...(await this.#belowHere(top)).values()]
+      .flat()
+      .map((page) => ({ ...page.place, key: normaliseUuid(page.key) }))
   }
 
   /**
@@ -6622,32 +6634,28 @@ export class DocumentRepository {
     })
   }
 
-  /** A page and the pages below it, by key, those the workspace deletes left out. */
+  /** A page and the pages below it here, by key. */
   async #branchToCopy(
     source: DocumentAggregate,
     includeDescendants: boolean,
   ): Promise<Map<string, BranchToCopy>> {
     const branch = new Map<string, BranchToCopy>()
-    const gone = includeDescendants ? await this.#deletedHere() : new Set<number>()
-    // What went to the recycle bin with it is copied with it (story 1017).
-    const inBin = (await this.#nodes.byKey(source.key))?.trashed === true
-    const read = async (page: DocumentAggregate) => {
+    const top = includeDescendants ? await this.#nodes.byKey(source.key) : undefined
+    const inside = top ? await this.#belowHere(top) : new Map<number, NodeRow[]>()
+    const read = async (page: DocumentAggregate, id: number | undefined) => {
       const below: string[] = []
       branch.set(page.key, { page, below })
-      if (!includeDescendants) return
-      const all = Number.MAX_SAFE_INTEGER
-      const children = inBin
-        ? await this.trashed(page.key, 0, all)
-        : await this.children(page.key, 0, all)
-      for (const child of children.items) {
-        if (gone.has(child.id)) continue
+      const items = id === undefined ? undefined : inside.get(id)
+      if (id === undefined || !items) return
+      const placed = await this.placedChildren(page.key, { inBin: true })
+      for (const child of inPlacedOrder(items, placed, id)) {
         const loaded = await this.#load(child)
         if (!loaded) continue
         below.push(loaded.key)
-        await read(loaded)
+        await read(loaded, child.id)
       }
     }
-    await read(source)
+    await read(source, top?.id)
     return branch
   }
 

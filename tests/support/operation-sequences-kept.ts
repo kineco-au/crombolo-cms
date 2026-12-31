@@ -1536,6 +1536,31 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'copied in a workspace once what was below is moved out (1265)',
+    trees: ['pages'],
+    steps: ['one workspace: move Below', 'one workspace: copy Item'],
+  },
+  {
+    name: 'copied in a workspace that moved it, once Main has binned it (1265)',
+    trees: ['pages'],
+    steps: ['one workspace: move Item', 'Main: bin Item', 'one workspace: copy Item'],
+  },
+  {
+    name: 'copied in what a workspace moved, once Main has binned that (1265)',
+    trees: ['pages'],
+    steps: ['one workspace: move Above', 'Main: bin Above', 'one workspace: copy Below'],
+  },
+  {
+    name: 'restored in Main, once a workspace has taken it out of its bin (1151)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Members',
+      'Main: bin Members',
+      'one workspace: move Members',
+      'Main: restoreTo Members',
+    ],
+  },
+  {
     name: 'carried: imported again after a deletion (1082)',
     carried: true,
     trees: ['media'],
