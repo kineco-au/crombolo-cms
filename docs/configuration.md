@@ -94,6 +94,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_AUDIT_RETENTION_DAYS` | number | `365` | How many days the audit log keeps an entry. `0` keeps them all. |
 | `CROMBOLO_EXTENSION_ACTIVITY_DAYS` | number | `14` | How many days what each extension did is kept for its Activity view in Settings, under Extensions. `0` keeps nothing. |
 | `CROMBOLO_DELETED_MEDIA_DAYS` | number | `30` | How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once. |
+| `CROMBOLO_RECYCLE_BIN_DAYS` | number | `30` | How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it. |
 | `CROMBOLO_EVENT_RETENTION_DAYS` | number | `30` | How many days delivered webhooks, their log, and sent change events are kept. Failed ones stay until retried. `0` keeps them all. |
 
 ### Sign-in and secrets
@@ -341,6 +342,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_BOOT_ATTEMPTS` | number | `10` | How many times `crombolo start` tries to start the site, waiting longer each time, before it exits. Read by the command line. |
 | `CROMBOLO_ACTOR` | string | the account running the command | Who the audit log records for a command, for a pipeline acting for someone. Read by the command line. |
 | `CROMBOLO_PROFILE` | string | — | The profile a command acts on when it is not given `--profile`, for a shell or a job. Read by the command line. |
+| `CROMBOLO_WORKSPACE` | string | — | The workspace a command reads and changes when it is not given `--workspace`, for a shell or a job. Read by the command line. |
 | `CROMBOLO_PROFILES_FILE` | string | `~/.crombolo/profiles` | Where the profiles are kept, for tests and unusual machines. Read by the command line. |
 | `CROMBOLO_PROFILE_URL` | string | — | The address of a hosted site a command acts on when neither `--profile` nor CROMBOLO_PROFILE names one: how a CI job names its site. A Next.js front end reads it as the CMS's address. Read by the command line. |
 | `CROMBOLO_PROFILE_ENVIRONMENT` | string | — | With CROMBOLO_PROFILE_URL: that site's environment, when it has more than one. Read by the command line. |

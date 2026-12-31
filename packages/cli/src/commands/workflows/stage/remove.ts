@@ -22,6 +22,7 @@ export default class WorkflowsStageRemove extends BaseCommand {
     stage: Args.string({ required: true, description: "the stage's alias" }),
   }
   static override flags = { ...workflowEditFlags }
+  static override workspaceUse = 'flag' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = editSpec

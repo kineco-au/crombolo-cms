@@ -6,15 +6,19 @@ import { comingUp, othersScheduled } from '../../support/releases.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 import { byTime, goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
 
-/** Story 1148: a change with no workspace that changes a page, its name only for who may act on it. */
-interface ChangeTouching {
+/** What one that changes a page does to it, whose it is and how it stands. */
+interface Touching {
   owner: string
-  mine: boolean
-  does: string[]
+  does: string
   state: ChangeSaid['state']
   goLive?: { at: string }
-  change?: { key: string; name: string }
   at: string
+}
+
+/** Story 1148: a change with no workspace that changes a page, its name only for who may act on it. */
+interface ChangeTouching extends Touching {
+  mine: boolean
+  change?: { key: string; name: string }
 }
 
 export default class WorkspaceList extends BaseCommand {
@@ -56,14 +60,14 @@ export default class WorkspaceList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page',
+          'with --page: your workspaces that change it, yours first, each `workspace`, `owned`, `does`, what it does to the page, `state`, `goLive.at` when it has a time, and `at`, when it last changed the page',
       },
       {
         name: 'others',
         type: 'array',
         items: { type: 'object' },
         description:
-          'with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one',
+          'with --page: who else changes it, each `owner`, `does`, `state`, `goLive.at` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one',
       },
       {
         name: 'changes',
@@ -160,24 +164,25 @@ export default class WorkspaceList extends BaseCommand {
         mine,
         changes = [],
       } = await site.json<{
-        items: Array<{ owner: string; workspace?: { key: string; name: string }; at: string }>
-        mine: Array<{ workspace: { key: string; name: string }; owned: boolean; at: string }>
+        items: Array<Touching & { workspace?: { key: string; name: string } }>
+        mine: Array<Touching & { workspace: { key: string; name: string }; owned: boolean }>
         changes?: ChangeTouching[]
       }>('GET', `workspaces/touched/${route}`)
       const when = (at: string) => at.slice(0, 16).replace('T', ' ')
+      const does = (d: Touching) => `${d.does ?? ''}${d.goLive ? `, ${stateWords(d)}` : ''}`
       if (mine.length + items.length + changes.length === 0)
         this.say('  No workspace changes this page.')
       for (const d of mine)
         this.say(
-          `  ${d.workspace.name.padEnd(32)} ${(d.owned ? 'yours' : 'shared with you').padEnd(24)} ${when(d.at)}`,
+          `  ${d.workspace.name.padEnd(32)} ${(d.owned ? 'yours' : 'shared with you').padEnd(24)} ${when(d.at)}  ${does(d)}`,
         )
       for (const d of items)
         this.say(
-          `  ${(d.workspace?.name ?? 'a workspace').padEnd(32)} ${d.owner.padEnd(24)} ${when(d.at)}`,
+          `  ${(d.workspace?.name ?? 'a workspace').padEnd(32)} ${d.owner.padEnd(24)} ${when(d.at)}  ${does(d)}`,
         )
       for (const c of changes)
         this.say(
-          `  ${(c.change?.name ?? 'a change').padEnd(32)} ${(c.mine ? 'yours' : c.owner).padEnd(24)} ${c.does.join(', ')}${c.goLive ? `, ${stateWords(c)}` : ''}`,
+          `  ${(c.change?.name ?? 'a change').padEnd(32)} ${(c.mine ? 'yours' : c.owner).padEnd(24)} ${does(c)}`,
         )
       return { mine, others: items, changes }
     })

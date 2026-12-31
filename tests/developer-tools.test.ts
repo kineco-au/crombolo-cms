@@ -4,6 +4,7 @@
  * and in what the command prints; and a workspace's page drawn by its own components, the ones
  * it changed marked. The report itself is covered by `developer-render.test.ts`.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +12,6 @@ import type { DeveloperReport, ReportComponent } from '@crombolo/common'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -20,7 +20,8 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { cli, localSite, serveSite } from './support/local-site.ts'
+import { localSite, serveSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const SECRET = 'sk-do-not-print-me'
@@ -189,7 +190,7 @@ describe('on a site', () => {
   })
 
   const hosted = (...args: string[]) =>
-    commandBeside(['content', 'inspect', ...args, '--profile', 'prod'], {
+    commandBesideLive(['content', 'inspect', ...args, '--profile', 'prod'], {
       cwd: root,
       env: {
         ...process.env,
@@ -467,7 +468,7 @@ export const Card = ({ n }) => <form action={keep}>Card {n}</form>
       })
       const run = (args: string[], env: Record<string, string> = {}) => {
         const on = { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' }
-        return cli(here, args, { ...on, ...env })
+        return cliLive(here, args, { ...on, ...env })
       }
       expect(run(['types', 'sync']).code).toBe(0)
       await (await serveSite(here, {}, {}, { eachPublished: true })).db.close()

@@ -355,6 +355,8 @@ export type SiteStageOutcome =
       backToMain?: KeptEdit[]
       /** Story 837: what became of the files an import named to be deleted. */
       deletes?: FilesDeleted
+      /** Story 1120: what an import has live that is down here, and stays down. */
+      staysDown?: Array<{ key: string; name: string }>
     }
   | { ok: false; status: number; code: string; title: string; detail?: string; items?: string[] }
 
@@ -870,6 +872,7 @@ export interface Stages {
     refuseWaiting?: boolean,
     refuseTakenName?: boolean,
     linking?: boolean | 'again' | 'anew',
+    keepsOpen?: boolean,
   ): Promise<StageOutcome>
 }
 
@@ -2567,6 +2570,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
      * Story 843: `anew`, all or nothing too, into a workspace it opens in that transaction.
      */
     linking: boolean | 'again' | 'anew' = false,
+    /** Story 1120: into a workspace people work in, which stays one. */
+    keepsOpen = false,
   ): Promise<StageOutcome> {
     const whole = linking === 'again' || linking === 'anew'
     const linked = linking === true || linking === 'again'
@@ -3082,7 +3087,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     await workspaces.setStaged(
       workspace.id,
       staged,
-      linked && into ? into.stagedAsCame : !todo.some((b) => b.change.kind === SENT_BACK),
+      (linked || keepsOpen) && into
+        ? into.stagedAsCame
+        : !todo.some((b) => b.change.kind === SENT_BACK),
     )
     const notes = [
       ...versionNotes,
@@ -3532,9 +3539,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (!held.includes(key)) held.push(key)
           return held
         }
-        const found = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
-          normaliseUuid(n.key),
-        )
+        const found = (await inTheirOrder(here, page.parentKey)).map((n) => normaliseUuid(n.key))
         orders.set(slot(page), found)
         return found
       },
@@ -4153,6 +4158,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
+  /** A parent's children, each at the place an order staged before gives it (story 1164). */
+  async function inTheirOrder(
+    here: DocumentRepository,
+    parentKey: string | null,
+  ): Promise<NodeRow[]> {
+    const { items } = await here.children(parentKey, 0, 10_000)
+    const placed = await here.placedChildren(parentKey)
+    const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
+    return items
+      .map((item) => ({ ...item, sortOrder: at.get(item.id) ?? item.sortOrder }))
+      .sort((a, b) => a.treeGroup - b.treeGroup || a.sortOrder - b.sortOrder)
+  }
+
   /**
    * Story 425: a page a change made or moved, put where it stood among its parent's
    * children there: after the nearest one before it that this site has, else before the
@@ -4178,7 +4196,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (leavesBin) {
       const after = next[next.indexOf(key) + 1]
       if (after === undefined) return
-      const beside = (await here.children(page.parentKey, 0, 10_000)).items
+      const beside = await inTheirOrder(here, page.parentKey)
       const sortOrder = beside.find((n) => normaliseUuid(n.key) === after)?.sortOrder
       if (sortOrder === undefined) return
       await here.move(page.key, page.parentKey, { keepNames: true, sortOrder })
@@ -4211,7 +4229,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const here = repo(kind, workspace.id)
     const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
     if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
-    const now = (await here.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
+    const now = (await inTheirOrder(here, parentKey)).map((n) => normaliseUuid(n.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
     const both = new Set(now.filter((k) => found.has(k)))
@@ -5491,6 +5509,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           },
         }
       }
+    const staysDown =
+      input.asImport && !input.prune && !input.asImport.publish
+        ? Object.entries(after.pages).flatMap(([key, { kind, state }]) => {
+            const here = base.pages[key]
+            if (!here || here.binned || (kind !== 'document' && kind !== 'element')) return []
+            const live = liveIn(here.state)
+            const comes = [...liveIn(state)]
+            const down =
+              state.published &&
+              (comes.length > 0 ? comes.some((c) => !live.has(c)) : !here.state.published)
+            return down ? [{ key, name: state.name }] : []
+          })
+        : []
     const drafts = new Set(
       unknown ? set.nodes.flatMap((n) => (isPublishedNode(n) ? [normaliseUuid(n.key)] : [])) : [],
     )
@@ -5692,6 +5723,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       actions: changedActions(change.files),
       leftOut,
       draftsLeft: draftsHere.length,
+      ...(staysDown.length > 0 ? { staysDown } : {}),
       memberTypes: [...memberTypes].sort(),
       workflows: [...workflows].sort(),
       ...(weighed
@@ -5840,7 +5872,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const outcome = await asChecked(() =>
       replacing.length === 0
-        ? stage([{ change, media }], principal, into)
+        ? stage(
+            [{ change, media }],
+            principal,
+            into,
+            false,
+            false,
+            false,
+            false,
+            input.asImport !== undefined && into?.stagedReadOnly === false,
+          )
         : wholly(async (transfer, tx) => {
             for (const before of replacing)
               await new WorkspaceRepository(tx).discard(before.id, principal.id)

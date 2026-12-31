@@ -39,9 +39,9 @@ export type ChangeStands =
   | 'approved'
   | 'cannot-publish'
 
-const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
+export const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
 
-const standsOf = (workspace: Workspace): ChangeStands => {
+export const standsOf = (workspace: Workspace): ChangeStands => {
   const state = changeStateOf(workspace)
   if (state === 'scheduled')
     return workspace.goLive?.reason && !workspace.release ? 'cannot-publish' : state

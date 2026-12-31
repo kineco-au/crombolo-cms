@@ -17,7 +17,9 @@ You will say what a form asks, make the form, put it on the home page, and read 
 A page shows a form through its view, which is code. Stop the site with Ctrl+C, give the page a field that picks a form, and start it again.
 
 ```sh
-bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 ```tsx components/content-types/contentPage.tsx

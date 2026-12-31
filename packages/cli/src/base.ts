@@ -6,11 +6,12 @@
  * the command says it as it goes.
  */
 import type { AppAlias } from '@crombolo/core'
-import { Command, Errors, Flags } from '@oclif/core'
+import { Command, Errors, Flags, type Interfaces } from '@oclif/core'
 import { CliError, type ErrorKind, exitCodeOf, OUTCOMES, type OutcomeName } from './errors.ts'
 import type * as ops from './operations/commands.ts'
 import type { ProfileFlagValues } from './profiles/choose.ts'
 import type { Io } from './support/site.ts'
+import type { NamedWorkspace, WorkspaceUse } from './support/workspace-name.ts'
 
 /** A field of one output record, in clispec's closed set of types. */
 export interface OutputField {
@@ -84,6 +85,11 @@ export abstract class BaseCommand extends Command implements Io {
   static section?: AppAlias | readonly AppAlias[]
   /** For administrators only, as the back office has it. */
   static adminOnly?: boolean
+  /**
+   * What it does with the workspace it takes (story 1120). Undeclared, one that changes nothing
+   * reads there and any other changes something there.
+   */
+  static workspaceUse?: WorkspaceUse
 
   /** Set by a command whose check found what it reports: the exit code, with no envelope. */
   protected outcome?: OutcomeName
@@ -119,7 +125,43 @@ export abstract class BaseCommand extends Command implements Io {
   protected async gatedSites(): Promise<string[]> {
     const { sitesFor } = await import('./support/gate.ts')
     const command = this.constructor as typeof BaseCommand
-    return sitesFor(command, async () => (await this.parse(command)).flags as ProfileFlagValues)
+    return sitesFor(command, async () => (await super.parse(command)).flags as ProfileFlagValues)
+  }
+
+  /** The flags as typed, with the workspace it works in; a flag that has gone is refused. */
+  protected override async parse<
+    F extends Interfaces.OutputFlags<Interfaces.FlagInput>,
+    B extends Interfaces.OutputFlags<Interfaces.FlagInput>,
+    A extends Interfaces.OutputArgs<Interfaces.ArgInput>,
+  >(
+    options?: Interfaces.Input<F, B, A>,
+    argv = this.argv,
+  ): Promise<Interfaces.ParserOutput<F, B, A>> {
+    const parsed = await super.parse<F, B, A>(options, argv)
+    const { inPlace } = await import('./support/workspace-name.ts')
+    const place = inPlace(this.constructor as typeof BaseCommand, this.id ?? '', argv, parsed)
+    if (place) this.workIn(place)
+    return parsed
+  }
+
+  /** Where one that settles its own place reads: as named, else the environment's, else Main. */
+  protected async readIn(flags: { workspace?: string }): Promise<void> {
+    const { workspaceGiven } = await import('./support/workspace-name.ts')
+    const given = workspaceGiven(flags)
+    this.workIn(given)
+    flags.workspace = given.workspace
+  }
+
+  #workingIn: string | undefined
+
+  /** Says once where it works, where the environment chose it: beside JSON, on the error stream. */
+  protected workIn({ workspace, fromEnvironment }: NamedWorkspace): void {
+    if (!fromEnvironment || this.#workingIn === workspace) return
+    this.#workingIn = workspace
+    const says = `  In the workspace "${workspace}", from CROMBOLO_WORKSPACE.`
+    const { outputKind } = (this.constructor as typeof BaseCommand).spec ?? {}
+    if (this.jsonEnabled() || (outputKind ?? 'data') !== 'data') this.warning(says)
+    else this.say(says)
   }
 
   override jsonEnabled(): boolean {

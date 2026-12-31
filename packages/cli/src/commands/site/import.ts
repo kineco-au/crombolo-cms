@@ -1,6 +1,5 @@
 import { basename } from 'node:path'
-import { TransferRunRepository } from '@crombolo/data'
-import { bootstrapDatabase, type FilesDeleted, type FileToDelete } from '@crombolo/server'
+import type { ContentImportResult, FilesDeleted, FileToDelete } from '@crombolo/server'
 import type { RuleLeft, TakenDown } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -11,7 +10,6 @@ import { mayOpenHere } from '../../support/acting.ts'
 import {
   counted,
   describeBundle,
-  describePlaced,
   findingsOf,
   here,
   printTransferFindings,
@@ -20,10 +18,12 @@ import {
   sayTakesDown,
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
+import { goneFlags } from '../../support/gone-flags.ts'
 import {
   deleteFileFlag,
   deletesField,
   filesNamed,
+  importInto,
   importWorkspaceFlags,
   keepEditsFlag,
   keepingFields,
@@ -34,34 +34,30 @@ import {
   sayCovered,
   sayDeletes,
   sayStaged,
-  sharedServer,
-  skipWorkflowsFlag,
   stagedFields,
   stagedResult,
-  toMainFlag,
 } from '../../support/import-staging.ts'
-import { confirm, passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
+import { passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { applyToRemote } from '../../support/remote-apply.ts'
 import { siteConfig } from '../../support/site.ts'
 
-/**
- * Replace this site with a whole-site file (story 105). It always says first
- * what would be replaced, and changes nothing without `--replace` or
- * `--replace-all`.
- */
+/** A whole-site file staged to replace this site (story 105); it always says first what it would replace. */
 export default class SiteImport extends BaseCommand {
-  static override summary = 'replace this site with a whole-site package; says what first'
+  static override summary =
+    'bring a whole-site package into a workspace, to replace this site once it is published; says what first'
   static override description = [
-    "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
-    'With --workspace and --delete-file or --keep-edits it replaces nothing: the file goes into the workspace, and only the files named are deleted there. That alone can go to another site, with --profile.',
-    'Domains, the secret key and settings always stay. Undone with `site revert --last`.',
+    "Makes nothing without a mode. With --replace, what the site has and the file lacks goes to the recycle bin when it is published. This site's members and users aren't touched: they move with `members import` and `users import`.",
+    'It goes into the workspace --workspace or CROMBOLO_WORKSPACE names, or with none makes a change with no workspace. Nothing on the site changes until that is published, with the line it ends with.',
+    'With --workspace and --delete-file or --keep-edits it replaces nothing: only the files named are deleted there. That alone can go to another site, with --profile.',
+    "Domains, the secret key and settings always stay. The site's own data in the file is not brought: `start --from` makes a site with it.",
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> site import site.tgz',
     '<%= config.bin %> site import site.tgz --replace',
+    '<%= config.bin %> site import site.tgz --replace --workspace "New site" --new',
     '<%= config.bin %> site import site.tgz --workspace "Deploy" --delete-file components/routes/old.ts',
-    '<%= config.bin %> site import site.tgz --workspace "Deploy" --keep-edits',
+    '<%= config.bin %> site import site.tgz --workspace "Deploy" --new --keep-edits',
   ]
   static override args = {
     file: Args.string({
@@ -72,31 +68,28 @@ export default class SiteImport extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     replace: Flags.boolean({
-      summary: 'replace this site: what it loses is recycled',
+      summary: 'replace this site once published: what it loses is recycled',
     }),
-    'replace-all': Flags.boolean({
-      summary: 'make it exactly the file: what it loses is deleted',
-    }),
-    yes: Flags.boolean({ summary: "with --replace-all: don't ask" }),
+    'replace-all': Flags.boolean({ summary: 'the same as --replace' }),
+    yes: Flags.boolean({ summary: 'nothing is asked any more', hidden: true }),
     'allow-missing-media': Flags.boolean({
       summary: 'import media items whose files the file does not carry',
     }),
-    'backup-taken': backupTaken,
-    'skip-workflows': skipWorkflowsFlag,
+    'backup-taken': { ...backupTaken, hidden: true },
+    ...goneFlags('publish'),
     ...importWorkspaceFlags,
-    'to-main': toMainFlag,
     'delete-file': deleteFileFlag,
     'keep-edits': keepEditsFlag,
     ...profileFlags,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override adminOnly = true
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
-    confirmationBypassArg: '--yes',
     outputFields: [
       { name: 'bundle', type: 'object' },
       { name: 'brings', type: 'object' },
@@ -124,20 +117,11 @@ export default class SiteImport extends BaseCommand {
           "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
       },
       { name: 'filesRemoved', type: 'array', items: { type: 'string' } },
-      { name: 'runId', type: 'string', nullable: true },
-      { name: 'backup', type: 'string', nullable: true },
-      {
-        name: 'siteData',
-        type: 'object',
-        nullable: true,
-        description:
-          "the site's own data the file carried: tables and rows written, what was skipped",
-      },
       ...stagedFields,
       ...keepingFields,
       deletesField,
     ],
-    errors: ['usage', 'confirmation_required', 'refused', 'auth', 'not_found'],
+    errors: ['usage', 'refused', 'auth', 'not_found', 'unavailable'],
   } as const
 
   async run() {
@@ -148,6 +132,9 @@ export default class SiteImport extends BaseCommand {
         'The Umbraco importer has left the CMS.',
         'Older releases keep `crombolo import umbraco`.',
       )
+    const into = importInto(flags, { command: this.id ?? '', argv: this.argv })
+    this.workIn(into)
+    flags.workspace = into.workspace
     const deleteFiles = filesNamed(flags)
     const keepEdits = keepsEdits(flags)
     const hosted = hostedOrHere(flags)
@@ -169,11 +156,7 @@ export default class SiteImport extends BaseCommand {
         `Send a package there with \`crombolo site apply ${args.file} --profile ${hosted.name}\`.`,
       )
     const config = await siteConfig()
-    const replace: ops.ReplaceMode | undefined = flags['replace-all']
-      ? 'replace-all'
-      : flags.replace
-        ? 'replace'
-        : undefined
+    const replaces = flags.replace || flags['replace-all']
     const dir = await ops.unpackBundle(args.file, config.siteDir)
     const manifest = ops.readBundle(dir, config.siteDir).set.manifest
     const passphrase =
@@ -185,16 +168,16 @@ export default class SiteImport extends BaseCommand {
     const { check, summary } = await ops.siteReplaceCheck(config, {
       bundle: dir,
       passphrase,
-      replace: replace ?? 'replace',
+      replace: 'replace',
       mayOpen: mayOpenHere,
       allowMissingBlobs,
     })
     describeBundle(this, check.bundle)
+    sayHeldChanges(this, check.bundle)
     const c = check.check.counts
     this.say(`  brings   ${c.create} new, ${c.update} changed, ${c.unchanged} unchanged`)
-    const fate = replace === 'replace-all' ? 'deleted' : 'recycled'
     if (Object.keys(summary.leaving).length > 0)
-      this.say(`  ${fate.padEnd(8)} ${counted(summary.leaving)} not in the file`)
+      this.say(`  recycled ${counted(summary.leaving)} not in the file`)
     const restoring = summary.restoring ?? {}
     if (Object.keys(restoring).length > 0)
       this.say(`  restores ${counted(restoring)} from the recycle bin`)
@@ -207,17 +190,14 @@ export default class SiteImport extends BaseCommand {
         `  schema   ${schema.from === schema.to ? `stays at ${schema.to}` : `goes from ${schema.from} to ${schema.to}`}${schema.retiredTypes.length > 0 ? `, retiring ${schema.retiredTypes.join(', ')}` : ''}`,
       )
     if (summary.filesRemoved.length > 0) {
-      this.say(
-        `  removes  ${summary.filesRemoved.length} file(s) not in the file, kept for a revert:`,
-      )
+      this.say(`  removes  ${summary.filesRemoved.length} file(s) not in the file:`)
       for (const path of summary.filesRemoved.slice(0, 20)) this.say(`    ${here(path)}`)
       if (summary.filesRemoved.length > 20)
         this.say(`    … and ${summary.filesRemoved.length - 20} more`)
     }
     this.say("  keeps    members, users, domains, the secret key and this environment's settings")
     for (const problem of check.problems) this.warning(`  ${problem}`)
-    const skip = flags['skip-workflows'] === true
-    sayCovered(this, check.covered, skip)
+    sayCovered(this, check.covered)
     const result = {
       bundle: check.bundle,
       brings: c,
@@ -227,108 +207,54 @@ export default class SiteImport extends BaseCommand {
       staysLive: summary.staysLive ?? [],
       rulesLeft: summary.rulesLeft,
       filesRemoved: summary.filesRemoved.map(here),
-      runId: null as string | null,
-      backup: null as string | null,
       ...stagedResult(null),
       ...keepingResult(null),
       deletes: null as FilesDeleted | null,
     }
 
-    if (!replace)
+    if (!replaces)
       this.fail(
         'usage',
-        'Nothing was changed: a mode says how to replace this site.',
-        'Pass --replace (what it loses is recycled), or --replace-all to make it exactly the file (deleted).',
-      )
-    if (replace === 'replace-all' && !flags.yes)
-      await confirm(
-        `  This deletes for good. Type the site's name (${config.siteName}) to go on:`,
-        {
-          bypass: '--yes',
-          answer: config.siteName,
-        },
+        'Nothing was made: a mode says how to replace this site.',
+        'Pass --replace: what it loses goes to the recycle bin once it is published.',
       )
 
-    const stager = localStager(config, {
-      workspace: flags.workspace,
-      editable: flags.editable,
-      toMain: flags['to-main'],
-    })
-    const imported = await orStagingRefused(async () =>
+    const stager = localStager(config, { workspace: flags.workspace, editable: flags.editable })
+    const imported = await orStagingRefused(() =>
       ops.contentImport(config, {
-        ...(await sharedServer(config, stager)),
         bundle: dir,
         passphrase,
-        replace,
+        replace: 'replace',
         allowMissingBlobs,
         mayOpen: mayOpenHere,
-        label: `${replace} from ${basename(args.file)}`,
-        backupTaken: flags['backup-taken'],
-        skipWorkflows: skip,
+        aside: true,
+        label: basename(args.file),
         ...(keepEdits ? { keepEdits } : {}),
         stage: stager.stage,
       }),
     ).finally(() => stager.close())
+    return { ...result, ...this.#staged(imported) }
+  }
+
+  /** Where the import went, or why it was refused. */
+  #staged(imported: ContentImportResult) {
     for (const problem of imported.problems) this.warning(`  ${problem}`)
-    // Story 695: staged into a workspace and sent for approval; nothing here changed.
-    if (imported.staged !== undefined) {
-      sayStaged(this, {
-        workspace: imported.staged?.workspace ?? null,
-        request: imported.staged?.request ?? null,
-        notSent: imported.staged?.notSent,
-        notStaged: imported.staged?.notStaged,
-        notes: imported.staged?.notes ?? imported.notes,
-        publishedToMain: imported.staged?.publishedToMain,
-        edits: imported.edits,
-      })
-      return {
-        ...result,
-        ...stagedResult(imported.staged, imported.notes),
-        ...keepingResult(imported.edits),
-      }
-    }
-    if (imported.backup.path) this.progress(`  backup   ${imported.backup.path}`)
-    if (!imported.runId) {
+    if (imported.staged === undefined) {
       printTransferFindings(this, imported.check)
       this.fail(
         'refused',
-        'replace refused. Nothing was changed.',
+        'import refused. Nothing was changed.',
         undefined,
         findingsOf(imported.check.outstanding),
       )
     }
-    const counts = imported.check.counts
-    this.say(`  run      ${imported.runId}`)
-    this.say(
-      `  applied  ${counts.create} created, ${counts.update} updated, ${counts.unchanged} unchanged`,
-    )
-    const placed = describePlaced(imported.blobs)
-    if (placed) this.say(`  media    ${placed}`)
-    if (imported.sections?.schema) this.say(`  schema   ${imported.sections.schema.action}`)
-    if (imported.published > 0) this.say(`  published ${imported.published} page(s)`)
-    sayHeldChanges(this, imported.bundle)
-    for (const failure of imported.publishFailures)
-      this.warning(`  not published  ${failure.key}: ${failure.reason}`)
-    if (imported.siteData) {
-      this.say(
-        `  site data  ${imported.siteData.tables} table(s), ${imported.siteData.rows} row(s) replaced; a revert leaves them, the backup has what was here`,
-      )
-      for (const skipped of imported.siteData.skipped)
-        this.warning(`  skipped  ${skipped}: this site has no place for it`)
-    }
-    const { db } = await bootstrapDatabase(config)
-    const newest = await new TransferRunRepository(db).lastStanding().finally(() => db.close())
-    const undo = `\`crombolo site revert ${newest?.id === imported.runId ? '--last' : imported.runId}\``
-    this.say(
-      replace === 'replace-all'
-        ? `\nDone. ${undo} puts the files and the pages it changed back; what was deleted is in the backup.`
-        : `\nDone. ${undo} puts it back.`,
-    )
+    const staged = { workspace: null, request: null, notes: imported.notes, ...imported.staged }
+    sayDeletes(this, imported.deletes)
+    sayStaged(this, { ...staged, edits: imported.edits })
     return {
-      ...result,
-      runId: imported.runId,
-      backup: imported.backup.path ?? null,
-      siteData: imported.siteData ?? null,
+      ...stagedResult(imported.staged, imported.notes),
+      ...keepingResult(imported.edits),
+      deletes: imported.deletes ?? null,
     }
   }
 
@@ -341,7 +267,6 @@ export default class SiteImport extends BaseCommand {
       keepEdits: boolean
       workspace?: string
       editable?: boolean
-      'to-main'?: boolean
       'allow-missing-media'?: boolean
     },
   ) {
@@ -354,9 +279,6 @@ export default class SiteImport extends BaseCommand {
       staysLive: [] as TakenDown[],
       rulesLeft: [] as RuleLeft[],
       filesRemoved: [] as string[],
-      runId: null as string | null,
-      backup: null as string | null,
-      siteData: null,
     })
     if (hosted) {
       if (flags['allow-missing-media'])
@@ -364,7 +286,6 @@ export default class SiteImport extends BaseCommand {
       const { result } = await applyToRemote(this, hosted, file, {
         resolve: [],
         'allow-missing-blobs': false,
-        publish: false,
         'no-schema': false,
         'no-files': false,
         'replace-files': false,
@@ -382,50 +303,27 @@ export default class SiteImport extends BaseCommand {
     }
     const config = await siteConfig()
     const dir = await ops.unpackBundle(file, config.siteDir)
-    const stager = localStager(config, {
-      workspace: flags.workspace,
-      editable: flags.editable,
-      toMain: flags['to-main'],
-    })
-    const imported = await orStagingRefused(async () =>
+    const stager = localStager(config, { workspace: flags.workspace, editable: flags.editable })
+    const passphrase = await passphraseToOpen(dir, config)
+    const imported = await orStagingRefused(() =>
       ops.contentImport(config, {
-        ...(await sharedServer(config, stager)),
         bundle: dir,
         expects: 'site',
         mayOpen: mayOpenHere,
-        passphrase: await passphraseToOpen(dir, config),
+        passphrase,
         allowMissingBlobs: flags['allow-missing-media'],
+        aside: true,
         label: basename(file),
         deleteFiles: flags.deleteFiles,
         ...(flags.keepEdits ? { keepEdits: true } : {}),
         stage: stager.stage,
       }),
     ).finally(() => stager.close())
-    for (const problem of imported.problems) this.warning(`  ${problem}`)
-    if (imported.staged === undefined) {
-      printTransferFindings(this, imported.check)
-      this.fail(
-        'refused',
-        'import refused. Nothing was changed.',
-        undefined,
-        findingsOf(imported.check.outstanding),
-      )
-    }
     describeBundle(this, imported.bundle)
-    sayCovered(this, imported.covered ?? [], false, imported.edits)
-    sayDeletes(this, imported.deletes)
-    sayStaged(this, {
-      workspace: null,
-      request: null,
-      notes: imported.notes,
-      ...imported.staged,
-      edits: imported.edits,
-    })
+    sayCovered(this, imported.covered ?? [], imported.edits)
     return {
       ...answer(imported.bundle, imported.check.counts),
-      ...stagedResult(imported.staged, imported.notes),
-      ...keepingResult(imported.edits),
-      deletes: imported.deletes ?? null,
+      ...this.#staged(imported),
     }
   }
 }

@@ -1,13 +1,13 @@
 /**
- * Story 784: an item open in Main leads the person back to their own drafts of it in workspaces,
- * however old, theirs first and latest first, and says who else changed it in the last week,
- * naming a workspace only where the person may open it (`GET workspaces/touched/{item}`).
+ * Stories 784 and 1118: an item leads to every workspace and change that changes it, however old:
+ * the person's own first, each with what it does to the item and its time, naming one only where
+ * the person may open it (`GET workspaces/touched/{item}`).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
-import { ContentTypeRepository, DbDate } from '@crombolo/data'
+import { ContentTypeRepository, DbDate, UserGroupRepository } from '@crombolo/data'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -26,9 +26,16 @@ afterEach(async () => {
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const DAY = 24 * 60 * 60 * 1000
 
+interface Does {
+  at: string
+  owner: string
+  does: string
+  stands: string
+  goLive?: { at: string }
+}
 interface Drafts {
-  items: Array<{ owner: string; workspace?: { key: string; name: string }; at: string }>
-  mine: Array<{ workspace: { key: string; name: string }; owned: boolean; at: string }>
+  items: Array<Does & { workspace?: { key: string; name: string } }>
+  mine: Array<Does & { workspace: { key: string; name: string }; owned: boolean }>
   changes: unknown[]
 }
 
@@ -172,9 +179,123 @@ describe(`an item's own drafts and who else has one (${dialectUnderTest}, story 
       'Secret plan',
     ])
 
-    // Other people's older than a week are not said.
-    await s.aged(shown.key, 8)
-    expect((await s.drafts(editor, home)).items.map((d) => d.workspace?.name)).toEqual([undefined])
+    // One left for a month still changes the page.
+    await s.aged(shown.key, 30)
+    expect((await s.drafts(editor, home)).items.map((d) => d.workspace?.name)).toEqual([
+      undefined,
+      'Summer campaign',
+    ])
+  })
+
+  test('each says what it does to the item, and its time, a private one too', async () => {
+    const s = await site()
+    const home = await s.page('Home')
+    const about = await s.page('About')
+    const editor = await signInAsGroup(s.h, 'editor')
+    const reader = await signInAsGroup(s.h, 'editor', 'reader@example.com')
+    open.push(editor, reader)
+    const does = async (workspace: string, action: string, page: string) => {
+      const answer = await s.send(
+        editor,
+        'POST',
+        `${BACKOFFICE}/crombolo/api/publishing/${action}`,
+        { page },
+        s.inside(workspace),
+      )
+      expect(await answer.json()).toMatchObject({ outcome: 'done', route: 'workspace' })
+    }
+    const edits = await s.opened(editor, 'Edits')
+    await s.save(editor, home, 'Edited', edits.key)
+    const down = await s.opened(editor, 'Down')
+    await does(down.key, 'unpublish', home)
+    // What else it holds is not what it does to this one.
+    await s.save(editor, about, 'About it', down.key)
+    const bins = await s.opened(editor, 'Bins')
+    expect(
+      (
+        await s.send(
+          editor,
+          'PUT',
+          `${V1}/document/${home}/move-to-recycle-bin`,
+          undefined,
+          s.inside(bins.key),
+        )
+      ).status,
+    ).toBe(200)
+    const at = new Date(Date.now() + DAY).toISOString()
+    const { findings } = await editor.json<{ findings: Array<{ id: string }> }>(
+      `${WORKSPACES}/${down.key}/publish`,
+    )
+    const scheduled = await s.send(editor, 'POST', `${WORKSPACES}/${down.key}/publish`, {
+      at,
+      accept: findings.map(({ id }) => id),
+    })
+    expect(scheduled.status, await scheduled.clone().text()).toBe(200)
+
+    const { mine } = await s.drafts(editor, home)
+    expect(
+      Object.fromEntries(
+        mine.map((d) => [d.workspace.name, [d.does, d.stands, d.goLive?.at ?? null]]),
+      ),
+    ).toEqual({
+      Edits: ['edited', 'open', null],
+      Down: ['unpublished', 'scheduled', at],
+      Bins: ['deleted', 'open', null],
+    })
+    const told = await s.drafts(reader, home)
+    expect(told.items.every((d) => !('workspace' in d))).toBe(true)
+    expect(told.items.map((d) => [d.owner, d.does, d.goLive?.at ?? null]).sort()).toEqual([
+      ['editor@example.com', 'deleted', null],
+      ['editor@example.com', 'edited', null],
+      ['editor@example.com', 'unpublished', at],
+    ])
+    expect(JSON.stringify(told)).not.toContain('Edits')
+  })
+
+  test('someone who may not open the item in Main is told their own, and nobody else’s', async () => {
+    const s = await site()
+    const home = await s.page('Home')
+    const news = await s.page('News')
+    const writer = await signInAsGroup(s.h, 'writer')
+    const editor = await signInAsGroup(s.h, 'editor')
+    open.push(writer, editor)
+    for (const [who, name] of [
+      [writer, 'Theirs'],
+      [editor, 'Mine'],
+    ] as const) {
+      const workspace = await s.opened(who, name, { visibility: 'editors' })
+      await s.save(who, home, name, workspace.key)
+    }
+    for (const who of [s.h, editor]) {
+      const asked = await who.post(`${BACKOFFICE}/crombolo/api/publishing/unpublish`, {
+        page: home,
+        asChange: true,
+      })
+      expect(await asked.json()).toMatchObject({ outcome: 'done' })
+    }
+    const told = async (who: Harness) => {
+      const { mine, items, changes } = await s.drafts(who, home)
+      return {
+        mine: mine.map((d) => d.workspace.name),
+        items: items.map((d) => d.workspace?.name),
+        changes: (changes as Array<{ mine: boolean }>).map((d) => d.mine).sort(),
+      }
+    }
+    const all = { mine: ['Mine'], items: ['Theirs'], changes: [false, true] }
+    expect(await told(editor)).toEqual(all)
+
+    const groups = new UserGroupRepository(s.db)
+    const editors = await groups.byAlias('editor')
+    if (!editors) throw new Error('There is no editor group.')
+    const startNodes = { ...editors.startNodes, document: { root: false, key: news } }
+    expect(await groups.save({ ...editors, startNodes })).toBe('saved')
+    expect((await editor.call(`${V1}/document/${home}`)).status).toBe(403)
+    expect(await told(editor)).toEqual({ mine: ['Mine'], items: [], changes: [true] })
+    expect(await told(s.h)).toEqual({
+      mine: [],
+      items: ['Mine', 'Theirs'],
+      changes: [false, true],
+    })
   })
 
   test('asking opens, renames and merges nothing; one merged or discarded is no longer said', async () => {

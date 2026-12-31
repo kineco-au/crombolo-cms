@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
+import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
 import { dropSiteDatabases } from './support/database.ts'
 import { ADMIN_LOGIN, Receiver, StartedSite } from './support/started-site.ts'
 
@@ -110,7 +110,7 @@ beforeAll(async () => {
   })
   site.ok('types', 'sync')
   const page = (path: string, type: string, value: string) =>
-    site.ok('content', 'new', path, '--type', type, '--set', `title=${value}`, '--publish')
+    site.ok('content', 'new', path, '--type', type, '--set', `title=${value}`)
   page('/Home', 'textPage', 'Welcome')
   page('/Home/Policies', 'textPage', 'Policies')
   for (const name of ['Privacy', 'Terms', 'Cookies', 'Refunds'])
@@ -227,19 +227,17 @@ afterAll(async () => {
 })
 
 describe('approvals per workspace, end to end (story 686)', () => {
-  test('send and approve: refused in Main, made in a workspace, marked, approved, merged and published', async () => {
+  test('send and approve: not published by itself, made in a workspace, marked, approved, merged and published', async () => {
     site.as(ADA)
     const refused = await site.refused(
-      REFUSED,
+      OUTCOMES.conflicts_found.code,
       'content',
       'update',
       '/Home/Policies/Privacy',
       '--set',
       'title=Privacy, revised',
-      '--publish',
     )
-    expect(refused).toContain('Policy sign-off covers "Privacy"')
-    expect(refused).toContain('--workspace')
+    expect(refused).toContain('A workflow covers this workspace')
 
     await change('/Home/Policies/Privacy', 'Privacy, revised', 'Privacy update')
     await site.done('workspace', 'send', 'Privacy update', '--note', 'Ready')
@@ -449,7 +447,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
     site.as(ADA)
     const main = await site.run('media', 'import', 'harbour.png', '--name', 'Harbour')
     expect(main.code).not.toBe(0)
-    expect(main.out + main.err).toContain('Media review')
+    expect(main.out + main.err).toContain('A workflow covers this workspace')
     await site.done('media', 'import', 'harbour.png', '--name', 'Harbour', '--workspace', 'Photos')
     const sent = await site.json<Request>('workspace', 'send', 'Photos')
     expect(sent.workflows.map((w) => w.workflow.name)).toEqual(['Media review'])
@@ -483,21 +481,23 @@ describe('approvals per workspace, end to end (story 686)', () => {
     expect((await request("Wren's cookies")).sentBy.name).toBe(ADA)
   }, 300_000)
 
-  test('an import carrying a covered page is sent for approval in a workspace; --skip-workflows writes it (story 695)', async () => {
+  test('an import carrying a covered page is sent for approval, and an administrator may publish it without (story 695)', async () => {
     site.as(ADMIN_LOGIN)
-    const apply = ['site', 'apply', '--resolve-all=take-bundle', '--publish']
-    const sent = await site.json<{
+    const apply = ['site', 'apply', '--resolve-all=take-bundle', '-o', 'json']
+    const run = await site.typed(...apply, '--workspace', 'Policies import', '--new')
+    expect(run.code, run.out + run.err).toBe(0)
+    const sent = JSON.parse(run.out) as {
       workspace: { name: string } | null
       request: { workflows: string[] } | null
       leftOut?: unknown
-    }>(...apply, '--workspace', 'Policies import')
+    }
     expect(sent.leftOut).toBeUndefined()
     expect(sent.workspace?.name).toBe('Policies import')
     expect(sent.request?.workflows).toContain('Policy sign-off')
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy, revised')
 
-    const skipped = await site.json<{ workspace: unknown }>(...apply, '--skip-workflows')
-    expect(skipped.workspace).toBeNull()
+    const why = ['--without-approval', '--reason', 'Back as it was', '--yes']
+    await site.done('workspace', 'publish', 'Policies import', ...why)
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
   }, 300_000)
 

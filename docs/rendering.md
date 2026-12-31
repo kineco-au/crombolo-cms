@@ -2188,16 +2188,18 @@ A menu is made as any Library element is, then its items are added by its alias
 (story 361):
 
 ```sh
-crombolo content new library:/Menus/Main --type menu --set alias=main
-crombolo content menu add main /Home --label Home
-crombolo content menu add main /Home/About
-crombolo content menu add main "/Home/About/Our team" --under About
-crombolo content menu add main https://example.org/shop --label Shop --target _blank
-crombolo content menu add main --label More --before Shop
-crombolo content menu move main About/Our team --top --after Home
-crombolo content menu remove main Shop
+crombolo content new library:/Menus/Main --type menu --set alias=main --workspace "My changes" --new
+crombolo content menu add main /Home --label Home --workspace "My changes" --new
+crombolo content menu add main /Home/About --workspace "My changes" --new
+crombolo content menu add main "/Home/About/Our team" --under About --workspace "My changes" --new
+crombolo content menu add main https://example.org/shop --label Shop --target _blank \
+  --workspace "My changes" --new
+crombolo content menu add main --label More --before Shop --workspace "My changes" --new
+crombolo content menu move main About/Our team --top --after Home --workspace "My changes" --new
+crombolo content menu remove main Shop --workspace "My changes" --new
 crombolo content menu show main
-crombolo content publish library:/Menus/Main
+crombolo content publish library:/Menus/Main --workspace "My changes" --new
+crombolo workspace publish "My changes" --yes
 ```
 
 - **A link** is read as a content file reads one: an address with a scheme, else
@@ -2208,13 +2210,11 @@ crombolo content publish library:/Menus/Main
 - **Each command edits the stored tree in place**: every item keeps its key, and
   what a command does not touch stays as it was. Moving or removing an item takes
   the items below it with it; an item cannot go under itself.
-- **The draft changes**, as the back office's Save does. Templates and the
+- **The workspace changes**, the one `--workspace` names (story 1120). Templates and the
   Delivery API read published menus only, so nothing changes on the site until
-  the menu is published: `--publish` on any of these commands, or `crombolo
-  content publish library:/…`. A running server refreshes on the cache
+  the workspace is published. A running server refreshes on the cache
   instruction the write leaves.
-- They are the Library section's, and need its Update verb, with Publish for
-  `--publish`; `menu show` needs Read. Each save is audited as the back office's
+- They are the Library section's, and need its Update verb; `menu show` needs Read. Each save is audited as the back office's
   is, through the Library operations.
 
 ## Media and imaging
@@ -2423,11 +2423,12 @@ waits for a visitor to find it. `components check` is that failure brought forwa
 ```bash
 bunx crombolo components check             # compile every view; report a template with no file
 bunx crombolo components list              # what is in components/, and which type declares each
-bunx crombolo components new shared/header        # components/shared/header.tsx
-bunx crombolo components new commerceCart/temporaryOrder  # a checkout's page off the live site, with a shop
-bunx crombolo components new --block quote        # quote.tsx beside its definition, for an element type
+bunx crombolo components new shared/header --workspace "My changes" --new        # components/shared/header.tsx
+bunx crombolo components new commerceCart/temporaryOrder --workspace "My changes" --new  # a checkout's page off the live site, with a shop
+bunx crombolo components new --block quote --workspace "My changes" --new        # quote.tsx beside its definition, for an element type
 bunx crombolo assets list             # the stylesheets and scripts beside them
-bunx crombolo assets new stylesheet print.css
+bunx crombolo assets new stylesheet print.css --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Every `.tsx` is transpiled and then imported, which is what a render does, so an

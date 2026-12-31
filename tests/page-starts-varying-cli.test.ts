@@ -1,10 +1,12 @@
 /** Story 628 from the command line: the steps that took an English home page off a new site. */
+
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 let here: LocalSite
-const run = (...args: string[]) => cli(here, args)
+const run = (...args: string[]) => cliLive(here, args)
 const ok = (...args: string[]) => {
   const ran = run(...args)
   expect(ran.code, `crombolo ${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
@@ -18,7 +20,7 @@ const variants = (path: string) =>
 beforeAll(() => {
   here = localSite('starts-varying')
   ok('types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home', '--publish')
+  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
   ok('languages', 'add', 'es', '--name', 'Spanish')
 }, 120_000)
 afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
@@ -42,23 +44,12 @@ test('text for a language the page is not in needs a name, and nothing is saved 
 }, 60_000)
 
 test('Spanish published beside it, English stays live and keeps the page’s name', () => {
-  ok(
-    'content',
-    'update',
-    '/Home',
-    '--culture',
-    'es',
-    '--name',
-    'Inicio',
-    '--set',
-    'title=Inicio',
-    '--publish',
-  )
+  ok('content', 'update', '/Home', '--culture', 'es', '--name', 'Inicio', '--set', 'title=Inicio')
   expect(variants('/Home')).toEqual([
     ['en-US', 'Home', 'Published'],
     ['es', 'Inicio', 'Published'],
   ])
-  ok('content', 'update', '/Home', '--culture', 'en-US', '--set', 'title=Fresh', '--publish')
+  ok('content', 'update', '/Home', '--culture', 'en-US', '--set', 'title=Fresh')
   expect(variants('/Home')).toEqual([
     ['en-US', 'Home', 'Published'],
     ['es', 'Inicio', 'Published'],

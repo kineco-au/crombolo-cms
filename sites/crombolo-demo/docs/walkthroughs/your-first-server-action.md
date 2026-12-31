@@ -33,7 +33,8 @@ bunx crombolo types property update member note --member-can-view --member-can-e
 Make a file for the action.
 
 ```sh
-bunx crombolo components new actions/notes
+bunx crombolo components new actions/notes --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/actions/notes.ts`.

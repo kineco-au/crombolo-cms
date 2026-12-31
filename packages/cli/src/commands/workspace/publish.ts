@@ -1,4 +1,3 @@
-import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import {
   publishChosen,
@@ -6,6 +5,7 @@ import {
   publishFlags,
   publishTime,
 } from '../../support/publish-command.ts'
+import { orEnvironment } from '../../support/site-flags.ts'
 import { workspaceNamed } from '../../support/work-site.ts'
 import { onSite } from '../../support/workspace-commands.ts'
 import { needsSchedules } from '../../support/workspace-requests.ts'
@@ -14,7 +14,7 @@ export default class WorkspacePublish extends BaseCommand {
   static override summary =
     'publish workspaces, all or none: a dry run says what it would do and runs the checks'
   static override description =
-    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own. --at schedules it: nothing of it is live before then, all of it goes live then as you, and it takes no change while it waits. Given again, it is the new time. --until unpublishes the pages it puts up again at a later time, by a change of its own made as this is published; pages that were live already stay.'
+    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own. --at schedules it: nothing of it is live before then, all of it goes live then as you, and it takes no change while it waits. Given again, it is the new time. --until unpublishes the pages it puts up again at a later time, by a change of its own made as this is published; pages that were live already stay. With none named, it is the one in CROMBOLO_WORKSPACE.'
   static override examples = [
     '<%= config.bin %> workspace publish "Spring sale" --dry-run',
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy property-retired',
@@ -26,10 +26,7 @@ export default class WorkspacePublish extends BaseCommand {
     '<%= config.bin %> workspace publish "Recall notice" --without-approval --reason "Product recall" --yes',
   ]
   static override args = {
-    workspaces: Args.string({
-      required: true,
-      description: 'one or more, by name or key, separated by commas',
-    }),
+    workspaces: orEnvironment('one or more, by name or key, separated by commas'),
   }
   static override flags = publishFlags
   static override access = 'site' as const
@@ -45,7 +42,8 @@ export default class WorkspacePublish extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkspacePublish)
-    const names = args.workspaces
+    const written = args.workspaces as string
+    const names = written
       .split(',')
       .map((n) => n.trim())
       .filter(Boolean)
@@ -62,7 +60,7 @@ export default class WorkspacePublish extends BaseCommand {
       // A name with a comma in it, as a translation job's has, is one workspace.
       const whole = chosen
         ? undefined
-        : await workspaceNamed(site, args.workspaces.trim()).catch(() => undefined)
+        : await workspaceNamed(site, written.trim()).catch(() => undefined)
       const keys = chosen
         ? [chosen.key]
         : whole

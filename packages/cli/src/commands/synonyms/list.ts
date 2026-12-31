@@ -1,6 +1,8 @@
 import { BaseCommand } from '../../base.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
+import { profileFlags } from '../../support/remote.ts'
 import { whereField } from '../../support/site-flags.ts'
-import { groupFields, groupLine, synonymFlags, withSynonyms } from '../../support/synonyms.ts'
+import { groupFields, groupLine, withSynonyms } from '../../support/synonyms.ts'
 
 /** The words that mean the same in site search (story 596). */
 export default class SynonymsList extends BaseCommand {
@@ -9,7 +11,7 @@ export default class SynonymsList extends BaseCommand {
     '<%= config.bin %> synonyms list',
     '<%= config.bin %> synonyms list --profile production -o json',
   ]
-  static override flags = synonymFlags
+  static override flags = { workspace: workspaceFlag, ...profileFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -24,12 +26,16 @@ export default class SynonymsList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(SynonymsList)
-    return withSynonyms(flags, async ({ where, groups }) => {
-      const items = await groups()
-      this.say(`  ${where}`)
-      for (const group of items) this.say(`  ${groupLine(group)}`)
-      if (items.length === 0) this.say('  No synonyms yet.')
-      return { where, items }
-    })
+    return withSynonyms(
+      flags,
+      async ({ where, groups }) => {
+        const items = await groups()
+        this.say(`  ${where}`)
+        for (const group of items) this.say(`  ${groupLine(group)}`)
+        if (items.length === 0) this.say('  No synonyms yet.')
+        return { where, items }
+      },
+      { reading: true },
+    )
   }
 }

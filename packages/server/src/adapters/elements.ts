@@ -70,6 +70,19 @@ async function menuKeysByAlias(db: Db, alias: string): Promise<string[]> {
   return [...new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))]
 }
 
+/** Every menu's key, a workspace's own among them. */
+export async function menuKeys(db: Db): Promise<string[]> {
+  const rows = await db.q
+    .selectFrom('content as c')
+    .innerJoin('node as n', 'n.id', 'c.node_id')
+    .innerJoin('node as ct', 'ct.id', 'c.content_type_id')
+    .select('n.unique_id')
+    .where('ct.unique_id', '=', SYSTEM_CONTENT_TYPE_KEYS.Menu)
+    .orderBy('n.id')
+    .execute()
+  return [...new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))]
+}
+
 /**
  * The menu a template's `menu(alias)` names, by the draft's key (story 361);
  * undefined when no menu outside the bin has that alias.

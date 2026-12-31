@@ -2,11 +2,12 @@
  * Story 784: `crombolo workspace list --page` lists the person's own workspaces that change a
  * page and who else is changing it, here and through a profile, in text and as JSON.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, WorkspaceRepository } from '@crombolo/data'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let root: string
@@ -26,7 +27,7 @@ const env = () => ({
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-const cli = (args: string[], cwd = site()) => command(args, { cwd, env: env() })
+const cli = (args: string[], cwd = site()) => commandLive(args, { cwd, env: env() })
 const ok = (...args: string[]) => {
   const run = cli(args)
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
@@ -61,16 +62,7 @@ export const contentPage = pageType({
   expect(cli(['types', 'sync']).code).toBe(0)
   for (const name of ['Home', 'About'])
     expect(
-      cli([
-        'content',
-        'new',
-        `/${name}`,
-        '--type',
-        'contentPage',
-        '--set',
-        `title=${name}`,
-        '--publish',
-      ]).code,
+      cli(['content', 'new', `/${name}`, '--type', 'contentPage', '--set', `title=${name}`]).code,
     ).toBe(0)
   ok('content', 'update', '/Home', '--set', 'title=Sale on', '--workspace', 'Spring sale')
   ok('content', 'update', '/Home', '--set', 'title=Theirs', '--workspace', 'Summer campaign')

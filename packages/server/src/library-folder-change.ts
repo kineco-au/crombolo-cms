@@ -2,7 +2,7 @@
  * Story 930: a Library folder in a recorded change. It has no versions, so the change keeps its
  * name and place, in the shape it keeps a deleted page in. docs/changes.md, "Reverting a change".
  */
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   type Db,
   FolderRepository,
@@ -25,6 +25,8 @@ export interface UndoFolder {
   made?: true
   /** The change made it, and something else has been put in it since: it stays (story 1023). */
   stays?: true
+  /** It was in the recycle bin when it was deleted, and goes back there (story 1152). */
+  inBin?: true
 }
 
 /** Whether a change's row is a folder it deleted, or made or brought back. */
@@ -45,7 +47,7 @@ const foldersOf = (db: Db) =>
 export async function foldersTaken(
   db: Db,
   rows: readonly TransferChange[],
-  kept: (key: string) => { parentKey: string | null; name: string } | undefined,
+  kept: (key: string) => { parentKey: string | null; name: string; inBin?: boolean } | undefined,
 ): Promise<UndoFolder[]> {
   const nodes = new NodeRepository(db)
   const out: UndoFolder[] = []
@@ -77,6 +79,7 @@ export async function foldersTaken(
       goes: row.action !== 'recycle',
       ...(made ? { made } : {}),
       ...(stays ? { stays } : {}),
+      ...(was?.inBin ? { inBin: true as const } : {}),
     })
   }
   return out
@@ -101,6 +104,13 @@ export async function foldersRemade(
       eventId: null,
     })
   }
+}
+
+/** Those that were in the recycle bin back in it, once what was in them is there to go along. */
+export async function foldersBackInBin(tx: Db, folders: readonly UndoFolder[]): Promise<void> {
+  for (const { key, node, goes, inBin } of folders)
+    if (inBin && !node && !goes)
+      await foldersOf(tx).toRecycleBin(key, SystemNodes.ElementRecycleBin)
 }
 
 /** Whether a folder still stands as the change left it. */

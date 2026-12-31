@@ -753,6 +753,11 @@ export interface CromboloConfig {
    */
   deletedMediaDays: number
   /**
+   * How many days something stays in the recycle bin before it goes by itself (story 1152); 0 keeps
+   * it until somebody deletes it. `CROMBOLO_RECYCLE_BIN_DAYS`.
+   */
+  recycleBinDays: number
+  /**
    * How many days delivered webhooks, their log and dispatched content events
    * are kept; 0 keeps them forever. Failed work stays until retried. docs/webhooks.md.
    */
@@ -1194,6 +1199,7 @@ export const DEFAULTS = {
   auditRetentionDays: 365,
   extensionActivityDays: 14,
   deletedMediaDays: 30,
+  recycleBinDays: 30,
   eventRetentionDays: 30,
   memberRegistrationType: 'Member',
   memberSessionMinutes: 60 * 24 * 14,
@@ -1566,6 +1572,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       setting('CROMBOLO_DELETED_MEDIA_DAYS'),
       DEFAULTS.deletedMediaDays,
     ),
+    recycleBinDays: nonNegative(setting('CROMBOLO_RECYCLE_BIN_DAYS'), DEFAULTS.recycleBinDays),
     eventRetentionDays: nonNegative(
       setting('CROMBOLO_EVENT_RETENTION_DAYS'),
       DEFAULTS.eventRetentionDays,

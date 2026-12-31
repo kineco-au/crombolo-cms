@@ -46,29 +46,31 @@ for (const [where, place] of [
       return (await listed()).filter((id) => !before.has(id))
     }
 
-    await ok('media', 'delete', front)
-    await ok('media', 'delete', back)
-    const [change, ...more] = await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))
-    expect([more, await trashed(front), await trashed(back)]).toEqual([[], undefined, undefined])
-    expect((await ok('revert', change as string, '--yes')).reverted).toBe(true)
-    expect([await trashed(front), await trashed(back)]).toEqual([true, true])
+    const deleted = async (key: string) =>
+      (await newest(() => ok('media', 'delete', key)))[0] as string
+    const undone = [await deleted(front), await deleted(back)]
+    // Emptying the bin adds no change: undoing what put them in it brings them back.
+    expect(await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))).toEqual([])
+    expect([await trashed(front), await trashed(back)]).toEqual([undefined, undefined])
+    for (const change of undone.reverse())
+      expect((await ok('revert', change, '--yes')).reverted).toBe(true)
+    expect([await trashed(front), await trashed(back)]).toEqual([false, false])
 
-    await ok('recycle-bin', 'restore', back)
-    await ok('media', 'delete', back)
+    const [gone] = [await deleted(front), await deleted(back)]
     const permanently = ['recycle-bin', 'empty', '--media', '--permanently']
     const dry = await ok(...permanently, '--dry-run')
     expect([dry.items.length, dry.changed]).toEqual([2, false])
-    const [gone] = await newest(() => ok(...permanently, '--yes'))
+    await ok(...permanently, '--yes')
     const refused = await at.run('admin', 'revert', gone as string, '--yes')
     expect(refused.code).not.toBe(0)
     expect(refused.out + refused.err).toContain('its file was deleted for good')
 
     // What was deleted before, and is kept, goes too.
     const later = await add('later.png', 130)
-    await ok('media', 'delete', later)
-    const [kept] = await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))
+    const kept = await deleted(later)
+    await ok('recycle-bin', 'empty', '--media', '--yes')
     expect(await ok(...permanently, '--yes')).toMatchObject({ items: [], files: 1, changed: true })
-    expect((await at.run('admin', 'revert', kept as string, '--yes')).code).not.toBe(0)
+    expect((await at.run('admin', 'revert', kept, '--yes')).code).not.toBe(0)
     const nothing = await ok(...permanently, '--yes')
     expect(nothing).toMatchObject({ items: [], files: 0, changed: false })
   })

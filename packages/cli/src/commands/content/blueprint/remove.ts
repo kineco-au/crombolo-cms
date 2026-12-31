@@ -1,10 +1,11 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { contentSite } from '../../../support/content-site.ts'
+import { changeFlags, heldIn, workspaceField } from '../../../support/in-workspace.ts'
 import { confirm } from '../../../support/prompt.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
-/** A blueprint deleted (story 358), as Settings deletes one: for good, since blueprints have no recycle bin. */
+/** A blueprint deleted (story 358), as Settings deletes one: for good once published, since blueprints have no recycle bin. */
 export default class ContentBlueprintRemove extends BaseCommand {
   static override summary = 'delete a blueprint, for good'
   static override description = [
@@ -20,6 +21,7 @@ export default class ContentBlueprintRemove extends BaseCommand {
   static override flags = {
     type: Flags.string({ summary: 'the page type it is for', helpValue: '<type>' }),
     yes: Flags.boolean({ summary: "don't ask" }),
+    ...changeFlags,
     ...profileFlags,
   }
   static override audit = {
@@ -37,6 +39,7 @@ export default class ContentBlueprintRemove extends BaseCommand {
       { name: 'key', type: 'string' },
       { name: 'name', type: 'string' },
       { name: 'changed', type: 'boolean' },
+      workspaceField,
     ],
     errors: ['not_found', 'refused', 'confirmation_required'],
   } as const
@@ -48,9 +51,10 @@ export default class ContentBlueprintRemove extends BaseCommand {
     const { key, name } = await site.blueprintNamed({ name: args.name, type: flags.type })
     if (!flags.yes)
       await confirm(`  Delete the blueprint "${name}", for good? [y/N]`, { bypass: '--yes' })
-    await site.removeBlueprint({ key, named: args.name })
+    const { workspace } = await site.removeBlueprint({ key, named: args.name })
     this.auditKey = key
     this.say(`  deleted  the blueprint "${name}"`)
-    return { key, name, changed: true }
+    if (workspace !== null) this.say(heldIn({ name: workspace }))
+    return { key, name, changed: true, workspace }
   }
 }

@@ -43,13 +43,14 @@ export default class TypesRemove extends TypesCommand {
       options: [...TYPE_KINDS, 'data'],
     }),
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesRemove)
-    const config = await this.typesIn(flags.workspace)
+    const config = await this.typesNaming(flags, args.alias)
     if (isDataType(config, args.alias, flags.kind)) {
       if (flags.retire)
         throw new CliError('usage', '--retire is for types; a data type has no items of its own.')
@@ -94,7 +95,17 @@ export default class TypesRemove extends TypesCommand {
       const uses = await typeUses(db, asked, loadTypes(config).set, scope)
       const content = ({ item }: TypeUse) => item !== undefined
       const inUse = usesSaid(retire ? uses.filter((use) => !content(use)) : uses)
-      if (!inUse) return
+      if (!inUse) {
+        if (config.workspace === undefined || !uses.some(content)) return
+        throw new CliError(
+          'refused',
+          'A workspace cannot retire a type items are made of. Nothing was changed.',
+          {
+            hint: `Retire it here: \`crombolo types remove ${type.alias} --retire --no-apply\`, then \`crombolo types sync --force-retire-types\`.`,
+            details: [usesSaid(uses.filter(content)) ?? ''],
+          },
+        )
+      }
       throw new CliError('refused', inUse, {
         hint: uses.every(content)
           ? '--retire retires the type and keeps what is made of it.'

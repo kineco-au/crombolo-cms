@@ -4,17 +4,18 @@
  * the workspace is opened when there is none, Main still refuses the change, and a site from
  * before these routes says it needs upgrading.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readWorkflows, WorkspaceRepository, writeWorkflows } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
@@ -36,7 +37,7 @@ type Run = { code: number | null; out: string; err: string }
 type Access = { rule: string; groups: string[]; page: { key: string } }
 
 async function spawn(dir: string, profile: string, args: string[], token: string): Promise<Run> {
-  return commandBeside([...args, '--profile', profile], {
+  return commandBesideLive([...args, '--profile', profile], {
     cwd: dir,
     env: {
       ...process.env,
@@ -106,8 +107,8 @@ describe(`a page's access in a workspace on a hosted site (story 683, ${dialectU
     await ok('members', 'groups', 'new', 'Staff')
 
     const inMain = await run(...set, ...pages)
-    expect(inMain.code, inMain.out + inMain.err).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(inMain.out + inMain.err).toContain('A workflow covers this page')
+    expect(inMain.code, inMain.out + inMain.err).toBe(OUTCOMES.conflicts_found.code)
+    expect(inMain.out + inMain.err).toContain('A workflow covers this workspace')
 
     const said = await ok(...set, ...pages, '--workspace', 'Members area')
     expect(said).toContain('/Club is now for Staff')
@@ -138,9 +139,8 @@ describe(`a page's access in a workspace on a hosted site (story 683, ${dialectU
       ),
     ) as { changed: boolean; access: Access }
     expect(cleared).toMatchObject({ changed: true, access: { rule: 'none', groups: [] } })
-    const refused = await run('content', 'access', 'clear', club)
-    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.out + refused.err).toContain('A workflow covers this page')
+    // Main has no rule on it to take off.
+    expect(await ok('content', 'access', 'clear', club)).toContain('no change')
   }, 180_000)
 
   test('a key naming no workspace is not found, and the route answers no-such-workspace', async () => {

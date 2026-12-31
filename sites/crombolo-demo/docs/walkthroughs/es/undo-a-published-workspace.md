@@ -10,7 +10,7 @@ Publicarás un espacio de trabajo y después lo desharás.
 ### Cambia el título en un espacio de trabajo
 
 ```sh
-bunx crombolo content update /Home --workspace "Winter hours" --set title="Winter hours"
+bunx crombolo content update /Home --workspace "Winter hours" --new --set title="Winter hours"
 bunx crombolo workspace publish "Winter hours" --yes
 ```
 

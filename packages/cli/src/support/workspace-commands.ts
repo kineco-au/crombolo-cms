@@ -16,7 +16,7 @@ const EVERY = 'all'
 /** A minute as a person reads it, in UTC. Pure. */
 export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
-export { siteFlags, whereField, workspaceArg } from './site-flags.ts'
+export { siteFlags, whereField, workspaceArg, workspaceOrEnvironmentArg } from './site-flags.ts'
 
 /** Opens the site, says where it acts, runs `work`, and closes the site whatever happens. */
 export async function onSite<T>(

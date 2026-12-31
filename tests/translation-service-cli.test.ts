@@ -3,13 +3,14 @@
  * job sent to it and collected into a workspace, a site naming none refused, and `translation set`
  * writing DeepL's key into `.env` without ever printing it.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import type { Job, JobDetail } from '../packages/cli/src/support/translation.ts'
-import { command } from './support/command.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive, commandLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -35,7 +36,7 @@ const json = <T>(run: Run): T => {
 
 describe('a translation service in a site folder (story 600)', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
+  const run = (...args: string[]) => cliLive(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const translation = (...args: string[]) => run('translation', ...args)
 
   beforeAll(() => {
@@ -101,12 +102,12 @@ describe('crombolo translation set', () => {
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   const withStdin = (args: string[], stdin: string, cwd = here.dir) => {
-    return command(args, { cwd, env: here.env(), stdin })
+    return commandLive(args, { cwd, env: here.env(), stdin })
   }
 
   test('writes the key into .env, keeping every other line, and never prints it', () => {
     writeFileSync(join(here.dir, '.env'), 'OTHER=kept\nDEEPL_API_KEY=old\n')
-    const set = cli(here, ['translation', 'set', '--key', KEY])
+    const set = cliLive(here, ['translation', 'set', '--key', KEY])
     expect(set.code, set.err).toBe(0)
     expect(set.out.trim()).toBe('Set DEEPL_API_KEY in .env.')
     expect(readFileSync(join(here.dir, '.env'), 'utf8')).toBe(`OTHER=kept\nDEEPL_API_KEY=${KEY}\n`)
@@ -123,14 +124,14 @@ describe('crombolo translation set', () => {
 
   test('makes a new .env only its owner reads', () => {
     rmSync(join(here.dir, '.env'), { force: true })
-    expect(cli(here, ['translation', 'set', '--key', KEY]).code).toBe(0)
+    expect(cliLive(here, ['translation', 'set', '--key', KEY]).code).toBe(0)
     expect(statSync(join(here.dir, '.env')).mode & 0o777).toBe(0o600)
   })
 
   test('refuses what it cannot write, with its exit code', () => {
     const { usage, refused } = ERROR_KINDS
-    expect(cli(here, ['translation', 'set']).code).toBe(usage.exitCode)
-    expect(cli(here, ['translation', 'set', '--key', 'a b']).code).toBe(usage.exitCode)
+    expect(cliLive(here, ['translation', 'set']).code).toBe(usage.exitCode)
+    expect(cliLive(here, ['translation', 'set', '--key', 'a b']).code).toBe(usage.exitCode)
     expect(withStdin(['translation', 'set', '--stdin', '--key', KEY], '').code).toBe(usage.exitCode)
     expect(withStdin(['translation', 'set', '--stdin'], 'one\ntwo\n').code).toBe(usage.exitCode)
     const nowhere = mkdtempSync(join(process.cwd(), 'output', 'translation-set-none-'))

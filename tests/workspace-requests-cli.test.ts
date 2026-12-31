@@ -7,6 +7,7 @@
  * Story 676: `approvals withdraw` takes a workspace; `workflows check` names a stage nobody
  * could approve.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,13 +15,13 @@ import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ADMIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const POLICY = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -66,7 +67,7 @@ interface Shown {
 describe('a workspace sent for approval from the command line (story 664)', () => {
   let here: LocalSite
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const run = (...args: string[]) => cli(here, args, env)
+  const run = (...args: string[]) => cliLive(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
   /** A workspace with /<page>, a draft in Main, changed and brought back in it. */
   const changed = (workspace: string, page: string) => {
@@ -90,7 +91,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
       'components/content-types/charter.type.ts': CHARTER,
       'components/workflows/charterSignOff.ts': CHARTER_WORKFLOW,
     })
-    const synced = cli(here, ['types', 'sync'])
+    const synced = cliLive(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     // Story 669: its pages are drafts in Main from before a workflow covered them.
     const h = await serveSite(
@@ -557,7 +558,7 @@ describe('a workspace sent for approval from the command line (story 664)', () =
 
   test('story 676: workflows check names each stage nobody could approve', async () => {
     await as(ADMIN.username)
-    const fine = cli(here, ['workflows', 'check'])
+    const fine = cliLive(here, ['workflows', 'check'])
     expect(fine.code, fine.out + fine.err).toBe(0)
     expect(fine.out).toContain('every stage has someone who could approve it')
     const file = join(here.dir, 'components', 'workflows', 'boardReview.ts')
@@ -572,12 +573,12 @@ export const boardReview = workflow({
 `,
     })
     try {
-      const found = cli(here, ['workflows', 'check'])
+      const found = cliLive(here, ['workflows', 'check'])
       expect(found.code).toBe(OUTCOMES.problems_found.code)
       expect(found.out).toContain(
         '"Board review": Nobody can approve "Board": "board" is not a group here.',
       )
-      const shown = JSON.parse(cli(here, ['workflows', 'check', '-o', 'json']).out) as {
+      const shown = JSON.parse(cliLive(here, ['workflows', 'check', '-o', 'json']).out) as {
         stages: Array<{ workflow: string; stage: string; waiting: number }>
       }
       expect(shown.stages).toEqual([

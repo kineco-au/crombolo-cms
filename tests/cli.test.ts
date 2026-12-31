@@ -4,7 +4,15 @@
  * `crombolo schema` valid against clispec v0.3.
  */
 
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from 'bun:test'
 import {
   existsSync,
   mkdirSync,
@@ -16,7 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { Writable } from 'node:stream'
 import { ContentBusyError } from '@crombolo/data'
 import { BackupRequiredError } from '@crombolo/server'
@@ -26,7 +34,8 @@ import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
-import { command } from './support/command.ts'
+import type { RunOptions } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test starts the command line afresh, which a busy machine can hold up past 5 s.
@@ -39,8 +48,14 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-function run(args: string[], stdin?: string, env: Record<string, string> = {}) {
-  const proc = command(args, {
+function run(
+  args: string[],
+  stdin?: string,
+  env: Record<string, string> = {},
+  options: Pick<RunOptions, 'own'> = {},
+) {
+  const proc = commandLive(args, {
+    ...options,
     cwd: dir,
     stdin,
     env: {
@@ -62,6 +77,15 @@ function run(args: string[], stdin?: string, env: Record<string, string> = {}) {
         .error ?? {},
   }
 }
+
+/** A site of the test's own in its folder, its compiled views where they find this package. */
+const ownSite = () => ({
+  CROMBOLO_DB: 'sqlite',
+  CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
+  CROMBOLO_COMPONENTS_DIR: 'components',
+  CROMBOLO_COMPONENTS_CACHE_DIR: join(ROOT, 'output', 'cli-views', basename(dir)),
+})
+afterAll(() => rmSync(join(ROOT, 'output', 'cli-views'), { recursive: true, force: true }))
 
 describe('arguments', () => {
   test('--help prints that command’s help and runs nothing', () => {
@@ -418,8 +442,8 @@ describe('init', () => {
 describe('components new', () => {
   test('writes an e-mail template under emails/', () => {
     writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
-    const email = run(['components', 'new', 'emails/receipt', '-o', 'json'])
-    expect(email.code).toBe(0)
+    const email = run(['components', 'new', 'emails/receipt', '-o', 'json'], undefined, ownSite())
+    expect(email.code, email.err).toBe(0)
     const result = JSON.parse(email.out) as { created: string }
     expect(result).toMatchObject({ template: false, email: true })
     // Wherever the environment puts components/: the suite's own container moves it.
@@ -428,19 +452,19 @@ describe('components new', () => {
     expect(written).toContain("import type { EmailProps } from '@crombolo/crombolo'")
     expect(written).toContain('export default function Receipt(')
 
-    const plain = run(['components', 'new', 'shared/header', '-o', 'json'])
+    const plain = run(['components', 'new', 'shared/header', '-o', 'json'], undefined, ownSite())
     expect(JSON.parse(plain.out)).toMatchObject({ template: false, email: false })
   }, 10_000)
 
   test('writes the markup shared by forms, and leaves a form to `forms new`', () => {
     writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
-    const any = run(['components', 'new', 'forms/default', '-o', 'json'])
+    const any = run(['components', 'new', 'forms/default', '-o', 'json'], undefined, ownSite())
     expect(any.code, any.err).toBe(0)
     const { created } = JSON.parse(any.out) as { created: string }
     expect(created).toEndWith('forms/default.tsx')
     expect(readFileSync(resolve(dir, created), 'utf8')).toContain('{Object.values(fields)}')
 
-    const one = run(['components', 'new', 'forms/contactUs', '-o', 'json'])
+    const one = run(['components', 'new', 'forms/contactUs', '-o', 'json'], undefined, ownSite())
     expect(one.code).not.toBe(0)
     expect(one.err + one.out).toContain('crombolo forms new contactUs --type <type>')
   }, 10_000)
@@ -448,21 +472,34 @@ describe('components new', () => {
 
 describe('writing schema from the command line (story 161)', () => {
   test('types, data types, languages, forms, workflows and webhooks, each refusing what would not apply', () => {
+    // In here, where its form finds this package.
+    rmSync(dir, { recursive: true, force: true })
+    dir = mkdtempSync(join(ROOT, 'output', 'cli-'))
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: {
+          target: 'ESNext',
+          module: 'ESNext',
+          moduleResolution: 'bundler',
+          jsx: 'react-jsx',
+          jsxImportSource: '@crombolo/crombolo',
+          strict: true,
+          skipLibCheck: true,
+          allowImportingTsExtensions: true,
+          noEmit: true,
+          types: ['bun'],
+        },
+      }),
       'components/content-types/home.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const home = pageType({ name: 'Home', allowAtRoot: true })\n`,
     })
     // A database of this test's own, whichever dialect the suite runs on; the suite keeps
     // its components elsewhere, and this site's are beside its schema.
-    const env = {
-      CROMBOLO_DB: 'sqlite',
-      CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
-      CROMBOLO_COMPONENTS_DIR: 'components',
-    }
+    const env = ownSite()
     const cli = (...args: string[]) => run([...args, '-o', 'json'], undefined, env)
     const ok = (...args: string[]) => {
       const result = cli(...args)
-      expect(result.code, `${args.join(' ')}\n${result.err}`).toBe(0)
+      expect(result.code, `${args.join(' ')}\n${result.out}${result.err}`).toBe(0)
       return JSON.parse(result.out) as Record<string, unknown>
     }
     const refused = (kind: string, ...args: string[]) => {
@@ -544,7 +581,10 @@ describe('writing schema from the command line (story 161)', () => {
     refused('refused', 'languages', 'add', 'de-DE', '--fallback', 'it-IT')
 
     ok('types', 'new', 'enquiry', '--kind', 'form')
-    ok('forms', 'new', 'contact', '--type', 'enquiry')
+    // In a process of its own: Bun takes its JSX from the tsconfig.json of the first site it reads.
+    const form = ['forms', 'new', 'contact', '--type', 'enquiry']
+    const drawn = run(form, undefined, env, { own: true })
+    expect(drawn.code, drawn.out + drawn.err).toBe(0)
     expect(file('components/forms/contact.tsx')).toContain('type: enquiry')
     refused('conflict', 'forms', 'new', 'contact', '--type', 'enquiry')
 
@@ -581,7 +621,7 @@ describe('writing schema from the command line (story 161)', () => {
     )
     refused('refused', 'webhooks', 'new', 'bad', '--url', 'ftp://x', '--event', 'Nope')
 
-    expect(cli('types', 'check', '--static').code).toBe(0)
+    ok('types', 'check', '--static')
   }, 120_000)
 })
 
@@ -594,11 +634,7 @@ describe('a type written in TypeScript (story 496)', () => {
       "// The front door.\nimport { pageType } from '@crombolo/crombolo/schema'\n\nexport const landing = pageType({\n  name: 'Landing', // as editors see it\n})\n"
     writeFileSync(file, text)
     // The suite keeps its components elsewhere; this site's are beside its schema.
-    const env = {
-      CROMBOLO_DB: 'sqlite',
-      CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
-      CROMBOLO_COMPONENTS_DIR: 'components',
-    }
+    const env = ownSite()
     const cli = (...args: string[]) => run([...args, '-o', 'json'], undefined, env)
 
     expect(cli('types', 'check', '--static').code).toBe(0)
@@ -643,7 +679,7 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `,
     })
     // The suite keeps its components elsewhere; this site's are beside its schema.
-    const env = { CROMBOLO_COMPONENTS_DIR: 'components' }
+    const env = ownSite()
     const made = run(['components', 'new', '--block', 'quote', '-o', 'json'], undefined, env)
     expect(made.code, made.err).toBe(0)
     const result = JSON.parse(made.out) as { created: string; block: boolean }

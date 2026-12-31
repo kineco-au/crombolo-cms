@@ -23,13 +23,14 @@ export default class TypesPropertyMove extends TypesCommand {
     after: Flags.string({ summary: 'the property it goes after', helpValue: '<property>' }),
     ...editFlags,
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyMove)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     const result = moveProperty(found.type, args.property, {
       tab: flags.tab,
       before: flags.before,

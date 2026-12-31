@@ -8,7 +8,11 @@ import { type OperationsSite, operationsSite } from './workspace-operations.ts'
 
 export interface Way {
   s: OperationsSite
-  run(args: readonly string[]): Promise<{ code: number | null; out: string; err: string }>
+  /** `also` is added to the command's environment. */
+  run(
+    args: readonly string[],
+    also?: Record<string, string>,
+  ): Promise<{ code: number | null; out: string; err: string }>
   /** Main takes changes only from a workspace from here on. */
   workspaceOnly(): void
   close(): Promise<void>
@@ -21,7 +25,7 @@ export async function folder(files?: Record<string, string>): Promise<Way> {
   const env: Record<string, string> = { CROMBOLO_WORKSPACES: 'true' }
   return {
     s,
-    run: async (args) => cli(here, [...args], env),
+    run: async (args, also) => cli(here, [...args], { ...env, ...also }),
     workspaceOnly: () => {
       env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'true'
     },
@@ -56,13 +60,14 @@ export async function hosted(files?: Record<string, string>): Promise<Way> {
   const { token } = (await made.json()) as { token: string }
   return {
     s,
-    run: (args) =>
+    run: (args, also) =>
       commandBeside([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...(process.env as Record<string, string>),
           CROMBOLO_PROFILES_FILE: profiles,
           CROMBOLO_TOKEN: token,
+          ...also,
         },
       }),
     workspaceOnly: () => {

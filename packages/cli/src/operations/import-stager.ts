@@ -21,8 +21,10 @@ export interface ImportStagerOptions {
   owner?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Where Main takes changes only from a workspace, published at once when nothing in it is covered. */
-  toMain?: boolean
+  /** Whether a name no open workspace has opens one. */
+  opens?: boolean
+  /** Published at once when nothing in it is covered. */
+  publishes?: boolean
   /** A server already made for this site, used rather than one made here. */
   server?: ServerHandle
 }
@@ -50,7 +52,8 @@ export function importStager(config: CromboloConfig, asked: ImportStagerOptions 
     return server.importStaging.stager(principal, {
       ...(asked.workspace ? { workspace: asked.workspace } : {}),
       ...(asked.editable ? { editable: true } : {}),
-      ...(asked.toMain ? { toMain: true } : {}),
+      ...(asked.opens === undefined ? {} : { opens: asked.opens }),
+      ...(asked.publishes ? { publishes: true } : {}),
     })(input)
   }
   registerStagerServer(stage, {

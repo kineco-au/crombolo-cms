@@ -893,6 +893,8 @@ export const workspacesApi = {
       { page: String(page), ...(cultures ? { cultures } : {}) },
       workspaceHeaders(),
     ),
+  /** Story 1118: how pages stand in Main, and what the person may do to each. */
+  inMain: (pages) => call(`/in-main?${new URLSearchParams(pages.map((page) => ['page', page]))}`),
   /** Story 793: how a page stands in a workspace: live or not there and in Main, by language. */
   live: (key, page) => call(`/${key}/live/${page}`),
   /** Story 793: the pages that go live with it since the upgrade, until someone has seen them. */

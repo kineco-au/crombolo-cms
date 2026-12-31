@@ -3837,6 +3837,10 @@ export async function createServer(
     media: mediaFiles,
     schema: () => workspaceSchema,
   })
+  /** Whether an import may carry code: in a site's own folder, whoever its commands are open to writes it already. */
+  const mayBringCode = (principal: Principal) =>
+    (serverOptions.besideSite === true && config.cliAccess === 'open') ||
+    may(principal, RemotePermissions.InstallCode)
   /** Story 695: why this person may not send or merge an import's locked workspace, if not. */
   const importRights = async (principal: Principal, workspace: Workspace) => {
     if (!mayApplyChanges(principal, config.applyChangesBy, may))
@@ -3844,7 +3848,7 @@ export async function createServer(
     const code = (await new WorkspaceFileRepository(db).changes(workspace.id)).some(
       (change) => change.path.startsWith('components/') || change.path.startsWith('site/'),
     )
-    if (code && !may(principal, RemotePermissions.InstallCode))
+    if (code && !mayBringCode(principal))
       return 'It carries code, which needs "Install code on this site".'
     return undefined
   }
@@ -3854,7 +3858,7 @@ export async function createServer(
     config,
     transfer: () => changeTransfer,
     requests: () => workspacesApi.requests,
-    mayInstallCode: (principal) => may(principal, RemotePermissions.InstallCode),
+    mayInstallCode: mayBringCode,
     findings: async (workspace) =>
       ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
   })
@@ -7871,6 +7875,7 @@ export async function createServer(
   const historyPath = `${paths.pluginPath}/api/history`
   const historyRoutes = createUndoRoutes({
     db,
+    recycleBinDays: config.recycleBinDays,
     // Story 691: in the workspace the request names, its history and its rollbacks.
     operations: {
       ...core.operations,

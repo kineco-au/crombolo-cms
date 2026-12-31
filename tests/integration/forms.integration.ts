@@ -402,7 +402,6 @@ beforeAll(async () => {
     site.ok(
       ...['content', 'new', path, '--type', 'contentPage', '--set', `title=${title}`],
       ...(form ? ['--set', `form=${form}`] : []),
-      '--publish',
     )
   page('/Home', 'Welcome')
   page('/Home/Contact', 'Contact', 'contact')
@@ -829,7 +828,7 @@ export const Contact = defineForm({ key: '${KEY}', name: 'Contact us', type: tra
     old.ok('types', 'sync')
     old.ok(
       ...['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'],
-      ...['--set', 'form=contact', '--publish'],
+      ...['--set', 'form=contact'],
     )
     rmSync(join(old.folder, stand_in))
     old.write({ [FORM]: CONTACT_BEFORE, 'handlers/crm.ts': HANDLER_BEFORE(service.url) })

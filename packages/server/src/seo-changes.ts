@@ -18,6 +18,7 @@ import {
   refuseWhereLocked,
   type SettingAsked,
   saveSettingAsked,
+  workspaceAsked,
   workspaceIfOpen,
 } from './command-place.ts'
 import { CommandRefusal } from './command-refusal.ts'
@@ -115,9 +116,19 @@ async function shown(
   }
 }
 
-/** Main's settings, as `crombolo seo show` gives them. */
-export const showSeo = async (db: Db, config: CromboloConfig): Promise<SeoShown> =>
-  shown(db, config, await readSeoSettings(db, config))
+/** The settings as `crombolo seo show` gives them: Main's, or as a workspace has them. */
+export async function showSeo(
+  db: Db,
+  config: CromboloConfig,
+  { workspace, person }: { workspace?: string; person?: Principal | undefined } = {},
+): Promise<SeoShown & { workspace: string | null }> {
+  const named =
+    workspace === undefined
+      ? undefined
+      : await workspaceAsked(db, workspace, { person }, { reading: true })
+  const settings = seoSettingsIn(db, config, await readSeoSettings(db, config), named?.id)
+  return { ...(await shown(db, config, await settings, named?.id)), workspace: named?.name ?? null }
+}
 
 /** What came of a change: the settings where it was made, and anything to tell whoever asked. */
 export interface SeoChanged {

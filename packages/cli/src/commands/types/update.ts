@@ -134,6 +134,7 @@ export default class TypesUpdate extends TypesCommand {
       options: [...TYPE_KINDS, 'data'],
     }),
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
@@ -142,7 +143,7 @@ export default class TypesUpdate extends TypesCommand {
     const { args, flags } = await this.parse(TypesUpdate)
     const given = (names: readonly string[]) =>
       names.filter((name) => (flags as Record<string, unknown>)[name] !== undefined)
-    const config = await this.typesIn(flags.workspace)
+    const config = await this.typesNaming(flags, args.alias)
     const isData = isDataType(config, args.alias, flags.kind)
     const wrong = isData
       ? given(TYPE_FLAGS.filter((f) => f !== 'name' && f !== 'description' && f !== 'icon'))

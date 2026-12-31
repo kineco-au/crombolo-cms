@@ -31,6 +31,7 @@ import {
 import { damageOf } from '@crombolo/server/content-commands'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { replacedDirectly } from './support/direct-import.ts'
 import { signedInServer } from './support/harness.ts'
 import { type Cleanup, folderSite } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
@@ -229,10 +230,7 @@ describe('`crombolo site revert` cut short (story 1064)', () => {
       const first = await siteOf(way)
       const runs: string[] = []
       for (const _ of [1, 2]) {
-        const done = await place.run('admin', 'site', 'import', file, '--replace', '-o', 'json')
-        expect(done.code, done.err).toBe(0)
-        const said = JSON.parse(done.out)
-        runs.push((said.data ?? said).runId)
+        runs.push(await place.inDb((db) => replacedDirectly(db, place.here.config, file)))
         if (runs.length === 1) {
           const back = await place.run('admin', 'site', 'revert', runs[0] as string)
           expect(back.code, back.err).toBe(0)

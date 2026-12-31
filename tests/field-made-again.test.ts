@@ -2,6 +2,7 @@
  * Story 933: a field made again by its name has one key, in Main and in its definition file, and
  * every workspace shows what Main has in it, also on a site where the two had come apart.
  */
+
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './support/harness.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { publishedBeside } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { formFiles } from './support/site-forms.ts'
 import {
@@ -700,7 +702,10 @@ describe('with `crombolo types property`, in a site’s folder', () => {
     s = way.s
     try {
       const run = async (...args: string[]) => {
-        const done = await way.run(['types', 'property', ...args])
+        const done = await publishedBeside(['types', 'property', ...args], async (each) => {
+          const ran = await way.run(each)
+          return { ...ran, code: ran.code ?? 1 }
+        })
         expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)
       }
       // A view reading the field would have the rename refused.

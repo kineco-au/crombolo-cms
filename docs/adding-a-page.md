@@ -19,9 +19,13 @@ components/shared/layout.tsx          the layout it renders inside
 `types new` writes the type file and the component beside it:
 
 ```bash
-bunx crombolo types new content-type eventsPage --name "Events Page" --icon icon-calendar
-bunx crombolo types property add eventsPage intro --name "Introduction" --type richtext
-bunx crombolo types property add eventsPage feedUrl --name "Events feed URL" --type textstring --mandatory
+bunx crombolo types new content-type eventsPage --name "Events Page" --icon icon-calendar \
+  --workspace "My changes" --new
+bunx crombolo types property add eventsPage intro --name "Introduction" --type richtext \
+  --workspace "My changes" --new
+bunx crombolo types property add eventsPage feedUrl --name "Events feed URL" --type textstring --mandatory \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 A new type starts with a mandatory `title` on a Content tab. `--type` names a data

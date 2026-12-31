@@ -185,7 +185,7 @@ export default class SiteBuild extends BaseCommand {
         `  code     ${built.code.length} file(s); \`crombolo site check-code\` checks them, \`crombolo extension install <bundle> --code-into <dir>\` installs them`,
       )
     this.say(
-      `\n  \`crombolo start --bundle ${relative(process.cwd(), out) || '.'} --publish\` installs it into a site.`,
+      `\n  \`crombolo start --bundle ${relative(process.cwd(), out) || '.'}\` installs it into a new site.`,
     )
     return { id, name: built.name, out, nodes, code: built.code?.length ?? 0, servers }
   }

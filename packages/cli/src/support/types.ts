@@ -224,6 +224,12 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(`  webhooks  "${webhook}" is called for ${was}: the upgrade moves it to ${now}`)
   for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
   for (const held of report.sameNames) io.say(`  names    ${sameNameSays(held)}`)
+  if (report.recycleBin) {
+    const { items, from } = report.recycleBin
+    io.say(
+      `  bin      ${items === 1 ? '1 item is in the recycle bin, and goes' : `${items} items are in the recycle bin, and go`} by ${items === 1 ? 'itself' : 'themselves'} from ${from.slice(0, 10)}: restore what you want to keep, or set CROMBOLO_RECYCLE_BIN_DAYS`,
+    )
+  }
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

@@ -71,13 +71,14 @@ export default class TypesPropertyUpdate extends TypesCommand {
     ...editFlags,
     accept: fieldFlags(true).accept,
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = editSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyUpdate)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     const blank = (value: string | undefined) => (value === undefined ? undefined : value || null)
     const { set } = loadTypes(found.config)
     const property = allProperties(found.type).find((p) => p.alias === args.property)

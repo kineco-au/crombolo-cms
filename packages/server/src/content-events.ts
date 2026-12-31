@@ -52,6 +52,7 @@ import {
   type NewContentEvent,
   NOTHING_BEFORE,
   NodeRepository,
+  type NodeRow,
   orderedUnder,
   type PageMarkers,
   ReadAhead,
@@ -381,6 +382,68 @@ export async function announceFinished(
     { key: change.key, name: change.name },
     userActor(by as unknown as ContentPrincipal),
     at,
+  )
+}
+
+/** Story 1152: a change finished by the site itself, announced as its. */
+export const announceChangeClosed = (
+  tx: Db,
+  closed: { key: string; name: string | null; kind?: ChangeKind },
+  webhooks: Pick<WebhookService, 'factsFor'>,
+  actor: Actor,
+): Promise<void> => changeAnnouncer({ webhooks })(tx, null, closed, actor)
+
+/** What is about to be deleted for good, with all below it, in the open change of whoever's it is. */
+export async function keepRemoved(
+  tx: Db,
+  kind: ContentKind,
+  userKey: string,
+  nodes: readonly NodeRow[],
+): Promise<void> {
+  const { version, revision } = await currentSchemaState(tx)
+  const repo = new DocumentRepository(tx, { kind, nodeState: { version, revision } })
+  const changes = new ChangeRepository(tx)
+  const limits = await keptLimits(tx, nodes)
+  for (const node of nodes) {
+    const was = await removedWith(repo, node.key, limits.get(normaliseUuid(node.key)))
+    if (!was) continue
+    await changes.removedBy(
+      userKey,
+      { key: node.key, kind },
+      { ...was, isTrashed: node.trashed },
+      { below: await keptBelow(tx, repo, node) },
+    )
+  }
+}
+
+/** The same of a Library folder in the recycle bin, each thing in it a row of its own (story 1152). */
+export async function keepRemovedFolder(tx: Db, userKey: string, folder: NodeRow): Promise<void> {
+  const { version, revision } = await currentSchemaState(tx)
+  const items = new DocumentRepository(tx, { kind: 'element', nodeState: { version, revision } })
+  const changes = new ChangeRepository(tx)
+  const below = await items.nodes.below(folder, [ObjectTypes.ElementContainer, ObjectTypes.Element])
+  const keys = new Map([folder, ...below].map((node) => [node.id, node.key]))
+  // Deepest first, as a run records the folders it takes.
+  for (const node of [...below].reverse()) {
+    const parentKey = keys.get(node.parentId) ?? null
+    if (node.objectType === ObjectTypes.ElementContainer)
+      await changes.removedBy(
+        userKey,
+        { key: node.key, kind: LIBRARY_FOLDER },
+        asRemovedFolder({ key: node.key, name: node.text ?? node.key, parentKey }),
+      )
+    else {
+      const was = await removedWith(items, node.key, undefined)
+      if (was) await changes.removedBy(userKey, { key: node.key, kind: 'element' }, was)
+    }
+  }
+  await changes.removedBy(
+    userKey,
+    { key: folder.key, kind: LIBRARY_FOLDER },
+    {
+      ...asRemovedFolder({ key: folder.key, name: folder.text ?? folder.key, parentKey: null }),
+      isTrashed: true,
+    },
   )
 }
 
@@ -878,23 +941,7 @@ export function createMediaEventSink(options: {
       if (!options.changes) return false
       const userKey = actor.kind === 'operator' ? COMMAND_LINE_KEY : actorUserKey(actor)
       if (!userKey || !(actor.kind === 'operator' || theirs(actor))) return false
-      const { version, revision } = await currentSchemaState(tx)
-      const media = new DocumentRepository(tx, {
-        kind: 'media',
-        nodeState: { version, revision },
-      })
-      const changes = new ChangeRepository(tx)
-      const limits = await keptLimits(tx, nodes)
-      for (const node of nodes) {
-        const was = await removedWith(media, node.key, limits.get(normaliseUuid(node.key)))
-        if (!was) continue
-        await changes.removedBy(
-          userKey,
-          { key: node.key, kind: 'media' },
-          { ...was, isTrashed: node.trashed },
-          { below: await keptBelow(tx, media, node) },
-        )
-      }
+      await keepRemoved(tx, 'media', userKey, nodes)
       if (more) return true
       const [only] = nodes
       await announceClosed(

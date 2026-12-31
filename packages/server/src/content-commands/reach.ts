@@ -183,11 +183,11 @@ export async function mayOpen(
   person: Principal | undefined,
   key: string,
   /** What it answers for a key nothing has. */
-  { gone = false }: { gone?: boolean } = {},
+  { gone = false, workspace }: { gone?: boolean; workspace?: number } = {},
 ): Promise<boolean> {
   if (!person) return true
-  const node = await new NodeRepository(db).byKey(key)
-  return node ? reachOf(db, person).holds(node) : gone
+  const node = await new NodeRepository(db, { workspace }).byKey(key)
+  return node ? reachOf(db, person, workspace).holds(node) : gone
 }
 
 /** Refused at the top of a tree they do not start at, before what is there is read. */

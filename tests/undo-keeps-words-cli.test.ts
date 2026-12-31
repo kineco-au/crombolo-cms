@@ -2,6 +2,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import { DictionaryRepository } from '@crombolo/data'
+import { replacedDirectly } from './support/direct-import.ts'
 import { type Cleanup, folderSite } from './support/one-language-sites.ts'
 
 setDefaultTimeout(300_000)
@@ -40,8 +41,7 @@ test('site revert names the words changed since, and keeps or puts back as it is
   await say('Hello', 'Hello')
   await say('Bye', 'Bye')
   const before = await words()
-  const replaced = await place.run('admin', 'site', 'import', file, '--replace', '-o', 'json')
-  expect(replaced.code, replaced.err).toBe(0)
+  await place.inDb((db) => replacedDirectly(db, place.here.config, file))
   const brought = await words()
   expect(brought).toMatchObject({ Hello: 'Hello from the file', Bye: 'Bye from the file' })
 
@@ -118,8 +118,7 @@ test('words written after an undo was cut short stay as they are, and finishing 
   expect(made.code, made.err).toBe(0)
   await say('Hello', 'Hello')
   await say('Bye', 'Bye')
-  const replaced = await place.run('admin', 'site', 'import', file, '--replace', '-o', 'json')
-  expect(replaced.code, replaced.err).toBe(0)
+  await place.inDb((db) => replacedDirectly(db, place.here.config, file))
 
   // Nothing was changed since, so it asks nothing.
   const child = Bun.spawn(

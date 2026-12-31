@@ -251,7 +251,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
   test('staged and merged with its passphrase, its pages and media as the open file’s', async () => {
     const made = await files()
     const plain = await site('import-sealed-plain', { mainWorkspaceOnly: true })
-    const fromOpen = await imported(plain.h, made.open, { toMain: true })
+    const fromOpen = await imported(plain.h, made.open, { publishes: true })
     expect(fromOpen.staged?.publishedToMain?.changeId).toBeTruthy()
     const want = await heldIn(plain.h, plain.root, made.home, made.mediaKey)
     expect(want).toEqual({
@@ -264,7 +264,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     await plain.h.db.close()
 
     const sealed = await site('import-sealed-into', { mainWorkspaceOnly: true })
-    const fromSealed = await imported(sealed.h, made.sealed, { toMain: true }, PASSPHRASE)
+    const fromSealed = await imported(sealed.h, made.sealed, { publishes: true }, PASSPHRASE)
     expect(fromSealed.problems).toEqual([])
     const staged = fromSealed.staged as NonNullable<typeof fromSealed.staged>
     expect(staged.notSent).toBeUndefined()
@@ -303,12 +303,12 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     }
     for (const passphrase of ['not the passphrase', undefined]) {
       const without = await refusal(undefined, passphrase)
-      expect(await refusal({ toMain: true }, passphrase)).toBe(without)
+      expect(await refusal({ publishes: true }, passphrase)).toBe(without)
     }
-    expect(await refusal({ toMain: true }, 'not the passphrase')).toBe(
+    expect(await refusal({ publishes: true }, 'not the passphrase')).toBe(
       'The passphrase does not open this bundle; nothing was read from it.',
     )
-    expect(await refusal({ toMain: true })).toBe(
+    expect(await refusal({ publishes: true })).toBe(
       'This bundle is encrypted: give the passphrase it was exported with. Nothing was written.',
     )
     const workspaces = await h.server.db.q.selectFrom('workspace').select('id').execute()
@@ -322,7 +322,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     const lines = captureConsole()
     let result: Awaited<ReturnType<typeof imported>>
     try {
-      result = await imported(h, made.sealed, { toMain: true }, PASSPHRASE)
+      result = await imported(h, made.sealed, { publishes: true }, PASSPHRASE)
     } finally {
       for (const spy of spies.splice(0)) spy.mockRestore()
     }
@@ -392,7 +392,7 @@ describe('an import read once (story 819)', () => {
   test('a file changed while it is staged is refused, and no workspace is left', async () => {
     const made = await files()
     const { h, root } = await site('import-once-staged', { mainWorkspaceOnly: true })
-    const stager = importStager(h.server.config, { server: h.server, toMain: true })
+    const stager = importStager(h.server.config, { server: h.server, publishes: true })
     const staging = (alter: (input: ImportToStage) => ImportToStage) =>
       contentImport(h.server.config, {
         bundle: made.open,

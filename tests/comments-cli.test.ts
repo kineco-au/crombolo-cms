@@ -2,19 +2,20 @@
  * Story 583: comments from the command line, in a site folder, each as the person signed in:
  * listed, started, answered, changed, resolved, opened again and deleted, and read in the Inbox.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import type { Thread } from '../packages/cli/src/support/comments.ts'
-import { signInAsGroup } from './support/harness.ts'
+import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -35,13 +36,13 @@ const json = <T>(run: Run): T => {
 describe('comments in a site folder (story 583)', () => {
   let here: LocalSite
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
-  const run = (...args: string[]) => cli(here, args, env)
+  const run = (...args: string[]) => cliLive(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
 
   beforeAll(async () => {
     here = localSite('comments-cli')
     writeFiles(here.dir, { 'components/content-types/note.type.ts': TYPE })
-    const synced = cli(here, ['types', 'sync'])
+    const synced = cliLive(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     const h = await serveSite(here)
     try {
@@ -50,7 +51,7 @@ describe('comments in a site folder (story 583)', () => {
     } finally {
       await h.db.close()
     }
-    await as('sam@example.com')
+    await as(ADMIN.username)
     expect(run('content', 'new', '/Plan', '--type', 'note').code).toBe(0)
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
@@ -124,7 +125,9 @@ describe('comments in a site folder (story 583)', () => {
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(unknown.err).toContain('"nobody" can\'t open this page here')
     rmSync(here.credentials, { force: true })
-    const unsigned = cli(here, ['content', 'comments', '/Plan'], { CROMBOLO_CLI_ACCESS: 'open' })
+    const unsigned = cliLive(here, ['content', 'comments', '/Plan'], {
+      CROMBOLO_CLI_ACCESS: 'open',
+    })
     expect(unsigned.code).toBe(ERROR_KINDS.auth.exitCode)
   }, 120_000)
 })

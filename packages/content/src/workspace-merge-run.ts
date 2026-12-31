@@ -625,10 +625,7 @@ async function planFor(
     if (folder) p.folder = true
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    const binned =
-      node.trashed &&
-      !leaves &&
-      (p.kind === 'move' || (p.kind === 'sort' && places.of(node).binned))
+    const binned = node.trashed && !leaves && p.kind === 'move'
     if (p.kind === 'sort' && !node.trashed) given.push({ pending: p, node })
     where.set(p.nodeId, {
       parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
@@ -2288,7 +2285,9 @@ async function apply(
     for (const { key, nodeId, sortOrder, objectKind, baseParentId } of sorts) {
       const node = await reader.nodes.byId(nodeId)
       // One Main has moved since keeps its place there: the order given was of what it was in (1071).
-      if (node && baseParentId !== null && node.parentId !== baseParentId) {
+      // One it has binned stays in the bin (1141).
+      const moved = baseParentId !== null && node?.parentId !== baseParentId
+      if (node && (node.trashed || moved)) {
         elsewhere.add(nodeId)
         continue
       }
@@ -2366,6 +2365,7 @@ async function apply(
           after: null,
         })
     }
+    let stays = false
     if (pending.kind === 'move') {
       const node = await shared.nodes.byId(pending.nodeId)
       const from = left?.from ?? {
@@ -2374,12 +2374,20 @@ async function apply(
         ...(node?.trashed ? { binnedFrom: await shared.binnedFrom(key) } : {}),
         ...(node ? { sortOrder: node.sortOrder } : {}),
       }
-      const moved = left ? { to: await keyOf(pending.targetParentId) } : await moveTo(pending)
+      // Main has it there already: it keeps the place Main gave it (story 1141).
+      stays =
+        !left &&
+        node !== undefined &&
+        !node.trashed &&
+        node.parentId === pending.targetParentId &&
+        pending.sortOrder === null
+      const moved =
+        left || stays ? { to: await keyOf(pending.targetParentId) } : await moveTo(pending)
       if (!moved) continue
       const { to } = moved
       if (!left) {
         await nameWhere(key)
-        await record({ type: 'moved', key, from }, pending.objectKind)
+        if (!stays) await record({ type: 'moved', key, from }, pending.objectKind)
       }
       if (pending.sortOrder !== null) {
         await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
@@ -2387,17 +2395,20 @@ async function apply(
       }
       if ((pending.objectKind ?? 'document') === 'document' && !left?.back)
         await misplaced(key, pending.name)
+      // Nothing to say, unless it took a free name there.
+      if (stays && (await shared.eventMarkers(key))?.head === before?.head) continue
       const published = (await shared.byKey(key))?.published ?? false
-      keepPlace(
-        key,
-        {
-          ...from,
-          published: from.trashed ? false : published,
-          ...(from.trashed ? { trashed: true } : {}),
-          ...(left ? { along: left.along } : {}),
-        },
-        { parentKey: to, published },
-      )
+      if (!stays)
+        keepPlace(
+          key,
+          {
+            ...from,
+            published: from.trashed ? false : published,
+            ...(from.trashed ? { trashed: true } : {}),
+            ...(left ? { along: left.along } : {}),
+          },
+          { parentKey: to, published },
+        )
     } else if (pending.kind === 'trash') {
       // By itself, also where what it was in is there already (story 1021).
       if (!(await shared.moveToRecycleBin(key, { accessChecked: true }))) {
@@ -2423,8 +2434,8 @@ async function apply(
       }
       await record({ type: 'deleted', key, name: pending.name }, pending.objectKind)
     }
-    out.done.push({ key, name: pending.name, kind: pending.kind })
-    if ((pending.objectKind ?? 'document') === 'document' && pending.kind !== 'orphaned')
+    if (!stays) out.done.push({ key, name: pending.name, kind: pending.kind })
+    if (!stays && (pending.objectKind ?? 'document') === 'document' && pending.kind !== 'orphaned')
       out.said.push({
         key,
         name: pending.name,

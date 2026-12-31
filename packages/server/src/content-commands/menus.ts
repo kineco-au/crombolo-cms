@@ -14,10 +14,11 @@ import {
   SYSTEM_CONTENT_TYPE_KEYS,
 } from '@crombolo/core'
 import { looksLikeKey, NodeRepository } from '@crombolo/data'
-import { menuByAlias } from '../adapters/elements.ts'
+import { menuByAlias, menuKeys } from '../adapters/elements.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import { namedPath } from '../undo.ts'
 import type { ContentAsked } from './asked.ts'
+import { refusePublishThere } from './content.ts'
 import {
   type LibrarySite,
   libraryPathOf,
@@ -98,14 +99,15 @@ async function linkOf(
   const key = keyFromReference(link.unique ?? link.udi)
   if (key) {
     const media = link.type === 'media'
-    if (!(await mayOpen(site.db, site.person, key, { gone: true })))
+    const workspace = site.workspace?.id
+    if (!(await mayOpen(site.db, site.person, key, { gone: true, workspace })))
       return {
         link: { kind: media ? 'media' : 'page', key, to: '(one you may not open)' },
         name: text(link.name),
         target,
       }
-    const node = await new NodeRepository(site.db).byKey(key)
-    const path = await namedPath(site.db, key, media ? 'media' : 'content')
+    const node = await new NodeRepository(site.db, { workspace }).byKey(key)
+    const path = await namedPath(site.db, key, media ? 'media' : 'content', workspace)
     return {
       link: { kind: media ? 'media' : 'page', key, to: path ? `/${path}` : '(no longer there)' },
       name: text(link.name) || node?.text || '',
@@ -163,10 +165,28 @@ function writeList(list: MenuList): Data {
   }
 }
 
+const aliasOf = (doc: DocumentAggregate): string =>
+  text(doc.values.find((v) => v.alias === MENU_ALIAS_PROPERTY)?.value)
+
+/** The key of the menu with an alias, as the place asked for has it. */
+async function menuHere(site: LibrarySite, alias: string): Promise<string | undefined> {
+  const workspace = site.workspace?.id
+  if (workspace === undefined) return menuByAlias(site.db, alias)
+  const nodes = new NodeRepository(site.db, { workspace })
+  for (const key of await menuKeys(site.db)) {
+    const doc = await site.elements.byKey(key)
+    if (!doc || aliasOf(doc).toLowerCase() !== alias.toLowerCase()) continue
+    const node = await nodes.byKey(key)
+    if (node && !node.trashed && !node.gone) return key
+  }
+  return undefined
+}
+
 /** The menu a template names by `alias`: its draft, and its items as a tree. */
 async function findMenu(site: LibrarySite, alias: string): Promise<FoundMenu> {
-  const key = await menuByAlias(site.db, alias)
-  const open = key !== undefined && (await mayOpen(site.db, site.person, key))
+  const workspace = site.workspace?.id
+  const key = await menuHere(site, alias)
+  const open = key !== undefined && (await mayOpen(site.db, site.person, key, { workspace }))
   const doc = open ? await site.elements.byKey(key) : undefined
   if (!key || !doc)
     throw new CommandRefusal(
@@ -178,7 +198,7 @@ async function findMenu(site: LibrarySite, alias: string): Promise<FoundMenu> {
   const stored = doc.values.find((v) => v.alias === 'items' && v.segment === null)?.value
   return {
     key,
-    alias: text(doc.values.find((v) => v.alias === MENU_ALIAS_PROPERTY)?.value) || alias,
+    alias: aliasOf(doc) || alias,
     name: doc.variants[0]?.name ?? alias,
     path: await libraryPathOf(site.db, node ?? null, site.workspace?.id),
     doc,
@@ -375,6 +395,7 @@ async function saveMenu(
     path: menu.path,
     changed,
     published: changed && input.publish === true,
+    workspace: site.place.name,
   }
 }
 
@@ -392,6 +413,7 @@ export interface MenuChanged {
   path: string
   changed: boolean
   published: boolean
+  workspace: string | null
 }
 
 /** What was changed of a menu's item. */
@@ -418,6 +440,7 @@ export async function addMenuItem(
     place: MenuPlace
   },
 ): Promise<MenuItemChanged> {
+  refusePublishThere(asked, input.publish, true)
   needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
@@ -430,6 +453,7 @@ export async function addMenuItem(
       return {
         ...{ key: menuKey, alias, name, path, changed: true },
         published: input.publish === true,
+        workspace: site.place.name,
         item: key,
         label: there.entry.label,
         under: above || null,
@@ -463,6 +487,7 @@ export async function moveMenuItem(
     place.after === undefined
   )
     throw new CommandRefusal('usage', 'Say where: --under, --top, --first, --before or --after.')
+  refusePublishThere(asked, input.publish, true)
   needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
@@ -484,6 +509,7 @@ export async function removeMenuItem(
   asked: ContentAsked,
   input: MenuWrite & { item: string },
 ): Promise<MenuItemChanged> {
+  refusePublishThere(asked, input.publish, true)
   needSection(asked.person, true)
   needLibraryVerb(asked.person, 'save')
   return withLibrary(asked, async (site) => {
@@ -519,11 +545,11 @@ export interface MenuShown {
   items: MenuShownItem[]
 }
 
-/** `content menu show`: a menu's items as a tree, as its draft has them. */
+/** `content menu show`: a menu's items as a tree, as Main or the workspace has them. */
 export async function showMenu(asked: ContentAsked, input: { menu: string }): Promise<MenuShown> {
   needSection(asked.person, true)
   needLibraryVerb(asked.person, 'read')
-  return withLibrary(asked, async (site) => {
+  const read = async (site: LibrarySite): Promise<MenuShown> => {
     const menu = await findMenu(site, input.menu)
     const state = menu.doc.variants[0]?.state ?? 'Draft'
     return {
@@ -536,7 +562,8 @@ export async function showMenu(asked: ContentAsked, input: { menu: string }): Pr
       changes: state !== 'Published',
       items: itemsJson(menu.items),
     }
-  })
+  }
+  return withLibrary(asked, read, { reading: true })
 }
 
 /** The tree as `menu show` gives it, with each item's key. */

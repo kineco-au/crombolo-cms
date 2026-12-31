@@ -5,6 +5,7 @@
  * second run changing nothing, --dry-run, the workspace of its own and --workspace,
  * a shop that cannot match by SKU, and --into naming the wrong kind.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +21,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PICKER = `import { dataType } from '@crombolo/crombolo/schema'
@@ -83,13 +85,13 @@ function shopSite(): LocalSite {
     'components/content-types/productPage.type.ts': PAGE,
   })
   writeFileSync(join(site.dir, 'crombolo.config.ts'), SHOP)
-  ok(cli(site, ['types', 'sync']))
+  ok(cliLive(site, ['types', 'sync']))
   return site
 }
 
 const page = (site: LocalSite, path: string, sku?: string, extra: string[] = []) =>
   ok(
-    cli(site, [
+    cliLive(site, [
       'content',
       'new',
       path,
@@ -101,7 +103,7 @@ const page = (site: LocalSite, path: string, sku?: string, extra: string[] = [])
   )
 
 const match = (site: LocalSite, extra: string[] = [], env: Record<string, string> = {}) =>
-  cli(
+  cliLive(
     site,
     ['commerce', 'match', '--by', 'sku', '--property', 'sku', '--into', 'products', ...extra],
     env,
@@ -118,7 +120,7 @@ const report = (run: Run) => JSON.parse(ok(run).out) as Matched[]
 const byName = (rows: Matched[]) => Object.fromEntries(rows.map((r) => [r.name, r]))
 
 const held = (site: LocalSite, path: string) => {
-  const shown = JSON.parse(ok(cli(site, ['content', 'show', path, '-o', 'json'])).out) as {
+  const shown = JSON.parse(ok(cliLive(site, ['content', 'show', path, '-o', 'json'])).out) as {
     values: Array<{ property: string; value: unknown }>
   }
   const value = shown.values.find((v) => v.property === 'products')?.value
@@ -159,7 +161,7 @@ describe('crombolo commerce match', () => {
     expect(words).toContain('DUP: on 2 products, House blend coffee, Ceramic mug')
     expect(words).toContain('0 matched')
 
-    ok(cli(site, ['content', 'update', '/Coffee', '--set', 'sku=MUG-S']))
+    ok(cliLive(site, ['content', 'update', '/Coffee', '--set', 'sku=MUG-S']))
     const kept = byName(report(match(site, ['-o', 'json'])))
     expect(kept.Coffee?.outcome).toBe('differs')
     expect(held(site, '/Coffee')).toEqual(['house-blend-coffee'])
@@ -168,22 +170,26 @@ describe('crombolo commerce match', () => {
     expect(held(site, '/Coffee')).toEqual(['ceramic-mug'])
   }, 120_000)
 
-  test('in the workspace named, opened if there is none; with none named, in Main', async () => {
+  test('in the workspace named, opened if there is none; with none named, refused', async () => {
     const site = shopSite()
     page(site, '/Coffee', 'HOUSE-250')
     page(site, '/Mug', 'MUG-S')
     const names = () =>
-      withSiteDb(site, async (db) => (await new WorkspaceRepository(db).all()).map((w) => w.name))
+      withSiteDb(site, async (db) =>
+        (await new WorkspaceRepository(db).all())
+          .map((w) => w.name)
+          .filter((n) => n !== 'The change'),
+      )
 
     // Story 669: a workspace named that is not there is opened.
     const into = ok(match(site, ['--workspace', 'Products'])).out
     expect(into).toContain('Saved in the workspace "Products"')
     expect(await names()).toEqual(['Products'])
     expect(held(site, '/Coffee')).toEqual([])
-    // Story 670: with none named, nothing opens one, even where the retired setting is still set.
-    ok(match(site, [], { CROMBOLO_WORKSPACES_REQUIRED: 'true' }))
+    const none = cli(site, ['commerce', 'match', '--by=sku', '--property=sku', '--into=products'])
+    expect(none.code).toBe(2)
+    expect(none.err).toContain('Name a workspace to make this change in')
     expect(await names()).toEqual(['Products'])
-    expect(held(site, '/Coffee')).toEqual(['house-blend-coffee'])
   }, 120_000)
 
   test('names and changes only the pages someone signed in may open', async () => {
@@ -201,7 +207,7 @@ describe('crombolo commerce match', () => {
       const key = crypto.randomUUID()
       await groups.save({ ...admins, key, alias: 'coffee', name: 'Coffee', startNodes })
     })
-    ok(cli(site, ['users', 'new', 'ada@example.com', '--group', 'coffee', '--password']))
+    ok(cliLive(site, ['users', 'new', 'ada@example.com', '--group', 'coffee', '--password']))
     await keepSignIn(site, await sessionFor(site, 'ada@example.com'))
     expect(report(match(site, ['-o', 'json'])).map((r) => r.name)).toEqual(['Coffee'])
   }, 120_000)
@@ -209,7 +215,7 @@ describe('crombolo commerce match', () => {
   test('a shop that cannot match by SKU, or --into naming another kind, is refused in words', () => {
     const site = shopSite()
     page(site, '/Coffee', 'HOUSE-250')
-    const wrong = cli(site, [
+    const wrong = cliLive(site, [
       'commerce',
       'match',
       '--by',
@@ -221,7 +227,7 @@ describe('crombolo commerce match', () => {
     ])
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(wrong.err + wrong.out).toContain('"sku" on Product page is not a product picker.')
-    const none = cli(site, [
+    const none = cliLive(site, [
       'commerce',
       'match',
       '--by',

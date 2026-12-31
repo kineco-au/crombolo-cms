@@ -1,4 +1,5 @@
 /** Story 954: what upgrading a site that had been worked in showed, each by its fewest steps. */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -6,7 +7,8 @@ import { join } from 'node:path'
 import { connect } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { upgradedSchema } from '../packages/cli/src/support/describe.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -28,7 +30,7 @@ describe('a site that has been worked in', () => {
     CROMBOLO_SCHEMA_WRITABLE: 'true',
   }
   const ok = (...args: string[]) => {
-    const done = cli(here, args, hosted)
+    const done = cliLive(here, args, hosted)
     expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
     return done.out
   }
@@ -44,14 +46,14 @@ describe('a site that has been worked in', () => {
     const added = ['types', 'property', 'add', 'plain', 'place', '--type', 'textstring']
     ok(...added, '--workspace', 'Places')
     expect(ok('types', 'show', 'plain', '--workspace', 'Places')).toContain('place')
-    const inMain = cli(here, added, hosted)
+    const inMain = cliLive(here, added, hosted)
     expect(inMain.code).not.toBe(0)
     expect(inMain.out + inMain.err).toContain('without a new version')
   }, 90_000)
 
   test('has none changed in a workspace where they change only with a deploy', () => {
     const added = ['types', 'property', 'add', 'plain', 'away', '--type', 'textstring']
-    const refused = cli(here, [...added, '--workspace', 'Places'], {
+    const refused = cliLive(here, [...added, '--workspace', 'Places'], {
       ...hosted,
       CROMBOLO_SCHEMA_WRITABLE: 'false',
     })
@@ -60,7 +62,7 @@ describe('a site that has been worked in', () => {
   }, 90_000)
 
   test('goes on being worked in once a workspace that changed its types is published', () => {
-    ok('content', 'new', '/First', '--type', 'plain', '--set', 'title=First', '--publish')
+    ok('content', 'new', '/First', '--type', 'plain', '--set', 'title=First')
     ok('content', 'update', '/First', '--set', 'title=Here', '--workspace', 'Places')
     ok('workspace', 'publish', 'Places', '--yes')
     ok('workspace', 'open', 'After')
@@ -71,7 +73,7 @@ describe('a site that has been worked in', () => {
 
 test('types with a problem each are mended one by one, by the command each is named with', () => {
   const site = localSite('several-problems')
-  const run = (...args: string[]) => cli(site, args)
+  const run = (...args: string[]) => cliLive(site, args)
   const page = (alias: string) => `import { pageType } from '@crombolo/crombolo/schema'
 import { hero } from './hero.type.ts'
 

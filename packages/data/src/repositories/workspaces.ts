@@ -49,11 +49,8 @@ import {
 } from './workspace-until.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
-/** How lately a workspace changed a page for someone else opening it to be told. */
 /** Story 447: the key the workspace routes answer Main by, which no workspace has. */
 export const MAIN_WORKSPACE_KEY = 'main'
-
-export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface StagedDraft {
   key: string
@@ -892,26 +889,12 @@ export class WorkspaceRepository {
   }
 
   /**
-   * Open workspaces, other than `except`'s own, that changed a page lately (story 384):
-   * since `since`, seven days ago unless said. An older change is not worth a warning.
-   */
-  async touching(
-    nodeId: number,
-    exceptUser: string | { key: string; groupKeys: readonly string[] },
-    since = new Date(Date.now() - TOUCHED_WITHIN_MS),
-  ): Promise<Workspace[]> {
-    const viewer = typeof exceptUser === 'string' ? { key: exceptUser, groupKeys: [] } : exceptUser
-    return (await this.drafts(nodeId, viewer, since)).others.map((d) => d.workspace)
-  }
-
-  /**
-   * Story 784: the open workspaces that change an item, with when each last did: `viewer`'s
-   * own however old, those they own first, and other people's since `since`; latest first.
+   * Stories 784 and 1118: the open workspaces that change an item, with when each last did, however
+   * long ago: `viewer`'s own, those they own first, and other people's; latest first.
    */
   async drafts(
     nodeId: number,
     viewer: { key: string; groupKeys: readonly string[] },
-    since = new Date(Date.now() - TOUCHED_WITHIN_MS),
   ): Promise<{ mine: WorkspaceDraft[]; others: WorkspaceDraft[] }> {
     const documents = await this.#db.q
       .selectFrom('content_version')
@@ -924,7 +907,15 @@ export class WorkspaceRepository {
       .select(['workspace_id', 'recorded_at as at'])
       .where('node_id', '=', nodeId)
       .execute()
-    const last = new Map<number, Date>()
+    // One taken down or brought back alone has no version, so no time of its own.
+    const held = await this.#db.q
+      .selectFrom('workspace_document')
+      .select('workspace_id')
+      .where('node_id', '=', nodeId)
+      .execute()
+    const last = new Map<number, Date | undefined>(
+      held.map((row) => [Number(row.workspace_id), undefined]),
+    )
     for (const row of [...documents, ...pending]) {
       const at = DbDate.fromDb(row.at) ?? new Date(0)
       const id = Number(row.workspace_id)
@@ -940,7 +931,7 @@ export class WorkspaceRepository {
       .execute()
     const found = (await this.#withMembers(rows)).map((workspace) => ({
       workspace,
-      at: last.get(workspace.id) ?? new Date(0),
+      at: last.get(workspace.id) ?? workspace.createdAt,
     }))
     const latest = (a: WorkspaceDraft, b: WorkspaceDraft) => b.at.getTime() - a.at.getTime()
     const me = normaliseUuid(viewer.key)
@@ -951,8 +942,6 @@ export class WorkspaceRepository {
         .sort((a, b) => owned(a) - owned(b) || latest(a, b)),
       others: found
         .filter((d) => !isWorkspaceMember(d.workspace, viewer.key, viewer.groupKeys))
-        // One with no workspace is not work that was left: it waits for its time, however long.
-        .filter((d) => d.at >= since || d.workspace.changeOnly)
         .sort(latest),
     }
   }

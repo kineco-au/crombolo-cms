@@ -2,16 +2,17 @@
  * Story 940: `content check` and its repairs from the command line, in a site's folder and against
  * a hosted site. What each kind of damage is has its tests in stored-damage.test.ts.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, type Db, NodeRepository } from '@crombolo/data'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
 import { CONTENT_SITE } from './support/content-site.ts'
 import { damage } from './support/damage.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
@@ -33,7 +34,7 @@ const mark = (db: Db, on: boolean) => String(db.dialect.boolValue(on))
 describe('content check in a site’s folder (story 940)', () => {
   let site: string
   const cli = (...args: string[]) =>
-    command(args, {
+    commandLive(args, {
       cwd: site,
       env: {
         ...process.env,

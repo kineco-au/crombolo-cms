@@ -14,14 +14,30 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
+  **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
+
+  *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
+
 ### Changes and workspaces
+
+- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
+  - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
+  - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.
+  - `crombolo recycle-bin list` says when each goes. *Delete* and *Empty* work as before.
+
+  No migration and no new command. `docs/changes.md`, "What goes from the recycle bin by itself".
+
+  *Upgrading:*
+  - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
+  - Another site counts its own days, from its own upgrade.
 
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
   - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.
   - Changed in Main as before: users, members, languages, webhooks, workflows, folders and the rest that only Main holds, and restoring, deleting for good and emptying in the recycle bin. A site that takes its content by change keeps its settings in Main.
   - Somebody without the *Content* section can't work in a workspace, and sees the item with no button.
-  - The command line, the Management API and API clients change Main as they did.
+  - The Management API and API clients change Main as they did. The command line no longer does (1120, below).
   - `POST /workspaces` takes `free: true`, which adds a number to a name in use. `save-choices` lists the workspaces already changing the item first.
 
   No migration and no new command. `docs/workspaces.md`, "Main in the back office".
@@ -122,6 +138,46 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that changes something in the bin, or takes one item out of a deleted branch, gets a 409 that says what to restore. A workspace that had already changed something in the bin, or moved it out, is published as it stands.
 
+- **From the command line a change names its workspace, and only publishing publishes (1120).** Every command that changes what a workspace can hold takes `--workspace <name>`, else the workspace in `CROMBOLO_WORKSPACE`, and is refused with neither. It says which it wrote to. `--new` makes the workspace first; a name no open workspace has is refused without it.
+  - A command that reads goes by the same rule, and reads Main where neither names a workspace. `--workspace main` reads Main whatever the environment says.
+  - `crombolo workspace publish` and the other `workspace` commands of one name take the one in the environment where none is written. `workspace discard` always wants it written.
+  - `crombolo content publish` brings a page back that is down, as `content bring-back` does, when its workspace is published. `content unpublish` takes one down then.
+  - `types new`, `components new`, `assets new` and `forms new` make their files in the workspace, and publishing it writes them into the site's folder.
+  - `crombolo site import` and `site apply` go into the workspace named or, with none, make a change to publish with `crombolo changes publish <id>`. A page live in the file goes live; one that is down here stays down, and is named.
+  - A media file the import brings with other bytes waits with the change too: the live file stays until it is published, and undoing the change brings it back.
+  - `crombolo site deploy` makes a change, publishes it, restarts the site and says the change's id, which `crombolo revert` undoes. With a workspace named it stops there. Where it needs approval, or can't be published, nothing is live or restarted, and it ends with an error.
+  - `crombolo start --bundle` on a site with content makes a change too, and needs `--owner`. A new site's first content is written, and live, as before.
+  - With `--profile`, media, blueprints, menus, the forms, synonyms and settings a site keeps with its content now take `--workspace` too.
+
+  No migration and no new command. `docs/workspaces.md`, "Which workspace a command works in".
+
+  *Upgrading:* a script that used an old form stops before it changes anything, with exit code 2 and what to write instead.
+
+  | Before | Now |
+  |---|---|
+  | `content update /Home --set title=Hi --publish` | `content update /Home --set title=Hi --workspace Hours --new`, then `workspace publish Hours --yes` |
+  | `content update /Home … --workspace Hours`, where no workspace was called that | the same with `--new` |
+  | `content publish /Home` of a page being worked on in Main | change it in a workspace, then `workspace publish <name> --yes` |
+  | `content publish /Home --at <time>`, `--until <time>` | `workspace publish <name> --at <time> --yes`, `--until <time>` |
+  | `content publish`, `unpublish`, `update … --to-main` | leave it out, then `workspace publish <name> --yes` |
+  | `--without-approval --reason <text>`, `--skip-approval` on a content command | `workspace publish <name> --without-approval --reason <text> --yes` |
+  | `site import <file> --publish`, `--to-main` | `site import <file>`, then `changes publish <id> --yes` |
+  | `site import <file> --skip-workflows` | `site import <file>`, then `changes publish <id> --without-approval --reason <text> --yes` |
+  | `site apply --publish` | `site apply`, then `changes publish <id> --yes` |
+  | `site deploy --publish` | `site deploy` |
+  | `start --bundle . --publish` | `start --bundle .`, with `--owner <user>` on a site that has content |
+  | `types new product` | `types new product --workspace Shop --new`, then `workspace publish Shop --yes` |
+
+  - **Look in start scripts and containers for `--publish`.** `crombolo start --bundle . --publish` doesn't start the site.
+  - **A CI job that runs `site deploy` needs *Apply changes* too.** Give its rule `--may apply-changes`, in *Settings → CI access*. Without it the change waits, nothing is live and the job ends with an error.
+  - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
+  - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
+  - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code. `crombolo site deploy` does.
+  - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
+  - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
+  - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
+  - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
+  - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
@@ -202,7 +258,8 @@ point at `docs/stories/`.
 - **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
   In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
 
-- **What one change deleted and a later one restored is in its place on the other site (1164).** Among A, B, C and D, B was deleted by one change and restored by another, which puts it last. Staged on a second site in one workspace, the two left B where it had been there: A, B, C, D and not A, C, D, B. Both sites have the same order now, for pages and media.
+- **What one change deleted and a later one restored is in its place on the other site (1164).** B was deleted by one change and restored by another. Staged on a second site in one workspace, the two left B where it had been there, not where it was put. Both sites have the same order now, for pages and media.
+- **A change staged after another order keeps that order (1164).** One change put pages in another order, and a later one made or restored a page beside them. Staged in one workspace, the second put them back in Main's order. A second change of the order was refused, as if somebody had put them in order there. All three are taken as they were made now, for pages and media. An order you gave in that workspace yourself is a conflict now, not written over.
   No migration and no new command. `docs/changes.md`.
 
 - **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
@@ -227,6 +284,23 @@ point at `docs/stories/`.
   - A folder where a type's file should go is refused by its name. It was an error with no reason.
 
   No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
+  *Upgrading:* nothing to do.
+
+- **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
+  - A page in several languages asks which.
+  - Someone who may not publish the page is offered neither, unless a workflow approves it for them.
+  - *In workspaces*, at the top of a page, a media item or a Library item, takes the place of the line about drafts. It lists every workspace and change that changes the item, what each does to it, whose it is and its time. One left for more than a week is listed too.
+  - `crombolo workspace list --page` says what each does and its time.
+  - `GET workspaces/touched/{item}` has `does`, `state`, `stands` and `goLive` on each.
+
+  No migration and no new command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same. `docs/workspaces.md`, "Main in the back office".
+
+- **A publish leaves alone what Main and the workspace agree on (1141).** An item moved to the same place in both keeps the place among the others that Main gave it, where the publish put it last.
+  - A workspace that put items in order is published though Main has deleted one of them since. The rest take the order given, and that one stays in the recycle bin. The publish was refused before. One the workspace also changed is still asked about.
+  - Moving a page to another workspace is refused where other pages were moved into it, and names them. Those moves were dropped before, unsaid. The refusal for a page with pages below it names them too.
+
+  No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do.
 

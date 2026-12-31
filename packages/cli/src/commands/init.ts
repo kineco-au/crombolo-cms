@@ -140,8 +140,9 @@ export default class Init extends BaseCommand {
         [
           '\nNext:',
           '  crombolo install',
-          '  crombolo types new content-type contentPage --name Page --at-root   # a type of page, and its view',
-          '  crombolo content new /Home --type contentPage --set title=Home --publish',
+          '  crombolo types new content-type contentPage --name Page --at-root --workspace Home --new',
+          '  crombolo content new /Home --type contentPage --set title=Home --workspace Home',
+          '  crombolo workspace publish Home --yes',
           '  crombolo start',
           '\n`crombolo types --help` and `crombolo content --help` list what else there is.',
         ].join('\n'),

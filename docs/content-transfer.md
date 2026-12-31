@@ -410,7 +410,7 @@ skipped — and findings in three kinds:
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
 | `taken-down` | auto | live here and unpublished in the file a replace is given: it is taken down, whole or in the languages named (story `836`) |
-| `draft-stays` | auto | with `--publish`, a page or Library item that isn't published, as a newer draft here would go live with it (story `981`) |
+| `draft-stays` | auto | where the import publishes, a page or Library item that isn't published, as a newer draft here would go live with it (story `981`) |
 | `rule-left` | auto | a replace leaves who may see this page or media item as it is here, as the file doesn't say (story `978`) |
 | `live-not-said` | auto | the replace is given a file of drafts that doesn't say what was live, so what it names stays live here |
 | `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
@@ -425,7 +425,7 @@ skipped — and findings in three kinds:
 | `order-left` | auto | what is below one parent is in another order here, and no import put it so: it stays. `take-bundle` for each of them takes the bundle's (story `984`) |
 | `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where the live site holds the members (`liveSite`), the group is looked for there and the finding names that site (story 494) |
 | `access-groups-unchecked` | auto | the site that holds the members did not answer, so no rule's groups were looked up: one finding, naming the first five such pages and how many more (story 494) |
-| `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
+| `publish-refused` | auto | where the import publishes, the page that publish would refuse, and why |
 
 **Re-importing a bundle exported from the same site is a no-op with nothing to
 decide.** That is the identity case, and it is what tells you the comparison is
@@ -541,17 +541,37 @@ whole-site replace still writes it, to clear what the bundle does not carry.
 
 An import that carries a page, media or Library item or file a workflow covers is not written:
 it is staged whole into a workspace, locked, and sent for approval, and Main is unchanged until
-the last approval publishes it. Under Main workspace-only every import is staged, and one nothing covers
-is left in its workspace for its owner to publish; with `--to-main` (story 700) it is published at once
-as whoever ran the import, where they hold the import's rights.
+the last approval publishes it.
+
+**Every import a command makes is staged, covered or not** (story 1120), but a new site's first content.
+`site apply` and `site import` put it into the workspace `--workspace` or `CROMBOLO_WORKSPACE` names, or make a change with
+no workspace, and end with the line that publishes it: `workspace publish <name>`, or `changes publish <id>`.
+
+- **A workspace named** is one that is open and yours to work in, which stays open and is not sent for approval by the
+  import. `--new` opens one where there is none of that name; without it an unknown name is refused.
+- **A page the file has live** goes live with it. One that is down here stays down, and is named with the
+  `content bring-back` line (`staysDown` in `-o json`).
+- **`--keep-edits` into a name nobody has opened,** with `--new`, stays a change of that name until `changes edit` makes it a
+  workspace, so that the next import can take its place. It is published by `changes publish <id>`.
+- **It is undone** by `crombolo revert <change>`, once published. `site revert` and `site runs` have only the imports written straight
+  into Main: a new site's first content, and those of a release before 0.118.0. So `site revert --last` never undoes one of these.
+- **What is named once it is published** is the running servers that wait for a restart, as for `workspace publish`.
+- **What no change holds** is named and left out: `crombolo.config.ts`, `package.json`, the site's own server code outside
+  `components/`, public files, member types and workflows. `site deploy` brings those.
+- **`site deploy`** publishes its change at once, as whoever deploys, then writes what no change holds and restarts. Where a
+  workflow covers it, or the publish is refused, the change waits, nothing is live or restarted, and it exits with an error that
+  names the change. With a workspace named it goes into that and stops.
+- **A site before 0.118.0** has no `import-into-change` in its discovery. `site apply` and `site import` to it are refused, and
+  `site deploy` deploys as that site does, so that it can be upgraded.
+- **The server refuses** `toMain` in `Crombolo-Options`. What an older `crombolo` sends without `aside` is written as that
+  release has it.
+
 A sealed site file is staged as an open one, given its passphrase (story 710): the import
 opens it and the stager is handed what it opened, its values and its media files' bytes, never
 the passphrase, which goes no further than the import. A wrong or missing passphrase is refused
 before anything is staged, as without the stager.
-`--workspace <name>` names the workspace,
-`--editable` opens it to work in, and an administrator's `--skip-workflows` writes it to Main as
-before. The command's text and `-o json` name the workspace and request (`workspace`,
-`request`), and say whether it was published (`publishedToMain: { changeId }`) or left (`notSent`). Code
+`--editable` makes the change of an import that names no workspace a workspace to work in. The command's text and `-o json` name the workspace and request (`workspace`,
+`request`), the change it is where it has no workspace (`change: { id, name }`), and why it was not sent (`notSent`). Code
 stages with `importStager` from `@crombolo/cli`, passed as `contentImport`'s `stage`; a host with a server passes it to both, as `contentImport`'s `server` and the stager's, so the import holds one database pool (story 707). The rules are in [workflows](workflows.md#imports-go-through-the-workflows-story-695).
 
 ### Files an import deletes (story 837)
@@ -560,7 +580,7 @@ An import deletes no file it lacks, unless it replaces the site. One into a work
 delete, so that a route taken out of the repository goes with the deployment:
 
 ```sh
-crombolo site apply site.tgz --profile live --workspace "Deploy 42" \
+crombolo site apply site.tgz --profile live --workspace "Deploy 42" --new \
   --delete-file components/routes/old.ts=<sha256> --delete-file components/shared/card.tsx=<sha256>
 ```
 
@@ -572,8 +592,7 @@ delete files by mistake. Each file is named with the SHA-256 of its text as the 
 
 - **Deleted** in the workspace as any file deleted there is: in its diff, checked for what it would break, put back by
   *Undo change*, and asked about as `file-removed` or `route-removed`. Main keeps the file until the workspace is
-  published. The import does not accept the loss for anyone: with `--to-main` the workspace is left for its owner,
-  saying what to accept.
+  published. The import does not accept the loss for anyone: whoever publishes it is asked.
 - **Kept, and listed,** with the rest of the import staged:
   - one changed here since it was sent, in Main or in the workspace;
   - one named with neither text nor hash, unless its last change here was an import's own: written by an import to Main,
@@ -601,7 +620,7 @@ delete files by mistake. Each file is named with the SHA-256 of its text as the 
 A pipeline that imports a site into one workspace on each run can keep what people changed there in between:
 
 ```sh
-crombolo site apply site.tgz --profile live --workspace "Deploy" --keep-edits
+crombolo site apply site.tgz --profile live --workspace "Deploy" --new --keep-edits
 ```
 
 With `--keep-edits` the import updates the open workspace `--workspace` names, or stages nothing. Code gives `keepEdits: true` to
@@ -619,15 +638,14 @@ does as it did: a workspace somebody has opened is refused, and one nobody has o
   workspace's conflicts where Main changed it too.
 - **What an import staged is remembered with its workspace,** not by its file, as a pipeline may give each file an id of its own. One
   imported into before 0.116.0 remembers nothing: it is replaced while nobody has opened it, and refused after.
-- **Updating a workspace someone has opened never sends it** for approval, or publishes it with `--to-main`: its people send it when
+- **Updating a workspace someone has opened never sends it** for approval: its people send it when
   they have finished, and the answer says so.
 - **One nobody has opened is replaced** by a new one of its name, only by its owner or an administrator, and sent as any import's is.
   An import that changes nothing leaves no workspace. One that was sent for approval before, has comments, is in a release or
   holds other changes is refused until it is opened.
 - **Refused, saying which:** one waiting for approval, approved, scheduled, published or somebody else's. Whoever may work in a
   workspace may update it.
-- **It always goes into a workspace,** whether or not a workflow covers what it brings, and can't be used with
-  `--skip-workflows`.
+- **It always goes into a workspace,** whether or not a workflow covers what it brings.
 - **`--delete-file`** keeps and lists a file people changed or put back in the workspace. Name each file every time: one the last
   import deleted and this one doesn't name is Main's again.
 - **`crombolo site import`** with `--workspace` and `--keep-edits` replaces nothing, here or with `--profile`. With `--replace` or
@@ -693,7 +711,7 @@ Pulls, pushes, `start --bundle` and a site's content files
 #### What a staged import remembers (story 980)
 
 An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a workflow,
-Main workspace-only, `--to-main`, `--delete-file` or `--keep-edits`.
+Main workspace-only, a command, `--delete-file` or `--keep-edits`.
 
 - **What only an editor changed in Main since the last import is kept,** and named in the answer. What only the file changed is
   staged. What both changed stops the import, with nothing staged, as `local-edit`: a value, a name, a place, or an order.
@@ -714,13 +732,15 @@ Main workspace-only, `--to-main`, `--delete-file` or `--keep-edits`.
 - **An unfinished draft in Main** leaves the whole item out, and nothing is asked about it.
 - **An import in a workspace opened before 0.117.0** is not remembered when it is published.
 
-### Drafts, and what `--publish` means
+### Drafts, and what publishing an import means
+
+This is an import straight to Main, as a new site's first content is. One a command makes is staged, as below.
 
 Documents and elements arrive as **drafts**: a save event, so they show as
 edited in the backoffice and a person publishes when ready. Media has no
 published state and is live as soon as it lands.
 
-`--publish` publishes **what the bundle says was live at the source**, not
+`publish: true` publishes **what the bundle says was live at the source**, not
 everything — a page that was only a draft where the bundle was made stays a
 draft here. Publishing runs last and parents first, because an unpublished
 ancestor makes a published descendant unreachable and the repository refuses it.
@@ -734,17 +754,17 @@ A refusal is reported per node rather than failing the run.
   answer name it (`draft-stays`, `NodePlan.draftStays`). An edit the import keeps counts, and so does a field the
   file doesn't mention. A draft that is only what the file has is published. A replace takes the file's place for
   all of it, so nothing here holds it back.
-- **At the source.** A file made with `--drafts` says what is live beside a newer draft (`node.live`). With `--publish`
+- **At the source.** A file made with `--drafts` says what is live beside a newer draft (`node.live`). With `publish`
   or a replace, what was live there is published here first, and the draft is written over it as a draft
-  (`NodePlan.liveFirst`). Without `--publish` only the draft arrives. A file from before 0.111.0 doesn't say which of its pages
+  (`NodePlan.liveFirst`). Without it only the draft arrives. A file from before 0.111.0 doesn't say which of its pages
   have a newer draft (`manifest.saysLive`), so those are still published as they are in it: make the file again.
 
 `packages/transfer/src/go-live.ts` decides it for an import into Main and one into a workspace.
 
 **An import staged into a workspace** (stories 695, 793) has no drafts to leave: a page live at the
-source goes live with the workspace, `--publish` or not, and one that was not arrives down and is
+source goes live with the workspace, and one that was not arrives down and is
 named, never dropped, a replace of the whole site included. A page down here stays down unless
-`--publish` or a replace brings it back. One live there with a newer draft arrives as it was live. A
+a replace brings it back. One live there with a newer draft arrives as it was live. A
 page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
 of an earlier release is refused before anything is taken out: "It carries drafts, not what was
 live". An import written straight into Main is as above.
@@ -775,8 +795,8 @@ nothing taken down goes live again by a time set here. A Library item's travel i
 down. The run records the times it found, and its revert puts back those still to come, unless
 they were changed since.
 
-`site apply --dry-run --publish` says which pages would be refused, before anything is
-written. It does this by **rehearsing** the import — running it with `--publish`
+An import's check says which pages would be refused, before anything is
+written. It does this by **rehearsing** the import — running it with `publish`
 in a transaction that is always rolled back — so the rules, and their wording, are
 publish's own rather than a second copy that could drift: an unpublished
 ancestor, an unpublished mandatory language, an empty mandatory property. A page
@@ -1093,7 +1113,7 @@ crombolo site apply [<pkg>]         a package directory, a .tgz, a bundle this s
                                       or `.` (the default) for this site's own content files
                         [--under <path|uuid>] [--resolve <key>[/<alias>[@<culture>]]=<choice>]
                         [--resolve-all <choice>] [--allow-missing-blobs]
-                        [--publish] [--label <text>] [--backup-taken]
+                        [--workspace <name> [--new]] [--label <text>]
                         [--no-schema] [--no-files]  decline a section the bundle carries
                         [--replace-files]           allow replacing files this site has
                         [--dry-run [--save]]        the check alone; --save writes the answers
@@ -1110,14 +1130,14 @@ crombolo dictionary list [--missing <iso>]
 crombolo dictionary rename|move|remove <name> …
 
 crombolo content publish <path|uuid>
-                        [--descendants] [--culture <iso>]... [--at <when>] [--until <when>]
+                        [--workspace <name> [--new]] [--descendants] [--culture <iso>]...
 crombolo content unpublish <path|uuid>
                         [--descendants] [--culture <iso>]...
 crombolo content unschedule <path|uuid>
                         [--descendants] [--culture <iso>]... [--only publish|unpublish]
 
 crombolo start --bundle <pkg>
-                        [--publish] [--label <text>] + the check flags
+                        [--owner <user>] [--workspace <name> [--new]] [--label <text>] + the check flags
 ```
 
 `--only` takes the named nodes without their descendants.
@@ -1193,6 +1213,10 @@ store holds under its key:
   is kept in the run's backup folder (`media/<key>`) first;
 - other bytes that belong to another item, or to none, refuse the install, naming the
   files. No flag allows it.
+
+**Staged, a file with other bytes is never put over the one here** (story 1120). It takes an address made from
+its own bytes, so its item changes with it: what is live stays until the change is published, and undoing the change
+brings the old file back. `mediaApart` in `packages/server/src/bundle-media-files.ts`.
 
 **Media in languages** (story 581). Each language's file is at its own `media/<key>`, and its entry
 in `media.json` has its `culture`; an entry without one is the item's only file. Fitted to the site
@@ -1414,7 +1438,7 @@ import` prints them. The run records each as `unrecycle`, so `site revert` puts 
 in the bin, and reverting that revert takes it out again.
 
 **What the file has unpublished is taken down** (story `836`), with its times to publish: see
-[above](#drafts-and-what---publish-means). The check counts what is live here and would come down
+[above](#drafts-and-what-publishing-an-import-means). The check counts what is live here and would come down
 (`summary.takesDown`), and `crombolo site import`, `pull` and `push` print the count and up to 20 by name,
 with the languages where it is some of them; `-o json` has them all. What stays for the people it is for is printed the same way (`rulesLeft`, story `978`). A `push` to a hosted site asks it (`push-check`).
 One on a release before 0.117.0 leaves them live, and the command says so before it sends anything.
@@ -1516,14 +1540,13 @@ bunx crombolo site apply bundles/campaign-x --dry-run --resolve-all take-bundle 
 
 # apply it: re-checks, backs up, then writes in one transaction
 bunx crombolo site apply bundles/campaign-x
-bunx crombolo site apply bundles/campaign-x --publish --label "autumn campaign"
+bunx crombolo site apply bundles/campaign-x --label "autumn campaign"
 bunx crombolo site runs
 
 # going live, separately from landing the content
-bunx crombolo content publish "/Campaigns/Autumn 2026" --descendants
-bunx crombolo content publish "/Campaigns/Autumn 2026" --at 2026-10-01T09:00
-bunx crombolo content unpublish "/Campaigns/Autumn 2026"
-
+bunx crombolo content publish "/Campaigns/Autumn 2026" --descendants --workspace "My changes" --new
+bunx crombolo content unpublish "/Campaigns/Autumn 2026" --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `--root` and `--under` both take a path by name or a uuid (`--under` also the path something
@@ -1551,8 +1574,9 @@ bundle's own scope, so two bundles in flight do not resolve each other's.
 `site apply` re-runs the check inside the content-tree lock, backs up as `upgrade`
 does, and then writes in **one transaction** — so a failure anywhere leaves
 nothing behind. Documents and elements arrive as **drafts** for a person to
-publish; media is live as soon as it lands. `--publish` publishes what the
-bundle says was live at the source, parents first. Values are applied as an
+publish; media is live as soon as it lands. `publish` publishes what the
+bundle says was live at the source, parents first. A command's import is staged instead
+([above](#what-a-workflow-covers-story-695)). Values are applied as an
 **overlay**, so a bundle carrying `title` cannot empty `summary`, and importing
 the same bundle twice writes nothing the second time.
 

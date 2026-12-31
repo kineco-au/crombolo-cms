@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "crombolo start --bundle . --publish",
+    "start": "crombolo start --bundle .",
     "dev": "bun dev.ts",
-    "dev:cms": "crombolo start --bundle . --publish"
+    "dev:cms": "crombolo start --bundle ."
   },
   "dependencies": {
     "@crombolo/commerce-sample": "workspace:*",

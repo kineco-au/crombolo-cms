@@ -3,12 +3,13 @@
  * one environment's value, and a content file's `"title@production"` does too, the
  * shared value left as it was. A property that does not vary by environment refuses one.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, type Db, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PIXEL = Buffer.from(
@@ -30,7 +31,7 @@ const env = () => ({
 })
 
 function cli(args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 
 /** Each of a page's title values, by the environment it is for: the shared one under "". */

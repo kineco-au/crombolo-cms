@@ -2268,23 +2268,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "conflict", "refused"]
@@ -4436,7 +4431,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--dry-run",
@@ -5149,23 +5149,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "conflict", "refused"]
@@ -5283,7 +5278,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -5421,7 +5421,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -5531,6 +5536,11 @@
           "description": "the page: a path or a uuid; a uuid on a hosted site"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -5560,18 +5570,6 @@
         {
           "name": "changed",
           "type": "boolean"
-        },
-        {
-          "name": "published",
-          "type": "boolean"
-        },
-        {
-          "name": "cultures",
-          "type": "array",
-          "description": "the languages published; empty for one that is the same in every language",
-          "items": {
-            "type": "string"
-          }
         },
         {
           "name": "workspace",
@@ -5646,26 +5644,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too; with --culture, that language alone"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -5673,7 +5651,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -5705,18 +5688,6 @@
         {
           "name": "changed",
           "type": "boolean"
-        },
-        {
-          "name": "published",
-          "type": "boolean"
-        },
-        {
-          "name": "cultures",
-          "type": "array",
-          "description": "the languages published; empty for one that is the same in every language",
-          "items": {
-            "type": "string"
-          }
         },
         {
           "name": "workspace",
@@ -5776,26 +5747,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too; with --culture, that language alone"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -5803,7 +5754,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -5835,18 +5791,6 @@
         {
           "name": "changed",
           "type": "boolean"
-        },
-        {
-          "name": "published",
-          "type": "boolean"
-        },
-        {
-          "name": "cultures",
-          "type": "array",
-          "description": "the languages published; empty for one that is the same in every language",
-          "items": {
-            "type": "string"
-          }
         },
         {
           "name": "workspace",
@@ -5886,26 +5830,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too; with --culture, that language alone"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -5913,7 +5837,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -5945,18 +5874,6 @@
         {
           "name": "changed",
           "type": "boolean"
-        },
-        {
-          "name": "published",
-          "type": "boolean"
-        },
-        {
-          "name": "cultures",
-          "type": "array",
-          "description": "the languages published; empty for one that is the same in every language",
-          "items": {
-            "type": "string"
-          }
         },
         {
           "name": "workspace",
@@ -6016,26 +5933,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too; with --culture, that language alone"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -6043,7 +5940,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -6099,6 +6001,11 @@
           "description": "only this page type's"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -6138,6 +6045,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -6152,6 +6065,16 @@
           "type": "string",
           "required": true,
           "description": "the page whose values it keeps, by path or key"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -6183,6 +6106,12 @@
         {
           "name": "changed",
           "type": "boolean"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -6202,6 +6131,16 @@
           "name": "--yes",
           "type": "boolean",
           "description": "don't ask"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -6254,8 +6193,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, opened if there is none"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--culture",
@@ -7617,7 +7560,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -7691,7 +7639,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -8302,7 +8255,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -8413,7 +8366,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -8482,7 +8435,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -8524,7 +8477,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -9433,8 +9386,10 @@
           "type": "boolean"
         },
         {
-          "name": "published",
-          "type": "boolean"
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -9486,14 +9441,19 @@
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish the menu too, so templates and the Delivery API follow"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -9538,8 +9498,10 @@
           "type": "boolean"
         },
         {
-          "name": "published",
-          "type": "boolean"
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         }
       ],
       "args": [
@@ -9587,14 +9549,19 @@
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish the menu too, so templates and the Delivery API follow"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -9639,8 +9606,10 @@
           "type": "boolean"
         },
         {
-          "name": "published",
-          "type": "boolean"
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "the workspace it is in; null for what the site holds"
         },
         {
           "name": "removed",
@@ -9668,14 +9637,19 @@
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish the menu too, so templates and the Delivery API follow"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -9702,6 +9676,11 @@
           "type": "string",
           "required": true,
           "description": "the menu, by the alias templates use"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -9796,7 +9775,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -9831,10 +9815,6 @@
         },
         {
           "name": "changed",
-          "type": "boolean"
-        },
-        {
-          "name": "published",
           "type": "boolean"
         },
         {
@@ -9883,26 +9863,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too, as `content publish` would"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -9910,7 +9870,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -9927,7 +9892,7 @@
     },
     {
       "name": "content publish",
-      "description": "take a page live; --descendants for the branch below it",
+      "description": "make a page go live with its workspace; --descendants for the branch below it",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -9948,13 +9913,14 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "standing",
+                "type": "string",
+                "description": "why publishing changed nothing: live, or made in the workspace, so live once that is published"
               }
             ]
           }
-        },
-        {
-          "name": "scheduled",
-          "type": "boolean"
         },
         {
           "name": "cultures",
@@ -9964,26 +9930,14 @@
           }
         },
         {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
-        },
-        {
-          "name": "published",
-          "type": "object",
-          "nullable": true,
-          "description": "with --to-main: the workspace published and the change it made",
-          "fields": [
-            {
-              "name": "workspace",
-              "type": "string"
-            },
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
         }
       ],
       "args": [
@@ -10010,39 +9964,19 @@
           "description": "only this culture; repeatable"
         },
         {
-          "name": "--at",
-          "type": "string",
-          "description": "schedule it for this time instead"
-        },
-        {
-          "name": "--until",
-          "type": "string",
-          "description": "schedule the opposite for this time"
-        },
-        {
-          "name": "--skip-approval",
+          "name": "--dry-run",
           "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
-          "name": "--for-approval",
-          "type": "boolean",
-          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
+          "description": "say what would change, and change nothing"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -10053,23 +9987,13 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored"
-        },
-        {
-          "name": "--dry-run",
-          "type": "boolean",
-          "description": "say what it would do, changing nothing"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
       "name": "content rollback",
-      "description": "restore one of a page's versions as its draft, whole, in a language, or some properties",
+      "description": "restore one of a page's versions in a workspace, whole, in a language, or some properties",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -10106,10 +10030,6 @@
           "items": {
             "type": "string"
           }
-        },
-        {
-          "name": "published",
-          "type": "boolean"
         },
         {
           "name": "dryRun",
@@ -10202,19 +10122,14 @@
           "description": "say what it would do, and change nothing"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too, as `content publish` would"
-        },
-        {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
-          "name": "--skip-approval",
+          "name": "--new",
           "type": "boolean",
-          "description": "retired"
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -10262,7 +10177,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -10353,7 +10268,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -10370,7 +10290,7 @@
     },
     {
       "name": "content unpublish",
-      "description": "take a page down; --descendants for the branch below it",
+      "description": "take a page down with its workspace; --descendants for the branch below it",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -10391,13 +10311,14 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "standing",
+                "type": "string",
+                "description": "why publishing changed nothing: live, or made in the workspace, so live once that is published"
               }
             ]
           }
-        },
-        {
-          "name": "scheduled",
-          "type": "boolean"
         },
         {
           "name": "cultures",
@@ -10407,26 +10328,14 @@
           }
         },
         {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
-        },
-        {
-          "name": "published",
-          "type": "object",
-          "nullable": true,
-          "description": "with --to-main: the workspace published and the change it made",
-          "fields": [
-            {
-              "name": "workspace",
-              "type": "string"
-            },
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
         }
       ],
       "args": [
@@ -10453,39 +10362,19 @@
           "description": "only this culture; repeatable"
         },
         {
-          "name": "--at",
-          "type": "string",
-          "description": "schedule it for this time instead"
-        },
-        {
-          "name": "--until",
-          "type": "string",
-          "description": "schedule the opposite for this time"
-        },
-        {
-          "name": "--skip-approval",
+          "name": "--dry-run",
           "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
-          "name": "--for-approval",
-          "type": "boolean",
-          "description": "retired: make the change with --workspace, then `crombolo workspace send` it"
+          "description": "say what would change, and change nothing"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -10496,16 +10385,6 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored"
-        },
-        {
-          "name": "--dry-run",
-          "type": "boolean",
-          "description": "say what it would do, changing nothing"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -10663,7 +10542,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -10703,38 +10582,10 @@
           "type": "boolean"
         },
         {
-          "name": "published",
-          "type": "boolean"
-        },
-        {
-          "name": "cultures",
-          "type": "array",
-          "description": "the languages published; empty for one that is the same in every language",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
           "name": "workspace",
           "type": "string",
           "nullable": true,
           "description": "the workspace it is in; null for what the site holds"
-        },
-        {
-          "name": "publishedToMain",
-          "type": "object",
-          "nullable": true,
-          "description": "with --to-main: the workspace published and the change it made",
-          "fields": [
-            {
-              "name": "workspace",
-              "type": "string"
-            },
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
         }
       ],
       "args": [
@@ -10766,26 +10617,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish it too; with --culture, that language alone"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and change nothing"
@@ -10793,7 +10624,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -10814,11 +10650,6 @@
           "name": "--name",
           "type": "string",
           "description": "the page's name"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace, make it in one named after the page and publish that at once; otherwise ignored"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "conflict"]
@@ -12899,23 +12730,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
@@ -13303,23 +13129,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -13383,23 +13204,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -15015,23 +14831,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -15075,6 +14886,11 @@
           "type": "string",
           "required": true,
           "description": "the folder or item: a path or a uuid"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -15142,7 +14958,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -15393,23 +15214,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -15564,7 +15380,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -15669,7 +15485,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this open workspace, by its name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -15882,23 +15698,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": [
@@ -16080,7 +15891,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -16170,23 +15986,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -16405,6 +16216,11 @@
           "description": "with --references: how many to show"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -16552,23 +16368,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -18793,7 +18604,7 @@
     },
     {
       "name": "recycle-bin list",
-      "description": "list what is in the recycle bin: name, when, by whom, and where it came from",
+      "description": "list what is in the recycle bin: name, when, by whom, where it came from and when it goes",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -18820,6 +18631,12 @@
                 "name": "trashedAt",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "goesAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when it is deleted by itself, unless something keeps it; null where nothing is, or on a site before 0.118.0"
               },
               {
                 "name": "by",
@@ -20660,7 +20477,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -21113,23 +20935,18 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
@@ -21231,6 +21048,11 @@
       ],
       "args": [
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -21269,38 +21091,28 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
           "type": "string",
           "enum": ["scheduled"],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "site apply",
-      "description": "apply a site package here or to another site: checked, backed up, one transaction",
+      "description": "bring a site package into a workspace, here or on another site: checked, then published as any change is",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
-        {
-          "name": "runId",
-          "type": "string",
-          "nullable": true
-        },
         {
           "name": "bundle",
           "type": "object",
@@ -21322,15 +21134,6 @@
           "type": "integer"
         },
         {
-          "name": "backup",
-          "type": "string",
-          "nullable": true
-        },
-        {
-          "name": "published",
-          "type": "integer"
-        },
-        {
           "name": "saved",
           "type": "string",
           "nullable": true
@@ -21339,6 +21142,22 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "nullable": true,
+          "description": "with no workspace named: the change it made",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "workspace",
@@ -21392,15 +21211,22 @@
           ]
         },
         {
-          "name": "publishedToMain",
-          "type": "object",
-          "nullable": true,
-          "fields": [
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages live in it that are down here, and stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "notes",
@@ -21529,11 +21355,6 @@
           "description": "import media items whose files the bundle does not carry"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish what it imports"
-        },
-        {
           "name": "--no-schema",
           "type": "boolean",
           "description": "decline the schema the bundle carries"
@@ -21559,29 +21380,24 @@
           "description": "a label for the run"
         },
         {
-          "name": "--backup-taken",
-          "type": "boolean",
-          "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
         },
         {
-          "name": "--skip-workflows",
-          "type": "boolean",
-          "description": "write everything to Main without approval, rather than a workspace; administrators only"
-        },
-        {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--editable",
           "type": "boolean",
-          "description": "open the workspace the import goes into to work in, rather than locked"
+          "description": "with no workspace named: make a workspace to work in, rather than a change"
         },
         {
           "name": "--keep-edits",
@@ -21592,11 +21408,6 @@
           "name": "--delete-file",
           "type": "string[]",
           "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace and no workflow covers the import, publish it at once"
         },
         {
           "name": "--save",
@@ -21762,11 +21573,6 @@
       "cardinality": "single",
       "output_fields": [
         {
-          "name": "runId",
-          "type": "string",
-          "nullable": true
-        },
-        {
           "name": "bundle",
           "type": "object",
           "nullable": true
@@ -21787,15 +21593,6 @@
           "type": "integer"
         },
         {
-          "name": "backup",
-          "type": "string",
-          "nullable": true
-        },
-        {
-          "name": "published",
-          "type": "integer"
-        },
-        {
           "name": "saved",
           "type": "string",
           "nullable": true
@@ -21804,6 +21601,22 @@
           "name": "remote",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "nullable": true,
+          "description": "with no workspace named: the change it made",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "workspace",
@@ -21857,15 +21670,22 @@
           ]
         },
         {
-          "name": "publishedToMain",
-          "type": "object",
-          "nullable": true,
-          "fields": [
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages live in it that are down here, and stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "notes",
@@ -21994,11 +21814,6 @@
           "description": "import media items whose files the bundle does not carry"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish what it imports"
-        },
-        {
           "name": "--no-schema",
           "type": "boolean",
           "description": "decline the schema the bundle carries"
@@ -22024,29 +21839,24 @@
           "description": "a label for the run"
         },
         {
-          "name": "--backup-taken",
-          "type": "boolean",
-          "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
-        },
-        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, and change nothing"
         },
         {
-          "name": "--skip-workflows",
-          "type": "boolean",
-          "description": "write everything to Main without approval, rather than a workspace; administrators only"
-        },
-        {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--editable",
           "type": "boolean",
-          "description": "open the workspace the import goes into to work in, rather than locked"
+          "description": "with no workspace named: make a workspace to work in, rather than a change"
         },
         {
           "name": "--keep-edits",
@@ -22057,11 +21867,6 @@
           "name": "--delete-file",
           "type": "string[]",
           "description": "with --workspace: delete this file under components/ too, unless it was changed there since; =<sha256> says what you last sent; repeatable"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace and no workflow covers the import, publish it at once"
         },
         {
           "name": "--save",
@@ -22128,12 +21933,24 @@
     },
     {
       "name": "site deploy",
-      "description": "deploy a site directory to a hosted site: build, check, apply its structure, content and code, restart",
+      "description": "deploy a site directory to a hosted site: build, check, publish its content, types and code, restart",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
         {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "the id of the change it published, or that waits in a workspace"
+        },
+        {
           "name": "runId",
+          "type": "string",
+          "nullable": true,
+          "description": "the run that wrote what no change holds, for `site revert`"
+        },
+        {
+          "name": "workspace",
           "type": "string",
           "nullable": true
         },
@@ -22174,9 +21991,14 @@
           "description": "the hosted site's environment"
         },
         {
-          "name": "--publish",
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
           "type": "boolean",
-          "description": "publish what it applies"
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--label",
@@ -22186,12 +22008,12 @@
         {
           "name": "--yes",
           "type": "boolean",
-          "description": "don't ask before applying"
+          "description": "don't ask before publishing"
         },
         {
           "name": "--no-restart",
           "type": "boolean",
-          "description": "apply it and stop: `crombolo restart` makes it live"
+          "description": "publish it and stop: `crombolo restart` starts its code"
         },
         {
           "name": "--public-log",
@@ -22356,7 +22178,7 @@
     },
     {
       "name": "site import",
-      "description": "replace this site with a whole-site package; says what first",
+      "description": "bring a whole-site package into a workspace, to replace this site once it is published; says what first",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -22408,20 +22230,20 @@
           }
         },
         {
-          "name": "runId",
-          "type": "string",
-          "nullable": true
-        },
-        {
-          "name": "backup",
-          "type": "string",
-          "nullable": true
-        },
-        {
-          "name": "siteData",
+          "name": "change",
           "type": "object",
           "nullable": true,
-          "description": "the site's own data the file carried: tables and rows written, what was skipped"
+          "description": "with no workspace named: the change it made",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "workspace",
@@ -22475,15 +22297,22 @@
           ]
         },
         {
-          "name": "publishedToMain",
-          "type": "object",
-          "nullable": true,
-          "fields": [
-            {
-              "name": "changeId",
-              "type": "string"
-            }
-          ]
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages live in it that are down here, and stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "notes",
@@ -22578,7 +22407,6 @@
           ]
         }
       ],
-      "confirmation_bypass_arg": "--yes",
       "args": [
         {
           "name": "file",
@@ -22595,17 +22423,12 @@
         {
           "name": "--replace",
           "type": "boolean",
-          "description": "replace this site: what it loses is recycled"
+          "description": "replace this site once published: what it loses is recycled"
         },
         {
           "name": "--replace-all",
           "type": "boolean",
-          "description": "make it exactly the file: what it loses is deleted"
-        },
-        {
-          "name": "--yes",
-          "type": "boolean",
-          "description": "with --replace-all: don't ask"
+          "description": "the same as --replace"
         },
         {
           "name": "--allow-missing-media",
@@ -22613,29 +22436,19 @@
           "description": "import media items whose files the file does not carry"
         },
         {
-          "name": "--backup-taken",
-          "type": "boolean",
-          "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
-        },
-        {
-          "name": "--skip-workflows",
-          "type": "boolean",
-          "description": "write everything to Main without approval, rather than a workspace; administrators only"
-        },
-        {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--editable",
           "type": "boolean",
-          "description": "open the workspace the import goes into to work in, rather than locked"
-        },
-        {
-          "name": "--to-main",
-          "type": "boolean",
-          "description": "when Main takes changes only from a workspace and no workflow covers the import, publish it at once"
+          "description": "with no workspace named: make a workspace to work in, rather than a change"
         },
         {
           "name": "--delete-file",
@@ -22658,7 +22471,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "confirmation_required", "refused", "auth", "not_found"]
+      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"]
     },
     {
       "name": "site key",
@@ -23302,11 +23115,6 @@
           "description": "import media items whose files the bundle does not carry"
         },
         {
-          "name": "--publish",
-          "type": "boolean",
-          "description": "publish what it imports"
-        },
-        {
           "name": "--no-schema",
           "type": "boolean",
           "description": "decline the schema the bundle carries"
@@ -23327,24 +23135,24 @@
           "description": "apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log"
         },
         {
-          "name": "--skip-workflows",
-          "type": "boolean",
-          "description": "write everything to Main without approval, rather than a workspace; administrators only"
-        },
-        {
           "name": "--owner",
           "type": "string",
-          "description": "with --bundle: who owns and sends the workspace a bundle goes into when a workflow covers it"
+          "description": "with --bundle, on a site with content: whose change it is"
         },
         {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace the import goes into when a workflow covers it: a new one by this name, or one of yours still staged"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--editable",
           "type": "boolean",
-          "description": "open the workspace the import goes into to work in, rather than locked"
+          "description": "with no workspace named: make a workspace to work in, rather than a change"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]
@@ -23573,7 +23381,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace to work in, by name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -23693,7 +23506,7 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace to work in, by name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -23757,7 +23570,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace to work in, by name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -23839,7 +23657,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "the workspace to work in, by name or key"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--profile",
@@ -26468,7 +26291,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -26897,7 +26725,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--without-approval",
@@ -27037,7 +26870,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -27168,7 +27006,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -27310,7 +27153,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -27584,7 +27432,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--without-approval",
@@ -27754,7 +27607,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -27890,7 +27748,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -28104,7 +27967,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -28245,7 +28113,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -28381,7 +28254,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -28518,7 +28396,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -28885,7 +28768,12 @@
         {
           "name": "--workspace",
           "type": "string",
-          "description": "in this workspace, by its name or key, opened if there is none; main for the site"
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make the workspace if there is none of that name"
         },
         {
           "name": "--accept",
@@ -29665,6 +29553,22 @@
               }
             ]
           }
+        },
+        {
+          "name": "recycleBin",
+          "type": "object",
+          "nullable": true,
+          "description": "what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)",
+          "fields": [
+            {
+              "name": "items",
+              "type": "integer"
+            },
+            {
+              "name": "from",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "unstatedSkip",
@@ -33742,8 +33646,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -33810,8 +33713,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -34248,8 +34150,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key"
+          "description": "the workspace, by its name or key; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -34291,8 +34192,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -34498,8 +34398,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -34598,8 +34497,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -34645,7 +34543,7 @@
         {
           "name": "mine",
           "type": "array",
-          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page",
+          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned`, `does`, what it does to the page, `state`, `goLive.at` when it has a time, and `at`, when it last changed the page",
           "items": {
             "type": "object"
           }
@@ -34653,7 +34551,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
+          "description": "with --page: who else changes it, each `owner`, `does`, `state`, `goLive.at` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }
@@ -34824,8 +34722,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -35126,8 +35023,7 @@
         {
           "name": "workspaces",
           "type": "string",
-          "required": true,
-          "description": "one or more, by name or key, separated by commas"
+          "description": "one or more, by name or key, separated by commas; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--accept",
@@ -35362,8 +35258,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -35449,8 +35344,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -35673,8 +35567,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -35769,8 +35662,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -36038,8 +35930,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--accept",
@@ -36128,8 +36019,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -36463,8 +36353,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -36506,8 +36395,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -36628,8 +36516,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -36859,8 +36746,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",

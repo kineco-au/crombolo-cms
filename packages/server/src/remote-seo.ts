@@ -44,11 +44,11 @@ export function createRemoteSeo(options: {
 }): RemoteSeoHost {
   const { db, config } = options
 
-  /** `PUT seo-settings/{field}` with `{ value, workspace? }`: a `null` value removes the saved one. */
+  /** `PUT seo-settings/{field}` with `{ value, workspace?, new? }`: a `null` value removes the saved one. */
   const save = async ({ request, principal }: Call, named: string): Promise<Response> => {
     const field = seoFieldNamed(named)
     const body = (await request.json().catch(() => undefined)) as
-      | { value?: unknown; workspace?: unknown }
+      | { value?: unknown; workspace?: unknown; new?: unknown }
       | undefined
     const value = body?.value
     if (value !== null && typeof value !== 'string')
@@ -58,11 +58,19 @@ export function createRemoteSeo(options: {
       ...(typeof body?.workspace === 'string' ? { workspace: body.workspace } : {}),
       asker: {
         person: principal,
-        async open(name) {
-          if (!hasSection(principal, 'site'))
-            throw new CommandRefusal('refused', 'Workspaces are for people who look after content.')
-          return openNamed(db, config, name, { key: principal.id, name: principal.name }, from)
-        },
+        ...(body?.new === true
+          ? {
+              async open(name: string) {
+                if (!hasSection(principal, 'site'))
+                  throw new CommandRefusal(
+                    'refused',
+                    'Workspaces are for people who look after content.',
+                  )
+                const owner = { key: principal.id, name: principal.name }
+                return openNamed(db, config, name, owner, from)
+              },
+            }
+          : {}),
       },
       actor: options.actorOf(request, principal),
       gated: options.gated,
@@ -86,7 +94,11 @@ export function createRemoteSeo(options: {
   }
 
   const routes = routeTable<Call>([
-    read('', async () => Response.json(await showSeo(db, config), { headers: NO_STORE })),
+    read('', async ({ request, principal }) => {
+      const workspace = new URL(request.url).searchParams.get('workspace')
+      const asked = workspace === null ? {} : { workspace, person: principal }
+      return Response.json(await showSeo(db, config, asked), { headers: NO_STORE })
+    }),
     // What travels between sites is refused on a locked one inside; the rest is the site's own.
     write('PUT', ':field', 'allowed', (call, { field }) => save(call, field ?? '')),
   ])

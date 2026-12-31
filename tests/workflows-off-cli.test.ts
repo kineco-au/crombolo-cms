@@ -3,6 +3,7 @@
  * waiting workspace is not named; each named one accepted or rejected; then nothing is
  * covered, and on again the kept workflows apply.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,13 +11,13 @@ import { UserGroupRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const NOTICE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -46,7 +47,7 @@ type Run = { code: number | null; out: string; err: string }
 describe('turning workflows off and on from the command line (story 687)', () => {
   let here: LocalSite
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const run = (...args: string[]) => cli(here, args, env)
+  const run = (...args: string[]) => cliLive(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
   const ok = (done: Run) => {
     expect(done.code, done.out + done.err).toBe(0)
@@ -75,7 +76,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
       'components/content-types/notice.type.ts': NOTICE,
       'components/workflows/legalReview.ts': LEGAL,
     })
-    expect(cli(here, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(here, ['types', 'sync']).code).toBe(0)
     const h = await serveSite(here, { workspaces: true })
     try {
       const groups = new UserGroupRepository(h.server.db)
@@ -124,7 +125,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
     expect(ok(run('content', 'show', '/Spring')).out).toContain('published')
     // Off, as if never set up (story 686's journey): content made, published, moved and
     // deleted in Main; a workspace merged with no send; no approvals shown anywhere.
-    ok(run('content', 'new', '/Open', '--type', 'notice', '--set', 'body=Open', '--publish'))
+    ok(run('content', 'new', '/Open', '--type', 'notice', '--set', 'body=Open'))
     ok(run('content', 'new', '/Folder', '--type', 'notice', '--set', 'body=Folder'))
     ok(run('content', 'move', '/Open', '--to', '/Folder'))
     ok(run('content', 'delete', '/Folder/Open'))
@@ -150,7 +151,7 @@ describe('turning workflows off and on from the command line (story 687)', () =>
 
     ok(run('workflows', 'on'))
     const shut = run('content', 'new', '/Shut', '--type', 'notice', '--set', 'body=Shut')
-    expect(shut.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(shut.out + shut.err).toContain('A workflow covers this workspace')
   }, 120_000)
 
   test('workflows off <workflow>: one sent back on it named, and on again', async () => {

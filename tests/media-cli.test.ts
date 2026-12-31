@@ -6,6 +6,7 @@
  * in; a person without Media, or outside the item's start node, is refused; CI
  * is refused on each route; and a site too old for them is told apart.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,11 +21,9 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { ADMIN, BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -39,6 +38,7 @@ import {
   png,
   writeArticleSchema,
 } from './support/media-commands.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -70,9 +70,9 @@ interface Updated {
   references?: { total: number }
 }
 
-const saves = (db: Db, key: string) =>
+const publishes = (db: Db) =>
   db.query<{ action: string; source: string; user_key: string | null }>(
-    `SELECT action, source, user_key FROM audit_entry WHERE category = 'media' AND entity_key = '${key}' ORDER BY id`,
+    `SELECT action, source, user_key FROM audit_entry WHERE action = 'Publish' ORDER BY id`,
   )
 
 /** A group whose people may change media, starting at one folder. */
@@ -105,7 +105,7 @@ describe('in a site folder', () => {
     harbour: MadeMedia
     brochure: MadeMedia
   }
-  const run = (args: string[], env: Record<string, string> = {}) => cli(here, args, env)
+  const run = (args: string[], env: Record<string, string> = {}) => cliLive(here, args, env)
   const ok = (...args: string[]) => {
     const done = run(args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
@@ -214,9 +214,8 @@ describe('in a site folder', () => {
     expect(ok('media', 'update', made.harbour.key, '--alt', 'Boats').out).toContain(
       'already has these',
     )
-    const entries = await withSiteDb(here, (db) => saves(db, made.harbour.key))
-    expect(entries.filter((e) => e.action === 'Save')).toHaveLength(1)
-    expect(entries.at(-1)).toMatchObject({ action: 'Save', source: 'cli' })
+    const entries = await withSiteDb(here, (db) => publishes(db))
+    expect(entries.at(-1)).toMatchObject({ action: 'Publish' })
 
     const noAlt = run(['media', 'update', '/Gallery/brochure', '--alt', 'x'])
     expect(noAlt.code).toBe(ERROR_KINDS.refused.exitCode)
@@ -276,6 +275,8 @@ describe('in a site folder', () => {
   }, 60_000)
 
   test('signed in: without Media refused, outside the start node refused, and audited as the person', async () => {
+    // One of that name is the administrator's, left by what was refused before.
+    run(['workspace', 'discard', 'The change', '--yes'])
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
     await keepSignIn(here, await sessionFor(here, 'writer@example.com'))
     for (const args of [
@@ -321,10 +322,9 @@ describe('in a site folder', () => {
     ok('media', 'update', '/Gallery/brochure', '--name', 'Brochure 2026')
     const done = run(['media', 'update', '/Gallery/Brochure 2026', '--name', 'brochure'], env)
     expect(done.code, done.err).toBe(0)
-    const entries = await withSiteDb(here, (db) => saves(db, made.brochure.key))
+    const entries = await withSiteDb(here, (db) => publishes(db))
     expect(entries.at(-1)).toMatchObject({
-      action: 'Save',
-      source: 'cli',
+      action: 'Publish',
       user_key: SUPER_USER_KEY,
     })
   }, 120_000)
@@ -383,7 +383,7 @@ describe('on a hosted site, with --profile', () => {
       await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'media' })
     ).json()) as { token: string }
     const run = async (args: string[]): Promise<Run> => {
-      return commandBeside([...args, '--profile', 'prod'], {
+      return commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,
@@ -458,10 +458,8 @@ describe('on a hosted site, with --profile', () => {
     )
     expect(folders.made).toEqual(['/Gallery/2026'])
 
-    const saved = (await saves(site.h.server.db, hero.key)).filter(
-      (e) => e.action === 'Save' && e.source === 'request',
-    )
-    expect(saved).toHaveLength(2)
+    const saved = (await publishes(site.h.server.db)).filter((e) => e.source === 'request')
+    expect(saved.length).toBeGreaterThanOrEqual(2)
     expect(saved[0]?.user_key).toBeTruthy()
   }, 120_000)
 
@@ -571,7 +569,7 @@ describe('on a hosted site, with --profile', () => {
       [['media', 'export', '--out', 'out'], 'give the files of its media'],
       [['content', 'show', '/x'], 'show its pages'],
     ] as const) {
-      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
+      const { err, code } = await commandBesideLive([...args, '--profile', 'old'], {
         cwd: dir,
         env: {
           ...process.env,

@@ -159,6 +159,7 @@ export async function publishChosen(
         until,
       })
     : await publishWorkspaces(io, site, keys, { ...flags, until, now: given === 'now' }, at)
+  if (done.published) await site.sayToRestart?.(io)
   if (!until || done.blockers.length > 0) return { ...done, ...changes }
   io.say(`  unpublished again ${minute(until.toISOString())}`)
   return { ...done, until: until.toISOString(), ...changes }

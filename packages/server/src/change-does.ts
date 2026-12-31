@@ -76,7 +76,7 @@ const PENDING: Partial<Record<WorkspaceChange['kind'], Does>> = {
   sort: 'moved',
 }
 
-/** The items a workspace takes down, in a language or in all, and those it puts back up or takes out of the bin, by key. */
+/** The items a workspace takes down, in a language or in all, and those it puts back up in either way or takes out of the bin, by key. */
 async function takenIn(db: Db, workspace: number) {
   const yes = db.dialect.boolValue(true) as boolean
   const no = db.dialect.boolValue(false) as boolean
@@ -89,17 +89,20 @@ async function takenIn(db: Db, workspace: number) {
       .where('wd.base_published', '=', was)
       .where('wd.published', '=', is)
       .execute()
-  const [down, downIn, up, out] = await Promise.all([
-    pages(yes, no),
+  const languages = (was: boolean, is: boolean) =>
     db.q
       .selectFrom('workspace_document_culture as wc')
       .innerJoin('node as n', 'n.id', 'wc.node_id')
       .select('n.unique_id')
       .where('wc.workspace_id', '=', workspace)
-      .where('wc.base_published', '=', yes)
-      .where('wc.published', '=', no)
-      .execute(),
+      .where('wc.base_published', '=', was)
+      .where('wc.published', '=', is)
+      .execute()
+  const [down, downIn, up, upIn, out] = await Promise.all([
+    pages(yes, no),
+    languages(yes, no),
     pages(no, yes),
+    languages(no, yes),
     db.q
       .selectFrom('workspace_pending as p')
       .innerJoin('node as n', 'n.id', 'p.node_id')
@@ -111,7 +114,7 @@ async function takenIn(db: Db, workspace: number) {
   ])
   const keys = (rows: typeof down) =>
     new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
-  return { down: keys([...down, ...downIn]), back: keys([...up, ...out]) }
+  return { down: keys([...down, ...downIn]), back: keys([...up, ...upIn, ...out]) }
 }
 
 /** What a workspace does to each of `items`, which are of what it `changes`. */

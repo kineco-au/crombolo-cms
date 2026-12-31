@@ -3,6 +3,7 @@
  * into the workspace and leaves Main as it was, finds the workspace's own pages by path,
  * and says where it acted; a workspace that cannot be used is refused with its reason.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -44,14 +45,14 @@ import type { CromboloConfig } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { actAs } from '../packages/cli/src/support/acting.ts'
 import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
-import { command } from './support/command.ts'
 import { undoRolledBackTo } from './support/db.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
 
 const cli = (args: string[], extra: Record<string, string> = {}) => {
-  return command(args, {
+  return commandLive(args, {
     cwd: site,
     env: {
       ...process.env,
@@ -120,7 +121,7 @@ export const contentPage = pageType({
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   ok('types', 'sync')
   for (const page of ['/Home', '/Home/One', '/Home/Two'])
-    ok('content', 'new', page, '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
+    ok('content', 'new', page, '--type', 'contentPage', '--set', 'title=Welcome')
   ok('workspace', 'open', 'Spring')
 }, 180_000)
 afterAll(() => {
@@ -137,12 +138,7 @@ describe('content commands in a named workspace', () => {
     const draft = ok('content', 'update', '/Home', '--set', 'title=Sale', ...IN)
     expect(draft).toContain('In the workspace "Spring"')
     const update = ['content', 'update', '/Home', '--set', 'title=Spring sale']
-    for (const args of [
-      [...update, '--publish'],
-      ['content', 'publish', '/Home'],
-    ])
-      refused([...args, ...IN], 'refused', 'content bring-back')
-    expect(title(show('/Home', ...IN))).toBe('Sale')
+    expect(ok('content', 'publish', '/Home', ...IN)).toContain('already live')
     expect(json<{ workspace: string }>(...update, ...IN)).toMatchObject({ workspace: 'Spring' })
     const there = show('/Home', '--workspace', 'spring')
     expect(title(there)).toBe('Spring sale')
@@ -163,11 +159,8 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'show', made.key], 'not_found', 'is not a page')
     const second = ok('content', 'new', '/Home/Offers', '--type', 'contentPage', '--dry-run', ...IN)
     expect(second).toContain('would make  /Home/Offers (1)')
-    refused(
-      ['content', 'publish', '/Home/Offers', '--descendants', ...IN],
-      'refused',
-      'content bring-back',
-    )
+    const live = ok('content', 'publish', '/Home/Offers', '--descendants', ...IN)
+    expect(live).toContain('made there: Bread goes live with the workspace')
     refused(['content', 'unpublish', '/Home/Offers', ...IN], 'refused', 'goes live with it')
   }, 120_000)
 
@@ -182,8 +175,8 @@ describe('content commands in a named workspace', () => {
     // Story 788: the workspace is what has a time.
     refused(
       ['content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN],
-      'refused',
-      'Schedule the workspace instead',
+      'usage',
+      '`crombolo workspace publish Spring --at <time>`',
     )
 
     const { key } = json<{ key: string }>(
@@ -238,8 +231,7 @@ describe('content commands in a named workspace', () => {
     const unknown = crypto.randomUUID()
     refused([...update, '--workspace', unknown], 'not_found', `no open workspace "${unknown}"`)
     expect(cli([...update, '--workspace', unknown]).err).toContain('Open ones: Spring')
-    // Story 684: Library items change in a workspace; showing one is Main's.
-    refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'shown in Main only')
+    refused(['content', 'show', 'library:/Footer', ...IN], 'not_found', 'nothing named "Footer"')
     refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')
     refused(['content', 'publish', '/Home', '--for-approval', ...IN], 'usage', 'is retired')
   }, 120_000)
@@ -270,7 +262,7 @@ describe('content commands in a named workspace', () => {
   test('a page renamed there is found by its new name there, and by its own in Main (story 766)', () => {
     const page = ['--type', 'contentPage']
     for (const path of ['/Names', '/Names/One', '/Names/One/Below', '/Names/Last'])
-      ok('content', 'new', path, ...page, '--publish')
+      ok('content', 'new', path, ...page)
     ok('workspace', 'open', 'Renames')
     const there = ['--workspace', 'Renames']
     const { key } = show('/Names/One')
@@ -322,14 +314,13 @@ describe('content commands in a named workspace', () => {
     refused(['content', 'show', '/Home', ...IN], 'not_found', 'no open workspace "Spring"')
   }, 120_000)
 
-  test('a site still setting CROMBOLO_WORKSPACES_REQUIRED changes Main, and upgrade check names its successor (story 670)', () => {
+  test('a site still setting CROMBOLO_WORKSPACES_REQUIRED is told its successor by upgrade check (story 670)', () => {
     const retired = { CROMBOLO_WORKSPACES_REQUIRED: 'true' }
     const made = cli(
       ['content', 'new', '/Home/Mine', '--type', 'contentPage', '-o', 'json'],
       retired,
     )
     expect(made.code, made.out + made.err).toBe(0)
-    expect(JSON.parse(made.out).workspace).toBeNull()
     expect(show('/Home/Mine').path).toBe('/Home/Mine')
     const check = cli(['upgrade', 'check'], retired)
     expect(check.out).toContain(

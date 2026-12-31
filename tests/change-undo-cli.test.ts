@@ -12,17 +12,16 @@ import { UserGroupRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { aboutMain } from './support/about-main.ts'
-import { commandBeside } from './support/command.ts'
 import { createPage, treeOps, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const EDITOR = 'editor@example.com'
@@ -179,19 +178,19 @@ describe('crombolo revert in a site folder', () => {
       await h.db.close()
     }
   }
-  const run = (...args: string[]) => cli(here, args, SIGN_IN)
+  const run = (...args: string[]) => cliLive(here, args, SIGN_IN)
 
   beforeAll(async () => {
     here = localSite('change-undo-cli')
     writeTreeSchema(here.dir)
     await (await bootstrapDatabase(here.config)).db.close()
-    expect(cli(here, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(here, ['types', 'sync']).code).toBe(0)
     // Live, so changing it needs Publish, which a writer has not.
     expect(
-      cli(here, ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'])
+      cliLive(here, ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'])
         .code,
     ).toBe(0)
-    expect(cli(here, ['content', 'publish', '/Home']).code).toBe(0)
+    expect(cliLive(here, ['content', 'publish', '/Home']).code).toBe(0)
     await served(async (h) => {
       await signInAsGroup(h, 'editor', EDITOR)
       await signInAsGroup(h, 'writer', WRITER)
@@ -226,7 +225,7 @@ describe('crombolo revert in a site folder', () => {
     expect(held.undoWorkspace).toMatch(/^[0-9a-f-]{36}$/)
     expect(await served((h) => titleOf(h, home))).toBe('Sale on')
     const done = json<Reverted>(
-      cli(here, ['revert', change, '--to-workspace', 'Sale again', '--yes', '-o', 'json'], {
+      cliLive(here, ['revert', change, '--to-workspace', 'Sale again', '--yes', '-o', 'json'], {
         ...SIGN_IN,
         CROMBOLO_MCP_AGENT: 'Claude',
       }),
@@ -305,7 +304,7 @@ describe('crombolo revert with --profile', () => {
       expect(made.status, await made.clone().text()).toBeLessThan(300)
       const { token } = (await made.json()) as { token: string }
       return (...args: string[]): Promise<Run> =>
-        commandBeside([...args, '--profile', 'prod'], {
+        commandBesideLive([...args, '--profile', 'prod'], {
           cwd: dir,
           env: {
             ...process.env,

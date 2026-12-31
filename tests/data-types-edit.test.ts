@@ -3,13 +3,14 @@
  * own, then `types update`, `types remove` and `types editors` through the CLI on
  * a SQLite site with a page that uses a block list.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type SchemaDataType, updateDataType } from '@crombolo/schema'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const text = (): SchemaDataType => ({
@@ -116,7 +117,7 @@ describe('the commands, on a site with a page', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const file = (name: string) => readFileSync(join(site, 'components', 'data-types', name), 'utf8')

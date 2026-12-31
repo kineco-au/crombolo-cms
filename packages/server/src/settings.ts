@@ -259,6 +259,14 @@ const DECLARED = [
       'How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once.',
   },
   {
+    env: 'CROMBOLO_RECYCLE_BIN_DAYS',
+    kind: 'number',
+    default: '30',
+    section: 'Database',
+    description:
+      'How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it.',
+  },
+  {
     env: 'CROMBOLO_EVENT_RETENTION_DAYS',
     kind: 'number',
     default: '30',
@@ -1542,6 +1550,14 @@ const DECLARED = [
     section: 'Command line',
     description:
       'The profile a command acts on when it is not given `--profile`, for a shell or a job.',
+    appliesTo: 'cli',
+  },
+  {
+    env: 'CROMBOLO_WORKSPACE',
+    kind: 'string',
+    section: 'Command line',
+    description:
+      'The workspace a command reads and changes when it is not given `--workspace`, for a shell or a job.',
     appliesTo: 'cli',
   },
   {

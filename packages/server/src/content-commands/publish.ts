@@ -4,12 +4,11 @@
  * is written: half a published branch is a state nobody asked for (story 170).
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import { type Refusal, SCHEDULE_THE_WORKSPACE } from '@crombolo/content'
+import { MADE_IN_WORKSPACE, type Refusal, SCHEDULE_THE_WORKSPACE } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
-import { type Db, describeRefFailure, type NodeRow } from '@crombolo/data'
+import { type Db, type DocumentRepository, describeRefFailure, type NodeRow } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { type ContentAsked, inWorkspace, placeOf } from './asked.ts'
-import { refusePublishThere } from './content.ts'
 import { libraryHint, needSection, refersToLibrary } from './library.ts'
 import { bringBackElement, publishElement } from './library-items.ts'
 import { kindOf, languageHint } from './pages.ts'
@@ -28,14 +27,36 @@ export interface PublishContent {
   at?: string
   /** When the opposite does. */
   until?: string
-  /** A Library element's alone: a page's is planned with its publishing request. */
   dryRun?: boolean
+}
+
+/** Why publishing a page in a workspace changed nothing: it goes live with it as it is. */
+export type Standing = 'live' | 'made'
+
+/** How a page or Library element stands in a workspace; undefined for one that is down. */
+export async function standingOf(
+  repository: DocumentRepository,
+  key: string,
+  cultures: readonly string[] | null,
+): Promise<Standing | undefined> {
+  const stands = await repository.workspaceLiveness(key)
+  if (!stands) return undefined
+  const wanted = cultures?.map((c) => c.toLowerCase())
+  const asked = stands.cultures.filter((c) => !wanted || wanted.includes(c.culture.toLowerCase()))
+  if (stands.cultures.length === 0 ? !stands.live : asked.some((c) => !c.live)) return undefined
+  return stands.made ? 'made' : 'live'
 }
 
 export interface Published {
   /** Whether it is a Library element. */
   library: boolean
-  pages: Array<{ key: string; name: string; changed: boolean }>
+  pages: Array<{
+    key: string
+    name: string
+    changed: boolean
+    /** Published in a workspace and as it was: why. */
+    standing?: Standing
+  }>
   /** A Library element's path; a page's as it was named. */
   path: string
   scheduled: boolean
@@ -107,15 +128,10 @@ export async function publishContent(
   input: PublishContent,
 ): Promise<Published> {
   const { publishing, cultures } = input
-  const now = publishing && input.at === undefined && input.until === undefined
   refuseTimesThere(asked, input)
-  if (await refersToLibrary(asked, input.ref)) {
-    refusePublishThere(asked, now, true)
-    return publishElement(asked, input)
-  }
+  if (await refersToLibrary(asked, input.ref)) return publishElement(asked, input)
   needSection(asked.person, false)
-  refusePublishThere(asked, now)
-  if (input.dryRun)
+  if (input.dryRun && !inWorkspace(asked))
     throw new CommandRefusal('usage', 'What publishing a page would do is asked of publishing.')
   const { publishTime, unpublishTime } = scheduleTimes(publishing, input)
   const actor = asked.actor()
@@ -179,14 +195,40 @@ export async function publishContent(
       }
       return answer
     }
-    const result = await operations.publishMany(
+    const languages = cultures.length > 0 ? [...cultures] : null
+    const tried = input.dryRun ? (await place.tried()).documents : operations
+    // One still to be opened holds nothing, so is read as a workspace with no row of its own.
+    const held =
+      place.name === null ? undefined : operations.repository.inWorkspace(workspace?.id ?? 0)
+    if (held && publishing) {
+      const lacking = await held.cultureLacking(cultures)
+      if (lacking) throw new CommandRefusal('refused', lacking.message)
+      for (const node of targets) {
+        const standing = await standingOf(held, node.key, languages)
+        const back = standing ? undefined : await tried.bringBack(actor, node.key, languages)
+        // Tried beneath one that is down, it is refused only because that one was not brought back.
+        if (back && !back.ok && !(input.dryRun && node !== page)) throw refused(back)
+        pages.push({
+          key: node.key,
+          name: nameOf(node),
+          changed: !standing,
+          ...(standing ? { standing } : {}),
+        })
+      }
+      return answer
+    }
+    if (held && input.dryRun)
+      for (const node of targets)
+        if ((await held.workspaceLiveness(node.key))?.made)
+          throw new CommandRefusal('refused', MADE_IN_WORKSPACE)
+    const result = await tried.publishMany(
       actor,
       targets.map((node) => node.key),
-      cultures.length > 0 ? [...cultures] : null,
+      languages,
       publishing ? 'publish' : 'unpublish',
     )
     if (!result.ok) throw refused(result)
-    const changed = new Set(result.changed)
+    const changed = new Set(result.changed ?? targets.map((node) => node.key))
     for (const node of targets)
       pages.push({ key: node.key, name: nameOf(node), changed: changed.has(node.key) })
     return answer

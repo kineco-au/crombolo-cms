@@ -495,15 +495,26 @@ export async function showMedia(
   db: Db,
   actor: Actor,
   ref: string,
-  options: { references?: boolean; skip?: number; take?: number; culture?: string } = {},
+  options: {
+    references?: boolean
+    skip?: number
+    take?: number
+    culture?: string
+    /** As this workspace has it. */
+    workspace?: WorkspaceScope
+  } = {},
 ): Promise<MediaItem> {
+  const { workspace } = options
   const culture = await mediaLanguage(db, options.culture)
-  const node = await mediaNode(db, actor, ref)
-  const doc = await (await mediaDocuments(db)).byKey(node.key)
+  const node = await mediaNode(db, actor, ref, workspace?.id)
+  const doc = await (await mediaDocuments(db, workspace?.id)).byKey(node.key)
   if (!doc) throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
-  const type = await new ContentTypeRepository(db, { kind: 'media' }).byKey(doc.contentTypeKey)
+  const type = await new ContentTypeRepository(db, { kind: 'media', workspace }).byKey(
+    doc.contentTypeKey,
+  )
   const folder = !type?.properties.some((p) => p.alias === 'umbracoFile')
-  const parent = node.parentId > 0 ? await new NodeRepository(db).byId(node.parentId) : undefined
+  const nodes = new NodeRepository(db, { workspace: workspace?.id })
+  const parent = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
   const text = node.text ?? ''
   const shown = culture ? inLanguage(doc, text, culture) : mediaViewOf({ ...doc, name: text })
   if (!shown) throw notIn(ref, culture as string, doc)
@@ -514,12 +525,16 @@ export async function showMedia(
   return {
     key: node.key,
     name: shown.culture ? shown.name : text,
-    path: await pathOf(db, node.key),
+    path: await pathOf(db, node.key, workspace?.id),
     type: { alias: doc.contentTypeAlias, name: type?.name ?? doc.contentTypeAlias },
     folder,
     parent:
       parent && parent.objectType === ObjectTypes.Media
-        ? { key: parent.key, name: parent.text ?? '', path: await pathOf(db, parent.key) }
+        ? {
+            key: parent.key,
+            name: parent.text ?? '',
+            path: await pathOf(db, parent.key, workspace?.id),
+          }
         : null,
     file: fileAddress(file),
     size: numberOf(propertyValue(values, 'umbracoBytes')),

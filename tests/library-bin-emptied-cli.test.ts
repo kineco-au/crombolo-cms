@@ -1,8 +1,9 @@
 /** Story 944: `crombolo recycle-bin empty` empties the Library's bin, here and on a hosted site. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ObjectTypes } from '@crombolo/core'
-import { FolderRepository, NodeRepository } from '@crombolo/data'
+import { ObjectTypes, SystemNodes } from '@crombolo/core'
+import { asMainWriter, FolderRepository, NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
+import { V1 } from './support/harness.ts'
 import { type Cleanup, folderSite, hostedSite, type Place } from './support/one-language-sites.ts'
 
 setDefaultTimeout(300_000)
@@ -11,6 +12,17 @@ const cleanup: Cleanup = []
 afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
+
+/** Moved to the Library's bin in Main: from a workspace a folder of items is not deleted. */
+const binned = (place: Place, key: string) =>
+  place.inDb((db) =>
+    asMainWriter({ goesAhead: true, silent: true, since: new Date() }, () =>
+      new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element).toRecycleBin(
+        key,
+        SystemNodes.ElementRecycleBin,
+      ),
+    ),
+  )
 
 /** A folder with an item in it, and an item beside it. */
 async function library(place: Place) {
@@ -41,9 +53,10 @@ for (const [where, place] of [
 ] as const)
   describe(`the Library's bin emptied ${where} (${dialectUnderTest}, story 944)`, () => {
     test('with --library, as pages and media are', async () => {
-      const { ok, box, winter, old, trashed } = await library(await place(cleanup, {}, false))
+      const at = await place(cleanup, {}, false)
+      const { ok, box, winter, old, trashed } = await library(at)
       await ok('content', 'delete', old)
-      await ok('content', 'delete', box)
+      await binned(at, box)
       const empty = (...flags: string[]) => ok('recycle-bin', 'empty', '--library', ...flags)
       const young = await empty('--older-than', '1', '--yes')
       expect(young).toMatchObject({ items: [], kept: 2, changed: false })
@@ -63,7 +76,10 @@ for (const [where, place] of [
     test('without a kind named, and its undo brings back what went', async () => {
       const at = await place(cleanup, {}, false)
       const { ok, box, winter, old, trashed } = await library(at)
-      await ok('content', 'delete', box)
+      if ('site' in at) {
+        const gone = `${V1}/element/folder/${box}/move-to-recycle-bin`
+        expect((await at.site.h.put(gone, {})).status).toBe(200)
+      } else await binned(at, box)
       const [change] = (await ok('changes')).items as Array<{ id: string }>
       await ok('content', 'delete', old)
       const other = await ok('recycle-bin', 'empty', '--media', '--yes')

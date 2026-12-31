@@ -145,8 +145,7 @@ given a different level below a place, on **Exceptions**.
 Publish puts live what was last saved. It writes nothing, so somebody with Publish and not Update or Create reviews and
 publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. *Save and publish* writes
 too, so it asks for Update as well, and making a page and publishing it at once asks for Create as well. The same goes for
-Library items, in Main and in a workspace, from the back office, the Management API, the command line (`--publish` on `crombolo content new` and
-`crombolo content update`), an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
+Library items, in Main and in a workspace, from the back office, the Management API, an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
 
 ## Permissions
 
@@ -352,6 +351,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   sent with no language, is a write to each language the save does not name.
 - **An item the same in every language** has none to name, and is as for anyone.
 - **Moving, copying, sorting, deleting and restoring** act on the whole item and ask no language.
+- **Restoring a page** asks *Create* on the page it goes under, where it was as well as where a place is chosen (story `1151`, decided 2026-12-31): a permission set on that page is asked, so *Move* alone does not put a page back beneath it.
 
 ## Who may publish a workspace
 

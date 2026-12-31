@@ -1,6 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { noteFlag, sendBackRequested, sentBackFields } from '../../support/publish-requests.ts'
-import { onSite, siteFlags, workspaceArg } from '../../support/workspace-commands.ts'
+import { onSite, siteFlags, workspaceOrEnvironmentArg } from '../../support/workspace-commands.ts'
 
 /** Sends back a workspace someone asked to have published (story 1138). */
 export default class WorkspaceSendBack extends BaseCommand {
@@ -10,7 +10,7 @@ export default class WorkspaceSendBack extends BaseCommand {
   static override examples = [
     '<%= config.bin %> workspace send-back "Spring sale" --note "The price is wrong"',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = { ...siteFlags, note: noteFlag }
   static override access = 'site' as const
   static override section = 'site' as const

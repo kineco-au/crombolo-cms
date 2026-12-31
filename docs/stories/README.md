@@ -96,6 +96,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
 | `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | in progress | — |
 | `1172` | Help for sites older than 0.116.0 goes (0.119.0) | should | L | ready | — |
+| `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -104,6 +105,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
+| `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -189,6 +191,7 @@ requests, only server-side and build-time front ends can call it.
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
+| `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | ready | — |
 
 ### Epic L — Routing
 
@@ -388,7 +391,6 @@ it.
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
-| `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | in progress | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | in progress | 1116, 1117, 1121, 1148 |
@@ -397,15 +399,13 @@ it.
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | in progress | 1116, 1117, 1148, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
-| `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
-| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | in progress | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
-| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1114, 1149, 1151, 1152 |
+| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | in progress | 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
@@ -415,6 +415,15 @@ it.
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
+| `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
+| `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
+| `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
+| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | backlog | 1138 |
+| `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
+| `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
+| `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
+| `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
+| `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -450,6 +459,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
+| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 

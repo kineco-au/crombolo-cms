@@ -36,6 +36,6 @@ export default class ContentBlockMove extends BaseCommand {
       block: args.block,
       place: { before, after, first, last },
     })
-    return sayBlocks(this, moved, args.property, `block "${args.block}" moved`, flags.publish)
+    return sayBlocks(this, moved, args.property, `block "${args.block}" moved`)
   }
 }

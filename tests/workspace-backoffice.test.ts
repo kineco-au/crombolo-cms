@@ -668,7 +668,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     ).toBe(404)
   })
 
-  test('opening a page another workspace changed in the last week says whose, never what', async () => {
+  test('opening a page another workspace changed says whose, however long ago, never what it holds', async () => {
     const { h, opened, page, save } = await site()
     const home = await page('Home', 'Welcome')
     const writer = await signInAsGroup(h, 'writer')
@@ -692,14 +692,16 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     expect(
       (await writer.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items,
     ).toEqual([])
-    // A change older than a week is not worth a warning.
+    // A workspace left for a month still changes the page.
     const db = h.server.db
     await db.q
       .updateTable('content_version')
-      .set({ version_date: DbDate.toDb(new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)) })
+      .set({ version_date: DbDate.toDb(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)) })
       .where('workspace_id', 'is not', null)
       .execute()
-    expect((await h.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items).toEqual([])
+    expect(
+      (await h.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items,
+    ).toHaveLength(1)
   })
 
   test('a change is dropped, and the page reads as Main’s there again', async () => {

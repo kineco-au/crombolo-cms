@@ -8,6 +8,9 @@ import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { chooseSite, hostedSite, profileArg } from '../../profiles/choose.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { gonePublish } from '../../support/gone-flags.ts'
+import { importInto } from '../../support/import-staging.ts'
+import { changeFlags } from '../../support/in-workspace.ts'
 import { confirm } from '../../support/prompt.ts'
 import { hostedFlags } from '../../support/remote.ts'
 import { applyToRemote, packed } from '../../support/remote-apply.ts'
@@ -37,15 +40,16 @@ function uncommitted(dir: string): string[] | undefined {
 /** A site directory, as committed, built and applied to a hosted site, which then restarts (story 241). */
 export default class SiteDeploy extends BaseCommand {
   static override summary =
-    'deploy a site directory to a hosted site: build, check, apply its structure, content and code, restart'
+    'deploy a site directory to a hosted site: build, check, publish its content, types and code, restart'
   static override description = [
-    'Refuses a directory with changes git has not committed, so a hosted site only ever runs what the repository holds. Builds the site with its schema, views, styles and code, checks it there, applies it, then restarts it and waits for the new server to be healthy.',
-    'Anything outstanding in the check stops it before anything is written. Off a terminal, --yes is needed to go on. A restart that fails leaves it serving as it was, and prints the `site revert` that undoes the apply.',
+    'Refuses a directory with changes git has not committed, so a hosted site only ever runs what the repository holds. Builds the site with its schema, views, styles and code, checks it there, makes a change of it, publishes that, then restarts the site and waits for the new server to be healthy. `crombolo revert` undoes the change.',
+    'With --workspace, or CROMBOLO_WORKSPACE, it goes into that workspace and stops: `crombolo workspace publish` publishes it, and nothing is restarted.',
+    'Anything outstanding in the check stops it before anything is written. Where a workflow covers it, or it cannot be published, the change waits, nothing is live or restarted, and it exits with an error. Off a terminal, --yes is needed to go on. A restart that fails leaves the site serving as it was.',
     'It does not install or wire bundles: `crombolo extension install <name> --wire`, a commit, then `crombolo site deploy`.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> site deploy --profile production',
-    '<%= config.bin %> site deploy --yes --publish',
+    '<%= config.bin %> site deploy --yes',
   ]
   static override args = {
     dir: Args.string({ description: 'the site directory; this one when left out' }),
@@ -54,10 +58,13 @@ export default class SiteDeploy extends BaseCommand {
     accept: acceptFlag,
     ...hostedFlags,
     env: Flags.string({ summary: "the hosted site's environment", helpValue: '<id>' }),
-    publish: Flags.boolean({ summary: 'publish what it applies' }),
+    ...changeFlags,
+    ...gonePublish({ says: 'A deploy publishes what it makes.', hint: 'Leave it out.' }),
     label: Flags.string({ summary: 'a label for the run', helpValue: '<text>' }),
-    yes: Flags.boolean({ summary: "don't ask before applying" }),
-    'no-restart': Flags.boolean({ summary: 'apply it and stop: `crombolo restart` makes it live' }),
+    yes: Flags.boolean({ summary: "don't ask before publishing" }),
+    'no-restart': Flags.boolean({
+      summary: 'publish it and stop: `crombolo restart` starts its code',
+    }),
     'public-log': Flags.boolean({
       summary:
         "sign from a private repository anyway: Sigstore's public log records its name, workflow, ref and commit",
@@ -72,13 +79,26 @@ export default class SiteDeploy extends BaseCommand {
     }),
   }
   static override audit = { category: 'content', action: 'Deploy', entityType: 'Bundle' } as const
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
     confirmationBypassArg: '--yes',
     outputFields: [
-      { name: 'runId', type: 'string', nullable: true },
+      {
+        name: 'change',
+        type: 'string',
+        nullable: true,
+        description: 'the id of the change it published, or that waits in a workspace',
+      },
+      {
+        name: 'runId',
+        type: 'string',
+        nullable: true,
+        description: 'the run that wrote what no change holds, for `site revert`',
+      },
+      { name: 'workspace', type: 'string', nullable: true },
       { name: 'remote', type: 'string' },
       { name: 'restarted', type: 'boolean' },
       { name: 'counts', type: 'object' },
@@ -89,6 +109,8 @@ export default class SiteDeploy extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(SiteDeploy)
+    const into = importInto(flags, { command: this.id ?? '', argv: this.argv })
+    this.workIn(into)
     const dir = resolve(args.dir ?? '.')
     const shown = relative(process.cwd(), dir) || '.'
     if (!existsSync(join(dir, 'schema')))
@@ -126,7 +148,8 @@ export default class SiteDeploy extends BaseCommand {
     const to = remote.name
     const base = {
       structure: true,
-      publish: flags.publish,
+      deploys: true,
+      ...(into.workspace === undefined ? {} : { workspace: into.workspace }),
       label: flags.label ?? 'deploy',
       resolve: [],
       'allow-missing-blobs': false,
@@ -164,28 +187,70 @@ export default class SiteDeploy extends BaseCommand {
     if (checked.blocked) {
       this.outcome = 'blocked'
       this.changedNothing = true
-      return { runId: null, remote: to, restarted: false, counts: checked.result.counts }
+      return {
+        change: null,
+        runId: null,
+        workspace: null,
+        remote: to,
+        restarted: false,
+        counts: checked.result.counts,
+      }
     }
     if (!flags.yes)
-      await confirm(`\nApply it to ${to}${flags['no-restart'] ? '' : ' and restart'}? [y/N] `, {
-        bypass: '--yes',
-      })
+      await confirm(
+        into.workspace !== undefined
+          ? `\nSend it to "${into.workspace}" on ${to}? [y/N] `
+          : `\nPublish it on ${to}${flags['no-restart'] ? '' : ' and restart'}? [y/N] `,
+        {
+          bypass: '--yes',
+        },
+      )
 
-    this.say(`\nApplying…`)
+    this.say(into.workspace !== undefined ? '\nSending…' : '\nPublishing…')
     const applied = await applyToRemote(this, remote, dir, base, bytes)
-    const runId = applied.result.runId
-    if (flags['no-restart'] || !runId)
-      return { runId, remote: to, restarted: false, counts: applied.result.counts }
+    const { result, published, unwritten } = applied
+    const { counts, runId } = result
+    const said = { change: published, runId, workspace: null, remote: to, counts }
+    if (into.workspace !== undefined)
+      return { ...said, workspace: result.workspace?.name ?? null, restarted: false }
+    const waiting = result.change ?? result.workspace
+    if (!published && waiting) {
+      const id = result.change?.id ?? result.workspace?.key
+      throw new CliError(
+        'refused',
+        result.request
+          ? `It needs approval, so nothing is live on ${to} and it was not restarted. The change ${id} waits for ${result.request.workflows.join(', ')}.`
+          : `It could not be published, so nothing is live on ${to} and it was not restarted. The change ${id} holds it.`,
+        {
+          hint: result.request
+            ? `Once it is approved: \`crombolo changes publish ${id}${profileArg(remote)}\`, then \`crombolo restart${profileArg(remote)}\`.`
+            : `\`crombolo changes ${id}${profileArg(remote)}\` shows it.`,
+        },
+      )
+    }
+    if (unwritten.length > 0)
+      throw new CliError(
+        'refused',
+        `${published ? `The change ${published} is live on ${to}` : `Nothing is live on ${to}`}, but what no change holds could not be written, so it was not restarted.`,
+        { details: unwritten },
+      )
+    if (flags['no-restart']) return { ...said, restarted: false }
 
     this.say(`\nRestarting ${to}…`)
+    const undo = published
+      ? `\`crombolo revert ${published}${profileArg(remote)}\` undoes it.`
+      : runId
+        ? `\`crombolo site revert ${runId}${profileArg(remote)}\` undoes it.`
+        : undefined
     const restart = await restartRemote(this, remote)
     if (!restart.ok)
       throw new CliError(
         'unavailable',
-        `${to} did not restart: ${restart.reason ?? 'its new server did not start'}. It is still serving as before the restart, with run ${runId} applied but its code not running.`,
-        { hint: `\`crombolo site revert ${runId}${profileArg(remote)}\` undoes the apply.` },
+        `${to} did not restart: ${restart.reason ?? 'its new server did not start'}. It is still running the code it had.`,
+        undo ? { hint: undo } : undefined,
       )
-    this.say(`\nDeployed: run ${runId} is live on ${to}.`)
-    return { runId, remote: to, restarted: true, counts: applied.result.counts }
+    const what = published ? `the change ${published}` : runId ? `run ${runId}` : 'nothing new'
+    this.say(`\nDeployed: ${what} is live on ${to}.${undo ? ` ${undo}` : ''}`)
+    return { ...said, restarted: true }
   }
 }

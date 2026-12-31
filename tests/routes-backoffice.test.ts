@@ -36,7 +36,8 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -471,7 +472,7 @@ describe('the command line', () => {
     return made
   }
   const json = (made: LocalSite, ...args: string[]) => {
-    const ran = cli(made, [...args, '-o', 'json'])
+    const ran = cliLive(made, [...args, '-o', 'json'])
     return { ...ran, said: ran.out ? JSON.parse(ran.out) : JSON.parse(ran.err) }
   }
 
@@ -480,13 +481,13 @@ describe('the command line', () => {
     const ran = json(made, 'components', 'new', 'routes/records')
     expect(ran.code, ran.err).toBe(0)
     expect(ran.said).toMatchObject({ created: 'components/routes/records.ts', route: true })
-    expect(cli(made, ['components', 'new', 'routes/shop/orders']).code).toBe(0)
+    expect(cliLive(made, ['components', 'new', 'routes/shop/orders']).code).toBe(0)
     const { routes, problems } = await loadRoutes(made.config.componentsDir)
     expect(problems).toEqual([])
     expect(routes.map((entry) => entry.route.path)).toEqual(['/api/records', '/api/shop/orders'])
     expect(json(made, 'components', 'check').said.problems).toEqual([])
 
-    const refused = (...args: string[]) => cli(made, ['components', 'new', ...args])
+    const refused = (...args: string[]) => cliLive(made, ['components', 'new', ...args])
     expect(refused('routes/records').err).toContain('There is already a route records.ts.')
     expect(refused('routes/a.b').err).toContain(ACTION_NAME_SAID)
     expect(refused('--folder', 'routes/x').err).toContain('one file, not a folder')
@@ -513,7 +514,7 @@ describe('the command line', () => {
         off: ['Takes posts from other sites'],
       }),
     ])
-    const { out } = cli(made, ['components', 'list', '--routes'])
+    const { out } = cliLive(made, ['components', 'list', '--routes'])
     expect(out).toContain('WHO MAY CALL IT')
     expect(out).toContain('Takes posts from other sites')
     const all = json(made, 'components', 'list').said.items
@@ -526,7 +527,7 @@ describe('the command line', () => {
     )
     const none = here()
     mkdirSync(join(none.dir, 'components', 'routes'), { recursive: true })
-    expect(cli(none, ['components', 'list', '--routes']).out).toContain('answers at no routes')
+    expect(cliLive(none, ['components', 'list', '--routes']).out).toContain('answers at no routes')
   })
 
   test('components check names each problem a save would be refused for', () => {

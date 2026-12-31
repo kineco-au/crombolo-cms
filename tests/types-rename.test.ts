@@ -5,6 +5,7 @@
  * block and a view: refused while anything names the old alias, and with
  * --everywhere renamed in all of them, the values kept.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +20,7 @@ import {
   typeKeyFor,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = 'components/content-types/contentPage.type.ts'
@@ -147,7 +148,7 @@ describe('the commands, on a site with a page, a block and a view', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const read = (path: string) => readFileSync(join(site, path), 'utf8')

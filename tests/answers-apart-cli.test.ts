@@ -2,14 +2,16 @@
  * Story 907: `workspace resolve` settles the one part it names, here and on a hosted site;
  * story 971: and not over a value another than the one `conflicts` showed.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { commandBeside, type Ran } from './support/command.ts'
+import type { Ran } from './support/command.ts'
 import { CONTENT_SITE } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { localSite } from './support/local-site.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
@@ -28,7 +30,7 @@ async function follow(run: (...args: string[]) => Promise<Ran>) {
   const both = (side: string) => ['--set', `title=${side} title`, '--set', `body=<p>${side}</p>`]
   /** What it lists; it ends as refused while there are any. */
   const conflicts = async () => (await run('workspace', 'conflicts', 'Spring')).out
-  await ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=One', '--publish')
+  await ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=One')
   await ok('content', 'update', '/Home', ...both('Mine'), '--workspace', 'Spring')
   await ok('content', 'update', '/Home', ...both('Theirs'))
   await ok('content', 'publish', '/Home')
@@ -68,7 +70,7 @@ describe('workspace resolve', () => {
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
     writeFiles(here.dir, CONTENT_SITE)
     writeFileSync(join(here.dir, 'crombolo.config.ts'), 'export default { workspaces: true }\n')
-    const run = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
+    const run = (...args: string[]) => commandBesideLive(args, { cwd: here.dir, env: here.env() })
     expect((await run('types', 'sync')).code).toBe(0)
     await follow(run)
   })

@@ -1,6 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { requestChosen, requestFields, requestFlags } from '../../support/publish-requests.ts'
-import { onSite, workspaceArg } from '../../support/workspace-commands.ts'
+import { onSite, workspaceOrEnvironmentArg } from '../../support/workspace-commands.ts'
 
 /** Asks the groups that may to publish a workspace (story 1138). */
 export default class WorkspaceRequest extends BaseCommand {
@@ -14,7 +14,7 @@ export default class WorkspaceRequest extends BaseCommand {
     '<%= config.bin %> workspace request "Spring sale" --at 2027-03-01T09:00:00Z',
     '<%= config.bin %> workspace request "Spring sale" --dry-run',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = requestFlags
   static override access = 'site' as const
   static override section = 'site' as const

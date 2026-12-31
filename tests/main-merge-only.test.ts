@@ -4,6 +4,7 @@
  * route; the change is made in a workspace and reaches Main by its merge. A workspace no
  * workflow covers merges directly; one a workflow covers still waits for approval.
  */
+
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -40,6 +41,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -922,18 +924,17 @@ describe(`with the setting off (${dialectUnderTest})`, () => {
 describe('at the command line', () => {
   let local: LocalSite
   const ON = { CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
-  const run = (args: string[], env: Record<string, string> = ON) => cli(local, args, env)
+  const run = (args: string[], env: Record<string, string> = ON) => cliLive(local, args, env)
   const ok = (args: string[], env: Record<string, string> = ON) => {
     const answer = run(args, env)
     expect(answer.code, `${args.join(' ')}\n${answer.out}${answer.err}`).toBe(0)
     return answer.out
   }
-  const refused = (args: string[], ...says: string[]) => {
-    const answer = run(args)
-    expect(answer.code, `${args.join(' ')}\n${answer.out}${answer.err}`).toBe(
-      ERROR_KINDS.refused.exitCode,
-    )
-    for (const words of says) expect(answer.out + answer.err).toContain(words)
+  /** Main is changed by publishing a workspace alone, whatever the setting says. */
+  const refused = (args: string[]) => {
+    const { code, out, err } = cli(local, args, ON)
+    expect(code, `${args.join(' ')}\n${out}${err}`).toBe(ERROR_KINDS.usage.exitCode)
+    expect(err).toContain('Name a workspace to make this change in')
   }
   const database = async <T>(work: (db: Db) => Promise<T>) => {
     const db = await connect({ dialect: 'sqlite', file: join(local.dir, 'site.sqlite') })
@@ -944,7 +945,7 @@ describe('at the command line', () => {
     }
   }
 
-  test('Main refuses every write, naming the setting and --workspace; --workspace makes it there', async () => {
+  test('every change names a workspace, and is made there', async () => {
     local = localSite('main-merge-only-cli')
     made.push(local.dir)
     writeFiles(local.dir, {
@@ -952,32 +953,25 @@ describe('at the command line', () => {
       'components/content-types/note.tsx': 'export default () => <main />\n',
     })
     ok(['types', 'sync'], {})
-    ok(['content', 'new', '/Home', '--type', 'note', '--publish'], {})
+    ok(['content', 'new', '/Home', '--type', 'note'], {})
 
-    refused(['content', 'new', '/Other', '--type', 'note'], WORDS, '--workspace <name>')
-    refused(['content', 'update', '/Home', '--set', 'body=Nope'], WORDS)
-    refused(['content', 'publish', '/Home'], WORDS)
-    refused(
-      ['content', 'update', '/Home', '--set', 'body=Nope', '--without-approval', '--reason', 'x'],
-      WORDS,
-    )
+    refused(['content', 'new', '/Other', '--type', 'note'])
+    refused(['content', 'update', '/Home', '--set', 'body=Nope'])
+    refused(['content', 'publish', '/Home'])
     ok(['content', 'update', '/Home', '--set', 'body=Later', '--workspace', 'Later'])
     ok(['members', 'groups', 'new', 'Staff'], {})
     const access = ['content', 'access', 'set', '/Home', '--group', 'Staff']
-    const pages = ['--login-page', '/Home', '--no-access-page', '/Home']
-    const said = run([...access, ...pages])
-    expect(said.code, said.out + said.err).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(said.out + said.err).toContain(WORDS)
+    refused([...access, '--login-page', '/Home', '--no-access-page', '/Home'])
 
     ok(['types', 'new', 'member-type', 'patient'])
-    refused(['assets', 'new', 'stylesheet', 'site.css'], WORDS)
+    refused(['assets', 'new', 'stylesheet', 'site.css'])
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)
     ok(['assets', 'new', 'stylesheet', 'site.css', '--workspace', 'Styles'])
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)
 
-    refused(['media', 'folder', 'new', '/Photos'], WORDS)
+    refused(['media', 'folder', 'new', '/Photos'])
     ok(['media', 'folder', 'new', '/Photos', '--workspace', 'Photos'])
-    refused(['seo', 'set', 'siteName', 'Harbour'], WORDS)
+    refused(['seo', 'set', 'siteName', 'Harbour'])
     ok(['seo', 'set', 'siteName', 'Harbour', '--workspace', 'Rename'])
     // Story 708: a webhook is the environment's own, written straight to it.
     ok([
@@ -993,9 +987,11 @@ describe('at the command line', () => {
     ok(['webhooks', 'remove', 'Hook'])
 
     const names = (await database((db) => new WorkspaceRepository(db).all())).map((w) => w.name)
-    expect(names.sort()).toEqual(['Later', 'Photos', 'Rename', 'Styles'])
-    // Off, the same writes go to Main.
-    ok(['media', 'folder', 'new', '/Logos'], {})
-    ok(['seo', 'set', 'siteName', 'Harbour'], {})
+    expect(names.filter((n) => n !== 'The change').sort()).toEqual([
+      'Later',
+      'Photos',
+      'Rename',
+      'Styles',
+    ])
   }, 240_000)
 })

@@ -2,7 +2,8 @@
 import type { MenuItemChanged, MenuShownItem } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
-import { draftNote } from './library.ts'
+import { goneFlags } from './gone-flags.ts'
+import { changeFlags, heldIn, workspaceField } from './in-workspace.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
@@ -15,7 +16,7 @@ export function sayChanged(io: Io, menu: MenuItemChanged, said: string): void {
     return
   }
   io.say(`  changed  ${line}`)
-  io.say(menu.published ? '  published' : draftNote(menu.path))
+  if (menu.workspace !== null) io.say(heldIn({ name: menu.workspace }))
 }
 
 /** The items that went with one, for a sentence. */
@@ -23,13 +24,13 @@ export const andBelow = (below: number): string =>
   below > 0 ? ` and the ${below} item(s) below it` : ''
 
 /** What a change answers as JSON. */
-export const changedJson = ({ key, alias, path, item, changed, published }: MenuItemChanged) => ({
+export const changedJson = ({ key, alias, path, item, changed, workspace }: MenuItemChanged) => ({
   key,
   alias,
   path,
   item,
   changed,
-  published,
+  workspace,
 })
 
 /** The tree as text: each item's label and where it goes, the items below it indented. */
@@ -54,10 +55,9 @@ export const placeFlags = {
 
 export const menuWriteFlags = {
   accept: acceptFlag,
-  publish: Flags.boolean({
-    summary: 'publish the menu too, so templates and the Delivery API follow',
-  }),
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
+  ...changeFlags,
+  ...goneFlags('publish'),
   ...profileFlags,
 }
 
@@ -70,7 +70,7 @@ export const menuWriteSpec = {
     { name: 'path', type: 'string' },
     { name: 'item', type: 'string', nullable: true, description: "the item's key" },
     { name: 'changed', type: 'boolean' },
-    { name: 'published', type: 'boolean' },
+    workspaceField,
   ],
   errors: ['not_found', 'usage', 'refused'],
 } as const

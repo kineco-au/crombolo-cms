@@ -4,6 +4,7 @@
  * commands that change content in Main take `--without-approval`; each is refused, naming why,
  * where the skip is not allowed.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { UserGroupRepository } from '@crombolo/data'
@@ -11,13 +12,13 @@ import { SKIP_WORDS } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { signInAsGroup } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
   serveSite,
   sessionFor,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const type = (
@@ -62,7 +63,7 @@ interface Shown {
 describe('skipping a workflow from the command line (story 671)', () => {
   let here: LocalSite
   const env = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const run = (...args: string[]) => cli(here, args, env)
+  const run = (...args: string[]) => cliLive(here, args, env)
   const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
   /** A page made in the workspace, opened by the first page made in it. */
   const made = (workspace: string, typeAlias: string, page: string) => {
@@ -92,7 +93,7 @@ describe('skipping a workflow from the command line (story 671)', () => {
       'components/workflows/editorial.ts': workflow('editorial', 'Editorial', 'policy', true),
       'components/workflows/legalReview.ts': workflow('legalReview', 'Legal', 'notice', false),
     })
-    const synced = cli(here, ['types', 'sync'])
+    const synced = cliLive(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     const h = await serveSite(here, { workspaces: true })
     try {
@@ -145,42 +146,5 @@ describe('skipping a workflow from the command line (story 671)', () => {
     const refused = run('workspace', 'send', 'Notices', '--without-approval', 'Legal')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.err).toContain(SKIP_WORDS.notAllowed('Legal'))
-  }, 120_000)
-
-  test('content new and publish --without-approval change Main where the workflow lets them', async () => {
-    await as('editor@example.com')
-    const plain = run('content', 'new', '/Cookies', '--type', 'policy', '--set', 'body=A')
-    expect(plain.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(plain.err).toContain('Editorial covers "Cookies"')
-    const done = run(
-      'content',
-      'new',
-      '/Cookies',
-      '--type',
-      'policy',
-      '--set',
-      'body=A',
-      '--without-approval',
-    )
-    expect(done.code, done.out + done.err).toBe(0)
-    const published = run('content', 'publish', '/Cookies', '--without-approval')
-    expect(published.code, published.out + published.err).toBe(0)
-    const notice = run(
-      'content',
-      'new',
-      '/Notice',
-      '--type',
-      'notice',
-      '--set',
-      'body=A',
-      '--without-approval',
-    )
-    expect(notice.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(notice.err).toContain(SKIP_WORDS.notAllowed('Legal'))
-
-    await as('writer@example.com')
-    const writer = run('content', 'update', '/Cookies', '--set', 'body=B', '--without-approval')
-    expect(writer.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(writer.err).toContain(SKIP_WORDS.mayNotPublish('Editorial'))
   }, 120_000)
 })

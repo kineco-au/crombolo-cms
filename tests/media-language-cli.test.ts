@@ -2,6 +2,7 @@
  * Story 581 from the command line: media in a language listed, found, shown, changed, added,
  * taken away, imported and exported, in a site folder and with --profile, with what is refused.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,10 +10,8 @@ import { CliTokenPermissions, RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -21,6 +20,7 @@ import {
 } from './support/local-site.ts'
 import { brochureTs, DE, EN, FR, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
@@ -102,7 +102,7 @@ const language = (h: Harness, isoCode: string, name: string) =>
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (args: string[], env: Record<string, string> = {}) => cli(here, args, env)
+  const run = (args: string[], env: Record<string, string> = {}) => cliLive(here, args, env)
   const ok = (...args: string[]) => {
     const done = run(args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
@@ -351,7 +351,7 @@ describe('on a hosted site, with --profile', () => {
     expect(made.status, await made.clone().text()).toBeLessThan(300)
     const { token } = (await made.json()) as { token: string }
     const run = (args: string[]): Promise<Run> =>
-      commandBeside([...args, '--profile', 'prod'], {
+      commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,
@@ -461,7 +461,7 @@ describe('on a hosted site, with --profile', () => {
       ['media', 'show', '/Hours', '--culture', DE],
       ['media', 'list', '--culture', DE],
     ]) {
-      const done = await commandBeside([...args, '--profile', 'prod'], {
+      const done = await commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,

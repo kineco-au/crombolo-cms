@@ -9,8 +9,17 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import type { Workspace } from '@crombolo/data'
 import { bootstrapDatabase, type CromboloConfig, workspaceChangedOverMain } from '@crombolo/server'
 import { BaseCommand } from '../base.ts'
+import { CliError } from '../errors.ts'
+import { refuseApprovalGone } from './gone-flags.ts'
 import { workspaceHere, workspaceUnopened } from './in-workspace.ts'
 import { siteConfig } from './site.ts'
+import { loadTypes } from './types.ts'
+import {
+  WORKSPACE_VARIABLE,
+  type WorkspaceFlagValues,
+  workspaceGiven,
+  workspaceNamed,
+} from './workspace-name.ts'
 
 /** A site's settings; where its files are a workspace's, `main` is the site itself and `workspace` the one. */
 export interface TypesConfig extends CromboloConfig {
@@ -61,6 +70,13 @@ function laidOut(main: CromboloConfig, changed: ReadonlyMap<string, string | nul
   }
 }
 
+/** Where a change to a type goes. */
+interface TypePlaceFlags extends WorkspaceFlagValues {
+  'no-apply'?: boolean
+  to?: string
+  'without-approval'?: boolean
+}
+
 /** A command that names a type, which with `--workspace` may be one only that workspace has. */
 export abstract class TypesCommand extends BaseCommand {
   #root: string | undefined
@@ -87,6 +103,49 @@ export abstract class TypesCommand extends BaseCommand {
     } finally {
       await db.close()
     }
+  }
+
+  /** The same for a change, which a workspace takes unless it is a member type's or goes `--to` a site. */
+  protected async typesFor(flags: TypePlaceFlags, member: boolean): Promise<TypesConfig> {
+    const given = workspaceGiven(flags)
+    if (flags.to !== undefined) {
+      if (given.workspace !== undefined)
+        throw new CliError(
+          'usage',
+          `--to changes ${flags.to} at once, and takes no workspace. Nothing was changed.`,
+          given.fromEnvironment ? { hint: `Take ${WORKSPACE_VARIABLE} away to use it.` } : {},
+        )
+    } else if (flags['no-apply']) {
+      if (given.workspace !== undefined && !given.fromEnvironment)
+        throw new CliError(
+          'usage',
+          "--no-apply changes the site's folder alone, and takes no workspace. Nothing was changed.",
+        )
+    } else if (member) {
+      // No workspace holds a member type: one named by the flag is refused as the change is made.
+      if (!given.fromEnvironment) flags.workspace = given.workspace
+    } else {
+      if (flags['without-approval']) refuseApprovalGone(given.workspace)
+      const command = this.id ?? ''
+      const named = workspaceNamed(flags, { reading: false, command, argv: this.argv })
+      this.workIn(named)
+      flags.workspace = named.workspace
+    }
+    return this.typesIn(flags.workspace)
+  }
+
+  /** `typesFor`, for a command that names the type it changes. */
+  protected async typesNaming(
+    flags: TypePlaceFlags & { kind?: string },
+    alias: string,
+  ): Promise<TypesConfig> {
+    if (flags.kind !== undefined) return this.typesFor(flags, flags.kind === 'member')
+    const { set } = loadTypes(await siteConfig())
+    const has = (types: ReadonlyArray<{ alias: string }> | undefined) =>
+      types?.some((type) => type.alias.toLowerCase() === alias.toLowerCase()) === true
+    const member =
+      has(set.memberTypes) && !has(set.contentTypes) && !has(set.mediaTypes) && !has(set.dataTypes)
+    return this.typesFor(flags, member)
   }
 
   protected override async finally(error: Error | undefined): Promise<void> {

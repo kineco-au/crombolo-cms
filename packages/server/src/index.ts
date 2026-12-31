@@ -55,6 +55,7 @@ export * from './atomic-write.ts'
 export * from './back-office-nodes.ts'
 export * from './background-jobs.ts'
 export * from './backup.ts'
+export * from './bin-expiry.ts'
 export * from './boot-failure.ts'
 export { buildAhead } from './build-ahead.ts'
 export * from './bundle-admin.ts'
@@ -80,11 +81,13 @@ export * from './busy.ts'
 export { areaOfFile, type FileArea } from './change-areas.ts'
 export { inOneStep, type OneStep, type OneStepDeps } from './change-only.ts'
 export {
+  noSuchHint,
   openNamed,
   type SettingAsked,
   saveSettingAsked,
   type WorkspaceAsker,
   workspaceAsked,
+  workspaceIfOpen,
 } from './command-place.ts'
 export { CommandRefusal, type RefusalKind, refusalIn } from './command-refusal.ts'
 export * from './commerce-cache.ts'

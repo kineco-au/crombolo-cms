@@ -60,7 +60,8 @@ import { FOLDERS_IN_MAIN } from '../packages/server/src/actions-api.ts'
 import { areaOfFile } from '../packages/server/src/change-areas.ts'
 import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
-import { cli, localSite } from './support/local-site.ts'
+import { localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -1239,7 +1240,7 @@ describe('crombolo components list (story 645)', () => {
       'components/actions/cart.ts': CART,
       'components/parts/add-button.tsx': BUTTON,
     })
-    const run = cli(here, ['components', 'list', '-o', 'json'])
+    const run = cliLive(here, ['components', 'list', '-o', 'json'])
     expect(run.code, run.err).toBe(0)
     const { items } = JSON.parse(run.out) as { items: Array<Record<string, unknown>> }
     expect(items.find((i) => String(i.path).endsWith('cart.ts'))).toMatchObject({
@@ -1258,7 +1259,7 @@ describe('crombolo components new actions/<name> (story 713)', () => {
   test('writes the back office’s own starter, and refuses a name, a clash and a folder', () => {
     const here = localSite('actions-new')
     dirs.push(here.dir)
-    const run = (...args: string[]) => cli(here, ['components', 'new', ...args, '-o', 'json'])
+    const run = (...args: string[]) => cliLive(here, ['components', 'new', ...args, '-o', 'json'])
     const made = run('actions/shop/contact')
     expect(made.code, made.err).toBe(0)
     expect(JSON.parse(made.out)).toEqual({
@@ -1293,10 +1294,10 @@ describe('crombolo components new actions/<name> (story 713)', () => {
       ['types', 'sync'],
       ['workspace', 'open', 'Spring'],
     ]) {
-      const ran = cli(here, args)
+      const ran = cliLive(here, args)
       expect(ran.code, ran.out + ran.err).toBe(0)
     }
-    const made = cli(here, [
+    const made = cliLive(here, [
       'components',
       'new',
       'actions/contact',

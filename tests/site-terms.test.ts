@@ -5,6 +5,7 @@
  * are dropped; `-o json` keeps the file and line. Then the commands on a SQLite
  * site: a hand edit applied and changed by command, `site show`, `init`.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -20,7 +21,7 @@ import { loadSchemaDirectory, locateProblems, validateSchemaSet } from '@crombol
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { describeLocated, problemsOf } from '../packages/cli/src/support/describe.ts'
 import { nextMinor } from '../packages/cli/src/support/types.ts'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TS = `import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
@@ -172,7 +173,7 @@ describe('the commands, in the site’s own terms', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = (...args: string[]) => {
-    const proc = command(args, { cwd: site, env: env() })
+    const proc = commandLive(args, { cwd: site, env: env() })
     return { code: proc.code, out: proc.out + proc.err }
   }
   const ok = (...args: string[]) => {
@@ -272,14 +273,19 @@ describe('the commands, in the site’s own terms', () => {
 
   test('a bundle build raises the version once when the definitions changed under it', () => {
     const schemaFile = join(site, 'schema/schema.ts')
-    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.0.0'")
+    const before = /version: '(.*?)'/.exec(readFileSync(schemaFile, 'utf8'))?.[1] as string
+    const after = nextMinor(before)
+    writeFileSync(
+      pageFile(),
+      readFileSync(pageFile(), 'utf8').replace("name: 'Short summary'", "name: 'Summary'"),
+    )
     const first = ok('site', 'build', '.', '--out', join(site, 'out-1'))
-    expect(first.out).toContain('version  1.0.0 → 1.1.0')
-    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.1.0'")
-    // Nothing changed since 1.1.0 was applied: no second step
+    expect(first.out).toContain(`version  ${before} → ${after}`)
+    expect(readFileSync(schemaFile, 'utf8')).toContain(`version: '${after}'`)
+    // Nothing changed since that was applied: no second step
     const again = ok('site', 'build', '.', '--out', join(site, 'out-2'))
     expect(again.out).not.toContain('version  ')
-    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.1.0'")
+    expect(readFileSync(schemaFile, 'utf8')).toContain(`version: '${after}'`)
   }, 60_000)
 })
 
@@ -299,7 +305,7 @@ describe('crombolo init', () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   const init = (dir: string, ...args: string[]) => {
     mkdirSync(join(root, dir))
-    const proc = command(['init', ...args], { cwd: join(root, dir) })
+    const proc = commandLive(['init', ...args], { cwd: join(root, dir) })
     expect(proc.code, proc.err).toBe(0)
     return proc.out
   }

@@ -10,10 +10,11 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import { ChangeRepository, connect, DocumentRepository, UserGroupRepository } from '@crombolo/data'
-import { extractTarball, seedKey } from '@crombolo/server'
+import { extractTarball, loadConfig, seedKey } from '@crombolo/server'
 import { CHANGES_MANIFEST, loadBundle, MANIFEST_FILE } from '@crombolo/transfer'
 import { ROOT } from '../scripts/packages.ts'
-import { command } from './support/command.ts'
+import { replacedDirectly } from './support/direct-import.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -38,7 +39,7 @@ const env = () => ({
 })
 
 function cli(site: string, args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)
@@ -130,7 +131,6 @@ export const contentPage = pageType({
     'contentPage',
     '--set',
     'title=Welcome',
-    '--publish',
   ])
   expect(made.code, made.err).toBe(0)
   // The site as it began: each copy starts as a site of its own, which the pull replaces.
@@ -201,14 +201,7 @@ describe('a copy of a site and the changes its source holds', () => {
     siteFolder('copy')
     ok(at('a'), 'pull', '--from', 'a', '--to', 'copy', '--yes')
     // The source moves on in a field the copy's workspace leaves alone.
-    const edited = cli(at('a'), [
-      'content',
-      'update',
-      '/Home',
-      '--set',
-      'intro=From the source',
-      '--publish',
-    ])
+    const edited = cli(at('a'), ['content', 'update', '/Home', '--set', 'intro=From the source'])
     expect(edited.code, edited.out + edited.err).toBe(0)
     ok(
       at('copy'),
@@ -283,8 +276,21 @@ describe('a copy of a site and the changes its source holds', () => {
       const held = await heldIn(at('file'))
       for (const key of source) expect(held).toContain(key)
     }
-    // Undone, the copy holds only what it held before.
-    ok(at('file'), 'site', 'revert', '--last', '--force')
+    // Read in by an earlier release and undone, the copy holds only what it held before.
+    siteFolder('file')
+    const file = at('file')
+    const paths = {
+      siteDir: file,
+      schemaDir: join(file, 'schema'),
+      componentsDir: join(file, 'components'),
+      mediaDir: join(file, 'media'),
+      dialect: 'sqlite' as const,
+      sqliteFile: join(file, 'site.sqlite'),
+    }
+    await withDb(file, (db) =>
+      replacedDirectly(db, loadConfig(paths, file), join(root, 'anonymised.tgz')),
+    )
+    ok(file, 'site', 'revert', '--last', '--force')
     const before = await heldIn(at('start'))
     const brought = source.filter((key) => !before.includes(key))
     expect(brought.length).toBeGreaterThan(0)

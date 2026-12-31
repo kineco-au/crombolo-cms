@@ -16,11 +16,10 @@ export default class ContentMenuAdd extends BaseCommand {
   static override description = [
     'The link is read as content files read one: an address with a scheme (https://…), else a media item’s path, else a page’s path, `/Home/About`. --label is shown instead of the page’s name; with no link, it makes a heading that only holds the items below it.',
     'It goes last at the top of the menu unless --under, --first, --before or --after say otherwise. An item is named by its labels from the top, as `content menu show` prints them.',
-    'The menu’s draft changes: --publish takes it live, so templates and the Delivery API follow.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content menu add main /Home/About --label "About us"',
-    '<%= config.bin %> content menu add main "/Home/About/Our team" --under "About us" --publish',
+    '<%= config.bin %> content menu add main "/Home/About/Our team" --under "About us"',
     '<%= config.bin %> content menu add footer https://example.org/shop --label Shop --target _blank',
     '<%= config.bin %> content menu add main --label More --before Contact',
   ]
@@ -57,7 +56,7 @@ export default class ContentMenuAdd extends BaseCommand {
       label: flags.label,
       target: flags.target,
       place: { under, first, before, after },
-      publish: flags.publish,
+      publish: false,
       dryRun: flags['dry-run'],
     })
     sayChanged(this, added, `added "${added.label}"${added.under ? ` under "${added.under}"` : ''}`)

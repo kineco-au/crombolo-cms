@@ -45,6 +45,6 @@ export default class ContentBlockUpdate extends BaseCommand {
       unset: flags.unset,
       settings: setsOf(flags['settings-set']),
     })
-    return sayBlocks(this, updated, args.property, `block "${args.block}"`, flags.publish)
+    return sayBlocks(this, updated, args.property, `block "${args.block}"`)
   }
 }

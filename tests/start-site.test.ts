@@ -92,7 +92,7 @@ describe('a site in sites/', () => {
       expect(out).toContain('would copy')
       expect(out).toContain(join(copy, 'crombolo.sqlite'))
       expect(out).not.toContain(join(dir, 'crombolo.sqlite'))
-      expect(out).toContain('--bundle . --publish')
+      expect(out).toContain('--bundle .')
     }
     expect(existsSync(copy)).toBe(false)
   })

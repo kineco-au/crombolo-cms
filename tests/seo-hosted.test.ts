@@ -3,6 +3,7 @@
  * and exit codes as in a site's own folder; who may, a CI job included, and whom the audit log
  * names; what goes into a workspace, and what is saved at once; a locked site, and an old one.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,12 +16,12 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { GITHUB_ISSUER, REMOTE_API_PATH, readSeoSettings } from '@crombolo/server'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { createPage, treeSite, writeTreeSchema, writeTreeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup } from './support/harness.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
@@ -36,7 +37,7 @@ type Run = { code: number; out: string; err: string }
 
 /** The command line without a profile's settings of its own. */
 const beside = (dir: string, args: string[], env: Record<string, string | undefined>) =>
-  commandBeside(args, { cwd: dir, env: { ...process.env, ...env } })
+  commandBesideLive(args, { cwd: dir, env: { ...process.env, ...env } })
 
 const REVIEW = `import { workflow } from '@crombolo/crombolo/schema'
 
@@ -208,7 +209,7 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
       }
     }
     await alike(COMMANDS(robots))
-    expect(await workspaces()).toEqual(['Rebrand'])
+    expect((await workspaces()).filter((n) => n !== 'The change')).toEqual(['Rebrand'])
     expect((await saves())[0]).toMatchObject({ entityKey: 'sitemap', source: 'request' })
 
     // What a scheduled workspace changes is held in Main, and the workspace takes no more.
@@ -228,7 +229,7 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
   test('a change says where it was made, and names the person in the audit log there', async () => {
     const { ok, saves, main, site } = await hosted()
     const said = await ok('seo', 'set', 'siteName', 'Harbour', '--env', 'production')
-    expect(said.out).toContain('prod › production (main)')
+    expect(said.out).toContain('prod › production › workspace The change')
     expect((await main()).siteName).toBe('Harbour')
     const [entry] = await saves()
     expect(entry).toMatchObject({
@@ -253,7 +254,7 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
     expect((await ok('seo', 'show', '-o', 'json')).out).toContain('"where": "prod › production')
   })
 
-  test('needs Settings there, of a person or a CI job’s group', async () => {
+  test('needs Settings there, and a CI job’s group changes the site’s own alone', async () => {
     const { site, db, runAs, tokenFor, saves, main } = await hosted()
     const kit = await signInAsGroup(site.h, 'writer', 'kit@example.com')
     const groups = new UserGroupRepository(db)
@@ -308,15 +309,11 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
     const none = await runAs(await ci('none', []), 'seo', 'set', 'siteName', 'CI')
     expect(none.code).toBe(ERROR_KINDS.refused.exitCode)
     const deploys = await ci('main', [key])
-    const saved = await runAs(deploys, 'seo', 'set', 'siteName', 'CI')
+    const saved = await runAs(deploys, 'seo', 'set', 'sitemap', 'off')
     expect(saved.code, saved.err).toBe(0)
-    expect((await main()).siteName).toBe('CI')
-    expect((await saves())[0]).toMatchObject({ entityKey: 'siteName', userName: 'CI: main' })
-    // It sees no pages, so what is there instead is not named to it; nor does it open a workspace.
-    await createPage(site, 'Secret')
-    const nowhere = await runAs(deploys, 'seo', 'set', 'notFoundPage', '/Nowhere')
-    expect(nowhere.code).toBe(ERROR_KINDS.not_found.exitCode)
-    expect(nowhere.err).not.toContain('Secret')
+    expect((await main()).sitemap).toBe(false)
+    expect((await saves())[0]).toMatchObject({ entityKey: 'sitemap', userName: 'CI: main' })
+    // What travels goes into a workspace, and it opens none.
     const opening = await runAs(deploys, 'seo', 'set', 'siteName', 'x', '--workspace', 'New')
     expect(opening.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(opening.err).toContain('Workspaces are for people who look after content.')
@@ -325,11 +322,9 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
   test('where Main takes changes only from a workspace, what travels goes into one', async () => {
     const { ok, refused, main, workspaces, saves } = await hosted({ mainWorkspaceOnly: true })
     await refused(
-      ['seo', 'set', 'siteName', 'Harbour'],
-      'refused',
-      'Main takes changes only from a workspace',
-      'Add --workspace <name>',
-      'Nothing was changed.',
+      ['seo', 'set', 'siteName', 'Harbour', '--workspace', 'main'],
+      'usage',
+      'Main changes only when a workspace is published.',
     )
     expect(await main()).toEqual({})
     const held = await ok('seo', 'set', 'siteName', 'Harbour', '--workspace', 'Rename')
@@ -348,21 +343,20 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
     expect(await main()).toEqual({ indexable: false, robotsTxt: 'User-agent: *' })
   })
 
-  test('a workflow covering settings refuses it in Main, unless an administrator gives a reason', async () => {
-    const { db, ok, refused, main } = await hosted({}, 'content', {
+  test('a workflow covering settings holds its workspace, unless an administrator gives a reason', async () => {
+    const { db, ok, run, main } = await hosted({}, 'content', {
       'components/workflows/settings.ts': REVIEW,
     })
-    await refused(['seo', 'set', 'siteName', 'x'], 'refused', 'Settings review covers "SEO"')
-    await refused(
-      ['seo', 'set', 'siteName', 'x', '--without-approval'],
-      'refused',
-      'cannot be skipped',
-    )
+    const waits = await run('seo', 'set', 'siteName', 'x')
+    expect(waits.code, waits.out + waits.err).toBe(OUTCOMES.conflicts_found.code)
+    expect(waits.out).toContain('A workflow covers this workspace: send it for approval.')
     expect(await main()).toEqual({})
-    await ok('seo', 'set', 'siteName', 'Ny café', '--without-approval', '--reason', 'Åbning i dag')
+    await ok('seo', 'set', 'siteName', 'Ny café', '--workspace', 'Rename')
+    const why = ['--without-approval', '--reason', 'Åbning i dag', '--yes']
+    await ok('workspace', 'publish', 'Rename', ...why)
     expect((await main()).siteName).toBe('Ny café')
     const [entry] = (await new AuditLog(db).page({}, { limit: 100 })).items.filter(
-      (e) => e.action === 'Without approval',
+      (e) => e.action === 'Published without approval',
     )
     expect(entry?.detail).toContain('Åbning i dag')
     await ok('seo', 'set', 'sitemap', 'off')

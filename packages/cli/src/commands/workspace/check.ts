@@ -1,6 +1,11 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspaceCheck extends BaseCommand {
   static override summary =
@@ -9,7 +14,7 @@ export default class WorkspaceCheck extends BaseCommand {
     '<%= config.bin %> workspace check "Spring sale"',
     '<%= config.bin %> workspace check "Spring sale" --all',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     all: Flags.boolean({ summary: 'render every affected page, not a sample' }),

@@ -3,6 +3,7 @@
  * travel in, the API, what the search service is sent and when, and `crombolo synonyms` and
  * `crombolo index`, here and hosted.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,11 +34,11 @@ import {
   writeSynonyms,
 } from '../packages/server/src/settings-files.ts'
 import { synonymWords } from '../packages/server/src/synonyms.ts'
-import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, signInAsGroup } from './support/harness.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { memorySearch } from './support/memory-search.ts'
+import { commandBesideLive } from './support/published.ts'
 import { typesenseStandIn } from './support/typesense.ts'
 
 setDefaultTimeout(60_000)
@@ -307,7 +308,7 @@ describe(`what the search service is sent (${dialectUnderTest})`, () => {
 
 /** The command line run without blocking this process, which answers it. */
 async function run(dir: string, env: Record<string, string>, args: string[]) {
-  return commandBeside(args, { cwd: dir, env })
+  return commandBesideLive(args, { cwd: dir, env })
 }
 
 describe('crombolo synonyms and index', () => {

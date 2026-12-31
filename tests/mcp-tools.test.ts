@@ -70,7 +70,9 @@ describe('the tools', () => {
     }
     const publish = tool('content_publish')
     expect(publish.inputSchema.required).toEqual(['page'])
-    expect(Object.keys(publish.inputSchema.properties as object)).toContain('skip_approval')
+    expect(Object.keys(publish.inputSchema.properties as object)).toEqual(
+      expect.arrayContaining(['workspace', 'new']),
+    )
     expect(Object.keys(publish.inputSchema.properties as object)).not.toContain('profile')
     expect(Object.keys(publish.outputSchema?.properties as object)).toContain('pages')
   })
@@ -204,7 +206,7 @@ describe('a call’s command line', () => {
         page: '--profile=elsewhere',
         descendants: true,
         culture: ['en-US', 'da'],
-        skip_approval: false,
+        new: false,
       }),
     ).toEqual([
       'content',

@@ -1,8 +1,7 @@
-import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { contentSite } from '../../support/content-site.ts'
 import { many } from '../../support/flags.ts'
-import { heldIn, workspaceField } from '../../support/in-workspace.ts'
+import { changeFlags, heldIn, workspaceField } from '../../support/in-workspace.ts'
 import { publishArgs } from '../../support/publish.ts'
 import { profileFlags } from '../../support/remote.ts'
 
@@ -19,11 +18,7 @@ export default class ContentBringBack extends BaseCommand {
   ]
   static override args = publishArgs
   static override flags = {
-    workspace: Flags.string({
-      summary: 'the workspace, by its name or key, opened if there is none',
-      helpValue: '<name>',
-      required: true,
-    }),
+    ...changeFlags,
     culture: many('only this culture; repeatable', '<iso>'),
     ...profileFlags,
   }

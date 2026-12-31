@@ -159,10 +159,10 @@ describe(`who may write and publish at once (${dialectUnderTest})`, () => {
       ['refused', 'forbidden'],
     ])
     const runs = [
-      ['content', 'update', `/${before}`, '--name', 'Written', '--publish'],
-      ['content', 'new', '/Made', '--type', 'contentPage', '--set', 'title=Made', '--publish'],
-      ['content', 'update', items.element, '--name', 'Written', '--publish'],
-      ['content', 'new', 'library:/Made', '--type', 'highlight', '--publish'],
+      ['content', 'update', `/${before}`, '--name', 'Written'],
+      ['content', 'new', '/Made', '--type', 'contentPage', '--set', 'title=Made'],
+      ['content', 'update', items.element, '--name', 'Written'],
+      ['content', 'new', 'library:/Made', '--type', 'highlight'],
     ]
     for (const args of runs) {
       const ran = await site.runAs(people.publisher.token, ...args)

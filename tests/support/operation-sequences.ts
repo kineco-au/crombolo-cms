@@ -5,6 +5,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
+import { DAYS_PASS, daysPass, emptied } from './operation-days.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
@@ -24,6 +25,7 @@ import {
 } from './operation-rules.ts'
 import {
   changesOf,
+  noteBinned,
   reverted,
   type SequenceSite,
   sequenceSite,
@@ -44,7 +46,7 @@ export interface Planned {
   /** Its number, which later steps name it by. */
   id: number
   place: SequencePlace
-  /** One of `OPERATIONS`, or `go live`, which publishes the workspace. */
+  /** One of `OPERATIONS`; or `go live`, which publishes the workspace; or `DAYS_PASS`. */
   operation: string
   /** An item of the site by its name, or what an earlier step made. */
   on?: string | { madeBy: number; below?: true }
@@ -82,6 +84,18 @@ export const aheadOf = (seed: number) => seed % 5 === 0
 /** One seed in four publishes what its workspaces did as changes with no workspace (story 1148). */
 export const onceOf = (seed: number) => seed % 4 === 1
 
+/** One seed in five has the recycle bin's days pass, halfway and at the end (story 1152). */
+export const daysOf = (seed: number) => seed % 5 === 3
+export function withDays(sequence: Sequence): Sequence {
+  const { steps } = sequence
+  const days = (id: number): Planned => ({ id, place: 'Main', operation: DAYS_PASS })
+  const half = Math.ceil(steps.length / 2)
+  return {
+    ...sequence,
+    steps: [...steps.slice(0, half), days(1001), ...steps.slice(half), days(1002)],
+  }
+}
+
 /** One seed in seven has what its workspaces put up come down at a time (story 1117). */
 export const untilOf = (seed: number) => seed % 7 === 2
 
@@ -109,7 +123,7 @@ export function fromWords(words: readonly string[]): Planned[] {
     const [, place, rest = ''] = PLACE.exec(says) ?? []
     if (!place) throw new Error(`“${says}” is no step: it begins with where it is done.`)
     const base = { id: n + 1, place: place as SequencePlace }
-    if (rest === 'go live') return { ...base, operation: rest }
+    if (rest === 'go live' || rest === DAYS_PASS) return { ...base, operation: rest }
     const undone = /^undo step (\d+)$/.exec(rest)?.[1]
     if (undone) return { ...base, operation: 'undo', undoes: Number(undone) }
     const [, operation = '', what = ''] = /^(\w+) (.+)$/.exec(rest) ?? []
@@ -469,9 +483,34 @@ export async function played(
     shared.faults.push(...breaks('undone', differs(s.labels, before, await stateOf(s))))
   }
 
+  /** The bin's days pass on this site, and then on the other, which has days of its own. */
+  const passes = async () => {
+    const [before, recorded] = [await stateOf(s), await changesOf(s)]
+    writes.length = 0
+    shared.faults.push(...breaks('refused', await daysPass(s)))
+    const after = await stateOf(s)
+    shared.steps.push(`Main, ${DAYS_PASS}: ${before.size - after.size} gone from the bin`)
+    shared.faults.push(...breaks('meant', differs(s.labels, emptied(before), after)))
+    noteBinned(s, before, after)
+    for (const each of open.values()) each.alone = false
+    await gained(before)
+    lastDone = undefined
+    const changes = (await changesOf(s)).filter((each) => !recorded.includes(each))
+    if (changes.length > 1)
+      shared.faults.push(...breaks('recorded', ['what went is in more changes than one']))
+    if (!second || shared.faults.length > 0) return
+    shared.faults.push(...(await second.follow({ changes, writes })))
+    if (!second.parted && shared.faults.length === 0) {
+      shared.faults.push(...breaks('refused', await daysPass(second.s)))
+      shared.faults.push(...(await second.follow({ changes: [], writes: [] })))
+    }
+    shared.steps.push(...second.steps.splice(0))
+  }
+
   const doStep = async (planned: Planned): Promise<void> => {
     const { id, place, operation, on, undoes } = planned
     const skip = (why: string) => shared.steps.push(`${place}, ${operation}: ${why}`)
+    if (operation === DAYS_PASS) return passes()
     if (operation === 'go live') {
       const changed = await live(place)
       if (changed) done.set(id, { changed })

@@ -105,12 +105,14 @@ describe('a site from before 0.111, asked by this command line', () => {
   })
 })
 
+const MERGE = '`--merge` has gone: publish with `crombolo workspace publish`.'
+
 describe('a command or flag by its name before', () => {
   test.each([
     ['command workspace:merge not found', 'This is now `crombolo workspace publish`.'],
     ['command workspace:merge:Spring not found', 'This is now `crombolo workspace publish`.'],
-    ['Nonexistent flag: --merge\nSee more help with --help', '`--merge` is now `--to-main`.'],
-    ['Nonexistent flags: --merge, --loud', '`--merge` is now `--to-main`.'],
+    ['Nonexistent flag: --merge\nSee more help with --help', MERGE],
+    ['Nonexistent flags: --merge, --loud', MERGE],
     ['Nonexistent flag: --merged', '`--merged` is now `--published`.'],
   ])('%s', (said, now) => {
     const failure = classify(new Error(said))

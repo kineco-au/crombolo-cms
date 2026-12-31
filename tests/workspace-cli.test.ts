@@ -6,6 +6,7 @@
  * workspace is pushed to another site, and that site's changes pulled back. Every
  * command says where it acts, and its exit code says why it stopped.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ import { classify } from '../packages/cli/src/classify.ts'
 import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { RemoteError } from '../packages/cli/src/remote/client.ts'
-import { command, commandBeside } from './support/command.ts'
+import { commandBesideLive, commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let root: string
@@ -38,7 +39,7 @@ const env = () => ({
 })
 
 function cli(site: string, args: string[]) {
-  return command(args, { cwd: site, env: env() })
+  return commandLive(args, { cwd: site, env: env() })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)
@@ -134,7 +135,6 @@ export const contentPage = pageType({
     'contentPage',
     '--set',
     'title=Welcome',
-    '--publish',
   ])
   expect(made.code, made.err).toBe(0)
   cpSync(siteA(), siteB(), { recursive: true })
@@ -520,17 +520,7 @@ describe('workspaces from the command line', () => {
       return JSON.parse(run.out) as Answer
     }
     const CONFLICTS = OUTCOMES.conflicts_found.code
-    inMain(
-      siteE,
-      'content',
-      'new',
-      '/About',
-      '--type',
-      'contentPage',
-      '--set',
-      'title=One',
-      '--publish',
-    )
+    inMain(siteE, 'content', 'new', '/About', '--type', 'contentPage', '--set', 'title=One')
     const first = packed('first')
     const opened = answer(stage(siteF, first, '--base', 'now', '--keep-edits', '-o', 'json'))
     expect(opened).toMatchObject({ opened: true, replaced: false, kept: [] })
@@ -572,7 +562,7 @@ describe('workspaces from the command line', () => {
         'CI 834',
       ).values.find((v) => v.property === 'title')?.value
 
-    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Two', '--publish')
+    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Two')
     const second = packed('second')
     const again = ['--base', 'now', '--keep-edits']
     const dry = stage(siteF, second, ...again, '--dry-run')
@@ -589,8 +579,8 @@ describe('workspaces from the command line', () => {
     expect(here.out).toContain('kept  Home, as edited in the workspace')
     expect(here.out).toContain('updated CI 834')
 
-    inMain(siteE, 'content', 'update', '/Home', '--set', 'title=From CI', '--publish')
-    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Three', '--publish')
+    inMain(siteE, 'content', 'update', '/Home', '--set', 'title=From CI')
+    inMain(siteE, 'content', 'update', '/About', '--set', 'title=Three')
     const third = packed('third')
     for (const more of [['--dry-run'], []]) {
       const refused = answer(stage(siteF, third, ...again, ...more, '-o', 'json'), CONFLICTS)
@@ -632,7 +622,7 @@ describe('workspaces from the command line', () => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
       const args = ['changes', 'stage', siteB(), '--into', 'CI', '--source', 'ci', '--keep-edits']
-      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
+      const { err, code } = await commandBesideLive([...args, '--profile', 'old'], {
         cwd: dir,
         env: {
           ...process.env,
@@ -676,7 +666,7 @@ describe('workspaces from the command line', () => {
         ['changes', 'stage', siteB(), '--into', 'CI', '--source', 'ci', '--profile', 'busy'],
       ]
       const run = async (args: string[]) =>
-        commandBeside(args, {
+        commandBesideLive(args, {
           cwd: siteB(),
           env: {
             ...env(),

@@ -41,6 +41,7 @@ export default class ContentComments extends BaseCommand {
       min: 0,
     }),
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -73,6 +74,7 @@ export default class ContentComments extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentComments)
     if (flags.published) return this.published(args.page, flags)
+    await this.readIn(flags)
     return onComments(this, flags, async (ask) => {
       const found = await ask<{
         page: { key: string; name: string }

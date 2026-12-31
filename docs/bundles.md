@@ -1476,7 +1476,7 @@ export default page(homePage, {
   name: { 'en-US': 'Home', 'fr-FR': 'Accueil' }, // default: from the file name
   key: '…', // optional: otherwise derived from the path
   order: 1, // optional: siblings sort by order, then name
-  published: false, // optional, or the languages live, ['en-US']: everything else is published by `site apply --publish`
+  published: false, // optional, or the languages live, ['en-US']: everything else goes live with the change `site apply` makes
   values: {
     title: 'Welcome',
     body: html`<h2>Hello</h2>`,
@@ -1603,10 +1603,10 @@ A file under `content/media/` becomes a media item:
 | --- | --- |
 | `crombolo site build --check` | builds the site's bundle and writes nothing; exits 20 with each finding as `file:line  message` |
 | `crombolo site build [<dir>] [--template <id>] --out <dir>` | a bundle of a site directory: its schema, views, styles and content files, built with no database of its own (story 164) |
-| `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
+| `crombolo site apply [--workspace <name> [--new]] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and brings them into the workspace named, or into a change with no workspace (story 1120); `--dry-run` is the import's check |
 | `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795). What a file can't say of its item is named beside it, `not in content/pages/home.ts: who may see it` (`unsaid` with `-o json`): who may see it, its hostnames, the addresses that lead to it, when it goes live or comes down, and a value its editor can't take back (story 983). A branch written with `--root` doesn't hold what it was under: applied again it stays under the page it is under here, unless that page is one of the files too (story 1085). Signed in, it writes only what you may open, and `--all` needs you to be able to open it all (story 863) |
-| `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
-| `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle . --publish` would; after that only `--bundle .` applies them (story 537) |
+| `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them: a new site has them live, and one with content has them as a change to publish, owned by `--owner` (story 1120) |
+| `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle .` would; after that only `--bundle .` applies them (story 537) |
 
 - **What `site build --check` finds:** an unknown type or property, a value
   its editor cannot take, a path that names nothing, a language the site has
@@ -1653,7 +1653,7 @@ views. The demo sites start that way (story 164):
 ```bash
 crombolo init --name "Harbourstone"
 crombolo site build sites/harbourstone --out ./harbourstone-bundle   # or --template demo/harbourstone
-crombolo start --bundle ./harbourstone-bundle --publish
+crombolo start --bundle ./harbourstone-bundle
 ```
 
 A bundle's id is its content's, so a changed site re-applies on the next

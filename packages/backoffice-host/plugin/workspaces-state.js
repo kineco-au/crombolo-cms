@@ -34,8 +34,12 @@ export const chosenChange = () => new URLSearchParams(location.search).get('chan
 /** The address of the list of changes. */
 export const changesAddress = () => new URL(CHANGES.path, document.baseURI).pathname
 
+/** The page a change's page was opened from, by key, to lead back to it. */
+export const changeOpenedFrom = () => new URLSearchParams(location.search).get('from') ?? undefined
+
 /** The address of a change's page, by its id or, not published yet, its workspace's key. */
-export const changeAddress = (id) => `${changesAddress()}?change=${encodeURIComponent(id)}`
+export const changeAddress = (id, from) =>
+  `${changesAddress()}?${new URLSearchParams({ change: id, ...(from ? { from } : {}) })}`
 
 /** What publishing sent for approval, kept in this tab for the page of what was published. */
 export const APPROVALS_KEY = 'crombolo.merge.approvals.'
@@ -90,7 +94,7 @@ const go = (address, replace = false) => {
 }
 
 /** Shows a change's page. */
-export const showChange = (id, replace) => go(changeAddress(id), replace)
+export const showChange = (id, replace, from) => go(changeAddress(id, from), replace)
 
 /** Story 1138: the address of the Inbox, and the way there. */
 export const inboxAddress = () => new URL('section/inbox/view/items', document.baseURI).pathname

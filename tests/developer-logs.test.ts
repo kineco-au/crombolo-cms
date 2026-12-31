@@ -3,6 +3,7 @@
  * by which component, action or middleware; Crombolo's own beside it; what `after()` writes, added
  * once it has run; from a workspace's process too; and never a line of anybody else's.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +18,6 @@ import { CliTokenPermissions, FormPermissions } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { after } from '@crombolo/render'
 import { expectServerError } from './support/answers.ts'
-import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -26,7 +26,8 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { cli, localSite, serveSite } from './support/local-site.ts'
+import { localSite, serveSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -426,7 +427,7 @@ describe('the command', () => {
     const made = await dev.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'inspect' })
     const { token } = (await made.json()) as { token: string }
     const run = (...args: string[]) =>
-      commandBeside(['content', 'inspect', home, ...args, '--profile', 'prod'], {
+      commandBesideLive(['content', 'inspect', home, ...args, '--profile', 'prod'], {
         cwd: root,
         env: {
           ...process.env,
@@ -453,7 +454,7 @@ describe('the command', () => {
     try {
       writeFiles(here.dir, FILES)
       const run = (...args: string[]) =>
-        cli(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
+        cliLive(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
       expect(run('types', 'sync').code).toBe(0)
       await (await serveSite(here, {}, {}, { eachPublished: true })).db.close()
       const made = run('content', 'new', '/Home', '--type', 'contentPage')

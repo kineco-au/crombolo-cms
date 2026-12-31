@@ -141,7 +141,10 @@ down notices (story 365).
     the workspace it is linked to (story 730); `staging-keeps-edits` that a site staged again can
     keep the edits made in its workspace (story 834); `import-deletes-files` that a bundle applied into a workspace
     can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
-    changed there (story 877).
+    changed there (story 877); `import-into-change` that a bundle can go into a workspace or a change of its own whatever covers
+    it, and that a deploy is published there (story 1120).
+  - `workspace-new` means a request that changes content, media, synonyms, the menus or the blueprints takes `new`, and that what
+    could not be done in a workspace before 0.118.0 can be (story 1120, see below).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
     afterwards (story 787, see below).
   - `workspace-schedules` means a workspace can be given a time to go live at (story 788, see
@@ -498,7 +501,7 @@ it is sending.
   `label`, `resolutions`, `resolveAll` and `replaceFiles` (allow replacing
   files the remote has; `site deploy` sends it); story 695's `skipWorkflows`
   (an administrator's, or a CI deploy's), `workspace` and `editable`;
-  story 700's `toMain`; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
+  story 1120's `aside`, `new` and `deploys`, where `import-into-change` is offered; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
   delete with it, where `import-deletes-files` is offered; story 877's `keepEdits`, with `workspace`, where
   `import-keeps-edits` is offered.
 
@@ -524,11 +527,16 @@ nothing and adds `clean` and `covered`, what a workflow covers there. An apply a
 whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
-sending was refused, or the publish `toMain` asked for was: why it is left) and `notStaged` (what no
-change carries). With `toMain: true` under Main workspace-only, a workspace nothing in which is covered
-is published at once as the caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null
-otherwise; story 700). A staging refused is
+sending was refused, or the publish `deploys` asked for was: why it is left) and `notStaged` (what no
+change carries). A staging refused is
 `not-staged`, its reasons in `items`. `leftOut` is gone.
+
+**Where it goes** (story 1120). With `aside: true` a bundle is always staged: into `workspace`, or as a change with no workspace,
+then `change` is `{ id, name }`. An unknown `workspace` is a 404 unless `new` is true. `staysDown` lists what the bundle has live
+that is down here, as `{ key, name }`. With `deploys: true` and no `workspace`, one nothing covers is published at once as the
+caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null otherwise). What no change holds is then written, and
+`rest` is `{ runId, code, problems }`, left out where there is none. `toMain` is refused with a 400, `publishes-at-once`, and nothing
+is written.
 
 A bundle with `deleteFiles` is always staged into a workspace, needs what one that carries code needs, and
 answers `deletes` (`{ deleted, kept, gone }`), as its dry run does. `workspace` and `request` are null where every
@@ -808,8 +816,10 @@ path is below `<api>/environments/{id}/`. A client looks for the capability befo
 anything.
 
 A page, a media item or a Library item is named by its path or key, a Library item's path as
-`library:/…`. `workspace` is a name or key, opened by the first change that passes its checks; Main
-without it. With `dryRun: true` nothing is written and no workspace is opened. `sets` and `settings`
+`library:/…`. `workspace` is a name or key; Main without it. Where no open workspace has that name, one is opened by the first change
+that passes its checks if `new` is true, and the request is refused if not (story 1120, `workspace-new`); a site without that capability opens it either
+way. The command line always names one, and `publish`, `at` and `until` are for the releases before 0.118.0. A read takes
+`?workspace=`. With `dryRun: true` nothing is written and no workspace is opened. `sets` and `settings`
 are `[[property, value], …]` in the command line's shorthand, `cultures` and `unset` lists of text.
 
 | Capability | Request | What it takes, and answers |
@@ -855,8 +865,8 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
   again after a lost connection. One that names an item by a path or label the change itself takes
   away may not: look first. A slow one may go 30 seconds without sending anything, and goes on at
   the site if its connection closes.
-- **`--to-main` and a page's `--dry-run`** ask `publishing/{action}`, the request the back office
-  uses, with the page's key from `content-items/{page}`. CI is refused each but `workspace`.
+- **`publishing/{action}`** is the request the back office publishes with, by the page's key from `content-items/{page}`. CI is
+  refused each but `workspace`.
 - `crombolo-without-approval`, with its reason, and `crombolo-accept: scheduled` do as elsewhere. A
   locked site refuses every change. Each change is in the audit log as the person's.
 - **Errors:** 400 `usage`; 403 `needs-section`, `needs-person`, or `access-level` below `content`;
@@ -1313,7 +1323,8 @@ Library items as well as pages.
   made. `values` are as the command line's `content show` gives them, and
   `diff` lists each property `added` (only in the version), `removed` (only in
   the draft) or `changed`, with its `draft` and `version` values.
-- **A bin item** is `{ key, name, kind, trashedAt, by, from }`, `kind` being
+- **A bin item** is `{ key, name, kind, trashedAt, goesAt, by, from }`. `goesAt` is when it
+  is deleted by itself (story `1152`): null where nothing is, absent before 0.118.0. `kind` is
   `content` or `media`, and `from` `{ key, path, gone }`: a null key and `/`
   for the top level, and `gone` when that place has been deleted or is in the
   bin itself. Only what was put in the bin is listed, not what went with it.
@@ -1662,7 +1673,7 @@ Story 845. What `media import` and `media export` ask, a folder or a file at a t
 - **Limits:** a file over the upload limit is `too-large` before it is sent, and 413 `too-large` where more comes than was
   said. Files are streamed on both sides, never held whole.
 - **Names** are one part of a path: no `/`, `\`, control character or leading dot (400 `bad-request`).
-- **Main or a workspace:** `Crombolo-Workspace` names the workspace an import goes into. Without it, where a workflow covers
+- **Main or a workspace:** `Crombolo-Workspace` names the workspace an import goes into, by its key. Without it, where a workflow covers
   media or Main takes changes only from a workspace, `media-import` answers 409 `covered`.
 - **An item goes where the back office would let it:** its type allowed in that folder, and the person's permissions and start
   folder. `below`, on a dry run only, is a folder not made yet.
@@ -1884,7 +1895,7 @@ has, and its routes (`changes`, `changes/{id}/bundle`, `changes/held`, `workspac
 `exchange`, `sync`) keep their paths.
 
 - **`crombolo` of 0.111 asking a site from before it** reads that site's names and shows the new
-  ones. What publishes a workspace there, `workspace publish` and `--to-main`, is refused before
+  ones. What publishes a workspace there, as `workspace publish` does, is refused before
   anything is sent, saying which site to upgrade.
 - **`crombolo` of 0.110 asking a site of 0.111** is answered `410` or `400` for the same, with
   nothing written. Its other commands work, showing a workspace's state in the new words.

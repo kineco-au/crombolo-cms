@@ -51,6 +51,7 @@ export default class ContentUnschedule extends BaseCommand {
     workspace: workspaceFlag,
     ...profileFlags,
   }
+  static override workspaceUse = 'read' as const
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

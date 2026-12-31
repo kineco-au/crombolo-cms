@@ -1,8 +1,9 @@
 /** Story 1085: a branch written as content files and applied again stays where it is on the site. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(240_000)
@@ -44,7 +45,7 @@ export const textPage = pageType({ name: 'Page', allowAtRoot: true, get allowChi
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   }
   const run = (...args: string[]) => {
-    const done = command(args, { cwd: site, env })
+    const done = commandLive(args, { cwd: site, env })
     return { code: done.code, out: done.out + done.err }
   }
   const ok = (...args: string[]) => {
@@ -53,7 +54,7 @@ export const textPage = pageType({ name: 'Page', allowAtRoot: true, get allowChi
     return done.out
   }
   const page = (path: string, type = 'textPage') =>
-    ok('content', 'new', path, '--type', type, '--set', 'title=First', '--publish')
+    ok('content', 'new', path, '--type', type, '--set', 'title=First')
   ok('types', 'sync')
   page('/Home')
   page('/Home/News')
@@ -66,14 +67,14 @@ export const textPage = pageType({ name: 'Page', allowAtRoot: true, get allowChi
   return { site, ok, title }
 }
 
-const APPLY = ['site', 'apply', '--resolve-all=take-bundle', '--publish']
+const APPLY = ['site', 'apply', '--resolve-all=take-bundle']
 
 describe('a branch as content files', () => {
   test('applied again and again, stays under the page it is under', () => {
     const s = made()
     s.ok('content', 'export', '--root', '/Home/Policies')
     for (const now of ['Second', 'Third']) {
-      s.ok('content', 'update', '/Home/Policies/Privacy', '--set', `title=${now}`, '--publish')
+      s.ok('content', 'update', '/Home/Policies/Privacy', '--set', `title=${now}`)
       expect(s.ok(...APPLY)).not.toContain('@parent')
       expect(s.title('/Home/Policies/Privacy')).toBe('First')
     }
@@ -82,8 +83,9 @@ describe('a branch as content files', () => {
   test('taken in a workspace that is then published, stays there too', () => {
     const s = made()
     s.ok('content', 'export', '--root', '/Home/Policies')
-    s.ok('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Second', '--publish')
-    s.ok(...APPLY, '--workspace', 'Policies')
+    s.ok('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Second')
+    s.ok(...APPLY, '--workspace', 'Policies', '--new')
+    s.ok('workspace', 'publish', 'Policies', '--yes')
     expect(s.title('/Home/Policies/Privacy')).toBe('First')
     s.ok(...APPLY)
     expect(s.title('/Home/Policies/Privacy')).toBe('First')
@@ -92,7 +94,7 @@ describe('a branch as content files', () => {
   test('is taken though its top page may not be at the top of a site', () => {
     const s = made('clause')
     s.ok('content', 'export', '--root', '/Home/Policies/Privacy')
-    s.ok('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Second', '--publish')
+    s.ok('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Second')
     s.ok(...APPLY)
     expect(s.title('/Home/Policies/Privacy')).toBe('First')
   })

@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { workspaceFlag } from '../../../support/in-workspace.ts'
 import { accessFields, accessLines, withMediaLibrary } from '../../../support/media-library.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -10,7 +11,7 @@ export default class MediaAccessShow extends BaseCommand {
   static override args = {
     item: Args.string({ required: true, description: 'the folder or item: a path or a uuid' }),
   }
-  static override flags = { ...profileFlags }
+  static override flags = { workspace: workspaceFlag, ...profileFlags }
   static override access = 'site' as const
   static override section = 'media' as const
   static override spec = {
@@ -22,13 +23,18 @@ export default class MediaAccessShow extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(MediaAccessShow)
-    return withMediaLibrary(flags, 'media-access', async (site) => {
-      const view = await site.access(args.item)
-      this.say(`${view.path}`)
-      this.say(`  ${view.summary}`)
-      this.say('')
-      for (const line of accessLines(view)) this.say(line)
-      return view
-    })
+    return withMediaLibrary(
+      flags,
+      'media-access',
+      async (site) => {
+        const view = await site.access(args.item)
+        this.say(`${view.path}`)
+        this.say(`  ${view.summary}`)
+        this.say('')
+        for (const line of accessLines(view)) this.say(line)
+        return view
+      },
+      { reading: true },
+    )
   }
 }

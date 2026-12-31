@@ -9,9 +9,10 @@ import {
 } from '@crombolo/server'
 import type { ContentAsked } from '@crombolo/server/content-commands'
 import { commandActor, signedInPerson } from './acting.ts'
-import { askerHere } from './in-workspace.ts'
+import { openedHere } from './in-workspace.ts'
 import { actingPrincipal } from './people.ts'
 import { siteConfig } from './site.ts'
+import { opensNew } from './workspace-name.ts'
 
 export interface AskedFlags {
   workspace?: string
@@ -31,6 +32,7 @@ export const askedHere = (flags: AskedFlags = {}): ContentAsked => ({
     }),
   libraryActor: () => commandActor(),
   ...(flags.workspace !== undefined ? { workspace: flags.workspace } : {}),
+  opens: opensNew(),
   async withSite(work) {
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
@@ -39,7 +41,7 @@ export const askedHere = (flags: AskedFlags = {}): ContentAsked => ({
         db,
         config,
         by: `cli:${config.nodeId}`,
-        openWorkspace: (name) => askerHere(db, config).open(name),
+        openWorkspace: (name) => openedHere(db, config, name),
         unopened: (name) => siteUnopenedOperations(db, config, name),
         tried: (workspace) => siteTriedOperations(db, config, workspace),
         documents: async (workspace) =>

@@ -7,6 +7,7 @@ import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
+import { DAYS_PASS, daysPass } from './operation-days.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
 import type { Planned, SequencePlace } from './operation-sequences.ts'
@@ -777,6 +778,19 @@ export async function playedMixed(
 
   const doStep = async ({ id, place, operation, on, undoes }: Planned) => {
     const says = `${place}, ${operation}`
+    if (operation === DAYS_PASS) {
+      const [, changes] = await inMain(async () => {
+        faults.push(...breaks('refused', await daysPass(s)))
+        return Response.json({})
+      })
+      said.push(says)
+      await follow(changes)
+      if (second && !second.parted && faults.length === 0) {
+        faults.push(...breaks('refused', await daysPass(second.s)))
+        await follow([])
+      }
+      return
+    }
     if (operation === 'go live') {
       done.set(id, { changes: await goLive(place) })
       return

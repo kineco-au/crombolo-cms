@@ -34,6 +34,7 @@ import { managementApiPath, RemotePermissions } from '@crombolo/core'
 import { connect, RemoteTrustRepository } from '@crombolo/data'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { publishedBeside } from '../support/published.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
@@ -150,7 +151,10 @@ async function cli(site: string, args: string[], extra: Record<string, string> =
 }
 
 async function ok(site: string, args: string[], extra: Record<string, string> = {}) {
-  const run = await cli(site, args, extra)
+  const run = await publishedBeside(args, async (each) => {
+    const ran = await cli(site, each, extra)
+    return { ...ran, err: ran.out }
+  })
   expect(run.code, `crombolo ${args.join(' ')}\n${run.out}`).toBe(0)
   return run
 }
@@ -194,16 +198,7 @@ async function newSite(name: string) {
   mkdirSync(siteDir(name))
   await ok(name, ['init', '--name', 'Harbour', '--empty'])
   await ok(name, ['types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root'])
-  await ok(name, [
-    'content',
-    'new',
-    '/Home',
-    '--type',
-    'textPage',
-    '--set',
-    'title=Home',
-    '--publish',
-  ])
+  await ok(name, ['content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home'])
 }
 
 /** Every file called `name` in the site's folder, outside its packages. */
@@ -466,6 +461,7 @@ describe('a template edited locally and deployed to a remote', () => {
       RemotePermissions.Push,
       RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
+      RemotePermissions.ApplyChanges,
     ])
     const live = await serve('live-deploy', remoteSettings(false))
     const identity = identityFor(live)
@@ -485,7 +481,6 @@ describe('a template edited locally and deployed to a remote', () => {
       'textPage',
       '--set',
       'title=News',
-      '--publish',
     ])
 
     await editTemplate('laptop-deploy')
@@ -531,6 +526,7 @@ describe('media in two languages deployed to a remote', () => {
       RemotePermissions.Push,
       RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
+      RemotePermissions.ApplyChanges,
     ])
     const live = await serve('live-guides', remoteSettings(false))
     const identity = identityFor(live)
@@ -552,6 +548,7 @@ describe('media in two languages deployed to a remote', () => {
         sent = await cli('laptop-guides', ['site', 'deploy', '--yes'], await identity())
       }
       expect(sent.code, sent.out).toBe(0)
+      return sent.out
     }
     const held = async (name: string) => {
       const out = join(dir, name)
@@ -570,8 +567,8 @@ describe('media in two languages deployed to a remote', () => {
     })
 
     writeFileSync(join(media, 'hours.de-DE.guide'), 'länger offen')
-    await deploy('the German hours change')
-    expect(await held('guides-second')).toEqual({
+    const said = await deploy('the German hours change')
+    expect(await held('guides-second'), said).toEqual({
       'hours.guide': 'open',
       'hours.de-DE.guide': 'länger offen',
     })

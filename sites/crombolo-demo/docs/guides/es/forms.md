@@ -14,9 +14,13 @@ Lo que envía la gente es contenido: la base de datos de cada entorno guarda lo 
 ## Un primer formulario
 
 ```sh
-bunx crombolo types new tableBooking --kind form --name "Table booking"
-bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20
-bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings"
+bunx crombolo types new tableBooking --kind form --name "Table booking" \
+  --workspace "My changes" --new
+bunx crombolo types property add tableBooking guests --type numeric --name Guests --mandatory --min 1 --max 20 \
+  --workspace "My changes" --new
+bunx crombolo forms new tableBookings --type tableBooking --name "Table bookings" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 El tipo de un formulario nuevo empieza con un nombre y un correo. `forms new` escribe `components/forms/tableBookings.tsx`, que dibuja cada pregunta en orden y, al final, un botón. `forms list` muestra todos los formularios, con su tipo, su acción y cuántas respuestas guardan, y `forms show tableBookings` muestra uno.
@@ -38,12 +42,16 @@ Cada pregunta es una propiedad del tipo, y su tipo de datos decide qué rellena 
 
 ```sh
 bunx crombolo types property add tableBooking occasion --type dropdown --name Occasion \
-  --choice Birthday --choice Business
-bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive
-bunx crombolo types property update tableBooking guests --name "How many of you?"
-bunx crombolo types property move tableBooking allergies --after guests
-bunx crombolo types property rename tableBooking allergies diet
-bunx crombolo types property remove tableBooking diet
+  --choice Birthday --choice Business --workspace "My changes" --new
+bunx crombolo types property add tableBooking allergies --type textarea --name Allergies --sensitive \
+  --workspace "My changes" --new
+bunx crombolo types property update tableBooking guests --name "How many of you?" \
+  --workspace "My changes" --new
+bunx crombolo types property move tableBooking allergies --after guests \
+  --workspace "My changes" --new
+bunx crombolo types property rename tableBooking allergies diet --workspace "My changes" --new
+bunx crombolo types property remove tableBooking diet --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Cualquier pregunta admite `--mandatory`, `--autocomplete` para lo que rellena el navegador y `--sensitive` para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. `types property update` también admite `--regex` para lo que debe cumplir una respuesta, y `--mandatory-message` y `--regex-message` para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con `--choices-from-page`, o los elementos que hay debajo de uno del diccionario, con `--choices-from-dictionary`.
@@ -53,7 +61,9 @@ Una extensión instalada puede añadir sus propias clases de pregunta, que se us
 `types update` ajusta lo que vale para todo el formulario:
 
 ```sh
-bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500
+bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Un formulario enviado antes del primer valor se guarda como spam y, cuando tiene tantas respuestas como indica el segundo, no admite más.
@@ -62,10 +72,12 @@ Un formulario enviado antes del primer valor se guarda como spam y, cuando tiene
 
 ```sh
 bunx crombolo types property add tableBooking company --type textstring --name Company --mandatory \
-  --show-when occasion=Business
-bunx crombolo types property update tableBooking company --show-always
+  --show-when occasion=Business --workspace "My changes" --new
+bunx crombolo types property update tableBooking company --show-always \
+  --workspace "My changes" --new
 bunx crombolo types property update tableBooking company --show-when occasion=Business \
-  --show-when "guests>6" --when-any
+  --show-when "guests>6" --when-any --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 `--show-when` hace una pregunta solo cuando otra anterior tiene esa respuesta: `field=value`, o con `!=`, `>` o `<`. Da varias para que se cumplan todas, y añade `--when-any` para que baste con una. `--hide-when` hace lo contrario, y `--show-always` quita la condición. Una pregunta que no se hace nunca se guarda, se envíe lo que se envíe.
@@ -151,7 +163,8 @@ bunx crombolo components intercept bookings.book name=Ada email=ada@example.com 
 ## Esperar una aprobación
 
 ```sh
-bunx crombolo types update tableBooking --requires-approval
+bunx crombolo types update tableBooking --requires-approval --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Ahora cada respuesta espera en el Inbox hasta que alguien la aprueba o la rechaza. Lo que hace cada decisión es una función junto a la acción:
@@ -185,8 +198,11 @@ Se ejecutan en segundo plano. Si una sigue fallando, la respuesta lo dice, con *
 Un componente dibuja un formulario por su nombre, `<TableBookings />`. Para que los editores elijan qué formulario muestra una página, dale una propiedad con la que elegirlo:
 
 ```sh
-bunx crombolo types property add contentPage bookingForm --type formPicker --name "Booking form"
-bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings
+bunx crombolo types property add contentPage bookingForm --type formPicker --name "Booking form" \
+  --workspace "My changes" --new
+bunx crombolo content update "/Home/Visit us" --set bookingForm=tableBookings \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 La vista dibuja el que se haya elegido:
@@ -208,7 +224,9 @@ El formulario indica los valores que admite, `values: ['button']`, y qué usar c
 Un formulario puede usar un tipo de miembro, para que la gente se registre o cambie lo que el sitio sabe de ella. Nombra cada cosa que pide y no acepta nada más, se envíe lo que se envíe:
 
 ```sh
-bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp
+bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Una contraseña se comprueba con las reglas del sitio, se entrega a la acción y no se guarda en ningún otro lugar. [Un formulario de registro](/docs/walkthroughs/a-sign-up-form/) crea este.
@@ -229,7 +247,8 @@ Las respuestas se leen en tu nombre, así que inicia sesión primero. `entries l
 ## Quitar un formulario
 
 ```sh
-bunx crombolo forms remove tableBookings
+bunx crombolo forms remove tableBookings --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 Un formulario que elige una página o que dibuja un componente no se quita hasta que nada lo use. Sus respuestas se conservan.

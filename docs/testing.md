@@ -310,7 +310,7 @@ calls the functions directly.
   publisher's skip allowed and refused; an administrator's publish without approval, refused
   without a reason; a media workflow over a workspace of media only; a group's permission taken
   away, refused until `--new-owner`, the waiting workspace then published as the new owner; and an
-  import carrying a covered page sent for approval in a workspace, written with `--skip-workflows`
+  import carrying a covered page sent for approval as a change
   (story 695). The approval webhook hears each
   step.
 - `no-workflows.integration.ts` — the negative case (story 686), run on a site that never set a
@@ -1486,6 +1486,8 @@ One seed in four of the sequences below publishes each of its workspaces as such
 **Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
 One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
 
+**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
@@ -1802,9 +1804,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/publish-alone.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/publish-reads-no-addresses.test.ts` | `1119` | What a change made straight to Main does, records or refuses (7 tests) |
 | `tests/publish-reads-no-addresses.test.ts` | `1122` | A page's own times in Main (2 tests) |
-| `tests/publish-to-main-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/published-validator.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
-| `tests/publishing-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/publishing.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/read-only-group.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/releases-scheduled.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |

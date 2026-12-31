@@ -45,8 +45,8 @@ import {
   type ToFlags,
   toFlags,
 } from './hosted-schema.ts'
-import { heldIn } from './in-workspace.ts'
-import { type KindFlags, kindFlags, placeForFiles } from './kinds.ts'
+import { changeFlags, heldIn } from './in-workspace.ts'
+import { inMainFlags, type KindFlags, placeForFiles, siteKey } from './kinds.ts'
 import type { Io } from './site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseProblems, serversField } from './types.ts'
 import type { TypesConfig } from './workspace-types.ts'
@@ -261,6 +261,9 @@ export async function commitDefinitionEditUnnamed(
   }
 }
 
+const inContent = (config: TypesConfig, file: string): boolean =>
+  siteKey(config, file).startsWith('content/')
+
 /** A file a change writes; null removes it. */
 export interface FileEdit {
   file: string
@@ -307,8 +310,20 @@ export async function commitFileEdits(
     }
   }
   // Story 684: a workflow naming types and code or settings holds them in Main.
-  const place = await placeForFiles(config, edits, flags)
+  // No workspace holds content files: they are what `site apply` reads next, so they change here.
+  const content =
+    flags.workspace === undefined ? [] : edits.filter((e) => inContent(config, e.file))
+  const place = await placeForFiles(
+    config,
+    edits.filter((e) => !content.includes(e)),
+    flags,
+  )
   if ('workspace' in place) {
+    for (const { file, next } of content) {
+      if (next === null) await rm(file, { force: true })
+      else await writeFile(file, next)
+      io.say(`  changed in the folder now: ${siteKey(config, file)}`)
+    }
     io.say(heldIn(place.workspace))
     return {
       type: alias,
@@ -557,7 +572,8 @@ export const editFlags = {
     summary: 'change it, and leave applying it here to `crombolo types sync`',
   }),
   ...toFlags,
-  ...kindFlags,
+  ...changeFlags,
+  ...inMainFlags,
 }
 
 /** What every type-editing command answers with. */

@@ -208,10 +208,7 @@ beforeAll(async () => {
   })
   site.ok('types', 'sync')
   const page = (path: string, title: string) =>
-    site.ok(
-      ...['content', 'new', path, '--type', 'contentPage', '--set', `title=${title}`],
-      '--publish',
-    )
+    site.ok(...['content', 'new', path, '--type', 'contentPage', '--set', `title=${title}`])
   page('/Home', 'Welcome')
   page('/Home/Bread', 'Bread')
   await site.start()
