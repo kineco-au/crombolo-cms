@@ -15,6 +15,7 @@ import {
   type Sequence,
   sequenceOf,
   shortened,
+  untilOf,
   waitsFor,
 } from '../support/operation-sequences.ts'
 import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
@@ -33,8 +34,8 @@ const SAY = Bun.env.CROMBOLO_SEQUENCES === 'say'
 const MOST = 20
 
 /** As `operation-sequences-kept.ts` has it, to be kept there under a name. */
-const told = ({ tree, steps, between, ahead, once }: Sequence) =>
-  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}${once ? '  once: true,\n' : ''}  steps: [\n${inWords(
+const told = ({ tree, steps, between, ahead, once, until }: Sequence) =>
+  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}${once ? '  once: true,\n' : ''}${until ? '  until: true,\n' : ''}  steps: [\n${inWords(
     steps,
   )
     .map((step) => `    '${step}',`)
@@ -51,6 +52,7 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
       ...sequenceOf(seed),
       ahead: aheadOf(seed),
       once: onceOf(seed),
+      until: untilOf(seed),
       ...(between ? { between } : {}),
     }
     if (TREE && sequence.tree !== TREE) continue

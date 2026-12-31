@@ -1,15 +1,24 @@
 /**
  * Story 767: routes in Components. The row lists every address the site answers; a new one is
- * made from it, asks first when it turns a protection off, answers at once, and is deleted.
+ * made from it in a workspace, asks first when it turns a protection off, and answers once published.
  */
-import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
+import {
+  expect,
+  publishWorkspace,
+  settle,
+  signIn,
+  test,
+  treeRow,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 
-test('a route is made from the row, asked about, listed, answered and deleted', async ({
+test('a route is made from the row, asked about, listed, published, answered and deleted', async ({
   page,
 }) => {
   await signIn(page)
+  const workspace = await workInWorkspace(page)
   try {
     await page.goto('/crombolo/section/content/structure/routes')
     await settle(page)
@@ -38,7 +47,6 @@ export const stripe = route('/hooks/stripe', { POST: () => ok('taken') }, { csrf
     await expect(page).toHaveURL(/structure\/routes\?module=hooks\.ts/)
     await expect(screen.getByText('1 route')).toBeVisible()
     await expect(screen.locator('[slot="panel"]')).toContainText('Anyone may call it')
-    expect(await (await page.request.post('/hooks/stripe')).json()).toBe('taken')
 
     const tree = page.locator('crombolo-routes-tree')
     const row = tree.locator(treeRow('Routes')).first()
@@ -46,6 +54,10 @@ export const stripe = route('/hooks/stripe', { POST: () => ok('taken') }, { csrf
     await row.getByText('Routes', { exact: true }).first().click()
     await expect(list.getByRole('link', { name: '/hooks/stripe' })).toBeVisible()
     await expect(list.getByText('Takes posts from other sites')).toBeVisible()
+
+    expect((await page.request.post('/hooks/stripe')).status()).toBe(404)
+    await publishWorkspace(page, workspace)
+    expect(await (await page.request.post('/hooks/stripe')).json()).toBe('taken')
   } finally {
     await page.request.delete(`${FILES}/${encodeURIComponent('/routes/hooks.ts')}`)
   }

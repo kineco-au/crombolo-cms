@@ -1,8 +1,17 @@
 /**
- * Story 770: middleware in Components. The row lists what runs, in order; a new one is made from it,
- * runs at once, is moved before another, and is turned off and on.
+ * Story 770: middleware in Components. The row lists what runs, in order; a new one is made from it
+ * in a workspace, moved before another, and runs once published; Main turns one off and on.
  */
-import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
+import {
+  expect,
+  publishWorkspace,
+  settle,
+  signIn,
+  test,
+  treeRow,
+  workInMain,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 
@@ -15,10 +24,11 @@ export const mark = defineRequestMiddleware(
 )
 `
 
-test('a middleware is made from the row, listed, moved, and turned off and on', async ({
+test('a middleware is made from the row, listed, moved, published, and turned off and on', async ({
   page,
 }) => {
   await signIn(page)
+  const workspace = await workInWorkspace(page)
   const says = async () => (await page.request.get('/marked/x')).text()
   try {
     await page.goto('/crombolo/section/content/structure/middleware')
@@ -39,9 +49,10 @@ test('a middleware is made from the row, listed, moved, and turned off and on', 
     await screen.getByRole('button', { name: 'Save' }).click()
     await expect(page).toHaveURL(/structure\/middleware\?module=oldShop\.ts/)
     await expect(screen.getByText('1 middleware')).toBeVisible()
-    expect(await says()).toBe('Old shop')
+    expect(await says()).not.toBe('Old shop')
 
     const beside = await page.request.post(FILES, {
+      headers: workspace.headers,
       data: {
         name: 'region.ts',
         parent: { path: '/middleware' },
@@ -62,8 +73,12 @@ test('a middleware is made from the row, listed, moved, and turned off and on', 
 
     await list.getByRole('button', { name: 'Move Region up' }).click()
     await expect(list.getByRole('button', { name: 'Move Region up' })).toBeDisabled()
-    expect(await says()).toBe('Region')
 
+    await publishWorkspace(page, workspace)
+    await expect.poll(says).toBe('Region')
+    await workInMain(page)
+    await page.goto('/crombolo/section/content/structure/middleware')
+    await settle(page)
     // The switch's input is drawn over, so its box takes the click.
     await list.locator('uui-toggle[aria-label="Region"]').click()
     await expect(list.locator('uui-toggle[aria-label="Region"]')).not.toHaveAttribute('checked')

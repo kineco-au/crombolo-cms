@@ -11,6 +11,7 @@ import {
   type ChangedMiddleware,
   type ChangedRoutes,
   goesFields,
+  minute,
   type Published,
   publishWithoutApproval,
   publishWorkspaces,
@@ -24,7 +25,13 @@ import {
   toAcceptOf,
   whereField,
 } from './workspace-commands.ts'
-import { needsSchedules, requestCall, type ShownGoLive } from './workspace-requests.ts'
+import {
+  needsSchedules,
+  needsUntil,
+  requestCall,
+  type ShownGoLive,
+  untilAsked,
+} from './workspace-requests.ts'
 
 export const publishFlags = {
   accept: acceptFlag,
@@ -35,6 +42,11 @@ export const publishFlags = {
     summary: 'schedule it for this time instead, as an ISO date and time',
     helpValue: '<time>',
     exclusive: ['without-approval'],
+  }),
+  until: Flags.string({
+    summary:
+      'unpublish the pages it puts up again at this time, as an ISO date and time; none for never',
+    helpValue: '<time>|none',
   }),
   'accept-lossy': Flags.string({
     summary: 'a change that loses data, removes or renames, by its id or kind; repeatable',
@@ -70,6 +82,12 @@ export const publishFields = [
     nullable: true,
     description: 'with --at: when it goes live, or would (story 788)',
   },
+  {
+    name: 'until',
+    type: 'string',
+    nullable: true,
+    description: 'with --until: when the pages it puts up are unpublished, or would be',
+  },
   ...goesFields,
   ...scheduledFields,
   {
@@ -103,6 +121,7 @@ export interface PublishAsked {
   settle?: string[]
   'without-approval'?: boolean
   reason?: string
+  until?: string
 }
 
 /** Publishes these by their keys, now or at a time, saying first what they change of the site's code. */
@@ -113,14 +132,22 @@ export async function publishChosen(
   flags: PublishAsked,
   at?: Date,
 ) {
+  const until = untilAsked(flags.until, at)
+  if (until !== undefined) {
+    needsUntil(site)
+    if (keys.length > 1) throw new CliError('usage', 'Give --until to one workspace at a time.')
+  }
   const changes = await sayChanges(io, site, keys, flags)
   const done: Published = flags['without-approval']
     ? await publishWithoutApproval(io, site, keys[0] as string, {
         ...flags,
         reason: flags.reason as string,
+        until,
       })
-    : await publishWorkspaces(io, site, keys, flags, at)
-  return { ...done, ...changes }
+    : await publishWorkspaces(io, site, keys, { ...flags, until }, at)
+  if (!until || done.blockers.length > 0) return { ...done, ...changes }
+  io.say(`  unpublished again ${minute(until.toISOString())}`)
+  return { ...done, until: until.toISOString(), ...changes }
 }
 
 /** What they change of the site's routes, middleware and actions, said first (stories 723, 769, 771). */

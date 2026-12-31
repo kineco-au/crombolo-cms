@@ -1371,6 +1371,12 @@ export interface CoreTables {
     staged_changes: string | null
     state: Generated<string>
     tell_others: Default<Bool>
+    until_at: Timestamp | null
+    until_by: string | null
+    until_made: string | null
+    until_of: string | null
+    until_pages: string | null
+    until_with: string | null
     updated_at: Timestamp
     visibility: Generated<string>
   }

@@ -16,7 +16,7 @@ import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
 import { languageDeletion } from './language-delete-model.js'
 import { rereadLanguages } from './languages.js'
-import { inAWorkspace } from './workspace-rollback-condition.js'
+import { inAWorkspace } from './workspace-client.js'
 import { workspaceAddress } from './workspaces-state.js'
 
 const languages = callerOf('languages')

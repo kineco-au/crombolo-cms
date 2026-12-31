@@ -10,8 +10,9 @@ import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
-import { ApprovalRepository } from './approvals.ts'
+import { ApprovalRepository, written } from './approvals.ts'
 import { standIn, workspaceHolds } from './workspace-go-live.ts'
+import { type WorkspaceUntil, WorkspaceUntilRepository } from './workspace-until.ts'
 
 /**
  * `waiting` until it is decided: `merged` by its last approval, `sent-back` to whoever
@@ -96,6 +97,8 @@ export class WorkspaceRequestRepository {
     publishAt: Date | null
     accepted: readonly string[]
     heldBy?: string | null
+    /** Story 1117: when the pages it puts up come down again. */
+    until?: WorkspaceUntil | null | undefined
   }): Promise<WorkspaceRequest> {
     const key = crypto.randomUUID()
     await this.#db.q
@@ -113,6 +116,8 @@ export class WorkspaceRequestRepository {
       })
       .execute()
     const made = (await this.byKey(key)) as WorkspaceRequest
+    if (input.until)
+      await new WorkspaceUntilRepository(this.#db).set(input.workspaceId, input.until, made.key)
     const released = await this.#db.q
       .selectFrom('workspace')
       .select('release_id')
@@ -381,6 +386,49 @@ export class WorkspaceRequestRepository {
     await inboxChanged(this.#db)
   }
 
+  /**
+   * Story 1117: the change that takes down what a workspace put up is approved as that was: with
+   * its request, each workflow's part and what each said, sent by whoever set the time.
+   */
+  async approvedAs(from: number, to: number, sentBy: string): Promise<void> {
+    const q = this.#db.q
+    const held = await q
+      .selectFrom('workspace_request')
+      .selectAll()
+      .where('workspace_id', '=', from)
+      .where('stands_in', 'is', null)
+      .where('state', 'in', [...OPEN_REQUEST_STATES, 'merged'])
+      .orderBy('id', 'desc')
+      .executeTakeFirst()
+    if (!held) return
+    const { id: _, ...request } = held
+    const key = crypto.randomUUID()
+    await q
+      .insertInto('workspace_request')
+      .values({
+        ...written(request),
+        key,
+        workspace_id: to,
+        sent_by: normaliseUuid(sentBy),
+        state: 'approved',
+        note: null,
+        publish_at: null,
+        accepted: null,
+        outcome: null,
+        change_key: null,
+        finished_at: null,
+        held_by: null,
+        approved_at: written(request).approved_at ?? DbDate.toDb(new Date()),
+        passed_at: null,
+        // Its pages may go in Main before then, and are passed over.
+        approved_holds: null,
+      })
+      .execute()
+    const made = (await this.byKey(key)) as WorkspaceRequest
+    for (const part of await new ApprovalRepository(this.#db).ofWorkspaceRequest(Number(held.id)))
+      await new ApprovalRepository(this.#db).copyPart(part.id, made.id)
+  }
+
   /** Ends it, saying how; a merge names the change it made. */
   async finish(
     id: number,
@@ -402,6 +450,8 @@ export class WorkspaceRequestRepository {
       .execute()
     await new ApprovalRepository(this.#db).noLongerHeldForItsTime(id)
     const ended = await this.byId(id)
+    if (ended && state !== 'merged')
+      await new WorkspaceUntilRepository(this.#db).clear(ended.workspaceId, ended.key)
     if (ended) await standIn(this.#db, ended.workspaceId)
     await inboxChanged(this.#db)
   }

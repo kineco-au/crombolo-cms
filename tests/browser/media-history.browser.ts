@@ -1,10 +1,19 @@
 /**
  * Story 846: a media item's History tab. Each version has its picture, one is compared with the
- * current one and restored from the bar at the foot, and one is deleted for good with its file.
+ * current one and restored from the bar at the foot, in a workspace, and one is deleted for good with its file.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  goOnInNewWorkspace,
+  inMain,
+  publishWorkspace,
+  settle,
+  signIn,
+  test,
+  workInMain,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
@@ -38,22 +47,35 @@ test('a replaced picture is compared, restored and deleted for good', async ({ p
       },
     ]
   }
-  const made = await page.request.post(`${API}/media`, {
-    data: {
-      id: key,
-      mediaType: { id: image },
-      parent: null,
-      variants,
-      values: await file('before.png'),
-    },
-  })
+  const before = await file('before.png')
+  const made = await inMain(
+    page,
+    async (headers) =>
+      await page.request.post(`${API}/media`, {
+        headers,
+        data: {
+          id: key,
+          mediaType: { id: image },
+          parent: null,
+          variants,
+          values: before,
+        },
+      }),
+  )
   expect(made.status(), await made.text()).toBe(201)
-  const saved = await page.request.put(`${API}/media/${key}`, {
-    data: { variants, values: await file('after.png') },
-  })
+  const after = await file('after.png')
+  const saved = await inMain(
+    page,
+    async (headers) =>
+      await page.request.put(`${API}/media/${key}`, {
+        headers,
+        data: { variants, values: after },
+      }),
+  )
   expect(saved.status(), await saved.text()).toBeLessThan(300)
 
-  await page.goto(`/crombolo/section/media/workspace/media/edit/${key}/invariant/view/history`)
+  const address = `/crombolo/section/media/workspace/media/edit/${key}/invariant/view/history`
+  await page.goto(address)
   const tab = page.locator('crombolo-media-history-tab')
   const versions = tab.getByRole('region', { name: 'Versions' }).locator('button.version')
   await expect(versions).toHaveCount(2, { timeout: 30_000 })
@@ -66,7 +88,19 @@ test('a replaced picture is compared, restored and deleted for good', async ({ p
 
   const bar = page.locator('umb-workspace-footer')
   await expect(bar.getByRole('button', { name: /^Save/ })).toHaveCount(0)
-  await bar.getByRole('button', { name: 'Restore', exact: true }).click()
+  await bar
+    .getByRole('button', { name: /^Restore/ })
+    .last()
+    .click()
+  // Restored in a workspace, as Main asks; a replaced file is Main's to keep and to delete.
+  const workspace = await goOnInNewWorkspace(page)
+  await settle(page)
+  await expect(versions).toHaveCount(3, { timeout: 30_000 })
+  await workInMain(page)
+  await page.reload()
+  await settle(page)
+  await publishWorkspace(page, workspace)
+  await page.goto(address)
   await expect(versions).toHaveCount(3)
   await expect(versions.first()).toContainText('Current')
 
@@ -79,9 +113,9 @@ test('a replaced picture is compared, restored and deleted for good', async ({ p
   await expect(dialog).toHaveCount(0)
   await expect(versions).toHaveCount(2)
 
-  // The tab takes the place of Umbraco's box on the Info view, and Save is back in the bar.
+  // The tab takes the place of Umbraco's box on the Info view, and the bar's own button is back.
   await page.goto(`/crombolo/section/media/workspace/media/edit/${key}/invariant/view/info`)
   await expect(page.locator('umb-media-workspace-view-info')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('umb-media-history-workspace-info-app')).toHaveCount(0)
-  await expect(bar.getByRole('button', { name: /^Save/ }).first()).toBeVisible()
+  await expect(bar.getByRole('button', { name: /^Edit in workspace/ })).toBeVisible()
 })

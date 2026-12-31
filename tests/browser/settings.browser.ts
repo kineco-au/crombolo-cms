@@ -2,7 +2,14 @@
  * The Settings section's content type editor, against the real backoffice.
  */
 import type { Page } from '@playwright/test'
-import { expect, openSharedCode, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  openSharedCode,
+  publishWorkspace,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 
 interface EditorState {
   uri: string
@@ -49,6 +56,7 @@ async function openView(page: Page): Promise<EditorState> {
 
 test('the view editor reads TSX, and checks it against the site’s own types', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/template/create/parent/template-root/null',
   )
@@ -113,6 +121,7 @@ test('the view editor colours a type, a component, a function and a Tailwind cla
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/template/create/parent/template-root/null',
   )
@@ -172,13 +181,16 @@ export default function Template({ model }: PageProps) {
   }).toPass({ timeout: 20_000 })
 })
 
-test('a new partial view starts from a TSX skeleton; a stylesheet and a script save as files', async ({
+test('a new partial view starts from a TSX skeleton; a stylesheet and a script are published as files', async ({
   page,
 }) => {
   const id = Math.random().toString(36).slice(2, 7)
-  const api = async <T>(path: string) =>
-    (await (await page.request.get(`/umbraco/management/api/v1${path}`)).json()) as T
   await signIn(page)
+  const workspace = await workInWorkspace(page)
+  const api = async <T>(path: string) =>
+    (await (
+      await page.request.get(`/umbraco/management/api/v1${path}`, { headers: workspace.headers })
+    ).json()) as T
 
   const save = async (name: string) => {
     const field = page.getByRole('textbox', { name: 'Enter a name...' })
@@ -206,17 +218,18 @@ test('a new partial view starts from a TSX skeleton; a stylesheet and a script s
   expect(partial.name).toBe(`nav${id}.tsx`)
   expect(partial.content).toContain('export default function Partial')
 
-  // Stylesheet and script: saved under their own folders, served on the site
+  // Stylesheet and script: saved under their own folders, served on the site once published
   await page.goto(
     '/crombolo/section/content/code/workspace/stylesheet/create/parent/stylesheet-root/null',
   )
   await expect(editor).toBeVisible()
   await save(`site${id}`)
-  expect((await page.request.get(`/css/site${id}.css`)).status()).toBe(200)
 
   await page.goto('/crombolo/section/content/code/workspace/script/create/parent/script-root/null')
   await expect(editor).toBeVisible()
   await save(`site${id}`)
+  await publishWorkspace(page, workspace)
+  expect((await page.request.get(`/css/site${id}.css`)).status()).toBe(200)
   expect((await page.request.get(`/scripts/site${id}.js`)).status()).toBe(200)
 })
 

@@ -356,6 +356,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'workspace-publish',
         // Story 788: a workspace given a time.
         'workspace-schedules',
+        'workspace-until',
         'workspaces',
         'changes',
         // Story 729: a change staged under its own name.

@@ -3,7 +3,7 @@
  * way back; Structure and Code each open their own tree, which shows beside
  * their editors and nowhere else; addresses from before still open.
  */
-import { expect, settle, signIn, test, treeRow } from './fixtures.ts'
+import { expect, settle, signIn, test, treeRow, workInWorkspace } from './fixtures.ts'
 
 const SETTINGS = '/crombolo/section/settings'
 const STRUCTURE_TREE = 'section-sidebar:Crombolo.SectionSidebarMenu.Structure'
@@ -120,6 +120,7 @@ test('an address from before still opens, beside the right tree', async ({ page 
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
 
   // A stylesheet's: Components', with Shared code open (story 524).
+  await workInWorkspace(page)
   await page.goto(`${SETTINGS}/workspace/stylesheet/create/parent/stylesheet-root/null`)
   await expect(page).toHaveURL(/\/section\/content\/structure\/workspace\/stylesheet\//)
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()

@@ -57,11 +57,14 @@ import {
   agreementOf,
   allSkipped,
   formButton,
+  passedOverWords,
   publishingDoes,
   schedulingButtons,
   schedulingLines,
   schedulingState,
   stillTicked,
+  takesDownAgain,
+  untilWrong,
   SCHEDULING_WORDS as WORDS,
 } from './workspace-scheduling-model.js'
 import { workspacesChanged } from './workspaces-state.js'
@@ -87,7 +90,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     workspace: { attribute: false },
     /** Or a release's. */
     release: { attribute: false },
-    /** Or when one was published at its time, `{ at, wentLive }`. */
+    /** Or one published at its time, or with a time to unpublish: `{ at, by, wentLive, until, passedOver }`. */
     published: { attribute: false },
     /** Told what was done: `{ did: 'published' | 'scheduled' | 'sent' | 'rejected', changeId?, forApproval? }`. */
     done: { attribute: false },
@@ -99,6 +102,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
     _settled: { state: true },
     _when: { state: true },
     _picked: { state: true },
+    _until: { state: true },
+    _untilPicked: { state: true },
     _skip: { state: true },
     _changing: { state: true },
     _met: { state: true },
@@ -133,6 +138,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
     this._settled = []
     this._when = 'now'
     this._picked = { date: '', time: '' }
+    this._until = 'none'
+    this._untilPicked = { date: '', time: '' }
     this._skip = []
     this._changing = false
     this._met = undefined
@@ -268,6 +275,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       note: this.#note,
       when: this._when,
       at: date && time ? `${date}T${time}` : '',
+      until: this.#untilAsked(),
       skip: this._skip,
       accept,
     })
@@ -298,6 +306,32 @@ export class CromboloSchedulingElement extends UmbLitElement {
   /** Whether it is sent for approval, or with every approval skipped, published by the same call. */
   get #sends() {
     return Boolean(this._read?.covered)
+  }
+
+  /** Whether a time to unpublish may be given: a workspace's, that puts a page up. */
+  get #offersUntil() {
+    return Boolean(this.workspace) && takesDownAgain(this._read?.plan) !== ''
+  }
+
+  /** The time picked to unpublish; null for *No time*, and undefined where none is asked. */
+  #untilAsked() {
+    if (!this.#offersUntil) return undefined
+    return this._until === 'time' ? (pickedTime(this._untilPicked) ?? null) : null
+  }
+
+  get #isOpen() {
+    return schedulingState(this.#about) === 'open'
+  }
+
+  /** Whether *At a time* is chosen with no time yet. */
+  get #untilMissing() {
+    return this.#offersUntil && this._until === 'time' && !pickedTime(this._untilPicked)
+  }
+
+  #untilChanged(change) {
+    Object.assign(this, change)
+    this._says = ''
+    if (this.#sends && !this.#untilMissing) void this.#check()
   }
 
   #pick(when) {
@@ -344,6 +378,14 @@ export class CromboloSchedulingElement extends UmbLitElement {
         this._says = GO_LIVE_WORDS.past
         return
       }
+      // Asked where its row is shown; left as it is otherwise.
+      const until = this.#sends || this._changing || this.#isOpen ? this.#untilAsked() : undefined
+      const wrong = untilWrong(until ?? (this._changing ? '' : this.workspace?.until), at)
+      if (wrong) {
+        this._says = wrong
+        if (!this.#sends && !this._changing && !this.#isOpen) this.#change(at ? 'time' : 'until')
+        return
+      }
       const lost = this.workspace?.approvedAt ? lostRoutes(this._read.diff.routes) : []
       const accept = [...lost.map((route) => route.accept), ...this._ticked]
       const { key } = this.#one
@@ -351,7 +393,12 @@ export class CromboloSchedulingElement extends UmbLitElement {
       try {
         answer = await (this.#sends
           ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
-          : (this.release ? releasesApi : workspacesApi).publish(key, { at, accept, ...more }))
+          : (this.release ? releasesApi : workspacesApi).publish(key, {
+              at,
+              until,
+              accept,
+              ...more,
+            }))
       } catch (error) {
         const { conflicts, operationStatus, scheduled } = error.body ?? {}
         if (Array.isArray(conflicts) && conflicts[0]?.with) {
@@ -395,12 +442,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const { goLive } = this.#one
     if (action === 'publish') return this.#go()
     if (action === 'mine' || action === 'settle') return this.#go(goLive.at)
-    if (action === 'time') {
-      this._changing = true
-      this._when = 'time'
-      this._picked = goLive ? inputsOf(goLive.at) : { date: '', time: '' }
-      return
-    }
+    if (action === 'time') return this.#change('time')
     return this.#does(async () => {
       if (action === 'withdraw') await withdrawWorkspace(this, this.workspace)
       else if (this.release) {
@@ -408,6 +450,16 @@ export class CromboloSchedulingElement extends UmbLitElement {
         this.#changed()
       } else await unschedule(this.workspace)
     })
+  }
+
+  /** Its times to be changed: both, or with `until` only when it is unpublished. */
+  #change(what) {
+    const { goLive, until } = this.#one
+    this._changing = what
+    this._when = what === 'time' ? 'time' : 'now'
+    this._picked = goLive && what === 'time' ? inputsOf(goLive.at) : { date: '', time: '' }
+    this._until = until ? 'time' : 'none'
+    this._untilPicked = until ? inputsOf(until) : { date: '', time: '' }
   }
 
   /** A conflict with Main, or with its copy on another site, settled. */
@@ -528,23 +580,53 @@ export class CromboloSchedulingElement extends UmbLitElement {
     </label>`
   }
 
-  #timeInputs(part) {
+  #timeInputs(part, picked = this._picked, change = (more) => this.#time(more)) {
     const input = (type, label) => html`<label class="time">
       <span class="quiet">${label}</span>
       <input
         type=${type}
         aria-label=${`${part}, ${label.toLowerCase()}`}
-        .value=${this._picked[type]}
-        @input=${(event) => this.#time({ [type]: event.currentTarget.value })}
+        .value=${picked[type]}
+        @input=${(event) => change({ [type]: event.currentTarget.value })}
       />
     </label>`
     return html`${input('date', GO_LIVE_WORDS.date)}${input('time', GO_LIVE_WORDS.time)}<span class="zone quiet">${zoneWords()}</span>`
   }
 
+  /** Story 1117: when the pages it puts up are unpublished again. */
+  #unpublishing() {
+    if (!this.#offersUntil) return nothing
+    const radio = (when, label) => html`<label class="pick">
+      <input
+        type="radio"
+        name="until"
+        .checked=${this._until === when}
+        @change=${() => this.#untilChanged({ _until: when })}
+      />
+      ${label}
+    </label>`
+    return this.#row(
+      WORDS.unpublish,
+      takesDownAgain(this._read.plan),
+      html`<fieldset class="when">
+          <legend class="unseen">${WORDS.unpublish}</legend>
+          ${radio('none', WORDS.noTime)} ${radio('time', WORDS.atTime)}
+        </fieldset>
+        ${
+          this._until === 'time'
+            ? this.#timeInputs(WORDS.unpublish, this._untilPicked, (more) =>
+                this.#untilChanged({ _untilPicked: { ...this._untilPicked, ...more } }),
+              )
+            : nothing
+        }`,
+    )
+  }
+
   /** The parts of what it does said under the count. */
   #doing() {
     const { does, also } = publishingDoes(this._read.plan, this._read.diff.files)
-    return html`${does}${also.map((line) => html`<span class="also">${line}</span>`)}`
+    const over = passedOverWords(this.workspace?.passedOver)
+    return html`${does}${(over ? [...also, over] : also).map((line) => html`<span class="also">${line}</span>`)}`
   }
 
   #conflict(conflict, other, mayKeep) {
@@ -799,6 +881,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
           </fieldset>
           ${timed ? this.#timeInputs(part) : nothing}`,
       )}
+      ${this.#unpublishing()}
       ${covered ? this.#approval() : nothing}
       ${
         asks
@@ -850,11 +933,17 @@ export class CromboloSchedulingElement extends UmbLitElement {
                 label: formButton({
                   part,
                   when: this._when,
+                  until: this.#offersUntil && this._until === 'time',
                   covered,
                   asked: this._asked,
                   staged,
                 }),
-                disabled: !may || holds || !this.#ready() || (timed && !pickedTime(this._picked)),
+                disabled:
+                  !may ||
+                  holds ||
+                  !this.#ready() ||
+                  (timed && !pickedTime(this._picked)) ||
+                  this.#untilMissing,
                 onClick: () => this.#go(timed ? pickedTime(this._picked) : undefined),
               },
             )}`
@@ -879,15 +968,26 @@ export class CromboloSchedulingElement extends UmbLitElement {
         this.release
           ? WORDS.publish
           : publishingDoes(this._read?.plan, this._read?.diff.files).part,
-        this._read ? this.#doing() : '',
+        this._read ? this.#doing() : passedOverWords(this.published?.passedOver),
         html`<div class="stands">
             <span>${lines.says}</span>
             ${lines.due ? html`<span class="quiet">${lines.due}.</span>` : nothing}
             ${lines.warning ? html`<span class="warned" role="status">${lines.warning}.</span>` : nothing}
           </div>
           ${lines.by ? html`<span title=${this.#one?.goLive ? longMoment(this.#one.goLive.at) : nothing}>${personOf(lines.by)}</span>` : nothing}
-          ${this._changing ? html`<div class="when">${this.#timeInputs(WORDS.publish)}</div>` : nothing}`,
+          ${this._changing === 'time' ? html`<div class="when">${this.#timeInputs(WORDS.publish)}</div>` : nothing}`,
       )}
+      ${
+        this._changing
+          ? this.#unpublishing()
+          : lines.until
+            ? this.#row(
+                WORDS.unpublish,
+                takesDownAgain(this._read?.plan),
+                html`<div class="stands"><span>${lines.until}</span></div>`,
+              )
+            : nothing
+      }
       ${
         lines.approval
           ? this.#row(
@@ -913,9 +1013,13 @@ export class CromboloSchedulingElement extends UmbLitElement {
                 },
                 {
                   kind: 'primary',
-                  label: WORDS.schedule,
-                  disabled: !ready || !pickedTime(this._picked),
-                  onClick: () => this.#go(pickedTime(this._picked)),
+                  label: this._changing === 'time' ? WORDS.schedule : WORDS.publish,
+                  disabled:
+                    !ready ||
+                    this.#untilMissing ||
+                    (this._changing === 'time' && !pickedTime(this._picked)),
+                  onClick: () =>
+                    this.#go(this._changing === 'time' ? pickedTime(this._picked) : undefined),
                 },
               )
             : this.#buttons(

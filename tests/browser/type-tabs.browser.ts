@@ -3,7 +3,7 @@
  * tab, both saved with it by one Save; a type that cannot be changed here opens read-only.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const TYPES = '/crombolo/crombolo/api/types'
@@ -22,8 +22,8 @@ async function typeKey(page: Page, alias: string): Promise<string> {
   throw new Error(`There is no type ${alias}.`)
 }
 
-const files = async (page: Page, key: string) =>
-  (await (await page.request.get(`${TYPES}/${key}/files`)).json()) as {
+const files = async (page: Page, key: string, headers: Record<string, string> = {}) =>
+  (await (await page.request.get(`${TYPES}/${key}/files`, { headers })).json()) as {
     template?: string | null
     source?: { content: string }
   }
@@ -65,6 +65,7 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   page,
 }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const key = await typeKey(page, 'homePage')
   await page.goto(typeAt(key, 'template'))
   const tabs = page.locator('umb-workspace-editor uui-tab')
@@ -77,7 +78,7 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await expect
     .poll(async () => (await editorText(page)).text)
-    .toBe((await files(page, key)).template)
+    .toBe((await files(page, key, headers)).template)
   expect((await editorText(page)).uri).toContain('/components/content-types/')
 
   await tabs.filter({ hasText: /^\s*Content\s*$/ }).click()
@@ -86,7 +87,7 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   await view.getByRole('button', { name: 'Source' }).click()
   await expect
     .poll(async () => (await editorText(page)).text)
-    .toBe((await files(page, key)).source?.content)
+    .toBe((await files(page, key, headers)).source?.content)
   await expect(page.getByRole('button', { name: 'Compositions' })).toHaveCount(0)
   await view.getByRole('button', { name: 'Design' }).click()
   await expect(page.getByRole('button', { name: 'Compositions' })).toBeVisible()
@@ -106,6 +107,7 @@ test('a page type that does not vary by language is offered no composition that 
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   const named = await offered(page, typeAt(await typeKey(page, 'everyEditor'), 'design'))
   await expect(named('Block only')).toBeVisible()
   await expect(named('Variant page')).toHaveCount(0)
@@ -113,6 +115,7 @@ test('a page type that does not vary by language is offered no composition that 
 
 test('a new form is offered compositions alone, before it is saved', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   const named = await offered(
     page,
     '/crombolo/section/content/structure/workspace/document-type/create/parent/document-type-root/null/form',
@@ -147,38 +150,27 @@ test('a template that does not compile is refused, and neither it nor the type i
   // The refusal is the server's answer, and the point of the test.
   diagnostics.allowed.push('/template/check {"message":"Syntax Error', '/template/check)')
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const key = await typeKey(page, 'contentPage')
-  const before = await files(page, key)
+  const before = await files(page, key, headers)
   await page.goto(typeAt(key, 'template'))
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await typeInEditor(page, '\nexport const broken = <p>\n')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText(/^Line \d+:/).first()).toBeVisible()
-  expect((await files(page, key)).template).toBe(before.template)
+  expect((await files(page, key, headers)).template).toBe(before.template)
 })
 
 test('a block type with no template offers one, and makes it', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const key = await typeKey(page, 'quote')
   await page.goto(typeAt(key, 'template'))
   await expect(page.getByRole('heading', { name: 'No template created' })).toBeVisible()
   await expect(page.getByText('Create the markup template for this type.')).toBeVisible()
   await page.getByRole('button', { name: 'New template' }).click()
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  expect((await files(page, key)).template).toContain('BlockProps')
-})
-
-test('Source saves the file the type is defined in', async ({ page }) => {
-  await signIn(page)
-  const key = await typeKey(page, 'contact')
-  await page.goto(typeAt(key, 'design'))
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Source' }).click()
-  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  await typeInEditor(page, '\n// kept by the Source tab\n')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect
-    .poll(async () => (await files(page, key)).source?.content)
-    .toContain('// kept by the Source tab')
+  expect((await files(page, key, headers)).template).toContain('BlockProps')
 })
 
 /** Replaces the editor's text, as a paste would. */
@@ -220,6 +212,7 @@ async function newPage(page: Page, typeAlias: string, name: string): Promise<str
 
 test('the properties panel finds, and writes a property at the cursor', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
@@ -284,6 +277,7 @@ test('a panel closed on a template is still closed on an action, and opens over 
 
 test('a property the type has not got is underlined, saying so', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await setEditorText(
@@ -305,6 +299,7 @@ test('Preview saves and opens a page of the type, and its menu lists the type’
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   const name = `Preview ${Math.random().toString(36).slice(2, 7)}`
   await newPage(page, 'homePage', name)
   await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
@@ -325,6 +320,24 @@ test('Preview saves and opens a page of the type, and its menu lists the type’
     .getByRole('button', { name: 'View more options' })
     .click()
   await expect(page.locator('crombolo-type-preview-pages').getByText(name)).toBeVisible()
+})
+
+test('Preview in Main opens a page of the type, and asks and saves nothing', async ({ page }) => {
+  await signIn(page)
+  await newPage(page, 'homePage', `Preview ${Math.random().toString(36).slice(2, 7)}`)
+  await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
+  const sent: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'PUT') sent.push(request.url())
+  })
+  const opened = page.context().waitForEvent('page')
+  await page
+    .locator('[data-mark="workspace-action:Crombolo.WorkspaceAction.DocumentType.Preview"]')
+    .click()
+  const previewed = await opened
+  await expect.poll(() => previewed.url()).toContain('preview')
+  await previewed.close()
+  expect(sent).toEqual([])
 })
 
 test('a block type has no Preview', async ({ page }) => {

@@ -6,7 +6,7 @@
  * changes asks first.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, settle, signIn, test, workInWorkspace, workspaceSwitch } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
@@ -130,6 +130,7 @@ test('an editor with unsaved changes asks before switching; staying leaves every
   await signIn(page)
   const name = `Stay ${Math.random().toString(36).slice(2, 7)}`
   await openWorkspace(page, name)
+  const here = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
@@ -157,7 +158,7 @@ test('an editor with unsaved changes asks before switching; staying leaves every
   await expect(prompt).toBeVisible()
   await prompt.locator('uui-button#cancel').click()
   await expect(prompt).toHaveCount(0)
-  await expect(workspaceSwitch(page)).toContainText('Main')
+  await expect(workspaceSwitch(page)).toContainText(here.name)
   await expect(nameInput).toHaveValue('Changed, not saved')
   expect(await chosen(page)).toEqual([])
 

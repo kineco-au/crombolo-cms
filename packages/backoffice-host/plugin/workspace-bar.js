@@ -64,7 +64,7 @@ export class CromboloLiveCondition extends UmbConditionBase {
   async #check() {
     this.#asked += 1
     const asked = this.#asked
-    const answer = this.#unique && !this.#isNew ? await liveOf(this.#unique) : undefined
+    const answer = this.#unique && this.#isNew === false ? await liveOf(this.#unique) : undefined
     // Answered after the page was left: there is nothing to permit.
     if (asked !== this.#asked || !this.config) return
     this.permitted = barShows(standingOf(answer, this.#culture), this.config.match)

@@ -17,6 +17,7 @@ export class CromboloLiveLineElement extends UmbLitElement {
     _culture: { state: true },
   }
   #stop
+  #isNew
 
   constructor() {
     super()
@@ -28,6 +29,14 @@ export class CromboloLiveLineElement extends UmbLitElement {
           this._culture = variant?.culture ?? null
         },
         'crombolo-live-line-culture',
+      )
+      this.observe(
+        context?.isNew,
+        (isNew) => {
+          this.#isNew = isNew
+          this.#read()
+        },
+        'crombolo-live-line-new',
       )
     })
   }
@@ -51,7 +60,8 @@ export class CromboloLiveLineElement extends UmbLitElement {
 
   async #read() {
     const { unique } = this
-    if (!LIVE_KINDS.includes(this.entityType)) return
+    // Of one not saved yet there is nothing to ask.
+    if (!LIVE_KINDS.includes(this.entityType) || this.#isNew !== false) return
     const answer = await liveOf(unique)
     if (this.unique === unique) this._answer = answer
   }

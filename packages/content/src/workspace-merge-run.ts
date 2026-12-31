@@ -55,6 +55,7 @@ import {
   PagesInHand,
   PublicAccessRepository,
   PublishBlockedError,
+  type PutUp,
   placesIn,
   ReadAhead,
   type SaveDocumentInput,
@@ -105,6 +106,7 @@ import {
   mergedField,
   type PageMergePlan,
   planWorkspaceMerge,
+  putUpBy,
   type SettledFor,
   SHARED_DRAFT,
   settledBy,
@@ -166,7 +168,7 @@ export interface WorkspaceMergeOptions {
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
-  closing?(tx: Db, change: { id: string; key: string }): Promise<void>
+  closing?(tx: Db, change: { id: string; key: string; pages: WorkspacePagesDone }): Promise<void>
   /**
    * Story 1000: runs what follows the commit, and answers whether it could. What it couldn't do is
    * its own to say and to do later: the publish was made.
@@ -182,6 +184,9 @@ export interface WorkspaceMergeOptions {
    */
   release?: { id: number; name: string }
 }
+
+/** Story 1117: by workspace id, the pages each put up, and the keys of those it took down. */
+export type WorkspacePagesDone = ReadonlyMap<number, { up: PutUp[]; down: ReadonlySet<string> }>
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
 export interface WorkspaceFileMerging {
@@ -625,6 +630,14 @@ async function planFor(
     settled,
     where,
   )
+  // Story 1117: what is gone, or down already, is passed over.
+  if (workspace.changeOnly && workspace.takesDown)
+    return {
+      pages: plan.pages.filter((p) => p.unpublish),
+      pending: [],
+      conflicts: [],
+      findings: [],
+    }
   plan.findings.push(...changedInBin(plan))
   plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
@@ -1271,6 +1284,7 @@ export async function runWorkspaceMerge(
         const applying = new Set((options.appliedChanges ?? []).map((c) => c.key))
         // Story 783: what each workspace did to its pages, kept apart for its own event.
         const said: PageOutcome[][] = []
+        const pagesDone = new Map<number, { up: PutUp[]; down: ReadonlySet<string> }>()
         let saying: PageOutcome[] = []
         /**
          * A page's schedule set in Main and held by the merge's change. Story 423: one a
@@ -1418,6 +1432,10 @@ export async function runWorkspaceMerge(
               )
           }
           if (refusals.length > 0) break
+          pagesDone.set(workspace.id, {
+            up: putUpBy(plan),
+            down: new Set(plan.pages.flatMap((p) => (p.unpublish ? [p.page.key] : []))),
+          })
           const writer = shared.reading({
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
@@ -1575,7 +1593,8 @@ export async function runWorkspaceMerge(
               mergedPages(said[n] ?? []),
               options.scheduledFor,
             )
-          if (!options.rehearse) await options.closing?.(tx, { id: changeId, key: made.key })
+          if (!options.rehearse)
+            await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
         }
         for (const each of written) await each.atEnd?.()
         if (!options.rehearse) await reached('publish:all-written')

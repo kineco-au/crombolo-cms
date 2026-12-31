@@ -4,11 +4,11 @@
  * language as a draft, asking first when it would replace unpublished changes. Story 714: from
  * the bar at the foot, a merge is one entry with its comments, and the list is five a page.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, inMain, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
-test('a page’s history in one language, compared and restored as a draft', async ({ page }) => {
+test('a page’s history in one language, compared and restored in a workspace', async ({ page }) => {
   await signIn(page)
   const types = (await (
     await page.request.get(`${API}/tree/document-type/root?take=100`)
@@ -29,15 +29,19 @@ test('a page’s history in one language, compared and restored as a draft', asy
       { culture: 'da-DK', segment: null, name: `Historie ${suffix}` },
     ],
   })
-  const made = await page.request.post(`${API}/document`, {
-    data: { ...body('Welcome home', 'Velkommen'), documentType: { id: typeId }, parent: null },
+  const key = await inMain(page, async (headers) => {
+    const made = await page.request.post(`${API}/document`, {
+      headers,
+      data: { ...body('Welcome home', 'Velkommen'), documentType: { id: typeId }, parent: null },
+    })
+    expect(made.status(), await made.text()).toBe(201)
+    return made.headers()['umb-generated-resource'] as string
   })
-  expect(made.status(), await made.text()).toBe(201)
-  const key = made.headers()['umb-generated-resource'] as string
+  const { headers } = await workInWorkspace(page)
   const save = async (en: string, da: string) => {
-    const read = await page.request.get(`${API}/document/${key}`)
+    const read = await page.request.get(`${API}/document/${key}`, { headers })
     const saved = await page.request.put(`${API}/document/${key}`, {
-      headers: { 'if-match': read.headers().etag ?? '*' },
+      headers: { ...headers, 'if-match': read.headers().etag ?? '*' },
       data: body(en, da),
     })
     expect(saved.status(), await saved.text()).toBeLessThan(300)
@@ -48,33 +52,31 @@ test('a page’s history in one language, compared and restored as a draft', asy
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/en-US/view/history`)
   const tab = page.locator('crombolo-history-tab')
   const versions = tab.getByRole('region', { name: 'Versions' }).getByRole('button')
-  // English: the draft and the page as made, not the save that changed Danish alone.
+  // English: the current one and Main's, not the save that changed Danish alone.
   await expect(versions).toHaveCount(2, { timeout: 30_000 })
-  await expect(versions.first()).toContainText('Draft')
+  await expect(versions.first()).toContainText('Current')
 
   const compare = tab.getByRole('region', { name: 'Compare' })
-  // The first has nothing before it; compared with the draft, it is the earlier side.
+  // The first has nothing before it; compared with the current one, it is the earlier side.
   await compare
     .locator('uui-select[label="Compared with"] select')
-    .selectOption({ label: 'The draft' })
+    .selectOption({ label: 'Current' })
   await expect(compare.locator('.del')).toHaveText('home')
   await expect(compare.locator('.add')).toHaveText('back')
 
   const bar = page.locator('umb-workspace-footer')
   await expect(bar.getByRole('button', { name: /^Save/ })).toHaveCount(0)
-  await bar.getByRole('button', { name: /^Restore English.* as draft$/ }).click()
+  await bar.getByRole('button', { name: /^Restore English/ }).click()
   const dialog = page.locator('umb-confirm-modal')
-  await expect(dialog).toContainText("aren't published")
-  await dialog.getByRole('button', { name: 'Replace draft and restore' }).click()
+  await expect(dialog).toContainText('Restoring replaces these changes')
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(versions).toHaveCount(3)
 
-  const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+  const now = (await (await page.request.get(`${API}/document/${key}`, { headers })).json()) as {
     values: Array<{ culture: string | null; value: unknown }>
-    variants: Array<{ state: string }>
   }
   expect(now.values.find((v) => v.culture === 'en-US')?.value).toBe('Welcome home')
   expect(now.values.find((v) => v.culture === 'da-DK')?.value).toBe('Hej')
-  expect(now.variants.every((v) => v.state === 'Draft')).toBe(true)
 
   // The tab takes the place of Umbraco's box on the Info view.
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/en-US/view/info`)
@@ -163,6 +165,7 @@ test('a merge is one entry, compared with the version before it, its comments be
 
 test('a restore across a changed type says first what it keeps', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
   ).json()) as { items: Array<{ id: string; name: string }> }
@@ -190,7 +193,7 @@ test('a restore across a changed type says first what it keeps', async ({ page }
     containers: [],
     properties: [title],
   }
-  const made = await page.request.post(`${API}/document-type`, { data: type })
+  const made = await page.request.post(`${API}/document-type`, { headers, data: type })
   expect(made.status(), await made.text()).toBe(201)
   const content = (values: Record<string, string>) => ({
     template: null,
@@ -203,30 +206,34 @@ test('a restore across a changed type says first what it keeps', async ({ page }
     variants: [{ culture: null, segment: null, name: `Restored ${suffix}` }],
   })
   const created = await page.request.post(`${API}/document`, {
+    headers,
     data: { ...content({ words: 'Before' }), documentType: { id: typeId }, parent: null },
   })
   expect(created.status(), await created.text()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
   const changed = await page.request.put(`${API}/document-type/${typeId}`, {
+    headers,
     data: { ...type, properties: [title, property('summary', 'Summary')] },
   })
   expect(changed.status(), await changed.text()).toBe(200)
   const saved = await page.request.put(`${API}/document/${key}`, {
-    headers: { 'if-match': '*' },
+    headers: { ...headers, 'if-match': '*' },
     data: content({ words: 'After', summary: 'Added later' }),
   })
   expect(saved.status(), await saved.text()).toBe(200)
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/invariant/view/history`)
   const bar = page.locator('umb-workspace-footer')
-  await bar.getByRole('button', { name: 'Restore as draft' }).click({ timeout: 30_000 })
+  await bar.getByRole('button', { name: 'Restore', exact: true }).click({ timeout: 30_000 })
   const dialog = page.locator('umb-confirm-modal')
   await expect(dialog).toContainText('Kept, as it was added later: Summary')
-  await dialog.getByRole('button', { name: 'Replace draft and restore' }).click()
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect
     .poll(async () => {
-      const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+      const now = (await (
+        await page.request.get(`${API}/document/${key}`, { headers })
+      ).json()) as {
         values: Array<{ alias: string; value: unknown }>
       }
       return Object.fromEntries(now.values.map((v) => [v.alias, v.value]))
