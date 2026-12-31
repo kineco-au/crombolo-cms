@@ -185,7 +185,10 @@ entry naming "<Extension>, for <person>" (story 325).
 165). The entry is written inside the change's own transaction, so a page or
 media change without its entry cannot happen. If the entry cannot be written,
 the change fails with it, because both live in the same database. A media
-entry reads as it always has: category `media`, the same actions.
+entry reads as it always has: category `media`, the same actions. So does one made in a
+workspace or by its publish, and a Library item's names an `Element` (story 1165). Until 0.118.0
+those two named media a `Document` in category `content`, and a publish a Library item too: entries
+written then are left as they are.
 
 **Everything else is written after the change** it records has been
 committed. That covers people, settings, sign-ins and the command line's own

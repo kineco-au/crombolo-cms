@@ -33,6 +33,7 @@ import {
   BASELINE_NODE_STATE,
   type BinnedWith,
   binnedBelow,
+  type ContentKind,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -2561,10 +2562,10 @@ export function createWorkspaceOperations(
 }
 
 /** Each write's audit entry, saying which workspace it was made in. */
-export function workspaceAuditSink(name: string): EventSink {
+export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink {
   return {
     async record(tx, event, actor) {
-      const entry = auditEntryFor(event, actor)
+      const entry = auditEntryFor(event, actor, kind)
       const audit = new AuditLog(tx)
       const subject =
         event.type === 'deleted'

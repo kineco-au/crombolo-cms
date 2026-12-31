@@ -462,6 +462,21 @@ const ALIVE_MS = 2_000
 /** Further behind than this many changes, the media cache is emptied rather than replayed. */
 export const MEDIA_REPLAY_LIMIT = 5_000
 
+/** Story 1165: tells a media cache what changed since a checkpoint, without waiting for the poll. */
+export async function mediaToldSince(
+  db: Db,
+  media: NonNullable<CachePollerOptions['media']>,
+  from: number,
+): Promise<void> {
+  const latest = await latestCheckpoint(db)
+  if (latest - from > MEDIA_REPLAY_LIMIT) return media.clear()
+  for (const { kind, payload } of await instructionsBetween(db, from, latest)) {
+    const effects = instructionEffects(kind, payload)
+    if (effects.media === 'clear') media.clear()
+    else if (effects.media !== 'keep') media.apply(effects.media)
+  }
+}
+
 /**
  * Polls `cache_instruction` from where this node came in; own instructions are
  * skipped. Where the database can notify, a write wakes it at once and the

@@ -952,6 +952,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | done | — |
 | `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | done | 1116, 1148 |
 | `1164` | What is undone in a workspace leaves the other media as they are (0.118.0) | should | S | done | 1163 |
+| `1165` | Media published from a workspace is served at once, and logged as media (0.118.0) | should | S | done | — |
 
 
 ### Epic T — Types and templates
