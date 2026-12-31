@@ -132,15 +132,25 @@ describe('one site copied over another', () => {
 })
 
 describe('two folders with one database', () => {
-  test('are not copied over each other', async () => {
+  test('are not copied over each other, and no workspace is sent between them', async () => {
     const sites = await new TwoSites().make({ a: {}, b: {} })
     try {
       await sites.fill('a')
       const shared = readFileSync(sites.at('a', '.env'), 'utf8')
       writeFileSync(sites.at('b', '.env'), shared)
-      const refused = await sites.run('a', ['push', '--to', 'b', '--yes', '--backup-taken'])
-      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
-      expect(refused.all).toContain('keep their content in the same database')
+      const before = await sites.holds('a')
+      for (const args of [
+        ['push', '--to', 'b', '--yes', '--backup-taken'],
+        ['workspace', 'push', 'Only a', '--to', 'b', '--yes'],
+        ['workspace', 'pull', 'Only a', '--from', 'b', '--yes'],
+        ['workspace', 'pull', '--from', 'b', '--yes'],
+        ['workspace', 'open', 'Only new', '--from', 'b', '--yes'],
+      ]) {
+        const refused = await sites.run('a', args)
+        expect(refused.code, refused.all).toBe(ERROR_KINDS.refused.exitCode)
+        expect(refused.all).toContain('keep their content in the same database')
+      }
+      expect(await sites.holds('a')).toEqual(before)
     } finally {
       sites.close()
     }

@@ -50,7 +50,7 @@ import {
   writeAgentsFile,
   writeSiteProfiles,
 } from './agents.ts'
-import { databaseNamed } from './database-named.ts'
+import { databaseNamed, refuseOneDatabase } from './database-named.ts'
 import {
   counted,
   describeBytes,
@@ -363,13 +363,10 @@ export async function copySite(
       hint: 'Run it in a site folder, or name one with --from.',
     })
   if (from.kind === 'local' && to.kind === 'local' && !(to.here && !hasSite())) {
-    const one = databaseNamed(await deps.configOf(from.dir))
-    if (one === databaseNamed(await deps.configOf(to.dir)))
-      throw new CliError(
-        'refused',
-        `${from.name} and ${to.name} keep their content in the same database, so nothing was copied.`,
-        { hint: 'Give each its own database in the settings in its folder.' },
-      )
+    // One after the other: each is asked while its own settings are in force.
+    const one = { name: from.name, database: databaseNamed(await deps.configOf(from.dir)) }
+    const other = { name: to.name, database: databaseNamed(await deps.configOf(to.dir)) }
+    refuseOneDatabase(one, other, 'copied')
   }
   // A hosted side is signed in to as from here, whichever folder is the other side.
   useSettingsOf(process.cwd())

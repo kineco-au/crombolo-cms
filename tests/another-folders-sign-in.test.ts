@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { packageInRoot, prepareRoot, recordExtension } from '@crombolo/backoffice-host'
 import { VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { openSecret } from '../packages/server/src/secrets.ts'
+import { openSecret, sealSecret } from '../packages/server/src/secrets.ts'
 import { TwoSites } from './support/two-sites.ts'
 
 setDefaultTimeout(120_000)
@@ -119,5 +119,40 @@ describe('what a site keeps under its secret key', () => {
     const [row] = await sites.rows('b', 'SELECT * FROM extension_setting')
     const { sealed } = JSON.parse(String(row?.value))
     expect(openSecret(sealed, SECRET('b').CROMBOLO_SECRET_KEY)).toBe('abc123')
+  })
+
+  test('the key its e-mail is sent with, typed in Settings', async () => {
+    const sent: Array<string | null> = []
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        sent.push(request.headers.get('authorization'))
+        return Response.json({ id: 'sent' })
+      },
+    })
+    try {
+      const url = `http://127.0.0.1:${server.port}/`
+      const stored = {
+        ...{ provider: 'custom', from: 'no-reply@b.example', url, keyFor: `custom|${url}|` },
+        keySealed: sealSecret('the-key', SECRET('b').CROMBOLO_SECRET_KEY),
+      }
+      await sites.rows(
+        'b',
+        `INSERT INTO key_value (key, value, update_date) VALUES ('crombolo:email', '${JSON.stringify(stored)}', '2026-12-31T00:00:00.000Z')`,
+      )
+      writeFileSync(
+        sites.at('b', 'crombolo.config.ts'),
+        "export default { siteName: 'b.example', members: { resetPasswordPage: '/set-password' } }\n",
+      )
+      await sites.ok('b', 'members', 'new', 'sam@example.com', '--type', 'member')
+      const reset = ['members', 'reset-password', 'sam@example.com']
+      for (const [site, ...more] of [['b'], ['a', '--profile', 'b']] as const) {
+        sent.length = 0
+        await sites.ok(site, ...reset, ...more)
+        expect(sent, site).toEqual(['Bearer the-key'])
+      }
+    } finally {
+      server.stop(true)
+    }
   })
 })

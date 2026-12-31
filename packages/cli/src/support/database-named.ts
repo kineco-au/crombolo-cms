@@ -2,6 +2,7 @@
 import { realpathSync } from 'node:fs'
 import type { CromboloConfig } from '@crombolo/server'
 import { setting } from '@crombolo/server/settings'
+import { CliError } from '../errors.ts'
 
 const HERE = /^(localhost|127\.0\.0\.1|\[::1\]|)$/
 
@@ -24,4 +25,18 @@ export function databaseNamed(
   } catch {
     return `postgres ${address}`
   }
+}
+
+/** Refuses two sites on this machine that are one, as what is sent would land where it is. */
+export function refuseOneDatabase(
+  one: { name: string; database?: string },
+  other: { name: string; database?: string },
+  nothingWas = 'sent',
+): void {
+  if (one.database === undefined || one.database !== other.database) return
+  throw new CliError(
+    'refused',
+    `${one.name} and ${other.name} keep their content in the same database, so nothing was ${nothingWas}.`,
+    { hint: 'Give each its own database in the settings in its folder.' },
+  )
 }
