@@ -546,12 +546,13 @@ describe('the Crombolo demo, in English', () => {
       ['/es/tutoriales', '¿Prefieres el panel?', '¿Prefieres la línea de comandos?'],
     ] as const) {
       const halves = linksIn(mainOf((await page(list)).html)).filter(
-        // A page's history and its times are for the back office alone.
+        // A page's history and its times, and asking for a publish, are for the back office alone.
         (href) =>
           href.endsWith('-in-the-back-office') &&
-          href !== `${list}/go-back-and-plan-ahead-in-the-back-office`,
+          href !== `${list}/go-back-and-plan-ahead-in-the-back-office` &&
+          href !== `${list}/request-to-publish-in-the-back-office`,
       )
-      expect(halves).toHaveLength(15)
+      expect(halves).toHaveLength(14)
       for (const office of halves) {
         const command = office.replace('-in-the-back-office', '')
         const there = mainOf((await page(command)).html)
