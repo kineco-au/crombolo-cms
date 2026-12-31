@@ -1032,6 +1032,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | done | 1111 |
 | `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | done | — |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | done | 977 |
+| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | done | 1130, 1131 |
 
 
 ### Epic U — The Components tab
