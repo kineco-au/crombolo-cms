@@ -36,6 +36,6 @@ The failing test: `tests/command-ends-cli.test.ts`, with an extension that takes
 
 ## Acceptance criteria
 
-- [ ] `workspace publish` of an extension's setting ends once it has published, on SQLite and on Postgres.
-- [ ] So does any command that closes a site while an extension of it is starting.
-- [ ] What it left running is stopped, and no process of the extension outlives the command.
+- [x] `workspace publish` of an extension's setting ends once it has published, on SQLite and on Postgres.
+- [x] So does any command that closes a site while an extension of it is starting.
+- [x] What it left running is stopped, and no process of the extension outlives the command.

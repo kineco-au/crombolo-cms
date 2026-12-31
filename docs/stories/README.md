@@ -169,6 +169,7 @@ requests, only server-side and build-time front ends can call it.
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
+| `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
 
 ### Epic J — Forms
 
@@ -262,9 +263,7 @@ files kept as the committed record nobody has to open.
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | ready | 1264 |
-| `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | in progress | — |
 | `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
-| `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | in progress | — |
 | `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | backlog | 1264 |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | backlog | 1267 |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |

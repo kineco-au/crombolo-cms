@@ -24,7 +24,7 @@ A site's database is chosen by `CROMBOLO_DB`, or by `dialect` in `crombolo.confi
 | `upgrade check` | "181 automatic" | nothing was waiting |
 | `upgrade ledger` | nothing | the site had a history |
 
-`content find` and `backup` were right. What each command kept of itself in the audit log went to the SQLite file. By reading, `restore` looked there for servers still running, and so named none, and the purge of an extension's data found nothing to purge.
+`content find` and `backup` were right. What each command kept of itself in the audit log went to the SQLite file. By reading, `restore` looked there for servers still running, and so named none, and the purge of an extension's data found nothing to purge. With this mended, `restore` on such a site was tried beside a server on the same database, and named it.
 
 **Who:** a site that says `dialect: 'postgres'` in `crombolo.config.ts` with no `CROMBOLO_DB` in its environment. The documents set `CROMBOLO_DB`, and with it everything was right. **Since** the first releases: `status` and `upgrade` from 0.3.0, `audit list` from 0.27.0. **Until this release:** set `CROMBOLO_DB=postgres`, delete the `crombolo.sqlite` that was made in the site's folder, and run `upgrade` again.
 
@@ -36,7 +36,7 @@ Each command gives the database it opens the dialect its site's config says: `st
 
 ## Acceptance criteria
 
-- [ ] `status`, `audit list`, `upgrade` with its check, plan and ledger, `maintenance`, the purge of an extension's data and `restore` act on the database the config names.
-- [ ] A command's own entry in the audit log is kept there.
-- [ ] No SQLite file is made in the folder of a site on Postgres.
-- [ ] A test refuses a database opened for a site without the dialect its config says.
+- [x] `status`, `audit list`, `upgrade` with its check, plan and ledger, `maintenance`, the purge of an extension's data and `restore` act on the database the config names.
+- [x] A command's own entry in the audit log is kept there.
+- [x] No SQLite file is made in the folder of a site on Postgres.
+- [x] A test refuses a database opened for a site without the dialect its config says.
