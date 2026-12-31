@@ -270,7 +270,8 @@ export interface PublishingDeps {
   db: Db
   /** Where the request came from, for the audit log: the back office's or the command line's. */
   origin?: Omit<ActorOrigin, 'via'>
-  documents(workspace?: Workspace): DocumentOperations | undefined
+  /** With `toAsk`, the operations a change made to be asked for is made with (story 1211). */
+  documents(workspace?: Workspace, toAsk?: boolean): DocumentOperations | undefined
   /** A workspace's Library operations: an item there is brought back as a page is. */
   elements(workspace: Workspace): ElementOperations | undefined
   workspaceOnly(): boolean
@@ -1116,10 +1117,11 @@ export function createPublishing(deps: PublishingDeps) {
     if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
     if (action === 'schedule' && (asked.publishAt || asked.unpublishAt))
       return refusedAnswer([SCHEDULE_THE_WORKSPACE], 'check', { ...dry, kind: 'conflict' })
-    if (await mayNotAt(deps.documents(workspace), principal, action, asked, pages ?? []))
+    const ops = deps.documents(workspace, asked.asChange)
+    if (await mayNotAt(ops, principal, action, asked, pages ?? []))
       return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     const barred = await languagesRefused(
-      deps.documents(workspace),
+      ops,
       principal,
       action,
       asked,
@@ -1142,7 +1144,6 @@ export function createPublishing(deps: PublishingDeps) {
         warnings: [],
         ...dry,
       }
-    const ops = deps.documents(workspace)
     if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
     const done = await work(ops, principal, action, asked, key, exists, workspace.id)
     if (!done.ok) {

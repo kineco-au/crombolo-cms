@@ -442,17 +442,6 @@ export async function workflowApproves(
   return covering.size > 0
 }
 
-/** Story 1118: `workflowApproves` of a change begun in Main, for several pages: by a page's node id. */
-export async function approvesFromMain(
-  db: Db,
-): Promise<(nodeId: number, act: 'publish' | 'unpublish') => Promise<boolean>> {
-  const all = (await readWorkflows(db)).map((s) => s.workflow)
-  if (all.length === 0) return async () => false
-  const { chainOfNode, aliasOfNode } = placesIn(db, new NodeRepository(db))
-  return async (nodeId, act) =>
-    coveringPage(all, [await chainOfNode(nodeId)], await aliasOfNode(nodeId), [act]).size > 0
-}
-
 /** Story 669: a write to Main where coverage reads it: its chains, its type and its page. */
 async function placeOfWrite(
   nodes: NodeRepository,

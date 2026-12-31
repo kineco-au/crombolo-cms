@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { backTo } from '../packages/backoffice-host/plugin/change-page-model.js'
 import {
+  dialogLabel,
   MADE_ACTIONS,
   madeForPageManifests,
   offers,
@@ -49,6 +50,14 @@ describe('the buttons of a page in Main (story 1118)', () => {
     expect(
       has(page(true, { ...both, may: { ...may, unpublish: false }, asks: { unpublish: true } })),
     ).toEqual(['Publish…', 'Request to unpublish…'])
+  })
+
+  test('the dialog for the languages says the same', () => {
+    expect(
+      ['unpublish', 'bring-back'].flatMap((action) =>
+        [false, true].map((asks) => dialogLabel(action, asks)),
+      ),
+    ).toEqual(['Unpublish', 'Request to unpublish', 'Publish', 'Request to publish'])
   })
 
   test('which languages is asked of a page in several, and not of one', () => {

@@ -367,6 +367,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
   change in, and each change in it needs what publishing it would.
 - **Someone who may not** asks the groups that may, with *Request to publish* (story `1138`, [workspaces](workspaces.md#request-to-publish-story-1138)). It is shared with each group asked from then on, so its people may work in it as any member may, with their own rights to what it holds.
+- **From a page in Main** whoever may update it may make the change that takes it down or brings it back, to be asked for (story `1211`). Publishing that change needs *Unpublish* or *Publish*, as before.
 - Each workspace answers `mayPublish` for the person asking; the back office's Publish
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).

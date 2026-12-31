@@ -1,20 +1,37 @@
 /**
  * Story 792: the back office's own toast, "Saved to <workspace>", in place of "Document saved"
- * and its like. *Publish…* leads to the workspace's *Scheduling* (story 1115); where the change
- * was made in Main and this tab stays there, *Open* opens the item in the workspace, in a tab of
+ * and its like. *Publish…*, or *Request to publish…* (story 1211), leads to the workspace's
+ * *Scheduling* (story 1115); where the change was made in Main and this tab stays there, *Open* opens the item in the workspace, in a tab of
  * its own (`saved-in-model.js`). Installed by `workspaces.js`.
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
-import { moveAndSay, SAVED_IN_WORDS, savedToasts, savesSaid, sayKept } from './saved-in-model.js'
+import {
+  moveAndSay,
+  SAVED_IN_WORDS,
+  savedInPublish,
+  savedToasts,
+  savesSaid,
+  sayKept,
+} from './saved-in-model.js'
 import { currentSide } from './sides.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { currentWorkspace, tabWorkspace } from './workspace-client.js'
+import { currentWorkspace, readAlone, tabWorkspace } from './workspace-client.js'
 import { showScheduling } from './workspaces-state.js'
 
 export class CromboloSavedInElement extends LitElement {
-  static properties = { data: { attribute: false } }
+  static properties = { data: { attribute: false }, _publish: { state: true } }
+
+  willUpdate(changed) {
+    if (changed.has('data') && this.data?.key && !this.data.href) void this.#read(this.data.key)
+  }
+
+  /** The button waits for the workspace read alone, which says whether it may only be asked for. */
+  async #read(key) {
+    const view = await readAlone({ key })
+    if (this.data?.key === key) this._publish = savedInPublish(view)
+  }
 
   render() {
     if (!this.data) return nothing
@@ -23,9 +40,9 @@ export class CromboloSavedInElement extends LitElement {
       ${
         this.data.href
           ? html`<a href=${this.data.href} target="_blank" rel="noopener">${SAVED_IN_WORDS.open}</a>`
-          : this.data.key
+          : this._publish
             ? html`<uui-button
-                label=${SAVED_IN_WORDS.publish}
+                label=${this._publish}
                 @click=${() => showScheduling(this.data.key)}
               ></uui-button>`
             : nothing

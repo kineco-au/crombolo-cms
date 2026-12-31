@@ -9,6 +9,7 @@ import { moment } from './changes-list-model.js'
 import { actionButton } from './dialog-actions.js'
 import { personOf } from './person.js'
 import { workspacesApi } from './workspace-client.js'
+import { requestLabel } from './workspace-request-model.js'
 import { SCHEDULING_WORDS as WORDS } from './workspace-scheduling-model.js'
 import { schedulingStyles } from './workspace-scheduling-styles.js'
 
@@ -36,6 +37,8 @@ export class CromboloNotificationsElement extends LitElement {
   static properties = {
     /** A workspace's view: one that may be asked for, or was. */
     workspace: { attribute: false },
+    /** What publishing it does: *Publish*, or *Unpublish* where it only takes pages down. */
+    part: { type: String },
     /** Whether all but the groups is as it must be to ask. */
     ready: { type: Boolean },
     /** Asks for it: `{ groups, note }`. */
@@ -122,7 +125,7 @@ export class CromboloNotificationsElement extends LitElement {
     <div class="row ends">
       ${actionButton({
         kind: 'primary',
-        label: WORDS.request,
+        label: requestLabel(this.part),
         disabled: !this.ready || chosen.length === 0,
         onClick: () => this.request({ groups: chosen, note: this.#note }),
       })}

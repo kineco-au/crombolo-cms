@@ -3631,8 +3631,8 @@ export async function createServer(
     mayStage: (principal, workspace) => importRights(principal, workspace),
     workspaceOnly: () => config.mainWorkspaceOnly === true,
     // Story 785: the publishing request's page operations, in Main or a workspace.
-    documents: (workspace) =>
-      workspace ? core.operations.documentsIn(workspace) : core.operations.documents,
+    documents: (workspace, toAsk) =>
+      workspace ? core.operations.documentsIn(workspace, toAsk) : core.operations.documents,
     elements: (workspace) => core.operations.elementsIn(workspace),
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,

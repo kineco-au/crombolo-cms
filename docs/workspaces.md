@@ -2089,6 +2089,8 @@ Someone who may not publish all a workspace holds asks the people who may, where
 - ***Notifications*** stands below *Scheduling* on the workspace's page, and on the page of a change with no workspace (`workspace-notifications.js`). *Groups* has a tick box for every user group that may publish all of it, by itself:
   Someone who may only by two groups together isn't found by it, and may still publish it. Where no group may, it says so and there is no button. *Note* is optional, and at least one group stays ticked.
 - **The button beside the workspace's name** reads *Request to publish* for whoever may only ask, and leads there.
+  So do *Publish (n)* in the switch's menu, *Publish…* in the message after a save and *Publish* in Main's list of workspaces (story 1211). A workspace says `mayAsk` only when it is read alone (`readAlone`), so each of these reads it.
+- **A change that only takes pages down** is asked for with *Request to unpublish* (`requestLabel`).
 - **The groups a person takes out** are remembered for that person (`publish_request_choice`), and are unticked the next time. A group made since is ticked.
 - **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
   A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may
@@ -2620,9 +2622,15 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     name, and Main is as it was until the change is published from its page, which opens.
   - A page in several languages asks which first, with Umbraco's dialogs.
   - `GET /in-main?page=<key>&page=<key>`, a hundred at most, says of each page the reader may open
-    whether it is `live`, in which of the languages they work in, and what they `may` do, by the rule
-    `GET /{key}/live/{page}` has: a workflow whose approval covers the act stands in for the right to
-    it. A tree's rows are asked for together (`main-standing.js`).
+    whether it is `live`, in which of the languages they work in, what they `may` do, by their own
+    right to it, and what it `asks` of them: true of an act for whoever may change the page and lacks
+    the right. A tree's rows are asked for together (`main-standing.js`).
+  - **Someone who may change the page and not publish it (story 1211)** has *Request to unpublish…* and
+    *Request to publish…* in their place, with a workflow or without. A press makes the same change,
+    which they request ([above](#request-to-publish-story-1138)) or, where a workflow covers it, send
+    for approval. With `asChange` alone, taking the page down or bringing it back needs *Update* and
+    not *Unpublish* or *Publish*; publishing the change needs them as before. In a workspace
+    and in Main the act is refused as it was. Someone who may not change the page has neither.
 - **The trees and lists.** Copying, moving, sorting, deleting, unpublishing several, renaming a file, putting
   back a version, and setting who may see a page ask the same before anything is sent
   (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked

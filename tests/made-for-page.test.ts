@@ -60,9 +60,9 @@ const workspacesOf = async (who: Harness) =>
 
 const offered = async (who: Harness, ...pages: string[]) =>
   (
-    await who.json<{ items: Array<{ key: string; live: boolean; may: unknown; asks: unknown }> }>(
-      `${WORKSPACES}/in-main?${new URLSearchParams(pages.map((page) => ['page', page]))}`,
-    )
+    await who.json<{
+      items: Array<{ key: string; live: boolean; cultures: unknown[]; may: unknown; asks: unknown }>
+    }>(`${WORKSPACES}/in-main?${new URLSearchParams(pages.map((page) => ['page', page]))}`)
   ).items
 
 /** All that publishing it asks to be accepted, accepted. */

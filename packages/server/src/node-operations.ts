@@ -145,8 +145,11 @@ export interface NodeOperations {
   tracker: RedirectTracker
   approvals: Approvals
   documents: DocumentOperations
-  /** The document operations in a workspace (story 375). */
-  documentsIn(workspace: Workspace): DocumentOperations
+  /**
+   * The document operations in a workspace (story 375). With `toAsk` (story 1211), a page may be
+   * taken down or put up there by whoever may change it, for a change someone else publishes.
+   */
+  documentsIn(workspace: Workspace, toAsk?: boolean): DocumentOperations
   /** Story 726: Main's document operations that check a write and make none. */
   checks: DocumentOperations
   /** Story 726: a workspace's, that check a write and make none. */
@@ -573,6 +576,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const documentsIn = (
     workspace: Workspace,
     checkOnly: DocumentOperationsOptions['checkOnly'] = false,
+    toAsk = false,
   ): DocumentOperations =>
     createWorkspaceOperations(
       {
@@ -581,7 +585,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         refusalReason,
         checkItem,
         protectedPage,
-        approvedHere: (principal, key, act) => workflowApproves(db, workspace, principal, key, act),
+        approvedHere: async (principal, key, act) =>
+          toAsk || (await workflowApproves(db, workspace, principal, key, act)),
         ...(checkOnly ? { checkOnly } : {}),
         ...(workspace.asPublished ? { publishesHere: true } : {}),
       },
@@ -1041,7 +1046,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     comments,
     translations,
     documents,
-    documentsIn: (workspace: Workspace) => documentsIn(workspace),
+    documentsIn: (workspace: Workspace, toAsk = false) => documentsIn(workspace, false, toAsk),
     checks,
     checksIn,
     mediaIn,

@@ -18,6 +18,7 @@ import { forScreen, publishingForScreen } from './screen-words.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
+import { publishLabel } from './workspace-request-model.js'
 
 export { callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders }
 
@@ -148,13 +149,14 @@ export function mergeRows(workspaces) {
               ? { enabled: false, why: goLiveTag(w.goLive).says }
               : {
                   enabled: true,
-                  why: `Publish ${w.name}`,
+                  why: `${publishLabel(w)} ${w.name}`,
                 }
       return {
         key: w.key,
         name: w.name,
         colour: colourOf(w.key),
         status,
+        label: publishLabel(w),
         merge,
       }
     })
@@ -250,7 +252,7 @@ export function menuFor({ current, workspaces, changes, state = 'open' }) {
       items.push({
         action: 'publish',
         section: 'actions',
-        label: `Publish (${changes})`,
+        label: `${publishLabel(view)} (${changes})`,
       })
     items.push({ action: 'address', section: 'actions', label: 'Open at its address' })
   }
@@ -957,6 +959,15 @@ export const workspacesApi = {
   /** The request it waits on, if any, and its earlier ones, newest first. */
   request: (key) => call(`/${key}/request`),
 }
+
+/**
+ * One of the list read alone, where it may be one to ask for: `mayAsk` is in its own answer only
+ * (`withAsk`). Undefined for any other.
+ */
+export const readAlone = async (listed) =>
+  listed && !listed.covered && !listed.sent
+    ? await workspacesApi.view(listed.key).catch(() => undefined)
+    : undefined
 
 /**
  * Story 723: how many changes a workspace holds to merge, from `changes` (its pages, moves and
