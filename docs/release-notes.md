@@ -68,6 +68,7 @@ point at `docs/stories/`.
 
 ### Member types, workflows and languages
 
+- **A switch pressed twice quickly ends as you pressed it last (1300).** In *Settings → Workflows*, a workflow turned off and pressed again before the site had answered stayed off, since 0.106.0. Meanwhile the switch looked off, and a screen reader was told that it was on. In *Components → Middleware* the second press was ignored, since 0.110.0. The last press now counts, and the switch says one thing. The switch that lets an import go on without its missing media files also goes back now if the site refuses it. No migration.
 - **A hosted site's workflows and member types are set from the command line (1256).** `crombolo workflows` (`list`, `show`, `check`, `new`, `update`, `remove`, `stage …`) and `crombolo types … --kind member` take `--profile <name>`. They change the hosted site alone, at once, for an administrator, with no folder of the site here. `--to` changes both, as before.
 - **A member type's field that members have filled in is removed only once that is accepted (1256).** The refusal names the field and how many members have an answer in it, and `--accept <id>` goes ahead. More answers by then are refused again.
 - **For people who host Crombolo (1256, 946):** `setDefinitions`, `setLanguage` and `removeLanguage` from `@crombolo/crombolo/host` set member types and languages on a site in use, from a process beside its servers, with no restart. `contentCheck()` answers `missingLanguages`. `docs/api.md`, "Setting member types and languages".
