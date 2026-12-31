@@ -1,11 +1,13 @@
 import { WORKFLOW_KIND_WORDS } from '@crombolo/core'
 import { BaseCommand } from '../../base.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import { openRequests, siteWorkflows } from '../../support/workflows.ts'
 
 /** The site's approval workflows (story 251). */
 export default class WorkflowsList extends BaseCommand {
   static override summary = "the site's approval workflows"
   static override examples = ['<%= config.bin %> workflows list']
+  static override flags = { ...thereFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -33,11 +35,13 @@ export default class WorkflowsList extends BaseCommand {
   } as const
 
   async run() {
-    await this.parse(this.ctor)
-    const { config, workflows } = await siteWorkflows()
+    const { flags } = await this.parse(WorkflowsList)
+    const { config, workflows } = await siteWorkflows(flags)
     const items = []
+    const there = await config.there?.workflows()
     for (const workflow of workflows) {
-      const waiting = (await openRequests(config, workflow)) ?? null
+      const waiting =
+        (there ? there.waiting[workflow.alias] : await openRequests(config, workflow)) ?? null
       items.push({
         alias: workflow.alias,
         name: workflow.name,

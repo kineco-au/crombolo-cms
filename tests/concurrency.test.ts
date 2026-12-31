@@ -417,6 +417,7 @@ describe('contention through the server', () => {
   test.skipIf(dialectUnderTest !== 'postgres')(
     'another node holding the lock times the wait out through Postgres itself',
     async () => {
+      aboutMain('1119')
       const site = await withLockTimeout('0.3', () => treeSite())
       sites.push(site)
       const key = await createPage(site, 'Home')

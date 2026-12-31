@@ -964,7 +964,12 @@ export async function importSchema(
   db: Db,
   config: CromboloConfig,
   boot: { nodeId: string; nodeState: NodeSchemaState },
-  options: { dryRun?: boolean; materialise?: boolean; forceRetireTypes?: boolean } = {},
+  options: {
+    dryRun?: boolean
+    materialise?: boolean
+    forceRetireTypes?: boolean
+    answersAccepted?: readonly string[]
+  } = {},
 ): Promise<SchemaImportResult> {
   // A caller that has just written into the directory says not to, or the store's
   // older copy would be laid over its write.
@@ -992,6 +997,7 @@ export async function importSchema(
     running: true,
     redirects: true,
     ...(options.forceRetireTypes ? { forceRetireTypes: true } : {}),
+    ...(options.answersAccepted ? { answersAccepted: options.answersAccepted } : {}),
   })
   return {
     materialised,

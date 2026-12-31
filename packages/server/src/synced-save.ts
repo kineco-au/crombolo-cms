@@ -47,6 +47,10 @@ export async function savedSynced(
     kept?(tx: Db): Promise<unknown>
     forceRetireTypes?: boolean
     redirects?: boolean
+    /** What members filled in that may go; what else would go is refused. */
+    answersAccepted?: readonly string[] | undefined
+    /** With no member saved meanwhile. */
+    holdsMembers?: boolean
   },
 ): Promise<SyncedSave> {
   const held = filesHeldBack(config)
@@ -73,6 +77,7 @@ export async function savedSynced(
           copied: true,
           ...(change.redirects ? { redirects: true } : {}),
           ...(change.forceRetireTypes ? { forceRetireTypes: true } : {}),
+          ...(change.answersAccepted ? { answersAccepted: change.answersAccepted } : {}),
         },
       )
       if (!wasTaken(report))
@@ -82,6 +87,7 @@ export async function savedSynced(
       return { ok: true as const }
     },
     {
+      holdsMembers: change.holdsMembers === true,
       async first(on) {
         const copy = on as DefinitionDirs
         await change.edit(copy)

@@ -230,6 +230,7 @@ export {
 export * from './group-page-access.ts'
 export * from './holding-page.ts'
 export * from './holding-page-built-in.ts'
+export * from './host-definitions.ts'
 export * from './host-token.ts'
 export type { GroupEdited, GroupRemoved } from './hosted-groups.ts'
 export * from './identity-provider-overrides.ts'
@@ -330,6 +331,7 @@ export {
 export * from './middleware.ts'
 export { COMPONENT_MIDDLEWARE } from './middleware-api.ts'
 export { middlewareOffline } from './middleware-offline.ts'
+export type { MissingLanguage } from './missing-languages.ts'
 export * from './models-builder.ts'
 export {
   type FormsPlace,
@@ -371,6 +373,7 @@ export * from './remote-members-file.ts'
 export { actorOf, type ExchangeActor } from './remote-people.ts'
 export { PUBLISHED_ITEMS } from './remote-published.ts'
 export { RECEIVED_FILES } from './remote-received.ts'
+export { MEMBER_TYPE_EDITS, WORKFLOW_EDITS } from './remote-schema.ts'
 export * from './restart-pending.ts'
 export * from './restoring.ts'
 export * from './revert-import.ts'
@@ -384,6 +387,7 @@ export * from './schema-picks.ts'
 export * from './schema-store.ts'
 export * from './schema-transfer.ts'
 export { temporaryOrderScaffold } from './scratch-orders.ts'
+export * from './sealed-here.ts'
 export * from './secrets.ts'
 export * from './seed/index.ts'
 export * from './seo.ts'
@@ -445,6 +449,7 @@ export {
 export * from './site-sections.ts'
 export { siteToTry } from './site-to-try.ts'
 export * from './site-trust.ts'
+export type { LeftHere } from './sites-own.ts'
 export { StagingUnavailable } from './staging-unavailable.ts'
 export * from './status.ts'
 export * from './status-pages.ts'
@@ -511,6 +516,7 @@ export {
 } from './without-approval.ts'
 export * from './worker.ts'
 export * from './worker-watch.ts'
+export { type WorkflowsNow, workflowsNow } from './workflows-now.ts'
 export {
   createWorkflowsSwitch,
   SWITCH_WORDS,

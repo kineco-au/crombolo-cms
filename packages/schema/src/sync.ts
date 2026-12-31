@@ -16,6 +16,9 @@ import {
 } from '@crombolo/core'
 import {
   AliasOfDeletedType,
+  type AnswersLost,
+  answersLost,
+  answersLostWords,
   appendCacheInstruction,
   appendSchemaState,
   BUILT_IN_MEDIA_TYPES,
@@ -45,8 +48,10 @@ import {
   latestPreparedState,
   lostOf,
   makeStateCurrent,
+  memberForms,
   moveOvertakenMarkers,
   type NodeSchemaState,
+  notAccepted,
   noteAddressesToRedirect,
   recastFields,
   recastInWorkspace,
@@ -120,6 +125,11 @@ export interface SyncOptions {
   unfiled?: ReadonlySet<string>
   /** Fields, by key, a workspace took away and made again: what Main's held is kept as it was. */
   remade?: ReadonlySet<string>
+  /**
+   * Story 1256: refused where members have filled in more of what goes than these name, by
+   * `AnswersLost.id`. Absent, nothing is asked: a deployment's files are what the site is to be.
+   */
+  answersAccepted?: readonly string[]
   /** Compute the report and roll back: `types check`. */
   dryRun?: boolean
   /**
@@ -218,6 +228,8 @@ export interface SyncReport {
   lost?: readonly LostField[]
   /** Story 1062: each type these files remove that items out of the bin still use. */
   removed?: readonly RemovedInUse[]
+  /** Story 1256: what members filled in that goes: a dry run's, or what it was refused for. */
+  answers?: readonly AnswersLost[]
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -441,6 +453,8 @@ async function syncOnce(
           report.state = { id: state.id, version: state.version, revision: state.revision }
 
           const fields = status === 'current' ? await fieldForms(tx, workspace?.id) : undefined
+          const asksAnswers = options.dryRun === true || options.answersAccepted !== undefined
+          const members = fields && !workspace && asksAnswers ? await memberForms(tx) : undefined
           const dataTypes = new DataTypeRepository(tx, workspace ? { workspace } : {})
           const typeFolders = new FolderRepository(
             tx,
@@ -1137,6 +1151,12 @@ async function syncOnce(
                 ...(options.remade ? { remade: options.remade } : {}),
               })
           }
+          if (members) {
+            const lost = await answersLost(tx, members, await memberForms(tx))
+            if (lost.length > 0) report.answers = lost
+            const asks = options.dryRun ? [] : notAccepted(lost, options.answersAccepted)
+            if (asks.length > 0) throw new AnswersNotAccepted(asks)
+          }
           if (!(set.mediaTypes ?? []).some((t) => t.alias.toLowerCase() === 'folder'))
             await ensureSystemMediaTypes(tx, { linkFolderChildren: true })
           if (cutOver) {
@@ -1177,6 +1197,8 @@ async function syncOnce(
           lost: error.lost,
           ...(removed.length > 0 ? { removed } : {}),
         })
+      if (error instanceof AnswersNotAccepted)
+        return emptySyncReport('refused', { reason: error.message, answers: error.answers })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
@@ -1232,6 +1254,13 @@ export class SchemaSyncRefused extends Error {
     readonly inUse?: SyncReport['inUse'],
   ) {
     super(message)
+  }
+}
+
+/** Members have filled in what would go, and nobody said that it may. */
+class AnswersNotAccepted extends Error {
+  constructor(readonly answers: readonly AnswersLost[]) {
+    super(answers.map(answersLostWords).join(' '))
   }
 }
 

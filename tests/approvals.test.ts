@@ -1008,6 +1008,7 @@ describe(`decisions given at the same moment (${dialectUnderTest}, story 705)`, 
   test.skipIf(dialectUnderTest !== 'postgres')(
     'the two branches of a split approved at the same moment both count, and the join is reached',
     async () => {
+      aboutMain('1123')
       const { people, page, send, act, published } = await site()
       const key = await page('Together')
       const sent = await send(key)
@@ -1029,6 +1030,7 @@ describe(`decisions given at the same moment (${dialectUnderTest}, story 705)`, 
   test.skipIf(dialectUnderTest !== 'postgres')(
     'an approval and a send-back at the same moment: one wins, and nothing waits that nothing will reach',
     async () => {
+      aboutMain('1123')
       const { people, page, send, act } = await site()
       const sent = await send(await page('Crossed'))
       await act(sent.key, 'approve', people.legal)

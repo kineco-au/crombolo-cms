@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { useSettingsOf } from './site-env.ts'
 
 export const cwd = (): string => process.cwd()
 
@@ -18,12 +19,13 @@ export const siteConfig = (options?: SiteConfigOptions): Promise<CromboloConfig>
  * The config of the site in `dir`, as a command run there reads it. The server is loaded only
  * here: a command that never asks, such as `restart`, must not hold it (story 814). Refused where
  * the site is only partly restored: what is read may be of two sites, and what is written is lost
- * once the restore is run again (story 1230).
+ * once the restore is run again (story 1230). The site's own settings are in force from here on.
  */
 export const siteConfigAt = async (
   dir: string,
   { partlyRestored = false }: SiteConfigOptions = {},
 ): Promise<CromboloConfig> => {
+  useSettingsOf(dir)
   const config = await (await import('@crombolo/server')).loadSiteConfig(dir)
   if (!partlyRestored) await refusePartlyRestored(config)
   return config

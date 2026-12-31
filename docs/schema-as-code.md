@@ -164,8 +164,8 @@ export const subEditors = userGroup({
 - **Over the remote, a group's file is an administrator's to bring** (story 482). A
   change, a schema edit or a bundle carrying one that is new, or differs from the site's,
   is taken only from an administrator signed in as themselves, never from CI or an API
-  client: the file sets what the group's members may do. A pipeline moves groups with the
-  site's own files, as a deploy or a whole-site push does.
+  client: the file sets what the group's members may do. A whole-site push to a site in use
+  leaves its groups as they are (story 1222).
 
 ## Definitions in TypeScript
 
@@ -1698,6 +1698,14 @@ together, through the remote protocol's `schema-files` and `schema-edit`
 ([remote-protocol](remote-protocol.md)), signed in to the site as the person is
 (`packages/cli/src/support/hosted-schema.ts`).
 
+- **`--profile <name>`** (story 1256) changes a member type or a workflow on the hosted site alone, and
+  nothing here: `types new`, `update`, `rename`, `remove`, `property …` and `tab …`, and `workflows new`,
+  `update`, `remove` and `stage …`, with `list`, `show` and `workflows check` to read them. It needs no
+  folder of the site's, and an administrator. Any other type is refused: it goes in a workspace, or with
+  `--to`. Only the flag names the site; `CROMBOLO_PROFILE` never moves these commands.
+- **A field that members have filled in** (story 1256) is removed only with `--accept <id>`, here, with
+  `--to` and with `--profile`. The refusal names the type, the field and how many members have an answer,
+  and the id holds the count, so more by then is refused again. The values are kept until `types purge`.
 - **`types check --against <profile>`** lists each definition only in the files,
   only on the site, or different, and a version that differs. It changes neither,
   and exits 20 when they differ, so CI can fail on it.

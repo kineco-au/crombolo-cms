@@ -10,6 +10,7 @@ import type { Workspace } from '@crombolo/data'
 import { bootstrapDatabase, type CromboloConfig, workspaceChangedOverMain } from '@crombolo/server'
 import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
+import { type DefinitionsThere, definitionsThere, type ThereFlags } from './definitions-there.ts'
 import { gate } from './gate.ts'
 import { refuseApprovalGone } from './gone-flags.ts'
 import { workspaceHere, workspaceUnopened } from './in-workspace.ts'
@@ -26,6 +27,8 @@ import {
 export interface TypesConfig extends CromboloConfig {
   main?: CromboloConfig
   workspace?: Workspace
+  /** The hosted site whose definitions these are, laid out to be read; a change goes there alone. */
+  there?: DefinitionsThere
 }
 
 const FOLDERS = ['schemaDir', 'componentsDir', 'stylesheetsDir', 'scriptsDir'] as const
@@ -85,8 +88,13 @@ function laidOut(main: CromboloConfig, changed: ReadonlyMap<string, string | nul
   }
 }
 
+const MEMBER_TYPES_ALONE = (site: string) =>
+  new CliError('usage', 'Only a member type is changed with --profile. Nothing was changed.', {
+    hint: `Any other type goes to ${site} in a workspace, with \`crombolo workspace push\`, or with --to after its files here.`,
+  })
+
 /** Where a change to a type goes. */
-interface TypePlaceFlags extends WorkspaceFlagValues {
+interface TypePlaceFlags extends WorkspaceFlagValues, ThereFlags {
   'no-apply'?: boolean
   to?: string
   'without-approval'?: boolean
@@ -123,8 +131,20 @@ export abstract class TypesCommand extends BaseCommand {
     }
   }
 
+  /** The site a `--profile` names, with its member types; undefined where the command acts here. */
+  protected async typesThere(flags: TypePlaceFlags): Promise<TypesConfig | undefined> {
+    const there = await definitionsThere(flags, 'member-type')
+    this.#root = there?.root
+    return there?.config
+  }
+
   /** The same for a change, which a workspace takes unless it is a member type's or goes `--to` a site. */
   protected async typesFor(flags: TypePlaceFlags, member: boolean): Promise<TypesConfig> {
+    const there = await this.typesThere(flags)
+    if (there) {
+      if (!member) throw MEMBER_TYPES_ALONE(flags.profile as string)
+      return there
+    }
     const given = workspaceGiven(flags)
     if (flags.to !== undefined) {
       if (given.workspace !== undefined)
@@ -158,6 +178,7 @@ export abstract class TypesCommand extends BaseCommand {
     alias: string,
   ): Promise<TypesConfig> {
     if (flags.kind !== undefined) return this.typesFor(flags, flags.kind === 'member')
+    if (flags.profile !== undefined) return this.typesFor(flags, true)
     const { set } = loadTypes(await siteConfig())
     const has = (types: ReadonlyArray<{ alias: string }> | undefined) =>
       types?.some((type) => type.alias.toLowerCase() === alias.toLowerCase()) === true

@@ -1724,7 +1724,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/approvals-cli.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/approvals-nobody.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
 | `tests/approvals-remote.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
-| `tests/approvals.test.ts` | `1123` | A draft in Main beside what is live, or never published (22 tests) |
+| `tests/approvals.test.ts` | `1123` | A draft in Main beside what is live, or never published (24 tests) |
 | `tests/approver-comments.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
@@ -1739,7 +1739,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/changes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/commerce-pickers.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/composed-types.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
-| `tests/concurrency.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
+| `tests/concurrency.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/content-checkpoint.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/content-editing.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/content-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |

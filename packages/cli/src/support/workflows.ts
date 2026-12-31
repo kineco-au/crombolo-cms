@@ -3,7 +3,7 @@
  * definition the site keeps, the user groups an approver may name, and what is
  * waiting on a workflow, read from the site's database only when it has one.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { hasSection } from '@crombolo/api-management/domain'
 import type { SchemaWorkflow } from '@crombolo/core'
@@ -19,7 +19,9 @@ import type { CromboloConfig } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
+import { definitionsThere, type ThereFlags } from './definitions-there.ts'
 import { type Io, siteConfig } from './site.ts'
+import { thereFlags } from './site-flags.ts'
 import {
   commitDefinitionEdit,
   type DefinitionChange,
@@ -29,6 +31,7 @@ import {
   localOnly,
 } from './type-edit.ts'
 import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
+import type { TypesConfig } from './workspace-types.ts'
 
 /** Runs `work` on the site's database when it has one; undefined when it has none yet. */
 export async function withSiteDb<T>(
@@ -57,15 +60,22 @@ export async function withSiteDb<T>(
 }
 
 export interface FoundWorkflow {
-  config: CromboloConfig
+  config: TypesConfig
   workflow: SchemaWorkflow
   file: string
   all: SchemaWorkflow[]
 }
 
+/** The site a `--profile` names, with its workflows; undefined where the command acts here. */
+export async function workflowsThere(flags: ThereFlags): Promise<TypesConfig | undefined> {
+  const there = await definitionsThere(flags, 'workflow')
+  if (there) process.once('exit', () => rmSync(there.root, { recursive: true, force: true }))
+  return there?.config
+}
+
 /** Every approval workflow the site keeps, with the config. */
-export async function siteWorkflows() {
-  const config = await siteConfig()
+export async function siteWorkflows(flags: ThereFlags = {}) {
+  const config: TypesConfig = (await workflowsThere(flags)) ?? (await siteConfig())
   needSchemaDir(config)
   const loaded = loadTypes(config)
   refuseProblems(loaded.problems, config.schemaDir)
@@ -73,8 +83,8 @@ export async function siteWorkflows() {
 }
 
 /** The approval workflow an alias names. */
-export async function findWorkflow(alias: string): Promise<FoundWorkflow> {
-  const { config, loaded, workflows } = await siteWorkflows()
+export async function findWorkflow(alias: string, flags: ThereFlags = {}): Promise<FoundWorkflow> {
+  const { config, loaded, workflows } = await siteWorkflows(flags)
   const workflow = workflows.find((w) => w.alias.toLowerCase() === alias.toLowerCase())
   if (!workflow)
     throw new CliError('not_found', `The site has no approval workflow called "${alias}".`, {
@@ -103,9 +113,11 @@ export async function knownGroups(config: CromboloConfig): Promise<Set<string>> 
 
 /** Refused, naming them, when a stage names a group the site does not have. */
 export async function refuseUnknownApprovers(
-  config: CromboloConfig,
+  config: TypesConfig,
   workflow: SchemaWorkflow,
 ): Promise<void> {
+  // The hosted site refuses one it lacks.
+  if (config.there) return
   const groups = await knownGroups(config)
   const unknown = [...new Set(workflow.stages.flatMap((s) => s.approvers))].filter(
     (a) => !groups.has(a),
@@ -121,12 +133,15 @@ export async function refuseUnknownApprovers(
 }
 
 /** How many workspaces wait on a workflow; undefined when the site has no database yet. */
-export const openRequests = (config: CromboloConfig, workflow: SchemaWorkflow) =>
-  withSiteDb(
-    config,
-    async (db) =>
-      (await new ApprovalRepository(db).waitingPartsUnder(workflow.key ?? workflow.alias)).length,
-  )
+export const openRequests = async (config: TypesConfig, workflow: SchemaWorkflow) =>
+  config.there
+    ? (await config.there.workflows()).waiting[workflow.alias]
+    : withSiteDb(
+        config,
+        async (db) =>
+          (await new ApprovalRepository(db).waitingPartsUnder(workflow.key ?? workflow.alias))
+            .length,
+      )
 
 /** Story 693: a workspace in progress under a workflow, as the site's workflow route lists it. */
 export interface InProgressRow {
@@ -169,9 +184,10 @@ export function inProgressLine(row: InProgressRow): string {
  * asks is not an administrator.
  */
 export async function inProgressOf(
-  config: CromboloConfig,
+  config: TypesConfig,
   workflow: SchemaWorkflow,
 ): Promise<InProgressRow[] | undefined> {
+  if (config.there) return config.there.inProgress(workflow.alias)
   const hasDb = await withSiteDb(config, async () => true)
   if (!hasDb) return undefined
   const { workSite } = await import('./work-site.ts')
@@ -240,6 +256,7 @@ export const workflowWorkspaceFlag = {
 export const workflowEditFlags = {
   'dry-run': editFlags['dry-run'],
   'no-apply': editFlags['no-apply'],
+  ...thereFlags,
   ...workflowWorkspaceFlag,
 }
 
@@ -247,13 +264,15 @@ export const workflowEditFlags = {
  * Story 674: a workflow is changed in Main, never a workspace, by someone with Settings
  * (the command's section) and Code.
  */
-export function refuseWorkflowChange(flags: { workspace?: string }): void {
+export function refuseWorkflowChange(flags: { workspace?: string; profile?: string }): void {
   if (flags.workspace !== undefined)
     throw new CliError(
       'refused',
       'Workflows are set in Main, in Settings, never in a workspace: nothing was changed.',
       { hint: 'Leave out --workspace.' },
     )
+  // The hosted site says who may.
+  if (flags.profile !== undefined) return
   const person = signedInPerson()
   if (person && !person.isAdmin && !hasSection(person, 'code'))
     throw new CliError(

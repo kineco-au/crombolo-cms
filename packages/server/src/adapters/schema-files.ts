@@ -466,6 +466,8 @@ export async function savedWhole<T extends { ok: true }>(
     inRows?: boolean
     /** Changes the copy before the transaction begins, answering what a sync will take from it. */
     first?: (on: SchemaFiles) => Promise<SchemaSet>
+    /** With no member saved meanwhile. */
+    holdsMembers?: boolean
     also?: () => Partial<MainFiles>
     hands?: WorkHands<MainFiles>
   } = {},
@@ -505,8 +507,10 @@ export async function savedWhole<T extends { ok: true }>(
       }
       const taking = await how.first?.(on)
       // Whoever holds more than one lock takes them in one order, and none in a transaction (story 1069).
-      const holding = <R>(run: () => Promise<R>) =>
-        taking ? holdingWhatChanges(db, taking, run) : run()
+      const holding = <R>(run: () => Promise<R>) => {
+        const members = () => (how.holdsMembers ? db.locks.withLock(Locks.MemberTree, run) : run())
+        return taking ? holdingWhatChanges(db, taking, members) : members()
+      }
       const save = async (tx: Db) => {
         const done = await kept(tx, on)
         const { made, gone, files: written } = changed()

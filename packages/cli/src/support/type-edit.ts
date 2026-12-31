@@ -11,7 +11,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
-import { connect, resolveNodeRef } from '@crombolo/data'
+import { connect, notAccepted, resolveNodeRef } from '@crombolo/data'
 import {
   BUILTIN_DATA_TYPES,
   COMPONENT_DEFINITION_DIRS,
@@ -36,7 +36,9 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { acceptItemsFlag, itemsAccepted } from './accept.ts'
 import { needsType } from './acting.ts'
+import { answersRefused, type ThereFlags } from './definitions-there.ts'
 import { describeSync, problemsOf } from './describe.ts'
 import {
   HostedChange,
@@ -48,6 +50,7 @@ import {
 import { changeFlags, heldIn } from './in-workspace.ts'
 import { inMainFlags, type KindFlags, placeForFiles, siteKey } from './kinds.ts'
 import type { Io } from './site.ts'
+import { thereFlags } from './site-flags.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseProblems, serversField } from './types.ts'
 import type { TypesConfig } from './workspace-types.ts'
 
@@ -168,12 +171,13 @@ export function findType(config: TypesConfig, alias: string, kind?: string): Fou
 
 /** The flags every definition edit takes, here only. */
 export interface LocalEditFlags extends KindFlags {
+  accept?: string | string[]
   'dry-run'?: boolean
   'no-apply'?: boolean
 }
 
 /** A type edit's flags: here, and with --to, a hosted site too. */
-export interface EditFlags extends LocalEditFlags, ToFlags {}
+export interface EditFlags extends LocalEditFlags, ToFlags, ThereFlags {}
 
 /** Only what makes an edit local, for a command whose own flags share a name with --to's. */
 export const localOnly = (flags: LocalEditFlags): LocalEditFlags => ({
@@ -182,6 +186,7 @@ export const localOnly = (flags: LocalEditFlags): LocalEditFlags => ({
   workspace: flags.workspace,
   'without-approval': flags['without-approval'],
   reason: flags.reason,
+  accept: flags.accept,
 })
 
 export interface EditOutcome {
@@ -281,19 +286,21 @@ export async function commitFileEdits(
   change: string[],
   flags: EditFlags & { retire?: boolean },
 ): Promise<EditOutcome> {
+  if (config.there) return config.there.commit(io, { alias, edits }, change, flags)
   const before = await Promise.all(
     edits.map(async ({ file }) => (existsSync(file) ? await readFile(file, 'utf8') : null)),
   )
   const findings = await checkAgainstCopy(config, edits, {
     retire: flags.retire === true,
     apply: !flags['no-apply'],
+    accept: itemsAccepted(flags.accept),
   })
   const hosted = await HostedChange.prepare(
     io,
     config,
     flags.to ? schemaWritesOf(config, edits, flags.to) : {},
     flags,
-    { retire: flags.retire === true },
+    { retire: flags.retire === true, accept: itemsAccepted(flags.accept) },
   )
   for (const line of change) io.say(`  ${line}`)
   for (const finding of findings) io.say(`  note     ${finding}`)
@@ -460,7 +467,7 @@ export function commitDataTypeEdit(
 async function checkAgainstCopy(
   config: TypesConfig,
   edits: readonly FileEdit[],
-  { retire, apply }: { retire: boolean; apply: boolean },
+  { retire, apply, accept }: { retire: boolean; apply: boolean; accept: readonly string[] },
 ): Promise<string[]> {
   // As the back office refuses it: published, they would be ahead of the files every server reads.
   if (config.main && !config.main.schemaWritable)
@@ -539,6 +546,11 @@ async function checkAgainstCopy(
             : undefined,
           details: outstanding.map((f) => f.message),
         })
+      const retired = retire
+        ? report.answers.flatMap(({ field, id }) => (field === null ? [id] : []))
+        : []
+      const asks = notAccepted(report.answers, [...accept, ...retired])
+      if (asks.length > 0) throw answersRefused(asks)
       return report.findings
         .filter((f) => (f.kind === 'auto' || f.kind === 'person') && !said.has(findingKey(f)))
         .map((f) => f.message)
@@ -572,8 +584,10 @@ export const editFlags = {
     summary: 'change it, and leave applying it here to `crombolo types sync`',
   }),
   ...toFlags,
+  ...thereFlags,
   ...changeFlags,
   ...inMainFlags,
+  accept: acceptItemsFlag,
 }
 
 /** What every type-editing command answers with. */
@@ -591,7 +605,7 @@ export const editSpec = {
       name: 'hosted',
       type: 'object',
       nullable: true,
-      description: 'with --to: what that site did',
+      description: 'with --to or --profile: what that site did',
     },
   ],
   errors: ['not_found', 'usage', 'refused', 'conflict', 'confirmation_required', 'unavailable'],
