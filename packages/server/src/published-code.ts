@@ -26,6 +26,25 @@ const NOT_INSTALLED_FROM = new Set([
 
 const SITE = 'site/'
 
+const listed = new Intl.ListFormat('en-GB')
+
+/** An extension's own folder, which has packages of its own. */
+const EXTENSION_PACKAGES = /^(extensions\/[^/]+)\/(package\.json|bun\.lockb?)$/
+
+export const isExtensionPackageFile = (path: string): boolean => EXTENSION_PACKAGES.test(path)
+
+/** The folder a package file is installed in, by path in the site: '' for the site's own. */
+export const folderOf = (path: string): string | undefined =>
+  isPackageFile(path) ? '' : EXTENSION_PACKAGES.exec(path)?.[1]
+
+/** The folders whose packages these files change. */
+export const foldersInstalled = (installs: readonly string[]): string[] =>
+  [...new Set(installs.flatMap((path) => folderOf(path) ?? []))].sort()
+
+/** Those folders, as a person is told of them. */
+export const foldersSaid = (folders: readonly string[]): string =>
+  listed.format(folders.map((folder) => folder || 'the site’s own'))
+
 /** What a publish of these writes needs: each list by path in the site, in order. */
 export interface PublishedCode {
   /** The files the site reads only as it starts. */
@@ -54,8 +73,8 @@ function installedFrom(text: string | null): string | undefined {
 }
 
 function changesPackages(path: string, before: string | null, after: string | null): boolean {
-  if (LOCKFILES.has(path)) return true
-  if (path !== PACKAGE_FILE) return false
+  if (folderOf(path) === undefined) return false
+  if (!path.endsWith(PACKAGE_FILE)) return true
   const now = installedFrom(after)
   return now === undefined || now !== installedFrom(before)
 }
@@ -83,11 +102,14 @@ export function publishedCode(
 
 type Written = Readonly<Record<string, string | null>>
 
+/** The package files of each folder whose packages change, as they would be, by its path in the site. */
+export type FoldersAfter = Record<string, PackageTexts>
+
 /** What packages would be installed from after these, one after another; undefined where none change. */
 export function packagesAfter(
   plans: ReadonlyArray<{ writes: Written; befores: Written }>,
-  here: () => PackageTexts,
-): PackageTexts | undefined {
+  here: (folder: string) => PackageTexts,
+): FoldersAfter | undefined {
   const writes: Record<string, string | null> = {}
   const befores: Record<string, string | null> = {}
   for (const plan of plans)
@@ -95,16 +117,19 @@ export function packagesAfter(
       if (!(key in writes)) befores[key] = plan.befores[key] ?? null
       writes[key] = text
     }
-  if (publishedCode(writes, befores).installs.length === 0) return undefined
-  const texts = here()
-  for (const file of PACKAGE_FILES) {
-    const text = writes[`${SITE}${file}`]
-    if (text !== undefined) texts[file] = text
-  }
-  return texts
+  const folders = foldersInstalled(publishedCode(writes, befores).installs)
+  if (folders.length === 0) return undefined
+  return Object.fromEntries(
+    folders.map((folder) => {
+      const texts = here(folder)
+      for (const file of PACKAGE_FILES) {
+        const text = writes[`${SITE}${folder ? `${folder}/` : ''}${file}`]
+        if (text !== undefined) texts[file] = text
+      }
+      return [folder, texts]
+    }),
+  )
 }
-
-const listed = new Intl.ListFormat('en-GB')
 
 /** What the site takes of its own code while it runs. */
 export interface TakesCode {

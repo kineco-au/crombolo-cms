@@ -119,7 +119,8 @@ describe(`a publish that changes packages (${dialectUnderTest})`, () => {
     const key = await holding({ 'package.json': word.json, 'bun.lock': word.lock })
     const done = await publish(key)
     expect(done.status, JSON.stringify(done)).toBe(200)
-    expect(registry.asked(word.name)).toBe(1)
+    // Tried, then installed.
+    expect(registry.asked(word.name)).toBe(2)
     expect(site.text('package.json')).toBe(word.json)
     expect(site.text('bun.lock')).toBe(word.lock)
     expect(trials()).toEqual([])

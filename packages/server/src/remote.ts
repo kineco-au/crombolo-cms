@@ -199,6 +199,7 @@ import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
+import { packagesWaiting } from './site-packages.ts'
 import { replaceSummary } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
@@ -1564,7 +1565,7 @@ export function createRemote(options: RemoteOptions): Remote {
         : installsRefused(
             [...code, ...deleteFiles].map((file) => file.path),
             goes,
-            heldByChange,
+            (path) => heldByChange(path, carried.files.get(path)),
           )
       if (uninstallable.length > 0)
         return problem(409, {
@@ -1680,6 +1681,7 @@ export function createRemote(options: RemoteOptions): Remote {
         asked.deploys && !asked.workspace && result.staged !== undefined && live
           ? await deployRest(input, carried, config)
           : undefined
+      const notInstalled = live ? await packagesWaiting(db, config.siteDir) : undefined
       if (result.staged !== undefined) {
         await audit(
           principal,
@@ -1704,6 +1706,7 @@ export function createRemote(options: RemoteOptions): Remote {
           change: result.staged?.change ?? null,
           staysDown: result.staged?.staysDown ?? [],
           ...(rest ? { rest } : {}),
+          ...(notInstalled ? { notInstalled } : {}),
           notStaged: result.staged?.notStaged ?? result.notStaged ?? [],
           codeLeftOut: codeLeft,
           notes: result.staged?.notes ?? result.notes ?? [],

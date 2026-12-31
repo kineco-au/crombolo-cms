@@ -1,6 +1,9 @@
 /** Who is at a piece of work kept in a file, so that one starting knows what a server that stopped left (story 952). */
 import { hostname } from 'node:os'
 
+/** How long whoever marked a piece of work on another machine is taken to be at it still. */
+export const AT_WORK_ELSEWHERE_MS = 2 * 60_000
+
 export interface WorkMark {
   host: string
   pid: number

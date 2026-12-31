@@ -25,6 +25,7 @@ import { noteFiles } from './folder-note.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
+import { markPackagesWait } from './packages-wait.ts'
 import { hashAhead, moveHash, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import { besidePublic } from './public-ready.ts'
 import { restartReason } from './published-code.ts'
@@ -54,6 +55,8 @@ export interface MainFiles {
   restart?: string[]
   /** The site's own code, by path in the site, which is read only as it starts. */
   code?: string[]
+  /** Folders whose packages its files change, by path in the site. */
+  packages?: string[]
   /** Templates or definitions changed, so each server looks at them again. */
   views?: true
   /** Files the open workspaces are told of. */
@@ -112,20 +115,13 @@ export const keyedRoots = ({ schemaDir, componentsDir }: FilesDirs) =>
 
 const siteOf = (dirs: FilesDirs) => dirs.siteDir ?? dirname(dirs.schemaDir)
 
-/** Every folder a publish may write in, by how a key in each begins; `deep` where its folders are too. */
+/** Every folder a publish may write in, by how a key in each begins. */
 export const publishedRoots = (dirs: FilesDirs) => [
-  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir, deep: true })),
-  ...(dirs.stylesheetsDir
-    ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir, deep: true }]
-    : []),
-  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir, deep: true }] : []),
-  ...(dirs.publicDir ? [{ prefix: PUBLIC_FILES, dir: dirs.publicDir, deep: true }] : []),
-  ...['routes', 'jobs', 'middleware', 'handlers'].map((name) => ({
-    prefix: `site/${name}/`,
-    dir: join(siteOf(dirs), name),
-    deep: true,
-  })),
-  { prefix: 'site/', dir: siteOf(dirs), deep: false },
+  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir })),
+  ...(dirs.stylesheetsDir ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir }] : []),
+  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir }] : []),
+  ...(dirs.publicDir ? [{ prefix: PUBLIC_FILES as string, dir: dirs.publicDir }] : []),
+  { prefix: 'site/', dir: siteOf(dirs) },
 ]
 
 export function fileAt(dirs: FilesDirs, key: string): string {
@@ -290,7 +286,10 @@ export const filesHands = ({
   sendAll,
 }: MainFilesHost): WorkHands<MainFiles> => ({
   steps: {
-    files: (work) => putFiles(dirs(), work, bytes),
+    async files(work) {
+      if (work.packages?.length) markPackagesWait(siteOf(dirs()), work.packages)
+      await putFiles(dirs(), work, bytes)
+    },
     async emptied(work) {
       for (const key of work.emptied ?? []) {
         const folder = fileAt(dirs(), key)

@@ -26,6 +26,7 @@ import {
   SiteFileRepository,
   UnfinishedWorkRepository,
 } from '@crombolo/data'
+import { isNeverCode } from '@crombolo/transfer'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import {
@@ -151,16 +152,21 @@ interface Found extends PreparedName {
 /** Every prepared file in the folders a publish writes in. */
 function preparedIn(dirs: FilesDirs): Found[] {
   const out: Found[] = []
-  const walk = (at: string, prefix: string, deep: boolean) => {
+  const roots = publishedRoots(dirs)
+  const site = roots.find(({ prefix }) => prefix === 'site/')?.dir
+  // What has a place of its own is looked in there, and what a change never holds not at all.
+  const passed = (at: string) =>
+    roots.some(({ dir }) => dir === at) ||
+    (site !== undefined && at.startsWith(site) && isNeverCode(relative(site, at)))
+  const walk = (at: string, prefix: string) => {
     if (!existsSync(at)) return
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (
-          deep &&
-          (!entry.name.startsWith('.') || `${prefix}${entry.name}/` === WELL_KNOWN) &&
-          entry.name !== 'node_modules'
-        )
-          walk(join(at, entry.name), `${prefix}${entry.name}/`, true)
+        const folder = join(at, entry.name)
+        const key = `${prefix}${entry.name}/`
+        if ((entry.name.startsWith('.') && key !== WELL_KNOWN) || entry.name === 'node_modules')
+          continue
+        if (!(prefix.startsWith('site/') && passed(folder))) walk(folder, key)
         continue
       }
       const said = readPreparedName(entry.name)
@@ -173,7 +179,7 @@ function preparedIn(dirs: FilesDirs): Found[] {
         })
     }
   }
-  for (const { prefix, dir, deep } of publishedRoots(dirs)) walk(dir, prefix, deep)
+  for (const { prefix, dir } of roots) walk(dir, prefix)
   return out
 }
 

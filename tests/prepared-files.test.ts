@@ -155,6 +155,18 @@ describe(`a start ends what no note names (${dialectUnderTest})`, () => {
     expect(s.text('css/a.css')).toBe('was')
   })
 
+  test('removed from any folder the site’s code is in, and never from one that holds none', async () => {
+    const { db, id } = await database()
+    const s = site({ ...SITE, 'src/words/a.ts': 'was' })
+    const change = { before: 'was', after: 'is' }
+    prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...change }], id)
+    writeFiles(s.root, { 'node_modules/one/.x.new': 'kept' })
+    expect(s.all().filter(isPreparedPath)).toHaveLength(1)
+    await endPrepared(db, s.dirs)
+    expect(s.all()).toEqual(['.x.new', 'a.css', 'a.ts', 'c.css', 'domains.ts'])
+    expect(s.text('src/words/a.ts')).toBe('was')
+  })
+
   test('put in place where the site lists it, and left where a note names it', async () => {
     const { db, id } = await database()
     const s = site(SITE)
