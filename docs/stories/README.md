@@ -175,7 +175,6 @@ requests, only server-side and build-time front ends can call it.
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
 | `883` | A form entry raises an event (0.120.0) | should | M | ready | — |
-| `1244` | What is asked before a form’s field goes says how many entries answered it (0.118.0) | should | S | in progress | 1240 |
 
 ### Epic K — Moving content
 
@@ -417,6 +416,7 @@ it.
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
+| `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 

@@ -401,6 +401,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `780` | No form's name is read as a remote address, and the remote checks cover entries and jobs | should | M | done | 744, 751 |
 | `781` | The list of forms gives each form's key | should | S | done | 744 |
 | `1240` | A field of a form with entries is asked about before it goes (0.118.0) | must | S | done | 1166 |
+| `1244` | What is asked before a form’s field goes says how many entries answered it (0.118.0) | should | S | done | 1240 |
 
 ### Epic K — Moving content
 
@@ -682,6 +683,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | done | 952 |
 | `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | done | — |
 | `1096` | What writes the database and files together is listed (0.118.0) | must | S | done | — |
+| `1237` | A long undo, delete or import isn’t cut off before it is answered (0.118.0) | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
