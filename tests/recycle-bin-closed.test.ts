@@ -8,7 +8,7 @@ import {
 import { NodeRepository, UserGroupRepository } from '@crombolo/data'
 import { windowOf } from '../packages/server/src/adapters/bin-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { remoteAs } from './support/remote-as.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -114,6 +114,60 @@ describe(`the recycle bin, for somebody who may not open what is in it (${dialec
       expect(await inBin(key)).toBeUndefined()
     })
   }
+
+  test('document: emptying it deletes what they may open, and leaves and counts the rest', async () => {
+    s = await operationsSite()
+    const names = ['Seen', 'Shut', 'Shut too']
+    const [seen, ...shut] = (await Promise.all(names.map((name) => s.make('document', name)))) as [
+      string,
+      string,
+      string,
+    ]
+    for (const key of [seen, ...shut]) await s.ok('PUT', `/document/${key}/move-to-recycle-bin`, {})
+    const some = await closedTo(shut)
+    const emptied = await some.del(`${V1}/recycle-bin/document`)
+    expect(emptied.status).toBe(200)
+    expect(await inBin(seen)).toBeUndefined()
+    for (const key of shut) expect(await inBin(key)).toBe(true)
+    expect(told(emptied)).toEqual(['2 items you may not open stay'])
+    // Nothing is left that is theirs to delete.
+    const left = await some.json<Left>(`${BACKOFFICE}/crombolo/api/recycle-bin/content`)
+    expect(left).toMatchObject({ total: 0, hidden: 2, may: { empty: false } })
+    const whole = await s.h.del(`${V1}/recycle-bin/document`)
+    expect(told(whole)).toEqual(['Recycle bin emptied'])
+    for (const key of shut) expect(await inBin(key)).toBeUndefined()
+  })
+
+  for (const [kind, section, make] of [
+    ['media', 'media', KINDS.media],
+    ['element', 'library', KINDS['element/folder']],
+  ] as const)
+    test(`${kind}: emptying it leaves all of it to somebody who may open none`, async () => {
+      s = await operationsSite()
+      const key = await make()
+      const binned = kind === 'media' ? 'media' : 'element/folder'
+      await s.ok('PUT', `/${binned}/${key}/move-to-recycle-bin`, {})
+      const some = await closedTo([], M.Read, E.Read)
+      const emptied = await some.del(`${V1}/recycle-bin/${kind}`)
+      expect(emptied.status).toBe(200)
+      expect(await inBin(key)).toBe(true)
+      expect(told(emptied)).toEqual(['1 item you may not open stays'])
+      const left = await some.json<Left>(`${BACKOFFICE}/crombolo/api/recycle-bin/${section}`)
+      expect(left).toMatchObject({ total: 0, hidden: 1, may: { empty: false } })
+      expect((await s.h.del(`${V1}/recycle-bin/${kind}`)).status).toBe(200)
+      expect(await inBin(key)).toBeUndefined()
+    })
+
+  interface Left {
+    total: number
+    hidden: number
+    may: { empty: boolean }
+  }
+  /** What an answer has the back office say. */
+  const told = (answer: Response) =>
+    (JSON.parse(answer.headers.get('umb-notifications') ?? '[]') as Array<{ message: string }>).map(
+      ({ message }) => message,
+    )
 
   interface Tree {
     total?: number
