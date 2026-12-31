@@ -99,7 +99,7 @@ export const CARDS = {
   },
   'Crombolo.Dashboard.Changes': {
     group: 'History',
-    title: 'Changes',
+    title: 'Upgrades and imports',
     description: 'View or approve system changes',
   },
   'Crombolo.Dashboard.AuditLog': {

@@ -64,7 +64,8 @@ export function memberTag(member) {
 }
 
 /** Whose it is, to someone who may not open it. */
-export const memberName = (member) => member.name ?? `${member.owner}’s workspace`
+export const memberName = (member) =>
+  member.name ?? `${member.owner}’s ${member.changeOnly ? 'change' : 'workspace'}`
 
 /** Whose it is, where its name does not say so already. */
 export const memberOwner = (member) =>
@@ -110,16 +111,9 @@ export function releaseAbout(row, timeZone, now = Date.now()) {
   ])
 }
 
-/** "1 page new", where that is all it does; "1 page unpublished" of what takes another's down. */
-const rowDoes = (row) => {
-  if (row.takesDown > 0) return `${counted(row.takesDown, 'page')} unpublished`
-  if (row.putsUp > 0 && row.putsUp === row.changes) return `${counted(row.putsUp, 'page')} new`
-  return counted(row.changes, 'change')
-}
-
 /**
- * What one with a time does: "12 changes", or "Release of 3 workspaces"; until when, and why it is
- * stuck.
+ * What one with a time does: "1 page unpublished", or "Release of 3 workspaces"; until when, and
+ * why it is stuck.
  *
  * @param {any} row
  * @param {string} [timeZone]
@@ -129,7 +123,7 @@ export const scheduledAbout = (row, timeZone, now = Date.now()) =>
   joined([
     row.kind === 'release'
       ? `Release of ${counted(row.workspaces.length, 'workspace')}`
-      : rowDoes(row),
+      : (row.does ?? counted(row.changes, 'change')),
     row.until ? `until ${dayMoment(row.until, timeZone, now)}` : '',
     reasonOf(row),
   ])
@@ -137,6 +131,7 @@ export const scheduledAbout = (row, timeZone, now = Date.now()) =>
 /** Where one coming up stands, as its tag; what it waits for is beside it. */
 export function comingTag(row) {
   if (row.state === 'waiting') return { says: 'Waiting', ...BROWN }
+  if (row.state === 'for-approval') return { says: 'Waiting for approval', ...BROWN }
   if (row.state === 'conflict') return { says: counted(row.conflicts, 'conflict'), ...AMBER }
   return releaseTag(row)
 }

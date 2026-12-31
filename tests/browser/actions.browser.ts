@@ -288,7 +288,7 @@ test('a workspace’s changed action is listed first in its merge, and merged in
     await expect(actions).toContainText('Anyone can send to these from the site.')
     await expect(actions.locator('li', { hasText: 'notes.archive' })).toContainText('Changed')
     await publishNow(page)
-    await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
+    await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
     expect(await read()).toBe(changed)
   } finally {
     const back = await page.request.put(at, { data: { content: mains } })

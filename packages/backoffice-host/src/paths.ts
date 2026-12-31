@@ -61,7 +61,7 @@ export interface BackOfficePathOptions {
   pluginDir?: string
 }
 
-/** The framework's backoffice package: the Changes dashboard and the read-only banner. */
+/** The framework's backoffice package: the Upgrades and imports dashboard and the read-only banner. */
 export function defaultPluginDir(): string {
   return join(import.meta.dir, '../plugin')
 }

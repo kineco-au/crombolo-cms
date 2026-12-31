@@ -1,4 +1,4 @@
-/** What the Changes dashboard says about this site's installs and upgrades, read from the ledger. */
+/** What the Upgrades and imports dashboard says about this site's installs and upgrades, read from the ledger. */
 import type { LedgerRow } from '@crombolo/data'
 
 export interface UpgradeSummary {

@@ -47,6 +47,7 @@ import {
   workspaceHolds,
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
+import { readHeld } from './change-does.ts'
 import { logger } from './logging.ts'
 import { createReleasesList } from './releases-list.ts'
 import {
@@ -68,6 +69,7 @@ import {
   shownLoss,
   withoutAccept,
 } from './workspace-acceptance.ts'
+import { approverIn } from './workspace-approvers.ts'
 import { giveValue } from './workspace-give.ts'
 import {
   type AskedConflict,
@@ -268,8 +270,6 @@ export interface ReleasesOptions {
   ): Promise<string[]>
   rightsRefusals(workspace: Workspace, principal: Principal): Promise<string[]>
   covering(workspace: Workspace): Promise<SchemaWorkflow[]>
-  /** Story 1117: how many pages a workspace puts up. */
-  putsUp(workspace: Workspace): Promise<number>
   /** Why this person may not change what the conflict is about in that workspace; none if they may. */
   mayNotChange(
     workspace: Workspace,
@@ -1505,6 +1505,8 @@ export function createReleases(options: ReleasesOptions) {
     mayPublish: options.mayPublish,
     mayPut,
     covered: async (one) => (await options.covering(one)).length > 0,
+    does: async (one, reader) =>
+      (await readHeld(db, reader, one, reader.isAdmin || (await approverIn(db, one, reader)))).does,
     waiting: async (members) =>
       [...(await standing(members)).values()].filter((s) => !isReady(s.state)).length,
     conflicts: async (members) => {
@@ -1514,7 +1516,6 @@ export function createReleases(options: ReleasesOptions) {
     releaseReason: async ({ goLive }, reader) =>
       goLive ? reasonTo(goLive.reason, goLive.about, reader) : null,
     workspaceReason: (one, reader) => options.goLive().reasonFor(one, reader),
-    putsUp: options.putsUp,
   })
 
   return {

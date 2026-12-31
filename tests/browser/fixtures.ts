@@ -43,6 +43,11 @@ export const PLAUSIBLE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BRO
 /** Story 625: the stand-in for Google, its tag and its figures. */
 export const GOOGLE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 9}`
 export const MEMBERS_SOURCE_SWITCH = '/__browser-suite/members-source'
+/**
+ * Story 1149: POST `{ name, page, title, from }` here on the same front to give a page another title
+ * in one step, a change with no workspace; with `from`, as if it came from that site.
+ */
+export const CHANGE_SWITCH = '/__browser-suite/change'
 
 /**
  * Story 446: a third site `serve.ts` boots, open only to its back-office users. On

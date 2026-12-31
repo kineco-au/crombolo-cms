@@ -2751,7 +2751,6 @@ export function createWorkspacesApi(
         : ownRefusals(mergingHere(), one, principal),
     rightsRefusals: (one, principal) => approvedRefusals(mergingHere(), one, principal, {}),
     covering: (one) => coveringNow(one),
-    putsUp: async (one) => putUpBy(await mergingHere().preview(one)).length,
     mayNotChange,
     hiddenIn,
     agreed: (one, accepted) => agreed(one, accepted),
@@ -3361,9 +3360,17 @@ export function createWorkspacesApi(
       return handle(call, w, sub, member)
     })
 
-  /** Story 457: nothing is settled in a staged workspace until someone opens it to work in. */
-  const stagedRefusal = (found: Workspace, request: Request) =>
-    found.stagedReadOnly && request.method === 'POST' ? refused(takenWhole(found), 409) : undefined
+  /**
+   * Story 1149: a change from another site as its conflicts are answered while it is only that,
+   * by whoever may apply it. Anything else read only is refused.
+   */
+  const settling = (found: Workspace, principal: Principal, request: Request) => {
+    if (!found.stagedReadOnly || request.method !== 'POST') return found
+    if (!found.stagedAsCame || found.sent || found.goLive || found.release)
+      return refused(takenWhole(found), 409)
+    if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
+    return { ...found, stagedAsCame: false, changeOnly: false }
+  }
 
   /**
    * Story 677: one item the workspace changed put back as Main has it, by someone who may
@@ -5639,9 +5646,8 @@ export function createWorkspacesApi(
       'POST',
       ':key/update',
       'content',
-      inOne(async ({ request }, { found }) => {
-        const staged = stagedRefusal(found, request)
-        if (staged) return staged
+      inOne(async (_call, { found }) => {
+        if (found.stagedReadOnly) return refused(takenWhole(found), 409)
         const schema = options.schema?.()
         if (!schema) return undefined
         if (found.state === 'merged') return refused('This workspace was published already.', 409)
@@ -5657,10 +5663,10 @@ export function createWorkspacesApi(
       'POST',
       ':key/files/*member',
       'content',
-      inOne(async ({ request, body, principal }, { found }, _sub, member) => {
+      inOne(async ({ request, body, principal }, opened, _sub, member) => {
         if (member !== 'resolve') return undefined
-        const staged = stagedRefusal(found, request)
-        if (staged) return staged
+        const found = settling(opened.found, principal, request)
+        if (found instanceof Response) return found
         const schema = options.schema?.()
         if (!schema) return undefined
         const asked = await body()
@@ -5902,11 +5908,10 @@ export function createWorkspacesApi(
     any(
       ':key/conflicts/*member',
       'content',
-      inOne(async ({ request, principal, body }, { found, answer }, _sub, member) => {
-        if (!member) {
-          const staged = stagedRefusal(found, request)
-          if (staged) return staged
-        }
+      inOne(async ({ request, principal, body }, opened, _sub, member) => {
+        const { answer } = opened
+        const found = member ? opened.found : settling(opened.found, principal, request)
+        if (found instanceof Response) return found
         const merging = await mergeable(found)
         if (merging instanceof Response) return merging
         if (member || request.method !== 'POST') return undefined

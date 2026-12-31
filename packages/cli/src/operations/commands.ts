@@ -231,7 +231,7 @@ export async function unpackBundle(target: string, siteDir: string): Promise<str
   return dir
 }
 
-/** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
+/** Read-only: what installing a bundle here would do. Its findings go to the Upgrades and imports dashboard. */
 export async function contentCheck(
   config: CromboloConfig,
   input: TransferInput & { skipWorkflows?: boolean },
@@ -683,7 +683,7 @@ export async function upgradePlan(config: CromboloConfig): Promise<UpgradePlanRe
   }
 }
 
-/** The pre-upgrade report. Its findings go to the Changes dashboard once the site is checkable. */
+/** The pre-upgrade report. Its findings go to the Upgrades and imports dashboard once the site is checkable. */
 export async function upgradeCheck(
   config: CromboloConfig,
   input: { set?: Record<string, unknown> } = {},

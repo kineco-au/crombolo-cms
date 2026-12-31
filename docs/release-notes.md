@@ -65,6 +65,18 @@ point at `docs/stories/`.
   - `--workspace` naming one is refused for a write, saying the command to use.
   - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
 
+- **Changes waiting, scheduled and published are in one list, and each has a page (1149).** *Changes* is beside *Workspaces* in the menu under Content, and lists every change to the site, made in a workspace or not, with what it does, whose it is and its time. *Published* shows the latest 20, and *Show more* the next 20.
+  - A change with no workspace has a page with *Scheduling*, *Edit in workspace* and *Discard*. One from another site is applied or rejected there, and its conflicts are settled there without making it a workspace.
+  - A published change's page says what it changed, and has *Undo*. *Published* is gone from the list of workspaces. *See the change* on an entry in the History of a page, a media item or a Library item opens the change that made it.
+  - One you may not open says whose it is, what it does and its time, and nothing else.
+  - *Changes* in Settings is now *Upgrades and imports*. Every address there was still works.
+  - *Releases*, *Scheduled* and `crombolo release list` say what each does, "1 page unpublished", and list one waiting for approval with a time asked for. `crombolo changes` says it too, and takes `--skip`.
+  - `GET changes` and `GET changes/{id}` say what each change does and how it stands. Nothing there was is renamed or gone.
+
+  No migration and no new command. `docs/changes.md`, "In the back office".
+
+  *Upgrading:* a tab open through the upgrade keeps the old list until it is loaded again. A script that reads the text of `crombolo release list` finds "1 page edited" where it said "1 change"; `-o json` keeps its count.
+
 - **A workspace that puts pages up can be given a time to take them down (1117).** *Scheduling* has *Unpublish* beneath *Publish*, at *No time* unless you pick one. The pages the workspace put up come down then, each in the languages it put up. What it changed on pages that were live already stays.
   - Once the workspace is published, a change named after it, such as "Summer offer, until", is scheduled to take the pages down. It can be given another time, unscheduled or published early.
   - A page deleted or taken down before then is passed over, and the change says so.

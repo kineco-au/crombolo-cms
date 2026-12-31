@@ -26,6 +26,9 @@ const ITEMS = [
 /** Every workspace, and what each is, at the end of the strip where workspaces are on. */
 export const WORKSPACES = { label: 'Workspaces', path: 'section/content/workspaces' }
 
+/** Every change to the site, beside them (story 1149). */
+export const CHANGES = { label: 'Changes', path: 'section/content/changes' }
+
 /** Each place's address under Content, by the item it is. */
 const PLACES = {
   media: 'Media',
@@ -34,6 +37,7 @@ const PLACES = {
   structure: 'Components',
   code: 'Components',
   workspaces: 'Workspaces',
+  changes: 'Changes',
 }
 
 /**
@@ -86,6 +90,26 @@ export function movedPath(path) {
   if (data) return `${data[1]}/tables${data[2] ?? ''}`
   if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'
   return undefined
+}
+
+/**
+ * The same with what follows the path, and for those whose place is told by it: a published
+ * change among the workspaces is a page of *Changes* (story 1149). Undefined for one still where
+ * it was. Pure.
+ *
+ * @param {string} path below the back office
+ * @param {string} [search]
+ */
+export function movedAddress(path, search = '') {
+  const query = new URLSearchParams(search)
+  if (/^section\/content\/workspaces\/?$/.test(path) && query.get('view') === 'published') {
+    const change = query.get('change')
+    return change ? `${CHANGES.path}?change=${encodeURIComponent(change)}` : undefined
+  }
+  if (/^section\/settings\/dashboard\/changes\/?$/.test(path))
+    return `section/settings/dashboard/upgrades-and-imports${search}`
+  const moved = movedPath(path)
+  return moved && `${moved}${search}`
 }
 
 /** The section whose tab is marked while a live place is open: Media has no tab of its own. */

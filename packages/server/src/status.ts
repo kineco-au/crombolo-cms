@@ -400,7 +400,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     const wanting = status.findings.blocking + status.findings.person
     if (wanting > 0)
       status.problems.push(
-        `${wanting} finding(s) need somebody: \`crombolo upgrade check\` or the Changes dashboard`,
+        `${wanting} finding(s) need somebody: \`crombolo upgrade check\` or the Upgrades and imports dashboard`,
       )
     // Read so that a database whose ledger cannot be read is noticed here
     // rather than at the next upgrade.

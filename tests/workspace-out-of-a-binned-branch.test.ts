@@ -1,7 +1,8 @@
 /** Story 935: what a workspace took out of a binned branch on 0.117.0 or before (story 1150) can be published. */
 import { describe, expect, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
-import { binLink, mergeSections } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { itemRow } from '../packages/backoffice-host/plugin/change-page-model.js'
+import { binLink } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
@@ -200,11 +201,11 @@ describe(`a deleted item in a publish’s summary (${dialectUnderTest}, story 93
       const held = await s.person('held', [], s.startingAt(kind, home))
       const links = async () => {
         const change = await (await send('GET', `${CHANGES}/${changeId}?undo=true`)).json()
-        const [section, ...more] = mergeSections(change, new Map())
-        expect(more).toEqual([])
-        expect(section).toMatchObject({ kind: 'deleted', rows: [{ key }] })
+        expect(change.pageChanges).toMatchObject([{ key, did: 'deleted' }])
         const people = [s.h, held].map((who) => who.json<object>(`${V1}/user/current`))
-        return (await Promise.all(people)).map((person) => binLink(section?.rows[0], person))
+        return (await Promise.all(people)).map(
+          (user) => itemRow(change.pageChanges[0], { user }).link?.path,
+        )
       }
       expect(await links()).toEqual([bin, undefined])
       await send('DELETE', `${V1}/recycle-bin/${kind}/${key}`)

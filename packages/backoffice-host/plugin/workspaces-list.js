@@ -1,7 +1,7 @@
 /**
  * The sidebar at Workspaces: Main, set apart, then every workspace the person can see,
- * each name on its colour, a green dot by the one this tab is in, and the ones merged
- * lately below. A filter shows the person's own (Mine: theirs, or shared with them) or
+ * each name on its colour, and a green dot by the one this tab is in. A filter shows the person's
+ * own (Mine: theirs, or shared with them) or
  * All they can see, Mine at first, the choice kept in this browser; a box finds them by
  * any part of their name, and they are shown ten at a time, Main always first. Each has
  * a switch that moves this tab into it, off for the one the tab is in and for one the
@@ -11,14 +11,11 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { callerOf } from './api.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
   colourOf,
   inkOn,
   listedRows,
-  MERGED_DAYS,
-  mergedWithin,
   pageOf,
   placeOf,
   workspaceRows,
@@ -27,27 +24,14 @@ import {
 import { goLiveTagged } from './workspace-go-live.js'
 import { here, newWorkspace } from './workspace-switch.js'
 import {
-  chosenChange,
-  chosenView,
+  atWorkspaces,
   chosenWorkspace,
-  showMerged,
+  leadToChange,
   showWorkspace,
   watchWorkspaces,
 } from './workspaces-state.js'
 
 const FILTER_KEY = 'crombolo.workspaces.filter'
-const MERGED_DAYS_KEY = 'crombolo.workspaces.mergedDays'
-const MERGED_OPEN_KEY = 'crombolo.workspaces.mergedOpen'
-
-/** A choice this browser kept, if it is one of `allowed`; else `fallback`. */
-const remembered = (key, allowed, fallback) => {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return allowed.includes(value) ? value : fallback
-  } catch {
-    return fallback
-  }
-}
 
 /** The list's filter as this browser last left it: Mine unless All was chosen. */
 const readFilter = () => {
@@ -58,13 +42,6 @@ const readFilter = () => {
   }
 }
 
-const day = (iso) => {
-  const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? '' : at.toLocaleDateString()
-}
-
-const readChanges = callerOf('changes', { headers: { accept: undefined }, strict: true })
-
 export default class CromboloWorkspacesListElement extends UmbLitElement {
   static properties = {
     _ready: { state: true },
@@ -72,13 +49,10 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     _filter: { state: true },
     _query: { state: true },
     _page: { state: true },
-    _mergedDays: { state: true },
-    _mergedOpen: { state: true },
   }
 
   #mine = { enabled: false }
   #workspaces = []
-  #merged = []
   #stop
   #opened
   #toPlace = false
@@ -90,14 +64,6 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     this._filter = readFilter()
     this._query = ''
     this._page = 1
-    this._mergedDays = remembered(MERGED_DAYS_KEY, MERGED_DAYS, MERGED_DAYS[0])
-    this._mergedOpen = remembered(MERGED_OPEN_KEY, [true, false], true)
-  }
-
-  #remember(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value))
-    } catch {}
   }
 
   #setFilter(filter) {
@@ -119,10 +85,9 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     this.#mine = await workspacesApi.mine().catch(() => this.#mine)
     if (this.#mine.enabled) {
       await this.#list()
-      if (chosenWorkspace() === undefined && !(chosenView() === 'published' && chosenChange()))
-        showWorkspace(here()?.key ?? 'main', 'info', true)
+      if (leadToChange() || !atWorkspaces()) return
+      if (chosenWorkspace() === undefined) showWorkspace(here()?.key ?? 'main', 'info', true)
       this.#follow()
-      this.#merged = await this.#mergedLately()
     }
     this._ready = true
   }
@@ -165,15 +130,6 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
     this.#opened = key
     this.#toPlace = false
     showWorkspace(key)
-  }
-
-  /** The latest changes, from which the Merged section picks the merges within its days. */
-  async #mergedLately() {
-    const changes = await readChanges('?take=200').then(
-      (body) => body.items ?? [],
-      () => [],
-    )
-    return changes.filter((c) => c.kind === 'published-workspace')
   }
 
   /** Moves this tab into a workspace, or Main, and shows the screen there again. */
@@ -227,63 +183,6 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
         <uui-icon name="icon-enter"></uui-icon>
       </button>
     </div>`
-  }
-
-  #mergedSection() {
-    const merged = mergedWithin(this.#merged, this._mergedDays)
-    return html`<div class="head merged">
-        <button
-          type="button"
-          class="fold"
-          aria-expanded=${this._mergedOpen ? 'true' : 'false'}
-          aria-controls="merged-list"
-          @click=${() => {
-            this._mergedOpen = !this._mergedOpen
-            this.#remember(MERGED_OPEN_KEY, this._mergedOpen)
-          }}
-        >
-          <uui-symbol-expand .open=${this._mergedOpen}></uui-symbol-expand>
-          <span>Published</span>
-          <span class="count">${merged.length}</span>
-        </button>
-        <select
-          aria-label="Published within"
-          .value=${String(this._mergedDays)}
-          @change=${(event) => {
-            this._mergedDays = Number(event.currentTarget.value)
-            this.#remember(MERGED_DAYS_KEY, this._mergedDays)
-          }}
-        >
-          ${MERGED_DAYS.map(
-            (days) =>
-              html`<option value=${days} ?selected=${days === this._mergedDays}>Last ${days} days</option>`,
-          )}
-        </select>
-      </div>
-      ${
-        this._mergedOpen
-          ? html`<div id="merged-list" class="merged-list">
-              ${
-                merged.length === 0
-                  ? html`<p class="none">No workspace was published in the last ${this._mergedDays} days.</p>`
-                  : merged.map(
-                      (c) =>
-                        html`<button
-                          type="button"
-                          class="row gone"
-                          aria-current=${chosenChange() === c.id ? 'true' : 'false'}
-                          title="See what it published"
-                          @click=${() => showMerged(c.id)}
-                        >
-                          <span class="dot" style=${c.workspaceKey ? `background:${colourOf(c.workspaceKey)}` : ''}></span>
-                          <span class="name">${String(c.name ?? 'A workspace').replace(/^(?:Merged|Published)\s+/i, '')}</span>
-                          <span class="note">${day(c.startedAt)}</span>
-                        </button>`,
-                    )
-              }
-            </div>`
-          : nothing
-      }`
   }
 
   render() {
@@ -358,7 +257,6 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
             </div>`
           : nothing
       }
-      ${this.#mergedSection()}
     </nav>`
   }
 
@@ -441,51 +339,6 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       opacity: 0.4;
       cursor: default;
     }
-    .head.merged {
-      gap: var(--uui-size-space-2);
-      margin-top: var(--uui-size-space-5);
-    }
-    .fold {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--uui-size-space-2);
-      border: none;
-      background: none;
-      padding: 0;
-      font: inherit;
-      color: inherit;
-      text-transform: inherit;
-      letter-spacing: inherit;
-      cursor: pointer;
-    }
-    .fold uui-symbol-expand {
-      font-size: 10px;
-    }
-    .count {
-      padding: 0 6px;
-      border-radius: 8px;
-      background: var(--uui-color-surface-alt);
-      font-weight: 400;
-    }
-    .head.merged select {
-      font: inherit;
-      font-size: var(--uui-type-small-size);
-      text-transform: none;
-      letter-spacing: normal;
-      font-weight: 400;
-      color: var(--uui-color-text);
-      border: 1px solid var(--uui-color-border);
-      border-radius: var(--uui-border-radius);
-      background: var(--uui-color-surface);
-      padding: 1px 4px;
-    }
-    .merged-list {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      max-height: 40vh;
-      overflow-y: auto;
-    }
     .row {
       display: flex;
       align-items: center;
@@ -562,23 +415,12 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
       opacity: 0.35;
       cursor: default;
     }
-    .row.gone {
-      color: var(--uui-color-text-alt);
-    }
     .name {
       flex: 1;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    .dot {
-      flex: none;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      border: 1px solid var(--uui-color-border-emphasis, var(--uui-color-border));
-      box-sizing: border-box;
     }
     .here,
     .there {

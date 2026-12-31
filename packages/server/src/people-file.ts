@@ -1,7 +1,7 @@
 /**
  * What a members file (story 477) and a users file (479) share: written in the site file's
  * format with only `people/` in it, sealed; read back only as its own kind; applied in a run
- * of that kind, which `site runs` and the Changes dashboard leave out and which reverts as
+ * of that kind, which `site runs` and the Upgrades and imports dashboard leave out and which reverts as
  * people always have.
  */
 import { rename, rm } from 'node:fs/promises'

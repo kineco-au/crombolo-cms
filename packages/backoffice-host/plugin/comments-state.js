@@ -12,7 +12,7 @@ import { currentSide } from './sides.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace } from './workspace-client.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
-import { showMerged, showWorkspace } from './workspaces-state.js'
+import { showChange, showWorkspace } from './workspaces-state.js'
 
 export const COMMENTS_PANEL = 'Crombolo.SidePanel.Comments'
 
@@ -262,7 +262,7 @@ class CommentsState extends EventTarget {
             backOffice(),
           ),
         )
-      else if (opens === 'published') showMerged(change)
+      else if (opens === 'published') showChange(change)
       else showWorkspace(workspace.key, 'request')
       if (this.workspace?.key === workspace.key) await this.#loadTalk()
       return

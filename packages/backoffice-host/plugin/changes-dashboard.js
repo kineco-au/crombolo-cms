@@ -1,5 +1,5 @@
 /**
- * The Changes dashboard: counts by kind, each finding with its link, resolved
+ * *Upgrades and imports*: counts by kind, each finding with its link, resolved
  * ones greyed. Reads a stable table, so whatever version is live can show what
  * the next version needs. docs/10, "The upgrade dashboard ships in the first release".
  *
@@ -31,6 +31,7 @@ import { answersUrl, fetchReport, transferAction } from './report-client.js'
 import { applyImport, discardImport } from './schema-transfer-client.js'
 import { describeFile, describeImport } from './schema-transfer-words.js'
 import { switchWorkspace } from './workspace-choosing.js'
+import { changeAddress } from './workspaces-state.js'
 
 const KIND_LABEL = { blocking: 'Blocking', person: 'Needs a person', auto: 'Automatic' }
 const KIND_COLOR = { blocking: 'danger', person: 'warning', auto: 'positive' }
@@ -157,13 +158,15 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
   }
 
   render() {
-    if (this._error) return html`<uui-box headline="Changes"><p>${this._error}</p></uui-box>`
-    if (!this._report) return html`<uui-box headline="Changes"><uui-loader></uui-loader></uui-box>`
+    if (this._error)
+      return html`<uui-box headline="Upgrades and imports"><p>${this._error}</p></uui-box>`
+    if (!this._report)
+      return html`<uui-box headline="Upgrades and imports"><uui-loader></uui-loader></uui-box>`
     const { health, findings, counts, bundles = [], upgrades, transfers = [] } = this._report
     const shown = findings.filter((f) => this._showResolved || f.status === 'open')
     const groups = this.#group(shown, transfers, this._report.schemaImport)
     return html`
-      <uui-box headline="Changes">
+      <uui-box headline="Upgrades and imports">
         <p>
           This server runs schema <strong>${health.version}+${health.revision}</strong>
           ${
@@ -544,14 +547,21 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
   }
 
   /** Story 695: sent for approval, or held for its owner under Main merge-only. */
-  #renderStaged(outcome) {
+  #renderStaged(pending, outcome) {
     const workspace = outcome.workspace
     if (!workspace) return html`<p class="outcome">${outcome.message ?? nothing}</p>`
-    const open = html`<uui-button
+    // One that is only a change is opened as that, and has no workspace to go into.
+    const open = this._editable[pending.bundleId]
+      ? html`<uui-button
       look="primary"
       label="Open the workspace"
       @click=${() => switchWorkspace(workspace.key, { force: true })}
     >Open the workspace</uui-button>`
+      : html`<uui-button
+          look="primary"
+          label="See the change"
+          href=${changeAddress(workspace.key)}
+        ></uui-button>`
     const notes = (outcome.notes ?? []).map((note) => html`<p>${note}</p>`)
     if (outcome.request)
       return html`<div class="outcome sent">
@@ -570,7 +580,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
 
   #renderOutcome(pending, outcome) {
     if (outcome.verb === 'import' && outcome.ok && outcome.staged)
-      return this.#renderStaged(outcome)
+      return this.#renderStaged(pending, outcome)
     if (outcome.verb === 'import' && outcome.ok) {
       const c = outcome.counts ?? {}
       return html`<p class="outcome">
