@@ -415,6 +415,7 @@ it.
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
+| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | backlog | 1138 |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
