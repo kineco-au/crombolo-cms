@@ -46,6 +46,16 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
 
+### Member types, workflows and languages
+
+- **A hosted site's workflows and member types are set from the command line (1256).** `crombolo workflows` (`list`, `show`, `check`, `new`, `update`, `remove`, `stage …`) and `crombolo types … --kind member` take `--profile <name>`. They change the hosted site alone, at once, for an administrator, with no folder of the site here. `--to` changes both, as before.
+- **A member type's field that members have filled in is removed only once that is accepted (1256).** The refusal names the field and how many members have an answer in it, and `--accept <id>` goes ahead. More answers by then are refused again.
+- **For people who host Crombolo (1256, 946):** `setDefinitions`, `setLanguage` and `removeLanguage` from `@crombolo/crombolo/host` set member types and languages on a site in use, from a process beside its servers, with no restart. `contentCheck()` answers `missingLanguages`. `docs/api.md`, "Setting member types and languages".
+
+  No migration. An older site can't be changed with `--profile`, and the command says so.
+
+  *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
+
 ### Changes and workspaces
 
 - **A publish that is stopped has happened or not (1098).** The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.

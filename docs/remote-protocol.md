@@ -131,6 +131,10 @@ down notices (story 365).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
+  - `member-type-edits` and `workflow-edits` mean an administrator can read the site's definitions and
+    change its member types and workflows (story 1256, see "Member types and workflows" below).
+    `host-definitions` means the code that runs the site can set member types and languages while it
+    is in use ([api](api.md)).
   - `workspace-publish` means a workspace can be published into what the site serves
     (see below).
   - `changes` means the site's changes can be listed, taken as change bundles, and
@@ -1812,7 +1816,7 @@ the same.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/schema` | `{ version, files }`: every file in the schema folder's layout (story 505), by its `/`-separated path |
-| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
+| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, accept?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
@@ -1828,6 +1832,10 @@ the same.
   `problems`; a change that would alter the site's content is 409 `blocked`, or
   `removed-with-content` for a type with items, which `retire: true` retires
   anyway, keeping them.
+- **What members have filled in** (story 1256): an edit that takes away a member type's field that
+  members have an answer in is 409 `loses-answers`. `lost` names each: `{ id, type, typeName, field,
+  fieldName, fieldType, members }`. `accept` takes those `id`s. Each holds its count, so more by then is
+  refused again.
 - **A definition an open workspace changed** is not removed: 409 `in-workspace`,
   naming the file in `items` and no workspace, as a delete of it in the back office
   is refused. `force: true` from an administrator removes it anyway; from anyone
@@ -1841,6 +1849,26 @@ the same.
   nothing.
 - **The audit log** records a `Save` of the schema, naming each file written and
   removed.
+
+## Member types and workflows (`member-type-edits`, `workflow-edits`, optional)
+
+They belong to the whole site, so no push, pull or change brings them (story 1222). An administrator sets
+them here (story 1256); `crombolo types … --profile` and `crombolo workflows … --profile` do.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/definitions` | `{ version, files }`: every definition by its path in the site, `schema/…` and `components/…`, for one of them to be read and edited with what it names |
+| `GET <api>/environments/{id}/definitions/workflows` | `{ waiting, stages }`: how many requests wait on each workflow by its alias, and each stage nobody could approve |
+| `POST <api>/environments/{id}/definitions/edits` `{ edits, base?, accept?, retire?, dryRun? }` | writes and removes those named; answers `{ changed, action?, version, findings, lost, withdraws }` |
+
+- **An administrator, signed in as themselves:** anyone else, CI, an API client and a tool acting for a
+  person included, is 403 `needs-administrator`. Reading needs `read`, changing `content`.
+- **Only `schema/member-types/…` and `components/workflows/…`:** another path is 400, named in `items`.
+- **`base`, `accept`, `retire` and `dryRun`** are those of `schema/edits`, by the paths above.
+- **A workflow that names a user group the site lacks** is 409 `unknown-group`.
+- **`withdraws`** names each workflow that goes, with how many requests waiting on it are withdrawn.
+- **At once,** and in the audit log. A site where `schemaWritable` is false is 409 `not-writable`; one whose files are
+  behind its definitions, 409 `files-behind` or `server-behind`.
 
 ## Workspaces (`workspace-publish`, optional)
 
