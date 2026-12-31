@@ -426,9 +426,9 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
     )
     const job = await s.begun(await s.ask(`workspaces/${spring}/publish`))
     const ended = await s.over(job)
-    expect(beats.length).toBeGreaterThan(3)
     expect(new Set(seen)).toEqual(new Set(['running']))
     expect([ended.state, ended.answer?.status]).toEqual(['done', 200])
+    expect(beats.length).toBeGreaterThan(3)
   })
 
   test('called failed while its server was only slow, it changes nothing', async () => {
