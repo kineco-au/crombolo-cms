@@ -459,6 +459,15 @@ describe(`converted once, wherever a workspace keeps it (${dialectUnderTest}, st
     expect([await t.held(), await t.ownHeld()]).toEqual([['a'], ['b']])
   })
 
+  test('and one that nobody reads there before it is published', async () => {
+    const t = await site(ONE_OF, 'a', 'a block')
+    const here = await t.s.opened('Here')
+    await t.ownBlocks('b', ONE_OF, here)
+    await t.editor(TAGS)
+    await t.published(here)
+    expect([await t.held(), await t.ownHeld()]).toEqual([['a'], ['b']])
+  })
+
   test('one there that can’t be converted refuses Main’s change, naming the page', async () => {
     const t = await site(TEXT, '5', 'a block')
     const here = await t.s.opened('Here')
