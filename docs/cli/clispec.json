@@ -1538,9 +1538,24 @@
           "name": "--hold",
           "type": "boolean",
           "description": "hold it once approved, rather than publish it"
+        },
+        {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals list",
@@ -3828,6 +3843,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--note",
           "type": "string",
           "description": "what you say to the approvers"
@@ -3863,7 +3884,16 @@
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "changes send-back",
@@ -36196,6 +36226,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--note",
           "type": "string",
           "description": "what you say to the approvers"
@@ -36231,7 +36267,16 @@
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace send-back",

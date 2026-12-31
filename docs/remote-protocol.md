@@ -430,11 +430,14 @@ answered with a job, and without it as it always was:
 | `PUT changes/from-site`, `PUT changes?stage=true` or `?check=true` | `stage` |
 | `PUT changes` | `publish` |
 | `POST workspaces/{key}/publish`, `workspaces/publish`, `workspaces/{key}/without-approval`, `releases/{key}/publish` | `publish` |
+| `POST workspaces/{key}/send`, `approvals/workspaces/{ref}/approve` (story 1262) | `publish` |
 | `POST changes/{id}/revert` | `undo` |
 
 - **What can be refused at once is,** with the status it always had: rights, a wrong name, a file cut
   short. So is a publish for a later time. A job begins once a file is received and its hash is right.
 - **Then 202** with the job, `Preference-Applied: respond-async`, and `Location`, the path of the job.
+- **A send or an approval publishes only where nothing is left to approve.** One that is over within a second is answered
+  as it would be without the header. It has a job all the same, so that sent again with its key it approves nothing more.
 - **`Crombolo-Job: <key>`** is the client's own name for the job: 8 to 64 letters, digits, `-` or `_`. The same
   request sent again with it, by the same person, is answered with the job there is and starts nothing. So a client
   whose connection closed before the 202 sends it again. Another request with a key that is taken answers
@@ -456,6 +459,8 @@ without `answer`:
 - **`failed` changed nothing.** The last write of the work's own transaction marks the job, only while it is still
   called running. A server that was only slow, and whose job was called failed meanwhile, rolls its work back.
 - **`done` with no `answer`** is one whose server stopped after its commit. Read the change, or the workspace, instead.
+- **A send or an approval whose server stopped** is `finishing` until the next server has published the workspace. Then its
+  `answer` is the request as it stands: `published`, or `sent-back` with why.
 - **Only whoever started it reads it.** Anyone else, an administrator too, is answered 404.
 - **It is kept for a day** after it ended.
 - **While servers of two versions run,** an older one answers 404 for a job. A client asks on for a minute before it
