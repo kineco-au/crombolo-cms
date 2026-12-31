@@ -31,6 +31,8 @@ Read in the code 2026-12-31, nothing run:
 
 None of that is decided here, and it is not built in this story. What this story does for it: the install, its undo and the mark of a restart sit behind one function that takes a change's files and answers done, refused or not yet, so that a host's own can take its place later without the publish changing. It is story `1226`, for 0.120.0, written at the maintainer's word the same day.
 
+**Decided by the maintainer, 2026-12-31: packages are tried before the change goes live.** A publish that changes packages first installs them in a temporary folder, outside any lock. Where that fails the publish is refused, saying why, with nothing written. Where it works the change is published, and the real install follows the commit. It finds what can't be installed, not what breaks once the site runs.
+
 ## Plan
 
 An outline; the builder brings a plan before building.
@@ -51,6 +53,7 @@ An outline; the builder brings a plan before building.
 - [ ] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again.
 - [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
 - [ ] Where packages can't be installed, the publish is refused with nothing written.
+- [ ] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it.
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
 - [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
 - [ ] An undo installs an extension's own folder again as well as the site's.
