@@ -13,6 +13,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
+import { undo as undoing, undone } from './support/undone.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -27,7 +28,7 @@ type Preview = {
   left?: string[]
 }
 type Undone = {
-  undoWorkspace?: { key: string }
+  change?: { key: string }
   notBack: Array<{ name: string; what: string }>
   left?: string[]
 }
@@ -93,17 +94,14 @@ async function folders() {
 
 const lastChange = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-const preview = (id: string, inWorkspace = false) =>
-  s.read<Preview>(`${CHANGES}/${id}/revert${inWorkspace ? '?inWorkspace=true' : ''}`)
-const WHERE = ['in Main', 'in a workspace'] as const
-type Where = (typeof WHERE)[number]
-/** Undone, and published where it was put in a workspace. */
-async function undo(id: string, where: Where): Promise<Undone> {
-  const inWorkspace = where === 'in a workspace'
-  const done = (await (
-    await s.ok('POST', `${CHANGES}/${id}/revert`, inWorkspace ? { inWorkspace } : {})
-  ).json()) as Undone
-  if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string)
+const preview = (id: string) => s.read<Preview>(`${CHANGES}/${id}/revert`)
+/** A change holds no draft on top of what is live. */
+const withoutDrafts = (list: Stands[]) =>
+  list.map((page) => (page.served ? { ...page, name: page.served } : page))
+/** Undone, and the change that makes published. */
+async function undo(id: string): Promise<Undone> {
+  const done = (await undoing(s.h, id)) as Undone
+  await s.publishing(done.change?.key as string)
   return done
 }
 
@@ -162,54 +160,46 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
   })
   afterAll(() => s.close())
 
-  for (const [how, { kinds, go }] of Object.entries(WAYS))
-    for (const where of WHERE) {
-      test(`${how}, ${where}: every page below comes back, as it was`, async () => {
-        aboutMain('1123')
-        const branch = await pages()
-        const before = await standing('document', branch.top)
-        expect(before.map((p) => p.key)).toEqual([
-          branch.top,
-          branch.newer,
-          branch.draft,
-          branch.last,
-          branch.first,
-          branch.under,
-          branch.down,
-        ])
-        const change = await go('document', branch.top)
-        expect(await standing('document', branch.top)).toEqual([])
-        const said = await preview(change, where === 'in a workspace')
-        expect(said).toMatchObject({ inTheWay: [], says: [], left: [] })
-        expect(said.items).toMatchObject([{ key: branch.top, below: 6 }])
-        const done = await undo(change, where)
-        const newer = before[1] as Stands
-        const inWorkspace = where === 'in a workspace'
-        expect(await standing('document', branch.top)).toEqual(
-          before.map((page) => ({
-            ...page,
-            // A workspace holds no draft on top of what is live.
-            ...(inWorkspace && page.key === branch.newer ? { name: page.served } : {}),
-          })) as Stands[],
-        )
-        expect(done.notBack).toEqual(inWorkspace ? [{ name: newer.name, what: 'draft' }] : [])
-      })
+  for (const [how, { kinds, go }] of Object.entries(WAYS)) {
+    test(`${how}: every page below comes back, as it was`, async () => {
+      aboutMain('1123')
+      const branch = await pages()
+      const before = await standing('document', branch.top)
+      expect(before.map((p) => p.key)).toEqual([
+        branch.top,
+        branch.newer,
+        branch.draft,
+        branch.last,
+        branch.first,
+        branch.under,
+        branch.down,
+      ])
+      const change = await go('document', branch.top)
+      expect(await standing('document', branch.top)).toEqual([])
+      const said = await preview(change)
+      expect(said).toMatchObject({ inTheWay: [], says: [], left: [] })
+      expect(said.items).toMatchObject([{ key: branch.top, below: 6 }])
+      const done = await undo(change)
+      const newer = before[1] as Stands
+      expect(await standing('document', branch.top)).toEqual(withoutDrafts(before))
+      expect(done.notBack).toEqual([{ name: newer.name, what: 'draft' }])
+    })
 
-      if (kinds.includes('media'))
-        test(`${how}, ${where}: every folder below comes back, and what is in them with its file`, async () => {
-          const branch = await folders()
-          const before = await standing('media', branch.top)
-          expect(before).toHaveLength(5)
-          const change = await go('media', branch.top)
-          expect(existsSync(branch.picture.file)).toBe(false)
-          const { left, items } = await preview(change, where === 'in a workspace')
-          expect(items).toMatchObject([{ key: branch.top, below: 4 }])
-          expect(left).toEqual([])
-          expect((await undo(change, where)).left).toEqual([])
-          expect(await standing('media', branch.top)).toEqual(before)
-          expect((await s.h.call(branch.picture.src)).status).toBe(200)
-        })
-    }
+    if (kinds.includes('media'))
+      test(`${how}: every folder below comes back, and what is in them with its file`, async () => {
+        const branch = await folders()
+        const before = await standing('media', branch.top)
+        expect(before).toHaveLength(5)
+        const change = await go('media', branch.top)
+        expect(existsSync(branch.picture.file)).toBe(false)
+        const { left, items } = await preview(change)
+        expect(items).toMatchObject([{ key: branch.top, below: 4 }])
+        expect(left).toEqual([])
+        expect((await undo(change)).left).toEqual([])
+        expect(await standing('media', branch.top)).toEqual(before)
+        expect((await s.h.call(branch.picture.src)).status).toBe(200)
+      })
+  }
 
   test('the change says how many it holds, and the undo undone deletes them all again', async () => {
     const { top } = await pages()
@@ -223,8 +213,8 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       await s.read<{ items: Array<{ id: string; files: number; pages: number }> }>(CHANGES)
     ).items[0]
     expect(listed).toMatchObject({ id: change, pages: 7 })
-    await undo(change as string, 'in Main')
-    await undo(await lastChange(), 'in Main')
+    await undo(change as string)
+    await undo(await lastChange())
     for (const { key } of before)
       expect((await s.read<{ isTrashed: boolean }>(`/document/${key}`)).isTrashed).toBe(true)
   })
@@ -256,7 +246,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     })
     expect(await has(below)).toEqual({ domains: 1, rule: 200 })
     const change = await WAYS['by a workspace’s publish']?.go('document', top)
-    const { notBack } = await undo(change as string, 'in Main')
+    const { notBack } = await undo(change as string)
     const now = await has(top)
     expect(now).toEqual({ domains: 1, rule: 200 })
     expect(await has(below)).toEqual(now)
@@ -270,7 +260,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     await s.change('document', first, s.fresh('Edited there'), here)
     await s.ok('DELETE', `/document/${top}`, undefined, here)
     await s.publishing(here)
-    await undo(await lastChange(), 'in Main')
+    await undo(await lastChange())
     expect(await standing('document', top)).toEqual(before)
   })
 
@@ -282,39 +272,35 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     await s.ok('DELETE', `/document/${first}`, undefined, here)
     await s.ok('DELETE', `/document/${top}`, undefined, here)
     await s.publishing(here)
-    await undo(await lastChange(), 'in Main')
+    await undo(await lastChange())
     expect(new Set(await standing('document', top))).toEqual(new Set(before))
   })
 
-  for (const where of WHERE)
-    test(`moved out of it, or into it, in the workspace that deletes it, each goes back where it was, ${where}`, async () => {
-      const { top, under } = await pages()
-      const other = await s.make('document', s.fresh('Other'))
-      await live(other)
-      const from = await s.make('document', s.fresh('From elsewhere'), other)
-      await live(from)
-      const before = [await standing('document', top), await standing('document', other)]
-      const here = await s.opened()
-      await s.ok('PUT', `/document/${under}/move`, { target: null }, here)
-      await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
-      await s.ok('DELETE', `/document/${top}`, undefined, here)
-      await s.publishing(here)
-      expect(await s.status(`/document/${from}`)).toBe(404)
-      expect(await standing('document', under)).toHaveLength(1)
-      await undo(await lastChange(), where)
-      const after = [await standing('document', top), await standing('document', other)]
-      // A workspace holds no draft on top of what is live.
-      const drafted = (list: Stands[]) =>
-        where === 'in Main' ? list : list.map((p) => (p.served ? { ...p, name: p.served } : p))
-      expect(after).toEqual(before.map(drafted))
-    })
+  test(`moved out of it, or into it, in the workspace that deletes it, each goes back where it was`, async () => {
+    const { top, under } = await pages()
+    const other = await s.make('document', s.fresh('Other'))
+    await live(other)
+    const from = await s.make('document', s.fresh('From elsewhere'), other)
+    await live(from)
+    const before = [await standing('document', top), await standing('document', other)]
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${under}/move`, { target: null }, here)
+    await s.ok('PUT', `/document/${from}/move`, { target: { id: top } }, here)
+    await s.ok('DELETE', `/document/${top}`, undefined, here)
+    await s.publishing(here)
+    expect(await s.status(`/document/${from}`)).toBe(404)
+    expect(await standing('document', under)).toHaveLength(1)
+    await undo(await lastChange())
+    const after = [await standing('document', top), await standing('document', other)]
+    expect(after).toEqual(before.map(withoutDrafts))
+  })
 
   for (const how of ['by a workspace’s publish', 'straight in Main'])
     test(`${how}: the item at the top goes back between those beside it, live`, async () => {
       const { top, draft } = await pages()
       await live(draft)
       const before = await standing('document', top)
-      await undo((await WAYS[how]?.go('document', draft)) as string, 'in Main')
+      await undo((await WAYS[how]?.go('document', draft)) as string)
       expect(await standing('document', top)).toEqual(before)
     })
 
@@ -322,7 +308,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     const { top, last } = await pages()
     await s.change('document', last, s.fresh('Just saved'))
     const before = await standing('document', top)
-    await undo((await WAYS['straight in Main']?.go('document', top)) as string, 'in Main')
+    await undo((await WAYS['straight in Main']?.go('document', top)) as string)
     expect(await standing('document', top)).toEqual(before)
   })
 
@@ -334,29 +320,28 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     const { left, items } = await preview(change)
     expect(left).toEqual([`Left in the recycle bin: "${name}".`])
     expect(items).toMatchObject([{ below: 5 }])
-    expect((await undo(change, 'in Main')).left).toEqual(left)
+    expect((await undo(change)).left).toEqual(left)
     expect(await s.read(`/document/${under}`)).toMatchObject({ isTrashed: true })
   })
 
-  for (const where of WHERE)
-    test(`one made again elsewhere under its key is left there, ${where}, with what was below it beneath it`, async () => {
-      const { top, first, under } = await pages()
-      const change = (await WAYS['by a workspace’s publish']?.go('document', top)) as string
-      const name = s.fresh('Again')
-      await s.ok('POST', '/document', {
-        ...(await s.read<Record<string, unknown>>(`/document/${await s.make('document', name)}`)),
-        id: first,
-        parent: null,
-        variants: [{ culture: null, segment: null, name: `${name} there` }],
-      })
-      const { left } = await preview(change)
-      expect(left).toEqual([`Left as it is, as it has been made again: "${name} there".`])
-      expect((await undo(change, where)).left).toEqual(left)
-      const [again, below] = await standing('document', first)
-      expect(again).toMatchObject({ key: first, name: `${name} there` })
-      expect(below).toMatchObject({ key: under, parent: first })
-      expect((await standing('document', top)).map((p) => p.key)).not.toContain(first)
+  test(`one made again elsewhere under its key is left there, with what was below it beneath it`, async () => {
+    const { top, first, under } = await pages()
+    const change = (await WAYS['by a workspace’s publish']?.go('document', top)) as string
+    const name = s.fresh('Again')
+    await s.ok('POST', '/document', {
+      ...(await s.read<Record<string, unknown>>(`/document/${await s.make('document', name)}`)),
+      id: first,
+      parent: null,
+      variants: [{ culture: null, segment: null, name: `${name} there` }],
     })
+    const { left } = await preview(change)
+    expect(left).toEqual([`Left as it is, as it has been made again: "${name} there".`])
+    expect((await undo(change)).left).toEqual(left)
+    const [again, below] = await standing('document', first)
+    expect(again).toMatchObject({ key: first, name: `${name} there` })
+    expect(below).toMatchObject({ key: under, parent: first })
+    expect((await standing('document', top)).map((p) => p.key)).not.toContain(first)
+  })
 
   test('a change that kept the top item alone brings it back alone, and says so', async () => {
     const { top } = await pages()
@@ -368,7 +353,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       `Anything that was below "${name}" doesn’t come back: this was deleted before changes kept that.`,
     ])
     expect(items[0]?.below).toBeUndefined()
-    expect((await undo(change, 'in Main')).left).toEqual(left)
+    expect((await undo(change)).left).toEqual(left)
     expect(await standing('document', top)).toHaveLength(1)
   })
 
@@ -411,8 +396,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     const before = await standing('document', top)
     const change = (await WAYS['by a workspace’s publish']?.go('document', top)) as string
     const who = await signInAsGroup(s.h, 'editor')
-    const done = await who.post(`${CHANGES}/${change}/revert`, {})
-    expect(done.status, await done.clone().text()).toBe(200)
+    await undone(who, change)
     expect(await standing('document', top)).toEqual(before)
   })
 
@@ -420,7 +404,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     const { top } = await pages()
     const before = await standing('document', top)
     await s.ok('PUT', `/document/${top}/move-to-recycle-bin`)
-    await undo(await lastChange(), 'in Main')
+    await undo(await lastChange())
     expect(await standing('document', top)).toEqual(before)
   })
 
@@ -442,7 +426,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     expect(await standing('media', top)).toEqual([])
     // Its files are still there, as this job was given nowhere to delete them from.
     expect(await preview(change)).toMatchObject({ items: [{ below: 4 }], left: [] })
-    await undo(change, 'in Main')
+    await undo(change)
     expect(await standing('media', top)).toEqual(before)
   })
 

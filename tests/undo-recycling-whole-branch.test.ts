@@ -18,6 +18,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
+import { undo as undoing } from './support/undone.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -30,7 +31,7 @@ const CLOSED = (name: string) =>
   `Back, but closed to visitors, as this was deleted before changes kept who may see a file: "${name}".`
 
 type Undone = {
-  undoWorkspace?: { key: string }
+  change?: { key: string }
   notBack: Array<{ name: string; what: string }>
   left: string[]
 }
@@ -39,22 +40,17 @@ type Kind = 'document' | 'media'
 
 let s: OperationsSite
 
-const WHERE = ['in Main', 'in a workspace'] as const
-type Where = (typeof WHERE)[number]
 const live = (key: string) =>
   s.ok('PUT', `/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
 const lastChange = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-const preview = (id: string, where: Where = 'in Main') =>
+const preview = (id: string) =>
   s.read<Undone & { items: Array<{ key: string; below?: number }>; inTheWay: unknown[] }>(
-    `${CHANGES}/${id}/revert${where === 'in Main' ? '' : '?inWorkspace=true'}`,
+    `${CHANGES}/${id}/revert`,
   )
-async function undo(id: string, where: Where = 'in Main'): Promise<Undone> {
-  const inWorkspace = where === 'in a workspace'
-  const done = (await (
-    await s.ok('POST', `${CHANGES}/${id}/revert`, inWorkspace ? { inWorkspace } : {})
-  ).json()) as Undone
-  if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string, ['publishes-shared-draft'])
+async function undo(id: string): Promise<Undone> {
+  const done = (await undoing(s.h, id)) as Undone
+  await s.publishing(done.change?.key as string, ['publishes-shared-draft'])
   return done
 }
 
@@ -75,9 +71,8 @@ async function standing(top: string, kind: Kind = 'document'): Promise<Stands[]>
   await walk(top, null)
   return out
 }
-/** As a workspace's publish leaves it: it holds no draft on top of what is live. */
-const as = (where: Where, list: Stands[]) =>
-  where === 'in Main' ? list : list.map((p) => (p.served ? { ...p, name: p.served } : p))
+/** As a publish leaves it: a change holds no draft on top of what is live. */
+const withoutDrafts = (list: Stands[]) => list.map((p) => (p.served ? { ...p, name: p.served } : p))
 
 /** A page with others two levels below it: live, a draft, live with a newer draft, taken down. */
 async function pages() {
@@ -161,46 +156,45 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
   })
   afterAll(() => s.close())
 
-  for (const [how, go] of Object.entries(WAYS))
-    for (const where of WHERE) {
-      test(`${how}, undone ${where}: every page is served as it was, a newer draft beside`, async () => {
-        aboutMain('1123')
-        const { top, newer } = await pages()
-        const before = await standing(top)
-        const change = await go(top)
-        const said = await preview(change, where)
-        expect(said).toMatchObject({ left: [], inTheWay: [], items: [{ key: top, below: 5 }] })
-        const done = await undo(change, where)
-        expect(done.left).toEqual([])
-        expect(await standing(top)).toEqual(as(where, before))
-        const drafted = before.find((p) => p.key === newer)?.name as string
-        expect(done.notBack).toEqual(where === 'in Main' ? [] : [{ name: drafted, what: 'draft' }])
-      })
+  for (const [how, go] of Object.entries(WAYS)) {
+    test(`${how}, undone: every page is served as it was, a newer draft beside`, async () => {
+      aboutMain('1123')
+      const { top, newer } = await pages()
+      const before = await standing(top)
+      const change = await go(top)
+      const said = await preview(change)
+      expect(said).toMatchObject({ left: [], inTheWay: [], items: [{ key: top, below: 5 }] })
+      const done = await undo(change)
+      expect(done.left).toEqual([])
+      expect(await standing(top)).toEqual(withoutDrafts(before))
+      const drafted = before.find((p) => p.key === newer)?.name as string
+      expect(done.notBack).toEqual([{ name: drafted, what: 'draft' }])
+    })
 
-      test(`${how}, the bin emptied, undone ${where}: the same`, async () => {
-        const { top } = await pages()
-        await s.change('document', top, s.fresh('Top draft'))
-        const before = await standing(top)
-        const change = await go(top)
-        await s.ok('DELETE', '/recycle-bin/document')
-        expect(await standing(top)).toEqual([])
-        expect((await undo(change, where)).left).toEqual([])
-        expect(await standing(top)).toEqual(as(where, before))
-      })
+    test(`${how}, the bin emptied, undone: the same`, async () => {
+      const { top } = await pages()
+      await s.change('document', top, s.fresh('Top draft'))
+      const before = await standing(top)
+      const change = await go(top)
+      await s.ok('DELETE', '/recycle-bin/document')
+      expect(await standing(top)).toEqual([])
+      expect((await undo(change)).left).toEqual([])
+      expect(await standing(top)).toEqual(withoutDrafts(before))
+    })
 
-      test(`${how}, some below deleted for good in the bin, undone ${where}: all come back`, async () => {
-        const { top, first, draft } = await pages()
-        const before = await standing(top)
-        const change = await go(top)
-        await deletedOut(s.db, 'document', first)
-        await deletedOut(s.db, 'document', draft)
-        expect(await preview(change, where)).toMatchObject({ left: [], items: [{ below: 5 }] })
-        expect((await undo(change, where)).left).toEqual([])
-        const after = await standing(top)
-        const byKey = (list: Stands[]) => list.toSorted((a, b) => (a.key < b.key ? -1 : 1))
-        expect(byKey(after)).toEqual(byKey(as(where, before)))
-      })
-    }
+    test(`${how}, some below deleted for good in the bin, undone: all come back`, async () => {
+      const { top, first, draft } = await pages()
+      const before = await standing(top)
+      const change = await go(top)
+      await deletedOut(s.db, 'document', first)
+      await deletedOut(s.db, 'document', draft)
+      expect(await preview(change)).toMatchObject({ left: [], items: [{ below: 5 }] })
+      expect((await undo(change)).left).toEqual([])
+      const after = await standing(top)
+      const byKey = (list: Stands[]) => list.toSorted((a, b) => (a.key < b.key ? -1 : 1))
+      expect(byKey(after)).toEqual(byKey(withoutDrafts(before)))
+    })
+  }
 
   test('some below deleted for good in the bin, and then the rest: all come back', async () => {
     const { top, first } = await pages()
@@ -212,16 +206,15 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(await standing(top)).toEqual(before)
   })
 
-  for (const where of WHERE)
-    test(`undone, that undone, and undone again: served as it was, ${where}`, async () => {
-      const { top } = await pages()
-      const before = await standing(top)
-      await undo(await binned(top), where)
-      await undo(await lastChange(), where)
-      expect(await s.read(`/document/${top}`)).toMatchObject({ isTrashed: true })
-      await undo(await lastChange(), where)
-      expect(await standing(top)).toEqual(as(where, before))
-    })
+  test(`undone, that undone, and undone again: served as it was`, async () => {
+    const { top } = await pages()
+    const before = await standing(top)
+    await undo(await binned(top))
+    await undo(await lastChange())
+    expect(await s.read(`/document/${top}`)).toMatchObject({ isTrashed: true })
+    await undo(await lastChange())
+    expect(await standing(top)).toEqual(withoutDrafts(before))
+  })
 
   test('undone as a run, as the command line’s site revert does, it is the same', async () => {
     const { top } = await pages()
@@ -250,29 +243,28 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(new Set(await standing(top))).toEqual(new Set(before))
   })
 
-  for (const where of WHERE)
-    test(`Library items moved to the bin by a publish are live again, a newer draft beside, ${where}`, async () => {
-      const library = () =>
-        new DocumentRepository(s.db, { kind: 'element', nodeState: s.h.server.schema.nodeState })
-      const [one, two] = [
-        await s.make('element', s.fresh('One')),
-        await s.make('element', s.fresh('Two')),
-      ]
-      for (const key of [one, two]) await library().publish(key, null)
-      await s.change('element', two, s.fresh('Newer'))
-      const stands = async () => {
-        const served = new Map((await library().loadPublished()).map((p) => [p.key, p.name]))
-        return [one, two].map((key) => served.get(key) ?? null)
-      }
-      const before = await stands()
-      const here = await s.opened()
-      for (const key of [one, two])
-        await s.ok('PUT', `/element/${key}/move-to-recycle-bin`, undefined, here)
-      await s.publishing(here)
-      expect(await stands()).toEqual([null, null])
-      expect((await undo(await lastChange(), where)).left).toEqual([])
-      expect(await stands()).toEqual(before)
-    })
+  test(`Library items moved to the bin by a publish are live again, a newer draft beside`, async () => {
+    const library = () =>
+      new DocumentRepository(s.db, { kind: 'element', nodeState: s.h.server.schema.nodeState })
+    const [one, two] = [
+      await s.make('element', s.fresh('One')),
+      await s.make('element', s.fresh('Two')),
+    ]
+    for (const key of [one, two]) await library().publish(key, null)
+    await s.change('element', two, s.fresh('Newer'))
+    const stands = async () => {
+      const served = new Map((await library().loadPublished()).map((p) => [p.key, p.name]))
+      return [one, two].map((key) => served.get(key) ?? null)
+    }
+    const before = await stands()
+    const here = await s.opened()
+    for (const key of [one, two])
+      await s.ok('PUT', `/element/${key}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    expect(await stands()).toEqual([null, null])
+    expect((await undo(await lastChange())).left).toEqual([])
+    expect(await stands()).toEqual(before)
+  })
 
   test('restored from the bin by hand, all of it is a draft', async () => {
     const { top } = await pages()
@@ -291,25 +283,21 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect((await standing(first)).every(({ served }) => served === null)).toBe(true)
   })
 
-  for (const where of WHERE)
-    test(`moved out of a draft by the publish that moved it, it is back in that, ${where}`, async () => {
-      const { top, draft } = await pages()
-      const deep = await s.make('document', s.fresh('Deep'), draft)
-      const before = await standing(top)
-      const here = await s.opened()
-      await s.ok('PUT', `/document/${deep}/move`, { target: null }, here)
-      await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
-      await s.publishing(here)
-      expect((await standing(top)).map(({ key }) => key)).not.toContain(deep)
-      await undo(await lastChange(), where)
-      expect(await standing(top)).toEqual(as(where, before))
-    })
+  test(`moved out of a draft by the publish that moved it, it is back in that`, async () => {
+    const { top, draft } = await pages()
+    const deep = await s.make('document', s.fresh('Deep'), draft)
+    const before = await standing(top)
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${deep}/move`, { target: null }, here)
+    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    expect((await standing(top)).map(({ key }) => key)).not.toContain(deep)
+    await undo(await lastChange())
+    expect(await standing(top)).toEqual(withoutDrafts(before))
+  })
 
-  for (const [where, emptied] of [
-    ...WHERE.map((w) => [w, false] as const),
-    ['in Main', true],
-  ] as Array<[Where, boolean]>)
-    test(`edited, moved in and moved out by the publish that moved it, each is as before, ${where}${emptied ? ', the bin emptied' : ''}`, async () => {
+  for (const emptied of [false, true])
+    test(`edited, moved in and moved out by the publish that moved it, each is as before${emptied ? ', the bin emptied' : ''}`, async () => {
       const { top, first, under } = await pages()
       const other = await livePage('Other')
       const from = await livePage('From elsewhere', other)
@@ -322,10 +310,8 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
       await s.publishing(here)
       const change = await lastChange()
       if (emptied) await s.ok('DELETE', '/recycle-bin/document')
-      await undo(change, where)
-      expect([await standing(top), await standing(other)]).toEqual(
-        before.map((list) => as(where, list)),
-      )
+      await undo(change)
+      expect([await standing(top), await standing(other)]).toEqual(before.map(withoutDrafts))
     })
 
   test('someone who may not publish one of them is refused', async () => {
@@ -378,60 +364,58 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect(may.status, await may.clone().text()).toBe(200)
   })
 
-  for (const where of WHERE) {
-    test(`one below whose rule stood above it, and is gone since, is a draft, ${where}`, async () => {
-      const some = await group()
-      const login = await livePage('Sign in')
-      const above = await livePage('Above')
-      const top = await livePage('Top', above)
-      const own = await livePage('Own', top)
-      const below = await livePage('Below', own)
-      await closeTo(above, [some], login)
-      await closeTo(own, [some], login)
-      const change = await binned(top)
-      await s.ok('DELETE', `/document/${above}/public-access`)
-      const name = await called(top)
-      expect((await undo(change, where)).left).toEqual([LOST(name)])
-      expect(await isLive(top)).toBe(false)
-      expect((await new PublicAccessRepository(s.db).entryFor(below))?.memberGroupNames).toEqual([
-        some,
-      ])
-    })
+  test(`one below whose rule stood above it, and is gone since, is a draft`, async () => {
+    const some = await group()
+    const login = await livePage('Sign in')
+    const above = await livePage('Above')
+    const top = await livePage('Top', above)
+    const own = await livePage('Own', top)
+    const below = await livePage('Below', own)
+    await closeTo(above, [some], login)
+    await closeTo(own, [some], login)
+    const change = await binned(top)
+    await s.ok('DELETE', `/document/${above}/public-access`)
+    const name = await called(top)
+    expect((await undo(change)).left).toEqual([LOST(name)])
+    expect(await isLive(top)).toBe(false)
+    expect((await new PublicAccessRepository(s.db).entryFor(below))?.memberGroupNames).toEqual([
+      some,
+    ])
+  })
 
-    test(`a media folder below keeps its rule, though it was taken off in the bin, ${where}`, async () => {
-      const some = await group()
-      const top = await s.make('media', s.fresh('Folder'))
-      const inner = await s.make('media', s.fresh('Inner'), top)
-      const picture = await pictureOf(s, 'untouched', '')
-      await s.ok('PUT', `/media/${picture.key}/move`, { target: { id: inner } })
-      await s.ok('PUT', `${MEDIA_ACCESS}/${inner}`, {
-        rule: { publicRead: false, groups: [{ name: some, read: true, write: false }] },
-      })
-      const before = await standing(top, 'media')
-      const change = await published(top, 'media')
-      const access = new MediaAccessRepository(s.db)
-      await access.remove(inner)
-      expect(await preview(change, where)).toMatchObject({ items: [{ below: 2 }], left: [] })
-      await undo(change, where)
-      expect(await standing(top, 'media')).toEqual(before)
-      expect((await access.byNodeKey(inner))?.groups).toEqual([
-        { name: some, read: true, write: false },
-      ])
+  test(`a media folder below keeps its rule, though it was taken off in the bin`, async () => {
+    const some = await group()
+    const top = await s.make('media', s.fresh('Folder'))
+    const inner = await s.make('media', s.fresh('Inner'), top)
+    const picture = await pictureOf(s, 'untouched', '')
+    await s.ok('PUT', `/media/${picture.key}/move`, { target: { id: inner } })
+    await s.ok('PUT', `${MEDIA_ACCESS}/${inner}`, {
+      rule: { publicRead: false, groups: [{ name: some, read: true, write: false }] },
     })
+    const before = await standing(top, 'media')
+    const change = await published(top, 'media')
+    const access = new MediaAccessRepository(s.db)
+    await access.remove(inner)
+    expect(await preview(change)).toMatchObject({ items: [{ below: 2 }], left: [] })
+    await undo(change)
+    expect(await standing(top, 'media')).toEqual(before)
+    expect((await access.byNodeKey(inner))?.groups).toEqual([
+      { name: some, read: true, write: false },
+    ])
+  })
 
-    test(`a change of an earlier release brings those below back as drafts, and says so, ${where}`, async () => {
-      const { top } = await pages()
-      const before = await standing(top)
-      const change = await binned(top)
-      await asBefore(change, top)
-      const says = [DRAFTS(before[0]?.name as string)]
-      expect((await preview(change, where)).left).toEqual(says)
-      expect((await undo(change, where)).left).toEqual(says)
-      expect(await standing(top)).toEqual(
-        before.map((page) => ({ ...page, served: page.key === top ? page.served : null })),
-      )
-    })
-  }
+  test(`a change of an earlier release brings those below back as drafts, and says so`, async () => {
+    const { top } = await pages()
+    const before = await standing(top)
+    const change = await binned(top)
+    await asBefore(change, top)
+    const says = [DRAFTS(before[0]?.name as string)]
+    expect((await preview(change)).left).toEqual(says)
+    expect((await undo(change)).left).toEqual(says)
+    expect(await standing(top)).toEqual(
+      before.map((page) => ({ ...page, served: page.key === top ? page.served : null })),
+    )
+  })
 
   describe('a move of an earlier release, undone from the bin', () => {
     const OLD: Record<
@@ -477,20 +461,19 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
       },
     }
     for (const [what, { held, since }] of Object.entries(OLD))
-      for (const where of WHERE)
-        test(`${what}: ${held ? 'a draft, and said' : 'live'}, ${where}`, async () => {
-          const login = await livePage('Sign in')
-          const above = await livePage('Above')
-          await closeTo(above, [await group()], login)
-          const mid = await livePage('Mid', above)
-          const top = await livePage('Top', mid)
-          const name = await called(top)
-          const change = await binned(top)
-          await asBefore(change, top)
-          await since({ top, above, login })
-          expect((await undo(change, where)).left).toEqual(held ? [LOST(name)] : [])
-          expect(await isLive(top)).toBe(!held)
-        })
+      test(`${what}: ${held ? 'a draft, and said' : 'live'}`, async () => {
+        const login = await livePage('Sign in')
+        const above = await livePage('Above')
+        await closeTo(above, [await group()], login)
+        const mid = await livePage('Mid', above)
+        const top = await livePage('Top', mid)
+        const name = await called(top)
+        const change = await binned(top)
+        await asBefore(change, top)
+        await since({ top, above, login })
+        expect((await undo(change)).left).toEqual(held ? [LOST(name)] : [])
+        expect(await isLive(top)).toBe(!held)
+      })
 
     test('a file whose folder’s rule was taken off since is closed to visitors, and said', async () => {
       const folder = await s.make('media', s.fresh('Folder'))

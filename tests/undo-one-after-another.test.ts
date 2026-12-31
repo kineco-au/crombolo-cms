@@ -1,19 +1,19 @@
 /**
- * Story 956: the changes made to one item are undone one after the other, last first, in Main and in
- * a workspace, by whichever way each is undone. What somebody saved by hand since is still in the way.
+ * Story 956: the changes made to one item are undone one after the other, last first,
+ * each undo published before the next. What somebody saved by hand since is still in the way.
  */
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { DbDate, DocumentRepository, NodeRepository, PublicAccessRepository } from '@crombolo/data'
+import { DbDate, NodeRepository, PublicAccessRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { undo as undoing } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
-type Where = 'Main' | 'a workspace'
 type Kind = 'document' | 'media' | 'element'
 
 let s: OperationsSite
@@ -29,14 +29,10 @@ async function published(act: (workspace: string) => Promise<unknown>) {
   await s.publishing(here, ['publishes-shared-draft'])
   return last()
 }
-async function undo(id: string, where: Where = 'Main') {
-  const asked = where === 'Main' ? {} : { inWorkspace: true }
-  const done = (await (await s.ok('POST', `${CHANGES}/${id}/revert`, asked)).json()) as {
-    undoWorkspace?: { key: string }
-  }
-  if (done.undoWorkspace) await s.publishing(done.undoWorkspace.key)
+async function undo(id: string) {
+  const { change } = await undoing(s.h, id)
+  await s.publishing(change?.key as string)
 }
-const _documents = () => new DocumentRepository(s.db)
 const refused = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
 /** It is refused, naming the item. */
 async function inTheWay(id: string, name: string) {
@@ -67,85 +63,77 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
   afterAll(() => s.close())
 
   for (const kind of ['document', 'media', 'element'] as const)
-    for (const ways of [
-      ['Main', 'Main', 'Main'],
-      ['a workspace', 'a workspace', 'a workspace'],
-      ['Main', 'a workspace', 'Main'],
-      ['a workspace', 'Main', 'a workspace'],
-    ] as const)
-      test(`three changes to one ${kind}, undone in ${ways.join(', then in ')}`, async () => {
-        const { key, name } = await made(kind)
-        const names = [name]
-        const changes: string[] = []
-        for (const what of ['Second', 'Third', 'Fourth']) {
-          names.push(s.fresh(what))
-          changes.push(await published((here) => s.change(kind, key, names.at(-1) as string, here)))
-        }
-        // Not the one before the last, while the last stands.
-        await inTheWay(changes[1] as string, names[3] as string)
-        for (const [n, where] of ways.entries()) {
-          await undo(changes[2 - n] as string, where)
-          await stands(kind, key, names[2 - n] as string)
-        }
-      })
-
-  for (const where of ['Main', 'a workspace'] as const) {
-    test(`one that moved, closed and took down a page, then the one before it, in ${where}`, async () => {
-      const [top, page, login] = [
-        await made('document'),
-        await made('document'),
-        await made('document'),
-      ]
-      const group = s.fresh('Group')
-      await s.ok('POST', '/member-group', { name: group })
-      const newer = s.fresh('Second')
-      const first = await published((here) => s.change('document', page.key, newer, here))
-      const rule = {
-        memberUserNames: [],
-        memberGroupNames: [group],
-        loginDocument: { id: login.key },
-        errorDocument: { id: login.key },
+    test(`three changes to one ${kind}`, async () => {
+      const { key, name } = await made(kind)
+      const names = [name]
+      const changes: string[] = []
+      for (const what of ['Second', 'Third', 'Fourth']) {
+        names.push(s.fresh(what))
+        changes.push(await published((here) => s.change(kind, key, names.at(-1) as string, here)))
       }
-      const second = await published(async (here) => {
-        await s.ok('PUT', `/document/${page.key}/move`, { target: { id: top.key } }, here)
-        await s.ok('POST', `/document/${page.key}/public-access`, rule, here)
-      })
-      const third = await published((here) =>
-        s.ok('PUT', `/document/${page.key}/unpublish`, { cultures: null }, here),
-      )
-      await undo(third, where)
-      await undo(second, where)
-      const at = (await s.seen('document')).find((one) => one.key === page.key)
-      expect(at?.parent).toBeNull()
-      expect(await new PublicAccessRepository(s.db).ruleOf(page.key)).toBeNull()
-      await stands('document', page.key, newer)
-      await undo(first, where)
-      await stands('document', page.key, page.name)
+      // Not the one before the last, while the last stands.
+      await inTheWay(changes[1] as string, names[3] as string)
+      for (const n of [0, 1, 2]) {
+        await undo(changes[2 - n] as string)
+        await stands(kind, key, names[2 - n] as string)
+      }
     })
 
-    test(`saved by hand after the last was undone in ${where}: the one before is refused`, async () => {
-      const { key } = await made('document')
-      const first = await published((here) => s.change('document', key, s.fresh('Second'), here))
-      const second = await published((here) => s.change('document', key, s.fresh('Third'), here))
-      await undo(second, where)
-      const mine = s.fresh('By hand')
-      await s.change('document', key, mine)
-      await inTheWay(first, mine)
-      expect(await nameOf('document', key)).toBe(mine)
+  test(`one that moved, closed and took down a page, then the one before it`, async () => {
+    const [top, page, login] = [
+      await made('document'),
+      await made('document'),
+      await made('document'),
+    ]
+    const group = s.fresh('Group')
+    await s.ok('POST', '/member-group', { name: group })
+    const newer = s.fresh('Second')
+    const first = await published((here) => s.change('document', page.key, newer, here))
+    const rule = {
+      memberUserNames: [],
+      memberGroupNames: [group],
+      loginDocument: { id: login.key },
+      errorDocument: { id: login.key },
+    }
+    const second = await published(async (here) => {
+      await s.ok('PUT', `/document/${page.key}/move`, { target: { id: top.key } }, here)
+      await s.ok('POST', `/document/${page.key}/public-access`, rule, here)
     })
+    const third = await published((here) =>
+      s.ok('PUT', `/document/${page.key}/unpublish`, { cultures: null }, here),
+    )
+    await undo(third)
+    await undo(second)
+    const at = (await s.seen('document')).find((one) => one.key === page.key)
+    expect(at?.parent).toBeNull()
+    expect(await new PublicAccessRepository(s.db).ruleOf(page.key)).toBeNull()
+    await stands('document', page.key, newer)
+    await undo(first)
+    await stands('document', page.key, page.name)
+  })
 
-    test(`the last undone in ${where} and put back: the one before is refused`, async () => {
-      const { key } = await made('document')
-      const first = await published((here) => s.change('document', key, s.fresh('Second'), here))
-      const name = s.fresh('Third')
-      const second = await published((here) => s.change('document', key, name, here))
-      await undo(second, where)
-      await undo(await last(), where)
-      await inTheWay(first, name)
-    })
-  }
+  test(`saved by hand after the last was undone: the one before is refused`, async () => {
+    const { key } = await made('document')
+    const first = await published((here) => s.change('document', key, s.fresh('Second'), here))
+    const second = await published((here) => s.change('document', key, s.fresh('Third'), here))
+    await undo(second)
+    const mine = s.fresh('By hand')
+    await s.change('document', key, mine)
+    await inTheWay(first, mine)
+    expect(await nameOf('document', key)).toBe(mine)
+  })
 
-  test('only the text was put back in a workspace, not a rule: the one before is refused', async () => {
+  test(`the last undone and put back: the one before is refused`, async () => {
+    const { key } = await made('document')
+    const first = await published((here) => s.change('document', key, s.fresh('Second'), here))
+    const name = s.fresh('Third')
+    const second = await published((here) => s.change('document', key, name, here))
+    await undo(second)
+    await undo(await last())
+    await inTheWay(first, name)
+  })
+
+  test('only the text was put back by hand, not a rule: the one before is refused', async () => {
     const [page, login] = [await made('document'), await made('document')]
     const name = s.fresh('Second')
     const first = await published((here) => s.change('document', page.key, name, here))

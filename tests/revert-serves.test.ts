@@ -12,6 +12,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -145,7 +146,7 @@ async function site() {
     ).items[0] as { id: string; kind: string }
   const revert = async (id?: string) => {
     const change = id ?? (await latest()).id
-    await ok(h.post(`${BACKOFFICE}/crombolo/api/changes/${change}/revert`, {}))
+    await undone(h, change)
   }
   const words = (
     doc:
@@ -281,9 +282,9 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     await s.save(key, 'New')
     await s.publish(key)
     await s.revert()
-    const undone = await s.latest()
-    expect(undone.kind).toBe('revert')
-    await s.revert(undone.id)
+    const again = await s.latest()
+    expect(again.kind).toBe('published-workspace')
+    await s.revert(again.id)
     expect(await s.serves(key)).toEqual({ page: 'New' })
   })
 

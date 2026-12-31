@@ -6,7 +6,8 @@ import { DocumentRepository, NodeRepository, WorkspaceRepository } from '@crombo
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { CHANGES, changesOf, reverted } from './support/operation-site.ts'
+import { CHANGES, changesOf } from './support/operation-site.ts'
+import { undone } from './support/undone.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
 import { makeType, PAGE } from './support/workspace-definition-tries.ts'
 import {
@@ -234,8 +235,7 @@ describe(`restored through a change of its own (${dialectUnderTest}, story 1151)
 
       const last = await newest(s)
       expect(last?.name).toBe('Restore One')
-      const undone = await reverted(s, last?.id as string)
-      expect(undone.status, await undone.text()).toBe(200)
+      await undone(s.h, last?.id as string)
       expect(apart(deleted, await wholeSite(s))).toEqual([])
       expect((await restored(s, kind, one)).change?.name).toBe('Restore One')
       expect((await nodeOf(s, one))?.trashed).toBe(false)
@@ -253,8 +253,7 @@ describe(`restored through a change of its own (${dialectUnderTest}, story 1151)
       expect(beside.sort()).toEqual([one, there].sort())
       if (kind !== 'element' && kind !== 'element/folder')
         expect(await under(s, kind, other)).toEqual([there, one])
-      const undone = await reverted(s, (await newest(s))?.id as string)
-      expect(undone.status, await undone.text()).toBe(200)
+      await undone(s.h, (await newest(s))?.id as string)
       expect(apart(deleted, await wholeSite(s))).toEqual([])
     })
 
@@ -507,8 +506,7 @@ describe(`one of several deleted pages comes back (${dialectUnderTest})`, () => 
     expect(besides).toEqual([])
 
     const [run] = await changesOf(s)
-    const undone = await reverted(s, run as string)
-    expect(undone.status, await undone.text()).toBe(200)
+    await undone(s.h, run as string)
     expect(apart(deleted, await wholeSite(s))).toEqual([])
   })
 })

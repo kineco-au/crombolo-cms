@@ -15,6 +15,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -409,8 +410,8 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
           kind: 'element',
         })),
       )
-      await s.ok(await s.undo((await s.changes())[0]?.id))
-      await s.ok(await s.undo(made?.id))
+      await undone(s.admin, (await s.changes())[0]?.id as string)
+      await undone(s.admin, made?.id as string)
       expect(await s.stands(winter)).toEqual(await s.stands(page, 'document'))
       expect(await s.stands(winter)).toEqual(['out', 'Published'])
       expect(await s.inFolder(inner)).toEqual([winter])
@@ -443,7 +444,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
         )
           .filter((i) => i.path === `pages/${key}`)
           .map((i) => JSON.parse(i.before as string))
-        await s.ok(await s.undo(made?.id))
+        await undone(s.admin, made?.id as string)
         return { kept: items.map((i) => i.live?.values[0]?.value), after: await held() }
       }
       const item = await has('element')
@@ -464,14 +465,14 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     expect(said.items.map((i) => [i.key, i.becomes]).sort()).toEqual(
       [box, inner, winter, autumn].map((key) => [key, 'back']).sort(),
     )
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
     expect(await s.inFolder(box)).toEqual([inner, autumn])
     expect(await s.stands(winter)).toEqual(['out', 'Published'])
     expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
     expect(await s.binnedKeys()).toEqual([old])
-    const [undone] = await s.changes()
-    await s.ok(await s.undo(undone?.id))
+    const [undoing] = await s.changes()
+    await undone(s.admin, undoing?.id as string)
     expect(await s.inFolder(shelf)).toEqual([])
     expect(await s.stands(winter)).toEqual(['bin', 'Trashed'])
   })
@@ -480,13 +481,13 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     const s = await library()
     const bare = await s.folder('Bare')
     await s.binFolder(bare)
-    await s.ok(await s.undo((await s.changes())[0]?.id))
+    await undone(s.admin, (await s.changes())[0]?.id as string)
     expect(await s.inFolder(null)).toEqual([bare])
     const { shelf, box, inner, winter } = await s.stocked()
     await s.binFolder(box)
     const [made] = await s.changes()
     await s.call('DELETE', BIN)
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
     expect(await s.inFolder(inner)).toEqual([winter])
     expect(await s.stands(winter)).toEqual(['out', 'Published'])
@@ -507,7 +508,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     ])
     expect(await s.binnedKeys(shelf)).toEqual([])
     await s.restoreFolder(shelf)
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
   })
 
@@ -519,7 +520,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     await s.restoreFolder(box)
     expect((await s.undo(made?.id)).status).toBe(409)
     await s.binFolder(box)
-    await s.ok(await s.undo((await s.changes())[0]?.id, s.people.editor))
+    await undone(s.people.editor, (await s.changes())[0]?.id as string)
     expect((await s.stands(winter))[0]).toBe('out')
   })
 })

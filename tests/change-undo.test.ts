@@ -614,7 +614,7 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     const undoing = await s.publish(who, mine.change.key)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
     const second = await s.call(s.admin, 'POST', `${WORKSPACES}/${theirs.change.key}/publish`, {})
-    console.log('SECOND', second.status, await second.clone().text())
+    await s.ok(second)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
     expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy?.id).toBe(undoing)
   })
@@ -648,7 +648,8 @@ describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
   test('asks of who publishes it what the change asked, and of who is not in it nothing', async () => {
     const { s, who, home, made, publishes, undoneBy } = await undoing()
     const [stranger, lesser] = [await s.person('stranger', CODE), await s.person('nocode')]
-    expect((await publishes(stranger)).status).toBe(404)
+    const unknown = await publishes(stranger)
+    expect([unknown.status, await unknown.text()]).toEqual([404, ''])
     const id = (await lesser.json<{ id: string }>(`${V1}/user/current`)).id
     await s.ok(await s.call(who, 'POST', `${WORKSPACES}/${made}/members`, { userKey: id }))
     const refused = await publishes(lesser)
@@ -672,7 +673,7 @@ describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
 
   test('discarded and not published, nothing is undone, and it can be undone again', async () => {
     const { s, who, change, made, home, asItWas, undoneBy } = await undoing()
-    await s.ok(await s.call(who, 'DELETE', `${WORKSPACES}/${made}`))
+    await s.ok(await s.call(who, 'DELETE', `${WORKSPACES}/${made}`), 204)
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     expect(s.sale()).toBe(true)
     expect(await undoneBy()).toBeUndefined()

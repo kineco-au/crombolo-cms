@@ -6,6 +6,7 @@ import { binLink } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 import { closeSites, WORKSPACES, workspaceSite } from './support/workspace-site.ts'
 
 closeSites()
@@ -51,7 +52,7 @@ async function binned(kind: Kind) {
   const out = () => takenOut(s.h.server.db, kind, winter, home, own)
   const undoLast = async () => {
     const { items } = (await (await ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }
-    return s.send(s.h, 'POST', `${CHANGES}/${items[0]?.id}/revert`, {})
+    return undone(s.h, items[0]?.id as string)
   }
   return {
     ...s,
@@ -85,8 +86,7 @@ for (const kind of KINDS)
       expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
       expect(await s.stands(s.season)).toEqual(['Top', 'binned'])
 
-      const undone = await s.undoLast()
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      await s.undoLast()
       expect(await s.stands(s.winter)).toEqual(['bin', 'binned'])
       if (s.frost) expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
     })
@@ -167,11 +167,10 @@ test(`a page restored by hand with one below it can be undone, until another is 
   const added = await s.make('document', 'Added', s.winter)
   await s.h.server.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
   const { items } = (await (await s.ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }
-  const undo = () => s.send(s.h, 'POST', `${CHANGES}/${items[1]?.id}/revert`, {})
-  expect((await undo()).status).toBe(409)
+  const refused = await s.send(s.h, 'POST', `${CHANGES}/${items[1]?.id}/revert`, {})
+  expect(refused.status).toBe(409)
   await s.ok('DELETE', `${V1}/document/${added}`)
-  const undone = await undo()
-  expect(undone.status, await undone.clone().text()).toBe(200)
+  await undone(s.h, items[1]?.id as string)
   expect(await s.stands(s.top)).toEqual(['bin', 'binned'])
   expect(await s.stands(s.frost)).toEqual(['Winter', 'binned'])
 })

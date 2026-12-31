@@ -3,6 +3,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { below, children, reasonOf, type State, stateOf } from './support/operation-rules.ts'
 import {
   CHANGES,
@@ -102,7 +103,10 @@ const acting = (s: SequenceSite, tree: Tree) => {
     },
     undo: async (id: string) => {
       const answer = await s.send('POST', `${CHANGES}/${id}/revert`, {})
-      return answer.ok ? '' : reasonOf(answer)
+      if (!answer.ok) return reasonOf(answer)
+      const { change } = (await answer.json()) as { change?: { key: string } }
+      if (change) await publishedAsMade(s.h, change.key)
+      return ''
     },
     async take(id: string) {
       const answer = await remote(`changes/${id}/bundle`)

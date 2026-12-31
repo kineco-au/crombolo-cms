@@ -122,7 +122,7 @@ describe(`what each change does (${dialectUnderTest}, story 1149)`, () => {
     const { change } = await undo(s.admin, id)
     expect((await list(s.admin, '?state=open')).items[0]).toMatchObject({
       name: 'Undo Tidy',
-      does: '1 page restored',
+      does: '1 page brought back',
       stands: 'open',
       undoes: { id, name: 'Tidy' },
     })

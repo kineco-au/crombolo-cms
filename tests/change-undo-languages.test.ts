@@ -187,7 +187,7 @@ for (const filed of [true, false])
       expect(await s.guideIn()).toContain('nl-NL')
       const asked = await refused(await s.merge(s.admin, made))
       expect(asked).toContain(DUTCH)
-      expect(asked).toContain('Dutch is used by 1 page')
+      expect(asked).toContain('1 page loses Dutch')
       expect(await s.listed()).toContain('nl-NL')
       await s.go(made, [DUTCH])
       expect(await s.listed()).toEqual(['da-DK', 'en-US'])
@@ -209,21 +209,21 @@ describe(`what undoing it takes, and what it leaves (${dialectUnderTest}, story 
     expect(before).toStartWith(`${DUTCH}@`)
     await s.guide(['en-US', 'nl-NL'])
     expect(await refused(await s.merge(s.admin, undoing, { accept: [before] }))).toContain(
-      'Dutch is used by 2 pages',
+      '2 pages lose Dutch',
     )
     expect(await s.listed()).toContain('nl-NL')
     await s.go(undoing, ['language-values-dropped'])
     expect(await s.listed()).toEqual(['da-DK', 'en-US'])
   })
 
-  test('one that was there before, only not in the file, stays in both', async () => {
+  test('one that was there before, only not in the file, stays in both, so nothing is left to undo', async () => {
     const s = await languages()
     writeFileSync(s.file, LANGUAGES.replace(/export const daDK.*\n/, ''))
     const again = await s.opened('Danish again')
     await s.add('da-DK', 'Danish', again)
     const change = await s.go(again)
     expect(s.inFile()).toContain('da-DK')
-    await s.undone(change)
+    expect(await refused(await s.undo(change))).toContain('Nothing it changed is left to undo.')
     expect(await s.listed()).toEqual(['da-DK', 'en-US'])
     expect(await s.guideIn()).toEqual(['da-DK', 'en-US'])
     expect(s.inFile()).toContain('da-DK')
@@ -279,7 +279,7 @@ export const domains = siteDomains([
     expect(readFileSync(domains, 'utf8')).toContain('example.dk')
   })
 
-  test('one a workspace sent for approval has changes in is refused, and nothing is undone', async () => {
+  test('one a workspace sent for approval has changes in is not published, and nothing is undone', async () => {
     const s = await languages()
     const change = await s.adding()
     const policy = await s.page('policy', 'Terms')
@@ -288,13 +288,13 @@ export const domains = siteDomains([
     await s.guide(['nl-NL'], waiting)
     await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${waiting}/send`, {}), 201)
     const words = 'a workspace sent for approval or scheduled has changes in it'
-    expect((await s.preview(change)).says.join()).toContain(words)
-    expect(await refused(await s.undo(change, { accept: [DUTCH] }))).toContain(words)
+    const undoing = await s.held(change)
+    expect(await refused(await s.merge(s.admin, undoing, { accept: [DUTCH] }))).toContain(words)
     expect(await s.listed()).toContain('nl-NL')
     expect(s.inFile()).toContain('nl-NL')
   })
 
-  test('only an administrator takes one with something in it', async () => {
+  test('only an administrator publishes the undo of one with something in it', async () => {
     const s = await languages()
     const groups = new UserGroupRepository(s.db)
     const editor = (await groups.byAlias('editor')) as NonNullable<
@@ -303,15 +303,15 @@ export const domains = siteDomains([
     await groups.save({ ...editor, sections: [...editor.sections, 'translation'] })
     const change = await s.adding()
     const who = s.people.editor
-    const mayUndo = async () =>
-      (await who.json<{ mayUndo: boolean }>(`${API}/changes/${change}?undo=true`)).mayUndo
-    expect(await mayUndo()).toBe(true)
     await s.guide(['en-US', 'nl-NL'])
-    expect(await mayUndo()).toBe(false)
-    expect(await refused(await s.undo(change, { accept: [DUTCH] }, who), 403)).toContain(
+    const { mayUndo } = await who.json<{ mayUndo: boolean }>(`${API}/changes/${change}?undo=true`)
+    expect(mayUndo).toBe(true)
+    const undoing = await s.held(change, who)
+    expect(await refused(await s.merge(who, undoing, { accept: [DUTCH] }), 403)).toContain(
       'Only an administrator may delete a language with what it holds.',
     )
-    await s.ok(await s.undo(change, { accept: [DUTCH] }))
+    expect(await s.listed()).toContain('nl-NL')
+    await s.go(undoing, [DUTCH])
     expect(await s.listed()).toEqual(['da-DK', 'en-US'])
   })
 

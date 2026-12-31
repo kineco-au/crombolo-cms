@@ -12,6 +12,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment } from './support/deploying-site.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undo, undone } from './support/undone.ts'
 
 const CONFIG = (name: string) => `export default { siteName: '${name}' }\n`
 const NEEDS_WORDS = '{ "name": "site", "dependencies": { "words": "file:words" } }\n'
@@ -80,13 +81,12 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     expect(said.some((line) => line.includes('routes/hello.ts published'))).toBe(true)
 
     rmSync(join(site.root, '.crombolo', 'restart-pending.json'))
-    const undone = await site.send(
-      'POST',
-      `${BACKOFFICE}/crombolo/api/changes/${answer.changeId}/revert`,
-      {},
-    )
-    const back = (await undone.json()) as { warnings?: string[] }
-    expect(undone.status, JSON.stringify(back)).toBe(200)
+    const { change } = await undo(site.h, answer.changeId)
+    expect(site.text('crombolo.config.ts')).toContain('As it is')
+    expect(waiting()).toEqual([])
+    const undoing = await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {})
+    const back = (await undoing.json()) as { warnings?: string[] }
+    expect(undoing.status, JSON.stringify(back)).toBe(200)
     expect(back.warnings).toContain(WAITS)
     expect(site.text('crombolo.config.ts')).toContain('As it was')
     expect(existsSync(join(site.root, 'routes', 'hello.ts'))).toBe(false)
@@ -122,7 +122,7 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     expect(site.text('package.json')).toContain('private')
   })
 
-  test('undoing one is refused where they can’t be installed again', async () => {
+  test('an undo is refused as it is published where they can’t be installed again', async () => {
     const before = site.text('package.json')
     writeFiles(site.root, {
       'words/package.json': '{ "name": "words", "version": "1.0.0" }\n',
@@ -147,11 +147,8 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     const { changeId } = (await published.json()) as { changeId: string }
     expect(published.status).toBe(200)
     config().runtimeInstalls = false
-    const refused = await site.send(
-      'POST',
-      `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`,
-      {},
-    )
+    const { change } = await undo(site.h, changeId)
+    const refused = await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('a change to bun.lock can’t be published here')
     expect(site.text('bun.lock')).toBe(LOCK('\n'))
@@ -216,8 +213,7 @@ describe('who changes a site’s own code', () => {
     expect(noUndo.status).toBe(403)
     expect(await noUndo.text()).toContain('Install code on this site')
     await installs('editor', true)
-    const undone = await revert()
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(editor, changeId)
     expect(existsSync(join(site.root, 'routes', 'theirs.ts'))).toBe(false)
     await installs('editor', false)
   })
@@ -236,9 +232,7 @@ describe('who changes a site’s own code', () => {
       const published = await site.send('POST', `${site.workspaces}/${key}/publish`, {})
       const { changeId } = (await published.json()) as { changeId: string }
       expect(published.status).toBe(200)
-      await site.ok(
-        await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`, {}),
-      )
+      await undone(site.h, changeId)
     } finally {
       await installs('admin', true)
     }

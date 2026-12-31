@@ -14,6 +14,7 @@ import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombol
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
+import { undone as undoing } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -32,15 +33,13 @@ async function where(key: string) {
 const newest = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)).items[0]
     ?.id as string
-interface Undone {
-  revertId: string
-  workspace?: string
-  undoWorkspace?: { key: string }
-  left: string[]
-  notBack: Array<{ name: string; what: string }>
-}
-const undone = async (id: string, body: object = {}) =>
-  (await (await s.ok('POST', `${CHANGES}/${id}/revert`, body)).json()) as Undone
+const undone = (id: string) => undoing(s.h, id)
+/** Undone with its work reopened as a workspace. */
+const reopened = async (id: string) =>
+  (await (await s.ok('POST', `${CHANGES}/${id}/revert`, { toWorkspace: true })).json()) as {
+    workspace?: string
+    left: string[]
+  }
 const live = async (kind: 'document' | 'element', name: string, parent: string | null = null) => {
   const key = await s.make(kind, name, parent)
   await s.ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
@@ -136,7 +135,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     const after = await all()
     expect(after).not.toEqual(before)
 
-    const done = await undone(await newest(), { toWorkspace: true })
+    const done = await reopened(await newest())
     expect(await all()).toEqual(before)
     expect(done.left).toEqual([])
     await s.publishing(done.workspace as string)
@@ -151,7 +150,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     await s.ok('POST', '/element/folder', { id: shelf, name: 'Shelf', parent: null })
     await live('element', 'Winter', shelf)
     await s.ok('PUT', `/element/folder/${shelf}/move-to-recycle-bin`)
-    const done = await undone(await newest(), { toWorkspace: true })
+    const done = await reopened(await newest())
     expect(await where(shelf)).toBe(null)
     expect(done.workspace).toBeDefined()
     expect(done.left.join(' ')).toContain('Shelf')
@@ -219,25 +218,21 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     expect(await where(below)).toBe(page)
   })
 
-  for (const inWorkspace of [false, true])
-    test(`a page made and deleted for good in one edit is gone when that is undone${inWorkspace ? ', in a workspace' : ''} (story 959)`, async () => {
-      s = await operationsSite()
-      const page = await s.make('document', 'Notes')
-      const made = await s.make('document', 'Below', page)
-      const beside = await s.make('document', 'Beside')
-      await s.ok('DELETE', `/document/${page}`)
-      const change = await newest()
-      const says = 'Not back, as this change made it too: "Notes" and "Below".'
-      const preview = await s.read<{ left: string[] }>(
-        `${CHANGES}/${change}/revert${inWorkspace ? '?inWorkspace=true' : ''}`,
-      )
-      expect(preview.left).toContain(says)
-      const done = await undone(change, inWorkspace ? { inWorkspace } : {})
-      expect(done.left).toContain(says)
-      if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string)
-      expect([await where(page), await where(made)]).toEqual([undefined, undefined])
-      expect(await where(beside)).not.toBe(null)
-    })
+  test('a page made and deleted for good in one edit is gone when that is undone (story 959)', async () => {
+    s = await operationsSite()
+    const page = await s.make('document', 'Notes')
+    const made = await s.make('document', 'Below', page)
+    const beside = await s.make('document', 'Beside')
+    await s.ok('DELETE', `/document/${page}`)
+    const change = await newest()
+    const says = 'Not back, as this change made it too: "Notes" and "Below".'
+    const preview = await s.read<{ left: string[] }>(`${CHANGES}/${change}/revert`)
+    expect(preview.left).toContain(says)
+    const done = await undone(change)
+    expect(done.left).toContain(says)
+    expect([await where(page), await where(made)]).toEqual([undefined, undefined])
+    expect(await where(beside)).not.toBe(null)
+  })
 
   test('one that was there before, moved below it, comes back with it (story 959)', async () => {
     s = await operationsSite()
@@ -303,8 +298,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     await takenOut(s.db, 'document', page, folder, workspace)
     await s.ok('DELETE', `/document/${folder}`, undefined, workspace)
     await s.publishing(workspace)
-    const answer = await s.send('POST', `${CHANGES}/${await newest()}/revert`, {})
-    expect(answer.status, await answer.clone().text()).toBe(200)
+    await undone(await newest())
     expect(await where(folder)).toBe(null)
     expect(await where(page)).toBe('bin')
     expect((await s.standing())[page]?.served ?? null).toBe(null)
