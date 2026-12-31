@@ -181,7 +181,7 @@ export const siteFileDifferences = async (db: Db, source: SiteFileSource) =>
  * Brings the list to the files as they are. `run` is the change that wrote them, which
  * takes the differences as its own and names the tree; with none, they are a change made
  * outside the back office, by `by`. At `start`, a start-up's sync, an import's pending run
- * takes them instead, and is pending no longer. `whole` is a deploy's or an import's: the folder is
+ * takes them instead, and is pending no longer. `whole` is an import's or an undo's: the folder is
  * what the site is to be. Otherwise what it only lacks, or has as Main had it, stays (story 1245).
  */
 export async function reconcileSiteFiles(
@@ -255,13 +255,13 @@ async function madeHere(
   if (dirs && behind)
     sayOnce(
       dirs,
-      'These files are older here than the site has published, so nothing is recorded of them: {files}. Deploy the site’s files to this server, or run `crombolo types sync` where they are to be taken as they are.',
+      'These files are older here than the site has published, so nothing is recorded of them: {files}. Deploy the site’s files to this server.',
       { files: behind },
     )
   if (dirs && missing)
     sayOnce(
       dirs,
-      'The site has these files and this server hasn’t, so nothing is recorded of them: {files}. Deploy the site’s files to this server, or run `crombolo types sync` where they are to be taken away.',
+      'The site has these files and this server hasn’t, so nothing is recorded of them: {files}. Deploy the site’s files to this server, or delete them in a workspace.',
       { files: missing },
     )
   return by.get('record') ?? []

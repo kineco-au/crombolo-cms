@@ -186,8 +186,8 @@ When it reconciles:
 
 | When | Recorded as |
 | --- | --- |
-| Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside |
-| `crombolo types sync`, and any command that applies the schema | the pending import's change, the expected one's, or a change made outside |
+| Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside; not what the folder is only behind on (below) |
+| `crombolo types sync`, and any command that applies the schema | as a start-up |
 | Before a publish, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
 | After a bundle's import, and after its revert | that run's own files |
 
@@ -227,8 +227,27 @@ recorded. On a site of several servers, start-up follows the schema sync's gate
 (`docs/schema-as-code.md`, "Four rules"): a server on older files than the database
 records nothing and leaves the list alone, and so does one that leaves the sync to a
 deploy step (`CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`), where `crombolo types sync` keeps
-the list. A rollout that changes templates without a schema version bump, where an old
-server restarts midway, records the old files and the new server records them back.
+the list.
+
+**A folder that is only behind says nothing** (story `1245`). A server with a disk of its own, or
+one started again from its image, may lack a template published since, with the same types. As a
+server starts, and before a publish, an export of changes or a workspace opening, each file that
+differs from the list is one of three (`nextForOutside`, `outside-decisions.ts`):
+
+| Found | Made of it |
+| --- | --- |
+| A text Main never had | Recorded as changed outside |
+| An earlier text of Main's, or a file Main deleted | Recorded only where this folder is known to have had what Main has now, so somebody put it back; behind otherwise |
+| Missing | Recorded only where this folder is known to have had the file; it stays on the list otherwise |
+
+What a folder has had is in a note in it, `.crombolo/files.json`: its listed files by hash, written each
+time it is compared and as a publish puts files in it. A folder with no note, or one that can't be
+written to, is not known to have had anything. What is left is logged once for each server's run. The
+settings and the dictionary are rows, not files of the folder, and the definitions have the sync's own
+rule, so both are recorded as before.
+
+A bundle's import and its revert take the folder whole, as does a start-up while an import is pending
+or expected.
 
 A workspace opens from the list: each file's base is the hash the site lists, and no
 file is read or kept again.

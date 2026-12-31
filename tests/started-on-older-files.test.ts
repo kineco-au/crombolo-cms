@@ -3,7 +3,7 @@
  * in the back office, with the same types: what its start records of the files it hasn't.
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { currentSchemaState, SiteFileRepository } from '@crombolo/data'
@@ -13,10 +13,14 @@ import {
   type ServerHandle,
   siteFileSourceFor,
 } from '@crombolo/server'
-import { sayOnce } from '../packages/server/src/folder-note.ts'
+import { selectCodeFiles } from '@crombolo/transfer'
+import { noteFiles, sayOnce } from '../packages/server/src/folder-note.ts'
 import { type NextForOutside, nextForOutside } from '../packages/server/src/outside-decisions.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { CARD, deployedFolder, deployingSite, deployment, LONE } from './support/deploying-site.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
+import { localSite, serveSite, withSiteDb } from './support/local-site.ts'
 import { secondServer } from './support/second-server.ts'
 import {
   ACCEPT,
@@ -223,6 +227,25 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
       expect([path, after.get(path)]).toEqual([path, now.get(path)])
   })
 
+  test('a file the server is behind on is asked about as it is published there, and others are not', async () => {
+    await published()
+    const other = await startedOnOlder({ nodeId: 'second' })
+    const publishing = async (path: string, content: string) => {
+      const { key } = (await (
+        await taken(await send(other.h, 'POST', WORKSPACES, { name: path }))
+      ).json()) as { key: string }
+      await taken(await send(other.h, 'PUT', path, { content }, key))
+      return send(other.h, 'POST', `${WORKSPACES}/${key}/publish`, { accept: ACCEPT })
+    }
+    const styles = `${V1}/stylesheet/${encodeURIComponent('/site.css')}`
+    expect((await publishing(styles, 'body { color: olive; }\n')).status).toBe(200)
+    const template = `${BACKOFFICE}/crombolo/api/types/${s.pageType}/template`
+    const refused = await publishing(template, `${NEW}// more\n`)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain(`The file ${CHANGED} was changed in both`)
+    expect((await listed()).template).toBe(true)
+  })
+
   test('workspaces opened on each in turn record nothing', async () => {
     await published()
     const other = await startedOnOlder({ nodeId: 'second' })
@@ -317,18 +340,97 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
     expect(await changed()).toEqual([[PART, null]])
   })
 
-  test('a deploy takes an older folder whole: a file taken away, and one put back', async () => {
+  test('a folder taken whole, as an import takes it: a file taken away, and one put back', async () => {
     await published()
     const { server } = await startedOnOlder({ nodeId: 'second' })
     expect(await listed()).toEqual(BOTH)
     await reconcileSiteFiles(s.db, await siteFileSourceFor(s.db, server.config), {
-      by: 'deploy',
+      by: 'import',
       start: true,
       whole: true,
     })
     expect((await changed()).map(([path]) => path)).toEqual([CHANGED, PART])
     expect(await listed()).toEqual({ component: false, template: false })
   })
+})
+
+describe(`a deploy from an older folder (${dialectUnderTest}, story 1245)`, () => {
+  const LATER = 'export const Card = () => <p>Later</p>\n'
+
+  test('`site deploy` puts a text back, and takes no file away by leaving it out', async () => {
+    const d = await deployingSite()
+    try {
+      const before = d.text(CARD)
+      const older = await deployment(d.h, (files) => files.delete(LONE))
+      const { key } = (await (await d.send('POST', d.workspaces, { name: 'Card' })).json()) as {
+        key: string
+      }
+      const card = `${V1}/partial-view/${encodeURIComponent('/shared/card.tsx')}`
+      await d.ok(await d.send('PUT', card, { content: LATER }, key))
+      expect((await d.publish(key)).status).toBe(200)
+      expect(d.text(CARD)).toBe(LATER)
+      const { status, body } = await d.apply(older, { aside: true, replaceFiles: true })
+      expect(status).toBe(200)
+      expect((await d.publish(body.workspace?.key as string)).status).toBe(200)
+      expect(d.text(CARD)).toBe(before)
+      expect((await new SiteFileRepository(d.h.server.db).list()).has(LONE)).toBe(true)
+    } finally {
+      await d.close()
+    }
+  })
+})
+
+/** The command runs in a process of its own, so its site is in a SQLite file. */
+describe('`crombolo types sync` in an older folder (story 1245)', () => {
+  test('records what is new there, and nothing it is behind on', async () => {
+    const here = localSite('older-sync')
+    const behind = `${here.dir}-older`
+    try {
+      deployedFolder({}, here.dir)
+      const config = { workspaces: true, schemaWritable: true }
+      const h = await serveSite(here, config, {}, { eachPublished: true })
+      cpSync(here.dir, behind, { recursive: true })
+      mkdirSync(join(here.dir, 'components/parts'), { recursive: true })
+      writeFileSync(join(here.dir, PART), 'export default () => <i />\n')
+      await h.db.close()
+      const run = (dir: string, ...args: string[]) => {
+        const env = here.env({
+          CROMBOLO_SCHEMA_DIR: join(dir, 'schema'),
+          CROMBOLO_COMPONENTS_DIR: join(dir, 'components'),
+          CROMBOLO_WORKSPACES: 'true',
+        })
+        const done = command(args, { cwd: dir, env })
+        expect(done.code, done.err).toBe(0)
+        return done.out
+      }
+      const has = () =>
+        withSiteDb(here, async (db) => (await new SiteFileRepository(db).list()).has(PART))
+      expect(run(here.dir, 'types', 'sync')).toContain('recorded 1 file(s)')
+      expect(await has()).toBe(true)
+      run(behind, 'workspace', 'open', 'There')
+      expect(await has()).toBe(true)
+      expect(run(behind, 'types', 'sync')).not.toContain('recorded')
+      expect(await has()).toBe(true)
+    } finally {
+      for (const dir of [here.dir, behind]) rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+test('the note is in no package of the site’s code, whatever its patterns name', () => {
+  const dir = localSite('note-stays').dir
+  try {
+    noteFiles(
+      { siteDir: dir, schemaDir: join(dir, 'schema'), componentsDir: join(dir, 'components') },
+      [[PART, 'export default 1\n']],
+    )
+    expect(existsSync(join(dir, NOTE))).toBe(true)
+    const { paths } = selectCodeFiles(dir, ['**/*', '.crombolo/**'])
+    expect(paths).toContain('crombolo.config.ts')
+    expect(paths.filter((path) => path.startsWith('.crombolo'))).toEqual([])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 describe('what is made of a file found otherwise than Main has it', () => {
