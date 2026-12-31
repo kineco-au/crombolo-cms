@@ -33,6 +33,7 @@ import {
   hashSchemaSet,
   isExportName,
   loadSchemaDirectory,
+  problemsSaid,
   readSetupText,
   type SchemaSet,
   setupModel,
@@ -41,6 +42,7 @@ import {
   validateWorkflows,
   WORKFLOWS_DIR,
   workflowFromTable,
+  workflowPartProblems,
   workflowVersion,
 } from '@crombolo/schema'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
@@ -504,7 +506,7 @@ async function designWorkflow(
     return json({ ok: true, report: await syncedFrom(ctx) })
   }
   if (request.method !== 'PUT' && request.method !== 'POST') return undefined
-  const b = await bodyOf(request)
+  const b = (await bodyOf(request)) ?? {}
   const given = b.workflow as SchemaWorkflow
   if (typeof given?.alias !== 'string' || !isExportName(given.alias))
     return json(
@@ -522,6 +524,9 @@ async function designWorkflow(
   const dir = here ? dirname(here) : join(root, named.path)
   const target = join(dir, `${given.alias}.ts`)
   const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
+  const lacks = workflowPartProblems(given, shown)
+  if (lacks.length > 0)
+    return json({ ok: false, message: problemsSaid(lacks), problems: lacks }, 400)
   const places = setupPlacesOf(loaded)
   // Written as its file and read back through the strict reader, as a hand-written one is.
   let text: string

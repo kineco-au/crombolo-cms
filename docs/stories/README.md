@@ -185,7 +185,6 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.119.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
-| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | in progress | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
 | `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | ready | — |
@@ -413,6 +412,7 @@ it.
 | `1232` | Who may see a page is kept with the page (0.119.0) | should | L | backlog | 1088, 1119, 1123 |
 | `1233` | Hostnames are set in one place, for the whole site (0.119.0) | should | M | backlog | 946 |
 | `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
+| `1241` | Public files are changed in the back office (0.119.0) | could | M | backlog | 1221 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
@@ -454,6 +454,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
+| `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 

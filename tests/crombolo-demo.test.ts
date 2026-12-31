@@ -500,7 +500,7 @@ describe('the Crombolo demo, in English', () => {
       const { status, html } = await page(list)
       expect([list, status]).toEqual([list, 200])
       const topics = linksIn(mainOf(html)).filter((href) => href.startsWith(`${list}/`))
-      expect(topics).toHaveLength(49)
+      expect(topics).toHaveLength(50)
       for (const path of topics) {
         const topic = await page(path)
         expect([path, topic.status]).toEqual([path, 200])
@@ -535,7 +535,7 @@ describe('the Crombolo demo, in English', () => {
       const [byCommand, byHand] = main.slice(main.indexOf(`>${developers}<`)).split(`>${office}<`)
       expect(under(byCommand)).toHaveLength(34)
       expect(under(byCommand).filter((href) => href.endsWith('-in-the-back-office'))).toEqual([])
-      expect(under(byHand)).toHaveLength(15)
+      expect(under(byHand)).toHaveLength(16)
       expect(under(byHand).every((href) => href.endsWith('-in-the-back-office'))).toBe(true)
     }
   })
@@ -546,10 +546,11 @@ describe('the Crombolo demo, in English', () => {
       ['/es/tutoriales', '¿Prefieres el panel?', '¿Prefieres la línea de comandos?'],
     ] as const) {
       const halves = linksIn(mainOf((await page(list)).html)).filter(
-        // A page's history and its times are for the back office alone.
+        // A page's history and its times, and asking for a publish, are for the back office alone.
         (href) =>
           href.endsWith('-in-the-back-office') &&
-          href !== `${list}/go-back-and-plan-ahead-in-the-back-office`,
+          href !== `${list}/go-back-and-plan-ahead-in-the-back-office` &&
+          href !== `${list}/request-to-publish-in-the-back-office`,
       )
       expect(halves).toHaveLength(14)
       for (const office of halves) {

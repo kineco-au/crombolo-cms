@@ -365,6 +365,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 | `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
+| `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -449,6 +450,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | done | — |
 | `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | done | — |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
+| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | done | — |
 
 ### Epic L — Routing
 
