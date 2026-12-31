@@ -31,6 +31,24 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **A site's config and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put `crombolo.config.ts` and what is in `routes/`, `jobs/`, `middleware/` and `handlers/` in the change, with the pages. Publishing it puts them in place, and undoing it takes them back. `package.json`, the lockfile and server code in other folders are still left out and named.
+  - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
+  - **More people may change a site's own code.** It was an administrator's alone in a workspace. Now whoever has *Install code on this site* can also put such a file into a workspace, publish it with the rights the publish itself asks, and undo it. An administrator can as before, without that permission. `docs/permissions.md`.
+  - On a site that installs nothing while it runs (`CROMBOLO_RUNTIME_INSTALLS=false`), publishing or undoing a change to its packages is refused, with nothing written. It wrote the files before, and installed nothing. An import that goes into a workspace or a change is no longer refused there for the code it brings.
+  - `codeFromHost: true` in `crombolo.config.ts` is for a site whose host delivers its config, packages and server code. They stay out of every change there: an import and a deploy name what they leave out. `docs/bundles.md`, "Where the host delivers the code".
+
+  No migration and no new command. `docs/workspaces.md`, `docs/content-transfer.md`.
+
+  *Upgrading:*
+  - Look at which groups have *Install code on this site*: their people can now change the site's own code from a workspace.
+  - With `codeFromHost` turned on, a workspace that already holds one of these files can't be published until its change to them is undone there; the refusal names them. A change sent from another site, or a workspace pushed from one, that holds one is refused before it is staged, naming them: undo them in the workspace it comes from, and send it again.
+
+- **Undoing an import puts an extension's packages back too (1220).** `crombolo site revert` put back the `package.json` and lockfile of an extension's own folder and left the packages the import had installed there, so the extension went on with those. It installs the earlier ones again now. This was so in releases from 0.61.0.
+
+  No migration and no new command.
+
+  *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+
 - **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
   - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
   - Media has no draft, so it comes back live, and *Restore* says so.
@@ -225,7 +243,7 @@ point at `docs/stories/`.
   - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
-  - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code, or public files: they name what they leave out. That is so only until `1220` and `1221`, which put them in the change.
+  - **Packages and public files go with a deploy.** `site apply` and `site import` no longer write `package.json`, the lockfile, server code outside `routes/`, `jobs/`, `middleware/` and `handlers/`, or public files: they name what they leave out. The config and those four folders are in the change (1220, above).
   - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
   - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.

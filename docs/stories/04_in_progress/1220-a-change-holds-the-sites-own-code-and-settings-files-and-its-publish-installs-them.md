@@ -47,6 +47,30 @@ An outline; the builder brings a plan before building.
 8. **Edited on disk.** The site's list of its files leaves these out, so a `package.json` edited by hand is recorded nowhere, and a workspace doesn't follow Main's; a conflict is still found against the file as it stands. The builder's plan says whether they are listed.
 9. `1120`'s docs stop saying no change holds these files.
 
+### The builder's plan for what is still to come
+
+Read in the code, nothing of it built. It waits for `1097` and `1098`.
+
+**The install.** One function, `installSiteCode(files)`, takes each file's text before and after, and answers done, refused or not yet; an undo is the same call with the two swapped. It installs the site's folder and each `extensions/<id>/` whose packages changed. After the commit it is a kind of work on `1097`'s journal, `site-packages`, with a mark that somebody is at it, the folder it needs, and a lock of its own, so that no other publish waits for it. A failed one isn't taken back by itself: it is tried again each minute, `crombolo health` and `status` say not to restart yet, and a person undoes it with `crombolo revert`. A small file in `.crombolo/` says it too, so that `crombolo start` finishes the install before it reads the config. Files edited on disk stay unlisted, as now.
+
+**The trial before the commit,** in a temporary folder, outside any lock, ten minutes at most; past that the publish is refused with that as the reason.
+
+**A scheduled publish that changes packages** is tried at three moments:
+
+1. As the time is set. A failure refuses the scheduling.
+2. With the rehearsal an hour before (`TRIED_BEFORE_MS`), beside the timer's loop. A failure is told as *cannot publish*, and it is tried at each look until it passes.
+3. At its time, before the commit, whether or not 2 passed.
+
+- *The claim* is renewed each minute for as long as the trial runs, as for any publish (`keepingClaim`), so no other server takes it after five minutes. The trial is a process of its own, so the timer that renews goes on.
+- *Others due on that server.* Today they are published one after another, and one due later waits for every one due before it, on whichever server (`othersOf`). Were the trial in the loop, all of them would wait ten minutes for each such publish before them. So the trial at the time runs beside the loop too: the run takes the claim, starts the trial and goes on, and the publish follows when the trial ends. One due later passes one being tried where the two change nothing in common (`betweenScheduled` finds no conflict and no shared address) and it changes no packages: it is live at the next look, a minute late at most. One that touches the same things keeps its order and waits: ten minutes at most for each before it that is being tried.
+- *Past an hour late* a publish is refused as *the site was down*. For one that waited behind trials that is untrue, so its hour counts from when nothing before it was being tried.
+- *Told:* refused at its time, *not published*, with the install's reason. Live and late, nobody is sent anything; the change's line says how late. That is worked out after the trial, not as the run starts, as now.
+- *A release* has one trial, of the packages as they stand with all of its workspaces published.
+
+**Servers without a shared folder.** Each server's row says its folder's id (`placeOf`, `1097`), in a column of its own: migration `187`. A publish holding one of these files is refused where the servers now running name more than one folder. A server not seen within the time `liveNodes` uses doesn't count. One of an earlier release, or a `web` server, names no folder: what that means is to be settled with the tests for it.
+
+**All the code a package carries** (decision 1) comes with the install, since extensions' `package.json` files are among it.
+
 ## Acceptance criteria
 
 - [ ] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out.
@@ -55,11 +79,26 @@ An outline; the builder brings a plan before building.
 - [ ] Where packages can't be installed, the publish is refused with nothing written.
 - [ ] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it.
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
-- [ ] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*.
+- [x] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*. (`site-code-in-change`, `one-set-of-permissions`)
 - [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
 - [ ] An undo installs an extension's own folder again as well as the site's.
 - [ ] What decision 1 adds is held and published the same way.
-- [ ] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file.
+- [x] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file. (`code-from-host`: an import, a deploy, a workspace pushed, a change sent, a workspace's file, and one held from before)
 - [ ] Several servers without a shared folder: as decision 2 says, with a test.
 - [ ] The pairs and sequences of `938` publish and undo a change with a start-up file in it.
 - [ ] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.
+
+## Implementation
+
+**Part one.** What rests on neither `1097` nor `1098`. The criteria left open are part two's.
+
+- **An import stages the config and `routes|jobs|middleware|handlers`** (`siteFileKey` in `change-transfer.ts`). `package.json` and the lockfile stay left out and named until a publish installs them: `isPackageFile` in that function is the one line to take out.
+- **What a publish asks of these files** is decided in `published-code.ts`, from their texts before and after, with a table of cases (`tests/published-code.test.ts`). It is asked by a publish and its rehearsal (`node-operations.ts`) and by an undo (`changes-api.ts`).
+- **A restart** is marked after the commit (`workspace-schema.ts`) and said by the publish, the undo, `crombolo health` and `crombolo status` (`restartPendingSays`).
+- **Packages where `runtimeInstalls` is off:** a publish and an undo are refused with nothing written. A `package.json` changed only where no install reads it is not.
+- **An import where `runtimeInstalls` is off** is refused only for what it would install itself: nothing for one left in a workspace or a change, what no change holds for a deploy, all of its code for one written straight to the site (`installsRefused`).
+- **`codeFromHost`,** in code only. `installsElsewhere` couldn't mean it: it is a message and a link, set from the environment too, on sites that publish a config from a workspace today. A sent change is refused and not trimmed, because it is applied whole and recorded as applied. `crombolo push`, which replaces a site, writes none of this code on any site, so it needed nothing.
+- **Who may** is an area of its own, `siteCode`, in `CHANGE_NEEDS`. The site's `schema.ts` and its user groups stay an administrator's.
+- **An extension's own folder.** The test written first showed the fault: after `site revert`, the folder's `package.json` named the earlier package and the import's was still installed. The install and its undo now share `installFolders` (`bundle-code-install.ts`). It has been so since `326` (0.61.0). A change's own undo comes with the install.
+
+**What a publish asked before,** tested before anything was changed: an administrator in a workspace, *Apply changes* and *Install code* for an import left as it came, and a CI rule published its own deploy with the config in it. An undo asked for an administrator.

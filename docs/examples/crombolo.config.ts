@@ -280,6 +280,7 @@ export default defineConfig({
     restart: () => ({ ok: true }),
     noAnswerMinutes: 30,
   },
+  codeFromHost: false,
   marketplaceUrl: 'https://marketplace.crombolo.example', // CROMBOLO_MARKETPLACE_URL
   packageKeyword: 'crombolo-bundle',
   npmRegistry: 'https://registry.npmjs.org', // CROMBOLO_NPM_REGISTRY
