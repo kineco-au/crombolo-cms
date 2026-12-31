@@ -536,7 +536,7 @@ then `change` is `{ id, name }`. An unknown `workspace` is a 404 unless `new` is
 that is down here, as `{ key, name }`. With `deploys: true` and no `workspace`, one nothing covers is published at once as the
 caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null otherwise). A CI job whose rule has push (and
 push-protected, where the site is protected), apply-types and install-code needs no *Apply changes* for that. It does for any
-other change, `POST workspaces/{key}/publish` included. What no change holds is then written, and
+other change, `POST workspaces/{key}/publish` included. What an import puts in no change is then written, and
 `rest` is `{ runId, code, problems }`, left out where there is none. `toMain` is refused with a 400, `publishes-at-once`, and nothing
 is written.
 

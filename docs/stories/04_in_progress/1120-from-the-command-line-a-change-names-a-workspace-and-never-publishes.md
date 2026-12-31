@@ -41,7 +41,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **Decided by the maintainer, 2026-12-31:** a CI rule that may deploy publishes its own deploy. `push`, `push-protected`, `apply-types` and `install-code` are enough, and `apply-changes` isn't asked for the change a deploy makes. Pipelines that exist keep going live after the upgrade, and a rule that may install code and change types can already do more than publish. `apply-changes` still governs `changes publish` and an import that isn't a deploy's own.
 
-**Decided by the maintainer, 2026-12-31:** `site apply` and `site import` leave out `crombolo.config.ts`, `package.json` and server code outside `components/`, name them, and say that `site deploy` brings them. Public files are not code, and a site's pages need them, so how they come is asked again: no change can hold one yet, as a change keeps text and they may be of any kind. Until that is answered they are left out and named, as built. `contentImport()` does as it did: what a host relies on is in `1119`.
+**Being reconsidered by the maintainer, 2026-12-31:** as built, `site apply` and `site import` leave out `crombolo.config.ts`, `package.json`, server code outside `components/` and public files, and name them. A workspace can carry the first two, and the code in `routes/`, `jobs/`, `middleware/` and `handlers/` (story 377), so for those it is the import that doesn't stage them. No change can hold a public file yet, as a change keeps text and they may be of any kind. `contentImport()` does as it did: what a host relies on is in `1119`.
 
 **Decided by the maintainer, 2026-12-31:** an agent given the default tools doesn't publish: `workspace_publish` is among all the tools only, as built. Whether agents may publish becomes the site's setting and then each person's choice for their own agent, which is `1219`.
 
@@ -77,7 +77,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **Where the plan was not enough, and the smallest way taken:**
 
-- `site apply` and `site import` no longer write what no workspace holds. They name it, and `site deploy` brings it. The maintainer's decision is in the plan.
+- `site apply` and `site import` no longer write what an import puts in no change. They name it, and `site deploy` brings it. The maintainer's decision is in the plan.
 - An import whose media file is missing is staged and says so, where `site apply` stopped without `--allow-missing-blobs`.
 - `crombolo start --bundle` on a site with no pages and nothing imported publishes the bundle, whether or not the site has content files of its own. An integration test showed a bare site refused for want of `--owner`.
 - A CI job's `site deploy` was first published by the rule's *Apply changes*, as any change from another copy of the site is. The maintainer decided otherwise: see the plan.
