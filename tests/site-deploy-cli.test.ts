@@ -154,6 +154,7 @@ describe('site deploy (story 1120)', () => {
     try {
       commit('Without its code', {
         'crombolo.config.ts': "export default { siteName: 'Deployed' }\n",
+        ...PACKAGES,
       })
       const ran = await deploy(site.token)
       expect(ran.code, ran.out + ran.err).toBe(0)
@@ -171,7 +172,7 @@ describe('site deploy (story 1120)', () => {
       expect(read.out + read.err).toContain(left)
     } finally {
       await site.db.q.deleteFrom('server').where('node_id', '=', 'in-another-folder').execute()
-      git('rm', '--quiet', 'crombolo.config.ts')
+      git('rm', '--quiet', 'crombolo.config.ts', 'package.json', 'bun.lock')
       commit('From CI')
       const back = await deploy(site.token)
       expect(back.code, back.out + back.err).toBe(0)

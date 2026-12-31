@@ -59,8 +59,14 @@ const bytesOf = (carried: CarriedSections, path: string): Uint8Array => {
 }
 
 /** Read-only: what installing the bundle's code here would do, file by file; none where the host delivers it. */
-export function planCode(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
-  if (config.codeFromHost) return []
+export const planCode = (config: CromboloConfig, carried: CarriedSections): SectionFile[] =>
+  config.codeFromHost ? [] : codeHere(config, carried)
+
+/** Each file of the bundle's code against the site's, whether or not an import would write it. */
+export function codeHere(
+  config: Pick<CromboloConfig, 'siteDir'>,
+  carried: CarriedSections,
+): SectionFile[] {
   return (carried.carries.code ?? []).map((path) => {
     const target = join(config.siteDir, sitePath(path))
     return { path, target, action: actionFor(target, bytesOf(carried, path)) }

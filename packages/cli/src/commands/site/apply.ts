@@ -246,7 +246,13 @@ export default class SiteApply extends BaseCommand {
     }
     sayCovered(this, result.covered ?? [], result.edits)
     sayDeletes(this, result.deletes)
-    const staged = { workspace: null, request: null, notes: result.notes, ...result.staged }
+    const staged = {
+      workspace: null,
+      request: null,
+      notes: result.notes,
+      notStaged: result.notStaged,
+      ...result.staged,
+    }
     sayStaged(this, { ...staged, edits: result.edits })
     return {
       bundle: result.bundle,
@@ -255,7 +261,7 @@ export default class SiteApply extends BaseCommand {
       outstanding: 0,
       saved: null,
       remote: null,
-      ...stagedResult(result.staged, result.notes),
+      ...stagedResult(result.staged, result.notes, result.notStaged),
       ...keepingResult(result.edits),
       deletes: result.deletes ?? null,
     }

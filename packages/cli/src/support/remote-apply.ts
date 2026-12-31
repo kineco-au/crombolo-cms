@@ -68,6 +68,8 @@ interface RemoteReport extends Partial<StagedAnswer> {
   structural: boolean
   /** Story 837: what became of the files named to be deleted. */
   deletes?: FilesDeleted
+  /** The site's own code it left out there, and why (story 1220). */
+  codeLeftOut?: { files: string[]; says: string } | null
   /** Story 877: with `keepEdits`, on a dry run. */
   staging?: KeepingEdits & { into: string | null; notes: string[] }
   provenance?: ProvenanceResult
@@ -270,6 +272,13 @@ export async function applyToRemote(
       )
     io.say(`\nDone. \`crombolo site revert ${report.runId}${profileArg(site)}\` puts it back.`)
   }
+  const left = report.codeLeftOut
+  // Staged, `sayStaged` named them.
+  const named = !live && report.staged ? report : undefined
+  for (const path of left?.files ?? [])
+    if (!named?.notStaged?.includes(path)) io.warning(`  left out  ${path}`)
+  const saidWhy = [...(named?.notes ?? []), ...(report.problems ?? [])]
+  if (left && !saidWhy.includes(left.says)) io.warning(`  ${left.says}`)
   for (const problem of report.rest?.problems ?? []) io.warning(`  ${problem}`)
   if (report.rest?.code) io.say(`  code     ${report.rest.code.written} file(s) installed`)
   const result = {
@@ -281,7 +290,9 @@ export async function applyToRemote(
     saved: null,
     remote: site.name,
     ...stagedResult(report.staged ? (report as StagedAnswer) : null),
-    ...(staging ? { notes: staging.notes } : {}),
+    // A deploy's other files no change holds were written beside it.
+    notStaged: [...new Set([...(live ? [] : (report.notStaged ?? [])), ...(left?.files ?? [])])],
+    notes: [...new Set([...(staging?.notes ?? report.notes ?? []), ...(left ? [left.says] : [])])],
     ...keepingResult(report.edits ?? report.staging),
     deletes: report.deletes ?? null,
   }
@@ -290,6 +301,8 @@ export async function applyToRemote(
     /** The change a deploy published, and what could not be written beside it. */
     published: live ?? null,
     unwritten: report.rest?.problems ?? [],
+    /** How many files of the site's code it left out. */
+    codeLeft: left?.files.length ?? 0,
     dryRun: report.dryRun,
     blocked: report.dryRun && report.outstanding > 0 && !staging,
   }

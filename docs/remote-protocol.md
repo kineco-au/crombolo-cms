@@ -528,7 +528,8 @@ whole into a workspace and sent for approval instead (story 695, [workflows](wor
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
 sending was refused, or the publish `deploys` asked for was: why it is left) and `notStaged` (what no
-change carries). A staging refused is
+change carries). `codeLeftOut` is `{ files, says }` where the site's own code was left out, and null otherwise; a dry
+run and a direct apply give it too. A staging refused is
 `not-staged`, its reasons in `items`. `leftOut` is gone.
 
 **Where it goes** (story 1120). With `aside: true` a bundle is always staged: into `workspace`, or as a change with no workspace,

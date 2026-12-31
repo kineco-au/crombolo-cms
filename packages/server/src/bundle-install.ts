@@ -146,6 +146,7 @@ import {
   typesAfter,
 } from './bundle-sections.ts'
 import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
+import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
@@ -885,10 +886,11 @@ const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.
 /** Read-only: what installing a bundle here would do. Its findings go to the Upgrades and imports dashboard. */
 export async function checkBundleContent(
   db: Db,
-  config: CromboloConfig,
+  site: CromboloConfig,
   input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
+  const config = await importingConfig(db, site)
   const read = await bundleHere(
     db,
     config,
@@ -1096,6 +1098,8 @@ export interface ContentImportResult {
   staged?: StagedImport | null
   /** Story 978: what is left as it is here, where staging it changed nothing. */
   notes?: string[]
+  /** What it carries that no change holds, where staging it changed nothing. */
+  notStaged?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1241,10 +1245,12 @@ function unheldOf(bundle: ResolvedBundle, config: CromboloConfig): ResolvedBundl
 
 async function installBundleContentAs(
   db: Db,
-  config: CromboloConfig,
+  site: CromboloConfig,
   asked: ContentImportInput,
   vouch?: Vouch,
 ): Promise<ContentImportResult> {
+  // A new site's first content brings its code with it.
+  const config = asked.firstContent ? site : await importingConfig(db, site)
   const input = asked.unheld ? { ...asked, allowMissingBlobs: true } : asked
   const read = await bundleHere(
     db,
@@ -1422,6 +1428,7 @@ async function installBundleContentAs(
         check,
         staged: staged?.workspace ? staged : null,
         ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
+        ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
         ...(staged?.edits ? { edits: staged.edits } : {}),
         covered: coveredAll,

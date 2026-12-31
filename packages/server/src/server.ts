@@ -311,7 +311,7 @@ import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from '
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { CHANGE_REQUEST_IDLE_SECONDS, movesChange } from './change-requests.ts'
-import { codeNotTaken } from './code-taken.ts'
+import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
@@ -3806,6 +3806,7 @@ export async function createServer(
     merge: () => core.operations.merge,
     groupsManaged: () => groupsManaged(config),
     codeFromHost: () => config.codeFromHost === true,
+    codeLeftOut: () => codeLeftOut(db, config),
     locked: () => contentLocked(config),
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,

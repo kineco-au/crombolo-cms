@@ -73,7 +73,7 @@ import type { Approvals } from './approvals.ts'
 import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
-import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
+import { codeChanges, codeHere, installedCode, planCode } from './bundle-code-install.ts'
 import {
   carriesUnheld,
   checkBundleContent,
@@ -93,6 +93,7 @@ import {
   stylesheetCodeChanges,
   swappedSections,
 } from './bundle-sections.ts'
+import { codeLeftOut } from './code-taken.ts'
 import {
   type CromboloConfig,
   contentFilesLocked,
@@ -145,7 +146,7 @@ import {
 } from './page-comments-routes.ts'
 import { isPersonPicture } from './person-pictures.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
-import { installsRefused } from './published-code.ts'
+import { CODE_LEFT_OUT, installsRefused } from './published-code.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
 import {
@@ -1393,6 +1394,7 @@ export function createRemote(options: RemoteOptions): Remote {
   async function deployRest(
     input: Parameters<typeof installBundleContent>[2],
     carried: CarriedSections,
+    config: CromboloConfig,
   ): Promise<DeployedRest | undefined> {
     if (!carriesUnheld(carried, config)) return undefined
     const { read: _, stage: __, deleteFiles: ___, ...rest } = input
@@ -1463,6 +1465,9 @@ export function createRemote(options: RemoteOptions): Remote {
             'Its SHA-256 does not match Crombolo-Sha256: it was changed or cut short on the way.',
         })
       await extractTarball(local, dir)
+      const leaves = await codeLeftOut(db, options.config)
+      const config = leaves ? { ...options.config, codeFromHost: true } : options.config
+      let codeLeft: { files: string[]; says: string } | null = null
       let structural: boolean
       let code: SectionFile[]
       let carried: CarriedSections
@@ -1479,6 +1484,9 @@ export function createRemote(options: RemoteOptions): Remote {
           ...componentChanges(config, carried),
           ...stylesheetCodeChanges(config, carried),
         ]
+        const left = leaves ? codeChanges(codeHere(config, carried)) : []
+        if (leaves && left.length > 0)
+          codeLeft = { files: left.map(({ path }) => path).sort(), says: CODE_LEFT_OUT[leaves] }
       } catch (error) {
         return problem(400, {
           code: 'not-a-bundle',
@@ -1622,6 +1630,7 @@ export function createRemote(options: RemoteOptions): Remote {
           clean: checked.clean,
           problems: checked.problems,
           mediaReplaced: checked.media.replaced,
+          codeLeftOut: codeLeft,
           covered: checked.covered,
           ...(checked.deletes ? { deletes: checked.deletes } : {}),
           ...(checked.staging ? { staging: checked.staging } : {}),
@@ -1644,7 +1653,7 @@ export function createRemote(options: RemoteOptions): Remote {
       // Story 1120: a deploy's code and settings are no change's to hold, so they follow it.
       const rest =
         asked.deploys && !asked.workspace && result.staged !== undefined && live
-          ? await deployRest(input, carried)
+          ? await deployRest(input, carried, config)
           : undefined
       if (result.staged !== undefined) {
         await audit(
@@ -1670,7 +1679,8 @@ export function createRemote(options: RemoteOptions): Remote {
           change: result.staged?.change ?? null,
           staysDown: result.staged?.staysDown ?? [],
           ...(rest ? { rest } : {}),
-          notStaged: result.staged?.notStaged ?? [],
+          notStaged: result.staged?.notStaged ?? result.notStaged ?? [],
+          codeLeftOut: codeLeft,
           notes: result.staged?.notes ?? result.notes ?? [],
           ...(result.deletes ? { deletes: result.deletes } : {}),
           ...(result.edits ? { edits: result.edits } : {}),
@@ -1699,7 +1709,8 @@ export function createRemote(options: RemoteOptions): Remote {
           bundle: result.bundle,
           runId: result.runId ?? null,
           ...report(result.check),
-          problems: result.problems,
+          problems: [...result.problems, ...(codeLeft && result.runId ? [codeLeft.says] : [])],
+          codeLeftOut: codeLeft,
           mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,

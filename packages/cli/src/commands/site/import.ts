@@ -248,11 +248,17 @@ export default class SiteImport extends BaseCommand {
         findingsOf(imported.check.outstanding),
       )
     }
-    const staged = { workspace: null, request: null, notes: imported.notes, ...imported.staged }
+    const staged = {
+      workspace: null,
+      request: null,
+      notes: imported.notes,
+      notStaged: imported.notStaged,
+      ...imported.staged,
+    }
     sayDeletes(this, imported.deletes)
     sayStaged(this, { ...staged, edits: imported.edits })
     return {
-      ...stagedResult(imported.staged, imported.notes),
+      ...stagedResult(imported.staged, imported.notes, imported.notStaged),
       ...keepingResult(imported.edits),
       deletes: imported.deletes ?? null,
     }

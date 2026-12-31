@@ -101,6 +101,27 @@ export interface CodeServer {
   older: boolean
 }
 
+/** What the servers running share of the folder the site's code goes in. */
+export type SharedFolder = 'shared' | 'apart' | 'unsaid'
+
+/** Of the servers running beside the one in `here`; `unsaid` where one is of an earlier release. */
+export function folderShared(
+  here: string | undefined,
+  servers: readonly CodeServer[],
+): SharedFolder {
+  if (servers.some(({ older }) => older)) return 'unsaid'
+  return new Set([here ?? null, ...servers.map(({ place }) => place)]).size > 1 ? 'apart' : 'shared'
+}
+
+/** What an import says of the code it left out, by why. */
+export const CODE_LEFT_OUT = {
+  host: 'This site’s code is installed elsewhere, so it was left out.',
+  apart:
+    'This site’s servers don’t share a folder, so its code was left out. Put it on each server.',
+} as const
+
+export type CodeLeftOut = keyof typeof CODE_LEFT_OUT
+
 /** Why it can't be published where the servers running don't share the folder it goes in, or undefined. */
 export function foldersRefused(
   code: PublishedCode,
@@ -109,9 +130,10 @@ export function foldersRefused(
 ): string | undefined {
   if (code.restarts.length === 0) return undefined
   const what = `so a change to ${listed.format(code.restarts)} can’t be published here`
-  if (servers.some(({ older }) => older))
+  const shared = folderShared(here, servers)
+  if (shared === 'unsaid')
     return `A server of this site still runs an earlier release, ${what} yet. Upgrade or stop that server, then publish a minute later.`
-  return new Set([here ?? null, ...servers.map(({ place }) => place)]).size > 1
+  return shared === 'apart'
     ? `This site’s servers don’t share a folder, ${what}. Put it on each server with the site’s code.`
     : undefined
 }
