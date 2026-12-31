@@ -114,14 +114,17 @@ describe('site deploy (story 1120)', () => {
       )
       expect(unprotected.code, unprotected.out + unprotected.err).not.toBe(0)
       expect(await live()).toBe('From CI')
-      for (const [name, right] of [
-        ['no-types', RemotePermissions.ApplyTypes],
-        ['no-code', RemotePermissions.InstallCode],
+      for (const [name, right, says] of [
+        ['no-types', RemotePermissions.ApplyTypes, 'which needs Crombolo.Remote.ApplyTypes'],
+        [
+          'no-code',
+          RemotePermissions.InstallCode,
+          'This needs "Apply changes from another copy of the site".',
+        ],
       ] as const) {
         const ran = await deploy(await site.ci(name, {}, without(right)))
         expect(ran.code, ran.out + ran.err).toBe(ERROR_KINDS.refused.exitCode)
-        expect(ran.err).toContain('This needs "Apply changes from another copy of the site".')
-        expect(ran.err).toMatch(/The change [\w-]+ holds it\./)
+        expect(ran.err).toContain(says)
         expect(await live()).toBe('From CI')
       }
       const all = await deploy(await site.ci('all-four', {}, DEPLOYS))
@@ -149,6 +152,7 @@ describe('site deploy (story 1120)', () => {
     expect(held?.state).toBe('open')
     const tried = await run(token, ['workspace', 'publish', 'Held', '--yes'])
     expect(tried.code, tried.out + tried.err).not.toBe(0)
+    expect(tried.out + tried.err).toContain('Apply changes from another copy of the site')
     expect(await live()).toBe('Not published')
     const discarded = await run(site.token, ['workspace', 'discard', 'Held', '--yes'])
     expect(discarded.code, discarded.err).toBe(0)

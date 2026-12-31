@@ -39,6 +39,12 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **Decided by the maintainer, 2026-12-30:** `site deploy` is the one command that publishes what it makes. It makes a change with no workspace, publishes it and restarts the site, its content live with its types and code, and says the change's id. With `--workspace`, or `CROMBOLO_WORKSPACE`, it goes into that and stops, published by `workspace publish`, and nothing is restarted. Where a workflow covers it, it stops with the change waiting for approval, restarts nothing and exits with an error that says so. A CI job does it by the rights of its rule: it may publish a workspace of its own today (`remote-workspaces.ts`, `mayMerge`; read, not tried), so that is the first test. A conflict or a publish refused leaves the change, says its id, and exits with an error.
 
+**Decided by the maintainer, 2026-12-31:** a CI rule that may deploy publishes its own deploy. `push`, `push-protected`, `apply-types` and `install-code` are enough, and `apply-changes` isn't asked for the change a deploy makes. Pipelines that exist keep going live after the upgrade, and a rule that may install code and change types can already do more than publish. `apply-changes` still governs `changes publish` and an import that isn't a deploy's own.
+
+**Decided by the maintainer, 2026-12-31:** `site apply` and `site import` leave out `crombolo.config.ts`, `package.json` and server code outside `components/`, name them, and say that `site deploy` brings them. Public files are not code, and a site's pages need them, so how they come is asked again: no change can hold one yet, as a change keeps text and they may be of any kind. Until that is answered they are left out and named, as built. `contentImport()` does as it did: what a host relies on is in `1119`.
+
+**Decided by the maintainer, 2026-12-31:** an agent given the default tools doesn't publish: `workspace_publish` is among all the tools only, as built. Whether agents may publish becomes the site's setting and then each person's choice for their own agent, which is `1219`.
+
 **Tests,** the first failing first: `tests/command-workspace.test.ts` (flag, environment, neither, `main`, a read, JSON, `--new`, each old flag), run both ways by `support/workspace-ways.ts`; `old-publish-flags.test.ts`; the integration files of each command, on both databases.
 
 **What may break.** Every script that publishes by a flag stops with a sentence and writes nothing. A new command line against a 0.117.0 site: `--new` opens the workspace by its own request first, and an unknown name is looked up before anything is sent, as that site would open it.
@@ -71,10 +77,10 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **Where the plan was not enough, and the smallest way taken:**
 
-- `site apply` and `site import` no longer write what no workspace holds (`crombolo.config.ts`, `package.json`, server code outside `components/`, public files). They name it, and `site deploy` brings it. Writing it at once, as before, is the other way, and the maintainer's to choose too.
+- `site apply` and `site import` no longer write what no workspace holds. They name it, and `site deploy` brings it. The maintainer's decision is in the plan.
 - An import whose media file is missing is staged and says so, where `site apply` stopped without `--allow-missing-blobs`.
 - `crombolo start --bundle` on a site with no pages and nothing imported publishes the bundle, whether or not the site has content files of its own. An integration test showed a bare site refused for want of `--owner`.
-- A CI job's `site deploy` is published by the rule's *Apply changes*, which is asked of any change that came from another copy of the site. The rule needs `--may apply-changes` besides what it had. The first test showed it. The other way, a rule that may deploy publishing its own deploy, is for the maintainer to choose; it is `importRights` alone.
+- A CI job's `site deploy` was first published by the rule's *Apply changes*, as any change from another copy of the site is. The maintainer decided otherwise: see the plan.
 - `--keep-edits` with a new name stays a change of that name, as story `877` has it, until `changes edit`.
 - An import is undone with `crombolo revert`. `site revert` keeps to those written straight into Main.
 - An import that would replace an edit made here, where no earlier import is remembered, is staged and names it, and is not refused: nothing is live until it is published.
@@ -84,7 +90,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 - `content unschedule`, `content comment` and `content history keep` act on Main where nothing is named: each is about what is in Main already.
 - Lists and searches take no `--workspace`, and read Main.
 - `workspace publish` without `--yes` only says what it would do, as before. A guide's command has it, and a test holds each to it: the integration run found the first walkthrough publishing nothing.
-- An agent given the default tools changes a workspace and can't publish it: `workspace_publish` is among all the tools only. Adding it to the content tools is the maintainer's to choose.
+- An agent given the default tools changes a workspace and can't publish it: `workspace_publish` is among all the tools only. Whether agents may publish is `1219`.
 - A media file with other bytes at the same address left its item as it was, so an import staged as a change brought nothing. `tests/import-replaces-a-media-file-cli.test.ts` showed the old bytes live after the publish. Staged, it now has an address made from its bytes (`mediaApart`; `docs/content-transfer.md`), and an uploaded file is compared by its address in the check.
 - `types … --to` is as it was, for `1119` to decide, with `push`, `pull` and what an extension brings.
 

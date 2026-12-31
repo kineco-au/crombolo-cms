@@ -993,9 +993,9 @@ store in the pipeline.
    with nobody approving it. Leave it out to keep that for people.
    `apply-types` is what a whole-site push needs on top; a job that only
    applies bundles of content can do without it.
-   A job that runs `site deploy` needs `apply-types`, `install-code` and
-   `apply-changes`: the deploy makes a change and publishes it. Without
-   `apply-changes` the change waits, and the job ends with an error.
+   A job that runs `site deploy` needs `apply-types` and `install-code`
+   too: the deploy makes a change and publishes it. It needs
+   `apply-changes` only to publish any other change.
 2. **GitHub Actions:** give the job `permissions: id-token: write`, name the
    site with `CROMBOLO_PROFILE_URL`, then run the CLI as usual:
 

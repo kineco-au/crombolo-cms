@@ -377,7 +377,9 @@ is sent for approval, and the deploy exits with an error naming the change. It a
 code asks with `publishes: true` to `importStager`. Until 0.118.0 it was `toMain`, which the server refuses now.
 
 - **The import's rights.** The publish needs what staging needed (decision 4 above): "Apply
-  changes", and "Install code on this site" where it carries code; no administrator. It is
+  changes", and "Install code on this site" where it carries code; no administrator. A CI job whose rule may
+  deploy (push, push-protected on a protected site, apply-types and install-code) needs no "Apply changes" for the
+  change its own deploy makes (`mayDeploy` in `server.ts`, story 1120). It is
   `WorkspaceRequests.mergeImported`, made while the workspace is locked, so `checkedMerge` asks
   `mayStage` (`importRights`) in place of each change's own permission. Refused, or blocked by
   Main, the change is left, and `notSent` says why ("You may not make every change it holds.", with the refusal in `items`).

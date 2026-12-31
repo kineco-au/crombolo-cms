@@ -2017,7 +2017,12 @@ export function createWorkspacesApi(
     /** Story 676: an approval webhook was written to the outbox: send it soon. */
     nudgeEvents?: () => void
     /** Story 695: why this person may not send or merge a locked staged workspace, if not. */
-    mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
+    mayStage?: (
+      principal: Principal,
+      workspace: Workspace,
+      /** Its importer publishes it at once, as it is imported. */
+      publishesOwn?: boolean,
+    ) => Promise<string | undefined>
     /** Story 703: whether Main takes changes only from a workspace. */
     workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
@@ -2262,11 +2267,15 @@ export function createWorkspacesApi(
     merging: WorkspaceMerging,
     one: Workspace,
     principal: Principal,
-    run: { skipped?: readonly string[]; approvedBy?: readonly StoredWorkflow[] },
+    run: {
+      skipped?: readonly string[]
+      approvedBy?: readonly StoredWorkflow[]
+      imported?: boolean
+    },
   ): Promise<string[]> => {
     // Story 695: while it is locked, an import's rights stand in for each change's own.
     if (one.stagedAsCame && options.mayStage) {
-      const refused = await options.mayStage(principal, one)
+      const refused = await options.mayStage(principal, one, run.imported === true)
       return refused ? [refused] : []
     }
     const plan = await merging.preview(one, principal)
@@ -2301,6 +2310,8 @@ export function createWorkspacesApi(
       scheduledFor?: Date
       /** Story 788: no workflow covers it, so none is asked past, and its own rights decide. */
       uncovered?: boolean
+      /** Story 700: an import nothing covers, published at once as its importer. */
+      imported?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */

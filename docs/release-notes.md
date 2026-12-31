@@ -157,7 +157,7 @@ point at `docs/stories/`.
   | `types new product` | `types new product --workspace Shop --new`, then `workspace publish Shop --yes` |
 
   - **Look in start scripts and containers for `--publish`.** `crombolo start --bundle . --publish` doesn't start the site.
-  - **A CI job that runs `site deploy` needs *Apply changes* too.** Give its rule `--may apply-changes`, in *Settings → CI access*. Without it the change waits, nothing is live and the job ends with an error.
+  - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
   - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code. `crombolo site deploy` does.
