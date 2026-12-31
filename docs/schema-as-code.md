@@ -1289,7 +1289,8 @@ change is refused before anything is written, naming the first items and why:
   with a value that isn't a number or a date is left, and `crombolo upgrade check` names the item (`kept-as-text`). Once that is
   changed, `crombolo upgrade check --fix` and `upgrade` put it right.
 - **An `upgrade` over a value that would be lost** (`value-lost` in the check) is refused whatever `CROMBOLO_UPGRADE_POLICY`
-  says, `pending-allowed` too. `--force <reason>` goes ahead, and the field reads empty there. A value the site's own
+  says, `pending-allowed` too. `--force <reason>` goes ahead, and the field reads empty there, in a block too: what it was stays in the item's
+  history as it was written (story `1142`). A value the site's own
   converter refuses is `value-conversion`, which the policy decides.
 - **A development start refuses over one too.** It names the first five items of each field with why, and how many more
   there are. Then `crombolo upgrade check` lists them all, and `crombolo upgrade --force "<reason>"` goes ahead and records who
@@ -1305,6 +1306,10 @@ change is refused before anything is written, naming the first items and why:
   the publish asks once, by `property-editor-changed`, then converts what fits and keeps the rest as it was.
 - **What a workspace typed by an editor of its own stays** once Main's field is given that editor too, in Main or by another
   workspace's publish, and is published (story `1130`).
+- **An item a workspace made that Main then gains** under the same id keeps what was typed there under the workspace's own copy of the
+  field, while that has another editor than Main's (story `1142`).
+- **Blocks in a field only a workspace has** are converted with Main's change of a field of their type, or the change is refused naming
+  the item, as for any other (story `1142`). Where the workspace keeps that field otherwise than Main did, its publish converts them.
 - **A workspace that still has the old editor** (story `1131`) reads Main's values as that one's, and as empty where they can't be. Its
   publish leaves the field as Main has it, unless something was typed in it there. That is converted, or the publish is refused
   with the item, the field and why. A newer value in Main is asked about even where the workspace reads it as empty.
