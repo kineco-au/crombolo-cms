@@ -3,7 +3,6 @@
  * the sequences that show it. The fix of one takes it off, and keeps its sequences.
  */
 
-import type { SequenceTree } from './operation-sequences.ts'
 import type { Kept } from './operation-sequences-kept.ts'
 
 interface Carried {

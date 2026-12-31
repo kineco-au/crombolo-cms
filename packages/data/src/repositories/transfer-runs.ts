@@ -93,6 +93,7 @@ export class TransferRunRepository {
   /** Starts a run; one expected under its id (story 690) is filled instead. */
   async start(run: Omit<TransferRun, 'finishedAt' | 'status'>): Promise<void> {
     const values = {
+      change_key: (await this.#hasOwnKey(run)) ? run.id : null,
       bundle_id: run.bundleId,
       bundle_label: run.bundleLabel,
       package_name: run.packageName,
@@ -118,6 +119,25 @@ export class TransferRunRepository {
       .insertInto('content_transfer_run')
       .values({ ...(run.changeKind ? { change_kind: run.changeKind } : {}), id: run.id, ...values })
       .execute()
+  }
+
+  /**
+   * Story 1082: an import is known by its bundle's id, the same on each site that imports it. Its
+   * undo, and another import of the same bundle, are changes of their own, known by their run's.
+   */
+  async #hasOwnKey(run: Pick<TransferRun, 'id' | 'bundleId' | 'direction' | 'changeKind'>) {
+    if (run.changeKind && !BUNDLE_KINDS.includes(run.changeKind)) return false
+    if (run.direction === 'revert') return true
+    const earlier = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select('id')
+      .where('bundle_id', '=', run.bundleId)
+      .where('direction', '=', 'import')
+      .where('status', '<>', 'expected')
+      .where('id', '<>', run.id)
+      .limit(1)
+      .execute()
+    return earlier.length > 0
   }
 
   async finish(id: string, nodeCount: number): Promise<void> {

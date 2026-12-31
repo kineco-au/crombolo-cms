@@ -3,7 +3,12 @@
  * another, words of the dictionary and types. They are judged by the second site alone: it
  * takes each change, and has what the first has.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { DialectName } from '@crombolo/data'
+import { installBundleContent, VERSION } from '@crombolo/server'
+import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
@@ -79,7 +84,7 @@ export const album = mediaType({
 }
 
 type Kind = 'document' | 'element' | 'media'
-export type MixedKind = Kind | 'word' | 'language' | 'type'
+export type MixedKind = Kind | 'word' | 'language' | 'type' | 'file'
 const ITEMS: readonly MixedKind[] = ['document', 'element', 'media']
 /** What stands on the site, by name. */
 export const MIXED_THINGS: Readonly<Record<string, MixedKind>> = {
@@ -98,6 +103,7 @@ export const MIXED_THINGS: Readonly<Record<string, MixedKind>> = {
   German: 'language',
   'the rare type': 'type',
   'the varied type': 'type',
+  'the stylesheet': 'file',
 }
 
 interface Variant {
@@ -506,11 +512,80 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
       if (own) own.name = doing.s.fresh('Field')
     }),
   ),
+  importFiles: { kinds: ['file'], only: 'Main', run: ({ s }) => filesImported(s) },
+  saveFile: asItem(['file'], ({ s, key, workspace }) =>
+    s.send('PUT', key, { content: `body { color: ${s.fresh('saved')} }\n` }, workspace),
+  ),
+  saveAnother: asItem(['file'], ({ s, workspace }) =>
+    s.send(
+      'PUT',
+      `/script/${encodeURIComponent('/site.js')}`,
+      { content: `console.log('${s.fresh('saved')}')\n` },
+      workspace,
+    ),
+  ),
   undo: {
     kinds: ITEMS,
     run: ({ s, key, workspace }) =>
       s.send('DELETE', `${WORKSPACES}/${workspace}/changes`, { page: key }),
   },
+}
+
+/** Undoes a change of Main's, an import of files as `crombolo site revert` does. */
+export const undoneIn = (s: OperationsSite, change: string) =>
+  reverted({ ...s, imports: IMPORTS.get(s) ?? new Set() }, change)
+
+/** The imports made of each site, which are undone by a command of their own. */
+const IMPORTS = new WeakMap<OperationsSite, Set<string>>()
+
+/** The bundle's id, the same each time it is imported. */
+export const FILES_BUNDLE = '1f0c5a52-1082-4c7e-8d55-3b1f6a0e9c44'
+
+/** Imports a site file that writes the stylesheet, and a component the site hasn't got. */
+export async function filesImported(s: OperationsSite): Promise<Response> {
+  const { db, config } = s.h.server
+  const dir = mkdtempSync(join(tmpdir(), 'crombolo-imported-files-'))
+  try {
+    const { set } = await exportBundle(db, {
+      roots: [],
+      asGiven: [],
+      descendants: false,
+      snapshot: 'published',
+      blueprints: false,
+      withBlobs: false,
+      siteName: 'source',
+      nodeId: 'source',
+    })
+    const files = [
+      { path: 'styles/site.css', text: 'body { color: blue }\n' },
+      { path: 'components/parts/imported.tsx', text: 'export default () => <p>Imported</p>\n' },
+    ]
+    const its = { ...set, manifest: { ...set.manifest, id: FILES_BUNDLE } }
+    for (const file of writeBundlePackage(writeBundle(its, undefined, files), {
+      name: '@acme/files',
+      version: '1.0.0',
+      id: 'acme-files',
+      label: 'Files',
+      peerRange: `^${VERSION}`,
+      bundleType: 'site',
+      private: true,
+    })) {
+      const path = join(dir, file.path)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, file.bytes ?? (file.text as string))
+    }
+    const { runId, problems } = await installBundleContent(
+      db,
+      config,
+      { bundle: dir, installCode: true, replaceFiles: true, backupTaken: true },
+      { vouchedBy: 'site' },
+    )
+    if (!runId) return Response.json({ message: problems.join(' ') }, { status: 409 })
+    IMPORTS.set(s, (IMPORTS.get(s) ?? new Set()).add(runId))
+    return Response.json({})
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 async function filled(s: OperationsSite) {
@@ -554,6 +629,7 @@ async function filled(s: OperationsSite) {
   await s.ok('PUT', `/element/${rare}/publish`, schedules([null]))
   keys.set('Rare', rare).set('the rare type', type)
   keys.set('the varied type', await aliasIn(s, 'varied')).set('German', 'de-DE')
+  keys.set('the stylesheet', `/stylesheet/${encodeURIComponent('/site.css')}`)
   for (const name of ['Greeting', 'Bye']) {
     const translations = [EN, DA].map((isoCode) => ({ isoCode, translation: `${name} ${isoCode}` }))
     const parent = name === 'Bye' ? { id: keys.get('Greeting') } : null
@@ -812,7 +888,7 @@ export async function playedMixed(
     if (undoes !== undefined) {
       const [change] = done.get(undoes)?.changes ?? []
       if (!change) return void said.push(`${says}: there is nothing to undo`)
-      const [answer, changes] = await inMain(() => reverted(s, change))
+      const [answer, changes] = await inMain(() => undoneIn(s, change))
       if (!(await tell(says, answer))) return
       done.set(id, { changes })
       await follow(changes)

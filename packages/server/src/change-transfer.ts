@@ -217,6 +217,7 @@ import {
   sentCodeRefused,
   siteCodeIn,
 } from './published-code.ts'
+import { revertsToFinish } from './revert-progress.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
@@ -1247,7 +1248,7 @@ export const carriedKey = (media: MediaFileStore, url: string) =>
 /** Why a change cannot be exported, as the remote says it. */
 export class ChangeExportRefused extends Error {
   constructor(
-    readonly code: 'bundle-before-files',
+    readonly code: 'bundle-before-files' | 'undo-not-finished',
     readonly title: string,
     readonly detail: string,
   ) {
@@ -1922,6 +1923,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const changes = new ChangeRepository(db)
     const change = await changes.byId(id)
     if (!change) return undefined
+    // Story 1082: its files are filed under it last.
+    if ((await revertsToFinish(db)).some(({ run }) => run === change.id))
+      throw new ChangeExportRefused(
+        'undo-not-finished',
+        'This undo is still being finished, so it cannot be moved yet',
+        'Its pages are back and its files are not all back yet. Try again once it is done. If it was cut short, the next start-up of the site finishes it.',
+      )
     // Story 492: a bundle applied before the site's files were listed recorded none of its own.
     if (
       (change.kind === 'bundle' || change.kind === 'replace') &&
@@ -2018,7 +2026,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       standingAt,
     )
     const how = {
-      undoes: change.kind === 'revert',
+      undoes: change.revertsId !== null,
       isPublish: (event: number) => published.has(event),
       standingAt,
     }
@@ -2109,7 +2117,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(change.approvals?.length ? { approvals: change.approvals } : {}),
       madeBy: change.madeBy,
       createdAt: change.startedAt,
-      depends,
+      depends: await changes.asNeeded(depends),
       files,
       pages,
       orders,

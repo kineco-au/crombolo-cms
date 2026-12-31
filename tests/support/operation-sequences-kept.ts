@@ -1465,5 +1465,29 @@ export const KEPT: readonly Kept[] = [
     trees: ['library'],
     steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
   },
+  ...['saveAnother', 'saveFile'].flatMap((save) => [
+    {
+      name: `carried: an import of files undone after ${save} (1082)`,
+      carried: true as const,
+      trees: ['mixed'] as const,
+      steps: [
+        'Main: importFiles the stylesheet',
+        `Main: ${save} the stylesheet`,
+        'Main: undo step 1',
+        'Main: undo step 3',
+      ],
+    },
+    {
+      name: `carried: an import of files undone after a workspace’s ${save} (1082)`,
+      carried: true as const,
+      trees: ['mixed'] as const,
+      steps: [
+        `one workspace: ${save} the stylesheet`,
+        'Main: importFiles the stylesheet',
+        'one workspace: go live',
+        'Main: undo step 2',
+      ],
+    },
+  ]),
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

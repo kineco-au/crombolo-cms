@@ -515,11 +515,14 @@ export async function reverted(
   if (!s.imports?.has(change)) return s.send('POST', `${CHANGES}/${change}/revert`, {})
   const { config } = s.h.server
   const { nodeId, backOfficePath } = config
-  const done = await revertImport(s.db, config, change, {
-    nodeId,
-    backOfficePath,
-    mayOpen: 'everyone',
-  })
+  // A file changed since stays, as whoever undoes it may answer.
+  const done = await revertImport(
+    s.db,
+    config,
+    change,
+    { nodeId, backOfficePath, mayOpen: 'everyone' },
+    { changedFiles: 'skip' },
+  )
   if (!done.runId)
     return Response.json(
       { message: done.check.findings.map((f) => f.message).join(' ') },

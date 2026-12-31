@@ -14,6 +14,8 @@ import { textsOf } from './kept-texts.ts'
 export interface FileVersion {
   path: string
   changeKey: string
+  /** Reported by its bundle's id, each import of it is served (story 685). */
+  bundleId: string
   changeName: string | null
   startedAt: Date
   /** Whether the change made the file, rather than changed or removed it. */
@@ -57,7 +59,10 @@ export class ServedChangeRepository {
       .innerJoin('content_transfer_run as r', (join) =>
         // Story 685: an import is known by its bundle's id, as the site's changes name it.
         join.on((eb) =>
-          eb(eb.fn.coalesce('r.change_key', 'r.bundle_id'), '=', eb.ref('s.change_key')),
+          eb.or([
+            eb('r.change_key', '=', eb.ref('s.change_key')),
+            eb('r.bundle_id', '=', eb.ref('s.change_key')),
+          ]),
         ),
       )
       .select(['s.change_key', 'r.name', 'r.bundle_label', 's.reported_at'])
@@ -78,7 +83,10 @@ export class ServedChangeRepository {
       .selectFrom('served_change as s')
       .innerJoin('content_transfer_run as r', (join) =>
         join.on((eb) =>
-          eb(eb.fn.coalesce('r.change_key', 'r.bundle_id'), '=', eb.ref('s.change_key')),
+          eb.or([
+            eb('r.change_key', '=', eb.ref('s.change_key')),
+            eb('r.bundle_id', '=', eb.ref('s.change_key')),
+          ]),
         ),
       )
       .select('r.started_at')
@@ -125,6 +133,7 @@ export class ServedChangeRepository {
     return rows.map((r) => ({
       path: String(r.path),
       changeKey: String(r.change_key ?? r.bundle_id),
+      bundleId: String(r.bundle_id),
       changeName: (r.name as string | null) ?? (r.bundle_label as string | null) ?? null,
       startedAt: DbDate.fromDb(r.started_at) ?? new Date(0),
       made: r.before_hash === null,
