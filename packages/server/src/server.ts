@@ -7869,6 +7869,7 @@ export async function createServer(
   const historyPath = `${paths.pluginPath}/api/history`
   const historyRoutes = createUndoRoutes({
     db,
+    recycleBinDays: config.recycleBinDays,
     // Story 691: in the workspace the request names, its history and its rollbacks.
     operations: {
       ...core.operations,

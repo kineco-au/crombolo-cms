@@ -414,6 +414,8 @@ it.
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
+| `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
+| `1206` | A type arranged in Main is a finished change, told at once (0.118.0) | must | M | ready | — |
 
 ### Epic T — Types and templates
 
@@ -449,6 +451,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
+| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 

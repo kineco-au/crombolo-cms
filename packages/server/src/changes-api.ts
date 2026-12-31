@@ -9,7 +9,7 @@
  */
 
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
+import { MergeUndo, mayOpenPage, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   assertTypesBack,
@@ -325,7 +325,7 @@ export function createChangesApi(
     )
     const ownerOf = ({ madeBy, appliedBy }: Change) => {
       const key = madeBy ?? appliedBy
-      return key ? normaliseUuid(key) : null
+      return key && normaliseUuid(key) !== RECYCLE_BIN_KEY ? normaliseUuid(key) : null
     }
     const keys = [...new Set(list.flatMap((change) => ownerOf(change) ?? []))]
     const people = new Map(
