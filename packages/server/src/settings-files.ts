@@ -12,6 +12,7 @@ import {
   ExtensionSettingRepository,
   extensionOfSettingsFile,
   isExtensionSettingsFile,
+  type MediaAccessEntry,
   MediaAccessRepository,
   type RedirectInput,
   RedirectRepository,
@@ -28,6 +29,7 @@ import {
   tableOfRowsFile,
   writeKeyValue,
 } from '@crombolo/data/store'
+import type { BundleMediaAccess } from '@crombolo/transfer'
 import type { DatabaseFileKind } from './database-files.ts'
 import {
   type KeyedItem,
@@ -147,6 +149,62 @@ interface RuleLine {
 const RULE = 'rule:'
 const ITEM = 'item:'
 
+/** A rule as the site has it, or as a site file says it. */
+type RuleSaid = Pick<
+  MediaAccessEntry,
+  'publicRead' | 'groups' | 'members' | 'newRead' | 'newWrite'
+> & {
+  memberTypes?: readonly string[]
+  memberMaxBytes?: number | null
+}
+
+/** A rule as its line, in one order whoever wrote it. Pure. */
+const ruleLine = (nodeKey: string, rule: RuleSaid): KeyedItem => {
+  const line: RuleLine = {
+    key: `${RULE}${normaliseUuid(nodeKey)}`,
+    publicRead: rule.publicRead,
+    groups: rule.groups
+      .map((g) => ({ name: g.name, read: g.read, write: g.write }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    members: (rule.members ?? [])
+      .map((m) => ({ key: normaliseUuid(m.key), read: m.read, write: m.write }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1)),
+    newRead: rule.newRead,
+    newWrite: rule.newWrite,
+    memberTypes: [...(rule.memberTypes ?? [])].sort(),
+    memberMaxBytes: rule.memberMaxBytes ?? null,
+  }
+  return line as unknown as KeyedItem
+}
+
+/**
+ * The media access file `here` with what a site file says of its items, as an import straight to
+ * Main leaves them: what it doesn't say stays, but for what opens an item to everyone. Pure.
+ */
+export function withMediaAccessOf(
+  here: string | null,
+  nodes: ReadonlyArray<{ key: string; mediaAccess?: BundleMediaAccess }>,
+): string | null {
+  const lines = readKeyedLines(here)
+  for (const { key: nodeKey, mediaAccess } of nodes) {
+    if (!mediaAccess) continue
+    const rule = `${RULE}${normaliseUuid(nodeKey)}`
+    const item = `${ITEM}${normaliseUuid(nodeKey)}`
+    if (mediaAccess.rule) lines.set(rule, ruleLine(nodeKey, mediaAccess.rule))
+    else if (lines.get(rule)?.publicRead === true) lines.delete(rule)
+    const own = lines.get(item)
+    const kept = (policy: unknown) => {
+      const was = parseMediaPolicy(policy)
+      return was === 'public' ? 'inherit' : was
+    }
+    const read = mediaAccess.readPolicy ?? kept(own?.read)
+    const write = mediaAccess.writePolicy ?? kept(own?.write)
+    if (read === 'inherit' && write === 'inherit') lines.delete(item)
+    else lines.set(item, { key: item, read, write })
+  }
+  return textOrNull([...lines.values()])
+}
+
 /** The policies a media access file sets for items, by their keys. Pure. */
 export function mediaPoliciesIn(
   text: string | null,
@@ -191,23 +249,7 @@ export const mediaAccessFile: DatabaseFileKind = {
   async shared(db) {
     const repo = new MediaAccessRepository(db)
     const items: KeyedItem[] = []
-    for (const rule of await repo.entries()) {
-      const line: RuleLine = {
-        key: `${RULE}${normaliseUuid(rule.nodeKey)}`,
-        publicRead: rule.publicRead,
-        groups: [...rule.groups]
-          .map((g) => ({ name: g.name, read: g.read, write: g.write }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-        members: [...(rule.members ?? [])]
-          .map((m) => ({ key: normaliseUuid(m.key), read: m.read, write: m.write }))
-          .sort((a, b) => (a.key < b.key ? -1 : 1)),
-        newRead: rule.newRead,
-        newWrite: rule.newWrite,
-        memberTypes: [...rule.memberTypes].sort(),
-        memberMaxBytes: rule.memberMaxBytes,
-      }
-      items.push(line as unknown as KeyedItem)
-    }
+    for (const rule of await repo.entries()) items.push(ruleLine(rule.nodeKey, rule))
     for (const item of await repo.carriedItemPolicies())
       items.push({
         key: `${ITEM}${normaliseUuid(item.nodeKey)}`,
