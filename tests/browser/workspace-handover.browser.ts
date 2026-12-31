@@ -5,6 +5,8 @@
  */
 import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`

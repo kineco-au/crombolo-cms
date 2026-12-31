@@ -103,13 +103,16 @@ test('a merge is one entry, compared with the version before it, its comments be
     values: [{ alias: 'title', culture: null, segment: null, value: title }],
     variants: [{ culture: null, segment: null, name }],
   })
-  const made = await page.request.post(`${API}/document`, {
-    data: {
-      ...body('Nine to five'),
-      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
-      parent: null,
-    },
-  })
+  const made = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        ...body('Nine to five'),
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        parent: null,
+      },
+    }),
+  )
   expect(made.status(), await made.text()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
   const save = async (title: string, headers: Record<string, string> = {}) => {
@@ -135,7 +138,8 @@ test('a merge is one entry, compared with the version before it, its comments be
     data: { accept: (plan.findings ?? []).map((f) => f.id) },
   })
   expect(merged.status(), await merged.text()).toBe(200)
-  for (const hour of ['one', 'two', 'three', 'four']) await save(`Until ${hour}`)
+  for (const hour of ['one', 'two', 'three', 'four'])
+    await inMain(page, (headers) => save(`Until ${hour}`, headers))
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}/invariant/view/history`)
   const tab = page.locator('crombolo-history-tab')

@@ -19,6 +19,8 @@ import {
   workspaceSwitch,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const run = () => Math.random().toString(36).slice(2, 7)
 

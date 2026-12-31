@@ -24,6 +24,7 @@ import {
 } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
+const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const unique = (name: string) => `${name}-${Math.random().toString(36).slice(2, 7)}`
 
 /** The content site's service account on the suite's server, made once. */
@@ -74,15 +75,24 @@ async function createMember(request: APIRequestContext, name: string) {
 }
 
 /**
- * A Management API call to the content site from its own page. Its sign-in cookies are
+ * A Management API call to the content site from its own page, in a workspace where one is named. Its sign-in cookies are
  * Secure, which Chromium keeps for http://127.0.0.1 and Playwright's request API does not send.
  */
-async function onContentSite(page: Page, method: string, path: string, data?: unknown) {
+async function onContentSite(
+  page: Page,
+  method: string,
+  path: string,
+  data?: unknown,
+  workspace?: string,
+) {
   return page.evaluate(
-    async ({ method, url, data }) => {
+    async ({ method, url, data, workspace }) => {
       const response = await fetch(url, {
         method,
-        headers: data === undefined ? {} : { 'content-type': 'application/json' },
+        headers: {
+          ...(data === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        },
         body: data === undefined ? undefined : JSON.stringify(data),
       })
       return {
@@ -91,7 +101,12 @@ async function onContentSite(page: Page, method: string, path: string, data?: un
         text: await response.text(),
       }
     },
-    { method, url: `${CONTENT_SITE_URL}${API}${path}`, data },
+    {
+      method,
+      url: `${CONTENT_SITE_URL}${path.startsWith(WORKSPACES) ? '' : API}${path}`,
+      data,
+      workspace,
+    },
   )
 }
 
@@ -152,22 +167,41 @@ test('renaming a member group renames it there, and the pages here that name it 
   const types = JSON.parse(
     (await onContentSite(page, 'GET', '/document-type/allowed-at-root?skip=0&take=10')).text,
   )
-  const created = await onContentSite(page, 'POST', '/document', {
-    documentType: { id: types.items[0].id },
-    template: null,
-    parent: null,
-    values: [],
-    variants: [{ culture: null, segment: null, name: unique('Members only') }],
-  })
+  const opened = await onContentSite(page, 'POST', WORKSPACES, { name: 'Set up' })
+  expect(opened.status, opened.text).toBe(201)
+  const { key: workspace } = JSON.parse(opened.text) as { key: string }
+  const created = await onContentSite(
+    page,
+    'POST',
+    '/document',
+    {
+      documentType: { id: types.items[0].id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Members only' }],
+      variants: [{ culture: null, segment: null, name: unique('Members only') }],
+    },
+    workspace,
+  )
   expect(created.status, created.text).toBe(201)
   const pageKey = created.made as string
-  const rule = await onContentSite(page, 'POST', `/document/${pageKey}/public-access`, {
-    memberUserNames: [],
-    memberGroupNames: [groupName],
-    loginDocument: { id: pageKey },
-    errorDocument: { id: pageKey },
-  })
+  const rule = await onContentSite(
+    page,
+    'POST',
+    `/document/${pageKey}/public-access`,
+    {
+      memberUserNames: [],
+      memberGroupNames: [groupName],
+      loginDocument: { id: pageKey },
+      errorDocument: { id: pageKey },
+    },
+    workspace,
+  )
   expect(rule.status, rule.text).toBe(201)
+  const live = await onContentSite(page, 'POST', `${WORKSPACES}/${workspace}/publish`, {
+    accept: [],
+  })
+  expect(live.status, live.text).toBe(200)
 
   await page.goto(
     `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member-group/edit/${group}`,

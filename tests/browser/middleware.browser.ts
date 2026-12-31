@@ -4,6 +4,7 @@
  */
 import {
   expect,
+  inMain,
   publishWorkspace,
   settle,
   signIn,
@@ -86,7 +87,11 @@ test('a middleware is made from the row, listed, moved, published, and turned of
     await list.locator('uui-toggle[aria-label="Region"]').click()
     await expect.poll(says).toBe('Region')
   } finally {
-    for (const name of ['oldShop.ts', 'region.ts'])
-      await page.request.delete(`${FILES}/${encodeURIComponent(`/middleware/${name}`)}`)
+    await inMain(page, async (headers) => {
+      for (const name of ['oldShop.ts', 'region.ts'])
+        await page.request.delete(`${FILES}/${encodeURIComponent(`/middleware/${name}`)}`, {
+          headers,
+        })
+    })
   }
 })

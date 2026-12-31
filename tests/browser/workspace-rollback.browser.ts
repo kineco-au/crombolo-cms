@@ -15,6 +15,8 @@ import {
   test,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
 

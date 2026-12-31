@@ -4,6 +4,8 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 
 test('Page tools say what a page’s head holds and what is missing', async ({ page }) => {

@@ -4,7 +4,7 @@
  * by its handle; saved, published and rendered with its areas.
  */
 import type { Locator, Page } from '@playwright/test'
-import { expect, signIn, test } from '../fixtures.ts'
+import { expect, inMain, signIn, test } from '../fixtures.ts'
 import { BLOCK_KEYS } from './site.ts'
 import {
   API,
@@ -166,7 +166,8 @@ test('blocks in an area the grid no longer has are said, and a save leaves them'
   await expect.poll(held).toEqual([1, 1, 1])
   await expect(row).toContainText('1 block is in an area that is gone')
   // Nothing else on the site is to find it damaged.
-  expect((await page.request.put(`${API}/document/${made.key}/move-to-recycle-bin`)).ok()).toBe(
-    true,
+  const binned = await inMain(page, (headers) =>
+    page.request.put(`${API}/document/${made.key}/move-to-recycle-bin`, { headers }),
   )
+  expect(binned.ok(), await binned.text()).toBe(true)
 })

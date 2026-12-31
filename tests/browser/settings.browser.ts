@@ -4,6 +4,7 @@
 import type { Page } from '@playwright/test'
 import {
   expect,
+  inMain,
   openSharedCode,
   publishWorkspace,
   signIn,
@@ -284,18 +285,24 @@ test('a component and a folder can both be created from the Components tree', as
   // A folder, then a component inside it: the point of one root with folders is
   // that a site can arrange its own components, which the flat template tree
   // could not express at all.
-  const folder = await page.request.post('/umbraco/management/api/v1/partial-view/folder', {
-    data: { name: `grp${id}`, parent: null },
-  })
+  const folder = await inMain(page, (headers) =>
+    page.request.post('/umbraco/management/api/v1/partial-view/folder', {
+      headers,
+      data: { name: `grp${id}`, parent: null },
+    }),
+  )
   expect(folder.status()).toBe(201)
 
-  const component = await page.request.post('/umbraco/management/api/v1/partial-view', {
-    data: {
-      name: `card${id}.tsx`,
-      content: 'export function Card() {\n  return <p />\n}\n',
-      parent: { path: `/shared/grp${id}` },
-    },
-  })
+  const component = await inMain(page, (headers) =>
+    page.request.post('/umbraco/management/api/v1/partial-view', {
+      headers,
+      data: {
+        name: `card${id}.tsx`,
+        content: 'export function Card() {\n  return <p />\n}\n',
+        parent: { path: `/shared/grp${id}` },
+      },
+    }),
+  )
   expect(component.status()).toBe(201)
 
   // And the tree shows the folder it was put in. Scoped to the sidebar: the
