@@ -13,7 +13,7 @@ As someone who moves a site between places, I want `push`, `pull`, `site import`
 
 Today `push` and `pull` replace one whole site with another at once (`copySite`, `installBundleContent`), and `site deploy` writes what no change holds beside its change (`deployRest`, `unheldOf`).
 
-**What stays outside a change,** by rule: member types, workflows, hostnames, users and groups, members, and the site's settings. A push leaves them as they are and says so once.
+**What stays outside a change,** by rule: member types, workflows, hostnames, users and groups, and members. A push leaves them as they are and says so once. The builder checks the list against `docs/changes.md` and `docs/workspaces.md` first: a change already holds redirects, media access and extensions' settings; webhooks and blueprints are in neither list, and `1120` lets blueprint commands take a workspace where `docs/workspaces.md` says none holds them; and whether a change holds a value migration (`schema/migrations`) hasn't been checked.
 
 **To be decided by the maintainer:**
 
@@ -27,7 +27,8 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 - Their remote takes a whole-site push only into a site nobody has used yet, and passes `workspaces/*` and `changes/*` through to the site. So the client chooses by what discovery offers: a site with no content takes the whole-site push as today; any other takes a change into a named workspace, over routes that exist.
 - Anything new has a capability name, and the client says in words where a remote lacks it. An older client goes on working against a 0.118.0 remote, and a 0.118.0 client against a remote that is older.
 - A site may refuse a change with no workspace sent from elsewhere, and the client then offers a workspace.
-- A whole-site replace of a site that has content stays in `contentImport()`, made and published in one act, for a host that has compared the two, asked the person and taken a backup (`1119`). Only the commands lose it.
+- A whole-site replace of a site that has content needn't be one step for them, corrected the same day: made first and published afterwards will do, as the live site is untouched until the publish. What has to hold: the publish is all or nothing; the change can say "the whole site", so that what the live site has and the package lacks goes, with templates, public files and media; what a change can't hold is named when it is made; where the live site changed between the two steps the publish says so, and the change is made again or published anyway where the person has said to, never a mixture; a host publishes it without a workflow's approval, the owner having been asked; and it works for a large site, which needs a trial. Undone as one change, it is better than restoring a backup.
+- Member types and workflows: a one-step replace may bring them today. If no change holds them, a host needs another way to bring them (decision 1).
 
 ## Plan
 
@@ -49,6 +50,7 @@ An outline; the builder brings a plan before building.
 - [ ] One `crombolo revert` undoes all that such a change published.
 - [ ] No command has a one-step replace of a site with content: a test lists the commands that write to Main and how.
 - [ ] A push to a 0.117.x site, and from one, does what the plan says, with a test.
+- [ ] A whole site put in place of another as one change: what the receiving site has and the other lacks goes; a failed publish leaves the site as it was; a site changed since the change was made is said, and published only where asked; tried on the large site of `945`.
 - [ ] The client chooses by discovery: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
 - [ ] The pairs and sequences of `938` include a push published and undone.

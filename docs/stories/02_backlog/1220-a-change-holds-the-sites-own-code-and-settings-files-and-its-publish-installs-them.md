@@ -36,8 +36,10 @@ An outline; the builder brings a plan before building.
 3. **It marks a restart as needed,** in the answer of the publish and on the site (`changes publish`, the back office's publish, `/health`), until a server has started since. It restarts nothing itself.
 4. **Where packages can't be installed** (`runtimeInstalls` off, with nothing that installs elsewhere), a publish that changes them is refused before anything is written, in words. A host's own import (`1119`) says for itself that it installs.
 5. **An undo** puts the files back, installs what they then name and marks the restart.
-6. **Who may publish them:** an administrator with *Install code*, as now. A workflow is asked as it is for a component.
-7. `1120`'s docs stop saying no change holds these files.
+6. **Who may publish them:** whoever has *Install code*, with what the publish itself asks, so that a CI rule that may deploy publishes its own deploy (`1120`, decided 2026-12-31). `docs/workspaces.md` says an administrator publishes them, which is enforced where a file is put into a workspace: a test settles what a publish asks today. A workflow is asked as it is for a component.
+7. **Extensions' own folders.** `installCode` installs each extension's folder from its own lockfile, and `revertCode` only the site's: the undo covers both. It looks like a fault in undoing an import today, not tried; the builder shows it with a test first.
+8. **Edited on disk.** The site's list of its files leaves these out, so a `package.json` edited by hand is recorded nowhere, and a workspace doesn't follow Main's; a conflict is still found against the file as it stands. The builder's plan says whether they are listed.
+9. `1120`'s docs stop saying no change holds these files.
 
 ## Acceptance criteria
 
@@ -46,7 +48,8 @@ An outline; the builder brings a plan before building.
 - [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
 - [ ] Where packages can't be installed, the publish is refused with nothing written.
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
-- [ ] Someone without *Install code* is refused, in words.
+- [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
+- [ ] An undo installs an extension's own folder again as well as the site's.
 - [ ] What decision 1 adds is held and published the same way.
 - [ ] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file.
 - [ ] Several servers without a shared folder: as decision 2 says, with a test.
