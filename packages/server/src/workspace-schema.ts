@@ -93,6 +93,7 @@ import {
   type SchemaLanguage,
   type SyncReport,
   siteFiles,
+  siteFormsIn,
   syncSchema,
   validateSchemaSet,
 } from '@crombolo/schema'
@@ -1592,6 +1593,11 @@ export function createWorkspaceSchema(
         return { ...item, ...(template ? { template } : {}), ...(draws ? { draws } : {}) }
       }),
       workspaceId,
+      async () =>
+        inTree(
+          await sharedDefinitions(handle),
+          ({ loaded }) => siteFormsIn(config.componentsDir, loaded.set).forms,
+        ),
     )
     for (const { path, count } of overwritten)
       costed.push({
@@ -2276,9 +2282,11 @@ export function createWorkspaceSchema(
       if (!SITE_FILES.test(path)) return false
       const store = new WorkspaceFileRepository(db)
       const key = `site/${path}`
-      const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
-      const base = known ? known.base : sharedText(key, new Map())
-      await store.rebase(workspaceId, key, base, text)
+      await db.locks.withLock(Locks.Schema, async () => {
+        const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
+        const base = known ? known.base : sharedText(key, new Map())
+        await store.rebase(workspaceId, key, base, text)
+      })
       return true
     },
 

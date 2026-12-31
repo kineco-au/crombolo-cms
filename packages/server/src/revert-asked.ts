@@ -1,17 +1,21 @@
 /**
- * What an undo of an import knew as it asked (story 1140): the dictionary, and each media file it
- * puts back. What differs once it gets there was changed since, and stays. docs/content-transfer.md,
+ * What an undo of an import knew as it asked (story 1140): the dictionary, and each file it puts
+ * back. What differs once it gets there was changed since, and stays. docs/content-transfer.md,
  * "Cut short".
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from './atomic-write.ts'
+import type { FilesAsked } from './written-files.ts'
 
 export interface AskedOfRevert {
   /** The dictionary as it was, where the undo puts one back. */
   dictionary?: string
   /** Each file as it was, by hash, and whether it stays whatever it is. */
   media: Record<string, { hash?: string; stays?: true }>
+  /** The site's files and code it puts back, each as it was (story 1139). */
+  files?: FilesAsked & { leaving?: string[] }
+  code?: FilesAsked
 }
 
 const fileOf = (dir: string, id: string) => join(dir, `asked-${id}.json`)

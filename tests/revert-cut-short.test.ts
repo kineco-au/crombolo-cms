@@ -29,6 +29,7 @@ import {
   writeDictionaryUdt,
 } from '@crombolo/server'
 import { damageOf } from '@crombolo/server/content-commands'
+import { noteWritten, textHash } from '../packages/server/src/written-files.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { replacedDirectly } from './support/direct-import.ts'
@@ -126,6 +127,13 @@ async function replacedSite() {
       installed: false,
     }),
     'dictionary-left.udt': writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db))),
+  })
+  noteWritten(kept, 'code', {
+    'lib/changed.ts': {
+      before: textHash('export const at = "before"\n'),
+      after: textHash('export const at = "after"\n'),
+    },
+    'lib/made.ts': { before: null, after: textHash('export const made = true\n') },
   })
   await media.put(MEDIA, new TextEncoder().encode('after'))
   writeFiles(site.root, {

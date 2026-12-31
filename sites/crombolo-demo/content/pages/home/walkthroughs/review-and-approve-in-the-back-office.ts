@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Review and approve in the back office',
     'es-ES': 'Revisar y aprobar en el panel',
   },
-  order: 10,
+  order: 11,
   values: {
     umbracoUrlName: 'review-and-approve-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/review-and-approve-in-the-back-office.md`,

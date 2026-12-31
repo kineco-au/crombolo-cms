@@ -166,6 +166,7 @@ point at `docs/stories/`.
   - The workspace switch's menu, the message after a save and Main's list of workspaces say *Request to publish* too, for whoever may only ask (1211).
   - `crombolo workspace request`, with `--notify`, `--note`, `--at` and `--until`, `workspace send-back` and `changes request` are new, and MCP tools. `workspace withdraw` and `changes withdraw` take back a request too, `changes send-back` takes `--note` for one, and `crombolo inbox --kind request` lists them.
     `--at now` publishes at once what was requested for a time.
+  - The product site has a walkthrough, *Request to publish in the back office*.
 
   Migration 185, `AddPublishRequests`, adds columns to `workspace_request`, a table of the groups each person left out, and rewrites nothing. `docs/workspaces.md`, "Request to publish", and `docs/permissions.md`.
 
@@ -345,6 +346,21 @@ point at `docs/stories/`.
 
   *Upgrading:* run `crombolo content check` once. A script that goes by its exit code may now find something on a site it passed before.
 
+- **An undo of an import puts back the files the import wrote, and no others (1139).** `crombolo site revert` put back whole folders. A template, type or style saved after the import went back to before it, and one made since was lost, with nothing said. The same went for code an import installed. Now:
+  - Files the import didn't write stay as they are. A type made since stays, and so does one the import brought that an item made since uses.
+  - A file the import wrote that was changed since is asked about by name. `--resolve <path>=skip` keeps it, and `--resolve <path>=discard` puts back the one from before the import. `package.json` and its `bun.lock` are one question.
+  - `--resolve` and `--resolve-all` work on a hosted site too, with `--profile`. They were ignored there.
+  - An undo that would leave types the site can't take is refused first, with nothing changed. One that can't bring them in line at the end says so, and is finished later. It said it was done before.
+  - Removing an extension with its content leaves what was changed since, and names it.
+  - `files` has the paths left as `filesKept`, with `-o json`.
+
+  No migration and no new command. `docs/content-transfer.md`, "Files changed since".
+
+  *Upgrading:*
+  - A script that undoes an import may be asked about a file where it wasn't before. Answer with `--resolve` or `--resolve-all`.
+  - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
+  - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
+
 ### Hosting and upgrades
 
 - **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.
@@ -353,6 +369,8 @@ point at `docs/stories/`.
   - **A site with a mistyped number no longer starts.** Run `crombolo upgrade check` first: it names each such setting, and its JSON lists them in `refusedSettings`.
   - Look at every setting that holds a unit (`10s`, `32MB`) or a word (`never`, `off`).
   - Look for a 0 or a negative number where a setting takes a number above 0, and a negative number or a fraction where it takes whole days. These used the default until now. The settings: `CROMBOLO_LOCK_TIMEOUT_SECONDS`, `CROMBOLO_CLI_TOKEN_MAX_DAYS`, `CROMBOLO_BOOT_ATTEMPTS`, `CROMBOLO_MEDIA_CACHE_MB`, `CROMBOLO_PURGE_AFTER_DAYS`, `CROMBOLO_LINK_MAX_DAYS`, `CROMBOLO_KEEP_SEARCHES_MONTHS`, `CROMBOLO_HEAP_INTERVAL_SECONDS`, `CROMBOLO_COMMERCE_CACHE_SECONDS`, those beginning `CROMBOLO_WORKSPACE_`, `CROMBOLO_MEMORY_` and `CROMBOLO_CACHE_`, those ending `_RETENTION_DAYS`, `_ACTIVITY_DAYS`, `_MEDIA_DAYS` and `_BIN_DAYS`, `OTEL_METRIC_EXPORT_INTERVAL` and `OTEL_TRACES_SAMPLER_ARG`.
+
+- **A workflow sent without one of its parts is refused in words (1236).** Saving an approval workflow through the back office's address for it, without `appliesTo.branches` or a stage's `next`, was answered with a server error. The answer is now a 400 that names each part that is missing. The workflow designer and the `crombolo workflows` commands always send every part. No migration and no new command.
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
   They now name servers only. A command that is still running is held by an upgrade or a pause of editing as before. On SQLite, `crombolo restore` no longer replaces the database file beneath a command that has it open: it is put back in place, as it is under a running server. No migration and no new command. `docs/operations.md`.
@@ -400,7 +418,7 @@ point at `docs/stories/`.
 
 - **Types are changed in a workspace as they were in Main (1166).**
   - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
-  - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish.
+  - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish. A form's type with entries is still asked about (1240).
   - A component with `?` in its path no longer stops the publishes that don't touch it. Such a file can't be loaded, and `crombolo components check` says so.
   - A folder where a type's file should go is refused by its name. It was an error with no reason.
 
@@ -442,6 +460,7 @@ point at `docs/stories/`.
   use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
   because a renamed one took its name is now reported.
 - **A field given another editor converts every value once (1142).** Three cases were missed. What a workspace typed in a field it gave another editor could be read wrongly there once Main gained the same item, by an import for one. A block in a field only a workspace has was left out when Main changed a field of its type: the change is now refused, naming the item, where the block has a value that can’t be converted. And after `crombolo upgrade --force`, a value that couldn’t be converted was still shown in its old form where both editors store values alike, as formatted text made a text area does: the field now reads empty, as the guide says, and the old value is in the item’s history. A value forced by 0.117.0 stays as it is: clear it, or type it again.
+- **A workspace’s code isn’t saved while editing is paused (1239).** A template, component, stylesheet, script or dictionary item could be saved, renamed or deleted in a workspace during a pause, where Main refused it. It is now refused there too, with the reason. In 0.117.1 and before, one saved while a backup was put back was answered as saved, and could then be gone with the database that was replaced; one saved during an upgrade could be written over by it. If you paused editing for either, look at what was changed in open workspaces meanwhile.
 
 ## v0.117.1 — 2026-12-31
 

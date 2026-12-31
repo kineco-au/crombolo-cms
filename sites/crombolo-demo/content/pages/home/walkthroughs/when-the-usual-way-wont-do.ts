@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': "When the usual way won't do", 'es-ES': 'Cuando lo habitual no sirve' },
-  order: 13,
+  order: 14,
   values: {
     umbracoUrlName: 'when-the-usual-way-wont-do',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/when-the-usual-way-wont-do.md`,

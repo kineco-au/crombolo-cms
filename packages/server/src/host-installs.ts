@@ -59,7 +59,7 @@ import {
 import { extensionPackageProblems } from './extension-shape.ts'
 import type { ContentOutcome, InstallOutcome, Marketplace } from './marketplace.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
-import { revertImport } from './revert-import.ts'
+import { keptLine, revertImport } from './revert-import.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 
 /** What the server gives for installing through its host. */
@@ -303,7 +303,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
     return { end: 'done', message: notes.join(' ') || null }
   }
 
-  /** The content its install added, put back; what to say where it could not be. */
+  /** The content its install added, put back; what to say where it could not be, or left something. */
   const contentPutBack = async (
     packageName: string,
     alongside: readonly string[],
@@ -320,7 +320,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       )
       if (!reverted.runId)
         return `Its content could not be put back: ${reverted.check.findings.map((finding) => finding.message).join('; ')}.`
-      return undefined
+      return keptLine(reverted.files) || undefined
     } catch (error) {
       return `Its content could not be put back: ${error instanceof Error ? error.message : String(error)}`
     }
@@ -549,12 +549,13 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
         : undefined
       const mayOpen = openableBy(actor)
       if (run) {
-        const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
         const root = pkg ? await rootSummary(db, pkg.id) : undefined
+        const alongside = root ? [root.key] : []
+        const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS, alongside)
         const { outstanding } = await checkRevert(db, run.id, {
           ...asked,
           mayOpen,
-          ...(root ? { alongside: [root.key] } : {}),
+          ...(root ? { alongside } : {}),
         })
         if (outstanding.length > 0)
           return {

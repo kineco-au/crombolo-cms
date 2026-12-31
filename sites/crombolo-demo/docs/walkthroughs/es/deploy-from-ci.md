@@ -84,7 +84,7 @@ jobs:
       - run: bunx crombolo site deploy --yes
 ```
 
-> Todavía no verás nada. Confírmalo en git y súbelo: el trabajo Deploy se ejecuta en la pestaña Actions de tu repositorio y termina con "Deployed: run … is live".
+> Todavía no verás nada. Confírmalo en git y súbelo: el trabajo Deploy se ejecuta en la pestaña Actions de tu repositorio y termina con "Deployed: the change … is live on riverside.example.com".
 
 ### Cambia algo
 

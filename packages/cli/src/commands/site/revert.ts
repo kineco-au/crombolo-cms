@@ -31,7 +31,10 @@ export default class SiteRevert extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     last: Flags.boolean({ summary: 'revert the newest import not yet reverted' }),
-    resolve: many(`answer a finding: <key>=${REVERT_RESOLUTIONS.join('|')}`, '<answer>'),
+    resolve: many(
+      `answer a finding, by its item’s key or its file’s path: <key>=${REVERT_RESOLUTIONS.join('|')}`,
+      '<answer>',
+    ),
     'resolve-all': Flags.string({
       summary: 'answer every finding the same way',
       options: [...REVERT_RESOLUTIONS],
@@ -89,6 +92,15 @@ export default class SiteRevert extends BaseCommand {
         'Which run? Name one, or pass --last for the newest.',
         '`crombolo site runs` lists them. Pass --help to see what it takes.',
       )
+    const resolutions: Record<string, RevertResolution> = {}
+    for (const pair of flags.resolve) {
+      const eq = pair.lastIndexOf('=')
+      const choice = eq >= 0 ? pair.slice(eq + 1) : ''
+      if (eq < 0 || !isRevertResolution(choice))
+        this.fail('usage', `--resolve wants <key>=${REVERT_RESOLUTIONS.join('|')}, not "${pair}".`)
+      resolutions[pair.slice(0, eq)] = choice
+    }
+    const resolveAll = flags['resolve-all'] as RevertResolution | undefined
     const remote = hostedOrHere(flags)
     if (remote) {
       const { site, client, discovery, environment } = await connectSite(remote)
@@ -116,7 +128,11 @@ export default class SiteRevert extends BaseCommand {
         placesLeft?: string[]
         finished?: boolean
         files: Record<string, unknown>
-      }>(`environments/${env}/runs/${runId}/revert`, { force: flags.force })
+      }>(`environments/${env}/runs/${runId}/revert`, {
+        force: flags.force,
+        resolutions,
+        ...(resolveAll ? { resolveAll } : {}),
+      })
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
       this.#kept(result.files)
@@ -134,14 +150,6 @@ export default class SiteRevert extends BaseCommand {
         finished: result.finished === true,
         backup: null,
       }
-    }
-    const resolutions: Record<string, RevertResolution> = {}
-    for (const pair of flags.resolve) {
-      const eq = pair.indexOf('=')
-      const choice = eq >= 0 ? pair.slice(eq + 1) : ''
-      if (eq < 0 || !isRevertResolution(choice))
-        this.fail('usage', `--resolve wants <key>=${REVERT_RESOLUTIONS.join('|')}, not "${pair}".`)
-      resolutions[pair.slice(0, eq)] = choice
     }
     const config = await siteConfig()
     let runId = args.run as string
@@ -201,10 +209,7 @@ export default class SiteRevert extends BaseCommand {
     const { db } = await bootstrapDatabase(config)
     try {
       const started = performance.now()
-      const answer = {
-        resolutions,
-        resolveAll: flags['resolve-all'] as RevertResolution | undefined,
-      }
+      const answer = { resolutions, resolveAll }
       const result = await ops.revertImport(
         db,
         config,
@@ -284,13 +289,23 @@ export default class SiteRevert extends BaseCommand {
       dictionary: Boolean(files.dictionary),
       wordsKept: files.wordsKept ?? [],
       mediaKept: files.mediaKept ?? [],
+      filesKept: files.filesKept ?? [],
     }
   }
 
   /** What was changed since, or was told to stay. */
-  #kept({ wordsKept = [], mediaKept = [] }: { wordsKept?: string[]; mediaKept?: string[] }) {
+  #kept({
+    wordsKept = [],
+    mediaKept = [],
+    filesKept = [],
+  }: {
+    wordsKept?: string[]
+    mediaKept?: string[]
+    filesKept?: string[]
+  }) {
     for (const name of wordsKept) this.say(`  left     "${name}" in the dictionary`)
     for (const key of mediaKept) this.say(`  left     media/${key}`)
+    for (const path of filesKept) this.say(`  left     ${path}`)
   }
 
   #left({

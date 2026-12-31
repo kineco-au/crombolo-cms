@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Send a workspace for approval',
     'es-ES': 'Enviar un espacio de trabajo a aprobación',
   },
-  order: 9,
+  order: 10,
   values: {
     umbracoUrlName: 'send-for-approval',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/send-for-approval.md`,

@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Set up approvals', 'es-ES': 'Preparar las aprobaciones' },
-  order: 7,
+  order: 8,
   values: {
     umbracoUrlName: 'set-up-approvals',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/set-up-approvals.md`,

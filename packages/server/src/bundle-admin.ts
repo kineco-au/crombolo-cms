@@ -86,7 +86,7 @@ import {
 } from './marketplace.ts'
 import { describeProvenance, type ProvenancePolicy } from './provenance.ts'
 import { markRestartPending, type RestartPending, restartPending } from './restart-pending.ts'
-import { revertImport } from './revert-import.ts'
+import { keptLine, revertImport } from './revert-import.ts'
 import { sealSecret } from './secrets.ts'
 import {
   recordSettingsEdit,
@@ -754,6 +754,7 @@ export function createBundleAdmin(options: {
       const used = id && !run ? await rootInUse(db, id, mayOpen) : undefined
       if (used) return { ok: false, message: `${name} was not removed. ${used}` }
       // The order is the story's: content, stop, revoke, files, then data.
+      let left = ''
       if (dropContent) {
         if (run) {
           const reverted = await revertImport(
@@ -773,6 +774,7 @@ export function createBundleAdmin(options: {
               ok: false,
               message: `${name}'s content could not be put back, so it was not removed: ${reverted.check.findings.map((finding) => finding.message).join('; ')}`,
             }
+          left = keptLine(reverted.files)
         }
       }
       if (id) {
@@ -824,6 +826,7 @@ export function createBundleAdmin(options: {
         ...(binned ? { root: binned } : {}),
         message: [
           outcome.message,
+          left,
           binned ? binnedLine(binned) : (rootLeft ?? ''),
           options.dropData
             ? dropped.length > 0

@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Move media in and out', 'es-ES': 'Traer y llevarse medios' },
-  order: 38,
+  order: 39,
   values: {
     umbracoUrlName: 'move-media-in-and-out',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/move-media-in-and-out.md`,

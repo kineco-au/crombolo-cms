@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Send a workspace for approval in the back office',
     'es-ES': 'Enviar un espacio de trabajo a aprobación en el panel',
   },
-  order: 8,
+  order: 9,
   values: {
     umbracoUrlName: 'send-for-approval-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/send-for-approval-in-the-back-office.md`,

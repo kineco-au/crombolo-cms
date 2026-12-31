@@ -18,7 +18,7 @@ import {
 import type { GenerationMiddleware, LoadedMiddleware } from '@crombolo/render'
 import { actionFoldersOf, isMiddlewarePath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
-import { recordEdit } from './adapters/change-recording.ts'
+import { oneAtATime, recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems } from './adapters/route-file-port.ts'
 import { writeFileAtomic } from './atomic-write.ts'
 import { type FolderResult, foldersIn, withEmptyFolders } from './definition-folders.ts'
@@ -152,11 +152,13 @@ export const workspaceMiddlewareFiles = (
 ): MiddlewareFiles => ({
   read: (key) => files.get(key),
   write: (changes) =>
-    db.transaction(async (tx) => {
-      const store = new WorkspaceFileRepository(tx)
-      for (const [key, { after }] of changes)
-        await store.write(workspace, `components/${key}`, after, 'none')
-    }),
+    oneAtATime(db, () =>
+      db.transaction(async (tx) => {
+        const store = new WorkspaceFileRepository(tx)
+        for (const [key, { after }] of changes)
+          await store.write(workspace, `components/${key}`, after, 'none')
+      }),
+    ),
 })
 
 /** Moves one up or down among the files of its stage, by the numbers they are written with. */

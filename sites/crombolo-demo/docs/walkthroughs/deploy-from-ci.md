@@ -88,7 +88,7 @@ jobs:
       - run: bunx crombolo site deploy --yes
 ```
 
-> You'll see nothing yet. Commit it and push: the Deploy job runs in your repository's Actions tab, and ends "Deployed: run … is live".
+> You'll see nothing yet. Commit it and push: the Deploy job runs in your repository's Actions tab, and ends "Deployed: the change … is live on riverside.example.com".
 
 ### Change something
 

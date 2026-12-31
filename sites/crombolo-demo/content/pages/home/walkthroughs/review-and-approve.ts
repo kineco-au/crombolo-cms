@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Review and approve', 'es-ES': 'Revisar y aprobar' },
-  order: 11,
+  order: 12,
   values: {
     umbracoUrlName: 'review-and-approve',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/review-and-approve.md`,
