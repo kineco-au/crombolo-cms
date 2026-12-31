@@ -1181,6 +1181,18 @@ export interface CoreTables {
     owner_key: string
     used_date: Timestamp | null
   }
+  unfinished_work: {
+    id: Generated<number>
+    kind: string
+    made: Bool
+    noted_at: Timestamp
+    payload: string
+    place: string | null
+    problem: string | null
+    steps_done: string
+    touched_at: Timestamp
+    work_mark: string | null
+  }
   user_account: {
     avatar: string | null
     create_date: Timestamp

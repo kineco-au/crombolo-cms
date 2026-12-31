@@ -102,6 +102,7 @@ async function started() {
         'AddWorkspaceUntil',
         'AddMovedFromMain',
         'AddPublishRequests',
+        'AddUnfinishedWork',
       ])
     },
     live: async (page: string) =>
