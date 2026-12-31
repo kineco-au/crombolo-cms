@@ -24,6 +24,8 @@ setDefaultTimeout(240_000)
 const FIRST = new Uint8Array([0x89, 0xff, 0xfe, 0, 1])
 const SECOND = new Uint8Array([0x89, 0xff, 0xfe, 0, 2])
 const THIRD = new Uint8Array([0x89, 0xff, 0xfe, 0, 3])
+/** In neither site's `public/`, where it would be found and not sent. */
+const FOURTH = new Uint8Array([0x1f, 0x8b, 0xff, 0xfe, 4])
 
 let root: string
 const at = (site: string, ...path: string[]) => join(root, site, ...path)
@@ -182,7 +184,7 @@ describe('public files from the command line', () => {
   test('files of the site’s code that aren’t text are set, removed and sent the same way', async () => {
     put('a', 'bundles/old-1.0.0.tgz', FIRST)
     put('b', 'bundles/old-1.0.0.tgz', FIRST)
-    put('a', 'design/crm.tgz', SECOND)
+    put('a', 'design/crm.tgz', FOURTH)
     ok('a', 'workspace', 'open', 'Kept')
     const set = (...args: string[]) => ok('a', 'workspace', 'code', 'set', 'Kept', ...args)
     expect(set('design/crm.tgz', '--as', 'bundles/crm-1.0.0.tgz')).toContain(
@@ -205,7 +207,7 @@ describe('public files from the command line', () => {
       sent,
     )
     ok('b', 'workspace', 'publish', 'Kept', '--yes', '--accept-lossy', 'file-removed')
-    expect(bytesAt('b', 'bundles/crm-1.0.0.tgz')).toEqual(SECOND)
+    expect(bytesAt('b', 'bundles/crm-1.0.0.tgz')).toEqual(FOURTH)
     expect(bytesAt('b', 'bundles/old-1.0.0.tgz')).toBeUndefined()
   })
 })
