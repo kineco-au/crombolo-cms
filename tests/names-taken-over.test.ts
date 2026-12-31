@@ -181,6 +181,67 @@ describe(`a type takes the name another leaves (${dialectUnderTest})`, () => {
     await kept()
   })
 
+  test('a page keeps its values as two fields change names, and as that is undone', async () => {
+    const s = await typeSite((root) => {
+      writeFiles(root, {
+        [`${PAGE.dir}/article.type.ts`]: `import { pageType, textstring } ${FROM}
+
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
+`,
+      })
+      return {}
+    })
+    const said = async <T>(response: Response, status = 200) => {
+      const text = await response.text()
+      expect(response.status, text).toBe(status)
+      return (text ? JSON.parse(text) : undefined) as T
+    }
+    const type = (await new ContentTypeRepository(s.db).byAlias('article'))?.key as string
+    const id = crypto.randomUUID()
+    const values = ['title', 'summary'].map((alias) => ({
+      alias,
+      culture: null,
+      segment: null,
+      value: `The ${alias}`,
+    }))
+    const variants = [{ culture: null, segment: null, name: 'One' }]
+    const body = { id, documentType: { id: type }, parent: null, template: null, values, variants }
+    await said(await s.send('POST', 'document', body), 201)
+    const held = async () => {
+      const page = await said<{ values: Array<{ alias: string; value: unknown }> }>(
+        await s.send('GET', `document/${id}`),
+      )
+      return Object.fromEntries(page.values.map(({ alias, value }) => [alias, value]))
+    }
+    const { key: w } = await said<{ key: string }>(
+      await s.send('POST', WORKSPACES, { name: 'One' }),
+      201,
+    )
+    const path = `${PAGE.path}/${type}`
+    const model = await said<{ properties: Array<{ alias: string }> }>(
+      await s.send('GET', path, undefined, w),
+    )
+    const properties = model.properties.map((p) => ({
+      ...p,
+      alias: p.alias === 'title' ? 'summary' : 'title',
+    }))
+    await said(await s.send('PUT', path, { ...model, properties }, w))
+    const accept = ['property-renamed', 'property-retired']
+    await said(await s.send('POST', `${WORKSPACES}/${w}/publish`, { accept }))
+    expect(await held()).toEqual({ summary: 'The title', title: 'The summary' })
+    const changes = `${BACKOFFICE}/crombolo/api/changes`
+    const { items } = await said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
+    await said(await s.send('POST', `${changes}/${items[0]?.id}/revert`, {}))
+    expect(await held()).toEqual({ title: 'The title', summary: 'The summary' })
+  })
+
   for (const where of ['Main', 'a workspace'] as const)
     test(`a template a deleted type left is not written over in ${where}`, async () => {
       const s = await site('pageType', PAGE)
