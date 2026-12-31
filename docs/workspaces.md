@@ -95,9 +95,9 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
 | The recycle bin, a page's host names and its notifications | no | yes |
 
-- **A folder is not a way past the rule.** A Library folder with items in it is not moved to the
-  bin in Main while the Library is covered: *This folder has items in it. Delete them first, in a
-  workspace.* Folders of types and of files are deleted only when empty, as before.
+- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
+  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
+  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
 - **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
   it, so with any in it the rename is refused in Main as a change to them is.
 - **No workspace holds a member type** (story `540`): it says what is kept about people and which
@@ -2614,6 +2614,9 @@ A command that changes something a workspace can hold makes the change in a work
 
 - **It says where.** The output names the workspace, and where the name came from when that is `CROMBOLO_WORKSPACE`: on the error
   stream with `-o json`. Only the command line reads that variable. The server never does.
+- **A Library folder needs none** (story `1273`): `crombolo content delete library:/<folder>`, with no workspace named, deletes it
+  with what is in it, as a change of its own ([Deleting a Library folder is a change](changes.md#deleting-a-library-folder-is-a-change-story-1273)).
+  With anything but folders among what it names, it is refused as above.
 - **`--new`** opens the workspace where no open one has that name, owned by whoever is signed in or else the site's
   administrator. Without it an unknown name is refused, naming the open ones. With it a name there already is used.
 - **A change with no workspace** named is refused with `crombolo changes edit <id>`, which makes it a workspace.

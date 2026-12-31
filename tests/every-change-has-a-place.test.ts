@@ -448,7 +448,7 @@ for (const { name, rule, served } of PLACES)
 
 for (const rule of RULES)
   describe(`every change has a place (${dialectUnderTest}, story 906), with the ${rule}`, () => {
-    test('Main takes the Library’s folders, recorded, and none that would take an item with it', async () => {
+    test('Main takes the Library’s folders, recorded, and one that takes an item with it by a change', async () => {
       const s = await site(rule)
       const folder = (name: string, parent: string | null = null) =>
         s.call('POST', `${V1}/element/folder`, { name, parent: parent ? { id: parent } : null })
@@ -463,9 +463,12 @@ for (const rule of RULES)
       await s.madeBy(await s.call('POST', `${V1}/element`, menu('Main', inside), space))
       const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
       await s.publish(space)
-      const said = await s.refused(await bin(old))
-      expect(said.operationStatus).not.toBe('Covered')
-      expect(said.detail).toBe('This folder has items in it. Delete them first, in a workspace.')
+      // Story 1273: one with an item in it goes by a change of its own, which waits for a workflow.
+      const gone = (await (await s.ok(await bin(old))).json()) as {
+        waits?: boolean
+        change?: { name: string }
+      }
+      expect([gone.change?.name, gone.waits === true]).toEqual(['Delete Old', rule === 'workflow'])
       await s.ok(await bin(box))
       expect(await s.audited(box)).toContain('Trash')
       expect((await s.audited(box)).length).toBe(3)

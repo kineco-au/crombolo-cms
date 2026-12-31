@@ -470,7 +470,10 @@ export function registerElementHandlers(
     const result = await operations.trashFolder(actorOf(ctx), ctx.params.id as string)
     if (!result.ok)
       return missing('Could not delete the folder', 'The folder could not be found', result)
-    return done(ctx, 'Moved to the recycle bin')
+    const { change, waits } = result
+    if (!waits || !change) return done(ctx, 'Moved to the recycle bin', change)
+    done(ctx, `"${change.name}" is waiting for approval`)
+    return Response.json({ change, waits })
   })
 
   // The contract scopes this to a folder rather than to an element, so the generic

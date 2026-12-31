@@ -79,7 +79,8 @@ const everyRight = (name: string): Principal =>
     languages: [],
   }) as unknown as Principal
 
-const principalOf = (actor: MediaActor): Principal =>
+/** Whoever asked, as what publishes for them takes them. */
+export const principalOf = (actor: MediaActor): Principal =>
   actor.kind === 'user' ? (actor.principal as unknown as Principal) : everyRight(actorName(actor))
 
 /** Why one that an open change or workspace restores already can't be restored by another. */
@@ -191,7 +192,7 @@ export function createRestoring(options: RestoringOptions): RestoreAsChange {
   }
 }
 
-async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
+export async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
   const row = await db.q
     .selectFrom('user_account')
     .select('id')

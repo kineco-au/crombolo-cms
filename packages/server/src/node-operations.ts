@@ -15,11 +15,13 @@ import {
   createElementOperations,
   createMediaOperations,
   createWorkspaceOperations,
+  type DeleteFolderAsChange,
   type DocumentOperations,
   type DocumentOperationsOptions,
   type ElementOperations,
   type EventSink,
   findingsFor,
+  folderUsesTold,
   type ItemCheck,
   type LossCounts,
   type MediaEventSink,
@@ -76,6 +78,7 @@ import {
   workspaceElementEventSink,
 } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
+import { createDeletingFolder } from './delete-folder.ts'
 import { deletedMedia } from './deleted-media.ts'
 import { writeDomainsFor } from './domains.ts'
 import { type EmailPort, emailReady } from './email.ts'
@@ -98,7 +101,7 @@ import { letGo } from './let-go.ts'
 import { logger } from './logging.ts'
 import { publishHands } from './main-files.ts'
 import type { MediaFileStore } from './media-files.ts'
-import { typeKeptTold } from './openable.ts'
+import { readableIds, typeKeptTold } from './openable.ts'
 import { createPackageTrials, type PackageTrials, type TriedPackages } from './package-trials.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import type { ReadyPublicFiles } from './public-ready.ts'
@@ -447,6 +450,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   }
   // Story 1151: what restores something in Main makes a change of its own.
   const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)
+  // Story 1273: and what deletes a Library folder with items in it.
+  const deletingFolder: DeleteFolderAsChange = (...asked) => deleteFolder(...asked)
   const documents = createDocumentOperations({ ...documentOptions, restoring })
   // Story 726: a scratch write is checked as the real one is, and nothing written.
   const checks = createDocumentOperations({
@@ -503,6 +508,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     ),
     onChange: () => cache?.invalidate(),
     restoring,
+    deletingFolder,
     ...kindGated('library'),
   })
   const tried = (workspace?: Workspace): TriedOperations => {
@@ -521,6 +527,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       library: createElementOperations({
         db,
         checkOnly: true,
+        deletingFolder,
         store: (tx) =>
           createElementPort(tx, {
             nodeState: options.nodeState,
@@ -809,7 +816,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const saidTo = async (plan: MergePlan, principal?: Principal): Promise<MergePlan> => ({
     ...plan,
     findings: await findingsFor(
-      plan.findings,
+      await folderUsesTold(plan.findings, async (ids) =>
+        principal ? readableIds(db, principal, ids) : new Set(),
+      ),
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
     ...(plan.notes
@@ -993,6 +1002,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
           ...(files ? { files } : {}),
           ...(run.still ? { still: run.still } : {}),
+          mayOpen: async (tx, ids) => (told ? readableIds(tx, told, ids) : new Set()),
           follow: after,
           binBack: async (tx, undo, runId) => {
             const files = undo.binned.flatMap(({ files }) => files)
@@ -1150,12 +1160,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       cache?.invalidate()
     },
   }
-  const restoreOne = createRestoring({
+  const oneStep = {
     db,
     repository,
     merge: () => merge,
-    snapshot: async (id) => workspaceSchema?.snapshot(id),
-  })
+    snapshot: async (id: number) => workspaceSchema?.snapshot(id),
+  }
+  const deleteFolder = createDeletingFolder(oneStep)
+  const restoreOne = createRestoring(oneStep)
   return {
     valueIntake: repository.valueIntake,
     tracker,

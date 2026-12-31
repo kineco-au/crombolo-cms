@@ -1210,6 +1210,40 @@ export class WorkspaceRepository {
       .execute()
   }
 
+  /** Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are there. */
+  async binsFolder(id: number, folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>): Promise<void> {
+    await this.#db.q
+      .insertInto('workspace_pending')
+      .values({
+        workspace_id: id,
+        node_id: folder.id,
+        kind: 'trash',
+        target_parent_id: null,
+        sort_order: null,
+        user_id: null,
+        recorded_at: DbDate.toDb(new Date()),
+        base_parent_id: folder.parentId,
+        base_sort_order: null,
+        base_event_id: null,
+        name: folder.text,
+      })
+      .execute()
+  }
+
+  /** The open changes that wait to put a Library folder in the recycle bin, oldest first. */
+  async binningFolder(nodeId: number): Promise<Workspace[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .innerJoin('workspace as w', 'w.id', 'p.workspace_id')
+      .select('w.id')
+      .where('p.node_id', '=', nodeId)
+      .where('p.kind', '=', 'trash')
+      .where('w.state', '=', 'open')
+      .orderBy('w.id')
+      .execute()
+    return this.byIds(rows.map(({ id }) => Number(id)))
+  }
+
   /**
    * What waits for the merge: each page's latest move, reorder and delete, and each marker, in the
    * order a publish does them (docs/workspaces.md, "Where a workspace has an item").

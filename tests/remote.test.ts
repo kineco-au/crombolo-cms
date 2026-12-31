@@ -256,6 +256,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin-empty-library',
         // Story 1120: a workspace opened only where the request says to.
         'workspace-new',
+        // Story 1273: a Library folder deleted with no workspace.
+        'library-folder-delete',
         // Story 943: deleted media files gone at once.
         'recycle-bin-permanently',
         'content-inspect',

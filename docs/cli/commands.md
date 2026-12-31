@@ -3498,6 +3498,7 @@ crombolo content delete library:/Menus/Old
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `workspace` (string)
 
@@ -4165,6 +4166,7 @@ crombolo content move library:/Footer --to library:/Menus
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `target` (object)
   - `key` (string)
@@ -5185,6 +5187,7 @@ crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -5561,6 +5564,7 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `target` (object)
   - `key` (string)

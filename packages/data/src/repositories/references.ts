@@ -42,16 +42,18 @@ function patterns(key: string): [string, string] {
 }
 
 /** The values, kept ones and all, that name an item by its key in either spelling and any case. */
-export const valuesNaming = (db: Db, key: string) =>
+export const valuesNaming = (db: Db, ...keys: readonly string[]) =>
   db.q
     .selectFrom('property_value as pv')
     .innerJoin('node as n', 'n.id', 'pv.node_id')
     .where((eb) =>
       eb.or(
-        patterns(key).flatMap((mention) => [
-          eb(eb.fn<string>('lower', ['pv.varchar_value']), 'like', mention),
-          eb(eb.fn<string>('lower', ['pv.text_value']), 'like', mention),
-        ]),
+        keys
+          .flatMap(patterns)
+          .flatMap((mention) => [
+            eb(eb.fn<string>('lower', ['pv.varchar_value']), 'like', mention),
+            eb(eb.fn<string>('lower', ['pv.text_value']), 'like', mention),
+          ]),
       ),
     )
 
@@ -268,6 +270,38 @@ export class ReferenceRepository {
     const ids = (await this.#referencingIds([key])).get(normaliseUuid(key)) ?? []
     const others = ids.filter((id) => !own.has(id))
     return { total: others.length, items: await this.#describe(others.slice(skip, skip + take)) }
+  }
+
+  /** Of these keys, those any value kept names: read many at a time, before each is asked about. */
+  async #mentioned(keys: readonly string[]): Promise<string[]> {
+    const out = new Set<string>()
+    for (const some of inChunks(keys, 20)) {
+      const rows = await valuesNaming(this.#db, ...some)
+        .select(['pv.varchar_value', 'pv.text_value'])
+        .distinct()
+        .execute()
+      for (const row of rows) {
+        const text = `${row.varchar_value ?? ''} ${row.text_value ?? ''}`.toLowerCase()
+        for (const key of some)
+          if (patterns(key).some((mention) => text.includes(mention.slice(1, -1)))) out.add(key)
+      }
+    }
+    return keys.filter((key) => out.has(key))
+  }
+
+  /** What refers to each of these from outside them, in name order; only those something does. */
+  async referencedFromOutside(
+    keys: readonly string[],
+  ): Promise<Array<{ key: string; by: ReferencingNode[] }>> {
+    const own = keys.map(normaliseUuid)
+    const found = await this.#referencingIds(await this.#mentioned(own))
+    const users = await this.#describe([...new Set([...found.values()].flat())])
+    const inside = new Set(own)
+    return own.flatMap((key) => {
+      const ids = new Set(found.get(key))
+      const by = users.filter((one) => ids.has(one.id) && !inside.has(normaliseUuid(one.key)))
+      return by.length > 0 ? [{ key, by }] : []
+    })
   }
 
   /**

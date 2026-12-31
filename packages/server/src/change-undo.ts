@@ -1704,6 +1704,9 @@ const WHOLE_SITE = 'It is a whole site brought over, which an administrator undo
 export const onlyBackInBin = ({ pages, files, folders, orders }: ChangeUndo): boolean =>
   pages.length > 0 && files.length + folders.length + orders.length === 0 && pages.every(backInBin)
 
+/** Whether a folder the change deleted is in the recycle bin still, which a change takes it out of. */
+const fromBin = ({ goes, node }: UndoFolder): boolean => !goes && node?.trashed === true
+
 /** Why it can't be a change to publish, for the first thing in it that no workspace holds. */
 export function cannotHold(undo: ChangeUndo): string | undefined {
   for (const { path, before } of undo.files) {
@@ -1712,7 +1715,7 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
     if (why) return `${shownPath(path)} ${why}.`
   }
   if (undo.change.kind === 'replace') return WHOLE_SITE
-  if (undo.folders.some(({ made }) => !made))
+  if (undo.folders.some((folder) => !folder.made && !fromBin(folder)))
     return 'The Library’s folders are the site’s, and are changed in Main.'
   return onlyBackInBin(undo) ? BACK_IN_BIN : undefined
 }
@@ -1764,6 +1767,11 @@ export async function undoInWorkspace(
         db,
         going.map((p) => p.key),
       )
+    // Story 1273: a folder first, then what is in it; one in another there comes out with it.
+    const binned = new Map(undo.folders.filter(fromBin).map((f) => [f.node?.id, f]))
+    for (const { node, parentKey } of binned.values())
+      if (node && !binned.has(node.parentId))
+        await workspaces.restoresFolder(opened.id, node, parentKey)
     const media = new MediaAccessRepository(db, { workspace: opened.id })
     for (const page of parentsBackFirst(undo.pages)) {
       if (goesAway(page)) continue

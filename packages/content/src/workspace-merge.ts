@@ -14,6 +14,7 @@ import {
   type WorkspacePageMerge,
   type WorkspacePending,
 } from '@crombolo/data'
+import type { ItemInUse } from './folder-in-use.ts'
 import { valueHash } from './scheduled-clash.ts'
 
 /** A field both the workspace and Main changed, differently. */
@@ -55,6 +56,8 @@ export interface MergeFinding {
   counts?: LossCounts
   /** Story 816: the pages `says` does not name, for whoever may open them (`findingsFor`). */
   using?: readonly PageUsing[]
+  /** Story 1273: the same of what keeps a Library folder (`folderUsesTold`). */
+  inUse?: readonly ItemInUse[]
 }
 
 /** One page's part of the merge. */
