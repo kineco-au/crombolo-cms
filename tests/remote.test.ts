@@ -332,6 +332,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-handle',
         'user-groups-access',
         'api-clients',
+        // Story 1255: a group's definition, with its file.
+        'user-group-edits',
         // Story 359: background jobs, listed and a failed one run again.
         'background-jobs',
         'background-job-drops',

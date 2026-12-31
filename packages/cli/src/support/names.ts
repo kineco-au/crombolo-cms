@@ -13,7 +13,6 @@ import {
   isExtensionSectionAlias,
   permissionName,
   permissionVerb,
-  reviewsAlone,
   SECTION_ALIASES,
 } from '@crombolo/core'
 import { CliError } from '../errors.ts'
@@ -53,15 +52,6 @@ export function sectionNames(
       { hint: '`crombolo users groups sections` says what each opens.' },
     )
   })
-}
-
-/** Refuses a group that would review form entries without seeing their sensitive answers (story 854). */
-export function refuseLoneReview(group: { alias: string; permissions: readonly string[] }): void {
-  if (reviewsAlone(group.permissions, [group]))
-    throw new CliError(
-      'refused',
-      'Nothing was changed: form-entries:manage needs form-entries:sensitive too.',
-    )
 }
 
 /** Each event with its plain name, as `webhooks events` lists them. */

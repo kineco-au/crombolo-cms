@@ -413,10 +413,10 @@ it.
 | `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
 | `1241` | Public files are changed in the back office (0.119.0) | could | M | ready | 1221 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
-| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221, 1259 |
+| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | ready | 1220, 1221, 1259 |
+| `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
 | `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | in progress | 1098, 1260 |
 | `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | in progress | 1257 |
-| `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | in progress | 1220, 1221 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
@@ -452,7 +452,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
-| `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 

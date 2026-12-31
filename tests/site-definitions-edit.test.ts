@@ -4,7 +4,7 @@
  * SQLite site with a page in French and a user in a group.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -442,6 +442,14 @@ export const translators = userGroup({
       )
       expect(admin.code).toBe(ERROR_KINDS.refused.exitCode)
       expect(admin.out).not.toContain('export admin')
+    }
+  })
+
+  test('the groups a site starts with are exported (story 1255)', () => {
+    for (const starter of ['editor', 'writer', 'translator']) {
+      const exported = run('users', 'groups', 'export', starter, '--dry-run')
+      expect(exported.code, exported.out).toBe(0)
+      expect(existsSync(join(site, 'schema', 'user-groups', `${starter}.ts`))).toBe(false)
     }
   })
 

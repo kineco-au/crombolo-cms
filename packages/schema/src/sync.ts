@@ -27,6 +27,7 @@ import {
   type Db,
   DbDate,
   DEFAULT_URL_OPTIONS,
+  DeclaredGroupsRefused,
   EMAIL_DATA_TYPE_KEY,
   ensureSystemMediaTypes,
   type FieldForms,
@@ -195,6 +196,8 @@ export interface SyncReport {
   workflowsAhead?: readonly WorkflowAhead[]
   /** The declared user groups this sync created or changed (story 228). */
   userGroups?: { created: string[]; updated: string[] }
+  /** Story 1255: refused for a user group that names what the site does not have. */
+  groupsRefused?: true
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
   rehashed?: true
   /** Story 677: refused in a workspace for a type it removes that items still use; `named` is how `reason` names them. */
@@ -1149,6 +1152,8 @@ async function syncOnce(
         }
       if (error instanceof AliasOfDeletedType)
         return emptySyncReport('refused', { reason: error.message })
+      if (error instanceof DeclaredGroupsRefused)
+        return emptySyncReport('refused', { reason: error.message, groupsRefused: true })
       if (error instanceof FieldsNotKept)
         return emptySyncReport('refused', {
           reason: error.message,

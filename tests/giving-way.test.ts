@@ -3,6 +3,9 @@
  * nobody gets at its connection meanwhile. SQLite whichever database is under test.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { asChangeWork, connect, type Db, tellingHeld } from '@crombolo/data'
 
 const dbs: Db[] = []
@@ -99,6 +102,53 @@ describe('a job’s work on SQLite (story 1257)', () => {
     expect(order.filter((one) => one !== 'c')).toEqual(['a1', 'a2', 'a3', 'b1', 'b2', 'b3'])
     // With no transaction of its own it is beside one, never within: before, between or after.
     expect([0, 3, 6]).toContain(order.indexOf('c'))
+  })
+
+  test('a savepoint undone while others wait takes nothing of theirs, and leaves the rest', async () => {
+    const { db, lines } = await database()
+    const order: string[] = []
+    const add = async (tx: Db, says: string) => {
+      hold()
+      await tx.exec('INSERT INTO line (says) VALUES (?)', [says])
+      order.push(says)
+    }
+    const work = job(() =>
+      db.transaction(async (tx) => {
+        await add(tx, 'before')
+        await tx.exec('SAVEPOINT staging')
+        await add(tx, 'inside')
+        await add(tx, 'inside too')
+        await tx.exec('ROLLBACK TO SAVEPOINT staging')
+        await tx.exec('RELEASE SAVEPOINT staging')
+        await add(tx, 'after')
+      }),
+    )
+    while (!order.includes('inside')) await new Promise((resolve) => setImmediate(resolve))
+    expect(order).not.toContain('inside too')
+    const mine = db.exec("INSERT INTO line (says) VALUES ('mine')")
+    await Promise.all([work, mine])
+    expect(await lines()).toEqual(['before', 'after', 'mine'])
+  })
+
+  test('killed in a turn while its savepoint is open, it leaves nothing', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'giving-way-'))
+    try {
+      const file = join(folder, 'site.sqlite')
+      const made = await connect({ dialect: 'sqlite', file })
+      await made.exec('CREATE TABLE line (says TEXT)')
+      await made.close()
+      const script = join(import.meta.dir, 'support', 'giving-way-killed.ts')
+      const child = Bun.spawn([process.execPath, script, file], { stdout: 'pipe', stderr: 'pipe' })
+      const said = await new Response(child.stdout).text()
+      await child.exited
+      expect(said, await new Response(child.stderr).text()).toBe('killed in its turn\n')
+      const db = await connect({ dialect: 'sqlite', file })
+      dbs.push(db)
+      expect(await db.query('SELECT says FROM line')).toEqual([])
+      await db.exec("INSERT INTO line (says) VALUES ('mine')")
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 
   test('work nobody waits for as a job never lets go', async () => {
