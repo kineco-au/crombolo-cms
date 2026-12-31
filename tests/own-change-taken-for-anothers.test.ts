@@ -3,6 +3,8 @@
  * another server's, so the next change made there is taken, however soon it follows.
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { Db } from '@crombolo/data'
+import { createSchemaFollower } from '../packages/server/src/schema-follow.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -15,6 +17,24 @@ import {
 setDefaultTimeout(180_000)
 
 const TIMES = 25
+
+/** The database as read by a query that waits for a free connection: nothing is read until `free`. */
+function waiting(db: Db, free: Promise<void>): Db {
+  const late = (target: object): object =>
+    new Proxy(target, {
+      get(on, name) {
+        const value = Reflect.get(on, name, on)
+        if (typeof value !== 'function') return value
+        return (...args: unknown[]) =>
+          String(name).startsWith('execute')
+            ? free.then(() => value.apply(on, args))
+            : late(value.apply(on, args))
+      },
+    })
+  return new Proxy(db, {
+    get: (on, name) => (name === 'q' ? late(on.q) : Reflect.get(on, name, on)),
+  })
+}
 
 describe(`changes of types one after the other on one server (${dialectUnderTest})`, () => {
   let s: OperationsSite
@@ -75,21 +95,41 @@ describe(`changes of types one after the other on one server (${dialectUnderTest
     expect(refused).toEqual([])
   })
 
+  const edit = async (n: number) => {
+    const answer = await s.h.call('/crombolo/remote/v1/environments/production/schema/edits', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        edits: {
+          [`member-types/kind${n}.type.ts`]: `import { memberType } from '@crombolo/crombolo/schema'\n\nexport const kind${n} = memberType({ name: 'Kind ${n}' })\n`,
+        },
+      }),
+    })
+    return answer.ok ? [] : [`${n}: ${answer.status} ${await answer.text()}`]
+  }
+
   test('each is taken by the route of the site’s own settings', async () => {
     const refused: string[] = []
-    const edit = async (n: number) => {
-      const answer = await s.h.call('/crombolo/remote/v1/environments/production/schema/edits', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          edits: {
-            [`member-types/kind${n}.type.ts`]: `import { memberType } from '@crombolo/crombolo/schema'\n\nexport const kind${n} = memberType({ name: 'Kind ${n}' })\n`,
-          },
-        }),
-      })
-      if (!answer.ok) refused.push(`${n}: ${answer.status} ${await answer.text()}`)
-    }
-    for (let n = 0; n < TIMES; n += 1) await edit(n)
+    for (let n = 0; n < TIMES; n += 1) refused.push(...(await edit(n)))
     expect(refused).toEqual([])
+  })
+
+  test('the next is taken where the server looked for others’ as it made the last', async () => {
+    stop = true
+    await polling
+    const { db, config, schema } = s.h.server
+    const follower = createSchemaFollower({
+      db,
+      config,
+      nodeState: schema.nodeState,
+      moved: false,
+      owns: true,
+    })
+    let free = () => {}
+    const looked = follower.follow(waiting(db, new Promise<void>((go) => (free = go))))
+    expect(await edit(1)).toEqual([])
+    free()
+    await looked
+    expect(await edit(2)).toEqual([])
   })
 })
