@@ -6,6 +6,7 @@
 
 import { existsSync, watch } from 'node:fs'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
+import { reached } from '@crombolo/core'
 import {
   acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
@@ -223,6 +224,7 @@ export async function syncSchemaDirectory(
   return db.locks.withLock(Locks.Schema, async () => {
     const held = options.dryRun ? undefined : filesHeldBack(config)
     if (held) return emptySyncReport('refused', { reason: held })
+    if (!options.dryRun) await reached('sync:to-read')
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })

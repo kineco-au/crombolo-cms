@@ -41,6 +41,10 @@ export type StopPoint =
   /** Then has, with none of its files in place; then one of them is. */
   | 'definitions:committed'
   | 'definitions:file'
+  /** A server that starts has finished what others left, and hasn't read the definitions. */
+  | 'start:work-finished'
+  /** A sync of the site's files holds its lock, and hasn't read them. */
+  | 'sync:to-read'
   /** A step of an upgrade has run, and hasn't committed; then has, with others to come. */
   | 'upgrade:in-step'
   | 'upgrade:step'
