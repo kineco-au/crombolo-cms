@@ -64,7 +64,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
-import { closedInBin, mayOpenPage } from './access-pages.ts'
+import { closedInBin, mayOpenPage, openInBin } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
@@ -1863,7 +1863,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return { ok: true }
     },
 
-    async emptyBin(actor: Actor): Promise<Result<{ deleted: number }>> {
+    /** Deletes what is in the bin and the actor may open; `stays` is how many more there are. */
+    async emptyBin(actor: Actor): Promise<Result<{ deleted: number; stays: number }>> {
       if (workspace !== undefined)
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
       if (!(await permits(actor, 'emptyBin', 'bin'))) return forbidden()
@@ -1872,10 +1873,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const deleted = await heldByAccess(actor, () =>
         commit(
           actor,
-          async (tx) => {
-            const roots = await tx.trashedRoots()
+          async (tx, txDb) => {
+            const all = await tx.trashedRoots()
+            const roots = await openInBin(txDb, actor, all)
             const keys = await branchKeys(db, roots)
-            return { gone: await deleteTogether(tx, roots), keys }
+            const stays = all.length - roots.length
+            return { gone: await deleteTogether(tx, roots), keys, stays }
           },
           ({ gone, keys }): DocumentEvent[] => [
             ...gone.map((node): DocumentEvent => ({ type: 'deleted', ...node, fromBin: true })),
@@ -1885,7 +1888,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       )
       if (isRefusal(deleted)) return deleted
       changed()
-      return { ok: true, deleted: deleted.gone.length }
+      return { ok: true, deleted: deleted.gone.length, stays: deleted.stays }
     },
 
     /**

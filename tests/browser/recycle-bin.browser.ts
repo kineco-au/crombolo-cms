@@ -174,6 +174,10 @@ test('a page is deleted from its screen, and the bin emptied from its list', asy
 
   await list(page).getByRole('button', { name: 'Empty' }).click()
   await expect(dialog(page)).toContainText('Empty the recycle bin?')
+  const { total } = await (
+    await page.request.get('/crombolo/crombolo/api/recycle-bin/content')
+  ).json()
+  await expect(dialog(page).getByRole('listitem')).toHaveText([`Pages ${total}`])
   await dialog(page).getByRole('button', { name: 'Empty', exact: true }).click()
   await expect(list(page)).toContainText('Your recycle bin is empty', { timeout: 30_000 })
   await page.screenshot({ path: 'output/recycle-bin-empty.png' })

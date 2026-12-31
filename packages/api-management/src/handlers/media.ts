@@ -19,6 +19,7 @@ import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging } from './content-type.ts'
 import {
   coveredResponse,
+  emptiedSays,
   readBody,
   requestActor,
   toSaveDocument,
@@ -538,6 +539,7 @@ export function registerMediaHandlers(
   })
   router.handle('DeleteRecycleBinMedia', async (ctx) => {
     const result = await operations.emptyBin(actorOf(ctx))
+    if (result.ok && result.stays > 0 && !result.queued) return done(ctx, emptiedSays(result.stays))
     return result.ok
       ? queuedOr(
           ctx,

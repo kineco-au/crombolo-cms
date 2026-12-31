@@ -17,6 +17,7 @@ import {
   maySharedFields,
   ObjectTypes,
   type RollbackPlan,
+  SystemNodes,
 } from '@crombolo/core'
 import {
   type Db,
@@ -32,7 +33,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
-import { closedInBin } from './access-pages.ts'
+import { closedInBin, openInBin } from './access-pages.ts'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink, LibraryStood } from './events.ts'
 import { type InBinAct, inBinRefusal } from './in-bin.ts'
@@ -714,12 +715,27 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key, act: 'remove', of: ObjectTypes.ElementContainer },
       ),
 
-    /** Story 440: every item in the bin deleted, said once with all their keys. */
+    /**
+     * Story 440: every item in the bin the actor may open deleted, said once with all their keys;
+     * `stays` is how many more there are.
+     */
     emptyBin: (actor: Actor) =>
       commit(
         actor,
         'emptyBin',
-        async (store) => ({ ok: true as const, keys: (await store.emptyRecycleBin()) ?? [] }),
+        async (store, tx) => {
+          const { items } = await new NodeRepository(tx).childrenOf(
+            SystemNodes.ElementRecycleBin,
+            LIBRARY_TYPES,
+            0,
+            Number.MAX_SAFE_INTEGER,
+            undefined,
+            true,
+          )
+          const open = await openInBin(tx, actor, items)
+          const keys = (await store.emptyRecycleBin(open.map((node) => node.key))) ?? []
+          return { ok: true as const, keys, stays: items.length - open.length }
+        },
         (done) => ({ type: 'binEmptied', keys: done.keys }),
         ['bin'],
       ),
