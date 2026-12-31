@@ -404,7 +404,6 @@ it.
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
-| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | in progress | 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
@@ -419,7 +418,7 @@ it.
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | in progress | 1138 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
-| `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
+| `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
@@ -459,7 +458,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
-| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | ready | — |
+| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | in progress | — |
 
 ### Epic U — The Components tab
 
