@@ -95,6 +95,7 @@ import {
   type CodeInstall,
   type CodeRevert,
   codeChanges,
+  codeHere,
   planCode,
   revertCode,
   stageCode,
@@ -176,6 +177,7 @@ import {
   NOT_COVERED,
   type StagedImport,
 } from './import-staging.ts'
+import { writtenToMain } from './import-to-main.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
@@ -927,7 +929,8 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
-  const workspaceOnly = config.mainWorkspaceOnly === true || input.aside === true
+  const workspaceOnly =
+    (config.mainWorkspaceOnly === true || input.aside === true) && !writtenToMain(input)
   const stages =
     (covered.length > 0 && !input.skipWorkflows) ||
     workspaceOnly ||
@@ -1115,7 +1118,10 @@ export interface ContentImportResult {
   staged?: StagedImport | null
   /** Story 978: what is left as it is here, where staging it changed nothing. */
   notes?: string[]
-  /** What it carries that no change holds, where staging it changed nothing. */
+  /**
+   * What it carries that no change holds, where staging it changed nothing; of one written to
+   * Main, the code it left as it is here.
+   */
   notStaged?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
@@ -1386,9 +1392,7 @@ async function installBundleContentAs(
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
   const workspaceOnly =
-    (config.mainWorkspaceOnly === true || input.aside === true) &&
-    input.firstContent !== true &&
-    !input.unheld
+    (config.mainWorkspaceOnly === true || input.aside === true) && !writtenToMain(input)
   const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
   const deleteFiles = input.deleteFiles ?? []
   if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
@@ -1480,6 +1484,10 @@ async function installBundleContentAs(
     )
   // The code half (story 241): only when asked, only where installs happen here.
   const code = effective.installCode ? codeChanges(planCode(config, carried)) : []
+  const installing = new Set(code.map((file) => file.path))
+  const leftOut = codeChanges(codeHere(config, carried)).flatMap(({ path }) =>
+    installing.has(path) ? [] : [path],
+  )
   if (code.length > 0 && !config.runtimeInstalls) return refuse([RUNTIME_INSTALLS_OFF], backup)
   // A bundle's value migrations are code too (story 300), unless they are the site's own.
   const migrations =
@@ -1494,13 +1502,14 @@ async function installBundleContentAs(
       ],
       backup,
     )
+  // A host that puts a site in the place of another brings its templates, whatever installs here.
+  const takesTemplates =
+    (effective.installTemplates ?? effective.installCode) === true &&
+    (config.runtimeInstalls || (Boolean(replace) && vouch?.vouchedBy === 'host'))
   // Templates are code as well (story 336): the server imports and runs them.
   const templates =
     vouch?.vouchedBy === 'site' || effective.withoutFiles ? [] : componentChanges(config, carried)
-  if (
-    templates.length > 0 &&
-    (!(effective.installTemplates ?? effective.installCode) || !config.runtimeInstalls)
-  )
+  if (templates.length > 0 && !takesTemplates)
     return refuse(
       [
         config.runtimeInstalls
@@ -1515,10 +1524,7 @@ async function installBundleContentAs(
     vouch?.vouchedBy === 'site' || effective.withoutFiles
       ? []
       : stylesheetCodeChanges(config, carried)
-  if (
-    loaded.length > 0 &&
-    (!(effective.installTemplates ?? effective.installCode) || !config.runtimeInstalls)
-  )
+  if (loaded.length > 0 && !takesTemplates)
     return refuse(
       [
         config.runtimeInstalls
@@ -1791,6 +1797,7 @@ async function installBundleContentAs(
     ],
     ...(siteData ? { siteData } : {}),
     ...(codeInstalled ? { code: codeInstalled } : {}),
+    ...(leftOut.length > 0 ? { notStaged: leftOut } : {}),
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
     sections: staged

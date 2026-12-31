@@ -175,6 +175,8 @@ export interface ImportStagingOptions {
   mayInstallCode: (principal: Principal) => boolean
   /** What the workspace's merge would ask to be accepted, by id. */
   findings: (workspace: Workspace) => Promise<string[]>
+  /** All that publishing a workspace takes away, by id: a replace has been told to. */
+  losses: (workspace: Workspace) => Promise<string[]>
 }
 
 export type ImportStaging = ReturnType<typeof createImportStaging>
@@ -204,6 +206,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     workspace: Workspace,
     note: string,
     publishes?: boolean,
+    replaces?: boolean,
   ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'publishedToMain'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
@@ -212,7 +215,10 @@ export function createImportStaging(options: ImportStagingOptions) {
       if (!publishes) return { request: null }
       try {
         const merged = await requests.mergeImported(principal, workspace, {
-          accept: await options.findings(workspace),
+          accept: [
+            ...(await options.findings(workspace)),
+            ...(replaces ? await options.losses(workspace) : []),
+          ],
         })
         return { request: null, publishedToMain: merged }
       } catch (error) {
@@ -478,7 +484,13 @@ export function createImportStaging(options: ImportStagingOptions) {
       requests !== undefined &&
       (await requests.coverage(workspace)).workflows.length === 0
     if (!merging) await editable()
-    const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
+    const outcome = await sendOrLeave(
+      principal,
+      workspace,
+      importNote(input.name),
+      merging,
+      input.replace,
+    )
     if (merging && !outcome.publishedToMain) await editable()
     const change = outcome.publishedToMain ? {} : await changeSaid(workspace)
     return { workspace: where, ...change, ...outcome, notStaged, ...said, ...edits }

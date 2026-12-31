@@ -3914,6 +3914,8 @@ export async function createServer(
     mayInstallCode: mayBringCode,
     findings: async (workspace) =>
       ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
+    losses: async (workspace) =>
+      ((await core.operations.merge?.losses?.(workspace)) ?? []).map((loss) => loss.id),
   })
   /** Story 695: an import's stager, as this person and with what they asked of its workspace. */
   const stagerFor =
