@@ -30,7 +30,7 @@ import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { languageNamed, languagesPublished, variantsNamed, withValuesSet } from './pages.ts'
 import { type BroughtBack, type PublishContent, type Published, standingOf } from './publish.ts'
 import { needTop, resolveWithin } from './reach.ts'
-import type { Copied, CopyContent, Moved, NodeNamed, Selected } from './tree.ts'
+import type { Copied, CopyContent, DeleteContent, Moved, NodeNamed, Selected } from './tree.ts'
 
 const ELEMENT = { objectType: ObjectTypes.Element }
 
@@ -148,16 +148,20 @@ function selected(
   }
 }
 
+/** Why anything but a folder isn't deleted where no workspace is named; a command names one instead. */
+export const ONLY_FOLDERS = 'Only a Library folder is deleted without a workspace.'
+
 const waitsWords = (name: string) => `"${name}" is waiting for approval.`
 
 /** Elements and folders moved to the Library's recycle bin. */
 export function trashLibrary(
   asked: ContentAsked,
-  { refs, dryRun }: { refs: readonly string[]; dryRun: boolean },
+  { refs, dryRun, foldersOnly }: DeleteContent,
 ): Promise<Selected> {
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
     const items = await libraryItems(site, refs)
+    if (foldersOnly && !items.every(isFolder)) throw new CommandRefusal('usage', ONLY_FOLDERS)
     for (const node of items)
       needLibraryVerb(asked.person, isFolder(node) ? 'trashFolder' : 'trash')
     if (site.workspace)
@@ -186,7 +190,12 @@ export function trashLibrary(
         const trashed = await site.items.trash(asked.libraryActor(), node.key)
         if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
       }
-      out.push({ key: node.key, name: nameOf(node), changed: !node.trashed && !waits })
+      out.push({
+        key: node.key,
+        name: nameOf(node),
+        changed: !node.trashed && !waits,
+        ...(waits ? { waits } : {}),
+      })
     }
     const done = selected(out, dryRun, site, items)
     return { ...done, warnings: [...done.warnings, ...waiting] }

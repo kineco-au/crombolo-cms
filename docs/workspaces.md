@@ -2618,6 +2618,9 @@ A command that changes something a workspace can hold makes the change in a work
 
 - **It says where.** The output names the workspace, and where the name came from when that is `CROMBOLO_WORKSPACE`: on the error
   stream with `-o json`. Only the command line reads that variable. The server never does.
+- **A Library folder needs none** (story `1273`): `crombolo content delete library:/<folder>`, with no workspace named, deletes it
+  with what is in it, as a change of its own ([Deleting a Library folder is a change](changes.md#deleting-a-library-folder-is-a-change-story-1273)).
+  With anything but folders among what it names, it is refused as above.
 - **`--new`** opens the workspace where no open one has that name, owned by whoever is signed in or else the site's
   administrator. Without it an unknown name is refused, naming the open ones. With it a name there already is used.
 - **A change with no workspace** named is refused with `crombolo changes edit <id>`, which makes it a workspace.

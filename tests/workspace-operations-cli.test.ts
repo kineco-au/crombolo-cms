@@ -236,6 +236,9 @@ for (const [where, start] of WAYS)
         const says = 'as "Kept" in it is used by "Uses '
         await refused(says, 'content', 'delete', 'library:/Holding')
         await refused(says, 'content', 'delete', 'library:/Holding', '--dry-run')
+        await refused(
+          ...([NAME_ONE, 'content', 'delete', 'library:/Loose', 'library:/Holding/Kept'] as const),
+        )
         for (const [flags, trashed] of [
           [['--dry-run'], false],
           [[], true],

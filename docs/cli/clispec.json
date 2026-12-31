@@ -7640,6 +7640,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -9760,6 +9765,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -14804,6 +14814,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -15726,6 +15741,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
