@@ -270,6 +270,17 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
     })
     await newMember(ports, ADMIN, { email: bo, type: 'supplier', sets: [['company', 'Acme']] })
 
+    const left = [
+      { kind: 'member-type', name: 'customer', how: 'differs' },
+      { kind: 'member-type', name: 'supplier', how: 'only-here' },
+      { kind: 'member-type', name: 'visitor', how: 'only-in-file' },
+      { kind: 'user-group', name: 'both', how: 'differs' },
+      { kind: 'user-group', name: 'mine', how: 'only-here' },
+      { kind: 'user-group', name: 'theirs', how: 'only-in-file' },
+      { kind: 'workflow', name: 'mine', how: 'only-here' },
+      { kind: 'workflow', name: 'theirs', how: 'only-in-file' },
+    ]
+
     const done = await installBundleContent(h.server.db, h.server.config, {
       bundle: file,
       replace: 'replace',
@@ -280,16 +291,7 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
     })
     expect(done.problems).toEqual([])
     expect(done.runId).toBeString()
-    expect(done.left).toEqual([
-      { kind: 'member-type', name: 'customer', how: 'differs' },
-      { kind: 'member-type', name: 'supplier', how: 'only-here' },
-      { kind: 'member-type', name: 'visitor', how: 'only-in-file' },
-      { kind: 'user-group', name: 'both', how: 'differs' },
-      { kind: 'user-group', name: 'mine', how: 'only-here' },
-      { kind: 'user-group', name: 'theirs', how: 'only-in-file' },
-      { kind: 'workflow', name: 'mine', how: 'only-here' },
-      { kind: 'workflow', name: 'theirs', how: 'only-in-file' },
-    ])
+    expect(done.left).toEqual(left)
     await h.db.close()
     h = await started(here, true)
     ports = await siteMemberPorts(h.server.db, h.server.config)
@@ -305,6 +307,13 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
       'components/workflows/theirs.ts',
     ])
       expect(existsSync(join(here.dir, path)), path).toBe(false)
+
+    if (dialectUnderTest === 'sqlite') {
+      const run = cliLive(here, ['site', 'import', file, '--replace', '-o', 'json'])
+      expect(run.code, run.err).toBe(0)
+      const said = JSON.parse(run.out)
+      expect((said.data ?? said).left).toEqual(left)
+    }
   })
 
   for (const [what, needs, files] of [
