@@ -490,7 +490,7 @@ point at `docs/stories/`.
   - Where a workflow covers the Library, the change waits for approval and nothing is deleted until then.
   - It needs the right to delete, for the folder and each item in it. Deleting a single item that is in use is still allowed.
   - `crombolo content delete library:/<folder>` does the same, and `--dry-run` says whether the folder is in use. With `--workspace` a folder with items in it is refused, as no workspace holds a Library folder. The Management API answers with the change.
-  - The undo of a deleted folder is a change to publish while the folder is in the recycle bin. Before, only an administrator could undo it, at once.
+  - The undo of a deleted folder is a change to publish while the folder is in the recycle bin. Before, only an administrator could undo it, at once. A draft of an item that was newer than what was live is named and not put back, and is kept among the item's versions.
 
   No migration and no new command. `docs/changes.md`, "Deleting a Library folder is a change".
 

@@ -61,7 +61,7 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 - **`folderInUse`** (`packages/content/src/folder-in-use.ts`) makes the sentence from what is in use and what its reader may open, tried with a table of cases. `ReferenceRepository.referencedFromOutside` reads the uses many items at a time.
 - **Asked again** as a finding of the publish's plan that can't be accepted, `folder-in-use`, which is made in its transaction.
 - **Every folder with items in it that Main deletes goes this way,** a site under no workflow included. In a workspace it is refused.
-- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is.
+- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is. Before, it was done in Main at once. So, as with any undo that waits, a draft an item had that was newer than what was live isn't put back: the answer names it in `notBack`, and it is kept among the item's versions.
 - **A waiting deletion sent to another site** names its folders in `foldersBinned` of its bundle.
 - **The pairs:** `bin` in `tests/support/operations.ts` said already that a folder goes with all in it, and its pairs and sequences now go through the change. The folder in use is in a file of its own, `tests/library-folder-in-use.test.ts`, held to the same rules: another item in the tree every pair starts from
   would change what each kept seed does. A deletion that waits for a workflow is neither refused nor done, which the pairs have no word for, and is in `tests/library-folder-deleted.test.ts`.

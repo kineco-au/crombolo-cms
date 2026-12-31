@@ -1,9 +1,10 @@
 /** Story 1273: a Library folder is deleted in one step with what is in it, where nothing in it is in use. */
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FOLDER_HOLDS_ITEMS, folderInUse, type ItemInUse } from '@crombolo/content'
+import { FOLDER_HOLDS_ITEMS, folderInUse, type ItemInUse, systemActor } from '@crombolo/content'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { siteElementOperations } from '@crombolo/server'
 import type { ChangeBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -441,6 +442,38 @@ describe(`its undo (${dialectUnderTest}, story 1273)`, () => {
     await s.ok(await s.merge(s.people.editor, undo?.key as string))
     expect(await s.stands('folder', shelf)).toMatch(/^out: /)
     expect(await all()).toEqual(OUT)
+  })
+
+  test('puts back what was live, and names a newer draft, which is among the versions', async () => {
+    type Read = { values: Array<{ alias: string; value: unknown }> }
+    const bodyOf = ({ values }: Read) => values.find(({ alias }) => alias === 'body')?.value
+    const s = await library()
+    const { box, winter, all } = await s.stocked()
+    const { db, config } = s.admin.server
+    const item = await new DocumentRepository(db, { kind: 'element' }).byKey(winter)
+    if (!item) throw new Error('Winter is not there.')
+    const values = [{ alias: 'body', culture: null, segment: null, value: 'Snow, half done' }]
+    const operations = await siteElementOperations(db, config)
+    // What no command leaves in Main any more (story 1120): a draft beside what is live.
+    const saved = await operations.save(systemActor('test'), winter, { ...item, values })
+    expect(saved).toMatchObject({ ok: true })
+    const body = async () => bodyOf(await s.read<Read>(`${V1}/element/${winter}`))
+    expect(await body()).toBe('Snow, half done')
+    await s.ok(await s.bin(box))
+    const undone = await s.ok(await s.revert((await s.changes())[0]?.id))
+    expect(await undone.json()).toMatchObject({ notBack: [{ name: 'Winter', what: 'draft' }] })
+    const [undo] = await s.waiting()
+    await s.ok(await s.merge(s.admin, undo?.key as string))
+    expect(await all()).toEqual(OUT)
+
+    expect(await body()).toBe('Winter')
+    const { items } = await s.read<{ items: Array<{ id: string }> }>(
+      `${V1}/element-version?elementId=${winter}&skip=0&take=100`,
+    )
+    const bodies = await Promise.all(
+      items.map(async ({ id }) => bodyOf(await s.read<Read>(`${V1}/element-version/${id}`))),
+    )
+    expect(bodies).toContain('Snow, half done')
   })
 
   test('is undone in turn, which deletes the folder with all in it again, and so on', async () => {
