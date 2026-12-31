@@ -118,7 +118,8 @@ None is ticked by step 5 alone: each is of all the steps. Step 5 is built, as be
 - **The bundle** has `foldersBinned` and `foldersRestored` (`foldersMoved` in `packages/server/src/change-folders.ts`), read from the rows and kept items of `930`, so a change of 0.117.0 has them too.
 - **Binned:** kept as `foldersBinned` with `stagedChanges`. The publish bins them after its items, and puts each item back in its folder in the bin (`packages/content/src/folders-binned.ts`; `foldersGoing` and `binnedOutOf` decide, and are tried with cases). Each has a row of its own and its kept item, so an undo there has it.
 - **With something else in it** a folder stays and is named, as the change is staged and by the publish, as that can come later.
-- **Taken out:** staged as a restore of `1151` is, before the items. One that isn't there any more is named and not made, unless the change has items to put in it. A restore names no item below the folder yet: that is `1153`'s first step, so nothing in such a folder comes back either.
+- **Taken out:** staged as a restore of `1151` is, before the items. One that isn't there any more is named and not made, unless the change has items to put in it. A restore names no item below the folder yet: that is `1279`, so nothing in such a folder comes back either.
+- **An empty folder** that isn't there any more is still not made once `1279` is built, as no item asks for it. Whether it should be is to be decided here.
 - **Two staged together,** a folder binned and then taken out: it stays where it is.
 - An open workspace passes on what it holds (`foldersStaged`).
 

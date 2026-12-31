@@ -41,17 +41,20 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     expect(await undone('change')).toEqual({ asked: [], left: [] })
   })
 
-  test('puts what was moved into it back where it was before, in the bin with it', async () => {
+  test('leaves what was moved into it where Main has it, as before it was taken out', async () => {
     const run = await begun()
     const { deep, target } = s.keys
     run.workspace = await s.opened('Here')
     await step(run, { ...there, operation: 'move', key: deep })
     await step(run, { ...main, operation: 'bin', key: target })
     const before = (await stateOf(s, run.workspace)).get(deep)
-    expect(before).toMatchObject({ parent: target, binned: true })
+    expect(before).toMatchObject({ parent: s.keys.below, binned: false })
     // As a workspace of 0.117.0 took it out.
     await takenOut(s.h.server.db, 'document', target as string, null, run.workspace)
-    expect((await stateOf(s, run.workspace)).get(deep)?.binned).toBe(false)
+    expect((await stateOf(s, run.workspace)).get(deep)).toMatchObject({
+      parent: target,
+      binned: false,
+    })
     await step(run, { ...there, operation: 'undo', key: target })
     expect((await stateOf(s, run.workspace)).get(deep)).toEqual(before)
     expect(run.faults).toEqual([])
