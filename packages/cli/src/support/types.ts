@@ -22,8 +22,8 @@ import {
 import {
   bootstrapDatabase,
   type CromboloConfig,
+  finishPublishes,
   reconcileSiteFiles,
-  recoverPublishes,
   serversToRestart,
   siteFileSourceFor,
   syncSchemaDirectory,
@@ -105,7 +105,7 @@ export async function applySchema(
 ): Promise<SyncReport & { servers: string[] }> {
   const { db } = await bootstrapDatabase(config)
   try {
-    await recoverPublishes(db, config, config.nodeId)
+    await finishPublishes(db, config)
     const report = await syncSchemaDirectory(
       db,
       config,

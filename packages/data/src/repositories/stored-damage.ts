@@ -13,6 +13,7 @@ import {
   keyFromReference,
   normaliseUuid,
   ObjectTypes,
+  SystemNodes,
   withAreasSettled,
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
@@ -28,6 +29,17 @@ import {
 } from '../tree-invariants.ts'
 import { waitingInBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
+import {
+  atOnePlace,
+  numberedAfresh,
+  type OrderedPlace,
+  placesSharedBy,
+  placesSharedInWorkspaces,
+  type SharedPlace,
+  type Standing,
+  sharedPlaceSaid,
+  standingAt,
+} from './shared-places.ts'
 import { markedByWorkspace } from './workspace-lost-places.ts'
 
 /** Each kind of damage `content check` tells apart, blocks aside. */
@@ -35,6 +47,7 @@ export const DAMAGE_KINDS = [
   'parent-gone',
   'wrong-place',
   'in-no-list',
+  'same-place',
   'version-gone',
   'field-key',
   'type-gone',
@@ -47,7 +60,7 @@ export const DAMAGE_KINDS = [
 export type DamageKind = (typeof DAMAGE_KINDS)[number]
 
 /** The repairs there are: each puts right the kind that has one right answer. */
-export const REPAIRS = ['place', 'recycle-bin'] as const
+export const REPAIRS = ['place', 'recycle-bin', 'order'] as const
 export type Repair = (typeof REPAIRS)[number]
 
 export const isRepair = (name: string): name is Repair =>
@@ -71,6 +84,8 @@ export interface StoredDamage {
   problem: string
   todo: string
   repair: Repair | null
+  /** With `same-place`: the items at one place, which the problem names. */
+  sharing?: StoredDamage['item'][]
 }
 
 export interface DamageOptions {
@@ -873,6 +888,45 @@ async function workspaceDamage(db: Db): Promise<Found[]> {
   })
 }
 
+const itemStanding = ({ key, name, objectType }: Standing): StoredDamage['item'] => ({
+  type: TYPE_OF[objectType] ?? 'type',
+  key,
+  name,
+})
+
+/** Where two of Main's items share a place, each read whole once the slices have been gone through. */
+async function sharedInMain(db: Db): Promise<SharedPlace[]> {
+  const places = new Map<string, OrderedPlace>()
+  for await (const slice of nodeSlices(db)) {
+    for (const place of await placesSharedBy(db, slice))
+      places.set(`${place.parentId}|${place.objectType}`, place)
+    await giveWay()
+  }
+  const out: SharedPlace[] = []
+  for (const place of places.values()) {
+    const groups = atOnePlace(await standingAt(db, place))
+    if (groups.length > 0) out.push({ ...place, groups })
+  }
+  return out
+}
+
+async function orderDamage(db: Db): Promise<Found[]> {
+  const places = [...(await sharedInMain(db)), ...(await placesSharedInWorkspaces(db))]
+  return places.map(({ parentId, workspaceId, groups }) => {
+    const sharing = groups.flat().map(itemStanding)
+    const top = parentId === SystemNodes.Root
+    return found(
+      top ? (groups[0]?.[0]?.id as number) : parentId,
+      'same-place',
+      `${top ? 'At the top level, ' : 'Below it, '}${sharedPlaceSaid(groups)}`,
+      workspaceId === undefined
+        ? '`crombolo content check --repair order` gives each a place of its own, as they are shown now.'
+        : 'Put them in order in the workspace.',
+      { sharing, ...(workspaceId === undefined ? { repair: 'order' } : { workspaceId }) },
+    )
+  })
+}
+
 const identity = (each: Found) =>
   [each.kind, each.nodeId, each.culture, each.workspaceId, each.problem].join('|')
 
@@ -941,6 +995,7 @@ export async function storedDamage(db: Db, options: DamageOptions = {}): Promise
   ]
   return described(db, [
     ...(await damageIn(db, checks, types)),
+    ...(await orderDamage(db)),
     ...(await typeDamage(db, types)),
     ...(await signInDamage(db)),
     ...(await workspaceDamage(db)),
@@ -950,7 +1005,7 @@ export async function storedDamage(db: Db, options: DamageOptions = {}): Promise
 /** One node a repair changes, as it is and as it would be. */
 export interface RepairChange {
   item: StoredDamage['item']
-  /** `place`: its way down from the top; `recycle-bin`: whether it is marked as deleted. */
+  /** `place`: its way down from the top; `recycle-bin`: whether it is marked as deleted; `order`: its number. */
   from: string
   to: string
 }
@@ -958,13 +1013,14 @@ export interface RepairChange {
 export interface PlannedRepair {
   changes: RepairChange[]
   /** What to write, by node. */
-  writes: Map<number, Partial<Pick<Placed, 'path' | 'level' | 'trashed'>>>
+  writes: Map<number, Partial<Pick<Placed, 'path' | 'level' | 'trashed'> & { sortOrder: number }>>
 }
 
 const MARKED = (trashed: boolean) => (trashed ? 'marked as deleted' : 'not marked as deleted')
 
 /** What a repair would change: every damaged item it has an answer for, and what is below each. */
 export async function planRepair(db: Db, repair: Repair): Promise<PlannedRepair> {
+  if (repair === 'order') return planOrder(db)
   const damaged = (await damageIn(db, [placed], await readTypes(db))).filter(
     (each) => each.repair === repair,
   )
@@ -1023,6 +1079,20 @@ export async function planRepair(db: Db, repair: Repair): Promise<PlannedRepair>
   }
 }
 
+async function planOrder(db: Db): Promise<PlannedRepair> {
+  const plan: PlannedRepair = { changes: [], writes: new Map() }
+  for (const place of await sharedInMain(db))
+    for (const { item, sortOrder } of numberedAfresh(await standingAt(db, place))) {
+      plan.writes.set(item.id, { sortOrder })
+      plan.changes.push({
+        item: itemStanding(item),
+        from: `number ${item.at}`,
+        to: `number ${sortOrder}`,
+      })
+    }
+  return plan
+}
+
 function placeUnder(places: Map<number, { path: string; level: number }>, node: Placed) {
   const parent = places.get(node.parentId)
   if (!parent) return undefined
@@ -1033,12 +1103,13 @@ function placeUnder(places: Map<number, { path: string; level: number }>, node: 
 
 /** Writes a planned repair, in the transaction it was planned in. */
 export async function writeRepair(tx: Db, { writes }: PlannedRepair): Promise<void> {
-  for (const [id, { path, level, trashed }] of writes)
+  for (const [id, { path, level, trashed, sortOrder }] of writes)
     await tx.q
       .updateTable('node')
       .set({
         ...(path === undefined ? {} : { path }),
         ...(level === undefined ? {} : { level }),
+        ...(sortOrder === undefined ? {} : { sort_order: sortOrder }),
         ...(trashed === undefined ? {} : { trashed: tx.dialect.boolValue(trashed) as boolean }),
       })
       .where('id', '=', id)

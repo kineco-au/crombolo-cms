@@ -29,6 +29,7 @@ import {
   WorkspaceRequestRepository,
 } from '@crombolo/data'
 import {
+  bringWorkflowsLevel,
   DefinitionWriteError,
   hashSchemaSet,
   isExportName,
@@ -43,6 +44,7 @@ import {
   WORKFLOWS_DIR,
   workflowFromTable,
   workflowPartProblems,
+  workflowTextsAhead,
   workflowVersion,
 } from '@crombolo/schema'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
@@ -142,6 +144,7 @@ export function workflowsSwitchFor(place: {
           ? READ_ONLY_WORDS.site
           : undefined,
     requests: place.requests,
+    level: () => bringWorkflowsLevel(place.db, place.schemaDir, place.componentsDir),
     sync: () => syncWorkflowFiles(place.db, place.schemaDir, place.componentsDir),
     onChanged: place.onChanged,
   })
@@ -210,6 +213,12 @@ const syncedFrom = (ctx: ApprovalsApiContext) =>
   ctx.inWorkspace
     ? Promise.resolve(null)
     : syncWorkflowFiles(ctx.db, ctx.schemaDir, ctx.componentsDir)
+
+/** Story 1228: the other workflows' files as Settings has them, before one is changed. */
+const levelFor = async (ctx: ApprovalsApiContext) => {
+  if (!ctx.inWorkspace && !readOnlyBecause(ctx))
+    await bringWorkflowsLevel(ctx.db, ctx.schemaDir, ctx.componentsDir)
+}
 
 /** Reading workflows, in Settings (story 674). Deciding on a page is separate. */
 const mayReadWorkflows = (principal: Principal): boolean =>
@@ -490,6 +499,7 @@ async function designWorkflow(
 ): Promise<Response | undefined> {
   const { principal } = ctx
   if (!mayReadWorkflows(principal)) return mayNotRead()
+  if (!preview && request.method !== 'GET') await levelFor(ctx)
   const here = loadedOf(ctx).files.get(`workflow:${alias}`)
   const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
   if (request.method === 'DELETE') {
@@ -574,6 +584,18 @@ async function designWorkflow(
   return json({ ok: true, affected, report: await syncedFrom(ctx) })
 }
 
+/** A workflow's file, as Settings has it where the site runs on older ones (story 1228). */
+async function sourceInSettings(ctx: ApprovalsApiContext, alias: string) {
+  const loaded = loadedOf(ctx)
+  const found = ctx.inWorkspace
+    ? undefined
+    : (await workflowTextsAhead(ctx.db, loaded, ctx.componentsDir)).find((w) => w.alias === alias)
+  if (!found) return definitionSource(ctx.schemaDir, loaded, `workflow:${alias}`)
+  if (found.text === null) return undefined
+  const path = relative(dirname(ctx.schemaDir), found.file).replaceAll('\\', '/')
+  return { path, language: 'typescript' as const, content: found.text }
+}
+
 /** A workflow's file as its Source tab shows it, and that tab's save (story 503). */
 async function workflowSource(
   ctx: ApprovalsApiContext,
@@ -581,7 +603,8 @@ async function workflowSource(
   request: Request,
 ): Promise<Response | undefined> {
   const key = `workflow:${alias}`
-  const source = definitionSource(ctx.schemaDir, loadedOf(ctx), key)
+  if (request.method === 'PUT') await levelFor(ctx)
+  const source = await sourceInSettings(ctx, alias)
   if (!source) return json({ ok: false, message: 'There is no such workflow.' }, 404)
   const editable = readOnlyBecause(ctx) === null && !ctx.inWorkspace
   if (request.method === 'GET') return json({ ok: true, source, editable })

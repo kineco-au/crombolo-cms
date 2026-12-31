@@ -122,6 +122,31 @@ describe('content check in a site’s folder (story 940)', () => {
     expect(cli('content', 'check').code).toBe(0)
     expect(cli('content', 'check', '--repair', 'place', '--yes').out).toContain('nothing there')
   })
+
+  test('two items at one place are named, and `--repair order` gives each its own (story 1146)', async () => {
+    expect(cli('content', 'new', '/About/Work', '--type', 'contentPage').code).toBe(0)
+    await withDb((db) =>
+      damage(db, "UPDATE node SET sort_order = 4 WHERE text IN ('Team', 'Work')"),
+    )
+    const places = () =>
+      withDb(async (db) => [
+        (await nodeOf(db, 'Team')).sortOrder,
+        (await nodeOf(db, 'Work')).sortOrder,
+      ])
+    const listed = cli('content', 'check')
+    expect(listed.code).toBe(FOUND)
+    expect(listed.out).toMatch(/Page "About" \(.*\)\n {2}.*"Team" and "Work"/)
+    expect(listed.out).toContain('content check --repair order')
+
+    const dry = cli('content', 'check', '--repair', 'order', '--dry-run')
+    expect(dry.out).toMatch(/Page "Work" .*: number 4 → number 1/)
+    expect(await places()).toEqual([4, 4])
+    const done = cli('content', 'check', '--repair', 'order', '--yes')
+    expect(done.code, done.err).toBe(0)
+    expect(done.out).toContain('Repaired 2 item(s).')
+    expect(await places()).toEqual([0, 1])
+    expect(cli('content', 'check', '--repair', 'order', '--yes').out).toContain('nothing there')
+  })
 })
 
 describe(`content check on a hosted site (story 940, ${dialectUnderTest})`, () => {

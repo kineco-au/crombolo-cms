@@ -18,7 +18,7 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 **To be decided by the maintainer:**
 
 1. **What else a push replaces today that no change holds.** The builder lists it from `copySite` first, and each item is either held by a change, left and named, or brought to the maintainer.
-2. **An extension's own content** at install or update. Proposed: it goes live in one step, as now, so that an extension never runs without its content.
+2. **An extension's own content** at install or update. Proposed: it goes live in one step, as now, so that an extension never runs without its content. **Decided by the maintainer, 2026-12-31:** an extension installed on the site itself (the Marketplace, `crombolo extension install`, a host's install) puts its own content live with its code, in one step, as now. Its code is live as the install ends, and it doesn't run without its content. One that comes with the site's code is in that change, code and content, and goes live at its publish.
 
 **People who host Crombolo** answer whole-site pushes to their sites themselves, through `contentImport()`; what they need of it is in `1119`'s plan and is not changed by this story. The design is shown to them before it is built.
 

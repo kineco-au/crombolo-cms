@@ -6,6 +6,7 @@
 import { existsSync, type FSWatcher, readdirSync, readFileSync, statSync, watch } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { contentHash, hashedAddress } from '@crombolo/render'
+import { isPreparedPath } from './prepared-names.ts'
 
 export interface AssetRoot {
   /** Where its files are served: `/css`. */
@@ -38,7 +39,7 @@ export class SiteAssets {
       if (!existsSync(root.dir)) continue
       try {
         const watcher = watch(root.dir, { recursive: true }, (_event, name) => {
-          if (!name) return
+          if (!name || isPreparedPath(name.toString())) return
           this.#hash(root, join(root.dir, name.toString()))
           this.#onChange?.(`${root.prefix}/${name.toString().split(sep).join('/')}`)
         })

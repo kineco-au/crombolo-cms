@@ -765,8 +765,8 @@ describe(`a server stopped halfway through publishing (${dialectUnderTest}, stor
     const said = `${await new Response(child.stdout).text()}${await new Response(child.stderr).text()}`
     await child.exited
     expect(child.signalCode, said).toBe('SIGKILL')
-    // Halfway: the type's file is written, whatever the database says.
-    expect(readFileSync(join(s.root, MEMO), 'utf8')).toContain('extra')
+    // Its files are put in place once it has committed (story 1098).
+    expect(readFileSync(join(s.root, MEMO), 'utf8').includes('extra')).toBe(when === 'after')
     const admin = await another(s.root, file)
     return { admin, db: admin.server.db }
   }

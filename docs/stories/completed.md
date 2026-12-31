@@ -978,6 +978,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
 | `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
 | `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | done | — |
+| `1228` | A workflow saved on a site running older files keeps the others (0.118.0) | must | S | done | 1224 |
 | `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | done | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | done | — |
@@ -987,6 +988,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | done | 1116, 1117, 1148, 1149 |
 | `1238` | A push that would be refused says only that (0.118.0) | should | S | done | — |
+| `1229` | A type saved in Main stops no other server (0.118.0) | must | S | done | — |
+| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | done | 1133 |
+| `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
@@ -1039,6 +1043,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | done | — |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | done | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | done | 1130, 1131 |
+| `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
+| `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 
 
 ### Epic U — The Components tab

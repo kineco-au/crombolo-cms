@@ -3039,7 +3039,7 @@ crombolo content check [--repair <repair>] [--yes] [--dry-run] [--backup-taken] 
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`. |
+| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`, `order`. |
 | `--yes` | boolean | Don't ask. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
@@ -3053,6 +3053,7 @@ crombolo content check
 crombolo content check -o json
 crombolo content check --repair place --dry-run
 crombolo content check --repair recycle-bin
+crombolo content check --repair order
 ```
 
 **Output** (bounded, with `-o json`):
@@ -3070,6 +3071,10 @@ crombolo content check --repair recycle-bin
   - `problem` (string)
   - `todo` (string)
   - `repair` (string)
+  - `sharing` (array of object)
+    - `type` (string)
+    - `key` (string)
+    - `name` (string)
 - `items` (array of object)
   - `kind` (string)
   - `key` (string)

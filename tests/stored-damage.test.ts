@@ -8,7 +8,14 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { ObjectTypes } from '@crombolo/core'
-import { loadTreeSnapshot, namedInValue, storedDamage } from '@crombolo/data'
+import {
+  loadTreeSnapshot,
+  NodeRepository,
+  namedInValue,
+  planRepair,
+  storedDamage,
+  writeRepair,
+} from '@crombolo/data'
 import {
   type ContentAsked,
   type ContentFinding,
@@ -236,6 +243,120 @@ describe('a value’s references', () => {
     expect(items('Umbraco.TextBox', KEY)).toEqual([])
     expect(items('Umbraco.RichText', `<p>${KEY}</p>`)).toEqual([])
     expect(items('Umbraco.BlockList', { contentData: [{ key: KEY, values: [] }] })).toEqual([])
+  })
+})
+
+describe(`two items at one place (${dialectUnderTest}, story 1146)`, () => {
+  const beside = async (one: string, other: string) =>
+    damage(
+      s.db,
+      `UPDATE node SET sort_order = ${(await s.node(one)).sortOrder} WHERE id = ${await id(other)}`,
+    )
+  const shared = async () =>
+    (await looked())
+      .filter(({ kind }) => kind === 'same-place')
+      .map(({ item, sharing, workspace, repair }) => ({
+        of: item.name,
+        sharing: sharing?.map(({ name }) => name),
+        workspace: workspace?.name ?? null,
+        repair,
+      }))
+      .sort((a, b) => a.of.localeCompare(b.of))
+  const order = async (parent: string | null, type: string) => {
+    const at = parent ? await id(parent) : -1
+    const { items } = await new NodeRepository(s.db).children(at, type, 0, 100)
+    return items.map(({ text, sortOrder }) => `${text} ${sortOrder}`)
+  }
+
+  test('pages, media and Library items are told by what holds them, and put right as they stand', async () => {
+    const [one, two, three] = [
+      await s.page('One', { parent: s.keys.home }),
+      await s.page('Two', { parent: s.keys.home }),
+      await s.page('Three', { parent: s.keys.home }),
+    ]
+    await beside(two, one)
+    await damage(s.db, `UPDATE node SET sort_order = 7 WHERE id = ${await id(three)}`)
+    const [first, second] = [await s.media('First'), await s.media('Second')]
+    await beside(second, first)
+    await beside(s.keys.offer, await s.element('Other', s.keys.promos))
+
+    expect(await shared()).toEqual([
+      { of: 'First', sharing: ['First', 'Second'], workspace: null, repair: 'order' },
+      { of: 'Home', sharing: ['One', 'Two'], workspace: null, repair: 'order' },
+      { of: 'Promos', sharing: ['Offer', 'Other'], workspace: null, repair: 'order' },
+    ])
+    const asked: ContentAsked = askedOf(s, undefined)
+    const dry = await repairContent(asked, { repair: 'order', dryRun: true })
+    expect(dry.changes.map(({ item, from, to }) => [item.name, from, to])).toContainEqual([
+      'Three',
+      'number 7',
+      'number 2',
+    ])
+    expect(await order(s.keys.home, ObjectTypes.Document)).toEqual(['One 1', 'Two 1', 'Three 7'])
+
+    // A site in memory has no backup to take, so what the repair writes is written here.
+    await s.db.transaction(async (tx) => writeRepair(tx, await planRepair(tx, 'order')))
+    expect(await order(s.keys.home, ObjectTypes.Document)).toEqual(['One 0', 'Two 1', 'Three 2'])
+    expect(await order(null, ObjectTypes.Media)).toEqual(['Leaflet 0', 'First 1', 'Second 2'])
+    expect(await order(s.keys.promos, ObjectTypes.Element)).toEqual(['Offer 0', 'Other 1'])
+    await expectUndamaged(s.h)
+    expect(await repairContent(asked, { repair: 'order' })).toMatchObject({
+      changed: false,
+      changes: [],
+    })
+  })
+
+  test('two that are read far from each other', async () => {
+    const between = Array.from({ length: 450 }, (_, n) => ({
+      key: crypto.randomUUID(),
+      text: `Folder ${n}`,
+    }))
+    await new NodeRepository(s.db).createAll(-1, ObjectTypes.ElementContainer, between)
+    await beside(s.keys.about, await s.page('Late'))
+    expect(await shared()).toMatchObject([{ of: 'About', sharing: ['About', 'Late'] }])
+  })
+
+  test('nothing is said of what a workspace made or orders beside Main’s, or of the recycle bin', async () => {
+    const other = await s.page('Also gone')
+    await s.send('PUT', `/document/${other}/move-to-recycle-bin`, {})
+    await beside(s.keys.gone, other)
+    await beside(s.keys.team, s.keys.draft)
+    await s.send(
+      'PUT',
+      '/document/sort',
+      {
+        parent: null,
+        sorting: [
+          { id: s.keys.home, sortOrder: 0 },
+          { id: s.keys.about, sortOrder: 1 },
+        ],
+      },
+      s.keys.work,
+    )
+    expect(await shared()).toEqual([])
+  })
+
+  test('two a workspace gives one place are named in it, and left', async () => {
+    const work = `(SELECT id FROM workspace WHERE key = '${s.keys.work}')`
+    for (const key of [s.keys.home, s.keys.about])
+      await damage(
+        s.db,
+        `INSERT INTO workspace_pending (workspace_id, node_id, kind, sort_order, recorded_at) VALUES (${work}, ${await id(key)}, 'sort', 3, '2026-01-01T00:00:00.000Z')`,
+      )
+    expect(await shared()).toEqual([
+      { of: 'About', sharing: ['About', 'Home'], workspace: 'Spring', repair: null },
+    ])
+    const plan = await repairContent(askedOf(s, undefined), { repair: 'order', dryRun: true })
+    expect(plan.changes).toEqual([])
+  })
+
+  test('someone who may not open all of them isn’t told', async () => {
+    await beside(s.keys.about, s.keys.home)
+    const told = async (person: Principal) =>
+      (await checkContent(askedOf(s, person))).findings.map(({ kind }) => kind)
+    expect(await told(someone())).toEqual(['same-place'])
+    const start = { document: { root: false, keys: [s.keys.about] } } as never
+    expect(await told(someone({ start }))).toEqual([])
   })
 })
 
