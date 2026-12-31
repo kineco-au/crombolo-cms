@@ -1058,6 +1058,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | done | 1130, 1131 |
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
+| `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
 
 
 ### Epic U — The Components tab
