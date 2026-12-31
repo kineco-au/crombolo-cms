@@ -6,10 +6,11 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StopPoint } from '@crombolo/core'
-import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN } from './support/harness.ts'
+import { BACKOFFICE, type Harness, ORIGIN, V1 } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
+import { stoppable } from './support/stops.ts'
 import { openOnes, twoChanged } from './support/two-changed.ts'
 
 setDefaultTimeout(600_000)
@@ -45,6 +46,18 @@ const changesOf = async (h: Harness) =>
     .items
 
 const STOPPED = 'The server stopped before this finished. Nothing was changed. Try again.'
+
+/** Every page is approved by an administrator before it is published. */
+const LEGAL = {
+  'components/workflows/legal.ts': `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
+export const legal = workflow({
+  name: 'Legal',
+  appliesTo: { contentTypes: [contentPage] },
+  stages: [{ alias: 'legal', name: 'Legal stage', approvers: ['admin'], sendBack: 'editor' }],
+})
+`,
+}
 
 for (const beside of [false, true])
   describe(`a job whose server is killed (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1257)`, () => {
@@ -109,5 +122,46 @@ for (const beside of [false, true])
       expect(
         await s.started(async (h) => [(await ended(h, 'staging-again')).state, await openOnes(h)]),
       ).toEqual(['done', ['Spring']])
+    })
+
+    test('a publish without approval leaves its request to be approved as it was', async () => {
+      const s = await stoppable(cleanup, beside, LEGAL)
+      const send = (method: string, path: string, body: unknown, workspace?: string) =>
+        s.h.call(path, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+          },
+          body: JSON.stringify(body),
+        })
+      const opened = await send('POST', `${API}/workspaces`, { name: 'Spring' })
+      const { key } = (await opened.json()) as { key: string }
+      const type = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
+      const page = {
+        documentType: { id: type },
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Spring' }],
+      }
+      expect((await send('POST', `${V1}/document`, page, key)).status).toBe(201)
+      const asked = await send('POST', `${API}/workspaces/${key}/send`, {})
+      expect(asked.status, await asked.clone().text()).toBe(201)
+      const request = {
+        method: 'POST',
+        path: `${API}/workspaces/${key}/without-approval`,
+        body: { reason: 'A recall' },
+        job: 'without-approval-job',
+      }
+      const stands = async (h: Harness) => {
+        const { state, problem } = await ended(h, request.job)
+        const said = await h.json<{
+          request: { state: string; workflows: Array<{ state: string }> } | null
+        }>(`${API}/workspaces/${key}/request`)
+        return [state, problem?.title, said.request?.state, said.request?.workflows[0]?.state]
+      }
+      const killed = await s.killed({ point: 'publish:all-written', requests: [request] })
+      expect(killed, s.answered()).toBe(true)
+      expect(await s.started(stands)).toEqual(['failed', STOPPED, 'waiting', 'waiting'])
     })
   })
