@@ -51,12 +51,23 @@ A is recommended.
 
 ## Acceptance criteria
 
-- [ ] A site replaced by one at an earlier version draws, offers and requires all it keeps, before it is started again and after.
-- [ ] A site can be replaced by one at a lower version again, twice running, and after a release between, with nothing lost.
-- [ ] What the replace or an import's undo took away, and is brought back at a version below the old one, is live at once.
-- [ ] A site that an earlier release left with such markers is put right when it next starts, with nothing to do.
-- [ ] Two servers starting at once do it once, with no error.
-- [ ] `since` in a file still holds a field back, and so does a state that `upgrade check --fix` prepared.
-- [ ] While two releases run on one database, the older server doesn't draw what the newer added, whichever starts first.
-- [ ] Tried by a push that replaces, a pull and an undo.
-- [ ] On SQLite and Postgres, with a release note that says what an operator can do before the upgrade.
+- [x] A site replaced by one at an earlier version draws, offers and requires all it keeps, before it is started again and after.
+- [x] A site can be replaced by one at a lower version again, twice running, and after a release between, with nothing lost.
+- [x] What the replace or an import's undo took away, and is brought back at a version below the old one, is live at once.
+- [x] A site that an earlier release left with such markers is put right when it next starts, with nothing to do.
+- [x] Two servers starting at once do it once, with no error.
+- [x] `since` in a file still holds a field back, and so does a state that `upgrade check --fix` prepared.
+- [x] While two releases run on one database, the older server doesn't draw what the newer added, whichever starts first.
+- [x] Tried by a push that replaces, a pull and an undo.
+- [x] On SQLite and Postgres, with a release note that says what an operator can do before the upgrade.
+
+## Implementation
+
+- **`packages/data/src/overtaken-states.ts`.** `overtakenBy` says which of a site's states it has gone back from: those it was at (`current`, not only `prepared`), before the one it is at, with a higher version. `moveOvertakenMarkers` marks the types and fields they brought, removed ones too, with the state the site is at, and tells every server to read its content again where it moved any.
+- **`packages/schema/src/sync.ts`** calls it as a sync at the current state ends, in its transaction, and in `bringInStep`, which is where a sync with nothing new ends. So a site that already has such markers is mended at its next start, under the lock two servers starting at once share.
+- `pendingUntil` is as it was.
+- **On 0.117.1** the mend is the new file, one line in `store.ts` and three in `sync.ts`. Both files differ between the two releases, elsewhere.
+
+**The tests.** `tests/taken-to-an-earlier-version.test.ts`: all eight that need a site failed before. One in `tests/remote-cli.test.ts` for a pull and a push of a whole site, written with the mend, where the pushed-to site's marker is set by hand.
+
+**Not covered.** A site that doesn't sync its files as it starts (`CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`) is mended by its next `crombolo types sync` or upgrade. The pairs of `938` have no operation that replaces a site, so none was added.
