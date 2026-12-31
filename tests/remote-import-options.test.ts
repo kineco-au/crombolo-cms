@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { importOptions } from '../packages/server/src/import-options.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { deployedFolder, deployment, sha256 } from './support/deploying-site.ts'
@@ -29,6 +30,25 @@ const UNREADABLE: ReadonlyArray<[string, string]> = [
 ]
 const ROUTES = ['bundles', 'members-file', 'users-file'] as const
 type Route = (typeof ROUTES)[number]
+
+describe('the options an import is sent with', () => {
+  const JSON_NOT = { refused: 'Crombolo-Options is not JSON' }
+  const OBJECT_NOT = { refused: 'Crombolo-Options is not a JSON object' }
+  test.each([
+    ['none sent', null, { asked: {} }],
+    ['none asked for', '{}', { asked: {} }],
+    ['a check', CHECK, { asked: { dryRun: true } }],
+    ['cut short', CHECK.slice(0, -1), JSON_NOT],
+    ['empty', '', JSON_NOT],
+    ['words', 'dryRun', JSON_NOT],
+    ['nothing', 'null', OBJECT_NOT],
+    ['a list', '[{"dryRun":true}]', OBJECT_NOT],
+    ['a text', '"dryRun"', OBJECT_NOT],
+    ['a yes', 'true', OBJECT_NOT],
+  ] as const)('%s', (_, header, wanted) => {
+    expect(importOptions(header)).toEqual(wanted)
+  })
+})
 
 describe(`an import whose options can’t be read (${dialectUnderTest}, story 1210)`, () => {
   let here: LocalSite
