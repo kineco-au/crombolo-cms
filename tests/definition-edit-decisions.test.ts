@@ -11,6 +11,7 @@ import {
   type SchemaEditBy,
   workflowsChanged,
 } from '@crombolo/server'
+import { isDefinition } from '../packages/cli/src/support/definitions-there.ts'
 
 const MEMBER = 'member-types/customer.type.ts'
 const WORKFLOW = 'components/workflows/news.ts'
@@ -140,4 +141,20 @@ test('a language is added, changed or refused by what the site has', () => {
   expect(asked({ isoCode: 'en-US', default: false })).toBe('refused')
   expect(asked({ isoCode: '' })).toBe('refused')
   expect(asked({ isoCode: 'not a code' })).toBe('refused')
+})
+
+test('nothing but a definition of a hosted site is written here', () => {
+  for (const [key, is] of [
+    ['schema/schema.ts', true],
+    ['schema/member-types/customer.type.ts', true],
+    ['components/workflows/legal/news.ts', true],
+    ['crombolo.config.ts', false],
+    ['.env', false],
+    ['schema', false],
+    ['schema/../crombolo.config.ts', false],
+    ['schema/.hidden.ts', false],
+    ['components\\..\\..\\a.ts', false],
+    ['/etc/a.ts', false],
+  ] as const)
+    expect(isDefinition(key), key).toBe(is)
 })

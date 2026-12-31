@@ -6,6 +6,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
+import { isPathPart } from '@crombolo/core'
 import { type AnswersLost, answersLostWords } from '@crombolo/data'
 import {
   loadConfig,
@@ -82,6 +83,17 @@ export const answersRefused = (lost: readonly AnswersLost[], hint?: string): Cli
     details: lost.map(answersLostWords),
   })
 
+/** Whether a key is a definition's, `schema/…` or `components/…`, and stays within those. Pure. */
+export const isDefinition = (key: string): boolean => {
+  const [area, ...rest] = key.split('/')
+  return (
+    (area === 'schema' || area === 'components') &&
+    rest.length > 0 &&
+    key.endsWith('.ts') &&
+    rest.every((part) => isPathPart(part) && !part.startsWith('.'))
+  )
+}
+
 /** The hosted site's definitions, where `--profile` names one; undefined to act here. */
 export async function definitionsThere(
   flags: ThereFlags,
@@ -121,8 +133,9 @@ export async function definitionsThere(
   const root = mkdtempSync(join(tmpdir(), 'crombolo-there-'))
   try {
     for (const [key, text] of Object.entries(files)) {
+      // The site is another machine: nothing but its definitions is written, and only in this folder.
+      if (!isDefinition(key)) continue
       const file = join(root, ...key.split('/'))
-      if (relative(root, file).startsWith('..')) continue
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, text)
     }
