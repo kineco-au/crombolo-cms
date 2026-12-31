@@ -36,6 +36,7 @@ Decided:
 4. An undo of an import takes the folder it made, as decided. `1293` may do this already: the two Library pairs are run again with it first. `docs/changes.md` says that one thing.
 5. Where a later change stands in the way that is undone already, the refusal says so and names its undo, in place of asking for it to be reverted. Provisional: “Nothing to undo: “Work 64” changed “First” after this, and “Undo Work 64” has undone that already.”
 6. A change whose undo is published offers no *Undo*, in the back office and in what `crombolo changes` lists as undoable. Found by `tests/browser/change-undo.browser.ts`: the change's page says “Undone by Undo Hours …” and still offers *Undo*, which answers only “Changed again since”. `mayUndo` (`packages/server/src/changes-api.ts`) asks what somebody may do, and not whether an undo stands.
+7. An undo takes the blueprints' folders the change made, as it takes Library folders (`1293`). They have no recycle bin, so the undo's workspace holds their deletion. Today they stay (`foldersTaken` in `library-folder-change.ts` passes over them), and an import of nothing but such folders answers “Nothing it changed is left to undo.”
 
 **Commands.** None is added: `crombolo revert` goes through the same route. **Operations.** None is added. The pairs and sequences of `938` hold an undo to these rules.
 
@@ -48,4 +49,5 @@ Decided:
 - [ ] The two Library pairs, “import, then undo” in Main and “import, then make what it is in” in a workspace, find the folder in the bin with its item. A folder with something else in it stays, and is named.
 - [ ] A refusal never asks for a change to be reverted that is undone already.
 - [ ] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes.
+- [ ] The blueprints' folders a change made are gone after its undo. One with something else in it stays, and is named.
 - [ ] Tested on SQLite and Postgres.
