@@ -28,6 +28,7 @@ import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfe
 import { dialectUnderTest } from './support/db.ts'
 import { deployment } from './support/deploying-site.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -123,17 +124,20 @@ async function site({ type, files = {}, pages = [], version, config = {} }: Site
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias(type))?.key as string
   const keys: string[] = []
-  for (const { name, title, id } of pages) {
-    const made = await h.post(`${V1}/document`, {
-      ...(id ? { id } : {}),
-      documentType: { id: typeKey },
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: title }],
-      variants: [{ culture: null, segment: null, name }],
-    })
-    expect(made.status, await made.clone().text()).toBe(201)
-    keys.push(made.headers.get('umb-generated-resource') as string)
+  const make = async (main: Harness) => {
+    for (const { name, title, id } of pages) {
+      const made = await main.post(`${V1}/document`, {
+        ...(id ? { id } : {}),
+        documentType: { id: typeKey },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: title }],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      keys.push(made.headers.get('umb-generated-resource') as string)
+    }
   }
+  if (pages.length > 0) await inMain(h, make, { reason: 'Set up' })
   const { db } = h.server
   const roots = async () =>
     (
@@ -393,7 +397,10 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
       ...EXISTING,
       pages: [...(EXISTING.pages ?? []), { name: 'Clash', title: 'Another type', id: HOME }],
     })
-    expect((await s.h.put(`${V1}/document/${HOME}/move-to-recycle-bin`, {})).status).toBe(200)
+    await inMain(s.h, async (main) => {
+      const binned = await main.put(`${V1}/document/${HOME}/move-to-recycle-bin`, {})
+      expect(binned.status).toBe(200)
+    })
     const before = await s.whole()
     const result = await imports(s, { bundle: file, ...REPLACE })
     expect(result.runId).toBeUndefined()
@@ -578,7 +585,7 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
   }, 60_000)
 })
 
-describe(`what a replace leaves as it is here from 1222 (${dialectUnderTest})`, () => {
+describe(`what a replace leaves as it is here (${dialectUnderTest})`, () => {
   const replaced = async (theirs: Record<string, string>, mine: Record<string, string>) => {
     const file = await bundle(theirs)
     const s = await site({ ...EXISTING, files: { ...EXISTING.files, ...mine } })
@@ -587,19 +594,19 @@ describe(`what a replace leaves as it is here from 1222 (${dialectUnderTest})`, 
     return s
   }
 
-  test.todo('its workflows', async () => {
+  test('its workflows', async () => {
     const s = await replaced(workflowOf('sign', 'contentPage'), workflowOf('check'))
     expect(s.has('components/workflows/check.ts')).toBe(true)
     expect(s.has('components/workflows/sign.ts')).toBe(false)
   }, 60_000)
 
-  test.todo('its member types', async () => {
+  test('its member types', async () => {
     const s = await replaced(memberTypeOf('theirs'), memberTypeOf('mine'))
     expect(s.has('schema/member-types/mine.type.ts')).toBe(true)
     expect(s.has('schema/member-types/theirs.type.ts')).toBe(false)
   }, 60_000)
 
-  test.todo('its user groups', async () => {
+  test('its user groups', async () => {
     const s = await replaced(groupOf('theirs'), groupOf('mine'))
     expect(s.has('schema/user-groups/mine.ts')).toBe(true)
     expect(s.has('schema/user-groups/theirs.ts')).toBe(false)

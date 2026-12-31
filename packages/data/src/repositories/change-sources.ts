@@ -163,7 +163,12 @@ export class ChangeSourceRepository {
       )
       .execute()
     const names = new Map(runs.map(({ id, name }) => [normaliseUuid(id), name]))
-    return new Map(made.map(({ key, id }) => [key, { id, name: names.get(id) ?? null }]))
+    return new Map(
+      made.flatMap(({ key, id }) => {
+        const name = names.get(id)
+        return name === undefined ? [] : [[key, { id, name }]]
+      }),
+    )
   }
 
   /** By a change's id, the undo of it that was published and has not itself been undone. */

@@ -126,7 +126,6 @@ import {
   type KeptDictionary,
   keepCoveredFiles,
   keepDictionary,
-  keepSiteWorkflows,
   keptDictionary,
   leftOutOfChange,
   migrationChanges,
@@ -205,9 +204,11 @@ import {
   pruneSite,
   type ReplaceMode,
   recordPruned,
+  replacingWith,
   requiresProblems,
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
+import type { LeftHere } from './sites-own.ts'
 import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import {
@@ -658,6 +659,8 @@ export interface ContentCheckResult {
   provenance: ProvenanceResult
   /** Applied, but a person should know why: unsigned or untrusted, outside production (story 316). */
   signatureWarning?: string
+  /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
+  left?: LeftHere[]
   /** Nothing outstanding: the bundle would import cleanly. */
   clean: boolean
   /** Story 490: media files here this bundle would replace, and those it may not. */
@@ -923,7 +926,9 @@ export async function checkBundleContent(
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
   const prepared = await transferOptions(db, config, read, input)
   const inBin = prepared.under?.trashed === true
-  const whole = input.replace ? keepSiteWorkflows(config, read.carried) : read.carried
+  const { carried: whole, left } = input.replace
+    ? await replacingWith(db, config, read.carried)
+    : { carried: read.carried, left: [] }
   const found = await coveredOf(db, read.set, prepared.under, input.replace, {
     config,
     carried: whole,
@@ -1035,6 +1040,7 @@ export async function checkBundleContent(
       : {}),
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
+    ...(left.length > 0 ? { left } : {}),
     clean: check.outstanding.length === 0 && media.refused.length === 0,
     media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,
@@ -1122,6 +1128,8 @@ export interface ContentImportResult {
    * Main, the code it left as it is here.
    */
   notStaged?: string[]
+  /** Story 1222: the site's member types, user groups and workflows that the file has otherwise, left as they are. */
+  left?: LeftHere[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1315,7 +1323,9 @@ async function installBundleContentAs(
     return refuse(['only a whole-site file (crombolo site export) can replace a site'])
   const missing = requiresProblems(manifest, config.siteDir)
   if (missing.length > 0) return refuse(missing)
-  if (replace) carried = keepSiteWorkflows(config, carried)
+  let left: LeftHere[] = []
+  if (replace)
+    ({ carried, left } = await replacingWith(db, config, carried, input.firstContent === true))
   // Story 459: an extension's root and the keys it ships, before anything is written.
   const extension = bundle.package.bundleType === 'extension' ? bundle.package : undefined
   const shippedPages = set.nodes
@@ -1448,6 +1458,7 @@ async function installBundleContentAs(
       ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
       ...(staged?.deletes ? { deletes: staged.deletes } : {}),
       ...(staged?.edits ? { edits: staged.edits } : {}),
+      ...(left.length > 0 ? { left } : {}),
       covered: coveredAll,
       provenance,
     }
@@ -1783,6 +1794,7 @@ async function installBundleContentAs(
     blobs: placed,
     published: result.published.length,
     publishFailures: result.publishFailures,
+    ...(left.length > 0 ? { left } : {}),
     ...(result.timesLeft.length > 0 ? { timesLeft: result.timesLeft } : {}),
     ...(withoutApproval.length > 0 ? { withoutApproval } : {}),
     problems: [

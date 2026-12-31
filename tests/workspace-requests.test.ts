@@ -982,7 +982,7 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
     await s.ok(await s.send(key), 201)
   })
 
-  test("a whole site's file replacing Main's workflow applies its onChange (story 689)", async () => {
+  test("a whole site's file leaves Main's workflow, and what waits on it (story 1222)", async () => {
     const changed = workflow('legalReview', 'Legal again', 'policy', 'legal').replace(
       'scheduling: true,',
       "scheduling: true,\n  onChange: 'withdraw',",
@@ -1005,9 +1005,8 @@ describe(`a workflow changed in Main reaches a waiting workspace (${dialectUnder
       skipWorkflows: true,
     })
     expect(installed.problems).toEqual([])
-    const { request, past } = await s.request(key)
-    expect(request).toBeNull()
-    expect(past[0]?.outcome).toBe('Withdrawn: the workflow "Legal again" changed.')
+    expect(installed.left).toEqual([{ kind: 'workflow', name: 'legalReview', how: 'differs' }])
+    expect((await s.request(key)).request?.state).toBe('waiting')
   })
 
   test('deleted: its requests are named as it is deleted, accepted, then withdrawn', async () => {

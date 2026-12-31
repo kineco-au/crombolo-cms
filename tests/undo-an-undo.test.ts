@@ -5,13 +5,16 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   ChangeRepository,
+  ChangeSourceRepository,
   DocumentRepository,
   NodeRepository,
   TransferRunRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { twoCopies } from './support/two-copies.ts'
 import { undo, undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -230,6 +233,72 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
     expect(waiting.items.find((one) => one.workspaceKey === change?.key)?.undoes?.id).toBe(id)
     const { items } = await s.read<{ items: Said[] }>(CHANGES)
     expect(items.find((one) => one.id === id)?.undoneBy).toBeUndefined()
+  })
+
+  test('what is kept of a published undo is no change waiting, and no workspace', async () => {
+    const key = await page('Kept')
+    const here = await s.opened()
+    await s.change('document', key, s.fresh('Newer'), here)
+    await s.publishing(here)
+    const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
+    const seen = async () => ({
+      waiting: await Promise.all(
+        ['open', 'scheduled', 'not-published'].map(
+          async (state) =>
+            (await s.read<{ total: number }>(`${CHANGES}?state=${state}&take=200&others=true`))
+              .total,
+        ),
+      ),
+      workspaces: (await new WorkspaceRepository(s.db).all())
+        .filter((w) => w.state === 'open')
+        .map((w) => w.key),
+      staged: await s.db.q.selectFrom('change_source_staged').select('source').execute(),
+    })
+    const before = await seen()
+    const { workspace } = await s.read<{ workspace?: { key: string } }>(
+      `${CHANGES}/${await inTheBackOffice(id)}`,
+    )
+    const sources = new ChangeSourceRepository(s.db)
+    expect(await sources.base(`undo:${id}`)).toBeDefined()
+    expect(await seen()).toEqual(before)
+    expect(await sources.stagedAllFrom(`undo:${id}`)).toEqual([])
+    expect(await sources.base(`import:${id}`)).toBeUndefined()
+    expect(before.workspaces).not.toContain(workspace?.key)
+    // Its page deleted for good, each still names the other.
+    const gone = await s.opened()
+    await s.ok('DELETE', `/document/${key}`, undefined, gone)
+    await s.publishing(gone)
+    expect(await s.read(`${CHANGES}/${id}`)).toHaveProperty('undoneBy')
+  })
+
+  test('taken by another site, neither says the other there', async () => {
+    const copies = await twoCopies('pages')
+    try {
+      const { first, second } = copies
+      await copies.published(async (here) =>
+        first.make('document', first.fresh('Carried'), null, here),
+      )
+      const id = (await first.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id
+      const said = async (site: OperationsSite) =>
+        (
+          await site.read<{ items: Array<{ undoes?: object; undoneBy?: object }> }>(
+            `${CHANGES}?take=2`,
+          )
+        ).items.map((one) => [one.undoes !== undefined, one.undoneBy !== undefined])
+      expect(await copies.take()).toMatchObject({ status: 200, conflicts: [] })
+      await undone(first.h, id as string)
+      expect(await copies.take()).toMatchObject({ status: 200, conflicts: [] })
+      expect(await said(first)).toEqual([
+        [true, false],
+        [false, true],
+      ])
+      expect(await said(second)).toEqual([
+        [false, false],
+        [false, false],
+      ])
+    } finally {
+      await copies.close()
+    }
   })
 
   test('a page beneath one an import moved to the bin comes and goes with it', async () => {

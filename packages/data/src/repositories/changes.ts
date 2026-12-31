@@ -191,6 +191,17 @@ const appliedChangeOf = (r: {
   appliedAt: DbDate.fromDb(r.finished_at) ?? DbDate.fromDb(r.started_at) ?? new Date(0),
 })
 
+/**
+ * The key a change goes to another site by: an import's is its bundle's id. The undo of one from
+ * before story 1082 has none kept, and is known by its run's.
+ */
+const travellingKey = (r: {
+  id: unknown
+  change_key: unknown
+  bundle_id: unknown
+  direction: unknown
+}): string => String(r.change_key ?? (r.direction === 'revert' ? r.id : r.bundle_id))
+
 export interface ChangeItem {
   id: number
   changeId: string
@@ -340,17 +351,22 @@ export class ChangeRepository {
     // Story 685: an import is known by its bundle's id, as the site's changes name it.
     const made = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select(['change_key', 'bundle_id'])
+      .select(['id', 'change_key', 'bundle_id', 'direction'])
       .where((eb) =>
         eb.or([
           eb('change_key', 'in', wanted),
           eb.and([eb('change_key', 'is', null), eb('bundle_id', 'in', wanted)]),
+          eb.and([
+            eb('change_key', 'is', null),
+            eb('direction', '=', 'revert'),
+            eb('id', 'in', wanted),
+          ]),
         ]),
       )
       .execute()
     return new Set([
       ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
-      ...made.map((r) => String(r.change_key ?? r.bundle_id)).filter((k) => !fromElsewhere.has(k)),
+      ...made.map(travellingKey).filter((k) => !fromElsewhere.has(k)),
     ])
   }
 
@@ -367,7 +383,7 @@ export class ChangeRepository {
     const fromElsewhere = new Set(applied.map((r) => String(r.change_key)))
     const made = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select(['change_key', 'bundle_id'])
+      .select(['id', 'change_key', 'bundle_id', 'direction'])
       .where('status', '<>', EXPECTED)
       .where((eb) =>
         eb.or([eb('change_kind', 'is', null), eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS])]),
@@ -376,9 +392,7 @@ export class ChangeRepository {
     return [
       ...new Set([
         ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
-        ...made
-          .map((r) => normaliseUuid(String(r.change_key ?? r.bundle_id)))
-          .filter((k) => !fromElsewhere.has(k)),
+        ...made.map((r) => normaliseUuid(travellingKey(r))).filter((k) => !fromElsewhere.has(k)),
       ]),
     ].sort()
   }
@@ -1687,7 +1701,12 @@ export class ChangeRepository {
       id: String(row.id),
       kind: (row.change_kind as ChangeSource | null) ?? 'bundle',
       name: (row.name as string | null) ?? (row.bundle_label as string | null) ?? null,
-      key: String(row.change_key ?? row.bundle_id),
+      key: travellingKey({
+        id: row.id,
+        change_key: row.change_key,
+        bundle_id: row.bundle_id,
+        direction: row.direction,
+      }),
       madeBy: (row.made_by as string | null) ?? null,
       appliedBy: (row.applied_by as string | null) ?? null,
       workspaceKey: (row.workspace_key as string | null) ?? null,
@@ -1983,6 +2002,24 @@ export class ChangeRepository {
     return this.#items({ path })
   }
 
+  /**
+   * Story 1082: the changes another needs, as another site may have them: one that imports a
+   * bundle again needs only that the bundle was imported, which a site may have done by itself.
+   */
+  async asNeeded(keys: readonly string[]): Promise<string[]> {
+    const bundles = new Map<string, string>()
+    for (const some of inChunks(new Set(keys.map(normaliseUuid))))
+      for (const row of await this.#db.q
+        .selectFrom('content_transfer_run')
+        .select(['change_key', 'bundle_id'])
+        .where('change_key', 'in', some)
+        .where('direction', '=', 'import')
+        .where('change_kind', 'in', ['bundle', 'replace'])
+        .execute())
+        bundles.set(String(row.change_key), String(row.bundle_id))
+    return keys.map((key) => bundles.get(normaliseUuid(key)) ?? key)
+  }
+
   /** Each file's change before the one named, by its key, read for all the files at once. */
   async changeBefore(paths: readonly string[], changeId: string): Promise<Map<string, string>> {
     const earlier = new Map<string, string>()
@@ -2004,7 +2041,7 @@ export class ChangeRepository {
     for (const some of inChunks(new Set(earlier.values())))
       for (const row of await this.#db.q
         .selectFrom('content_transfer_run')
-        .select(['id', 'change_key', 'bundle_id'])
+        .select(['id', 'change_key', 'bundle_id', 'direction'])
         .where('id', 'in', some)
         .where((eb) =>
           eb.or([
@@ -2013,7 +2050,7 @@ export class ChangeRepository {
           ]),
         )
         .execute())
-        keys.set(String(row.id), String(row.change_key ?? row.bundle_id))
+        keys.set(String(row.id), travellingKey(row))
     return new Map(
       [...earlier].flatMap(([path, run]) => {
         const key = keys.get(run)
