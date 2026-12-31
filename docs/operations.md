@@ -898,12 +898,14 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
-**A change may take up to 30 seconds to answer.** Exporting, staging, previewing and publishing one
-send nothing until they are done, so the server lets those requests wait 30 seconds, where others
-keep its usual 10 (story 607). It is a limit, not the time to expect. A proxy or load balancer in
-front of the site has a limit of its own: give it 30 seconds or more. When a connection closes
-first, the staging or publish goes on at the site, and the command says so: look at
-`crombolo workspace list` or `crombolo changes` before trying again.
+**A large change can take minutes to answer.** Publishing, undoing, staging, importing, deleting and
+what each of them would do send nothing until they are done. The server doesn't close such a connection
+first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
+for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
+seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
+seconds: raise it where changes are large. When a connection closes first, the work goes on at the
+site, whatever the screen or the command says of it: look at *Changes*, `crombolo workspace list` or
+`crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
@@ -1391,6 +1393,8 @@ it does in a site's own folder, and says the same.
 - **The site has to offer it.** One on an older crombolo is told apart before anything is sent.
 - **A lost connection** is asked again once by the command itself where that is safe, saying so.
   Otherwise it says the change may have gone in, and which command shows whether it did.
+- **`content check --repair order`** gives items that share a place in the order one each, on a hosted site too (story `1146`,
+  [Checking the content](diagnostics.md#checking-the-content)).
 - **CI cannot do any of this,** as each acts for a person. `content check`, `dictionary list` and
   the other reads it may.
 
@@ -2519,7 +2523,9 @@ A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
 poll. Everything an editor does to pages, media, the Library, types, templates, code
 and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
-too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
+too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A command
+that changes types, components or settings (`types update`, `components new`, `seo set`) goes ahead too, so that what keeps a site
+from starting can be put right; what it saves while a backup is put back may be lost. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. A content
 import writes pages as an editor does, so it is refused too: resume before importing

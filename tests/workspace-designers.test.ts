@@ -319,6 +319,166 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     ])
   }, 20_000)
 
+  test.each([
+    ['of the form', CONTACT_KEY, 409],
+    ['stored over its type with no form', undefined, 409],
+    ['of a form since deleted', '9c4a7d1e-0002-4b2a-9f31-6d8e2c5a7b92', 200],
+    ['of none', null, 200],
+  ])(
+    'a form field renamed, with an entry %s (1240)',
+    async (_, formKey, status) => {
+      const { h, send, opened } = await site()
+      const answers = await new ContentTypeRepository(h.server.db).byAlias('contactUsAnswers')
+      const entries = new FormEntryRepository(h.server.db)
+      const kept =
+        formKey === null
+          ? undefined
+          : await entries.create({
+              formKey: formKey ?? String(answers?.key),
+              formAlias: 'contactUs',
+              culture: null,
+              pageKey: null,
+              ipHash: null,
+              userAgent: null,
+              values: [{ fieldAlias: 'note', values: ['Call me'] }],
+            })
+      const sale = await opened('Spring sale')
+      const type = `${V1}/document-type/${answers?.key}`
+      const model = (await (await send('GET', type, undefined, sale.key)).json()) as {
+        properties: Array<{ alias: string; id: string }>
+      }
+      const properties = model.properties.map((property) =>
+        property.alias === 'note' ? { ...property, alias: 'message' } : property,
+      )
+      const saved = await send('PUT', type, { ...model, properties }, sale.key)
+      expect(saved.status, await saved.clone().text()).toBe(200)
+
+      const published = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
+      expect(published.status, await published.clone().text()).toBe(status)
+      if (status === 409) {
+        expect(await blockers(published)).toContain('property-renamed:contactUsAnswers.note')
+        const accepted = { accept: ['property-renamed'] }
+        const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, accepted)
+        expect(merged.status).toBe(200)
+      }
+      const now = (await (await send('GET', type)).json()) as typeof model
+      expect(now.properties.find(({ alias }) => alias === 'message')?.id).toBe(
+        model.properties.find(({ alias }) => alias === 'note')?.id as string,
+      )
+      if (kept)
+        expect((await entries.byId(kept.id))?.values).toMatchObject([
+          { fieldAlias: 'note', values: ['Call me'] },
+        ])
+    },
+    20_000,
+  )
+
+  test('what is asked says how many entries have an answer to it (1244)', async () => {
+    const { h, send, opened } = await site()
+    const answers = await new ContentTypeRepository(h.server.db).byAlias('contactUsAnswers')
+    const entries = new FormEntryRepository(h.server.db)
+    const sent = (...values: Array<{ fieldAlias: string; values: string[] }>) =>
+      entries.create({
+        formKey: CONTACT_KEY,
+        formAlias: 'contactUs',
+        culture: null,
+        pageKey: null,
+        ipHash: null,
+        userAgent: null,
+        values,
+      })
+    await sent({ fieldAlias: 'note', values: ['Secret words', 'more'] })
+    await sent({ fieldAlias: 'note', values: [''] }, { fieldAlias: 'email', values: ['a@b.c'] })
+    await sent({ fieldAlias: 'email', values: ['b@b.c'] })
+    const type = `${V1}/document-type/${answers?.key}`
+    interface Model {
+      alias: string
+      properties: Array<{ alias: string }>
+    }
+    interface Plan {
+      files: { items: Array<{ id: string; says: string }> }
+      toAccept: Array<{
+        id: string
+        says: string
+        accept: string
+        loses?: string
+        entries?: number
+      }>
+    }
+    const planned = async (key: string) =>
+      (await (await send('GET', `${WORKSPACES}/${key}/publish`)).json()) as Plan
+    const asked = async (name: string, change: (model: Model) => Partial<Model>) => {
+      const sale = await opened(name)
+      const model = (await (await send('GET', type, undefined, sale.key)).json()) as Model
+      const saved = await send('PUT', type, { ...model, ...change(model) }, sale.key)
+      expect(saved.status, await saved.clone().text()).toBe(200)
+      const plan = await planned(sale.key)
+      const [one, ...others] = plan.toAccept
+      expect(others).toEqual([])
+      const { id, loses, entries: counted } = one as Plan['toAccept'][number]
+      expect(plan.files.items.find((item) => item.id === id)).toMatchObject({
+        loses: loses as string,
+        entries: counted as number,
+      })
+      expect(one?.says).toEndWith(` ${loses}.`)
+      expect(JSON.stringify(plan)).not.toContain('Secret words')
+      const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
+      expect(refused.status).toBe(409)
+      expect(await blockers(refused)).toContain(loses as string)
+      return { key: sale.key, id, loses, entries: counted }
+    }
+    const without = (alias: string) => (model: Model) => ({
+      properties: model.properties.filter((p) => p.alias !== alias),
+    })
+    const renamed = (alias: string) => (model: Model) => ({
+      properties: model.properties.map((p) => (p.alias === alias ? { ...p, alias: 'other' } : p)),
+    })
+    const one = { loses: '1 entry has an answer to it', entries: 1 }
+    expect(await asked('One', without('note'))).toMatchObject(one)
+    expect(await asked('Two', renamed('note'))).toMatchObject(one)
+    const kept = await asked('Three', renamed('email'))
+    expect(kept).toMatchObject({ loses: '2 entries have an answer to it', entries: 2 })
+    expect(await asked('Four', () => ({ alias: 'enquiry' }))).toMatchObject({
+      id: 'type-renamed:contactUsAnswers',
+      loses: '3 entries were sent with it',
+      entries: 3,
+    })
+    // Accepted as it was, with another entry sent since.
+    const accept = (await planned(kept.key)).toAccept.map((loss) => loss.accept)
+    await sent({ fieldAlias: 'email', values: ['c@b.c'] })
+    const published = await send('POST', `${WORKSPACES}/${kept.key}/publish`, { accept })
+    expect(published.status, await published.clone().text()).toBe(200)
+    // The answers are under the name the field had.
+    expect(await asked('Five', without('other'))).toMatchObject({
+      loses: 'No entries have an answer to it',
+      entries: 0,
+    })
+  }, 30_000)
+
+  test('and a type removed says how many were sent with it (1244)', async () => {
+    const { h, send, opened, file } = await site()
+    const types = new ContentTypeRepository(h.server.db)
+    const news = await types.byAlias('news')
+    await new FormEntryRepository(h.server.db).create({
+      formKey: String(news?.key),
+      formAlias: 'news',
+      culture: null,
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [],
+    })
+    const sale = await opened('Spring sale')
+    const gone = await send('DELETE', `${V1}/document-type/${news?.key}`, undefined, sale.key)
+    expect(gone.status, await gone.clone().text()).toBe(200)
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
+    expect(refused.status).toBe(409)
+    const said = await blockers(refused)
+    expect(said).toContain('can be brought back. 1 entry was sent with it.')
+    expect(said).not.toContain('No pages')
+    expect(existsSync(file('content-types', 'news.type.ts'))).toBe(true)
+  }, 20_000)
+
   test('a workflow with a request waiting is accepted first', async () => {
     const { h, send, file } = await site()
     await h.server.db.q

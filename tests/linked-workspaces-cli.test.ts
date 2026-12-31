@@ -424,6 +424,36 @@ describe('a linked workspace from the command line (story 730)', () => {
   }, 120_000)
 })
 
+describe('a first push the other site would refuse (story 1238)', () => {
+  test('without --yes says only that, and nothing is opened there', () => {
+    writeFiles(at('a'), {
+      'components/content-types/notePage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const notePage = pageType({ name: 'Note', allowAtRoot: true, properties: {} })
+`,
+      'components/content-types/notePage.tsx': 'export default () => <main />\n',
+    })
+    const synced = cli('a', ['types', 'sync'])
+    expect(synced.code, synced.all).toBe(0)
+    const into = ['--workspace', 'Notes', '--new']
+    ok('a', 'content', 'new', '/Note', '--type', 'notePage', ...into)
+
+    const first = ['workspace', 'push', 'Notes', '--to', 'c']
+    const dry = cli('a', first)
+    expect(dry.code, dry.all).toBe(8)
+    expect(dry.all).toMatch(/refused {2}.*notePage/)
+    expect(dry.all).toContain('c.example could not take it. Nothing was sent.')
+    expect(dry.all).not.toContain('would open')
+    expect(dry.all).not.toContain('--yes sends it')
+    const { error } = JSON.parse(cli('a', [...first, '-o', 'json']).all) as {
+      error: { details?: { conflicts?: Array<{ says: string }> } }
+    }
+    expect(error.details?.conflicts?.[0]?.says).toContain('notePage')
+    expect(linkOf('a', 'Notes')).toBeUndefined()
+    expect(json<Listed>('c', 'workspace', 'list').items.some((w) => w.name === 'Notes')).toBe(false)
+  }, 120_000)
+})
+
 describe('what the command line says of a link', () => {
   test('what each side lacks, the other end closed, or not asked', () => {
     expect(linkWords({ toSend: 2, toBring: 1 })).toBe('2 to send, 1 to bring in')

@@ -186,11 +186,15 @@ export default class WorkspacePush extends BaseCommand {
         `Rename yours and push again: crombolo workspace rename "${chosen.name}" <new-name>${siteArgs(flags)}`,
       )
     if (!flags.yes) {
+      if (answered.status === 409) {
+        for (const c of body.conflicts ?? []) this.say(`  refused  ${c.says}`)
+        this.fail('refused', `${there.site} could not take it. Nothing was sent.`, undefined, {
+          conflicts: body.conflicts ?? [],
+        })
+      }
       for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
       sayActions(this, body.actions)
       for (const f of body.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
-      for (const c of answered.status === 409 ? (body.conflicts ?? []) : [])
-        this.say(`  refused  ${c.says}`)
       for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
       const name = body.name ?? chosen.name
       this.say(`  would open "${name}" there, ${landing}`)

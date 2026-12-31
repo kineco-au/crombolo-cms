@@ -405,6 +405,10 @@ wrote it.
   So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
 - **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
   its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`), and not even that where nothing is made of it (story `1166`).
+- **A field renamed is told as renamed** (story `1242`): a publish pairs a type's fields by key, the derived one where the
+  file states none, then by alias (`fieldsPaired`, `fields-paired.ts`), as the sync does. So one removed beside a new one is
+  told as both. A type renamed whose old name another takes is told as renamed and as added, and one renamed to the name of
+  one deleted as renamed and as removed (`cameFrom`, `definition-identity.ts`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -1573,7 +1577,7 @@ tree's lock:
   `files.items` with its class and the pages a lossy one touches
   ([schema-as-code](schema-as-code.md)). Nothing is asked for a type nothing is made of, one with none in the
   bin or in blocks either: it, its fields and its template can be renamed or removed, and nothing warns of a
-  component that still uses the old name (story `1166`). A value the workspace gave a property Main has
+  component that still uses the old name (story `1166`). A form's entries count, so a field visitors have answered is asked about (story `1240`). A value the workspace gave a property Main has
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
   kept on the retired property, and comes back if the property is restored. It is asked whatever the
   workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and
@@ -1906,7 +1910,7 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
   together, without approval, the last approval, a change applied, site code, and the timer. A time of its
   own is refused too.
 - **Published** in one `runWorkspaceMerge` over all of them: one transaction, one change named after the
-  release and one note of the files written ("Stopped halfway", below). The release is marked published, and each request
+  release and one note for each workspace's files ("Stopped halfway", below). The release is marked published, and each request
   ended, in that transaction, so two servers or two people publish it once. Each workspace raises
   `Crombolo.WorkspacePublished` as it would alone. Undoing it is undoing its change.
 - **Scheduled,** it follows "Scheduled" and "In the way" above, for all of it. The release's row holds the time,
@@ -1978,19 +1982,29 @@ The *Releases* tab lists the releases, what has a time and what went live.
   scheduled sends none: it shows when the list is next read.
 - **At the command line,** `release list` and `workspace list --scheduled` read the same rows. Times are in UTC there.
 
-### Stopped halfway (story 788)
+### Stopped halfway (stories 788, 1098)
 
-The rows of a publish are one transaction, and its files are not. So before the first file is written each
-file's text before and after is noted in `.crombolo/publishing` in the site's folder
-(`publish-journal.ts`), and the note goes once the publish has ended. A server stopped between leaves the note.
-The next server to start on that folder, publish or run the timer reads it under the schema lock: a
-workspace the database says is published has its files finished, and any other has them put back. A file
-someone has changed since is left alone. The note names its database by the id each is given as a server
-first starts on it (`Crombolo.DatabaseId` in `key_value`), and a server on another database that shares the
-folder leaves it alone: the schema lock is one database's. The same holds for a publish by hand, several together,
-and a change reverted, which is known by its own record.
+The rows of a publish are one transaction, and its files are not. So a publish goes in this order, for one by hand, by its time,
+several together, and a change undone:
 
-The media files a published change brings are finished the same way, from a note in the database (story 960,
+1. **Before the commit** each file that changes is written beside its place, as `.<name>.<id>….new`, and one that is to go gets an empty `.<name>.<id>….gone`
+   (`prepared-files.ts`). The site, its list of files and `crombolo dev` leave such names out.
+2. **In the transaction** goes a note in the journal (`unfinished_work`): each file with its text before and after
+   ([architecture.md](architecture.md), "Work that writes the database and files").
+3. **After the commit,** still under the schema lock, each file is renamed into place, and then what follows is done: the schema store, the other servers told, open workspaces told of a conflict.
+
+**A server stopped before the commit** leaves the publish not made. The files under other names go as a server next starts in that folder, with the folders made for them.
+**Stopped after it,** the publish was made. The next server to start, publish, undo or run the timer puts its files in place, from the note where the prepared ones are gone.
+A file someone has changed since is left alone, and the log names it.
+
+**A server with a folder of its own** finishes the note there. When the stopped one starts again, or another in its folder next compares the files with the site's list, there is no note, so it puts a prepared file in place where its text is what the site lists for that path and the file there is as it was before
+(`nextForPrepared`, `prepared-names.ts`). The name holds the start of the database's id, and another database's on the same folder is left alone.
+
+**Between the commit and the last rename** the database has the new types and a template can still be the old one: for milliseconds, or until the next server after a stop.
+
+A note 0.117.0 or before left in `.crombolo/publishing` is finished after the upgrade (`publish-journal.ts`). Nothing writes one any more.
+
+The media files a published change brings are finished the same way, from a note of their own (story 960,
 [changes.md](changes.md), "A change's media").
 
 ### All live or not at all (story 1000)
@@ -1998,15 +2012,15 @@ The media files a published change brings are finished the same way, from a note
 The same holds for a publish and for undoing a change.
 
 - **A file that can't be written** (a full disk, one the server may not write) refuses it with 409: *<file> can't be written on the site's server, so nothing was
-  changed.* Those written before it are put back at once, each only while it is still as it was written. One that can't be put back either
-  keeps the note, and is tried again by the next publish and each minute.
-- **Once the database has it, it was made,** and is answered so whatever fails after it. What follows (the schema store, media files, redirects, caches) is done one thing at a time, so one
-  that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock. The
-  note stays with `placed`, so that another server gives the schema store what it lacks if this one stops: the files as they are on disk then, never as the publish left them.
+  changed.* No file of the site was touched: those prepared before it are taken away.
+- **Once the database has it, it was made,** and is answered so whatever fails after it. What follows is done one thing at a time, so one
+  that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock.
+- **A file that can't be put in place then** waits the same way. Until it is there nothing else that changes files is published or undone: 409, *The files of an earlier change are still being put in place on the site’s server, so nothing was changed.*
+  `crombolo health` names it under “Work cut short”.
 - **An answer lost as it commits,** a connection closed at that moment, is not taken for a failure. The database is asked first, waiting for the rows the publish locked. Where it can't be asked
-  after three tries the files stay, and the note has the next recovery ask again.
-- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later. Notes are taken oldest first.
-- **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself: what another publish has half written is not recorded as a change made outside the back office.
+  after three tries, the prepared files stay, and the note, if it is there, is finished within the minute.
+- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later.
+- **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself, and waits for files still to be put in place: neither is recorded as a change made outside the back office.
 
 ### Open at the upgrade (story 793)
 

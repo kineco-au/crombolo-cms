@@ -52,4 +52,5 @@ An import made before the files of changes were kept can't be carried whole; it 
 - [ ] Each sequence kept for these passes and is off the list, and stays as a test.
 - [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [ ] The pairs and sequences undo the files of an import too, and a file saved between an import and its undo joins them (from `1139`).
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

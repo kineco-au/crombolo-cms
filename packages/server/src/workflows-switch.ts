@@ -29,6 +29,8 @@ export interface WorkflowsSwitchOptions {
   readOnly?: () => string | undefined
   /** Workspaces sent for approval, where workspaces are on. */
   requests?: () => WorkspaceRequests | undefined
+  /** The files brought level with Settings before one is written (story 1228). */
+  level: () => Promise<unknown>
   /** The workflows synced again from their files once one is written or removed. */
   sync: () => Promise<unknown>
   onChanged?: () => Promise<void>
@@ -111,6 +113,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
 
   /** A workflow's file written again with `enabled` as asked. */
   async function writeEnabled(alias: string, enabled: boolean): Promise<void> {
+    await options.level()
     const set = loaded()
     const workflow = (set.set.workflows ?? []).find((w) => w.alias === alias)
     const file =

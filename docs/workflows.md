@@ -157,8 +157,11 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **Files from before the save start the site too,** deployed at the same version and revision, as
   from CI. The workflow in Settings stands, or its deletion does, and what waits under it still
   waits. The log warns at each such start, naming the file to bring into the site's code: a
-  deployment with a new version and without it removes the workflow. Bring it in before another
-  workflow is changed in Settings too, as a save there reads them all from the files.
+  deployment with a new version and without it removes the workflow.
+  Before a workflow is changed in Settings there, the older files are brought level with Settings
+  (`bringWorkflowsLevel`, story 1228), so the save changes that one alone. A workflow's *Source*
+  shows what Settings has. Files changed by hand are not those last synced, so they are never
+  written over, and a save reads the workflows from them as they are.
   Only the files the site was last synced from are taken so (`Crombolo.SchemaOlderFiles` in
   `key_value`, `startsOnOlderFiles` in `packages/schema/src/older-files.ts`); any other are
   refused. A start on the newer files, a restart of the site in place among them, forgets the older
@@ -596,7 +599,7 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 `packages/server/src/workspace-acceptance.ts` weighs it.
 
 - **What is listed.** Each has an `id` (`property-retired:page.subtitle`), a `title` ("Subtitle removed from Article")
-  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page or media item
+  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", "3 entries have an answer to it", or "No pages"). A page or media item
   the workspace deletes is decided with its own row where a workflow asked covers it ([below](#a-deletion-its-workflow-decides-story-925)),
   and is listed here where none does. A type's
   template deleted, with nothing left to draw the type, says "12 pages lose their template, 9 live" (story `837`).

@@ -165,7 +165,8 @@ const AREA = written(AREA_KEYS)
 const GETTERS = ['allowChildren']
 const ALLOWANCE = ['element', 'group', 'min', 'max']
 
-const SCHEMA_KIND: Record<Exclude<DefinedKind, 'data'>, SchemaTypeKind> = {
+/** The kind of type each kind of definition makes. */
+export const SCHEMA_KIND: Record<Exclude<DefinedKind, 'data'>, SchemaTypeKind> = {
   page: 'document',
   block: 'document',
   composition: 'document',

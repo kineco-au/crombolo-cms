@@ -31,6 +31,16 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **A publish that is stopped has happened or not (1098).** The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.
+  - A file that can't be written refuses the publish as before, and now no file of the site has been touched.
+  - If a file can't be put in place after that, the publish stands and says some of it isn't finished. The site tries again every minute, `crombolo health` names the file, and until then nothing else that changes files is published or undone.
+
+  No migration and no new command. `docs/workspaces.md`, “Stopped halfway”.
+
+  *Upgrading:*
+  - **Finish the upgrade on every server before you publish templates, types or stylesheets.** A server of 0.117 that shares the site's folder can't finish a publish that one of 0.118 was stopped in, and as it starts it may record the old files as a change made outside the back office.
+  - What a server of 0.117 was stopped in is finished after the upgrade.
+
 - **A site's config and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put `crombolo.config.ts` and what is in `routes/`, `jobs/`, `middleware/` and `handlers/` in the change, with the pages. Publishing it puts them in place, and undoing it takes them back. `package.json`, the lockfile and server code in other folders are still left out and named.
   - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
   - **More people may change a site's own code.** It was an administrator's alone in a workspace. Now whoever has *Install code on this site* can also put such a file into a workspace, publish it with the rights the publish itself asks, and undo it. An administrator can as before, without that permission. `docs/permissions.md`.
@@ -55,6 +65,9 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A first push that the other site would refuse says only that (1238).** `crombolo workspace push` without `--yes` printed why the site would refuse the workspace, then what it would open there and to add `--yes`, and ended with success. It now prints the reasons and that nothing was sent, and ends as `refused` (8), as a later push does. With `-o json` the reasons are in the error's `details.conflicts`.
+  **Affected:** scripts that push without `--yes` first and go by its exit code. No migration and no new command.
+
 - **A type saved in Main no longer stops the other servers (1229).** On a site with several servers, a page, media or member type was saved in Main, and later one server started again. Every other then refused each change with *This server has to be restarted to take the types that were published*, until it was. Nothing was lost. They now go on.
   **Affected:** sites on more than one server, 0.117.0 included. No migration and no new command. `docs/schema-as-code.md`, “Raised by a server”.
 
@@ -338,6 +351,14 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
 
+- **`crombolo content check` says where two items share a place in the order (1146).** Before 0.118.0 an undo of a change of order, and a publish of an order given in a workspace, could leave two pages, media items or Library items with one number, so that either could come first. The check said nothing of it.
+  - It names what holds them and the items, as `same-place`, in Main and in a workspace. With `-o json` the items are in `sharing`.
+  - `crombolo content check --repair order` gives each a place of its own, in the order they are shown now, with a backup first. Two in a workspace are put right by putting them in order there.
+
+  No migration and no new command. `docs/diagnostics.md`, "Checking the content".
+
+  *Upgrading:* run `crombolo content check` once. A script that goes by its exit code may now find something on a site it passed before.
+
 - **An undo of an import puts back the files the import wrote, and no others (1139).** `crombolo site revert` put back whole folders. A template, type or style saved after the import went back to before it, and one made since was lost, with nothing said. The same went for code an import installed. Now:
   - Files the import didn't write stay as they are. A type made since stays, and so does one the import brought that an item made since uses.
   - A file the import wrote that was changed since is asked about by name. `--resolve <path>=skip` keeps it, and `--resolve <path>=discard` puts back the one from before the import. `package.json` and its `bun.lock` are one question.
@@ -354,6 +375,16 @@ point at `docs/stories/`.
   - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
 
 ### Hosting and upgrades
+
+- **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
+  **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a proxy or load balancer in front of the site has a limit of its own, often 60 seconds. Raise it where changes are large.
+
+- **Changing one workflow in Settings leaves the others as they are (1228).** A site deployed with files from before a workflow was changed in Settings goes by Settings. The next workflow saved, deleted, or turned on or off there read them all from the older files again: one made in Settings was removed and what waited under it was withdrawn, so its pages could be published without approval. One changed there went back, and one deleted there came back.
+  **Affected:** sites in production whose workflows are changed in Settings and whose code is deployed from elsewhere, in 0.117.1 and before. Now the save changes that one alone, and writes the others into the site's own files as Settings has them. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* look in *Settings*, *Workflows* that each workflow you expect is there: one lost this way is not brought back. Still bring the files the log names into the site's code, as a new version without them removes the workflow.
 
 - **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.
 
@@ -408,9 +439,15 @@ point at `docs/stories/`.
 
   *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
+- **What is asked before a form's field goes says how many entries answered it (1244).** Removing or renaming a field of a form with entries said "No pages", or no number at all. It now says "3 entries have an answer to it", and a form's type "3 entries were sent with it". The publish screen, a request, `crombolo workspace status` and `workspace publish` say it, and their JSON has `entries`. Nobody is told more of an entry than the number.
+
+- **A field renamed in a workspace is told as a rename (1242).** Where a type's file gives its field no `key`, a publish said that the field was removed and another added. It renamed it all the same, and kept its values. It now says so, and still names a real removal beside a new field.
+  - A type renamed, whose old name another type takes in the same workspace, is told as renamed and the other as added. It was told as an added type and removed fields.
+  - What is accepted by id changes with it: `property-renamed:article.summary` in place of `property-retired:article.summary`. 0.117.1 and before say it the old way.
+
 - **Types are changed in a workspace as they were in Main (1166).**
   - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
-  - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish.
+  - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish. A form's type with entries is still asked about (1240).
   - A component with `?` in its path no longer stops the publishes that don't touch it. Such a file can't be loaded, and `crombolo components check` says so.
   - A folder where a type's file should go is refused by its name. It was an error with no reason.
 
@@ -453,6 +490,7 @@ point at `docs/stories/`.
   because a renamed one took its name is now reported.
 - **A field given another editor converts every value once (1142).** Three cases were missed. What a workspace typed in a field it gave another editor could be read wrongly there once Main gained the same item, by an import for one. A block in a field only a workspace has was left out when Main changed a field of its type: the change is now refused, naming the item, where the block has a value that can’t be converted. And after `crombolo upgrade --force`, a value that couldn’t be converted was still shown in its old form where both editors store values alike, as formatted text made a text area does: the field now reads empty, as the guide says, and the old value is in the item’s history. A value forced by 0.117.0 stays as it is: clear it, or type it again.
 - **A workspace’s code isn’t saved while editing is paused (1239).** A template, component, stylesheet, script or dictionary item could be saved, renamed or deleted in a workspace during a pause, where Main refused it. It is now refused there too, with the reason. In 0.117.1 and before, one saved while a backup was put back was answered as saved, and could then be gone with the database that was replaced; one saved during an upgrade could be written over by it. If you paused editing for either, look at what was changed in open workspaces meanwhile.
+- **A page still used in Main isn’t staged for deletion (1213).** Where another site’s change deleted a page, media item or Library item, a use of it in Main was missed if a short value held its key without dashes, and on Postgres if the key was in upper case, in Main or in a workspace. The deletion was then staged as if nothing used it. Every form is now found, and the change says what still uses the item.
 
 ## v0.117.1 — 2026-12-31
 

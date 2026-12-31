@@ -35,6 +35,8 @@ The workflow is given `actions: read` and, in the job that keeps the issue alone
 
 **Order:** needs nothing of `1114` to `1125`. Best early, so that four runs are there before 0.118.0 rewrites what they measure. **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Size S.
 
+**Seen while `1215` was built:** the undo of a very large order costs about 6 ms an item on Postgres: at 50,000 items, 42 s on SQLite and 301 s on Postgres (`1215`'s doc has the table). It is to be weighed here.
+
 ## Acceptance criteria
 
 - [ ] A number under a tenth of its budget opens no issue however much worse it is, and one over the tenth and a quarter worse does.

@@ -3039,7 +3039,7 @@ crombolo content check [--repair <repair>] [--yes] [--dry-run] [--backup-taken] 
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`. |
+| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`, `order`. |
 | `--yes` | boolean | Don't ask. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
@@ -3053,6 +3053,7 @@ crombolo content check
 crombolo content check -o json
 crombolo content check --repair place --dry-run
 crombolo content check --repair recycle-bin
+crombolo content check --repair order
 ```
 
 **Output** (bounded, with `-o json`):
@@ -3070,6 +3071,10 @@ crombolo content check --repair recycle-bin
   - `problem` (string)
   - `todo` (string)
   - `repair` (string)
+  - `sharing` (array of object)
+    - `type` (string)
+    - `key` (string)
+    - `name` (string)
 - `items` (array of object)
   - `kind` (string)
   - `key` (string)
@@ -4596,6 +4601,7 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
@@ -4689,6 +4695,7 @@ crombolo approvals show "Spring campaign" -o json
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -9982,6 +9989,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -10360,6 +10368,7 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -10481,6 +10490,7 @@ crombolo workspace status "Spring sale"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `notes` (array of string)
 - `changedInMain` (array of object)
 - `approvals` (object)
@@ -11289,6 +11299,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -11409,6 +11420,7 @@ crombolo changes send "Spring offer" --dry-run
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 

@@ -350,9 +350,10 @@ describe(`the files of a change of Main (${dialectUnderTest})`, () => {
     const db = await database()
     const work: MainFiles = {
       files: [{ key: 'site/routes/a.ts', before: null, after: 'a' }],
-      placed: true,
       code: ['routes/a.ts'],
     }
+    const s = site({})
+    const own = filesHands({ dirs: () => s.dirs })
     const id = await db.transaction((tx) => noteWork(tx, MAIN_FILES, work))
     const said: string[] = []
     const { steps } = afterFilesHands({
@@ -362,7 +363,10 @@ describe(`the files of a change of Main (${dialectUnderTest})`, () => {
     })
     expect(await finishWork(db, MAIN_FILES, { steps: {} }, id, { recovered: true })).toBe('waiting')
     expect(await held(db)).toHaveLength(1)
-    await finishWork(db, MAIN_FILES, { steps }, id, { recovered: true })
+    await finishWork(db, MAIN_FILES, { steps: { ...own.steps, ...steps } }, id, {
+      recovered: true,
+    })
+    expect(s.text('routes/a.ts')).toBe('a')
     expect(said).toEqual(['routes/a.ts published'])
     expect(await held(db)).toEqual([])
   })

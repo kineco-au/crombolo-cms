@@ -4,12 +4,13 @@
  * name first. Stories 832 and 842: each item that takes something from pages says how many, what
  * they lose, and what else the workspace does to them. Story 837: a template removed is one of them.
  */
-import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core'
+import { CHANGE_CLASSES, type ChangeKind, needsAcceptance, type SiteForm } from '@crombolo/core'
 import {
   type AffectedItem,
   type AffectedItems,
   countAffected,
   type Db,
+  FormEntryRepository,
   LanguageRepository,
   type LanguageUse,
   languageUseWords,
@@ -17,6 +18,7 @@ import {
   type TakenAway,
   type WorkspaceDoing,
 } from '@crombolo/data'
+import { entriesWords, typesWithEntries } from './types-with-entries.ts'
 
 interface Item {
   id: string
@@ -40,6 +42,8 @@ interface Item {
 export type Costed<T> = T &
   Partial<AffectedItems> & {
     loses?: string
+    /** Story 1244: how many entries answer the field, or were sent with the type. */
+    entries?: number
     /** Story 888: stands for all a language takes with it, and changes with any of it. */
     seen?: string
   }
@@ -222,6 +226,9 @@ const saysMore = (use: LanguageUse, n: AffectedItems): boolean =>
   use.media > n.media ||
   use.libraryItems > n.libraryItems
 
+/** What takes a field's or a type's name from the entries kept under it. */
+const NAMES_GO = /^(type|property)-(renamed|retired)$/
+
 /** Said of a type that only items of open workspaces use, which are in no count. */
 const IN_WORKSPACES = 'Used in an open workspace'
 
@@ -230,6 +237,8 @@ export async function withLosses<T extends Item>(
   db: Db,
   items: readonly T[],
   workspaceId?: number,
+  /** The site's forms as Main has them: whose entries are over a type. */
+  forms: () => Promise<readonly SiteForm[]> = async () => [],
 ): Promise<Array<Costed<T>>> {
   const taken = takenAway(items)
   const asked = taken.filter((one) => one !== undefined)
@@ -243,8 +252,25 @@ export async function withLosses<T extends Item>(
   for (const type of new Set(touched))
     if (type) made.set(type, await madeOfType(db, type, workspaceId))
   const madeAt = (at: number) => made.get(touched[at] ?? '')
+  // Story 1240: an entry keeps its answers whatever its field becomes, under the name it had.
+  const ofForms = items.flatMap(({ kind }, at) => (NAMES_GO.test(kind) ? [touched[at] ?? ''] : []))
+  const answered = await typesWithEntries(db, [...new Set(ofForms)].filter(Boolean), forms)
+  const named = ({ kind }: Costed<T>, at: number) =>
+    answered.has(touched[at] ?? '') && NAMES_GO.test(kind)
+  /** Story 1244: with how many entries answer what it renames or removes, after what else goes. */
+  const withEntries = async (item: Costed<T>, at: number): Promise<Costed<T>> => {
+    if (!named(item, at)) return item
+    const field = item.kind.startsWith('property-')
+      ? item.subject.slice(item.subject.lastIndexOf('.') + 1)
+      : undefined
+    const over = answered.get(touched[at] ?? '') ?? []
+    const entries = await new FormEntryRepository(db).countOver(over, field)
+    const words = entriesWords(entries, field === undefined ? 'type' : 'field')
+    const loses = item.loses === undefined ? words : `${item.loses}. ${words}`
+    return { ...item, entries, loses, says: `${item.says} ${words}.` }
+  }
   const freed = <C extends Costed<T>>(item: C, at: number): C =>
-    madeAt(at) === 'nothing'
+    madeAt(at) === 'nothing' && !named(item, at)
       ? { ...item, accept: false, ...(item.class === 'breaking' ? { class: 'additive' } : {}) }
       : item
   const out: Array<Costed<T>> = []
@@ -267,21 +293,23 @@ export async function withLosses<T extends Item>(
         n,
       )
       const none = n.pages + n.media + n.members + n.libraryItems === 0
-      const loses =
+      const goes =
         language && saysMore(language.use, n)
           ? [...(n.pages + n.media + n.libraryItems > 0 ? [counted] : []), language.words]
               .join('. ')
               .replace(/\.$/, '')
           : none && madeAt(at) === 'workspace'
             ? IN_WORKSPACES
-            : counted
-      out.push({
+            : none && named(item, at)
+              ? undefined
+              : counted
+      const costs = {
         ...(none ? freed(item, at) : item),
         ...n,
         ...(language ? { seen: language.seen } : {}),
-        loses,
-        says: `${item.says} ${loses}.`,
-      })
+        ...(goes === undefined ? {} : { loses: goes, says: `${item.says} ${goes}.` }),
+      }
+      out.push(await withEntries(costs, at))
     } else if (found.kind === 'workflow-removed') {
       // Each request holds the workflow it was made under, whole.
       const open = await db.q
@@ -305,7 +333,7 @@ export async function withLosses<T extends Item>(
             )
           : found,
       )
-    } else out.push(freed(found, at))
+    } else out.push(await withEntries(freed(found, at), at))
   }
   return out
 }

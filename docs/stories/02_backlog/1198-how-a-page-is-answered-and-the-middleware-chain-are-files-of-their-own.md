@@ -9,30 +9,62 @@ As a maintainer, I want the answering of a page and the chain of middleware out 
 
 ## Context
 
-Item 12 of [`docs/proposals/decisions-apart-from-reads-and-writes.md`](../../proposals/decisions-apart-from-reads-and-writes.md), its second part, after `1197`. Page answers are 10060-11120 in `server.ts`, about 1,000 lines: `renderPageOnce`, `statusResponse`, `renderNotFoundPage`, `unchangedPage`. The `switch` in `renderPageOnce` (10736) has one branch for each result; its `ok` branch decides private, no-store or cacheable, and `noTemplate` (10869) and `default` (10949) end in the same "not found". The middleware chain is 5779-6510, about 700 lines.
+Item 12 of [`docs/proposals/decisions-apart-from-reads-and-writes.md`](../../proposals/decisions-apart-from-reads-and-writes.md), its second part. It is built straight after `1197`, whose "When it is built" and "How each move is made" hold here too.
 
-**A refactoring: nothing changes for people.** It is built before the other stories of 0.119.0, from the code as 0.118.0 leaves it. The lines named here are those of commit `44c7747d4` and will have moved; they were read, not run, so the first step is to find each again and to correct this doc where it is wrong.
+**A refactoring: nothing changes for people.** Measured and read on 2026-12-31, at `552a0b692`; nothing was run.
 
-**The shape,** as the proposal has it: the top-level function keeps the order, the transaction, the locks and every read and write. What it decides is a function of what was read, at the top of a file, exported from the package's own source and not from the supported API, and tried with a table of cases and no site. Each step is a commit that passes alone. A fault met on the way is not mended here: it gets a test that is skipped with its story's number, so that the present tests pass unchanged.
+| Part of `server.ts` | Lines today | Length |
+|---|---|---|
+| Page answers: `pageRequest`, `renderSite`, `pageStage`, `unchangedPage`, `deferredPart`, `sharingOf`, `pageSharing`, `renderAt`, `renderPage`, `renderPageOnce`, `islandFile`, `statusResponse`, `renderNotFoundPage` | 10132–10314, 10404–10541, 10809–11192 | 706 |
+| The scratch store's pages and orders: `scratchRender`, `scratchOrders`, `checkOut`, `shopPages`, `drawOrder` | 10543–10807 | 265 |
+| The middleware chain and the site's files | 5806–6563 | 758 |
+| A post to an action: `runPost`, `postWatcher`, `inProcess`, `withLiveReloadScript` | 4694–4925 | 232 |
+
+Pages and the scratch store together read 54 names of `createServer` and give 9; the chain reads 48 and gives 21; the posts read 16 and give 2. The posts aren't in the outline. They are one subject and need little.
+
+**The parts call each other,** which is where this split goes wrong:
+
+- The chain draws pages (`renderSite`, `renderPage`, `statusResponse`, `scratchOrders`), and pages run the chain's stages (`inMiddleware`, `chainContext`, `outsideChain`, `assertSiteTarget`).
+- Both ask the ways in (`previewsMain`, `editorOf`, `linkedPreview`, `sameWorkspaceKey`), which stay in `createServer` until `1200`.
+- `inWorkspaceSite`, a way in, asks the chain's `inOrderVisit`.
+
+**What is remembered by the request itself.** `orderVisits` is written by the chain (`inOrderVisit`) and read by the scratch orders (10669, 10759). `developerPages` is written by the developer tools and read by `renderPage`. `previewChain` is entered by the chain and read by the developer tools (9927). `answer` (4197), `forSite` (1373) and each rewrite of the chain make a **new** `Request`: what was remembered of the old one isn't there for the new one, unless it is carried, as `peers` is.
 
 ## Plan
 
-An outline. It is planned in full before it is built.
+Provisional: written for the recommended options above; it is settled with the maintainer once 0.118.0 is finished.
 
-1. `page-answers.ts`: `pageAnswer(result, …)` with a pure `keptHow(…)` for private, no-store or cacheable, and one "not found" for both branches.
-2. `middleware-chain.ts`, given `previewChain` and the member and render functions.
-3. What is remembered by a request's identity (5577, 5652, 5912) moves with the code that reads it, and `answer` (4167) and `forSite`, which make new requests, are named in each file as doing so.
+1. **Tests first, on the code as it is.** `tests/page-kept-how.test.ts`, through a site: the caching headers of a page that is public, shows a member, is a member's, is a preview, answers a form, is a cart, reads the shop, reads it incompletely, intercepts something, is beside Main's preview, and has a middleware that reads a cookie. `cache-headers` has some of these; only what it lacks is added.
+2. **`packages/server/src/site-chain.ts`,** a move: `ChainRun`, `previewChain`, `orderVisits`, `requestPlace`, `checkoutForApp`, `siteRequest`, `chainedRequest` and the rest to `middlewareFailure`. What answers a request rather than runs the chain (`siteFiles`, `serveFileItem`, `fileItemAt`, `previewFileItem`, `fileItemDetails`, `workspaceRouted`, `besideRoutes`, and the two that answer a script) goes to `site-files-answered.ts` in the next commit. `createSiteChain` is given those and the pages as one arrow each, `files: () => …` and `pages: () => …`, and not a dozen.
+   - **`checkoutForApp` is read, not called, at 2707,** while `deliveryApi` is made. It is the one name in this story read as start-up runs: there it becomes `(cart, culture) => chain.checkoutForApp(cart, culture)`, or start-up fails.
+   - `core.setCheckout`, `core.setCacheHere` and `core.setRendererHere` (5935–5937) stay in `createServer`, in their order, and are given the workspace's `cache` and `renderer` as today.
+3. **`packages/server/src/page-answers.ts`,** a move, given the chain, which is made before it. The scratch store's go to `scratch-answers.ts` in a commit of their own, beside `scratch-pages.ts` and `scratch-orders.ts`. `pageRequest`, `renderAt` and `statusResponse` are what they share with pages.
+4. **`packages/server/src/site-posts.ts`,** a move: `runPost` and what only it calls.
+5. **Lifted from what moved, a commit each, with a table and no site:**
+   - `keptHow({ personal, resultPersonal, cart, intercepted, incomplete })`, giving `'private'`, `'no-store'` or `'shared'`, for the `ok` branch. `outcome` has its own, shorter rule, and keeps it.
+   - `chainKeeps(…)` from `finishChain`; `rewriteRefused(target, original, backOfficePath)` from `assertSiteTarget`, which still throws; `pageLifetime`, given `caching`; `missingPage`, given the path.
+   - `notFoundAnswer(…)`, one function for the same end of `noTemplate` and `default`. `default` looks for a redirect and for an empty site first, and `noTemplate` doesn't: that difference stays.
+   - `renderPageOnce` (211 lines of its own) then reads, asks and answers, with a function for each result.
+6. **The guard tests.** None of those that name `server.ts` reads what moves here. In `1186`'s list, `renderPageOnce` changes its file in step 3 and leaves the list in step 5.
+7. **Docs that name `server.ts` for this code:** `docs/actions.md` (`scratchRender`), `docs/rendering.md` (`siteRequest`, `renderSite`, `pageStage`), `docs/workspaces.md` (`workspaceRouted`, `componentMiddlewareFor`), and `docs/development.md`.
 
-**What may break.** Results are kept by a request's identity, and some functions make a new request: a split that passes the wrong one loses what was remembered, or leaks it. A page's cache headers are what stops a private page being kept by a proxy.
+`answerRequest`, `traced`, `answer`, `route`, `siteRoute` and `asLinkHolder` stay in `createServer`: they are the order things happen in, and the order is what one wants to read there.
+
+**What may break.** A page's cache headers are what stops a proxy from keeping a private page: steps 1 and 5 hold them from outside and inside. A rewrite that loses what was remembered shows as an order refused, or a preview without its tools: `order-pass`, `temporary-orders` and `page-tools-preview` try both.
+
+**Size:** L.
 
 ## Acceptance criteria
 
+- [ ] Step 1's test is written and passes before anything moves, and passes unchanged after.
 - [ ] A page's caching is decided by `keptHow`, tried by a table with no site.
+- [ ] Pages, the chain, the site's files, the scratch store's answers and posts are files of their own. None imports `server.ts`, and those that call each other do so through one object each.
 - [ ] `answerRequest` nests the writer, the audit and the conflict scopes in the order it did.
-- [ ] `tests/middleware.test.ts`, `cache-headers.test.ts` and `preview-link.test.ts` pass unchanged, and the browser suite passes.
+- [ ] A site with an app in front of it starts, and its cart's checkout address carries its pass: `order-pass`, `delivery-preview`.
+- [ ] `middleware`, `component-middleware`, `workspace-middleware`, `cache-headers`, `published-validator`, `preview-link`, `preview-link-intercepts`, `deferred-parts`, `page-tools-preview`, `scratch-journey`, `scratch-visits`, `temporary-orders` and `workspace-sites` pass unchanged, and the browser suite passes once, at the end.
 - [ ] The load tests are no slower than `951` would notice.
-- [ ] The tests there were before pass unchanged on SQLite and Postgres: no test is changed, only added.
-- [ ] The pairs and the kept sequences of `938` pass unchanged on both databases.
-- [ ] `bun run generate` changes nothing: nothing is added to the supported API, and no command, setting or operation is added, so nothing joins the pairs and sequences.
-- [ ] The functions' lengths before and after are here, and the list that `1186` keeps is shorter by them.
-- [ ] Nothing is in the release notes, as nothing changes for people. `docs/development.md` says where the code is now, where a file was added.
+- [ ] The tests there were before pass on SQLite and Postgres, and none is changed.
+- [ ] The pairs and the kept sequences of `938` pass unchanged on both databases. No operation is added, so nothing joins them.
+- [ ] `bun run generate` changes nothing. No command, setting or migration is added.
+- [ ] `createServer` is shorter by about 1,850 lines, with the figures here, and `1186`'s list is brought up to date.
+- [ ] Nothing is in the release notes, as nothing changes for people. The docs of step 7 say where the code is now.

@@ -220,8 +220,9 @@ export interface WorkspaceFileMerging {
     says?: readonly string[]
   }>
   /**
-   * Writes them, each through `undo` so an undone merge puts it back; `items` are
-   * each file's text before and after, for the change it records.
+   * Writes them, but for the files themselves: those are prepared through `undo`, so an undone
+   * merge takes them away, and `after` puts them in place once it has committed. `items` are each
+   * file's text before and after, for the change it records.
    */
   apply(
     tx: Db,
@@ -239,74 +240,64 @@ export interface WorkspaceFileMerging {
   }>
 }
 
-/** How a publish's files ended: as they should be, published with something to follow, or not all put back. */
-export type FilesEnd = 'over' | 'to-follow' | 'to-put-back'
-
-/** A write that failed, with files written before it that couldn't be put back either. */
-export class NotPutBack extends Error {}
-
-/** What puts something a merge did back; `file` where recovery does too, from the note of it. */
+/** What puts something a merge did back; `file` where a server that starts does too. */
 export type Restore = (() => void) & { file?: true }
 
 /**
- * What a merge wrote outside its transaction, and how to put each back (story 559):
- * an undone merge, or one cut off as it stalled, leaves no file behind, and one
- * cut off writes nothing more.
+ * What a merge did outside its transaction, and how to put each back (story 559): an undone merge,
+ * or one cut off as it stalled, leaves nothing behind, and one cut off does nothing more.
  */
 export class MergeUndo {
   #restores: Restore[] = []
-  #ended: Array<(how: FilesEnd) => void> = []
   #undone = false
-  #stuck = false
-  /** The change being made, where it publishes no workspace: a revert's. */
-  change?: string
-  /** Every file it writes, in the one journal it keeps (`publish-journal.ts`). */
-  journal?: { add(entries: ReadonlyArray<readonly [target: string, text: string | null]>): void }
 
   constructor(
-    /** The workspaces merged together, by id. */
-    readonly workspaces: readonly number[] = [],
     /** Story 788: a rehearsal, which writes no file at all. */
     readonly rehearsing = false,
   ) {}
 
-  /** Story 788: runs `fn` once the merge is undone, or all of it is done. */
-  whenOver(fn: (how: FilesEnd) => void): void {
-    this.#ended.push(fn)
-  }
-
-  over(how: FilesEnd = 'over'): void {
-    for (const fn of this.#ended.splice(0)) fn(how)
-  }
-
   /** Runs `write`, which returns what puts it back; refused once the merge is undone. */
   keep(write: () => Restore): void {
     if (this.#undone) throw new Error('Publishing it was undone, so it writes nothing more.')
-    try {
-      this.#restores.push(write())
-    } catch (error) {
-      if (error instanceof NotPutBack) this.#stuck = true
-      throw error instanceof NotPutBack ? (error.cause ?? error) : error
-    }
+    this.#restores.push(write())
   }
 
   undo(): void {
     this.#undone = true
-    for (const restore of this.#restores.splice(0).reverse())
-      try {
-        restore()
-      } catch {
-        this.#stuck = true
+    for (const restore of this.#restores.splice(0).reverse()) restore()
+  }
+
+  /**
+   * Runs `write`, whose transaction is all of the publish, and once that has committed `follow`,
+   * which puts its files in place (story 1098). Whoever calls it holds the schema lock, so nobody
+   * compares or publishes files between the two.
+   */
+  async committed(
+    write: () => Promise<void>,
+    how: {
+      /** All of it was written, so only its commit can have failed. */
+      written(): boolean
+      /** Whether the database has it. */
+      made(): Promise<boolean>
+      follow(): Promise<void>
+    },
+  ): Promise<void> {
+    try {
+      await write()
+    } catch (error) {
+      if (!how.written() || !(await this.#madeAfterAll(how.made))) {
+        this.undo()
+        throw error
       }
-    this.over(this.#stuck ? 'to-put-back' : 'over')
+    }
+    await how.follow()
   }
 
   /**
    * After a commit that failed (story 1000): whether it was made all the same, its answer lost.
-   * Where it wasn't, it is undone; where nobody can say, its files are left as they are, and
-   * their note to the recovery that asks again.
+   * Where nobody can say, its prepared files are left, and whoever finds them asks again.
    */
-  async madeAfterAll(asked: () => Promise<boolean>): Promise<boolean> {
+  async #madeAfterAll(asked: () => Promise<boolean>): Promise<boolean> {
     if (this.#undone) return false
     let made: boolean | undefined
     for (let tries = 0; made === undefined && tries < 3; tries++) {
@@ -314,8 +305,6 @@ export class MergeUndo {
       made = await asked().catch(() => undefined)
     }
     if (made === undefined) this.#restores = this.#restores.filter((restore) => !restore.file)
-    if (made === undefined) this.#stuck = true
-    if (!made) this.undo()
     return made === true
   }
 }
@@ -1057,32 +1046,31 @@ export async function runWorkspaceMerge(
   const events: DocumentEvent[] = []
   let outcome: WorkspaceMergeOutcome | undefined
   const written: Array<{ after(): Promise<void>; atEnd?(): Promise<void> }> = []
-  const undo = new MergeUndo(
-    list.map((w) => w.id),
-    options.rehearse === true,
-  )
-  /** All of it was written, so only its commit can have failed. */
-  const maybeMade = () => outcome?.ok === true && options.rehearse !== true
+  const undo = new MergeUndo(options.rehearse === true)
   let committed = false
+  const follow =
+    options.follow ??
+    (async (work: () => Promise<void>) => {
+      await work()
+      return true
+    })
   // Files sync Main's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
   const files = options.files
   // Media is written too (story 390), under its own tree's lock.
   const locked = (fn: () => Promise<void>) => {
-    // Undone while the locks are still held, so nobody reads a file that is about to go back.
-    const undoing = async () => {
-      try {
-        await fn()
-      } catch (error) {
-        if (!maybeMade() || !(await undo.madeAfterAll(() => wasPublished(options.db, list)))) {
-          undo.undo()
-          throw error
-        }
-      }
-      committed = true
-    }
-    const media = () => options.db.locks.withLock(Locks.MediaTree, undoing)
-    return files ? options.db.locks.withLock(Locks.Schema, media) : media()
+    const whole = () =>
+      undo.committed(() => options.db.locks.withLock(Locks.MediaTree, fn), {
+        written: () => outcome?.ok === true && options.rehearse !== true,
+        made: () => wasPublished(options.db, list),
+        async follow() {
+          committed = true
+          if (written.length === 0) return
+          await reached('publish:to-place')
+          for (const w of written) await follow(() => w.after())
+        },
+      })
+    return files ? options.db.locks.withLock(Locks.Schema, whole) : whole()
   }
   try {
     await locked(() =>
@@ -1474,22 +1462,12 @@ export async function runWorkspaceMerge(
     )
   } catch (error) {
     if (!committed) {
-      // The database is as it was: so are the files, a lock that was refused included.
       undo.undo()
       if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
       return outcome as WorkspaceMergeOutcome
     }
   }
   await reached('publish:committed')
-  const follow =
-    options.follow ??
-    (async (work: () => Promise<void>) => {
-      await work()
-      return true
-    })
-  let followed = true
-  for (const w of written) followed = (await follow(() => w.after())) && followed
-  undo.over(followed ? 'over' : 'to-follow')
   if (outcome?.ok)
     await follow(async () => {
       for (const event of events) options.events.afterCommit?.(event, options.actor)

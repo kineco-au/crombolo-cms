@@ -54,6 +54,8 @@ const SECTIONS: Readonly<Partial<Record<DamagedType, 'pages' | 'media' | 'librar
   'library-folder': 'library',
 }
 
+const keysIn = ({ item, sharing = [] }: ContentFinding) => [item, ...sharing].map(({ key }) => key)
+
 /** Of these, what a person may be told of: items they may open, in Main or a workspace of theirs. */
 async function toldOf(
   db: Db,
@@ -82,14 +84,15 @@ async function toldOf(
   const ofItems = sectioned.filter(({ item }) => SECTIONS[item.type] !== undefined)
   for (const at of new Set(ofItems.map(placeOf))) {
     const nodes = await new NodeRepository(db, { workspace: at }).byKeys([
-      ...new Set(ofItems.filter((each) => placeOf(each) === at).map(({ item }) => item.key)),
+      ...new Set(ofItems.filter((each) => placeOf(each) === at).flatMap(keysIn)),
     ])
     const among = await reachOf(db, person, at).among(nodes)
     for (const node of nodes) if (among.has(node.id)) open.add(`${at}|${node.key}`)
   }
   return sectioned.filter(
     (each) =>
-      SECTIONS[each.item.type] === undefined || open.has(`${placeOf(each)}|${each.item.key}`),
+      SECTIONS[each.item.type] === undefined ||
+      keysIn(each).every((key) => open.has(`${placeOf(each)}|${key}`)),
   )
 }
 
