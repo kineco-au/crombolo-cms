@@ -94,8 +94,14 @@ export class UnfinishedWorkRepository {
       .execute()
   }
 
-  async forget(id: number): Promise<void> {
-    await this.#db.q.deleteFrom('unfinished_work').where('id', '=', id).execute()
+  /** False where somebody else had forgotten it already. */
+  async forget(id: number): Promise<boolean> {
+    const gone = await this.#db.q
+      .deleteFrom('unfinished_work')
+      .where('id', '=', id)
+      .returning('id')
+      .execute()
+    return gone.length > 0
   }
 }
 

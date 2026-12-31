@@ -98,6 +98,7 @@ import {
   whatComesBack,
 } from './change-undo-below.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
+import { openToFill } from './filling-workspaces.ts'
 import {
   folderStands,
   foldersBackInBin,
@@ -1745,10 +1746,9 @@ export async function undoInWorkspace(
   if (why) throw new UndoRefused(why)
   const workspaces = new WorkspaceRepository(db)
   const store = new WorkspaceFileRepository(db)
-  const opened = await workspaces.open({
-    name: name.slice(0, 255),
-    ownerKey: principal.id,
-  })
+  const opened = await openToFill(db, (on) =>
+    on.open({ name: name.slice(0, 255), ownerKey: principal.id }),
+  )
   const notBack = await notBackOf(db, undo, true)
   try {
     await (within ? schema?.snapshot(opened.id, db) : schema?.snapshot(opened.id))

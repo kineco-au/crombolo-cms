@@ -64,6 +64,7 @@ import {
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
 import type { DeletedMedia } from './deleted-media.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
+import { fillingWorkspaces } from './filling-workspaces.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { mediaHands } from './main-files.ts'
 import { openPageSaid } from './members-remote.ts'
@@ -607,7 +608,9 @@ export function createChangesApi(
     const files = filesBack(undo)
     try {
       await options.media?.bringBack(files)
-      held = await undoInWorkspace(db, undo, principal, options.schema())
+      held = await fillingWorkspaces(db, principal.id, () =>
+        undoInWorkspace(db, undo, principal, options.schema()),
+      )
       // Again, now that something names them, in case they were cleared away meanwhile.
       await options.media?.bringBack(files)
     } catch (error) {

@@ -1,6 +1,7 @@
 /** What a server or a command was stopped in the middle of, and what to do about it (story 952). */
 import type { Db } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
+import { FILLING } from './filling-workspaces.ts'
 import { importsCutShort } from './import-finish.ts'
 import { placeOf, unfinishedSaid, type WorkKind } from './journal.ts'
 import { MAIN_FILES } from './main-files.ts'
@@ -8,7 +9,7 @@ import { restoreSaid } from './restoring.ts'
 import { revertsCutShort } from './revert-import.ts'
 
 /** Every kind of work the journal takes. */
-const KINDS = [MAIN_FILES as WorkKind]
+const KINDS = [MAIN_FILES as WorkKind, FILLING as WorkKind]
 
 const todo = (here: boolean, id: string) =>
   here

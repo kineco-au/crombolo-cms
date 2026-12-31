@@ -142,6 +142,7 @@ import {
 } from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
+import { FILLING, fillingHands } from './filling-workspaces.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
@@ -646,6 +647,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       bytes: publicBytesFor(db, config),
     })
     // One that is starting reads the site's code, and the settings that code imports, as they are now.
+    journal.register(FILLING, fillingHands(db))
     journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
     await finishWork()
     await endPrepared(db, config).catch((error: unknown) =>
