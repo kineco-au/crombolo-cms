@@ -99,7 +99,7 @@ export const foldersOnDisk =
   (root: string) =>
   (folder: string): string[] => {
     const at = join(root, folder)
-    if (!existsSync(at)) return []
+    if (!existsSync(at) || !statSync(at).isDirectory()) return []
     return readdirSync(at, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
       .map((entry) => entry.name)

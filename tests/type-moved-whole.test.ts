@@ -182,13 +182,16 @@ describe('a file that can’t be written', () => {
       // A file of this name is where the folder would go.
       const blocked = await makeFolder(s, kind, 'blocked')
       const shop = await makeFolder(s, kind, 'Shop')
-      expectServerError(kind.path)
-      await keptWhole(s, () =>
-        s.send('PUT', `${kind.path}/${key}/move`, { target: { id: blocked } }),
+      await keptWhole(
+        s,
+        () => s.send('PUT', `${kind.path}/${key}/move`, { target: { id: blocked } }),
+        400,
       )
       await ok(await s.send('PUT', `${kind.path}/${key}/move`, { target: { id: shop } }))
-      await keptWhole(s, () =>
-        s.send('PUT', `${kind.path}/folder/${shop}/move`, { target: { id: blocked } }),
+      await keptWhole(
+        s,
+        () => s.send('PUT', `${kind.path}/folder/${shop}/move`, { target: { id: blocked } }),
+        400,
       )
     })
 
@@ -202,15 +205,17 @@ describe('a file that can’t be written', () => {
           folder,
           ...(kind.of ? { of: kind.of } : {}),
         })
-      expectServerError('/types/tree-')
-      await keptWhole(s, () => move('blocked/inner'))
+      await keptWhole(s, () => move('blocked/inner'), 400)
       await ok(await move('Shop'))
-      await keptWhole(s, () =>
-        s.send('PUT', `${TREE}/tree-folders`, {
-          kind: kind.of ?? 'pages',
-          from: 'Shop',
-          to: 'blocked/inner',
-        }),
+      await keptWhole(
+        s,
+        () =>
+          s.send('PUT', `${TREE}/tree-folders`, {
+            kind: kind.of ?? 'pages',
+            from: 'Shop',
+            to: 'blocked/inner',
+          }),
+        400,
       )
     })
   }

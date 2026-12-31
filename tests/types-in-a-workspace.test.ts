@@ -483,6 +483,38 @@ describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
       expect(await s.kept()).toEqual(before)
     })
 
+  /** What is said of it, each path from the site's own folder. */
+  const belowAFile = (dir: string) =>
+    new RegExp(
+      `${dir}/shop is a file, where the folder of \\S*${dir}/shop/new/moved\\.type\\.ts goes\\. Rename or remove the file\\.`,
+    )
+  const folder = { crombolo: { folder: 'shop/new' } }
+  test('a file where a folder of member types goes is refused by name in Main', async () => {
+    const kind = KINDS.find(({ what }) => what === 'member') as TypeSiteKind
+    const s = await site()
+    writeFiles(s.root, { [`${kind.dir}/shop`]: 'in the way' })
+    const before = await s.kept()
+    const refused = await s.make(kind, 'moved', folder)
+    expect(await s.kept()).toEqual(before)
+    const said = await refused.text()
+    expect(refused.status, said).toBe(400)
+    expect(said).toMatch(belowAFile(kind.dir))
+  })
+
+  for (const kind of THERE)
+    test(`and as a workspace with a ${kind.what} type in a folder is published`, async () => {
+      const s = await site()
+      const w = await s.opens()
+      await s.said(await s.make(kind, 'moved', folder, w), 201)
+      writeFiles(s.root, { [`${kind.dir}/shop`]: 'in the way' })
+      const before = await s.kept()
+      expect((await s.plan(w)).problems.join()).toMatch(belowAFile(kind.dir))
+      const refused = await s.publish(w)
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toMatch(belowAFile(kind.dir))
+      expect(await s.kept()).toEqual(before)
+    })
+
   test('a stylesheet made there in a folder that isn’t is made with it', async () => {
     const s = await site()
     const w = await s.opens()
