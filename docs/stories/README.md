@@ -381,7 +381,7 @@ it.
 | `1079` | Pages and media keep their order on the other site (0.118.0) | should | M | backlog | 1049, 1078, 1119, 1124 |
 | `1080` | What a change stops using can be deleted by the same change on the other site (0.118.0) | should | S | backlog | 1049, 1078, 1119, 1124 |
 | `1081` | A copy or a move isn't refused on the other site over a name (0.118.0) | should | S | backlog | 1049, 1119, 1123, 1124 |
-| `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | ready | 1049 |
+| `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | in progress | 1049 |
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
