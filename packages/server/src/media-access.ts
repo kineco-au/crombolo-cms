@@ -42,6 +42,7 @@ import {
   mediaAccessRefusal,
   mediaChain,
   mediaInBin,
+  mediaOncePublished,
   type RuleBody,
   saveMediaAccess,
 } from './media-library.ts'
@@ -285,7 +286,25 @@ export function createMediaAccess(deps: MediaAccessDeps) {
     return Response.json(await describe(normaliseUuid(key)))
   }
 
-  return { mayRead, mayOpen, isProtected, handle, describe, routes }
+  /**
+   * Whether a holder of a workspace's link is served a file it hasn't published: as whoever asks
+   * will be once it is. `nodeIds` are the media items naming it there; none for a page's own file.
+   */
+  async function mayReadByLink(
+    request: Request,
+    workspace: number,
+    nodeIds: readonly number[],
+  ): Promise<boolean> {
+    if (nodeIds.length === 0) return true
+    const member = await memberOf(request)
+    for (const id of nodeIds) {
+      const item = await mediaOncePublished(db, workspace, id)
+      if (item && !item.trashed && memberMay('read', item.access, item.rule, member)) return true
+    }
+    return false
+  }
+
+  return { mayRead, mayOpen, mayReadByLink, isProtected, handle, describe, routes }
 }
 
 export type MediaAccess = ReturnType<typeof createMediaAccess>

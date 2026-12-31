@@ -27,11 +27,14 @@ import {
   type MediaItemAccess,
   MediaPermissions,
   type MediaPolicy,
+  type MediaRule,
   mediaCultures,
   mediaEdit,
   mediaViewOf,
+  nearestMediaRule,
   normaliseUuid,
   ObjectTypes,
+  OPEN_MEDIA,
   parseMediaPolicy,
   SystemNodes,
   sameValue,
@@ -57,6 +60,7 @@ import {
   NodeRepository,
   type NodeRow,
   nodePlaces,
+  placesIn,
   ReferenceRepository,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
@@ -1258,6 +1262,40 @@ function itemInView(
     readPolicy: parseMediaPolicy(line?.read),
     writePolicy: parseMediaPolicy(line?.write),
     creatorMemberKey: held.creatorMemberKey,
+  }
+}
+
+/** Who may read an item of a workspace's, as its settings and its place will be once it is published. */
+export async function mediaOncePublished(
+  db: Db,
+  workspace: number,
+  nodeId: number,
+): Promise<{ access: MediaItemAccess; rule: MediaRule | undefined; trashed: boolean } | undefined> {
+  const nodes = new NodeRepository(db, { workspace })
+  const found = await nodes.byId(nodeId)
+  if (!found) return undefined
+  const place = (await placesIn(db, workspace)).of(found)
+  const node = { ...found, path: place.ids.join(',') }
+  const repo = new MediaAccessRepository(db, { workspace })
+  const view = await workspaceView(db, workspace)
+  const rules = view ? undefined : new Map((await repo.allRules()).map((r) => [r.nodeId, r]))
+  const own = view && ruleInView(view, node)
+  const over = view && (await inheritedInView(view, node, nodes))
+  const above = rules
+    ? nearestMediaRule(place.ids.slice(0, -1).join(','), rules)
+    : over && ruleOf(over)
+  const held = (await repo.itemsAccess([node.id])).get(node.id) ?? OPEN_MEDIA
+  const isSet = view?.has(`${ITEM}${normaliseUuid(node.key)}`)
+  const access =
+    node.workspaceId && !isSet && (await repo.stampedAtPublish(node.key))
+      ? { ...held, ...stampedPolicies(above) }
+      : view && (isSet || (!node.workspaceId && !held.creatorMemberKey))
+        ? itemInView(view, node.key, held)
+        : held
+  return {
+    access,
+    rule: rules?.get(node.id) ?? (own ? ruleOf(own) : above),
+    trashed: place.binned || place.gone,
   }
 }
 
