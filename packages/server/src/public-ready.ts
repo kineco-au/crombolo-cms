@@ -5,8 +5,9 @@
  */
 import { existsSync, linkSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPublicFileKey, readPublicLine } from '@crombolo/core'
+import { heldAsBytes, isPublicFileKey, readPublicLine } from '@crombolo/core'
 import { FileMergeRefused } from './file-merge-refused.ts'
+import { saidOfCode } from './held-code.ts'
 import { logger } from './logging.ts'
 import {
   hashAhead,
@@ -60,14 +61,34 @@ const refused = (key: string, error: unknown): FileMergeRefused => {
   )
 }
 
-/** Runs `work` with every public file it writes ready, and with what they replace kept. */
+export interface BytesDirs {
+  publicDir: string
+  siteDir: string
+}
+
+/** Where a file is, and what it is there, as a change would hold it. */
+const whereIs = ({ publicDir, siteDir }: BytesDirs, key: string) =>
+  join(isPublicFileKey(key) ? publicDir : siteDir, ...key.slice(key.indexOf('/') + 1).split('/'))
+const saidThere = (key: string, there: string): string | null =>
+  isPublicFileKey(key)
+    ? publicLineAt(there)
+    : existsSync(there) && statSync(there).isFile()
+      ? saidOfCode(there)
+      : null
+
+/** Runs `work` with every file it writes that is held as bytes ready, and with what they replace kept. */
 export async function withPublicReady<T>(
-  dir: string,
+  dirs: BytesDirs,
   bytes: PublicBytesFor,
   writes: readonly PublicWrite[],
   work: (ready: ReadyPublicFiles) => Promise<T>,
 ): Promise<T> {
-  const files = writes.filter(({ key }) => isPublicFileKey(key))
+  // One of the site's code may be text on one side alone.
+  const files = writes.filter(
+    ({ key, line }) =>
+      heldAsBytes(key, line) ||
+      (key.startsWith('site/') && heldAsBytes(key, saidThere(key, whereIs(dirs, key)))),
+  )
   const at = new Map<string, string>()
   const kept = new Set<string>()
   const ready: ReadyPublicFiles = {
@@ -87,20 +108,26 @@ export async function withPublicReady<T>(
     keeps: (line) => kept.has(line),
   }
   if (files.length === 0) return work(ready)
-  return besidePublic(dir, async (folder) => {
+  const besideBoth = (run: (folderOf: (key: string) => string) => Promise<T>) =>
+    besidePublic(dirs.publicDir, (forPublic) =>
+      besidePublic(join(dirs.siteDir, '.crombolo'), (forCode) =>
+        run((key) => (isPublicFileKey(key) ? forPublic : forCode)),
+      ),
+    )
+  return besideBoth(async (folderOf) => {
     const store = await bytes()
     for (const [n, { key, line }] of files.entries()) {
-      const there = join(dir, ...key.slice(key.indexOf('/') + 1).split('/'))
+      const there = whereIs(dirs, key)
       try {
         await hashAhead([there])
-        const now = publicLineAt(there)
-        if (now !== null) {
+        const now = saidThere(key, there)
+        if (now !== null && heldAsBytes(key, now)) {
           await store.keep(there)
           kept.add(now)
         }
         const wanted = line === null || line === now ? undefined : readPublicLine(line)
         if (!wanted || at.has(`${key}\n${line}`)) continue
-        const target = join(folder, String(n))
+        const target = join(folderOf(key), String(n))
         await store.place(wanted, target)
         at.set(`${key}\n${line}`, target)
       } catch (error) {

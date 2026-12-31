@@ -352,7 +352,6 @@ at a start and each minute. A lock file in the folder, `.crombolo/installing.jso
 | An extension's types swept once nothing uses them (`extension-root.ts`, `sweepExtensionTypes`) | Files, then the sync, then what the extension owns; no lock around them | The same | `1097` |
 | A site file's definitions given to a folder (`site-schema.ts`, `giveSchemaFiles`) | Files inside the transaction, `Schema`; new ones removed from memory where it fails | Files are there that the database hasn't taken | `1097` |
 | A template, component, form, action, route, middleware or stylesheet (`adapters/change-recording.ts`, `middleware-api.ts`) | The file or files, then the change recorded; `Schema`, but for a middleware moved | The files stand. The next comparison with the site's list records them as made outside the back office, by nobody | `1097` |
-| What a deploy brings that no change holds: files of the site's code that aren't text (`remote.ts`, `deployRest`) | The change published, then written on its own | The content is live and those files aren't, until it is deployed again | `1259` and `1222`, which do away with it |
 | An extension installed or removed on the site's own disk (`bundle-admin.ts`, `marketplace.ts`) | Files, grant, settings, content and pages, one after another; no lock around them | Some of it is there, until a person does it again | `1099` |
 
 **Needs no note.**

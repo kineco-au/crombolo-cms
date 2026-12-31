@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
+import { codePathOf, publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
 import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -108,6 +108,16 @@ test.each([
   expect(publicPathOf(file, given, '/site')).toBe(path)
 })
 
+test.each([
+  ['crm.tgz', 'bundles/crm.tgz', 'bundles/crm.tgz'],
+  ['crm.tgz', './bundles/crm.tgz', 'bundles/crm.tgz'],
+  ['bundles/crm.tgz', undefined, 'bundles/crm.tgz'],
+  ['/site/package.json', undefined, 'package.json'],
+  ['../elsewhere/crm.tgz', undefined, 'crm.tgz'],
+])('%s of the site’s code, as %p, is put at %p', (file, given, path) => {
+  expect(codePathOf(file, given, '/site')).toBe(path)
+})
+
 describe('public files from the command line', () => {
   test('one is added, one replaced and one removed, and all three go to the other site', () => {
     ok('a', 'workspace', 'open', 'Pictures')
@@ -155,5 +165,28 @@ describe('public files from the command line', () => {
     ok('a', 'workspace', 'pull', '--from', 'b', '--yes')
     expect(bytesAt('a', 'public/images/logo.png')).toEqual(SECOND)
     expect(bytesAt('a', 'public/later.png')).toEqual(new Uint8Array([9, 9, 9]))
+  })
+
+  test('files of the site’s code that aren’t text are set, removed and sent the same way', () => {
+    put('a', 'bundles/old-1.0.0.tgz', FIRST)
+    put('b', 'bundles/old-1.0.0.tgz', FIRST)
+    put('a', 'design/crm.tgz', SECOND)
+    ok('a', 'workspace', 'open', 'Kept')
+    const set = (...args: string[]) => ok('a', 'workspace', 'code', 'set', 'Kept', ...args)
+    expect(set('design/crm.tgz', '--as', 'bundles/crm-1.0.0.tgz')).toContain(
+      'added bundles/crm-1.0.0.tgz',
+    )
+    expect(set('design/crm.tgz', '--as', 'bundles/crm-1.0.0.tgz')).toContain('is that file already')
+    expect(cli('a', 'workspace', 'code', 'set', 'Kept', 'design/crm.tgz').code).not.toBe(0)
+    expect(ok('a', 'workspace', 'code', 'remove', 'Kept', 'bundles/old-1.0.0.tgz')).toContain(
+      'removed bundles/old-1.0.0.tgz',
+    )
+    const changed = ['bundles/crm-1.0.0.tgz', 'bundles/old-1.0.0.tgz']
+    expect(files('a', 'Kept').map((path) => path.replace(/^site\//, ''))).toEqual(changed)
+    const sent = ok('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
+    expect(sent).toMatch(/^ {2}file {2}\S*bundles\/crm-1\.0\.0\.tgz/m)
+    ok('b', 'workspace', 'publish', 'Kept', '--yes', '--accept-lossy', 'file-removed')
+    expect(bytesAt('b', 'bundles/crm-1.0.0.tgz')).toEqual(SECOND)
+    expect(bytesAt('b', 'bundles/old-1.0.0.tgz')).toBeUndefined()
   })
 })

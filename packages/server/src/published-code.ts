@@ -194,6 +194,18 @@ export function foldersRefused(
 export const siteCodeIn = (keys: readonly string[]): string[] =>
   keys.flatMap((key) => (key.startsWith(SITE) ? [key.slice(SITE.length)] : [])).sort()
 
+/** The site's own code these write, one after another, by path in the site. */
+export const codeWritten = (
+  writes: ReadonlyArray<Readonly<Record<string, string | null>>>,
+): Map<string, string | null> =>
+  new Map(
+    writes.flatMap((one) =>
+      Object.entries(one).flatMap(([key, text]) =>
+        key.startsWith(SITE) ? [[key.slice(SITE.length), text] as const] : [],
+      ),
+    ),
+  )
+
 /** Why a change sent here is not staged where the host delivers the code, or undefined. */
 export function sentCodeRefused(name: string, keys: readonly string[]): string | undefined {
   const code = siteCodeIn(keys)

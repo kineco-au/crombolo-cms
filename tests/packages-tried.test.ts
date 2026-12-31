@@ -3,8 +3,9 @@
  * and is refused with nothing written where they can't be installed.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeNpmTarball } from '../packages/server/src/tar.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite } from './support/deploying-site.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
@@ -125,4 +126,50 @@ describe(`a publish that changes packages (${dialectUnderTest})`, () => {
     expect(site.text('bun.lock')).toBe(word.lock)
     expect(trials()).toEqual([])
   })
+
+  test('a package kept in the site is tried with the bytes it is to have, under the same name or not', async () => {
+    const path = 'bundles/kept-1.0.0.tgz'
+    const kept = (says: string) => {
+      const bytes = writeNpmTarball([
+        { path: 'package.json', bytes: Buffer.from('{ "name": "kept", "version": "1.0.0" }') },
+        { path: 'index.js', bytes: Buffer.from(`module.exports = '${says}'\n`) },
+      ])
+      const integrity = `sha512-${new Bun.CryptoHasher('sha512').update(bytes).digest('base64')}`
+      const lock = JSON.stringify({
+        lockfileVersion: 1,
+        workspaces: { '': { name: 'site', dependencies: { kept: `file:${path}` } } },
+        packages: { kept: [`kept@${path}`, {}, integrity] },
+      })
+      return { bytes, lock }
+    }
+    const json = JSON.stringify({ name: 'site', dependencies: { kept: `file:${path}` } })
+    const holdingKept = async (files: Record<string, string>, bytes: Uint8Array) => {
+      const key = await holding(files)
+      await site.ok(
+        await site.h.call(`${site.workspaces}/${key}/site-files?path=${path}`, {
+          method: 'PUT',
+          body: Buffer.from(bytes),
+        }),
+      )
+      return key
+    }
+    const [one, two] = [kept('one'), kept('two')]
+    const first = await publish(
+      await holdingKept({ 'package.json': json, 'bun.lock': one.lock }, one.bytes),
+    )
+    expect(first.status, JSON.stringify(first)).toBe(200)
+    expect(site.text('node_modules/kept/index.js')).toContain('one')
+
+    const refused = await publish(await holdingKept({}, two.bytes))
+    expect(refused.status, JSON.stringify(refused)).toBe(409)
+    expect(refused.blockers).toEqual([
+      `Its packages can’t be installed: ${path} isn’t the one bun.lock was made with.`,
+    ])
+    expect(readFileSync(join(site.root, path)).equals(Buffer.from(one.bytes))).toBe(true)
+
+    const done = await publish(await holdingKept({ 'bun.lock': two.lock }, two.bytes))
+    expect(done.status, JSON.stringify(done)).toBe(200)
+    expect(site.text('node_modules/kept/index.js')).toContain('two')
+    expect(trials()).toEqual([])
+  }, 60_000)
 })

@@ -14,6 +14,7 @@ import { planWorkspaceMerge, previewWorkspaceMerge, REMOVED_PAGE_PREFIX } from '
 import {
   type DocumentAggregate,
   fitMedia,
+  heldAsBytes,
   isFileObjectKey,
   isPublicFileKey,
   type MediaItemAccess,
@@ -192,7 +193,7 @@ import {
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
-import { mayHoldCode, textOfFile } from './held-code.ts'
+import { mayHoldCode, saidOfCode } from './held-code.ts'
 import {
   type DeletesFrom,
   type FilesDeleted,
@@ -5276,13 +5277,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
     const leavesCode = await options.codeLeftOut?.()
     let codeLeft = false
-    /** Its public files, each where the bundle has it (story 1221). */
+    /** Its files held as bytes, each where the bundle has it (stories 1221, 1259). */
     const publicOnDisk = new Map<string, string>()
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
       if (leavesCode && path.startsWith(`${CODE_DIR}/`)) {
         const own = `site/${path.slice(CODE_DIR.length + 1)}`
-        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text())) {
+        if ((await options.schema()?.textNow?.(own)) !== saidOfCode(onDisk)) {
           leftOut.push(path)
           codeLeft = true
         }
@@ -5319,9 +5320,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           `Its file "${path}" ${problem}.`,
         )
       if (key?.startsWith('site/')) {
-        const text = textOfFile(onDisk)
-        if (text === undefined) leftOut.push(path)
-        else after.files[key] = text
+        const said = saidOfCode(onDisk)
+        after.files[key] = said
+        if (heldAsBytes(key, said)) publicOnDisk.set(key, onDisk)
       } else if (key) after.files[key] = await Bun.file(onDisk).text()
       else if (path === SITE_DICTIONARY) {
         const lines = siteDictionaryLines(await Bun.file(onDisk).text())

@@ -15,7 +15,7 @@ The maintainer decided on 2026-12-31 that a change holds all of a site's code (`
 
 ## Plan
 
-An outline from reading `1221`'s code; nothing of it built.
+An outline from reading `1221`'s code. Built so, but for what "Implementation" says.
 
 1. **One way, not two.** Such a file is held as a public file is: a line that names its SHA-256 and size, its bytes in `public_blob` and the media store, kept for good once published, under the one limit of 8 GB (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`). It is sent by the same routes: `changes/files/{sha256}` and `changes/files/lacking`.
 2. **How it is told apart.** A public file is known by its folder. One under `site/` is held as bytes where it isn't text, so the text it is held by says which it is. A text file that happens to read as such a line is to be refused or held as bytes, never mistaken for one.
@@ -37,3 +37,14 @@ An outline from reading `1221`'s code; nothing of it built.
 - [ ] A deploy writes no file of the site's code beside its change.
 - [ ] The pairs and sequences of `938` publish and undo a change with such a file, or the story says why not.
 - [ ] `docs/workspaces.md`, `docs/content-transfer.md`, `docs/remote-protocol.md` and the release notes say it.
+
+## Implementation
+
+- **Test first.** `site-deploy-packages-cli`, "kept in the site as files are in the change, and its undo takes them away", failed on `1220`'s code as described above: the file was named as not staged, the install couldn't find it, and nothing was published.
+- **Held as a public file is.** `heldAsBytes` (`packages/core/src/public-file.ts`) says of a file and its text whether it stands for bytes: any in `public/`, and one under `site/` whose text is the line that names them. `saidOfCode` (`held-code.ts`) reads a file so. The store, the routes `changes/files/…`, the limit and what is kept for good are `1221`'s. No migration.
+- **A text that reads as such a line** is held by its own bytes, wherever it is read from disk or sent as a file, and refused where it is sent as text. So is any file over 64 MB.
+- **Never joined by line.** Two sides of which one is bytes are a conflict, answered with a side.
+- **The trial** (`package-trial.ts`) puts what `package.json` names, as the publish leaves it, beside the packages it tries. A package kept in the site and replaced without its lockfile is tried too. Bun installs the copy it has by the lockfile's SHA-512 and doesn't look at the file, so the two are compared (`lockedAs`) and one that differs is refused.
+- **From the command line,** `workspace code set` and `workspace code remove`, for any file of the site's code: there was no command for text either.
+- **`lacking`** finds a file by what the site keeps, and in `public/`. One that is only in the receiving site's own folder is sent, once.
+- **938.** `operation-pairs-public` does every two of adding, replacing and removing one, in one workspace, one after another and side by side. The random sequences have public files alone: both kinds go through the same functions, and code in them would have every publish say that a restart is needed.

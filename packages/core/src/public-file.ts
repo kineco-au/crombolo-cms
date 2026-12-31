@@ -21,3 +21,8 @@ export function readPublicLine(text: string): PublicBytes | undefined {
   const [, sha256, size] = LINE.exec(text) ?? []
   return sha256 && size ? { sha256, size: Number(size) } : undefined
 }
+
+/** Whether this text of a file stands for bytes: a public file's, or one of the site's code that isn't text (story 1259). */
+export const heldAsBytes = (key: string, text: string | null | undefined): boolean =>
+  isPublicFileKey(key) ||
+  (key.startsWith('site/') && typeof text === 'string' && readPublicLine(text) !== undefined)

@@ -159,7 +159,6 @@ import {
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
-import { textOfFile } from './held-code.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   finishImport,
@@ -1228,41 +1227,31 @@ export async function installBundleContent(
   return { ...result, schema: { before, after: await state() } }
 }
 
-/** Whether a change holds a file a bundle carries, by its path there and where it is read from. */
-export function heldByChange(path: string, onDisk?: string): boolean {
+/** Whether a change holds a file a bundle carries, by its path there. */
+export function heldByChange(path: string): boolean {
   if (path === SITE_DICTIONARY) return true
   const key = siteFileKey(path)
-  if (key?.startsWith('site/') && onDisk && textOfFile(onDisk) === undefined) return false
   const problem = key ? changeFileProblem(key) : undefined
   return key !== undefined && problem !== MEMBER_TYPE_PLACE && problem !== WORKFLOW_PLACE
 }
 
 /** What a deploy writes beside its change: nothing of the code a host delivers (story 1220). */
-const besideChange = (
-  path: string,
-  { files }: Pick<CarriedSections, 'files'>,
-  { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>,
-) =>
-  !heldByChange(path, files.get(path)) &&
-  !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
+const besideChange = (path: string, { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>) =>
+  !heldByChange(path) && !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
 
 /** Whether a bundle has something no change holds, so a deploy writes it once its change is published. */
 export const carriesUnheld = (carried: CarriedSections, config: CromboloConfig): boolean =>
-  Object.values(carried.carries).some((paths) =>
-    paths.some((path) => besideChange(path, carried, config)),
-  )
+  Object.values(carried.carries).some((paths) => paths.some((path) => besideChange(path, config)))
 
 /** What of a bundle no change holds. */
 function unheldOf(bundle: ResolvedBundle, config: CromboloConfig): ResolvedBundle {
   const carries = Object.fromEntries(
     Object.entries(bundle.carried.carries).flatMap(([section, paths]) => {
-      const left = paths.filter((path) => besideChange(path, bundle.carried, config))
+      const left = paths.filter((path) => besideChange(path, config))
       return left.length > 0 ? [[section, left]] : []
     }),
   )
-  const files = new Map(
-    [...bundle.carried.files].filter(([path]) => besideChange(path, bundle.carried, config)),
-  )
+  const files = new Map([...bundle.carried.files].filter(([path]) => besideChange(path, config)))
   return {
     ...bundle,
     blobs: new Map(),

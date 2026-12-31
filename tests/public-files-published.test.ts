@@ -100,7 +100,7 @@ describe('made ready before anything is written', () => {
     write(join(dir, 'logo.png'), FIRST)
     let ran = false
     const tried = withPublicReady(
-      dir,
+      { publicDir: dir, siteDir: folder() },
       failing(error),
       [{ key: 'public/logo.png', line: lineOf(SECOND) }],
       async () => {
@@ -118,7 +118,7 @@ describe('made ready before anything is written', () => {
   test('a folder made for it goes again where nothing came of it', async () => {
     const dir = folder()
     await withPublicReady(
-      dir,
+      { publicDir: dir, siteDir: folder() },
       held((target) => write(target, SECOND)),
       [{ key: 'public/logo.png', line: lineOf(SECOND) }],
       async (ready) => {

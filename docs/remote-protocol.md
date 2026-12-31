@@ -1977,6 +1977,8 @@ site of 0.117 goes on taking those.
 | `PUT <api>/environments/{id}/changes/files/{sha256}` | the bytes, streamed. 400 `hash-mismatch` where they are others, keeping nothing; 413 `too-large` |
 | `GET <api>/environments/{id}/changes/files/{sha256}` `?change=<id>` or `?workspace=<key>` | the bytes of a file that change or workspace holds; 400 `change-required` with neither, 404 where it holds none |
 
+- **Files of the site's code that aren't text** (story `1259`) go the same way: a change with one is format 4, `lacking` and `files-missing` name them by `site/<path>`, and its text in `change.json` is the line that
+  names its bytes. One the site has only in its folder, in no change yet, is sent.
 - **Who:** sending asks what `PUT changes?stage=true` does (level `content`, `Crombolo.Remote.ApplyChanges`), before any of the body is read. Fetching asks what taking that change or workspace does,
   so a hash alone gives nobody a file.
 - **The same three are at the Management API,** under `<backoffice>/crombolo/api/changes/files/…`, with a sign-in token.

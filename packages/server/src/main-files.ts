@@ -4,6 +4,7 @@
  */
 import {
   accessSync,
+  chmodSync,
   constants,
   existsSync,
   mkdirSync,
@@ -16,12 +17,13 @@ import {
   statSync,
 } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
-import { isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
+import { heldAsBytes, isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
 import { appendCacheInstruction, type Db, Locks, UnfinishedWorkRepository } from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
 import { afterDatabaseFile } from './database-files.ts'
 import { removeEmptied } from './file-moves.ts'
 import { noteFiles } from './folder-note.ts'
+import { saidOfCode } from './held-code.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
@@ -151,8 +153,13 @@ export function saidOnDisk(dirs: FilesDirs, key: string): string | null {
   const [asked, real] = [named(file).join('/'), named(realpathSync.native(file)).join('/')]
   const alike = asked.normalize().toLowerCase() === real.normalize().toLowerCase()
   if (alike && asked.normalize() !== real.normalize()) return null
-  return isPublicFileKey(key) ? publicLineAt(file) : saidOfFile(readFileSync(file))
+  if (isPublicFileKey(key)) return publicLineAt(file)
+  return key.startsWith('site/') ? saidOfCode(file) : saidOfFile(readFileSync(file))
 }
+
+/** The folder on the same disk as a file held as bytes that its copy is written in first. */
+const besideBytes = (dirs: FilesDirs, key: string): string =>
+  isPublicFileKey(key) ? fileAt(dirs, PUBLIC_FILES) : join(siteOf(dirs), '.crombolo')
 
 /** Fails where a file could not be written, before the change is kept. */
 export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
@@ -166,15 +173,16 @@ export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
   }
 }
 
-/** Puts a public file in place: the one made ready, or its bytes from where they are kept. */
+/** Puts a file held as bytes in place: the one made ready, or its bytes from where they are kept. */
 async function putPublic(
   file: string,
   line: string,
   from: string | undefined,
-  { dir, bytes }: { dir: string; bytes: PublicBytesFor | undefined },
+  { dir, bytes, mode }: { dir: string; bytes: PublicBytesFor | undefined; mode?: number },
 ): Promise<void> {
   const put = (ready: string) => {
     mkdirSync(dirname(file), { recursive: true })
+    if (mode !== undefined) chmodSync(ready, mode)
     renameSync(ready, file)
     moveHash(ready, file)
   }
@@ -196,7 +204,9 @@ export async function putFiles(
   bytes?: PublicBytesFor,
 ): Promise<void> {
   await hashAhead(
-    work.files.filter(({ key }) => isPublicFileKey(key)).map(({ key }) => fileAt(dirs, key)),
+    work.files
+      .filter(({ key, before, after }) => [before, after].some((text) => heldAsBytes(key, text)))
+      .map(({ key }) => fileAt(dirs, key)),
   )
   const next = work.files.map((file) => ({
     ...file,
@@ -240,14 +250,16 @@ export async function putFiles(
     if (each.after !== null) {
       const file = fileAt(dirs, each.key)
       const from = ready(each)
-      if (isPublicFileKey(each.key)) {
-        await putPublic(file, each.after, from, { dir: fileAt(dirs, PUBLIC_FILES), bytes })
+      const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
+      if (heldAsBytes(each.key, each.after)) {
+        await putPublic(file, each.after, from, {
+          dir: besideBytes(dirs, each.key),
+          bytes,
+          ...(mode !== undefined && !isPublicFileKey(each.key) ? { mode } : {}),
+        })
       } else if (from && existsSync(from) && saidOfFile(readFileSync(from)) === each.after)
         renameSync(from, file)
-      else {
-        const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
-        writeFileAtomic(file, bytesOf(each.after), mode)
-      }
+      else writeFileAtomic(file, bytesOf(each.after), mode)
       await done(each)
     }
   tidy()

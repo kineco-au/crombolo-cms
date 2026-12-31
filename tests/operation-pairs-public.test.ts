@@ -1,6 +1,7 @@
 /**
- * Stories 938 and 1221: every two things done to one public file, in one workspace or two, each
- * published and then undone, with another file beside it that is never touched.
+ * Stories 938, 1221 and 1259: every two things done to one public file, or to one of the site's code
+ * that isn't text, in one workspace or two, each published and then undone, with another file beside
+ * it that is never touched.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,18 +33,36 @@ beforeAll(async () => {
 })
 afterAll(() => site?.close())
 
-const at = (path: string) => join(site.root, 'public', path)
-const bytes = (path: string) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : undefined)
+/** Where each kind goes, how it is asked for, and what is before its words: bytes that are no text. */
+const KINDS = {
+  'a public file': { folder: 'public', asks: 'public-files', named: '', end: '.txt', mark: '' },
+  'a file of the site’s code that isn’t text': {
+    folder: 'bundles',
+    asks: 'site-files',
+    named: 'bundles/',
+    end: '.tgz',
+    mark: '\xff\xfe',
+  },
+} as const
+let kind: (typeof KINDS)[keyof typeof KINDS] = KINDS['a public file']
+
+const at = (path: string) => join(site.root, kind.folder, path)
+const bytes = (path: string) =>
+  existsSync(at(path)) ? readFileSync(at(path), 'latin1').replace(kind.mark, '') : undefined
+const write = (path: string, text: string) => {
+  mkdirSync(join(site.root, kind.folder), { recursive: true })
+  writeFileSync(at(path), kind.mark + text, 'latin1')
+}
 const opened = async () => {
   const answer = await site.h.post(`${API}/workspaces`, { name: `Pair ${++made}` })
   return ((await answer.json()) as { key: string }).key
 }
 const done = (key: string, does: Does, path: string, as: string) =>
   site.h.call(
-    `${API}/workspaces/${key}/public-files?path=${path}`,
+    `${API}/workspaces/${key}/${kind.asks}?path=${kind.named}${path}`,
     does === 'remove'
       ? { method: 'DELETE' }
-      : { method: 'PUT', body: new TextEncoder().encode(as) },
+      : { method: 'PUT', body: Buffer.from(kind.mark + as, 'latin1') },
   )
 const published = async (key: string) => {
   const { status, says } = await site.publish(key, ['file-removed'])
@@ -64,88 +83,95 @@ const pairs = [undefined, 'as it was'].flatMap((began) =>
   ),
 )
 
-describe(`two things done to a public file (${dialectUnderTest})`, () => {
-  test('every one of them is tried', () => {
-    expect(pairs.map(({ one, two }) => `${one}, ${two}`)).toEqual([
-      'add, replace',
-      'add, remove',
-      'replace, replace',
-      'replace, remove',
-      'remove, add',
-      'remove, remove',
-    ])
-  })
+describe.each(Object.keys(KINDS) as Array<keyof typeof KINDS>)(
+  `two things done to %s (${dialectUnderTest})`,
+  (which) => {
+    beforeAll(() => {
+      kind = KINDS[which]
+    })
 
-  for (const { began, one, two, first, second } of pairs) {
-    const begin = () => {
-      const path = `file-${++made}.txt`
-      if (began) writeFileSync(at(path), began)
-      writeFileSync(at('beside.txt'), 'beside')
-      return path
+    test('every one of them is tried', () => {
+      expect(pairs.map(({ one, two }) => `${one}, ${two}`)).toEqual([
+        'add, replace',
+        'add, remove',
+        'replace, replace',
+        'replace, remove',
+        'remove, add',
+        'remove, remove',
+      ])
+    })
+
+    for (const { began, one, two, first, second } of pairs) {
+      const begin = () => {
+        const path = `file-${++made}${KINDS[which].end}`
+        if (began) write(path, began)
+        write('beside.txt', 'beside')
+        return path
+      }
+
+      test(`${one}, then ${two} in one workspace`, async () => {
+        const path = begin()
+        const key = await opened()
+        await site.ok(await done(key, one, path, 'one'))
+        expect((await done(key, two, path, 'two')).ok).toBe(second !== 'refused')
+        expect(bytes(path)).toBe(began)
+        const change = await published(key)
+        const meant = second === 'refused' ? first : second
+        expect(bytes(path)).toBe(meant)
+        if (change && meant !== began) await undone(change)
+        expect(bytes(path)).toBe(began)
+        expect(bytes('beside.txt')).toBe('beside')
+        rmSync(at(path), { force: true })
+      })
+
+      test(`${one}, then ${two} in another workspace once it is live, each undone`, async () => {
+        const path = begin()
+        const key = await opened()
+        await site.ok(await done(key, one, path, 'one'))
+        const change = (await published(key)) as string
+        expect(bytes(path)).toBe(first as string | undefined)
+        const next = await opened()
+        const answer = await done(next, two, path, 'two')
+        expect(answer.ok).toBe(second !== 'refused')
+        if (answer.ok) {
+          const later = (await published(next)) as string
+          expect(bytes(path)).toBe(second as string | undefined)
+          const covered = await site.send('POST', `${API}/changes/${change}/revert`, {})
+          expect(covered.status, await covered.text()).toBe(409)
+          expect(bytes(path)).toBe(second as string | undefined)
+          await undone(later)
+        }
+        expect(bytes(path)).toBe(first as string | undefined)
+        await undone(change)
+        expect(bytes(path)).toBe(began)
+        expect(bytes('beside.txt')).toBe('beside')
+        rmSync(at(path), { force: true })
+      })
+
+      test(`${one}, then ${two} in a workspace that was open beside it, is asked about`, async () => {
+        const path = begin()
+        const [key, next] = [await opened(), await opened()]
+        await site.ok(await done(key, one, path, 'one'))
+        // There it is as Main had it, so it is done to that.
+        const beside = began === undefined ? 'add' : two === 'add' ? 'replace' : two
+        await site.ok(await done(next, beside, path, 'two'))
+        await published(key)
+        const { status } = await site.publish(next, ['file-removed'])
+        const same = first === undefined && beside === 'remove'
+        expect(status).toBe(same ? 200 : 409)
+        expect(bytes(path)).toBe(first as string | undefined)
+        if (!same) {
+          await site.ok(
+            await site.send('POST', `${API}/workspaces/${next}/files/resolve`, {
+              path: `public/${path}`,
+              side: 'mine',
+            }),
+          )
+          await published(next)
+          expect(bytes(path)).toBe(beside === 'remove' ? undefined : 'two')
+        }
+        rmSync(at(path), { force: true })
+      })
     }
-
-    test(`${one}, then ${two} in one workspace`, async () => {
-      const path = begin()
-      const key = await opened()
-      await site.ok(await done(key, one, path, 'one'))
-      expect((await done(key, two, path, 'two')).ok).toBe(second !== 'refused')
-      expect(bytes(path)).toBe(began)
-      const change = await published(key)
-      const meant = second === 'refused' ? first : second
-      expect(bytes(path)).toBe(meant)
-      if (change && meant !== began) await undone(change)
-      expect(bytes(path)).toBe(began)
-      expect(bytes('beside.txt')).toBe('beside')
-      rmSync(at(path), { force: true })
-    })
-
-    test(`${one}, then ${two} in another workspace once it is live, each undone`, async () => {
-      const path = begin()
-      const key = await opened()
-      await site.ok(await done(key, one, path, 'one'))
-      const change = (await published(key)) as string
-      expect(bytes(path)).toBe(first as string | undefined)
-      const next = await opened()
-      const answer = await done(next, two, path, 'two')
-      expect(answer.ok).toBe(second !== 'refused')
-      if (answer.ok) {
-        const later = (await published(next)) as string
-        expect(bytes(path)).toBe(second as string | undefined)
-        const covered = await site.send('POST', `${API}/changes/${change}/revert`, {})
-        expect(covered.status, await covered.text()).toBe(409)
-        expect(bytes(path)).toBe(second as string | undefined)
-        await undone(later)
-      }
-      expect(bytes(path)).toBe(first as string | undefined)
-      await undone(change)
-      expect(bytes(path)).toBe(began)
-      expect(bytes('beside.txt')).toBe('beside')
-      rmSync(at(path), { force: true })
-    })
-
-    test(`${one}, then ${two} in a workspace that was open beside it, is asked about`, async () => {
-      const path = begin()
-      const [key, next] = [await opened(), await opened()]
-      await site.ok(await done(key, one, path, 'one'))
-      // There it is as Main had it, so it is done to that.
-      const beside = began === undefined ? 'add' : two === 'add' ? 'replace' : two
-      await site.ok(await done(next, beside, path, 'two'))
-      await published(key)
-      const { status } = await site.publish(next, ['file-removed'])
-      const same = first === undefined && beside === 'remove'
-      expect(status).toBe(same ? 200 : 409)
-      expect(bytes(path)).toBe(first as string | undefined)
-      if (!same) {
-        await site.ok(
-          await site.send('POST', `${API}/workspaces/${next}/files/resolve`, {
-            path: `public/${path}`,
-            side: 'mine',
-          }),
-        )
-        await published(next)
-        expect(bytes(path)).toBe(beside === 'remove' ? undefined : 'two')
-      }
-      rmSync(at(path), { force: true })
-    })
-  }
-})
+  },
+)

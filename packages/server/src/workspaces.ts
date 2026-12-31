@@ -222,7 +222,13 @@ import {
 import { losingAsked, losingPagesFor } from './workspace-loss-pages.ts'
 import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
-import { putPublicFile, removePublicFile } from './workspace-public-files.ts'
+import {
+  type PublicFileAnswer,
+  putCodeFile,
+  putPublicFile,
+  removeCodeFile,
+  removePublicFile,
+} from './workspace-public-files.ts'
 import {
   type ApprovedActs,
   approvedActs,
@@ -250,8 +256,18 @@ import {
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
-const ONE_OR_THE_OTHER =
-  'A public file is kept as it is here or as Main has it, never written as text.'
+/** What putting a file in a workspace, or taking one out, answers. */
+const putSaid = (done: PublicFileAnswer & { ok: true }, method: 'PUT' | 'DELETE') => ({
+  path: done.path,
+  ...(done.size === undefined ? {} : { size: done.size }),
+  ...(method === 'PUT' ? { replaced: done.change === 'replaced' } : {}),
+  ...(done.change === 'as-it-is' ? { unchanged: true } : {}),
+})
+
+const oneOrTheOther = (key: string) =>
+  isPublicFileKey(key)
+    ? 'A public file is kept as it is here or as Main has it, never written as text.'
+    : 'This file isn’t text: it is kept as it is here or as Main has it.'
 
 const held = new AsyncLocalStorage<Workspace>()
 
@@ -4202,7 +4218,7 @@ export function createWorkspacesApi(
     return json({
       item: { path: schema.shown(item.path), name: item.name },
       // One answered with a side alone, never with a text.
-      code: !isPublicFileKey(item.path),
+      code: !(await schema.isBytes(found.id, item.path)),
       changedInMain: against?.behind === true,
       cards: shownCards(item.path, against ? fileCards(against.now, against.mine) : []),
       clashes: shownCards(item.path, asking?.clashes ?? []),
@@ -4295,8 +4311,11 @@ export function createWorkspacesApi(
         )
       )
         return refused('The text still holds conflict markers.', 400)
-      if (Object.values(answers).some((a) => typeof a === 'object') && isPublicFileKey(item.path))
-        return refused(ONE_OR_THE_OTHER, 400)
+      if (
+        Object.values(answers).some((a) => typeof a === 'object') &&
+        (await schema.isBytes(found.id, item.path))
+      )
+        return refused(oneOrTheOther(item.path), 400)
       if (
         Object.values(answers).some((a) => typeof a === 'object') &&
         !mayWriteText(principal, item.path)
@@ -5581,33 +5600,47 @@ export function createWorkspacesApi(
         })
       }),
     ),
-    // Story 377: a file the site reads only as it starts, carried to the merge.
-    write(
-      'PUT',
-      ':key/site-files',
-      'content',
-      inOne(async ({ principal, body }, { found }) => {
-        const schema = options.schema?.()
-        if (!schema) return undefined
-        if (!mayChangeArea(principal, 'siteCode'))
-          return refused('Changing the site’s own code needs "Install code on this site".', 403)
-        if (options.codeFromHost?.())
-          return refused(
-            'This site’s code is installed elsewhere, so a workspace can’t change it.',
-            409,
-          )
-        if (found.state === 'merged') return refused('This workspace was published already.', 409)
-        const asked = await body()
-        const path = typeof asked.path === 'string' ? asked.path : ''
-        const text =
-          typeof asked.text === 'string' ? asked.text : asked.text === null ? null : undefined
-        if (text === undefined || !(await schema.carry(found.id, path, text)))
-          return refused(
-            'Name the package, the config, or a route, job or middleware file, with its text or null.',
-            400,
-          )
-        return json({ path, takesEffect: 'at publish' })
-      }),
+    // Story 377: a file the site reads only as it starts, carried to the merge: its text or null, or
+    // with `?path=` the file itself, whether or not it is text (story 1259).
+    ...(['PUT', 'DELETE'] as const).map((method) =>
+      write(
+        method,
+        ':key/site-files',
+        'content',
+        inOne(async ({ request, principal, body }, { found }) => {
+          const schema = options.schema?.()
+          if (!schema) return undefined
+          if (!mayChangeArea(principal, 'siteCode'))
+            return refused('Changing the site’s own code needs "Install code on this site".', 403)
+          if (options.codeFromHost?.())
+            return refused(
+              'This site’s code is installed elsewhere, so a workspace can’t change it.',
+              409,
+            )
+          if (found.state === 'merged') return refused('This workspace was published already.', 409)
+          const named = new URL(request.url).searchParams.get('path')
+          if (method === 'DELETE' || named !== null) {
+            const at = { workspace: found.id, path: named ?? '' }
+            const limit = options.maxUploadBytes?.() ?? Number.POSITIVE_INFINITY
+            const done =
+              method === 'PUT'
+                ? await putCodeFile(db, schema, request, { ...at, limit })
+                : await removeCodeFile(schema, at)
+            if (!done.ok) return refused(done.says, done.status)
+            return json({ ...putSaid(done, method), takesEffect: 'at publish' })
+          }
+          const asked = await body()
+          const path = typeof asked.path === 'string' ? asked.path : ''
+          const text =
+            typeof asked.text === 'string' ? asked.text : asked.text === null ? null : undefined
+          if (text === undefined || !(await schema.carry(found.id, path, text)))
+            return refused(
+              'Name the package, the config, or a route, job or middleware file, with its text or null.',
+              400,
+            )
+          return json({ path, takesEffect: 'at publish' })
+        }),
+      ),
     ),
     // Story 1221: `?path=images/logo.png`, put in `public/` or taken from it at the publish.
     ...(['PUT', 'DELETE'] as const).map((method) =>
@@ -5635,12 +5668,7 @@ export function createWorkspacesApi(
                 })
               : await removePublicFile(schema, { workspace: found.id, path })
           if (!done.ok) return refused(done.says, done.status)
-          return json({
-            path: done.path,
-            ...(done.size === undefined ? {} : { size: done.size }),
-            ...(method === 'PUT' ? { replaced: done.change === 'replaced' } : {}),
-            ...(done.change === 'as-it-is' ? { unchanged: true } : {}),
-          })
+          return json(putSaid(done, method))
         }),
       ),
     ),
@@ -6056,7 +6084,8 @@ export function createWorkspacesApi(
           return refused('The site’s code is locked, so this file is not changed here.', 409)
         if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text))
           return refused('The text still holds conflict markers.', 400)
-        if ('text' in answer && isPublicFileKey(key)) return refused(ONE_OR_THE_OTHER, 400)
+        if ('text' in answer && (await schema.isBytes(found.id, key)))
+          return refused(oneOrTheOther(key), 400)
         if ('text' in answer && !mayWriteText(principal, key)) return refused(ROWS_HIDDEN, 403)
         // Story 730: one with its copy on another site, rather than with Main.
         const against = typeof asked.against === 'string' ? asked.against : undefined
