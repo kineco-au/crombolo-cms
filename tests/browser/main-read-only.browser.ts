@@ -71,6 +71,52 @@ const openToTyping = (page: Page) =>
     return found
   })
 
+/** What a key changes in the fields the client only covers, each focused in turn (story 1167). */
+const typedUnderCover = async (page: Page) => {
+  const at = (index: number, act: 'focus' | 'read') =>
+    page.evaluate(
+      ([index, act]) => {
+        const fields: Array<HTMLInputElement | HTMLElement> = []
+        const walk = (root: Element | ShadowRoot, covered: boolean) => {
+          for (const el of root.querySelectorAll('*')) {
+            const under =
+              covered ||
+              (el.localName === 'umb-property' && !!el.shadowRoot?.querySelector('#overlay'))
+            const field = el as HTMLInputElement
+            if (
+              under &&
+              (el.localName === 'textarea' ||
+                (el.localName === 'input' && field.type !== 'hidden') ||
+                el.getAttribute('contenteditable') === 'true') &&
+              !field.disabled &&
+              field.checkVisibility()
+            )
+              fields.push(field)
+            if (el.shadowRoot) walk(el.shadowRoot, under)
+          }
+        }
+        walk(document.body, false)
+        const field = fields[index as number]
+        if (!field) return undefined
+        if (act === 'focus') field.focus()
+        return 'value' in field
+          ? `${(field as HTMLInputElement).value} ${(field as HTMLInputElement).checked}`
+          : (field.textContent ?? '')
+      },
+      [index, act] as const,
+    )
+  const changed: string[] = []
+  let tried = 0
+  for (; ; tried++) {
+    const before = await at(tried, 'focus')
+    if (before === undefined) break
+    for (const key of ['7', 'ArrowUp', 'Space']) await page.keyboard.press(key)
+    const after = await at(tried, 'read')
+    if (after !== before) changed.push(`${before} is ${after}`)
+  }
+  return { tried, changed }
+}
+
 const file = (path: string) => encodeURIComponent(path).replaceAll('.', '%25dot%25')
 
 test('each kind opens in Main with nothing to type in', async ({ page, diagnostics }) => {
@@ -199,6 +245,9 @@ test('each kind opens in Main with nothing to type in', async ({ page, diagnosti
       await settle(page)
       await expect(editInWorkspace(page).first(), kind).toBeVisible({ timeout: 30_000 })
       await expect.poll(() => openToTyping(page), { message: kind }).toEqual([])
+      const covered = await typedUnderCover(page)
+      expect(covered.changed, kind).toEqual([])
+      if (kind === 'data type') expect(covered.tried, kind).toBeGreaterThan(0)
       await expect(
         page.locator('umb-section-main').getByRole('button', { name: 'Save', exact: true }),
         kind,

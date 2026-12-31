@@ -168,6 +168,23 @@ export function mediaPoliciesIn(
   )
 }
 
+/** Whose groups a change to the media access file sets, with the groups it names of each. Pure. */
+export function mediaGroupsSet(
+  before: string | null,
+  after: string | null,
+): Array<{ key: string; groups: string[] }> {
+  return keyedChanges(before, after).put.flatMap((line) =>
+    line.key.startsWith(RULE)
+      ? [
+          {
+            key: normaliseUuid(line.key.slice(RULE.length)),
+            groups: ((line as unknown as RuleLine).groups ?? []).map((group) => group.name),
+          },
+        ]
+      : [],
+  )
+}
+
 export const mediaAccessFile: DatabaseFileKind = {
   matches: (path) => path === SETTINGS_MEDIA_ACCESS_FILE,
   paths: async () => [SETTINGS_MEDIA_ACCESS_FILE],

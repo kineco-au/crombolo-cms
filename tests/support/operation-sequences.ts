@@ -294,8 +294,9 @@ function noteBase(
     const place = (part: readonly string[]) => part.includes('parent') || part.includes('at')
     const parts = PARTS.filter((part) => (key === target && !place(part)) || !same(part))
     if (parts.length === 0 || base.get(key) === null) continue
+    // What was made there is its own: undoing what it was made in leaves it.
     if (key === on) for (const went of along.values()) went.delete(key)
-    else {
+    else if (was || theirs) {
       const went = along.get(on) ?? new Map<string, Partial<Item> | null | undefined>()
       if (!went.has(key)) went.set(key, base.get(key))
       along.set(on, went)
@@ -316,25 +317,32 @@ function noteBase(
 
 /**
  * What a workspace made and Main has now too is one item (1039): what both have alike is what each
- * began from, and what they have otherwise neither did.
+ * began from, and what they have otherwise neither did. One the workspace has deleted since is so
+ * once that is undone, as it was `seen` there.
  */
-function bothMade(base: Base, here: State, before: State, main: State): void {
+function bothMade(
+  { base, back, seen }: { base: Base; back: Base; seen: State },
+  here: State,
+  before: State,
+  main: State,
+): void {
   const both = [...base].flatMap(([key, as]) =>
     as === null && !before.has(key) && main.has(key) ? [key] : [],
   )
   for (const key of both) {
-    const [mine, theirs] = [here.get(key), main.get(key) as Item]
-    base.set(
-      key,
-      Object.fromEntries(
-        PARTS.flat().flatMap((field) => {
-          const alike = JSON.stringify(mine?.[field]) === JSON.stringify(theirs[field])
-          return alike ? [[field, theirs[field]]] : field === 'at' ? [] : [[field, 'neither']]
-        }),
-      ) as Partial<Item>,
-    )
+    const theirs = main.get(key) as Item
+    base.set(key, begunAlike(here.get(key), theirs))
+    if (!here.has(key)) back.set(key, begunAlike(seen.get(key), theirs))
   }
 }
+
+const begunAlike = (mine: Item | undefined, theirs: Item): Partial<Item> =>
+  Object.fromEntries(
+    PARTS.flat().flatMap((field) => {
+      const alike = JSON.stringify(mine?.[field]) === JSON.stringify(theirs[field])
+      return alike ? [[field, theirs[field]]] : field === 'at' ? [] : [[field, 'neither']]
+    }),
+  ) as Partial<Item>
 
 export interface Played {
   steps: string[]
@@ -361,7 +369,15 @@ export async function played(
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
   const byName = new Map([...s.labels].map(([key, name]) => [name, key]))
   const main: Run = { ...shared, s, began: start }
-  type Open = Run & { base: Base; along: Along; alone: boolean; imported?: boolean }
+  type Open = Run & {
+    base: Base
+    along: Along
+    /** Main's side of what is deleted there, for when that is undone; and what was last there. */
+    back: Base
+    seen: Map<string, Item>
+    alone: boolean
+    imported?: boolean
+  }
   const open = new Map<SequencePlace, Open>()
   const down = until ? untils() : undefined
   const done = new Map<number, Done>()
@@ -400,6 +416,8 @@ export async function played(
       began: await stateOf(s),
       base: new Map(),
       along: new Map(),
+      back: new Map(),
+      seen: new Map(),
       alone: true,
     }
     if (!importing) Object.assign(run, { workspace: await s.opened(place) })
@@ -410,9 +428,10 @@ export async function played(
   /** Once Main has changed: what a workspace made there and it now has are one, undone there or not. */
   const gained = async (before: State) => {
     const now = await stateOf(s)
-    for (const { workspace, base, s: own } of open.values()) {
+    for (const run of open.values()) {
+      const { workspace, s: own } = run
       if (!workspace) continue
-      bothMade(base, await stateOf(s, workspace), before, now)
+      bothMade(run, await stateOf(s, workspace), before, now)
       for (const key of own.madeThere) if (now.has(key)) own.madeThere.delete(key)
     }
   }
@@ -572,12 +591,18 @@ export async function played(
       else open.delete(place)
     }
     if (inWorkspace) {
-      const { base, along } = run as Open
+      const { base, along, back, seen } = run as Open
       const refused = shared.steps.at(-1)?.includes(': refused')
       if (refused) {
         // It did nothing, which `step` has seen to.
-      } else if (operation === 'undo') dropBase(base, along, key)
-      else {
+      } else if (operation === 'undo') {
+        dropBase(base, along, key)
+        for (const [each, as] of back) {
+          if (!did.after.has(each)) continue
+          base.set(each, as)
+          back.delete(each)
+        }
+      } else {
         // These take the whole item into the workspace; the others only what they change.
         const whole = /^(change|publish|unpublish)$/.test(operation) ? key : undefined
         const now = await stateOf(s)
@@ -592,6 +617,7 @@ export async function played(
             base.set(each, { ...as, binned, ...(each === key ? { parent } : {}) })
           }
       }
+      for (const [each, item] of did.after) seen.set(each, item)
       for (const [n, [other, r]] of others.entries())
         shared.faults.push(
           ...quiet(s.labels, other, theirs[n] as State, await stateOf(s, r.workspace)),

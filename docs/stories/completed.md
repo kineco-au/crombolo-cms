@@ -118,6 +118,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `869` | People are mentioned by a handle | should | M | done | 870 |
 | `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | done | 874 |
 | `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | done | 911 |
+| `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -360,6 +361,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
+| `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 
 ### Epic J — Forms
 
@@ -967,6 +969,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | done | 1114, 1149, 1151, 1152 |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | done | 1116, 1117, 1121, 1148 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
+| `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
+| `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | done | — |
+| `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
 
 
 ### Epic T — Types and templates

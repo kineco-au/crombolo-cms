@@ -2338,6 +2338,10 @@ as `SetPermissions` on `MediaAccess`, with the summary it came to.
   who added the file, or no member), from older settings or a transfer; it is
   stamped on each new file as it is created. The dialog no longer offers it,
   and keeps only "only the member who added it" when a folder is saved.
+  A file made in a workspace is stamped as the workspace is published (story
+  `1225`); until then a share link alone is not served a file its folder would
+  close. In a change from another site, a media item has the setting it had
+  there (`mediaAccess`), and a change that says none is taken as an upload.
 - **The creator.** `content.creator_member_key` records the member who created
   a file. "Only the member who added it" means that member, and being its
   creator grants nothing else. Members create media through a server bundle

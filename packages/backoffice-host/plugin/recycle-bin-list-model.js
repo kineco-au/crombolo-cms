@@ -266,6 +266,10 @@ export const deleteAsk = (item) => ({ title: `Delete ${item.name}?`, ...wentRows
 
 export const emptyAsk = (kind, { total, hidden }) => ({
   title: 'Empty the recycle bin?',
-  label: binOf(kind).many,
-  count: total + hidden,
+  rows: [
+    { label: binOf(kind).many, says: String(total) },
+    ...(hidden > 0
+      ? [{ label: `${hidden} you can’t open`, says: hidden === 1 ? 'Stays' : 'Stay' }]
+      : []),
+  ],
 })

@@ -19,6 +19,7 @@ import {
 import {
   barLabel,
   besideName,
+  offersUndo,
   readOnlyLine,
   requestLabel,
   requestState,
@@ -133,10 +134,27 @@ describe('elsewhere in the back office', () => {
       label: 'Request to publish',
       merge: { enabled: true, why: 'Request to publish Offer' },
     })
-    expect([savedInPublish({}), savedInPublish({ mayAsk: true })]).toEqual([
-      'Publish…',
-      'Request to publish…',
+    expect([
+      savedInPublish(undefined),
+      savedInPublish({ mayAsk: true }),
+      savedInPublish({ covered: true }),
+      savedInPublish({ covered: true, goLive: { state: 'not-published' } }),
+    ]).toEqual([
+      { label: 'Publish…', view: 'publish' },
+      { label: 'Request to publish…', view: 'publish' },
+      { label: 'Send for approval', view: 'send' },
+      { label: 'Publish…', view: 'publish' },
     ])
+  })
+
+  test('Undo change is offered only while the workspace can be changed (story 1218)', () => {
+    const change = { key: 'p1' }
+    const open = { member: true, sent: false, requested: false }
+    expect(offersUndo(open, change)).toBe(true)
+    expect(offersUndo({ ...open, sent: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, sent: true, requested: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, member: false }, change)).toBe(false)
+    expect(offersUndo(open, {})).toBe(false)
   })
 
   test('one that only takes pages down is a request to unpublish', () => {

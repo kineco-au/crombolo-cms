@@ -8,8 +8,10 @@ import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core
 import {
   type AffectedItem,
   type AffectedItems,
+  ContentTypeRepository,
   countAffected,
   type Db,
+  itemsUsing,
   LanguageRepository,
   type LanguageUse,
   languageUseWords,
@@ -222,6 +224,21 @@ const saysMore = (use: LanguageUse, n: AffectedItems): boolean =>
   use.media > n.media ||
   use.libraryItems > n.libraryItems
 
+/**
+ * Whether a file is the template of a type of Main's that no item uses, an open workspace's included.
+ * Not one that names no type: what it is for isn't known.
+ */
+async function drawsNothing(db: Db, type: string, workspaceId?: number): Promise<boolean> {
+  const key = (await new ContentTypeRepository(db).byAlias(type))?.key
+  if (!key) return false
+  const uses = await itemsUsing(
+    db,
+    { key, kind: 'document' },
+    workspaceId === undefined ? {} : { blocks: { publishing: workspaceId } },
+  )
+  return Object.values(uses).every((items) => items.length === 0)
+}
+
 /** Each item as it costs on this site; `workspaceId`, whose change it is. */
 export async function withLosses<T extends Item>(
   db: Db,
@@ -235,10 +252,15 @@ export async function withLosses<T extends Item>(
   const held = await languagesHeld(db, items)
   // Story 1166: there is nothing to lose, and nothing to accept, where nothing is made of a type.
   const touched = typesTouched(items)
+  const drawing = (at: number) =>
+    items[at]?.kind === 'file-removed' || items[at]?.kind === 'file-moved'
   const unmade = new Set<string>()
   for (const type of new Set(touched)) if (type && !(await madeOfType(db, type))) unmade.add(type)
+  const undrawn = new Set<string>()
+  for (const type of new Set(touched.filter((_, at) => drawing(at))))
+    if (type && unmade.has(type) && (await drawsNothing(db, type, workspaceId))) undrawn.add(type)
   const freed = <C extends Costed<T>>(item: C, at: number): C =>
-    unmade.has(touched[at] ?? '')
+    (drawing(at) ? undrawn : unmade).has(touched[at] ?? '')
       ? { ...item, accept: false, ...(item.class === 'breaking' ? { class: 'additive' } : {}) }
       : item
   const out: Array<Costed<T>> = []

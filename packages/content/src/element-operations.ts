@@ -17,6 +17,7 @@ import {
   maySharedFields,
   ObjectTypes,
   type RollbackPlan,
+  SystemNodes,
 } from '@crombolo/core'
 import {
   type Db,
@@ -32,6 +33,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
+import { closedInBin, openInBin } from './access-pages.ts'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink, LibraryStood } from './events.ts'
 import { type InBinAct, inBinRefusal } from './in-bin.ts'
@@ -228,6 +230,12 @@ export const FOLDER_HOLDS_ITEMS = 'This folder has items in it. Delete them firs
 
 /** Where a write acts: an item or folder by key, the top level (`null`), or the bin. */
 type Place = string | null | 'bin'
+
+const noneInBin = (kind: 'element' | 'folder'): StoreFailure => ({
+  ok: false,
+  status: 404,
+  reason: `The ${kind} is not in the recycle bin.`,
+})
 
 const LIBRARY_TYPES: readonly string[] = [ObjectTypes.Element, ObjectTypes.ElementContainer]
 
@@ -463,6 +471,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
     if (!options.restoring) return undefined
     if (!permits(actor, 'restore') || !(await within(actor, ['bin'])))
       return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
+    if (await closedInBin(db, actor, key)) return refusalOf(noneInBin(kind))
     const type = kind === 'folder' ? ObjectTypes.ElementContainer : ObjectTypes.Element
     const nested = await inBinWords(actor, key, 'remove', db, [type])
     if (nested) return refusalOf(inBin(nested))
@@ -656,6 +665,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store, tx) => {
           if (await store.standing(key))
             return { ok: false, status: 400, reason: 'The item is not in the recycle bin' }
+          if (await closedInBin(tx, actor, key))
+            return { ok: false, status: 404, reason: 'The item could not be found.' }
           const name = (await new NodeRepository(tx).byKey(key))?.text ?? null
           await first?.(tx, key)
           const gone = found(await store.remove(key), 'The item could not be found.')
@@ -675,7 +686,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'restore',
-        async (store) => {
+        async (store, tx) => {
+          if (await closedInBin(tx, actor, key)) return noneInBin('element')
           const back = await store.restore(key, targetKey)
           return back.ok ? { ...back, came: await taking(store, actor, key) } : back
         },
@@ -693,7 +705,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'restore',
-        async (store) => {
+        async (store, tx) => {
+          if (await closedInBin(tx, actor, key)) return noneInBin('folder')
           const back = await store.restoreFolder(key, targetKey)
           return back.ok ? { ...back, came: await taking(store, actor, key) } : back
         },
@@ -702,12 +715,27 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key, act: 'remove', of: ObjectTypes.ElementContainer },
       ),
 
-    /** Story 440: every item in the bin deleted, said once with all their keys. */
+    /**
+     * Story 440: every item in the bin the actor may open deleted, said once with all their keys;
+     * `stays` is how many more there are.
+     */
     emptyBin: (actor: Actor) =>
       commit(
         actor,
         'emptyBin',
-        async (store) => ({ ok: true as const, keys: (await store.emptyRecycleBin()) ?? [] }),
+        async (store, tx) => {
+          const { items } = await new NodeRepository(tx).childrenOf(
+            SystemNodes.ElementRecycleBin,
+            LIBRARY_TYPES,
+            0,
+            Number.MAX_SAFE_INTEGER,
+            undefined,
+            true,
+          )
+          const open = await openInBin(tx, actor, items)
+          const keys = (await store.emptyRecycleBin(open.map((node) => node.key))) ?? []
+          return { ok: true as const, keys, stays: items.length - open.length }
+        },
         (done) => ({ type: 'binEmptied', keys: done.keys }),
         ['bin'],
       ),

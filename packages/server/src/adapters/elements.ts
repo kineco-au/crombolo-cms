@@ -44,6 +44,7 @@ import {
   WriteRejectedError,
 } from '@crombolo/data'
 import { TemporaryFileMissingError } from '../file-intake.ts'
+import { createBinTree } from './bin-tree.ts'
 import { createFolderPort, createSettingsTree } from './content.ts'
 
 const LIBRARY = [ObjectTypes.ElementContainer, ObjectTypes.Element]
@@ -177,6 +178,11 @@ export function createElementPort(
       ? { total: 0, items: [] }
       : nodes.childrenOf(parentId, LIBRARY, skip, take, inWorkspace, true)
   }
+  const bin = createBinTree(
+    db,
+    (parentKey, skip, take) => binned(parentKey, { skip, take }),
+    (key, before, after) => nodes.siblings(key, LIBRARY, before, after),
+  )
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
       return { ok: false as const, reason: error.message, status: 409, passing: true as const }
@@ -514,13 +520,13 @@ export function createElementPort(
 
     originalParent: (key, folder) => (folder ? folders : repo).originalParent(key),
 
-    async recycleBin(parentKey, paging) {
-      const page = await binned(parentKey, paging)
+    async recycleBin(parentKey, paging, person) {
+      const page = await bin.page(parentKey, paging, person)
       return { total: page.total, items: await shape(page.items) }
     },
 
-    async recycleBinSiblings(target, before, after) {
-      const window = await nodes.siblings(target, LIBRARY, before, after)
+    async recycleBinSiblings(target, before, after, person) {
+      const window = await bin.siblings(target, before, after, person)
       if (!window) return undefined
       return { ...window, items: await shape(window.items) }
     },

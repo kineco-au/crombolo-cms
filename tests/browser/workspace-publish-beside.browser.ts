@@ -24,7 +24,8 @@ const atScheduling = async (page: Page, workspace: string, when: 'Now' | 'At a t
   await expect(page.locator('crombolo-workspaces-page input.title')).toHaveValue(workspace, {
     timeout: 30_000,
   })
-  await expect(scheduling(page).getByRole('radio', { name: when })).toBeChecked({ timeout: 30_000 })
+  const asked = scheduling(page).getByRole('group', { name: 'Publish', exact: true })
+  await expect(asked.getByRole('radio', { name: when })).toBeChecked({ timeout: 30_000 })
 }
 
 test('a save in a workspace says where it went, and Publish… there and beside the name lead to Scheduling', async ({
@@ -101,4 +102,47 @@ test('a save in a workspace says where it went, and Publish… there and beside 
     .getByRole('menuitem', { name: 'Schedule…' })
     .click()
   await atScheduling(page, name, 'At a time')
+
+  // Where a workflow covers it, both say what they do there.
+  const alias = `beside${document.slice(0, 8)}`
+  const workflow = `/crombolo/crombolo/api/approvals/workflows/${alias}`
+  const covered = await page.request.put(workflow, {
+    data: {
+      workflow: {
+        alias,
+        name: 'Editorial review',
+        appliesTo: { branches: [document], contentTypes: [] },
+        publishersMaySkip: false,
+        selfApproval: 'allowed',
+        comments: 'optional',
+        unpublish: true,
+        onChange: 'keep',
+        stages: [
+          {
+            alias: 'review',
+            name: 'Review',
+            approvers: ['admin'],
+            required: 'one',
+            next: [],
+            sendBack: 'editor',
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    },
+  })
+  expect(covered.status(), await covered.text()).toBe(200)
+  try {
+    await page.goto(`/crombolo/section/content/workspace/document/edit/${document}`)
+    await expect(title).toHaveValue('After', { timeout: 30_000 })
+    await title.fill('Later')
+    await saveInWorkspace(page).click()
+    const send = page.locator('crombolo-saved-in').getByRole('button')
+    await expect(send).toHaveAccessibleName('Send for approval', { timeout: 30_000 })
+    await expect(workspaceControl(page, 'Send for approval')).toBeVisible()
+    await send.click()
+    await atScheduling(page, name, 'Now')
+  } finally {
+    await page.request.delete(workflow, { data: { accept: ['workflow-requests-withdrawn'] } })
+  }
 })

@@ -26,6 +26,7 @@ import {
   type FolderResult,
   folderPath,
   renameFolder,
+  withEmptyFolders,
 } from './definition-folders.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 
@@ -88,7 +89,7 @@ export async function readActions(options: {
   workspaceFiles?: ReadonlyMap<string, string>
 }) {
   const { modules, folders } = options.workspaceFiles
-    ? workspaceModules(options.workspaceFiles)
+    ? workspaceModules(options.workspaceFiles, options.componentsDir)
     : actionModules(options.componentsDir)
   const named = actionUseNamer(
     options.componentsDir,
@@ -110,12 +111,18 @@ export async function readActions(options: {
   }
 }
 
-function workspaceModules(files: ReadonlyMap<string, string>): {
+function workspaceModules(
+  files: ReadonlyMap<string, string>,
+  componentsDir: string,
+): {
   modules: ActionModule[]
   folders: string[]
 } {
   const modules = actionModulesOf(files)
-  return { modules, folders: actionFoldersOf(modules) }
+  return {
+    modules,
+    folders: withEmptyFolders(actionFoldersOf(modules), componentsDir, 'actions'),
+  }
 }
 
 /** A folder of actions made (`POST`), renamed (`PUT`) or deleted (`DELETE`), as Forms' are. */

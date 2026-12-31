@@ -52,6 +52,12 @@ import {
   visibleSiblings,
 } from './start-node-trees.ts'
 
+/** What emptying a recycle bin says, with how many stay that whoever emptied it may not open. */
+export const emptiedSays = (stays: number): string =>
+  stays === 0
+    ? 'Recycle bin emptied'
+    : `${stays} ${stays === 1 ? 'item' : 'items'} you may not open ${stays === 1 ? 'stays' : 'stay'}`
+
 const ref = (value: unknown): string | null =>
   value && typeof value === 'object' && 'id' in value ? String((value as { id: unknown }).id) : null
 
@@ -558,7 +564,7 @@ export function registerDocumentHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     // Only root access reaches the recycle bin
     if (!documentStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(null, page)
+    const result = await port.recycleBin(null, page, ctx.principal)
     return Response.json({ total: result.total, items: result.items.map(toRecycleBinItemResponse) })
   })
 
@@ -569,7 +575,7 @@ export function registerDocumentHandlers(
     if (!parentId)
       return problemResponse(problemDetails({ title: 'parentId is required', status: 400 }))
     if (!documentStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(parentId, page)
+    const result = await port.recycleBin(parentId, page, ctx.principal)
     return Response.json({ total: result.total, items: result.items.map(toRecycleBinItemResponse) })
   })
 
@@ -582,13 +588,14 @@ export function registerDocumentHandlers(
       target,
       Number(ctx.url.searchParams.get('before') ?? 0),
       Number(ctx.url.searchParams.get('after') ?? 0),
+      ctx.principal,
     )
     if (!window) return problemResponse(notFound('The document could not be found'))
     return Response.json({ ...window, items: window.items.map(toRecycleBinItemResponse) })
   })
 
-  router.handle('GetRecycleBinDocumentByIdOriginalParent', async ({ params }) => {
-    const parent = await port.originalParent(params.id as string)
+  router.handle('GetRecycleBinDocumentByIdOriginalParent', async ({ params, principal }) => {
+    const parent = await port.originalParent(params.id as string, principal)
     if (parent === undefined) return problemResponse(notFound('The document could not be found'))
     return Response.json(parent ? { id: parent } : null)
   })
@@ -851,7 +858,7 @@ export function registerDocumentHandlers(
   router.handle('DeleteRecycleBinDocument', async (ctx) => {
     const result = await operations.emptyBin(actorOf(ctx))
     if (!result.ok) return refused(result, 'Could not empty the recycle bin')
-    return done(ctx, 'Recycle bin emptied')
+    return done(ctx, emptiedSays(result.stays))
   })
 
   /** Branch publishing runs inline, so its task is complete when it is first reported. */

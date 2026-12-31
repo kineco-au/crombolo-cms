@@ -382,7 +382,7 @@ describe('media goes through its own operations', () => {
     await operations.trash(operatorActor('ci'), brand)
     expect(removed).toEqual([])
     const emptied = await operations.emptyBin(operatorActor('ci'))
-    expect(emptied).toEqual({ ok: true, deleted: 1 })
+    expect(emptied).toEqual({ ok: true, deleted: 1, stays: 0 })
     expect(removed).toEqual(['/media/ab/logo.png'])
     expect((await audit(brand)).map((e) => e.action)).toEqual(
       expect.arrayContaining(['Trash', 'Delete']),

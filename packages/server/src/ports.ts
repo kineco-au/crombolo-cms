@@ -714,14 +714,14 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   // Story 381: Main's own, each direct write recorded as its author's change.
   const workspaceFiles = (
     shared: FileSystemPort,
-    area: Omit<WorkspaceFileAreaOptions, 'readOnly'>,
+    area: Omit<WorkspaceFileAreaOptions, 'readOnly' | 'main'>,
     /** What a workspace's copy is held to besides, as Main's is: its actions' names (story 722). */
     own?: (port: FileSystemPort, workspace: number) => FileSystemPort,
   ) =>
     options.db
       ? inWorkspaces(recordingFilePort(options.db, area.prefix, shared), (w) =>
           (own ?? ((port: FileSystemPort) => port))(
-            createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly }),
+            createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
             w.id,
           ),
         )

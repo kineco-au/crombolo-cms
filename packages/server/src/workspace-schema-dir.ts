@@ -10,6 +10,7 @@ import { join, relative, sep } from 'node:path'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { recordEdit } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { layEmptyFolders } from './definition-folders.ts'
 import {
   componentDefinitionFiles,
   isDefinitionKey,
@@ -91,6 +92,7 @@ export async function inSchemaPlace(
   })
   try {
     const dirs = { schemaDir: tree.dirs.schemaDir, componentsDir: tree.dirs.componentsDir }
+    layEmptyFolders(shared, dirs)
     const before = definitionsAt(dirs)
     const response = await run({ ...dirs, writable: true, inWorkspace: true })
     if (request.method === 'GET' || !response.ok) return response

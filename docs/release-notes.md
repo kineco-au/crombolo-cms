@@ -14,8 +14,13 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
-- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin.
-  **Affected:** sites where some editors may open only part of the content. Somebody who could restore an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
+- **Media a workspace publishes is for who its folder says (1225).** A media folder can say who may see and change new files in it. A file uploaded straight into the folder got that setting; a file made in a workspace and published into it did not, and was open to whoever the folder itself is open to, which can be more people, visitors among them. It gets the setting now, as it is published. Two things beside it: somebody with only a workspace's share link is no longer served a file not yet published that its folder would close to the public; and media in a change from another site has the setting it had there, where it took the receiving folder's.
+  **Affected:** sites with a media folder that has a setting for new files, where files were published into it from a workspace, in 0.117.0 and before. No migration and no new command. A change from a 0.117.x site says no setting for its media, which is taken as an upload here. Who made a file isn't carried between sites: "only who made it" means nobody there until someone is set. `docs/rendering.md`, "Protected media".
+
+  *Upgrading:* files published before the upgrade are not changed. For each folder with a setting for new files, `crombolo media access show <folder>` and the files' own *Permissions* say who may see them; `crombolo media access set <file> --back-office-only` closes one.
+
+- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin. The back office's own routes had the same gap: such a person could restore or delete for good an item they may not open by its key, and the older lists of the bin named them all. `crombolo recycle-bin empty` named media and Library items they may not open, and could delete an item its own plan said would stay. *Empty* in the back office deleted everything of its kind, what such a person may not open included: it now deletes what they may open, and says how many stay. All are closed the same way.
+  **Affected:** sites where some editors may open only part of the content. Somebody who could restore or delete an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
 
   *Upgrading:* nothing to do.
 
@@ -67,7 +72,7 @@ point at `docs/stories/`.
 
 - **A workspace's *Publish* is beside its name, on every screen (1115).** Under Pages, Components, Media, Library and Translation, the workspace's name is followed by how many changes it holds and *Publish*, with *Publish…* and *Schedule…* beneath it, or *Send for approval* where a workflow covers it.
   Each opens the workspace's *Scheduling*. The buttons at the bottom of a page are about that page alone.
-  - After a save in a workspace, of a page, media, a type or anything else it holds, one message says *Saved to* and its name, with *Publish…*.
+  - After a save in a workspace, of a page, media, a type or anything else it holds, one message says *Saved to* and its name, with *Publish…*, or *Send for approval* where a workflow covers the workspace.
   - A scheduled workspace shows its time beside its name. *Change times*, *Unschedule* and *Settle* are in *Scheduling*, and no longer icons beside the name.
 
   No migration and no new command. `docs/workspaces.md`, "In the back office".
@@ -133,6 +138,14 @@ point at `docs/stories/`.
   Migration 185, `AddPublishRequests`, adds columns to `workspace_request`, a table of the groups each person left out, and rewrites nothing. `docs/workspaces.md`, "Request to publish", and `docs/permissions.md`.
 
   *Upgrading:* a server of 0.117.0 beside this one shows a request as waiting for approval with nobody asked. It neither publishes nor ends it.
+
+- **A writer's Inbox and pages ask only for what they may see (1217).** Opening them asked for form entries and for a type's files too, and the browser's console showed each refused. Nothing on the screens changes.
+
+  No migration and no new command. *Upgrading:* nothing to do.
+
+- **A workspace that waits has no *Undo change* on its page (1218).** Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
+
+  No migration and no new command. *Upgrading:* nothing to do.
 
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
@@ -343,6 +356,8 @@ point at `docs/stories/`.
   No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do.
+- **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are renamed and
+  deleted in Main. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
 
 ## v0.117.0 — 2026-12-31
 

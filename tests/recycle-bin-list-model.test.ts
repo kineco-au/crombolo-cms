@@ -229,10 +229,17 @@ describe('what is asked', () => {
       rows: [{ name: 'Ropes', noun: 'Page' }],
       more: '',
     })
+    const title = 'Empty the recycle bin?'
+    expect(emptyAsk('content', { total: 22, hidden: 0 })).toEqual({
+      title,
+      rows: [{ label: 'Pages', says: '22' }],
+    })
     expect(emptyAsk('content', { total: 22, hidden: 2 })).toEqual({
-      title: 'Empty the recycle bin?',
-      label: 'Pages',
-      count: 24,
+      title,
+      rows: [
+        { label: 'Pages', says: '22' },
+        { label: '2 you can’t open', says: 'Stay' },
+      ],
     })
   })
 })

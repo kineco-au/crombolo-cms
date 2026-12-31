@@ -90,8 +90,8 @@ export async function deleteItem(host, item) {
 }
 
 export async function emptyBin(host, kind, list) {
-  const { title, label, count } = emptyAsk(kind, list)
-  const content = html`<crombolo-bin-rows .rows=${[{ label, says: String(count) }]}></crombolo-bin-rows>`
+  const { title, rows } = emptyAsk(kind, list)
+  const content = html`<crombolo-bin-rows .rows=${rows}></crombolo-bin-rows>`
   if (!(await ask(host, { headline: title, content, confirmLabel: WORDS.empty }))) return
   try {
     await binApi.empty(kind)
