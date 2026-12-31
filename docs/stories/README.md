@@ -385,7 +385,6 @@ it.
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
-| `1170` | A change the other site has undone isn’t brought as new (0.118.0) | must | S | in progress | — |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | ready | 1150, 1151 |

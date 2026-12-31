@@ -956,6 +956,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1171` | Media published from a workspace is announced as media (0.118.0) | must | S | done | 1165 |
 | `1151` | Restoring something is a change (0.118.0) | must | L | done | 1148, 1150 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | done | 1116, 1147, 1148 |
+| `1170` | A change the other site has undone isn’t brought as new (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
