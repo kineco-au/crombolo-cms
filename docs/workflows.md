@@ -149,6 +149,12 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
   the `Crombolo-Workspace` header. Saving needs Settings and Code, the code not locked and the
   site writable. A save in Main is not recorded as a person's change: a workflow is not a
   change, and a change never carries one ([workspaces](workspaces.md#workflows-are-set-in-main-story-674)).
+- **A site in production starts again after a save** (story 1224): the hash of the site's
+  definitions, which its workflows are part of, is recorded as one is saved, turned on or off
+  or deleted (`syncWorkflowFiles`), so the next start finds nothing changed. Not where another
+  definition was changed by hand since: the start still refuses that without a new version. The
+  files saved on the site are then the ones it starts with, so bring them into the site's code
+  before it is deployed from there, as for a type.
 - **Deleting one with requests waiting** raises, as it is saved, the finding a publish raised
   while workflows were a workspace's: `workflow-requests-withdrawn`, a `409` naming how many
   are withdrawn, until the delete accepts it (`{ accept: ['workflow-requests-withdrawn'] }`;

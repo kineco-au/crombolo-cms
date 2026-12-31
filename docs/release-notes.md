@@ -20,6 +20,11 @@ Migrations: none.
 
   *Upgrading, for 1203 and 1207:* if you staged several changes into one workspace on 0.117.0 or before, look on the other site for a page or Library item that is live there and is down, or a draft, on the first. Unpublish it there, or publish there the text that is live on the first.
 
+- **A site in production starts again after a workflow is changed in Settings (1224).** Where a site in production lets its definitions be changed on it, saving, turning on or off, or deleting a workflow was taken, and the next start was refused: *the definitions changed without a new version*. By the code, every release since 0.13.0 did so.
+  The site now starts. A type changed by hand without a new version is still refused. No migration and no new command. `docs/workflows.md`, “Where workflows are set”.
+
+  *Upgrading, for 1224:* a site whose start is refused this way already is still refused after the upgrade, as it can’t tell a workflow from another change. Check that nothing but workflows was changed in its files, raise `version` in the site’s `schema/schema.ts`, from `1.0.0` to `1.0.1` say, and start it. A deployment with a newer `CROMBOLO_SCHEMA_REVISION` does the same. If a workflow was changed on a site that hasn’t been started since, do this as you upgrade it, as that is its next start. Bring the workflows’ files into the site’s code as well, before it is next deployed from there.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

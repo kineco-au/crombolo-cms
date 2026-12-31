@@ -3,7 +3,10 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { SchemaWorkflow } from '@crombolo/core'
 import { currentSchemaState, updateSchemaStateHash } from '@crombolo/data'
+import { hashSchemaSet, type SchemaSet } from '@crombolo/schema'
+import { onlyWorkflowsChanged } from '../packages/server/src/approvals-api.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -151,6 +154,26 @@ for (const { says, first, does, left } of CASES)
       await s.here().db.close()
     }
   })
+
+test('only a change of the workflows is taken as one', () => {
+  const [old, changed] = [signOff(), signOff('Second look')] as unknown as SchemaWorkflow[]
+  const set = (version: string, ...workflows: (SchemaWorkflow | undefined)[]): SchemaSet => ({
+    version,
+    contentTypes: [],
+    dataTypes: [],
+    languages: [],
+    workflows: workflows.filter((w) => w !== undefined),
+  })
+  const was = hashSchemaSet(set('1.0.0', old))
+  const none = hashSchemaSet(set('1.0.0'))
+  const before = [old as SchemaWorkflow]
+  expect(onlyWorkflowsChanged(set('1.0.0', changed), before, was)).toBe(true)
+  expect(onlyWorkflowsChanged(set('1.0.0'), before, was)).toBe(true)
+  expect(onlyWorkflowsChanged(set('1.0.0', changed), [], none)).toBe(true)
+  expect(onlyWorkflowsChanged(set('1.0.1', changed), before, was)).toBe(false)
+  expect(onlyWorkflowsChanged(set('1.0.0', changed), [], was)).toBe(false)
+  expect(onlyWorkflowsChanged(set('1.0.0', changed), before, null)).toBe(false)
+})
 
 test('a type changed by hand is still refused without a new version, a workflow saved after it', async () => {
   const s = await site()

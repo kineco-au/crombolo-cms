@@ -359,6 +359,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | done | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
+| `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 
 ### Epic J — Forms
 
