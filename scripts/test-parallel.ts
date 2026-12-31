@@ -179,9 +179,16 @@ export function secondsOf(output: string): Record<string, number> {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: colour codes are what it strips
 const plain = (output: string) => output.replace(/\x1b\[[0-9;]*m/g, '')
 
-/** Whether `bun test` reached the end of its run, which an exit code of 0 does not say. */
-export const finished = (output: string): boolean =>
-  /^(Ran \d+ tests? across |error: regex .* matched 0 tests)/m.test(plain(output))
+/**
+ * Whether `bun test` reached the end of its run, which an exit code of 0 does not say. Its last
+ * line counts every file it was given; a test that printed a run of its own counts others.
+ */
+export function finished(output: string, files?: readonly string[]): boolean {
+  const said = plain(output)
+  if (/^error: regex .* matched 0 tests/m.test(said)) return true
+  const across = [...said.matchAll(/^Ran \d+ tests? across (\d+) files?/gm)].at(-1)?.[1]
+  return across !== undefined && (!files || Number(across) === files.length)
+}
 
 /**
  * What went wrong in one process, a line each: its failing tests with their files, and,
@@ -205,7 +212,7 @@ export function problemsOf(
     if (line.startsWith('# Unhandled error between tests'))
       problems.push(`${file}: an error outside its tests`)
   }
-  if (!finished(output)) {
+  if (!finished(output, files)) {
     const how = ended && ` (${ended.signal ? `killed by ${ended.signal}` : `exit ${ended.code}`})`
     problems.push(
       `${file || 'before any file'}: the process stopped here, without its totals${how ?? ''}`,
@@ -215,10 +222,12 @@ export function problemsOf(
   return problems
 }
 
-/** The counts `bun test` prints at the end of a run. */
+/** The counts `bun test` prints at the end of a run, passes first; not those of a run a test made. */
 export function totalsOf(output: string): Totals {
+  const said = plain(output)
+  const last = said.slice([...said.matchAll(/^\s*\d+ pass$/gm)].at(-1)?.index ?? said.length)
   const count = (word: string) =>
-    Number(new RegExp(`^\\s*(\\d+) ${word}$`, 'm').exec(plain(output))?.[1] ?? 0)
+    Number(new RegExp(`^\\s*(\\d+) ${word}$`, 'm').exec(last)?.[1] ?? 0)
   return { pass: count('pass'), fail: count('fail'), skip: count('skip') }
 }
 
@@ -269,7 +278,7 @@ async function main(argv: string[], start: Start): Promise<number> {
     before = totalsOf(output)
     const seconds = ((performance.now() - started) / 1000).toFixed(1)
     console.log(`\n── first ${first.length} files, ${seconds}s ──`)
-    if (code !== 0) {
+    if (code !== 0 || !finished(output, first)) {
       console.log(` ${before.pass} pass\n ${before.skip} skip\n ${before.fail} fail`)
       console.log('the first files failed: the rest were not run')
       return 1
@@ -298,7 +307,7 @@ async function main(argv: string[], start: Start): Promise<number> {
         `\n── shard ${i + 1}/${sets.length}: ${files.length} files, done at ${seconds}s ──`,
       )
       console.log(output.trimEnd())
-      const ok = code === 0 && finished(output)
+      const ok = code === 0 && finished(output, files)
       const problems = ok ? [] : problemsOf(output, files, { code, signal: run.signalCode })
       return { ok, totals: totalsOf(output), problems, shard: i + 1 }
     }),

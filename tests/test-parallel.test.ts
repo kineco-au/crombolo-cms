@@ -71,7 +71,7 @@ describe('the files named', () => {
 
 describe('what went wrong in a process', () => {
   const files = ['tests/a.test.ts', 'tests/b.test.ts', 'tests/c.test.ts']
-  const totals = '\n 1 pass\n 2 fail\nRan 3 tests across 2 files. [2.00ms]\n'
+  const totals = '\n 1 pass\n 2 fail\nRan 3 tests across 3 files. [2.00ms]\n'
 
   test('is each failing test with its file', () => {
     const output = `tests/a.test.ts:\n(pass) ok\n(fail) d > bad [0.08ms]\n\ntests/b.test.ts:\n(fail) worse${totals}`
