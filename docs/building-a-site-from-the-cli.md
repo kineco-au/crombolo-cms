@@ -222,30 +222,26 @@ bunx crombolo content publish /Home --descendants --workspace "My changes" --new
 bunx crombolo workspace publish "My changes" --yes
 ```
 
-Once it is live, a workflow can cover the home page. From then on a change to
-it is refused in Main, naming the workflow (story 669):
+Once it is live, a workflow can cover the home page. From then on a workspace
+that changes it is sent for approval, not published:
 
 ```sh
 bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
 bunx crombolo content update /Home --set title="Riverside Bakery & Café" \
-  --workspace "My changes" --new
-bunx crombolo workspace publish "My changes" --yes
+  --workspace "New name" --new
+bunx crombolo workspace publish "New name" --yes
 ```
 
 ```
-Homepage sign off covers "Home": make the change in a workspace.
-Add --workspace <name> to make the change in a workspace, opened if there is none.
+A workflow covers this workspace: send it for approval.
 ```
 
 With `--dry-run`, `content new`, `content update` and the `blocks` commands are refused as they would be without it, in the
 same words, and write nothing: for a permission you lack, a workflow, or a required field left empty (story 1019).
 
-The change is made in a workspace, which is sent for approval and published on
-its approval:
+It is sent for approval, and published on its approval:
 
 ```sh
-bunx crombolo content update /Home --set title="Riverside Bakery & Café" \
-  --workspace "New name"
 bunx crombolo workspace send "New name"
 bunx crombolo approvals approve "New name"
 bun start

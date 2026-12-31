@@ -83,12 +83,12 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/documentation/guides/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
-bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
+bunx crombolo workspace publish &quot;Autumn campaign&quot;
 </code></pre>
 <p>Values are laid over what is there, so a bundle carrying a page&#39;s title cannot empty its summary. Importing the same bundle twice writes nothing the second time.</p>
 <p>Going live can also be a step of its own:</p>
 <pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
 <p>Every import is recorded as a run, and every run can be undone:</p>
@@ -190,12 +190,12 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/es/documentacion/guias/operations">Operations</a>.</p>
 <p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
-bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
+bunx crombolo workspace publish &quot;Autumn campaign&quot;
 </code></pre>
 <p>Values are laid over what is there, so a bundle carrying a page&#39;s title cannot empty its summary. Importing the same bundle twice writes nothing the second time.</p>
 <p>Going live can also be a step of its own:</p>
 <pre><code class="language-sh">bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --descendants --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
 <p>Every import is recorded as a run, and every run can be undone:</p>

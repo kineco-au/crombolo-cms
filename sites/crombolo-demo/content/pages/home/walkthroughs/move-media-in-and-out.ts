@@ -18,7 +18,7 @@ export default page(walkthroughPage, {
 <h2 id="bring-pictures-in">Bring pictures in</h2>
 <h3 id="make-a-folder-for-them">Make a folder for them</h3>
 <pre><code class="language-sh">bunx crombolo media folder new /Bakery --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>made /Bakery</code>.</p>
@@ -27,7 +27,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Use any folder of pictures you have; here it is <code>photos</code>, holding <code>shopfront.jpg</code> and a folder <code>bread</code>. Try it first.</p>
 <pre><code class="language-sh">bunx crombolo media import ./photos --under /Bakery --dry-run --workspace &quot;My changes&quot; --new
 bunx crombolo media import ./photos --under /Bakery --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see each file and folder it would create, then each one <code>created</code>. Run it again and they are <code>already here</code>.</p>
@@ -36,7 +36,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Say what the picture shows, for people who can&#39;t see it.</p>
 <pre><code class="language-sh">bunx crombolo media update /Bakery/shopfront.jpg --alt &quot;The shop from the quay&quot; \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>
@@ -46,7 +46,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Give the picture a new file. Every page that uses it shows the new one.</p>
 <pre><code class="language-sh">bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>Changed the file of /Bakery/shopfront.jpg.</code></p>
@@ -60,7 +60,7 @@ bunx crombolo media history compare /Bakery/shopfront.jpg previous
 </blockquote>
 <h3 id="put-the-old-one-back">Put the old one back</h3>
 <pre><code class="language-sh">bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>restored shopfront.jpg</code>. The replacement stays in the history.</p>
@@ -74,7 +74,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/documentation/command-line/content#media-update">The media commands</a> also give a picture a version for each language.</p>`,
-      walkthrough: `{"intro":"<p>You will bring a folder of pictures into the media library, change one, and write them all back out.</p>","stages":[{"id":"bring-pictures-in","title":"Bring pictures in","steps":[{"id":"make-a-folder-for-them","title":"Make a folder for them","text":"","code":[{"lang":"sh","text":"bunx crombolo media folder new /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>You&#39;ll see <code>made /Bakery</code>.</p>"},{"id":"import-your-pictures","title":"Import your pictures","text":"<p>Use any folder of pictures you have; here it is <code>photos</code>, holding <code>shopfront.jpg</code> and a folder <code>bread</code>. Try it first.</p>","code":[{"lang":"sh","text":"bunx crombolo media import ./photos --under /Bakery --dry-run --workspace \\"My changes\\" --new\\nbunx crombolo media import ./photos --under /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>You&#39;ll see each file and folder it would create, then each one <code>created</code>. Run it again and they are <code>already here</code>.</p>"},{"id":"describe-a-picture","title":"Describe a picture","text":"<p>Say what the picture shows, for people who can&#39;t see it.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --alt \\"The shop from the quay\\" \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>You&#39;ll see <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>"}]},{"id":"change-one-and-change-it-back","title":"Change one, and change it back","steps":[{"id":"replace-the-file","title":"Replace the file","text":"<p>Give the picture a new file. Every page that uses it shows the new one.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>You&#39;ll see <code>Changed the file of /Bakery/shopfront.jpg.</code></p>"},{"id":"see-what-changed","title":"See what changed","text":"","code":[{"lang":"sh","text":"bunx crombolo media history /Bakery/shopfront.jpg\\nbunx crombolo media history compare /Bakery/shopfront.jpg previous"}],"see":"<p>You&#39;ll see each version, newest first, then the two files named side by side.</p>"},{"id":"put-the-old-one-back","title":"Put the old one back","text":"","code":[{"lang":"sh","text":"bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>You&#39;ll see <code>restored shopfront.jpg</code>. The replacement stays in the history.</p>"}]},{"id":"take-a-copy","title":"Take a copy","steps":[{"id":"export-them","title":"Export them","text":"","code":[{"lang":"sh","text":"bunx crombolo media export /Bakery --out ./copy"}],"see":"<p>You&#39;ll see how many files it <code>wrote</code>. The folders are kept. Run it again and it writes only what is new.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/content#media-update\\">The media commands</a> also give a picture a version for each language.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>You will bring a folder of pictures into the media library, change one, and write them all back out.</p>","stages":[{"id":"bring-pictures-in","title":"Bring pictures in","steps":[{"id":"make-a-folder-for-them","title":"Make a folder for them","text":"","code":[{"lang":"sh","text":"bunx crombolo media folder new /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>You&#39;ll see <code>made /Bakery</code>.</p>"},{"id":"import-your-pictures","title":"Import your pictures","text":"<p>Use any folder of pictures you have; here it is <code>photos</code>, holding <code>shopfront.jpg</code> and a folder <code>bread</code>. Try it first.</p>","code":[{"lang":"sh","text":"bunx crombolo media import ./photos --under /Bakery --dry-run --workspace \\"My changes\\" --new\\nbunx crombolo media import ./photos --under /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>You&#39;ll see each file and folder it would create, then each one <code>created</code>. Run it again and they are <code>already here</code>.</p>"},{"id":"describe-a-picture","title":"Describe a picture","text":"<p>Say what the picture shows, for people who can&#39;t see it.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --alt \\"The shop from the quay\\" \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>You&#39;ll see <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>"}]},{"id":"change-one-and-change-it-back","title":"Change one, and change it back","steps":[{"id":"replace-the-file","title":"Replace the file","text":"<p>Give the picture a new file. Every page that uses it shows the new one.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>You&#39;ll see <code>Changed the file of /Bakery/shopfront.jpg.</code></p>"},{"id":"see-what-changed","title":"See what changed","text":"","code":[{"lang":"sh","text":"bunx crombolo media history /Bakery/shopfront.jpg\\nbunx crombolo media history compare /Bakery/shopfront.jpg previous"}],"see":"<p>You&#39;ll see each version, newest first, then the two files named side by side.</p>"},{"id":"put-the-old-one-back","title":"Put the old one back","text":"","code":[{"lang":"sh","text":"bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>You&#39;ll see <code>restored shopfront.jpg</code>. The replacement stays in the history.</p>"}]},{"id":"take-a-copy","title":"Take a copy","steps":[{"id":"export-them","title":"Export them","text":"","code":[{"lang":"sh","text":"bunx crombolo media export /Bakery --out ./copy"}],"see":"<p>You&#39;ll see how many files it <code>wrote</code>. The folders are kept. Run it again and it writes only what is new.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/documentation/command-line/content#media-update\\">The media commands</a> also give a picture a version for each language.</p>","code":[]}]}]}`,
     },
     'es-ES': {
       title: 'Traer y llevarse medios',
@@ -83,7 +83,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <h2 id="trae-imagenes">Trae imágenes</h2>
 <h3 id="crea-una-carpeta-para-ellas">Crea una carpeta para ellas</h3>
 <pre><code class="language-sh">bunx crombolo media folder new /Bakery --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>Verás <code>made /Bakery</code>.</p>
@@ -92,7 +92,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Usa cualquier carpeta de imágenes que tengas; aquí es <code>photos</code>, con <code>shopfront.jpg</code> y una carpeta <code>bread</code>. Pruébalo primero.</p>
 <pre><code class="language-sh">bunx crombolo media import ./photos --under /Bakery --dry-run --workspace &quot;My changes&quot; --new
 bunx crombolo media import ./photos --under /Bakery --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>Verás cada archivo y cada carpeta que crearía, y después cada uno con <code>created</code>. Ejecútalo otra vez y estarán <code>already here</code>.</p>
@@ -101,7 +101,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Di qué muestra la imagen, para quien no puede verla.</p>
 <pre><code class="language-sh">bunx crombolo media update /Bakery/shopfront.jpg --alt &quot;The shop from the quay&quot; \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>Verás <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>
@@ -111,7 +111,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 <p>Da a la imagen un archivo nuevo. Todas las páginas que la usan muestran el nuevo.</p>
 <pre><code class="language-sh">bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>Verás <code>Changed the file of /Bakery/shopfront.jpg.</code></p>
@@ -125,7 +125,7 @@ bunx crombolo media history compare /Bakery/shopfront.jpg previous
 </blockquote>
 <h3 id="vuelve-a-poner-la-anterior">Vuelve a poner la anterior</h3>
 <pre><code class="language-sh">bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 </code></pre>
 <blockquote>
 <p>Verás <code>restored shopfront.jpg</code>. El archivo que la reemplazó sigue en el historial.</p>
@@ -139,7 +139,7 @@ bunx crombolo workspace publish &quot;My changes&quot; --yes
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
 <p><a href="/es/documentacion/linea-de-comandos/content#media-update">Los comandos de medios</a> también dan a una imagen una versión para cada idioma.</p>`,
-      walkthrough: `{"intro":"<p>Traerás una carpeta de imágenes a la biblioteca de medios, cambiarás una y las volverás a escribir todas en una carpeta.</p>","stages":[{"id":"trae-imagenes","title":"Trae imágenes","steps":[{"id":"crea-una-carpeta-para-ellas","title":"Crea una carpeta para ellas","text":"","code":[{"lang":"sh","text":"bunx crombolo media folder new /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>Verás <code>made /Bakery</code>.</p>"},{"id":"importa-tus-imagenes","title":"Importa tus imágenes","text":"<p>Usa cualquier carpeta de imágenes que tengas; aquí es <code>photos</code>, con <code>shopfront.jpg</code> y una carpeta <code>bread</code>. Pruébalo primero.</p>","code":[{"lang":"sh","text":"bunx crombolo media import ./photos --under /Bakery --dry-run --workspace \\"My changes\\" --new\\nbunx crombolo media import ./photos --under /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>Verás cada archivo y cada carpeta que crearía, y después cada uno con <code>created</code>. Ejecútalo otra vez y estarán <code>already here</code>.</p>"},{"id":"describe-una-imagen","title":"Describe una imagen","text":"<p>Di qué muestra la imagen, para quien no puede verla.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --alt \\"The shop from the quay\\" \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>Verás <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>"}]},{"id":"cambia-una-y-deshaz-el-cambio","title":"Cambia una y deshaz el cambio","steps":[{"id":"reemplaza-el-archivo","title":"Reemplaza el archivo","text":"<p>Da a la imagen un archivo nuevo. Todas las páginas que la usan muestran el nuevo.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>Verás <code>Changed the file of /Bakery/shopfront.jpg.</code></p>"},{"id":"mira-que-ha-cambiado","title":"Mira qué ha cambiado","text":"","code":[{"lang":"sh","text":"bunx crombolo media history /Bakery/shopfront.jpg\\nbunx crombolo media history compare /Bakery/shopfront.jpg previous"}],"see":"<p>Verás cada versión, las más recientes primero, y después los nombres de los dos archivos lado a lado.</p>"},{"id":"vuelve-a-poner-la-anterior","title":"Vuelve a poner la anterior","text":"","code":[{"lang":"sh","text":"bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\" --yes"}],"see":"<p>Verás <code>restored shopfront.jpg</code>. El archivo que la reemplazó sigue en el historial.</p>"}]},{"id":"llevate-una-copia","title":"Llévate una copia","steps":[{"id":"exportalas","title":"Expórtalas","text":"","code":[{"lang":"sh","text":"bunx crombolo media export /Bakery --out ./copy"}],"see":"<p>Verás cuántos archivos escribió, junto a <code>wrote</code>. Las carpetas se conservan. Ejecútalo otra vez y solo escribe lo nuevo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/content#media-update\\">Los comandos de medios</a> también dan a una imagen una versión para cada idioma.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Traerás una carpeta de imágenes a la biblioteca de medios, cambiarás una y las volverás a escribir todas en una carpeta.</p>","stages":[{"id":"trae-imagenes","title":"Trae imágenes","steps":[{"id":"crea-una-carpeta-para-ellas","title":"Crea una carpeta para ellas","text":"","code":[{"lang":"sh","text":"bunx crombolo media folder new /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>Verás <code>made /Bakery</code>.</p>"},{"id":"importa-tus-imagenes","title":"Importa tus imágenes","text":"<p>Usa cualquier carpeta de imágenes que tengas; aquí es <code>photos</code>, con <code>shopfront.jpg</code> y una carpeta <code>bread</code>. Pruébalo primero.</p>","code":[{"lang":"sh","text":"bunx crombolo media import ./photos --under /Bakery --dry-run --workspace \\"My changes\\" --new\\nbunx crombolo media import ./photos --under /Bakery --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>Verás cada archivo y cada carpeta que crearía, y después cada uno con <code>created</code>. Ejecútalo otra vez y estarán <code>already here</code>.</p>"},{"id":"describe-una-imagen","title":"Describe una imagen","text":"<p>Di qué muestra la imagen, para quien no puede verla.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --alt \\"The shop from the quay\\" \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>Verás <code>Changed the alternative text of /Bakery/shopfront.jpg.</code></p>"}]},{"id":"cambia-una-y-deshaz-el-cambio","title":"Cambia una y deshaz el cambio","steps":[{"id":"reemplaza-el-archivo","title":"Reemplaza el archivo","text":"<p>Da a la imagen un archivo nuevo. Todas las páginas que la usan muestran el nuevo.</p>","code":[{"lang":"sh","text":"bunx crombolo media update /Bakery/shopfront.jpg --file ./photos/new-shopfront.jpg \\\\\\n  --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>Verás <code>Changed the file of /Bakery/shopfront.jpg.</code></p>"},{"id":"mira-que-ha-cambiado","title":"Mira qué ha cambiado","text":"","code":[{"lang":"sh","text":"bunx crombolo media history /Bakery/shopfront.jpg\\nbunx crombolo media history compare /Bakery/shopfront.jpg previous"}],"see":"<p>Verás cada versión, las más recientes primero, y después los nombres de los dos archivos lado a lado.</p>"},{"id":"vuelve-a-poner-la-anterior","title":"Vuelve a poner la anterior","text":"","code":[{"lang":"sh","text":"bunx crombolo media rollback /Bakery/shopfront.jpg previous --workspace \\"My changes\\" --new\\nbunx crombolo workspace publish \\"My changes\\""}],"see":"<p>Verás <code>restored shopfront.jpg</code>. El archivo que la reemplazó sigue en el historial.</p>"}]},{"id":"llevate-una-copia","title":"Llévate una copia","steps":[{"id":"exportalas","title":"Expórtalas","text":"","code":[{"lang":"sh","text":"bunx crombolo media export /Bakery --out ./copy"}],"see":"<p>Verás cuántos archivos escribió, junto a <code>wrote</code>. Las carpetas se conservan. Ejecútalo otra vez y solo escribe lo nuevo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/documentacion/linea-de-comandos/content#media-update\\">Los comandos de medios</a> también dan a una imagen una versión para cada idioma.</p>","code":[]}]}]}`,
     },
   },
 })

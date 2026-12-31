@@ -662,9 +662,10 @@ async function importStartupBundles(
       // Told to go into the recycle bin, or answered for what it hasn't, it is not staged: the import
       // below refuses it, saying so.
       if (!isNew && !inBin && inVain.length === 0) {
+        const apart = await ops.bundleApart(config, resolved)
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
-          opened: { set, openBlob: resolved.openBlob, loaded: resolved.loaded },
+          opened: { set: apart.set, openBlob: apart.openBlob, loaded: apart.loaded },
           name: options.label ?? resolved.package.packageName ?? set.manifest.id,
           bundleId: set.manifest.id,
           publish: false,

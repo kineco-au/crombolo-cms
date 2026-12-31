@@ -96,7 +96,7 @@ bunx crombolo content history show /Home previous --diff  # what that version wo
 bunx crombolo content rollback /Home previous --workspace &quot;My changes&quot; --new   # make it the draft, and publish it
 bunx crombolo content rollback /Home 1040 --culture fr-FR --workspace &quot;My changes&quot; --new # bring back French alone
 bunx crombolo content rollback /Home 1040 --property hero --workspace &quot;My changes&quot; --new # bring back one property
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo content history keep /Home latest-published # keep a version from cleanup
 bunx crombolo recycle-bin list                            # what is in the bin, and where it came from
 bunx crombolo recycle-bin restore &quot;/Home/Visit us&quot;        # put it back, with what was below it
@@ -112,7 +112,7 @@ bunx crombolo members reset-password ana@example.com            # a new password
 bunx crombolo members groups list                               # each group, and how many are in it
 bunx crombolo content access set /Members --group Subscribers --login-page &quot;/Sign in&quot; --no-access-page /Subscribe \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo content access show /Members/News                 # who may see a page
 </code></pre>
 <p>A member is named by their e-mail address, login or key. Values take the same shorthand as <code>content new</code>, and a sensitive value is shown and changed only by the Sensitive data group. A new password is printed for you to pass on: no link is sent. Removing a group that a page&#39;s access names asks first, since the page would lose it. Each takes <code>--profile</code> to act on a hosted site, as the person signed in to it.</p>
@@ -258,7 +258,7 @@ bunx crombolo content history show /Home previous --diff  # what that version wo
 bunx crombolo content rollback /Home previous --workspace &quot;My changes&quot; --new   # make it the draft, and publish it
 bunx crombolo content rollback /Home 1040 --culture fr-FR --workspace &quot;My changes&quot; --new # bring back French alone
 bunx crombolo content rollback /Home 1040 --property hero --workspace &quot;My changes&quot; --new # bring back one property
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo content history keep /Home latest-published # keep a version from cleanup
 bunx crombolo recycle-bin list                            # what is in the bin, and where it came from
 bunx crombolo recycle-bin restore &quot;/Home/Visit us&quot;        # put it back, with what was below it
@@ -274,7 +274,7 @@ bunx crombolo members reset-password ana@example.com            # a new password
 bunx crombolo members groups list                               # each group, and how many are in it
 bunx crombolo content access set /Members --group Subscribers --login-page &quot;/Sign in&quot; --no-access-page /Subscribe \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot; --yes
+bunx crombolo workspace publish &quot;My changes&quot;
 bunx crombolo content access show /Members/News                 # who may see a page
 </code></pre>
 <p>A member is named by their e-mail address, login or key. Values take the same shorthand as <code>content new</code>, and a sensitive value is shown and changed only by the Sensitive data group. A new password is printed for you to pass on: no link is sent. Removing a group that a page&#39;s access names asks first, since the page would lose it. Each takes <code>--profile</code> to act on a hosted site, as the person signed in to it.</p>

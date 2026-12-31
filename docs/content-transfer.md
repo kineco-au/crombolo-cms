@@ -580,7 +580,7 @@ An import deletes no file it lacks, unless it replaces the site. One into a work
 delete, so that a route taken out of the repository goes with the deployment:
 
 ```sh
-crombolo site apply site.tgz --profile live --workspace "Deploy 42" \
+crombolo site apply site.tgz --profile live --workspace "Deploy 42" --new \
   --delete-file components/routes/old.ts=<sha256> --delete-file components/shared/card.tsx=<sha256>
 ```
 
@@ -620,7 +620,7 @@ delete files by mistake. Each file is named with the SHA-256 of its text as the 
 A pipeline that imports a site into one workspace on each run can keep what people changed there in between:
 
 ```sh
-crombolo site apply site.tgz --profile live --workspace "Deploy" --keep-edits
+crombolo site apply site.tgz --profile live --workspace "Deploy" --new --keep-edits
 ```
 
 With `--keep-edits` the import updates the open workspace `--workspace` names, or stages nothing. Code gives `keepEdits: true` to
@@ -1213,6 +1213,10 @@ store holds under its key:
   is kept in the run's backup folder (`media/<key>`) first;
 - other bytes that belong to another item, or to none, refuse the install, naming the
   files. No flag allows it.
+
+**Staged, a file with other bytes is never put over the one here** (story 1120). It takes an address made from
+its own bytes, so its item changes with it: what is live stays until the change is published, and undoing the change
+brings the old file back. `mediaApart` in `packages/server/src/bundle-media-files.ts`.
 
 **Media in languages** (story 581). Each language's file is at its own `media/<key>`, and its entry
 in `media.json` has its `culture`; an entry without one is the item's only file. Fitted to the site

@@ -72,7 +72,7 @@ crombolo content block add /Home blocks --type highlight --alias sourdough --set
 crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot; \\
   --workspace &quot;My changes&quot; --new
 crombolo content block move /Home blocks sourdough --first --workspace &quot;My changes&quot; --new
-crombolo workspace publish &quot;My changes&quot; --yes
+crombolo workspace publish &quot;My changes&quot;
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 </code></pre>
 <p>A page made by <code>content new</code> has the key a content file at its path would, so the same command makes the same page in every environment. <code>crombolo content export --root /Home</code> writes pages made this way out as content files, to ship with the site.</p>
@@ -150,7 +150,7 @@ crombolo content block add /Home blocks --type highlight --alias sourdough --set
 crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot; \\
   --workspace &quot;My changes&quot; --new
 crombolo content block move /Home blocks sourdough --first --workspace &quot;My changes&quot; --new
-crombolo workspace publish &quot;My changes&quot; --yes
+crombolo workspace publish &quot;My changes&quot;
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 </code></pre>
 <p>A page made by <code>content new</code> has the key a content file at its path would, so the same command makes the same page in every environment. <code>crombolo content export --root /Home</code> writes pages made this way out as content files, to ship with the site.</p>

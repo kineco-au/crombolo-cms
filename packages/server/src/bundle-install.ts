@@ -101,6 +101,7 @@ import {
 } from './bundle-code-install.ts'
 import {
   keepMedia,
+  mediaApart,
   mediaAsHere,
   mediaBack,
   notePut,
@@ -395,6 +396,10 @@ export const bundleHere = (
   config: CromboloConfig,
   bundle: ResolvedBundle,
 ): Promise<ResolvedBundle> => mediaAsHere(db, () => mediaStoreFor(config), bundle)
+
+/** The same, to be staged. */
+export const bundleApart = (config: CromboloConfig, bundle: ResolvedBundle) =>
+  mediaApart(() => mediaStoreFor(config), bundle)
 
 /**
  * The check an install that never reached the content reports.
@@ -883,7 +888,7 @@ export async function checkBundleContent(
   input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
-  const bundle = await bundleHere(
+  const read = await bundleHere(
     db,
     config,
     readBundle(input.bundle, config.siteDir, input.passphrase, {
@@ -891,13 +896,13 @@ export async function checkBundleContent(
       before: input.read,
     }),
   )
-  const provenance = await bundleProvenance(bundle, vouch)
-  const signature = await signatureDecision(db, config, bundle, provenance, input)
+  const provenance = await bundleProvenance(read, vouch)
+  const signature = await signatureDecision(db, config, read, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
-  const prepared = await transferOptions(db, config, bundle, input)
+  const prepared = await transferOptions(db, config, read, input)
   const inBin = prepared.under?.trashed === true
-  const whole = input.replace ? keepSiteWorkflows(config, bundle.carried) : bundle.carried
-  const found = await coveredOf(db, bundle.set, prepared.under, input.replace, {
+  const whole = input.replace ? keepSiteWorkflows(config, read.carried) : read.carried
+  const found = await coveredOf(db, read.set, prepared.under, input.replace, {
     config,
     carried: whole,
   })
@@ -907,6 +912,7 @@ export async function checkBundleContent(
     (covered.length > 0 && !input.skipWorkflows) ||
     workspaceOnly ||
     Boolean(input.deleteFiles?.length || input.keepEdits)
+  const bundle = stages ? await bundleApart(config, read) : read
   const check = stages
     ? await stagedCheck(db, bundle.set, prepared.options, prepared.options.publish)
     : await checkBundle(db, bundle.set, prepared.options)
@@ -1376,12 +1382,18 @@ async function installBundleContentAs(
         covered: coveredAll,
         provenance,
       }
-    const check = await stagedCheck(db, set, { ...prepared.options, takeBundle }, effective.publish)
+    const apart = await bundleApart(config, bundle)
+    const check = await stagedCheck(
+      db,
+      apart.set,
+      { ...prepared.options, takeBundle },
+      effective.publish,
+    )
     if (stopsStaging(check).length > 0)
       return { ...(await outstanding(check)), covered: coveredAll, provenance }
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
-      opened: { set, openBlob: bundle.openBlob, loaded: bundle.loaded },
+      opened: { set: apart.set, openBlob: apart.openBlob, loaded: apart.loaded },
       name: input.label ?? bundle.package.packageName ?? manifest.id,
       bundleId: manifest.id,
       replace: Boolean(replace),

@@ -82,18 +82,87 @@ function fileHere(here: unknown, given: unknown): unknown {
   return sameValue(here.focalPoint, focalPoint) ? here : { ...here, focalPoint }
 }
 
+interface CarriedMedia {
+  set: ContentSet
+  blobs: ReadonlyMap<string, string>
+  openBlob: (key: string, bytes: Uint8Array) => Uint8Array
+  loaded: LoadedBundle
+}
+
+/** A bundle's nodes as given, its media files by their new addresses. Pure. */
+function addressed<T extends CarriedMedia>(
+  bundle: T,
+  nodes: ReadonlyMap<string, BundleNode>,
+  to: ReadonlyMap<string, string>,
+): T {
+  const { set, loaded } = bundle
+  const from = new Map([...to].map(([given, key]) => [key, given]))
+  const named = <V>(held: ReadonlyMap<string, V>) =>
+    new Map([...held].map(([key, value]) => [to.get(key) ?? key, value]))
+  return {
+    ...bundle,
+    set: {
+      ...set,
+      nodes: set.nodes.map((node) => nodes.get(node.key) as BundleNode),
+      manifest: {
+        ...set.manifest,
+        blobs: set.manifest.blobs.map((blob) => ({ ...blob, key: to.get(blob.key) ?? blob.key })),
+      },
+    },
+    blobs: named(bundle.blobs),
+    openBlob: (key, bytes) => bundle.openBlob(from.get(key) ?? key, bytes),
+    loaded: { ...loaded, blobs: named(loaded.blobs), blobHashes: named(loaded.blobHashes) },
+  }
+}
+
+/**
+ * Story 1120: to be staged, a file whose address holds other bytes here takes one made from its
+ * own. Its item then changes with it, and what is live stays as it is until that is published.
+ */
+export async function mediaApart<T extends CarriedMedia>(
+  storeOf: () => Promise<MediaStore>,
+  bundle: T,
+): Promise<T> {
+  const { set } = bundle
+  if (set.sealed || bundle.blobs.size === 0) return bundle
+  const store = await storeOf()
+  const nodes = new Map(set.nodes.map((node) => [node.key, node]))
+  const apart = new Map<string, string>()
+  for (const blob of set.manifest.blobs) {
+    const node = nodes.get(blob.node)
+    const path = bundle.blobs.get(blob.key)
+    const here = node?.kind === 'media' && path ? await store.get(blob.key) : undefined
+    if (!node || !path || !here) continue
+    const carried = bundle.openBlob(blob.key, new Uint8Array(readFileSync(path)))
+    if (sameBytes(carried, await here.bytes())) continue
+    const own = `${hashOf(carried).slice(0, 8)}/${blob.key.split('/').at(-1)}`
+    apart.set(blob.key, own)
+    nodes.set(node.key, {
+      ...node,
+      values: node.values.map((value) =>
+        value.property === FILE && fileAddress(value.value)?.endsWith(blob.key)
+          ? { ...value, value: withAddress(value.value, blob.key, own) }
+          : value,
+      ),
+    })
+  }
+  return apart.size === 0 ? bundle : addressed(bundle, nodes, apart)
+}
+
+const withAddress = (value: unknown, key: string, own: string): unknown =>
+  isRecord(value)
+    ? { ...value, src: String(value.src).replace(key, () => own) }
+    : String(value).replace(key, () => own)
+
 /**
  * Story 1108: content files give a media file an address of their own. One whose bytes this site's
  * item has already is named as it is here, and isn't placed again; any other is left to the check.
  */
-export async function mediaAsHere<
-  T extends {
-    set: ContentSet
-    blobs: ReadonlyMap<string, string>
-    openBlob: (key: string, bytes: Uint8Array) => Uint8Array
-    loaded: LoadedBundle
-  },
->(db: Db, storeOf: () => Promise<MediaStore>, bundle: T): Promise<T> {
+export async function mediaAsHere<T extends CarriedMedia>(
+  db: Db,
+  storeOf: () => Promise<MediaStore>,
+  bundle: T,
+): Promise<T> {
   const { set, loaded } = bundle
   if (set.sealed || !isFromContentFiles(set.manifest) || bundle.blobs.size === 0) return bundle
   const store = await storeOf()
@@ -125,22 +194,9 @@ export async function mediaAsHere<
     })
   }
   if (here.size === 0) return bundle
-  const from = new Map([...here].map(([given, key]) => [key, given]))
-  const named = <V>(held: ReadonlyMap<string, V>) =>
-    new Map([...held].map(([key, value]) => [here.get(key) ?? key, value]))
   return {
-    ...bundle,
-    set: {
-      ...set,
-      nodes: set.nodes.map((node) => nodes.get(node.key) as BundleNode),
-      manifest: {
-        ...set.manifest,
-        blobs: set.manifest.blobs.map((blob) => ({ ...blob, key: here.get(blob.key) ?? blob.key })),
-      },
-    },
+    ...addressed(bundle, nodes, here),
     blobs: new Map([...bundle.blobs].filter(([key]) => !here.has(key))),
-    openBlob: (key, bytes) => bundle.openBlob(from.get(key) ?? key, bytes),
-    loaded: { ...loaded, blobs: named(loaded.blobs), blobHashes: named(loaded.blobHashes) },
   }
 }
 
