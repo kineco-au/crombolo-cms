@@ -30,13 +30,20 @@ Staged and published one after the other, the other site ends right: published, 
 
 No command, setting or operation is added, and no migration.
 
+## What differs from 0.116.0
+
+Read in the code of both, not run on 0.116.0. How a page made in a workspace is read back is the same in both, and so is the check in `liveOn`. What differs is what the first site sends.
+
+- **0.116.0:** `exportChange` read a page at a change's version, but said whether it was live *as it is now*. The change that made the page, fetched once the page was down, said it was not live, so it arrived down (793), and the second change had nothing to do. Fetched before the page was taken down, it would have arrived live there too.
+- **0.117.0:** `4afadca83` (story 1076) made a change say what was live as it left it (`liveOf`, `standingAfter`). That is right, and the first change now always says the page goes live. The check in `liveOn` then matters.
+
 ## Acceptance criteria
 
 - [ ] A page made by one change and taken down by a later one, both staged into one workspace, is down once the workspace is published, and the merge preview says it will be.
 - [ ] The same for one language of several: that language is down and the others live.
 - [ ] A page made, taken down and brought back by three changes staged into one workspace is live.
 - [ ] Each of these staged and published one at a time ends the same as staged together.
-- [ ] What differs from 0.116.0 is found and written here, or it is said that it wasn't found and what was ruled out.
+- [x] What differs from 0.116.0 is found and written here, or it is said that it wasn't found and what was ruled out. Above.
 - [ ] The tests fail before the change and pass after, on SQLite and Postgres.
 - [ ] The second site's sequences can stage two changes into one workspace.
 - [ ] The release notes of 0.117.1 have it, with what somebody who staged two such changes on 0.117.0 should look for: a page live on the other site that is down on the first.
