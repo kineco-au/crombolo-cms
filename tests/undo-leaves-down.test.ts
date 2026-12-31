@@ -149,25 +149,6 @@ describe(`an undo leaves down what came down since (${dialectUnderTest}, story 1
         expect(await stands(below)).toEqual({ live: {}, draft: { [EN]: 'Below', [DA]: 'Below' } })
       })
 
-      test('one language of two, taken down by its time', async () => {
-        aboutMain('1122')
-        await site(FILES)
-        const { below } = await branchInBoth()
-        const at = new Date(Date.now() + 60 * 60_000)
-        await new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState }).setSchedule(
-          below,
-          [{ culture: DA, publishTime: null, unpublishTime: at }],
-        )
-        const change = await written(below, 'Newer')
-        await s.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-        expect((await stands(below)).live).toEqual({ [EN]: 'Newer' })
-        await undo(change, inWorkspace)
-        expect(await stands(below)).toEqual({
-          live: { [EN]: 'Below' },
-          draft: { [EN]: 'Below', [DA]: 'Below' },
-        })
-      })
-
       test('what the change published comes down, and what it took down is live again', async () => {
         await site()
         const { item, below } = await branch()

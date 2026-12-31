@@ -39,7 +39,6 @@ export interface LanguageUse {
   files: number
   words: number
   hostNames: number
-  schedules: number
   groups: string[]
   /** Pages and Library items live in no other language, by name. */
   takenDown: string[]
@@ -195,17 +194,14 @@ export async function languageHoldings(db: Db, languageId: number): Promise<Lang
   const items = await itemsIn(db, languageId)
   const live = await liveIn(db, languageId)
   const { named, files } = await filesIn(db, languageId)
-  const rows = async (table: 'domain' | 'content_schedule') =>
-    (
-      await db.q
-        .selectFrom(table)
-        .select('id')
-        .where('language_id', '=', languageId)
-        .orderBy('id')
-        .execute()
-    ).map((row) => Number(row.id))
-  const hostNames = await rows('domain')
-  const schedules = await rows('content_schedule')
+  const hostNames = (
+    await db.q
+      .selectFrom('domain')
+      .select('id')
+      .where('language_id', '=', languageId)
+      .orderBy('id')
+      .execute()
+  ).map((row) => Number(row.id))
   const words = await db.q
     .selectFrom('dictionary_text')
     .select(['dictionary_key', 'value'])
@@ -259,7 +255,6 @@ export async function languageHoldings(db: Db, languageId: number): Promise<Lang
     files: files.length,
     words: words.length,
     hostNames: hostNames.length,
-    schedules: schedules.length,
     groups: groups.map((g) => String(g.name)),
     takenDown: alone.map((item) => item.name),
     leftWithout: without.map((g) => String(g.name)),
@@ -273,7 +268,6 @@ export async function languageHoldings(db: Db, languageId: number): Promise<Lang
         files,
         words.map((w) => [String(w.dictionary_key), w.value]),
         hostNames,
-        schedules,
         groups.map((g) => Number(g.id)),
         newest,
       ]),
@@ -415,7 +409,7 @@ export async function languageHeldBy(
   const add = (rows: ReadonlyArray<{ workspace_id: unknown }>) => {
     for (const row of rows) held.add(Number(row.workspace_id))
   }
-  for (const table of ['property_value', 'workspace_document_culture', 'content_schedule'] as const)
+  for (const table of ['property_value', 'workspace_document_culture'] as const)
     add(
       await db.q
         .selectFrom(table)
@@ -505,7 +499,6 @@ export function languageUseWords(name: string, use: LanguageUse): string | undef
     ...some(use.media, 'media item'),
     ...some(use.words, 'dictionary word'),
     ...some(use.hostNames, 'host name'),
-    ...some(use.schedules, 'schedule'),
     ...(use.groups.length > 0
       ? [
           `the user group${use.groups.length === 1 ? '' : 's'} ${listed(use.groups.map((g) => `"${g}"`))}`,

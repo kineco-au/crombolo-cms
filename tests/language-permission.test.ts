@@ -54,7 +54,7 @@ const refusedFor = (result: Answer, what: string) => {
   expect((result as Refusal).status, what).toBe(403)
   return (result as Refusal).reason
 }
-const soon = () => new Date(Date.now() + 86_400_000)
+const _soon = () => new Date(Date.now() + 86_400_000)
 
 /** A board with a bulletin beneath it, live in both languages with an English draft that is not. */
 async function site() {
@@ -112,7 +112,6 @@ async function site() {
       names: draft?.variants.map((v) => v.name).sort(),
       live: valuesSaid((await repo.byKeyPublished(of))?.values),
       liveness: liveness && { ...liveness, cultures: liveness.cultures.toSorted(byCulture) },
-      times: (await repo.scheduleEntries(of)).toSorted(byCulture),
     }
   }
   const workspace = async (name: string) =>
@@ -155,23 +154,13 @@ async function site() {
 }
 
 describe(`a page, no language named (${dialectUnderTest})`, () => {
-  test('is not published, taken down or scheduled by someone without all of its languages', async () => {
+  test('is not published or taken down by someone without all of its languages', async () => {
     const { pages, key, board, state, shared } = await site()
     const actor = userActor(german())
     const before = await state(key)
-    const at = { publishTime: soon(), unpublishTime: null }
     const acts: Record<string, () => Promise<Answer>> = {
       publish: () => pages.publish(actor, key, { cultures: null }),
       'publish none': () => pages.publish(actor, key, { cultures: [] }),
-      'publish later': () =>
-        pages.publish(actor, key, { cultures: null, schedules: [{ culture: null, ...at }] }),
-      'publish later, naming one beside': () =>
-        pages.publish(actor, key, { cultures: [DE], schedules: [{ culture: null, ...at }] }),
-      'publish later, an empty name': () =>
-        pages.publish(actor, key, { cultures: null, schedules: [{ culture: '', ...at }] }),
-      schedule: () => pages.schedule(actor, key, [{ culture: null, ...at }]),
-      'take down later': () =>
-        pages.schedule(actor, key, [{ culture: null, publishTime: null, unpublishTime: soon() }]),
       unpublish: () => pages.unpublish(actor, key, null),
       'unpublish none': () => pages.unpublish(actor, key, []),
       'several published': () => pages.publishMany(actor, [board, key], null, 'publish'),
@@ -190,11 +179,9 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
     // Their own language named, and a page the same in every language, are as before.
     made(await pages.publish(actor, key, { cultures: [DE] }))
     made(await pages.publishBranch(actor, board, [DE], true))
-    made(await pages.schedule(actor, key, [{ culture: DE, ...at }]))
     made(await pages.unpublish(actor, key, [DE]))
     expect((await state(key)).live).toMatchObject({ [`title@${EN}`]: 'Hello' })
     const plain = await shared('contentPage', 'Plain')
-    made(await pages.schedule(actor, plain, [{ culture: null, ...at }]))
     made(await pages.unpublish(actor, plain, null))
     made(await pages.publish(actor, plain, { cultures: null }))
     made(await pages.publishBranch(actor, plain, null, true))
@@ -258,19 +245,16 @@ describe(`a Library item, no language named (${dialectUnderTest})`, () => {
     const actor = userActor(german())
     const { key } = motto
     const before = await state(key, 'element')
-    const at = { publishTime: soon(), unpublishTime: null }
     const same = await itemInput({ en: 'English draft', de: 'Hallo' }, { key })
     const theirs = await itemInput({ en: 'x', de: 'Hallo' }, { key })
     const none: Record<string, () => Promise<Answer>> = {
       publish: () => library.publish(actor, key, null),
       'publish none': () => library.publish(actor, key, []),
-      'publish later': () => library.publish(actor, key, null, [{ culture: null, ...at }]),
       unpublish: () => library.unpublish(actor, key, null),
       'save and publish': () => library.saveAndPublish(actor, key, same, null),
     }
     const named: Record<string, () => Promise<Answer>> = {
       'publish theirs': () => library.publish(actor, key, [EN]),
-      'publish theirs later': () => library.publish(actor, key, [DE], [{ culture: EN, ...at }]),
       'unpublish theirs': () => library.unpublish(actor, key, [EN]),
       'save theirs': () => library.save(actor, key, theirs),
       'save theirs and publish mine': () => library.saveAndPublish(actor, key, theirs, [DE]),
@@ -347,9 +331,8 @@ describe(`publishing a workspace (${dialectUnderTest})`, () => {
     const changed = await itemInput({ en: 'Changed', de: 'Hallo' }, { key: motto.key })
     made(await inSpring.save(system, motto.key, changed))
     const summer = await open('Summer')
-    await new DocumentRepository(db)
-      .inWorkspace(summer.id)
-      .setSchedule(key, [{ culture: null, publishTime: soon(), unpublishTime: null }])
+    const { operations } = await siteDocumentOperations(db, config, { workspace: summer })
+    made(await operations.unpublish(system, key, [EN]))
     for (const workspace of [spring, summer]) {
       const answer = await publish(workspace)
       expect(await answer.text(), workspace.name).toContain('a language you do not work in')

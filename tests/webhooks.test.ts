@@ -23,7 +23,6 @@ import {
   webhookKeyFor,
   webhookProblems,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import {
   createPage,
@@ -415,22 +414,6 @@ describe('delivery', () => {
     await treeOps(s).publish(await createPage(s, 'Home'))
     await Bun.sleep(20)
     expect((await s.h.server.jobs.runWebhooks()).claimed).toBe(0)
-  })
-
-  test('a scheduled publish raises the same event as one by hand', async () => {
-    aboutMain('1122')
-    const remote = receiver()
-    const s = await site()
-    await create(s, { url: remote.url })
-    const page = await createPage(s, 'Home')
-    await s.h.put(`${V1}/document/${page}/publish`, {
-      publishSchedules: [
-        { culture: null, schedule: { publishTime: new Date(Date.now() + 60_000).toISOString() } },
-      ],
-    })
-    await s.h.server.jobs.runScheduledPublishing(new Date(Date.now() + 2 * 60_000))
-    await s.h.server.jobs.runWebhooks()
-    expect(remote.received.map((r) => r.body)).toEqual([{ Id: page }])
   })
 })
 

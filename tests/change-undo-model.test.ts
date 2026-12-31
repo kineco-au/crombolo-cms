@@ -34,14 +34,13 @@ describe('the undo dialog', () => {
 
   test('what is not put back, and nothing where there is none', () => {
     expect(undoDialog('Spring sale', { ...preview, notBack: [] }).notBack).toBeUndefined()
-    const notBack = [{ name: 'Home', what: 'schedule' }]
-    const drafts = [...notBack, { name: 'About', what: 'draft' }]
+    const notBack = [{ name: 'About', what: 'draft' }]
     const made = [{ name: 'Offers', becomes: 'unpublished' }]
     const once = undoDialog('Spring sale', { ...preview, items: made, notBack })
     expect(once.rows).toEqual([{ name: 'Offers', says: 'Unpublished' }])
     expect(once.notBack).toEqual({
       line: 'Not put back:',
-      rows: [{ name: 'Home', says: 'Its schedule' }],
+      rows: [{ name: 'About', says: 'Its draft' }],
     })
     const back = undoDialog('No Danish', {
       ...preview,
@@ -50,21 +49,15 @@ describe('the undo dialog', () => {
     })
     expect(back.rows).toEqual([])
     expect(back.notBack?.rows).toEqual([{ name: 'Danish', says: 'What was in it' }])
-    const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack: drafts })
-    expect(held.notBack?.rows).toEqual([
-      { name: 'Home', says: 'Its schedule' },
-      { name: 'About', says: 'Its draft' },
-    ])
+    const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack })
+    expect(held.notBack?.rows).toEqual([{ name: 'About', says: 'Its draft' }])
     // Where the person chooses, a draft is lost in a workspace alone.
     const chosen = undoDialog(
       'Spring sale',
-      { ...preview, mayChoose: true, notBack },
-      { notBack: drafts },
+      { ...preview, mayChoose: true, notBack: [] },
+      { notBack },
     )
-    expect(chosen.notBack?.rows).toEqual([
-      { name: 'Home', says: 'Its schedule' },
-      { name: 'About', says: 'Its draft, in a workspace' },
-    ])
+    expect(chosen.notBack?.rows).toEqual([{ name: 'About', says: 'Its draft, in a workspace' }])
   })
 
   test('how many come back below what was deleted, and what is left (story 931)', () => {

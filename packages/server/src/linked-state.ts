@@ -22,8 +22,6 @@ export const MADE = '@made'
 export const DELETED = '@deleted'
 export const PUBLISHED = '@published'
 export const PLACE = '@place'
-/** Story 834: when a page goes live and comes down, and whether it is live in a language. */
-export const SCHEDULE = '@schedule'
 export const LIVE = '@live:'
 
 /** A page as this end reads it now, whether its workspace changed it or it is Main's. */
@@ -554,7 +552,7 @@ export async function reconcile(input: {
     if (edited) stays()
     if (source)
       for (const [field, take] of [...takes])
-        if (field === PUBLISHED || field === SCHEDULE || field.startsWith(LIVE)) {
+        if (field === PUBLISHED || field.startsWith(LIVE)) {
           out.beside.push({ page: key, field, take })
           takes.delete(field)
         }

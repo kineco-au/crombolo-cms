@@ -41,7 +41,6 @@ import {
   signedInServer,
   V1,
 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -783,219 +782,9 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
   }, 30_000)
 })
 
-// Story 414: a schedule set in a workspace goes with its change.
-describe(`a schedule set in a workspace goes with its change (${dialectUnderTest}, story 414)`, () => {
-  const inAnHour = () => new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-  const entriesOf = (s: Awaited<ReturnType<typeof site>>, key: string) =>
-    new DocumentRepository(s.h.server.db).scheduleEntries(key)
-  const schedule = (
-    s: Awaited<ReturnType<typeof site>>,
-    key: string,
-    times: { publishTime?: string; unpublishTime?: string } | null,
-    headers = {},
-  ) =>
-    s.send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null, schedule: times }] },
-      headers,
-    )
-
-  test('set in Main, its change holds it, and the serving copy fires it', async () => {
-    aboutMain('1122')
-    const source = await site()
-    await threePages(source)
-    const told = announcements(source)
-    await told.fresh()
-    const at = inAnHour()
-
-    const set = await schedule(source, ALPHA, { unpublishTime: at.toISOString() })
-    expect(set.status, await set.clone().text()).toBe(200)
-    // An instant, carried as one.
-    expect(await entriesOf(source, ALPHA)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: at.toISOString() },
-    ])
-    const [announced] = await told.fresh()
-    const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
-    const bundle = await source.take(`changes/${id}/bundle`)
-
-    // Cleared, and that change carries the clearing.
-    expect((await schedule(source, ALPHA, null)).status).toBe(200)
-    expect(await entriesOf(source, ALPHA)).toEqual([])
-    const [cleared] = await told.fresh()
-    const clearedId = (await source.changes()).find((c) => c.key === cleared?.key)?.id
-    const clearing = await source.take(`changes/${clearedId}/bundle`)
-    await source.close()
-
-    const served = await site(LOCKED)
-    await threePages(served)
-    expect((await served.put(bundle)).status).toBe(200)
-    expect(await entriesOf(served, ALPHA)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: at.toISOString() },
-    ])
-    const firing = announcements(served)
-    await firing.fresh()
-    await served.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await stateOf(served, ALPHA)).toBe('Draft')
-    // It names the change that set it.
-    expect(await firing.fresh()).toEqual([
-      expect.objectContaining({ key: announced?.key, kind: 'unpublish' }),
-    ])
-
-    // The clearing, taken there, clears a schedule there.
-    const served2 = await site(LOCKED)
-    await threePages(served2)
-    expect((await served2.put(bundle)).status).toBe(200)
-    expect((await served2.put(clearing)).status).toBe(200)
-    expect(await entriesOf(served2, ALPHA)).toEqual([])
-  }, 60_000)
-
-  test('a page made with a schedule arrives unpublished and goes live at its time', async () => {
-    aboutMain('1122')
-    const s = await site()
-    const made = await s.send('POST', `${V1}/document`, {
-      documentType: {
-        id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
-      },
-      parent: { id: HOME },
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Coming soon' }],
-    })
-    expect(made.status, await made.clone().text()).toBe(201)
-    const key = made.headers.get('umb-generated-resource') as string
-    const at = inAnHour()
-    const set = await schedule(s, key, { publishTime: at.toISOString() })
-    expect(set.status, await set.clone().text()).toBe(200)
-    expect(await stateOf(s, key)).toBe('Draft')
-    expect(await entriesOf(s, key)).toEqual([
-      { culture: null, publishTime: at.toISOString(), unpublishTime: null },
-    ])
-    await s.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await stateOf(s, key)).toBe('Published')
-  }, 30_000)
-
-  test('a named workspace’s merge carries its schedules, and one Main changed since is a conflict', async () => {
-    aboutMain('1122')
-    const s = await site()
-    await threePages(s)
-    const named = await s.opened('Spring')
-    const at = inAnHour()
-    await timeHeldInWorkspace(s.h.server.db, named.key, BETA, at, null, 'unpublish')
-    expect(await entriesOf(s, BETA)).toEqual([])
-    // Main sets its own meanwhile.
-    const other = new Date(at.getTime() + 3_600_000)
-    expect((await schedule(s, BETA, { unpublishTime: other.toISOString() })).status).toBe(200)
-    const refused = await s.send('POST', `${WORKSPACES}/${named.key}/publish`, { accept: [] })
-    expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('schedule-changed')
-
-    await s.merge(named.key, ['schedule-changed'])
-    expect(await entriesOf(s, BETA)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: at.toISOString() },
-    ])
-    const merged = (await s.changes()).find((c) => c.kind === 'published-workspace')
-    const items = await new ChangeRepository(s.h.server.db).itemsOf(merged?.id as string, {
-      pages: true,
-    })
-    expect(items.map((i) => i.path)).toContain(`schedules/${BETA}`)
-  }, 30_000)
-})
-
-// Story 423: a staged change's schedule is set however it is merged.
-describe(`a staged change’s schedule is set however it is merged (${dialectUnderTest}, story 423)`, () => {
-  const inAnHour = () => new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-  type Site = Awaited<ReturnType<typeof site>>
-  const entriesOf = (s: Site, key: string) =>
-    new DocumentRepository(s.h.server.db).scheduleEntries(key)
-  const schedule = (
-    s: Site,
-    key: string,
-    times: { publishTime?: string; unpublishTime?: string } | null,
-  ) =>
-    s.send('PUT', `${V1}/document/${key}/publish`, {
-      publishSchedules: [{ culture: null, schedule: times }],
-    })
-  /** A page made in Main, only scheduled. */
-  const madeScheduled = async (s: Site, type: string, parent: string | null, at: Date) => {
-    const made = await s.send('POST', `${V1}/document`, {
-      documentType: { id: (await new ContentTypeRepository(s.h.server.db).byAlias(type))?.key },
-      parent: parent ? { id: parent } : null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Coming soon' }],
-    })
-    expect(made.status, await made.clone().text()).toBe(201)
-    const key = made.headers.get('umb-generated-resource') as string
-    const set = await schedule(s, key, { publishTime: at.toISOString() })
-    expect(set.status, await set.clone().text()).toBe(200)
-    return key
-  }
-  /** The bundle of the change last announced. */
-  const lastBundle = async (s: Site, told: ReturnType<typeof announcements>) => {
-    const [announced] = await told.fresh()
-    const id = (await s.changes()).find((c) => c.key === announced?.key)?.id
-    return { key: announced?.key as string, bundle: await s.take(`changes/${id}/bundle`) }
-  }
-  /** Staged, then merged through the workspace's own merge. */
-  const stagedAndMerged = async (s: Site, bundle: Bytes) => {
-    const staged = await s.put(bundle, '?stage=true')
-    expect(staged.status, await staged.clone().text()).toBe(200)
-    const { workspace } = (await staged.json()) as { workspace: string }
-    return workspace
-  }
-
-  test('staged and merged through the workspace’s merge, the schedule is set, named and fired; a rehearsal sets nothing', async () => {
-    aboutMain('1122')
-    const source = await site()
-    await threePages(source)
-    const told = announcements(source)
-    await told.fresh()
-    const at = inAnHour()
-    const key = await madeScheduled(source, 'contentPage', HOME, at)
-    const made = await lastBundle(source, told)
-    expect((await schedule(source, ALPHA, { unpublishTime: at.toISOString() })).status).toBe(200)
-    const down = await lastBundle(source, told)
-    expect((await schedule(source, ALPHA, null)).status).toBe(200)
-    const cleared = await lastBundle(source, told)
-    await source.close()
-
-    const served = await site(LOCKED)
-    await threePages(served)
-    const workspace = await stagedAndMerged(served, made.bundle)
-    const rehearsed = await served.send('POST', `${WORKSPACES}/${workspace}/publish`, {
-      accept: [],
-      rehearse: true,
-    })
-    expect(rehearsed.status, await rehearsed.clone().text()).toBe(200)
-    expect(await entriesOf(served, key)).toEqual([])
-    await served.merge(workspace)
-    expect(await stateOf(served, key)).toBe('Draft')
-    expect(await entriesOf(served, key)).toEqual([
-      { culture: null, publishTime: at.toISOString(), unpublishTime: null },
-    ])
-    // The change it made here holds the schedule, for a site that takes it from here.
-    const here = (await served.changes()).find((c) => c.key === made.key)
-    const items = await new ChangeRepository(served.h.server.db).itemsOf(here?.id as string, {
-      pages: true,
-    })
-    expect(items.map((i) => i.path)).toContain(`schedules/${normaliseUuid(key)}`)
-
-    const firing = announcements(served)
-    await firing.fresh()
-    await served.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
-    expect(await stateOf(served, key)).toBe('Published')
-    expect(await firing.fresh()).toEqual([expect.objectContaining({ key: made.key })])
-
-    // A time to come down at, on a page nothing else changed; then its clearing.
-    await served.merge(await stagedAndMerged(served, down.bundle))
-    expect(await entriesOf(served, ALPHA)).toEqual([
-      { culture: null, publishTime: null, unpublishTime: at.toISOString() },
-    ])
-    await served.merge(await stagedAndMerged(served, cleared.bundle))
-    expect(await entriesOf(served, ALPHA)).toEqual([])
-  }, 90_000)
-
+describe(`a change a workflow covers here (${dialectUnderTest}, story 669)`, () => {
   test('a page a workflow covers is not merged as it came: its workflow is named (story 669)', async () => {
-    aboutMain('1122')
+    aboutMain('1119')
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
@@ -1013,9 +802,23 @@ export const notices = workflow({
     const source = await site({}, { 'components/content-types/notice.type.ts': NOTICE })
     const told = announcements(source)
     await told.fresh()
-    const at = inAnHour()
-    const key = await madeScheduled(source, 'notice', null, at)
-    const made = await lastBundle(source, told)
+    const made = await source.send('POST', `${V1}/document`, {
+      documentType: {
+        id: (await new ContentTypeRepository(source.h.server.db).byAlias('notice'))?.key,
+      },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Coming soon' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+    const live = await source.send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(live.status, await live.clone().text()).toBe(200)
+    const [announced] = await told.fresh()
+    const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
+    const bundle = await source.take(`changes/${id}/bundle`)
     await source.close()
 
     const served = await site(LOCKED, {
@@ -1023,11 +826,16 @@ export const notices = workflow({
       'components/workflows/notices.ts': WORKFLOW,
     })
     // Story 669: not approved where it was made, it is not merged as it came.
-    const workspace = await stagedAndMerged(served, made.bundle)
+    const staged = await served.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
     const merged = await served.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] })
     expect(merged.status).toBe(409)
     expect(await merged.text()).toContain('Notices covers \\"Coming soon\\"')
-    expect(await entriesOf(served, key)).toEqual([])
+    // Still the staged change's alone, and not Main's.
+    expect((await new NodeRepository(served.h.server.db).byKey(key))?.workspaceId).toBeGreaterThan(
+      0,
+    )
   }, 60_000)
 })
 
@@ -1239,71 +1047,6 @@ export const card = blockType({
       expect(await names(other)).toBe('DCBA')
     }, 90_000)
   })
-
-// Story 417: a change that only schedules says so, with its times.
-describe(`a change that only schedules says so (${dialectUnderTest}, story 417)`, () => {
-  const later = () => new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString()
-  const scheduleOf = (
-    s: Awaited<ReturnType<typeof site>>,
-    key: string,
-    times: { publishTime?: string | null; unpublishTime?: string | null } | null,
-    headers = {},
-  ) =>
-    s.send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null, schedule: times }] },
-      headers,
-    )
-  type Told = Announced & { schedule?: unknown[] }
-
-  test('setting and clearing a time says schedule with the times; a publish that sets one says none', async () => {
-    aboutMain('1122')
-    const s = await site()
-    await threePages(s)
-    const told = announcements(s)
-    await s.send('PUT', `${V1}/document/${ALPHA}/unpublish`, { cultures: null })
-    await told.fresh()
-    const at = later()
-
-    expect((await scheduleOf(s, ALPHA, { publishTime: at })).status).toBe(200)
-    expect((await told.fresh()) as Told[]).toEqual([
-      expect.objectContaining({
-        kind: 'schedule',
-        schedule: [{ culture: null, publishTime: at, unpublishTime: null }],
-      }),
-    ])
-    // Cleared through a publish, which publishes it now: a publish, carrying no times.
-    expect((await scheduleOf(s, ALPHA, null)).status).toBe(200)
-    const cleared = (await told.fresh()) as Told[]
-    expect(cleared).toEqual([expect.objectContaining({ schedule: [] })])
-    expect(cleared[0]?.kind).toBeUndefined()
-
-    // Set, then cleared with nothing published (story 911): a schedule each time.
-    const none = { publishTime: null, unpublishTime: null }
-    for (const [times, carried] of [
-      [{ unpublishTime: at }, [{ culture: null, publishTime: null, unpublishTime: at }]],
-      [none, []],
-    ] as const) {
-      expect((await scheduleOf(s, BETA, times)).status).toBe(200)
-      expect((await told.fresh()) as Told[]).toEqual([
-        expect.objectContaining({ kind: 'schedule', schedule: carried }),
-      ])
-    }
-
-    // Live now and down later is a publish, carrying the time.
-    const now = new Date(Date.now() - 1000).toISOString()
-    expect((await scheduleOf(s, BETA, { publishTime: now, unpublishTime: at })).status).toBe(200)
-    expect(await stateOf(s, BETA)).toBe('Published')
-    const published = (await told.fresh()) as Told[]
-    expect(published).toEqual([
-      expect.objectContaining({
-        schedule: [{ culture: null, publishTime: null, unpublishTime: at }],
-      }),
-    ])
-    expect(published[0]?.kind).toBeUndefined()
-  }, 30_000)
-})
 
 describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 430)`, () => {
   type Site = Awaited<ReturnType<typeof site>>

@@ -1,6 +1,6 @@
 /**
  * Story 1049: all that two copies of a site should have alike, read with nothing of a database's
- * own ids in it: items, places, order, languages, what is live, drafts, rules, times, types,
+ * own ids in it: items, places, order, languages, what is live, drafts, rules, types,
  * the dictionary and the recycle bin.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -75,15 +75,6 @@ async function items(s: OperationsSite, out: Map<string, Map<string, string>>) {
       [...rule.memberGroupNames, ...rule.memberUserNames].sort().join(', '),
     ]),
   )
-  const timed = new Set(
-    (
-      await db.q
-        .selectFrom('content_schedule')
-        .select('node_id')
-        .where('workspace_id', 'is', null)
-        .execute()
-    ).map((row) => Number(row.node_id)),
-  )
   const beside = new Map<string, Array<{ key: string; order: number; id: number; file: boolean }>>()
   for (const node of found) {
     const kind = KINDS[node.objectType ?? ''] as ItemKind
@@ -111,12 +102,6 @@ async function items(s: OperationsSite, out: Map<string, Map<string, string>>) {
     }
     const rule = rules.get(node.id)
     if (rule !== undefined) parts.set('for', rule)
-    if (timed.has(node.id))
-      for (const at of await main.ofKind(kind).scheduleEntries(node.key))
-        parts.set(
-          `time${at.culture ? ` in ${at.culture}` : ''}`,
-          `up ${at.publishTime ?? 'never'}, down ${at.unpublishTime ?? 'never'}`,
-        )
     if (node.trashed || kind === 'element') continue
     const place = `order ${parent === 'the top' ? `${kind} ${parent}` : parent}`
     const all = beside.get(place) ?? []

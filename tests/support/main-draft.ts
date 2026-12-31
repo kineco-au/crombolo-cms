@@ -1,6 +1,6 @@
-/** What no command leaves on a page in Main any more (story 1120): a draft, and times of its own. */
+/** What no command leaves on a page in Main any more (story 1120): a draft. */
 import { systemActor } from '@crombolo/content'
-import { type Db, DocumentRepository } from '@crombolo/data'
+import type { Db } from '@crombolo/data'
 import { type CromboloConfig, siteDocumentOperations } from '@crombolo/server'
 
 /** Saves values of a page, each by its property or `property@culture`, leaving what is live. */
@@ -32,16 +32,4 @@ export async function draftInMain(
     { overwrite: true },
   )
   if (!saved.ok) throw new Error(saved.reason)
-}
-
-/** Gives a page times to be published and taken down at. */
-export async function timesInMain(
-  db: Db,
-  key: string,
-  { at, until, culture = null }: { at?: string; until?: string; culture?: string | null },
-): Promise<void> {
-  const date = (time?: string) => (time ? new Date(time) : null)
-  await new DocumentRepository(db).setSchedule(key, [
-    { culture, publishTime: date(at), unpublishTime: date(until) },
-  ])
 }

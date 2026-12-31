@@ -620,8 +620,6 @@ export interface WorkspacePageMerge {
   trashed?: boolean
   /** Story 1039: in Main's bin, and made in the workspace before Main had it. */
   madeInBoth?: true
-  /** Story 793: the times the workspace set for it, which its merge sets in Main. */
-  schedule?: ScheduleEntryAt[]
 }
 
 /** Story 793: whether a page is live with its workspace, and was when it began, in each language. */
@@ -7071,191 +7069,6 @@ export class DocumentRepository {
   }
 
   /**
-   * Replaces the scheduled publish and unpublish of each culture given (null:
-   * the invariant variant). A time of null clears that half of the schedule.
-   */
-  async setSchedule(
-    key: string,
-    entries: ReadonlyArray<{
-      culture: string | null
-      publishTime: Date | null
-      unpublishTime: Date | null
-    }>,
-  ): Promise<boolean> {
-    return this.#withTree(() => this.#setSchedule(key, entries))
-  }
-
-  async #setSchedule(
-    key: string,
-    entries: ReadonlyArray<{
-      culture: string | null
-      publishTime: Date | null
-      unpublishTime: Date | null
-    }>,
-  ): Promise<boolean> {
-    const node = await this.#nodes.byKey(key)
-    if (!node || !this.sees(node)) return false
-    const languages = await this.#languages()
-    const workspace = this.#workspace ?? null
-    await this.#db.transaction(async (tx) => {
-      // Story 414: the first time a workspace sets one, Main's as it was then; a publish
-      // that names no time, and finds none to clear, sets none.
-      const timed = entries.some((e) => e.publishTime !== null || e.unpublishTime !== null)
-      const clears =
-        !timed &&
-        workspace !== null &&
-        ((await scheduleEntriesOf(tx, node.id, workspace)).length > 0 ||
-          (await scheduleEntriesOf(tx, node.id, null)).length > 0)
-      if (workspace !== null && (timed || clears)) {
-        const held = await tx.q
-          .selectFrom('workspace_schedule')
-          .select('node_id')
-          .where('workspace_id', '=', workspace)
-          .where('node_id', '=', node.id)
-          .execute()
-        if (held.length === 0)
-          await tx.q
-            .insertInto('workspace_schedule')
-            .values({
-              workspace_id: workspace,
-              node_id: node.id,
-              base: JSON.stringify(await scheduleEntriesOf(tx, node.id, null)),
-            })
-            .execute()
-      }
-      for (const entry of entries) {
-        const language = languages.find(
-          (l) => l.isoCode.toLowerCase() === entry.culture?.toLowerCase(),
-        )
-        // A language since deleted: a time for it is not one for the whole page.
-        if (entry.culture && !language) continue
-        const languageId = language?.id ?? null
-        await tx.q
-          .deleteFrom('content_schedule')
-          .where('node_id', '=', node.id)
-          .where('language_id', languageId === null ? 'is' : '=', languageId)
-          .where('workspace_id', workspace === null ? 'is' : '=', workspace)
-          .execute()
-        const add = async (action: 'Release' | 'Expire', date: Date | null) => {
-          if (!date) return
-          await tx.q
-            .insertInto('content_schedule')
-            .values({
-              node_id: node.id,
-              language_id: languageId,
-              action,
-              date: DbDate.toDb(date),
-              workspace_id: workspace,
-            })
-            .execute()
-        }
-        await add('Release', entry.publishTime)
-        await add('Expire', entry.unpublishTime)
-      }
-    })
-    return true
-  }
-
-  async schedules(
-    key: string,
-  ): Promise<
-    Array<{ id: number; culture: string | null; action: 'Release' | 'Expire'; date: Date }>
-  > {
-    const node = await this.#nodes.byKey(key)
-    if (!node) return []
-    const rows =
-      (await this.#read('id', 'schedules', node.id, async (ids) =>
-        grouped(
-          await this.#db.q
-            .selectFrom('content_schedule as s')
-            .leftJoin('language as l', 'l.id', 's.language_id')
-            .select(['s.node_id', 's.id', 's.action', 's.date', 'l.iso_code'])
-            .where('s.node_id', 'in', ids)
-            .$if(this.#workspace === undefined, (q) => q.where('s.workspace_id', 'is', null))
-            .$if(this.#workspace !== undefined, (q) =>
-              q.where('s.workspace_id', '=', this.#workspace as number),
-            )
-            .orderBy('s.date')
-            .execute(),
-          (row) => Number(row.node_id),
-        ),
-      )) ?? []
-    return rows.map((row) => ({
-      id: Number(row.id),
-      culture: (row.iso_code as string | null) ?? null,
-      action: String(row.action) as 'Release' | 'Expire',
-      date: DbDate.fromDb(row.date) ?? new Date(0),
-    }))
-  }
-
-  /**
-   * A page's schedule as a change carries it (story 414): per language, when it goes live
-   * and comes down, in this repository's view, Main's or the workspace's.
-   */
-  async scheduleEntries(key: string): Promise<ScheduleEntryAt[]> {
-    const node = await this.#nodes.byKey(key)
-    if (!node) return []
-    return scheduleEntriesOf(this.#db, node.id, this.#workspace ?? null)
-  }
-
-  /** Story 414: the change that set the page's schedule in Main, named when it fires. */
-  async scheduleSetBy(key: string, changeKey: string): Promise<void> {
-    const node = await this.#nodes.byKey(key)
-    if (!node) return
-    await this.#db.q
-      .updateTable('content_schedule')
-      .set({ change_key: changeKey })
-      .where('node_id', '=', node.id)
-      .where('workspace_id', 'is', null)
-      .execute()
-  }
-
-  /** Schedules whose time has come, oldest first. */
-  async dueSchedules(now: Date): Promise<
-    Array<{
-      id: number
-      key: string
-      culture: string | null
-      action: 'Release' | 'Expire'
-      /** Story 414: the change that set it, when one did. */
-      changeKey: string | null
-    }>
-  > {
-    const rows = await this.#db.q
-      .selectFrom('content_schedule as s')
-      .innerJoin('node as n', 'n.id', 's.node_id')
-      .leftJoin('language as l', 'l.id', 's.language_id')
-      .select(['s.id', 's.action', 'n.unique_id', 'l.iso_code', 's.change_key'])
-      .where('s.date', '<=', DbDate.toDb(now))
-      .where('n.node_object_type', '=', this.objectType)
-      // A workspace's schedules wait for it to be served (story 379).
-      .where('s.workspace_id', 'is', null)
-      .orderBy('s.date')
-      .orderBy('s.id')
-      .execute()
-    return rows.map((row) => ({
-      id: Number(row.id),
-      key: normaliseUuid(String(row.unique_id)),
-      culture: (row.iso_code as string | null) ?? null,
-      action: String(row.action) as 'Release' | 'Expire',
-      changeKey: (row.change_key as string | null) ?? null,
-    }))
-  }
-
-  /**
-   * Takes a due schedule, in the transaction that does what it says (story 962), so a server that
-   * stops leaves both or neither; false when another node already did.
-   */
-  async claimSchedule(id: number, tx: Db = this.#db): Promise<boolean> {
-    const rows = await tx.q
-      .deleteFrom('content_schedule')
-      .where('id', '=', id)
-      .returning('id')
-      .execute()
-    return rows.length > 0
-  }
-
-  /**
    * Prunes old versions under the cleanup policy: the content type's own, else
    * `global`. Kept always: the current draft, the published version, and any
    * version pinned with prevent-cleanup. Kept by age: everything newer than
@@ -9859,26 +9672,10 @@ export class DocumentRepository {
           ? [...new Set([...ids, ...rows.flatMap(pathIds)])]
           : [-1],
       )
-      .unionAll((eb) =>
-        eb
-          .selectFrom('content_schedule as s')
-          .leftJoin('language as l', 'l.id', 's.language_id')
-          .select((e) => ['s.node_id', e.val('release').as('mark'), 'l.iso_code'])
-          .where('s.node_id', 'in', ids)
-          .where('s.action', '=', 'Release'),
-      )
       .execute()
     const guarded = new Set(
       marks.filter((m) => m.mark === 'protected').map((m) => Number(m.node_id)),
     )
-    const releases = marks.filter((m) => m.mark === 'release')
-    const scheduled = (id: number, culture: string | null) =>
-      releases.some(
-        (r) =>
-          Number(r.node_id) === id &&
-          ((r.iso_code as string | null) ?? null)?.toLowerCase() === culture?.toLowerCase(),
-      )
-
     const items: DocumentTreeItem[] = []
     for (const row of rows) {
       // A page the workspace changed or made is named and stated as it is there.
@@ -9911,7 +9708,6 @@ export class DocumentRepository {
             culture: v.culture,
             name: v.name,
             state: v.state,
-            scheduledForPublish: scheduled(row.id, v.culture),
           })),
         })
         continue
@@ -9946,13 +9742,11 @@ export class DocumentRepository {
                   culture: named.has(row.id) ? main : null,
                   name: String(fact.draft_name ?? row.text ?? ''),
                   state: stateFor(fromDbBool(fact.published), fromDbBool(fact.edited), row.trashed),
-                  scheduledForPublish: scheduled(row.id, null),
                 },
               ]
             : own.map((c) => ({
                 culture: String(c.iso_code),
                 name: String(c.name ?? ''),
-                scheduledForPublish: scheduled(row.id, String(c.iso_code)),
                 state: stateFor(
                   fromDbBool(c.published),
                   fromDbBool(c.edited),
@@ -10333,25 +10127,6 @@ export class DocumentRepository {
   }
 
   async #readVariants(node: NodeRow, row: Record<string, unknown>): Promise<DocumentVariant[]> {
-    const variants = await this.#readVariantsUnscheduled(node, row)
-    const schedules = await this.schedules(node.key)
-    if (schedules.length === 0) return variants
-    return variants.map((variant) => {
-      const mine = schedules.filter(
-        (s) => (s.culture ?? '').toLowerCase() === (variant.culture ?? '').toLowerCase(),
-      )
-      return {
-        ...variant,
-        scheduledPublishDate: mine.find((s) => s.action === 'Release')?.date ?? null,
-        scheduledUnpublishDate: mine.find((s) => s.action === 'Expire')?.date ?? null,
-      }
-    })
-  }
-
-  async #readVariantsUnscheduled(
-    node: NodeRow,
-    row: Record<string, unknown>,
-  ): Promise<DocumentVariant[]> {
     const published = fromDbBool(row.published)
     const edited = fromDbBool(row.edited)
     const createDate = node.createDate ?? new Date()
@@ -10980,36 +10755,4 @@ function lettersOf(culture: string | null): Intl.Collator {
   } catch {
     return new Intl.Collator(undefined, { sensitivity: 'accent' })
   }
-}
-
-/** A page's schedule per language, as a change carries it (story 414). */
-export interface ScheduleEntryAt {
-  culture: string | null
-  publishTime: string | null
-  unpublishTime: string | null
-}
-
-/** A page's schedule rows as entries, in Main (`workspace` null) or a workspace, by language. */
-async function scheduleEntriesOf(
-  db: Db,
-  nodeId: number,
-  workspace: number | null,
-): Promise<ScheduleEntryAt[]> {
-  const rows = await db.q
-    .selectFrom('content_schedule as s')
-    .leftJoin('language as l', 'l.id', 's.language_id')
-    .select(['s.action', 's.date', 'l.iso_code'])
-    .where('s.node_id', '=', nodeId)
-    .where('s.workspace_id', workspace === null ? 'is' : '=', workspace)
-    .execute()
-  const byCulture = new Map<string | null, ScheduleEntryAt>()
-  for (const row of rows) {
-    const culture = (row.iso_code as string | null) ?? null
-    const entry = byCulture.get(culture) ?? { culture, publishTime: null, unpublishTime: null }
-    const at = (DbDate.fromDb(row.date) ?? new Date(0)).toISOString()
-    if (row.action === 'Release') entry.publishTime = at
-    else entry.unpublishTime = at
-    byCulture.set(culture, entry)
-  }
-  return [...byCulture.values()].sort((a, b) => (a.culture ?? '').localeCompare(b.culture ?? ''))
 }

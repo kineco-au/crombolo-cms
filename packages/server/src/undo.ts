@@ -17,8 +17,10 @@ import {
   type BinLacks,
   currentSchemaState,
   type Db,
+  DbDate,
   DocumentRepository,
   FolderRepository,
+  inChunks,
   isOfType,
   lackingInBin,
   NodeRepository,
@@ -26,6 +28,7 @@ import {
   type WorkspaceScope,
 } from '@crombolo/data'
 import { goesAtOf } from './bin-expiry.ts'
+import { HIDDEN_ITEM } from './openable.ts'
 import { type PathKind, schemaLookup, shorthandReader } from './seed/index.ts'
 
 const OBJECT_TYPES: Record<PathKind, string> = {
@@ -34,12 +37,17 @@ const OBJECT_TYPES: Record<PathKind, string> = {
   media: ObjectTypes.Media,
 }
 
+/** Of some nodes, the ids of those whoever asks may open. */
+export type Opens = (nodes: readonly NodeRow[]) => Promise<ReadonlySet<number>>
+
 /** A node's place by its names, `Home/Visit us`, as a path argument names it. */
 export async function namedPath(
   db: Db,
   key: string,
   kind: PathKind,
   workspace?: number,
+  /** Of these, those that may be named, by id; `…` stands for another. */
+  opens?: Opens,
 ): Promise<string | undefined> {
   const nodes = new NodeRepository(db, { workspace })
   const node = await nodes.byKey(normaliseUuid(key))
@@ -60,7 +68,10 @@ export async function namedPath(
     if (!row) return undefined
     rows.push(row)
   }
-  return (await nodes.namedIn(rows, workspace)).map((row) => row.text ?? row.key).join('/')
+  const theirs = await opens?.(rows)
+  return (await nodes.namedIn(rows, workspace))
+    .map((row) => (theirs && !theirs.has(row.id) ? '…' : (row.text ?? row.key)))
+    .join('/')
 }
 
 /** Values as `content show` gives them: in the shorthand content files use. */
@@ -146,7 +157,7 @@ export async function userNames(db: Db, keys: readonly string[]): Promise<Map<st
 }
 
 /** Pages read as of the schema the site is at now, as the site's own reads are. */
-async function documents(
+export async function documents(
   db: Db,
   kind: 'document' | 'media' | 'element' = 'document',
   workspace?: number,
@@ -278,8 +289,6 @@ export interface ShownPage {
   typeName: string
   variants: Array<{ culture: string | null; name: string; state: string }>
   values: ShownValue[]
-  /** When it goes live and comes down, per language (story 591); empty when not scheduled. */
-  schedule: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
 }
 
 /** A page's draft as `content show` gives it; undefined when there is no such page (story 355). */
@@ -301,11 +310,6 @@ export async function pageShown(
     typeName: type?.name ?? doc.contentTypeAlias,
     variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
     values: await shownValues(db, doc, workspace),
-    schedule: (await repo.scheduleEntries(doc.key)).map((entry) => ({
-      culture: entry.culture,
-      publishAt: entry.publishTime,
-      unpublishAt: entry.unpublishTime,
-    })),
   }
 }
 
@@ -369,6 +373,7 @@ export async function wentWith(
   db: Db,
   key: string,
   kinds: readonly BinKind[] = BIN_KINDS,
+  opens?: Opens,
 ): Promise<{ kind: BinKind; says: string } | undefined> {
   const node = await new NodeRepository(db).byKey(normaliseUuid(key))
   const kind = kinds.find(
@@ -376,99 +381,163 @@ export async function wentWith(
       node?.objectType === OBJECT_TYPES[one] ||
       (one === 'library' && node?.objectType === ObjectTypes.ElementContainer),
   )
-  if (!node || !kind) return undefined
+  if (!node || !kind || (opens && !(await opens([node])).has(node.id))) return undefined
   const repo = await documents(db, BIN_ITEMS[kind])
-  const says = await inBinRefusal(repo, [node], async () => true, 'remove')
+  const mayName = async (top: string) =>
+    !opens || (await opens(await repo.nodes.byKeys([top]))).size > 0
+  const says = await inBinRefusal(repo, [node], mayName, 'remove')
   return says ? { kind, says } : undefined
 }
 
-/** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
-export async function binItems(
+const BIN_NODES = {
+  content: SystemNodes.ContentRecycleBin,
+  media: SystemNodes.MediaRecycleBin,
+  library: SystemNodes.ElementRecycleBin,
+} as const
+
+/** Something put in a recycle bin by itself, since when, and the id of what it was in. */
+export interface BinTop {
+  node: NodeRow
+  trashedAt?: Date
+  parentId: number | null
+}
+
+/** What was put in one recycle bin directly, not what went with it, as a workspace has it or Main. */
+export async function binTops(db: Db, kind: BinKind, workspace?: number): Promise<BinTop[]> {
+  const folders = kind === 'library' ? await foldersInBin(db) : undefined
+  const repo = await documents(db, BIN_ITEMS[kind], workspace)
+  const rows = await db.q
+    .selectFrom('document as d')
+    .innerJoin('node as n', 'n.id', 'd.node_id')
+    .select(['d.node_id', 'd.trashed_date', 'd.original_parent_id'])
+    .where('n.parent_id', '=', BIN_NODES[kind])
+    .execute()
+  const since = new Map(
+    rows.map((row) => [
+      Number(row.node_id),
+      {
+        at: DbDate.fromDb(row.trashed_date),
+        from: row.original_parent_id === null ? null : Number(row.original_parent_id),
+      },
+    ]),
+  )
+  return [...(folders?.items ?? []), ...(await repo.trashedRoots())].map((node) => {
+    const { at, from = null } = since.get(node.id) ?? folders?.binned.get(node.id) ?? {}
+    return { node, parentId: from, ...(at ? { trashedAt: at } : {}) }
+  })
+}
+
+/** Those as they are listed: by whom, from where, until when, and what each would come back without. */
+export async function binDetails(
   db: Db,
-  options: {
-    kinds?: readonly BinKind[]
-    olderThanDays?: number
-    now?: number
-    /** The site's own, for when each goes. */
-    recycleBinDays?: number
-  } = {},
+  kind: BinKind,
+  tops: readonly BinTop[],
+  recycleBinDays = 0,
+  opens?: Opens,
 ): Promise<BinItem[]> {
-  const kinds = options.kinds ?? BIN_KINDS
+  if (tops.length === 0) return []
+  const goesAt = await goesAtOf(db, recycleBinDays)
+  const top = kind === 'library' ? 'library:/' : '/'
+  const nodes = new NodeRepository(db)
+  const places = new Map<number | null, BinItem['from']>([
+    [null, { key: null, path: top, gone: false }],
+  ])
+  const placeOf = async (id: number | null): Promise<BinItem['from']> => {
+    const known = places.get(id)
+    if (known) return known
+    const parent = await nodes.byId(id as number)
+    const place = {
+      key: parent?.key ?? null,
+      path:
+        !parent || parent.trashed
+          ? null
+          : `${top}${(await namedPath(db, parent.key, kind, undefined, opens)) ?? ''}`,
+      gone: !parent || parent.trashed,
+    }
+    places.set(id, place)
+    return place
+  }
+  const trashers = await trashedBy(
+    db,
+    tops.map(({ node }) => node.key),
+  )
+  const lacks = await lackingInBin(
+    db,
+    tops.map(({ node }) => node),
+    opens &&
+      (async (used) => {
+        const theirs = await opens(used)
+        return used.map((node) => (theirs.has(node.id) ? (node.text ?? node.key) : HIDDEN_ITEM))
+      }),
+  )
+  const items: BinItem[] = []
+  for (const { node, trashedAt, parentId } of tops)
+    items.push({
+      key: node.key,
+      name: node.text ?? node.key,
+      kind,
+      ...(node.objectType === ObjectTypes.ElementContainer ? { folder: true } : {}),
+      trashedAt: trashedAt?.toISOString() ?? null,
+      by: trashers.get(node.key) ?? null,
+      from: await placeOf(parentId),
+      goesAt: goesAt(trashedAt),
+      ...(lacks.has(node.key) ? { lacks: lacks.get(node.key) as BinLacks } : {}),
+    })
+  return items
+}
+
+export interface BinItemsAsked {
+  kinds?: readonly BinKind[]
+  olderThanDays?: number
+  now?: number
+  /** The site's own, for when each goes. */
+  recycleBinDays?: number
+  /** Whoever asks; all of it is theirs, by default. */
+  opens?: Opens | undefined
+}
+
+/** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
+export const binItems = async (db: Db, asked: BinItemsAsked = {}): Promise<BinItem[]> =>
+  (await binTold(db, asked)).items
+
+/** The same, with how many more whoever asks may not open. */
+export async function binTold(
+  db: Db,
+  options: BinItemsAsked,
+): Promise<{ items: BinItem[]; hidden: number }> {
+  const { opens } = options
   const cutoff =
     options.olderThanDays === undefined
       ? undefined
       : (options.now ?? Date.now()) - options.olderThanDays * 86_400_000
-  const nodes = new NodeRepository(db)
-  const goesAt = await goesAtOf(db, options.recycleBinDays ?? 0)
   const items: BinItem[] = []
-  for (const kind of kinds) {
-    const repo = await documents(db, BIN_ITEMS[kind])
-    const top = kind === 'library' ? 'library:/' : '/'
-    const folders = kind === 'library' ? await foldersInBin(db) : undefined
-    const roots = [...(folders?.items ?? []), ...(await repo.trashedRoots())]
-    if (roots.length === 0) continue
-    const ids = roots.map((node) => node.id)
-    const dates = await repo.trashedDates(ids)
-    const parents = new Map(
-      (
-        await db.q
-          .selectFrom('document')
-          .select(['node_id', 'original_parent_id'])
-          .where('node_id', 'in', ids)
-          .execute()
-      ).map((row) => [Number(row.node_id), row.original_parent_id]),
+  let hidden = 0
+  for (const kind of options.kinds ?? BIN_KINDS) {
+    const tops = (await binTops(db, kind)).filter(
+      ({ trashedAt }) =>
+        cutoff === undefined || (trashedAt !== undefined && trashedAt.getTime() <= cutoff),
     )
-    for (const [id, { at, from }] of folders?.binned ?? []) {
-      dates.set(id, at)
-      parents.set(id, from)
-    }
-    const trashers = await trashedBy(
-      db,
-      roots.map((node) => node.key),
-    )
-    const lacks = await lackingInBin(db, roots)
-    for (const node of roots) {
-      const trashedAt = dates.get(node.id)
-      if (cutoff !== undefined && (!trashedAt || trashedAt.getTime() > cutoff)) continue
-      const parentId = parents.get(node.id)
-      let from: BinItem['from'] = { key: null, path: top, gone: false }
-      if (parentId !== null && parentId !== undefined) {
-        const parent = await nodes.byId(Number(parentId))
-        from = parent
-          ? {
-              key: parent.key,
-              path: parent.trashed
-                ? null
-                : `${top}${(await namedPath(db, parent.key, kind)) ?? ''}`,
-              gone: parent.trashed,
-            }
-          : { key: null, path: null, gone: true }
-      }
-      items.push({
-        key: node.key,
-        name: node.text ?? node.key,
-        kind,
-        ...(node.objectType === ObjectTypes.ElementContainer ? { folder: true } : {}),
-        trashedAt: trashedAt?.toISOString() ?? null,
-        by: trashers.get(node.key) ?? null,
-        from,
-        goesAt: goesAt(trashedAt),
-        ...(lacks.has(node.key) ? { lacks: lacks.get(node.key) as BinLacks } : {}),
-      })
-    }
+    const theirs = await opens?.(tops.map(({ node }) => node))
+    const told = theirs ? tops.filter(({ node }) => theirs.has(node.id)) : tops
+    hidden += tops.length - told.length
+    items.push(...(await binDetails(db, kind, told, options.recycleBinDays, opens)))
   }
-  return items.sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''))
+  items.sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''))
+  return { items, hidden }
 }
 
 /** Who put each item in the bin, from the audit log's latest Trash entry for it. */
 async function trashedBy(db: Db, keys: readonly string[]): Promise<Map<string, Who>> {
-  const rows = await db.q
-    .selectFrom('audit_entry')
-    .select(['entity_key', 'user_key', 'user_name', 'occurred_at'])
-    .where('action', '=', 'Trash')
-    .where('entity_key', 'in', [...keys])
-    .orderBy('id', 'asc')
-    .execute()
+  const read = (some: string[]) =>
+    db.q
+      .selectFrom('audit_entry')
+      .select(['entity_key', 'user_key', 'user_name', 'occurred_at'])
+      .where('action', '=', 'Trash')
+      .where('entity_key', 'in', some)
+      .orderBy('id', 'asc')
+      .execute()
+  const rows: Awaited<ReturnType<typeof read>> = []
+  for (const some of inChunks(keys)) rows.push(...(await read(some)))
   const out = new Map<string, Who>()
   for (const row of rows) {
     const key = normaliseUuid(String(row.entity_key))

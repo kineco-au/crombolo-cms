@@ -5,12 +5,7 @@
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { memberMay } from '@crombolo/core'
-import {
-  DocumentRepository,
-  MediaAccessRepository,
-  NodeRepository,
-  PublicAccessRepository,
-} from '@crombolo/data'
+import { MediaAccessRepository, NodeRepository, PublicAccessRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -319,26 +314,6 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
     // Put back, it is as the import left it.
     expect((await revertRun(s.db, done.runId as string, { nodeId: 'test' })).runId).toBeDefined()
     expect((await access.byNodeKey(picture.key))?.publicRead).toBe(true)
-  })
-
-  test('a time to publish is not set again where the rule above is gone', async () => {
-    const top = await closed()
-    const below = await s.make('document', s.fresh('Below'), top.key)
-    const pages = new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState })
-    const set = await bundleOf('document', below)
-    const publishTime = new Date(Date.now() + 86_400_000)
-    await pages.setSchedule(below, [{ culture: null, publishTime, unpublishTime: null }])
-    const { runId, check } = await importBundle(s.db, set, {
-      resolveAll: 'take-bundle',
-      replace: true,
-    })
-    expect(runId, JSON.stringify(check.findings)).toBeDefined()
-    expect(await pages.scheduleEntries(below)).toEqual([])
-    await open(top.key)
-    const name = (await s.read<{ variants: Array<{ name: string }> }>(`/document/${below}`))
-      .variants[0]?.name as string
-    await refusedRun(runId as string, opened(name, top.name))
-    expect(await pages.scheduleEntries(below)).toEqual([])
   })
 })
 

@@ -480,17 +480,12 @@ export function bringBackElement(
  */
 export function publishElement(
   asked: ContentAsked,
-  { ref, publishing, descendants, cultures, at, until, dryRun }: PublishContent,
+  { ref, publishing, descendants, cultures, dryRun }: PublishContent,
 ): Promise<Published> {
   if (descendants)
     throw new CommandRefusal(
       'usage',
       'A Library element has nothing below it: leave out --descendants.',
-    )
-  if (at !== undefined || until !== undefined)
-    throw new CommandRefusal(
-      'usage',
-      `A Library element is ${publishing ? 'published' : 'unpublished'} with its workspace, which takes the time.`,
     )
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
@@ -505,9 +500,6 @@ export function publishElement(
       library: true,
       pages,
       path: element.path,
-      scheduled: false,
-      publishAt: null,
-      unpublishAt: null,
       cultures: [...cultures],
       workspace: site.place.name,
     })

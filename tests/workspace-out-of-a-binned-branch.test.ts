@@ -177,12 +177,12 @@ test(`a page restored by hand with one below it can be undone, until another is 
 })
 
 describe(`a deleted item in a publish’s summary (${dialectUnderTest}, story 935)`, () => {
-  for (const [kind, bin] of [
-    ['document', 'section/content/workspace/document-recycle-bin-root'],
-    ['media', 'section/content/media/workspace/media-recycle-bin-root'],
-    ['element', 'section/content/library/workspace/element-recycle-bin-root'],
+  for (const [kind, screen] of [
+    ['document', 'section/content/workspace/document'],
+    ['media', 'section/content/media/workspace/media'],
+    ['element', 'section/content/library/workspace/element'],
   ] as const)
-    test(`${kind}: links to its own bin, until it is deleted from there`, async () => {
+    test(`${kind}: links to it in its own bin, until it is deleted from there`, async () => {
       const s = await workspaceSite()
       const key = await s.make(kind, 'Winter', null)
       const home = await s.folder(kind, 'Home')
@@ -207,7 +207,7 @@ describe(`a deleted item in a publish’s summary (${dialectUnderTest}, story 93
           (user) => itemRow(change.pageChanges[0], { user }).link?.path,
         )
       }
-      expect(await links()).toEqual([bin, undefined])
+      expect(await links()).toEqual([`${screen}/edit/${key}`, undefined])
       await send('DELETE', `${V1}/recycle-bin/${kind}/${key}`)
       expect(await links()).toEqual([undefined, undefined])
     })
@@ -222,11 +222,11 @@ describe('the recycle bin a publish’s summary links each deleted item to (stor
   }
   const row = (of?: string) => ({ key: 'a', name: 'A', inBin: true, ...(of ? { of } : {}) })
 
-  test('each kind has its own', () => {
+  test('each kind in its own', () => {
     expect([undefined, 'media', 'element'].map((of) => binLink(row(of), everything))).toEqual([
-      'section/content/workspace/document-recycle-bin-root',
-      'section/content/media/workspace/media-recycle-bin-root',
-      'section/content/library/workspace/element-recycle-bin-root',
+      'section/content/workspace/document/edit/a',
+      'section/content/media/workspace/media/edit/a',
+      'section/content/library/workspace/element/edit/a',
     ])
   })
 

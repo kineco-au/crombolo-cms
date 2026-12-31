@@ -35,14 +35,13 @@ import {
   type RestoreAsChange,
   runWorkspaceMerge,
   SILENT,
-  schedulesChanged,
   systemActor,
   userActor,
   type WorkspaceFileMerging,
   type WorkspaceMergeOutcome,
   workspaceAuditSink,
 } from '@crombolo/content'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
   ChangeRepository,
@@ -831,7 +830,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       return lossesOf(
         { ...plan, findings: [...plan.findings, ...found] },
         (await workspaceSchema?.plan(workspace.id))?.items ?? [],
-        await schedulesChanged(db, repository, workspace.id),
       )
     },
     async pagesOf(workspace, id) {
@@ -1007,6 +1005,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       for (const page of pages) {
         const node = await main.byKey(page.key)
         if (!node || node.trashed) continue
+        if (node.objectType === ObjectTypes.Element) {
+          await new DocumentRepository(tx, { ...repository, kind: 'element' })
+            .inWorkspace(workspace.id)
+            .unpublish(page.key, page.cultures)
+          continue
+        }
         const done = await inIt.unpublish(
           systemActor('publishing', { user: by }),
           page.key,
@@ -1037,6 +1041,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     merge: () => merge,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
+    webhooks: options.webhooks,
   })
   return {
     valueIntake: repository.valueIntake,

@@ -41,7 +41,6 @@ export const DAMAGE_KINDS = [
   'area-gone',
   'reference-gone',
   'sign-in-page-gone',
-  'schedule-gone',
   'file-gone',
   'workspace-change-gone',
 ] as const
@@ -821,62 +820,12 @@ async function signInDamage(db: Db): Promise<Found[]> {
   )
 }
 
-/** Times set in a workspace that is gone, or for a language the item isn't in. */
-async function scheduleDamage(db: Db): Promise<Found[]> {
-  const lost = await db.q
-    .selectFrom('content_schedule as s')
-    .innerJoin('node as n', 'n.id', 's.node_id')
-    .leftJoin('workspace as w', 'w.id', 's.workspace_id')
-    .select('n.id')
-    .distinct()
-    .where('s.workspace_id', 'is not', null)
-    .where((eb) => eb.or([eb('w.id', 'is', null), eb('w.state', '!=', 'open')]))
-    .execute()
-  const languageless = await db.q
-    .selectFrom('content_schedule as s')
-    .innerJoin('node as n', 'n.id', 's.node_id')
-    .innerJoin('language as l', 'l.id', 's.language_id')
-    .leftJoin('document_culture_variation as v', (join) =>
-      join.onRef('v.node_id', '=', 's.node_id').onRef('v.language_id', '=', 's.language_id'),
-    )
-    .select(['n.id', 'l.iso_code'])
-    .distinct()
-    .where('s.workspace_id', 'is', null)
-    .where('v.id', 'is', null)
-    .execute()
-  return [
-    ...lost.map((row) =>
-      found(
-        Number(row.id),
-        'schedule-gone',
-        'It has a time set in a workspace that is gone.',
-        'Nothing uses it, so it can stay.',
-      ),
-    ),
-    ...languageless.map((row) =>
-      found(
-        Number(row.id),
-        'schedule-gone',
-        'It has a time set for a language it isn’t in.',
-        'Set its schedule again, or clear it.',
-        { culture: String(row.iso_code) },
-      ),
-    ),
-  ]
-}
-
 /** What open workspaces hold of items that are nowhere, and items of workspaces that are gone. */
 async function workspaceDamage(db: Db): Promise<Found[]> {
   const out: Found[] = []
   const nowhere = await Promise.all([
     db.q
       .selectFrom('workspace_document as x')
-      .leftJoin('node as n', 'n.id', 'x.node_id')
-      .select(['x.workspace_id', 'x.node_id'])
-      .where('n.id', 'is', null)
-      .execute(),
-    db.q
-      .selectFrom('workspace_schedule as x')
       .leftJoin('node as n', 'n.id', 'x.node_id')
       .select(['x.workspace_id', 'x.node_id'])
       .where('n.id', 'is', null)
@@ -994,7 +943,6 @@ export async function storedDamage(db: Db, options: DamageOptions = {}): Promise
     ...(await damageIn(db, checks, types)),
     ...(await typeDamage(db, types)),
     ...(await signInDamage(db)),
-    ...(await scheduleDamage(db)),
     ...(await workspaceDamage(db)),
   ])
 }

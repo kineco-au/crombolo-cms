@@ -46,7 +46,6 @@ export interface MainItemThen {
   live: boolean
   /** The languages it is live in. */
   cultures: string[]
-  schedule: string | null
   head?: number | null
 }
 

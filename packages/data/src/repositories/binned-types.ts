@@ -144,6 +144,9 @@ const KEY = /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi
 export async function lackingInBin(
   db: Db,
   tops: ReadonlyArray<Pick<NodeRow, 'id' | 'path' | 'key' | 'text'>>,
+  /** What to call what one uses; its name, by default. */
+  called: (used: readonly NodeRow[]) => Promise<readonly string[]> = async (used) =>
+    used.map((node) => node.text ?? node.key),
 ): Promise<Map<string, BinLacks>> {
   const out = new Map<string, BinLacks>()
   const nodes = new NodeRepository(db, { mainOnly: true })
@@ -165,10 +168,10 @@ export async function lackingInBin(
         .execute())
         for (const key of `${row.varchar_value ?? ''} ${row.text_value ?? ''}`.match(KEY) ?? [])
           named.add(dashed(key))
-    const uses = new Set<string>()
-    for (const node of await nodes.byKeys([...named]))
-      if (node.trashed && !`${node.path},`.startsWith(`${top.path},`))
-        uses.add(node.text ?? node.key)
+    const used = (await nodes.byKeys([...named])).filter(
+      (node) => node.trashed && !`${node.path},`.startsWith(`${top.path},`),
+    )
+    const uses = new Set(await called(used))
     const types = [...new Set((await typesMissing(db, top)).map(({ type }) => type))].sort()
     if (types.length > 0 || uses.size > 0) out.set(top.key, { types, uses: [...uses].sort() })
   }

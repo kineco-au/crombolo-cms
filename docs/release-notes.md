@@ -14,12 +14,29 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin.
+  **Affected:** sites where some editors may open only part of the content. Somebody who could restore an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
+
+  *Upgrading:* nothing to do.
+
 - **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
   **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
 
   *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
 
 ### Changes and workspaces
+
+- **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
+  - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
+  - Media has no draft, so it comes back live, and *Restore* says so.
+  - Items you may not open are counted, not named.
+  - A deleted item in a change's page links to the item in the recycle bin.
+
+  No migration and no new command: `crombolo recycle-bin` does the same. `docs/workspaces.md`, "The recycle bin in the back office".
+
+  *Upgrading:*
+  - An address of an item in the recycle bin still opens it.
+  - Umbraco's own tree, list and actions for the recycle bin are gone from the back office. **An extension that adds to them has nothing to add to.**
 
 - **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
   - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
@@ -122,7 +139,7 @@ point at `docs/stories/`.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.
   - At their next sign-in each person is told once, with *Open* beside each workspace.
   - A workspace that was already open, approved or scheduled over a draft has no conflict because of the move. One that had agreed to publish the draft still does.
-  - A page that isn't live stays in Main as it is. An item with a time to be published keeps its draft in Main.
+  - A page that isn't live stays in Main as it is.
   - `GET workspaces/moved` says where the caller's drafts went, and `POST` that they have been told. A workspace's changes say whose draft an item was, as `draftOf`.
 
   Migration 184, `AddMovedFromMain`, adds a column to `workspace` and rewrites nothing. No new command. `docs/workspaces.md`, "Drafts moved at the upgrade".
@@ -131,6 +148,27 @@ point at `docs/stories/`.
   - `crombolo upgrade check` and `crombolo upgrade --plan` say how many drafts move and into how many workspaces, and `crombolo upgrade` moves them as its last step.
   - A server of 0.117.0 still running can save a draft in Main. It is moved within a minute or two of the last such server stopping, so replace them all soon.
   - An item that can't be moved is named with the reason, keeps its draft in Main and is tried again each minute.
+
+- **A page has no times of its own, and each one waiting becomes a scheduled change (1122).** A page or a Library item could be given a time to publish and a time to unpublish, beside the time of the workspace it was in. Now a workspace or a change is what is scheduled, and nothing else.
+  The upgrade makes a change of each time waiting, named after its page and scheduled for the same time. It is listed under *Changes* and *Scheduled*, where it can be given another time, unscheduled or published early.
+  - A time to publish takes the page's draft with it, or puts a page that is down back up. A time to unpublish takes the page down. A page with both gets one change that does both, or two where it is live already. Languages with different times get a change each.
+  - Each is scheduled by whoever set the time where that was recorded, and otherwise by whoever saved the page last. Where they have left or may no longer publish it, the change says so and somebody else can take it over.
+  - Each person who had times is told once, at their next sign-in, with their drafts.
+  - A time in a file or in a change from a site on 0.117.0 is left out, whether it has passed or not, and the import says which, with its page: in the back office, on the command line and in `notes` of `-o json`.
+    Before, a time that had passed was acted on: importing a file could put a page live, or take one down, that nobody had asked for.
+  - Two faults between sites that pass changes to each other go with this: a time set on a page in the recycle bin never reached the other site, and a page brought back by an undo kept its time there.
+
+  No migration and no new command. `docs/workspaces.md`, "Times moved at the upgrade".
+
+  *Upgrading:*
+  - `crombolo upgrade check` and `crombolo upgrade --plan` say how many times become scheduled changes, and `crombolo upgrade` makes them as its last step. One that passed while the site was down is published if it is up to an hour late. After that it isn't, and says so.
+  - **A time set on a page in a workspace that nobody has published is taken off.** Only a time set before 0.111.0, or one that came with a change, can be there. The workspace's owner is told the page and the time in their Inbox, and nothing goes live by it. `crombolo upgrade check` lists each with its workspace. A workspace already approved or scheduled is asked about again.
+  - The time of an item in the recycle bin, or of one that lacks what it needs to go live, is taken off too, and whoever set it is told.
+  - **A site that passes changes to another** passes a scheduled change once it is published. Its pages go live on the other site when the change is applied there, and no longer at the same minute on both.
+  - `crombolo content unschedule`, and `--at` and `--until` on `content publish` and `content unpublish`, are refused. Use `crombolo workspace publish <name> --at <time>` and `crombolo workspace unschedule <name>`.
+  - The Management API answers 409 to a publish with a time, as do the remote protocol and `schedule()` of `@crombolo/crombolo/publishing`: *A page has no time of its own. Schedule the workspace.* `scheduledPublishDate` and `scheduledUnpublishDate` are always `null`.
+  - A webhook hears no `Kind: schedule` or `Schedule` in `ChangePublished`, and no `Did: scheduled` in the pages of `WorkspacePublished`.
+  - A server of 0.117.0 still running can set a time on a page. It becomes a scheduled change within a minute or two of the last such server stopping, so replace them all soon.
 
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.

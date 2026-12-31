@@ -567,11 +567,11 @@ const BINS = {
   ],
 }
 
-/** The recycle bin a deleted item is in; undefined where it is in none, or `user` may not open it. Pure. */
+/** A deleted item in its recycle bin; undefined where it is in none, or `user` may not open that. Pure. */
 export function binLink(row, user) {
   const [section, root, path] = BINS[row.of ?? 'document'] ?? []
   const opens = row.inBin && user?.allowedSections?.includes(section) && user[root]
-  return opens ? `${path}-recycle-bin-root` : undefined
+  return opens ? `${path}/edit/${row.key}` : undefined
 }
 
 /** Where a changed file is opened: a component in Code's editor, the rest at their place. Pure. */

@@ -175,16 +175,6 @@ describe(`damage is found (${dialectUnderTest})`, () => {
     expect(await said()).toEqual(['sign-in-page-gone Members'])
   })
 
-  test('a schedule of a workspace that is gone, and one for a language the page isn’t in', async () => {
-    const at = "'2030-01-01T00:00:00.000Z'"
-    await damage(
-      s.db,
-      `INSERT INTO content_schedule (node_id, action, date, workspace_id) VALUES (${await id(s.keys.team)}, 'Release', ${at}, 999999)`,
-      `INSERT INTO content_schedule (node_id, action, date, language_id) VALUES (${await id(s.keys.home)}, 'Release', ${at}, (SELECT id FROM language WHERE iso_code = 'de-DE'))`,
-    )
-    expect(await said()).toEqual(['schedule-gone Home de-DE', 'schedule-gone Team'])
-  })
-
   test('a media item whose file isn’t in the store', async () => {
     rmSync(join(s.dir, 'media'), { recursive: true, force: true })
     expect(await said()).toEqual(['file-gone Leaflet'])

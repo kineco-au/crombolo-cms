@@ -29,7 +29,9 @@ import {
   whyNotOutOfBin,
 } from '@crombolo/data'
 import { inOneStep } from './change-only.ts'
+import { announceRestored } from './content-events.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import type { WebhookService } from './webhooks.ts'
 
 const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal => ({
   ok: false,
@@ -51,6 +53,7 @@ export interface RestoringOptions {
   merge(): WorkspaceMerging
   /** The copy of the site's files a change is compared with. */
   snapshot(workspaceId: number, db: Db): Promise<void>
+  webhooks?: Pick<WebhookService, 'factsFor'> | undefined
 }
 
 /** Nobody signed in: the command line, or the site itself, which acts on what was decided. */
@@ -170,6 +173,14 @@ export function createRestoring(options: RestoringOptions): RestoreAsChange {
         accepted: [],
         changeKey: change.key,
         origin: actor.origin,
+        closing: (tx, { key }) =>
+          announceRestored(
+            tx,
+            { kind, key: node.key },
+            { key, name: change.name },
+            options.webhooks,
+            actor,
+          ),
         ...(await userIdOf(db, owner.key)),
       })
       if (!outcome.ok) return refuse('conflict', 409, outcome.blockers.join(' '))
@@ -200,7 +211,7 @@ async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
   return row ? { userId: Number(row.id) } : {}
 }
 
-/** Whether a change holds a restore and nothing else: no file, no time and no other item. */
+/** Whether a change holds a restore and nothing else: no file and no other item. */
 export async function onlyRestores(
   db: Db,
   workspace: Pick<Workspace, 'id'> & Partial<Workspace>,
@@ -210,9 +221,7 @@ export async function onlyRestores(
   if (!held?.key) return undefined
   const files = new WorkspaceFileRepository(db)
   const more =
-    (await files.changes(workspace.id)).length +
-    (await files.leftBehind(workspace.id)).length +
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).length
+    (await files.changes(workspace.id)).length + (await files.leftBehind(workspace.id)).length
   return more > 0 ? undefined : { ...held, key: held.key }
 }
 

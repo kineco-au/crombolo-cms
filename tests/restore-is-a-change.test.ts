@@ -458,6 +458,30 @@ describe(`a restore that waits (${dialectUnderTest}, story 1151)`, () => {
   })
 })
 
+describe(`a restore is announced, for a site or a host that takes changes from here (${dialectUnderTest})`, () => {
+  for (const kind of KINDS)
+    test(`${WORDS[kind]}: once as a move, with the change its publish names`, async () => {
+      const { s, one } = await branch(kind)
+      await bin(s, kind, one)
+      const events = async () =>
+        (await s.db.q.selectFrom('content_event').select(['id', 'facts']).execute()).map((e) => ({
+          id: String(e.id),
+          ...(JSON.parse(String(e.facts)) as {
+            webhook?: { alias: string; change?: { key: string; kind?: string; by?: string } }
+          }),
+        }))
+      const seen = new Set((await events()).map(({ id }) => id))
+      const { change } = await restored(s, kind, one)
+      const told = (await events()).filter(({ id }) => !seen.has(id))
+      const named = (alias: string) =>
+        told.flatMap(({ webhook }) => (webhook?.alias === alias ? [webhook.change] : []))
+      expect(named('Crombolo.ChangePublished')).toMatchObject([
+        { key: change?.key, kind: 'move', by: 'person' },
+      ])
+      expect(named('Crombolo.WorkspacePublished')).toMatchObject([{ key: change?.key }])
+    })
+})
+
 describe(`one of several deleted pages comes back (${dialectUnderTest})`, () => {
   test('through a change with no workspace: all but what is live is as it was, and the undo deletes it again', async () => {
     const s = await site()

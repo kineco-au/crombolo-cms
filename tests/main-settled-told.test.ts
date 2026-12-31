@@ -140,7 +140,6 @@ test('the timer asks until it is told there is nothing more', async () => {
   const jobs = createBackgroundJobs({
     db: s.db,
     cache: undefined as never,
-    operations: undefined as never,
     nodeState: { version: '1.0.0', revision: '0' },
     nodeId: 'node',
     versionCleanup: {

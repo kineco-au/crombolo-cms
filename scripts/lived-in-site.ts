@@ -35,7 +35,7 @@ export interface Lived {
   changes: Made[]
   /** Open workspaces by name, with a text the site must show once each is published, and where. */
   open: Array<{ name: string; types?: boolean; shows?: [path: string, words: string] }>
-  scheduled: { workspace: string; page: string }
+  scheduled: { workspace: string }
   waiting: string
   approved: string
   /** Its time passes during the upgrade. */
@@ -283,6 +283,25 @@ export async function leaveDrafts(release: Release, server: Node): Promise<void>
   }
 }
 
+const [OPENS, CLOSES] = ['2099-03-01T09:00:00Z', '2099-04-01T09:00:00Z']
+
+/** Pages with times of their own: to publish, to unpublish, and both (story 1122). */
+export const TIMED: ReadonlyArray<{ page: string; live: boolean; at?: string; until?: string }> = [
+  { page: '/Unfinished/Opens', live: false, at: OPENS },
+  { page: '/Unfinished/Closes', live: true, until: CLOSES },
+  { page: '/Unfinished/Both', live: false, at: OPENS, until: CLOSES },
+]
+
+/** Each page is given its times. */
+export async function leaveTimes(release: Release): Promise<void> {
+  for (const { page, at, until } of TIMED)
+    await release.crombolo(
+      ...(at
+        ? ['content', 'publish', page, '--at', at, ...(until ? ['--until', until] : [])]
+        : ['content', 'unpublish', page, '--at', until as string]),
+    )
+}
+
 /** Lives in it. `log` is told each thing done. */
 export async function liveIn(
   release: Release,
@@ -399,6 +418,10 @@ export async function liveIn(
     'content new /Unfinished --type article --set title=Unfinished --publish',
     ...UNFINISHED.map(
       ({ page }) => `content new ${page} --type article --set "title=As it was" --publish`,
+    ),
+    ...TIMED.map(
+      ({ page, live }) =>
+        `content new ${page} --type article --set title=Timed${live ? ' --publish' : ''}`,
     ),
     'content new /Notices/Agreed --type notice --set title=Agreed --publish',
     'content new library:/Hours --type fact --set words=Hours --publish',
@@ -540,10 +563,7 @@ export default page(contentPage, {
     'content update /Events --set "title=Events and places"',
   )
   await work('Later', 'content update /Archive --set "title=Archive, later"')
-  await run(
-    'workspace publish Later --at 2099-01-01T09:00:00Z --yes',
-    'content unpublish /Leaflet --at 2099-02-01T09:00:00Z',
-  )
+  await run('workspace publish Later --at 2099-01-01T09:00:00Z --yes')
   await types('workflows new review --name Review --content-type notice --approver admin')
   await types('workflows update review --self-approval allowed')
   await work('Waits', 'content update /Notices/Waits --set "title=Waited for"')
@@ -568,7 +588,7 @@ export default page(contentPage, {
       { name: 'Agreed', shows: ['/notices/agreed', 'Agreed to'] },
       { name: 'Later', shows: ['/archive', 'Archive, later'] },
     ],
-    scheduled: { workspace: 'Later', page: '/Leaflet' },
+    scheduled: { workspace: 'Later' },
     waiting: 'Waits',
     approved: 'Agreed',
     due: { name: 'Due', at, shows: ['/events', 'Events, on time'] },

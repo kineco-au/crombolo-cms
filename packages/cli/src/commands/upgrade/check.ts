@@ -16,7 +16,14 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { cwd, type Io } from '../../support/site.ts'
-import { loadTypes, parseSet, raiseVersion, upgradeCheck } from '../../support/types.ts'
+import {
+  loadTypes,
+  parseSet,
+  raiseVersion,
+  timeOffRow,
+  timesOffField,
+  upgradeCheck,
+} from '../../support/types.ts'
 import {
   type ActionsMovePlan,
   actionsReport,
@@ -314,12 +321,16 @@ export default class UpgradeCheck extends BaseCommand {
         name: 'drafts',
         type: 'object',
         description:
-          'the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)',
+          'the drafts in Main the upgrade moves, into how many workspaces, one for each person (story 1121), and how many scheduled changes it makes of the times pages have (story 1122)',
         fields: [
           { name: 'drafts', type: 'integer' },
           { name: 'workspaces', type: 'integer' },
+          { name: 'scheduled', type: 'integer' },
         ],
       },
+      timesOffField(
+        'the times set on pages in open workspaces, which the upgrade takes off (story 1122)',
+      ),
       {
         name: 'webhookChanges',
         type: 'array',
@@ -543,7 +554,12 @@ export default class UpgradeCheck extends BaseCommand {
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
         nowLive: report.nowLive,
-        drafts: report.drafts,
+        drafts: {
+          drafts: report.drafts.drafts,
+          workspaces: report.drafts.workspaces,
+          scheduled: report.drafts.scheduled,
+        },
+        timesOff: report.drafts.timesOff.map(timeOffRow),
         webhookEvents: report.webhookEvents,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,

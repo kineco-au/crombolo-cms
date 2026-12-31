@@ -16,6 +16,7 @@ export type ApprovalNoticeKind =
   | 'published'
   | 'scheduled'
   | 'sent-back'
+  | 'time-removed'
 
 const KINDS: ReadonlySet<unknown> = new Set<ApprovalNoticeKind>([
   'ready',
@@ -24,6 +25,7 @@ const KINDS: ReadonlySet<unknown> = new Set<ApprovalNoticeKind>([
   'published',
   'scheduled',
   'sent-back',
+  'time-removed',
 ])
 
 export interface ApprovalNotice {
@@ -32,7 +34,7 @@ export interface ApprovalNotice {
    * Null for a publish without approval; `ready` for a workspace approved and waiting; story
    * 788: `cannot-publish` for a scheduled one with something in its way, `not-published` for
    * one its time passed. Story 1138: `published`, `scheduled` or `sent-back` for one they asked to
-   * be published.
+   * be published. Story 1122: `time-removed`, for a time a page had that was taken off.
    */
   kind: ApprovalNoticeKind | null
   /** Story 788: the time a scheduled workspace was to go live at. */

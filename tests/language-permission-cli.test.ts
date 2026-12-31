@@ -6,7 +6,6 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import type { Ran } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { timesInMain } from './support/main-draft.ts'
 import { type Cleanup, folderSite, hostedSite, type Place } from './support/one-language-sites.ts'
 import { DE, EN } from './support/two-languages.ts'
 
@@ -20,7 +19,6 @@ afterEach(async () => {
 const PAGE = `/Bulletin ${EN}`
 const ITEM = 'library:/Motto'
 const german = ['--culture', DE]
-const SOON = '2099-01-01T09:00'
 const ok = (ran: Ran) => {
   expect(ran.code, ran.out + ran.err).toBe(0)
   return ran.out
@@ -53,15 +51,6 @@ for (const [where, open] of Object.entries({
         refused(await run('german', ...args), args.join(' '))
       expect([await live(), await draft()]).toEqual(before)
 
-      const { key } = JSON.parse(ok(await run('admin', ...content('show', PAGE, '-o', 'json'))))
-      await place.inDb(async (db) => {
-        for (const culture of [EN, DE]) await timesInMain(db, key, { at: SOON, culture })
-      })
-      refused(await run('german', ...content('unschedule', PAGE)), 'unschedule')
-      expect(ok(await run('admin', ...content('unschedule', PAGE, '--dry-run')))).toContain(
-        new Date(SOON).toISOString(),
-      )
-
       const there = ['--workspace', 'Spring']
       refused(await run('german', ...content('unpublish', PAGE, ...there)), 'there')
       ok(await run('german', ...content('unpublish', PAGE, ...german, ...there)))
@@ -81,7 +70,6 @@ for (const [where, open] of Object.entries({
       await withItem(place)
       for (const args of [
         content('publish', PAGE, ...german),
-        content('unschedule', PAGE, ...german),
         content('unpublish', PAGE, ...german),
         content('unpublish', ITEM, ...german),
         content('publish', ITEM, ...german),

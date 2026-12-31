@@ -154,7 +154,6 @@ const mergePageWords = (page) => {
     page.publish ? 'goes live' : '',
     page.unpublish ? 'comes down' : '',
     page.stays ? 'stays down' : '',
-    page.scheduled ? 'scheduled' : '',
   ]
     .filter(Boolean)
     .join(', ')

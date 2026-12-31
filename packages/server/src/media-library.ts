@@ -70,12 +70,13 @@ import {
 import { createMediaPort } from './adapters/media.ts'
 import { groupNamesHere, namedGroups } from './adapters/public-access.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
-import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import { type KeyedItem, mergeKeyedLines, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { type ItemKind, kindOfItem, openable } from './openable.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
 import { schemaLookup, siteValueRefs, typedValue, valueWriter } from './seed/values.ts'
 import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
+import { mediaAccessFile } from './settings-files.ts'
 import { namedPath } from './undo.ts'
 import { currentWorkspace } from './workspaces.ts'
 
@@ -1185,14 +1186,18 @@ const ruleLine = (nodeKey: string, rule: RuleBody): KeyedItem => ({
   memberMaxBytes: rule.memberMaxBytes,
 })
 
-/** The workspace's own copy of the media access file, by key; undefined until it holds one. */
+/** The media access file as a publish of the workspace leaves it, by key; undefined where it is Main's. */
 async function workspaceView(
   db: Db,
   workspace = currentWorkspace()?.id,
 ): Promise<Map<string, KeyedItem> | undefined> {
   if (workspace === undefined) return undefined
-  const held = await new WorkspaceFileRepository(db).held(workspace, SETTINGS_MEDIA_ACCESS_FILE)
-  return held ? readKeyedLines(held.text) : undefined
+  const files = new WorkspaceFileRepository(db)
+  const own = (await files.changes(workspace, SETTINGS_MEDIA_ACCESS_FILE)).at(0)
+  if (!own) return undefined
+  const main = await mediaAccessFile.shared(db, SETTINGS_MEDIA_ACCESS_FILE)
+  const merged = mergeKeyedLines(own.base, own.now, main, { prefer: 'mine' })
+  return readKeyedLines(merged?.text ?? own.now)
 }
 
 /** Gives media copied from one workspace to another the policies and creator it has there. */

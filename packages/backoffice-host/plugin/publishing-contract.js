@@ -128,7 +128,7 @@ export const publish = (page, options = {}) =>
     ...common(options),
   })
 
-/** Schedules the page to publish at `publishAt`, or come down at `unpublishAt`. */
+/** Refused since 0.118.0: a page has no time of its own. A workspace is what is scheduled. */
 export const schedule = (page, options = {}) =>
   onPage('schedule', page, {
     ...(options.cultures ? { cultures: options.cultures } : {}),

@@ -3272,31 +3272,6 @@
           }
         },
         {
-          "name": "scheduled",
-          "type": "array",
-          "description": "the pages with a time of their own",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cultures",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          }
-        },
-        {
           "name": "inTheWay",
           "type": "array",
           "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
@@ -10390,174 +10365,6 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
-      "name": "content unschedule",
-      "description": "clear a page's scheduled publish and unpublish",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "pages",
-          "type": "array",
-          "description": "each page whose schedule was cleared, and what was",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cleared",
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "fields": [
-                    {
-                      "name": "culture",
-                      "type": "string",
-                      "nullable": true
-                    },
-                    {
-                      "name": "publishAt",
-                      "type": "string",
-                      "nullable": true
-                    },
-                    {
-                      "name": "unpublishAt",
-                      "type": "string",
-                      "nullable": true
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "name": "scheduledInMain",
-          "type": "array",
-          "description": "with --workspace, each page with a time in Main and none there, and what it is: left as it is",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "scheduled",
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "fields": [
-                    {
-                      "name": "culture",
-                      "type": "string",
-                      "nullable": true
-                    },
-                    {
-                      "name": "publishAt",
-                      "type": "string",
-                      "nullable": true
-                    },
-                    {
-                      "name": "unpublishAt",
-                      "type": "string",
-                      "nullable": true
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "name": "changed",
-          "type": "boolean"
-        },
-        {
-          "name": "workspace",
-          "type": "string",
-          "nullable": true,
-          "description": "the workspace it is in; null for what the site holds"
-        }
-      ],
-      "args": [
-        {
-          "name": "page",
-          "type": "string",
-          "required": true,
-          "description": "the page: a path or a uuid"
-        },
-        {
-          "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
-        },
-        {
-          "name": "--descendants",
-          "type": "boolean",
-          "description": "the branch below it too"
-        },
-        {
-          "name": "--culture",
-          "type": "string[]",
-          "description": "only this culture; repeatable"
-        },
-        {
-          "name": "--only",
-          "type": "string",
-          "enum": ["publish", "unpublish"],
-          "description": "clear only this one of the two times"
-        },
-        {
-          "name": "--skip-approval",
-          "type": "boolean",
-          "description": "retired: an administrator uses --without-approval --reason <text>"
-        },
-        {
-          "name": "--without-approval",
-          "type": "boolean",
-          "description": "make it in Main, skipping the workflows covering it where each lets you; audited"
-        },
-        {
-          "name": "--reason",
-          "type": "string",
-          "description": "with --without-approval: an administrator goes past every workflow, saying why; told to its approvers"
-        },
-        {
-          "name": "--dry-run",
-          "type": "boolean",
-          "description": "say what would be cleared, and change nothing"
-        },
-        {
-          "name": "--workspace",
-          "type": "string",
-          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
-        },
-        {
-          "name": "--profile",
-          "type": "string",
-          "description": "act on the site this profile names, rather than this one"
-        },
-        {
-          "name": "--env",
-          "type": "string",
-          "description": "a hosted site's environment"
-        }
-      ],
-      "errors": ["usage", "internal", "not_found", "refused"]
-    },
-    {
       "name": "content update",
       "description": "change a page's or a Library element's values or its name",
       "effects": "idempotent",
@@ -13345,7 +13152,8 @@
                   "not-approved",
                   "ready",
                   "cannot-publish",
-                  "not-published"
+                  "not-published",
+                  "time-removed"
                 ]
               },
               {
@@ -13388,9 +13196,10 @@
             "not-approved",
             "ready",
             "cannot-publish",
-            "not-published"
+            "not-published",
+            "time-removed"
           ],
-          "description": "only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published"
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, those you scheduled that can’t be, or were not, published, or the times taken off pages"
         },
         {
           "name": "--show",
@@ -18702,6 +18511,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "hidden",
+          "type": "integer",
+          "description": "how many more you may not open; absent where none"
         }
       ],
       "args": [
@@ -19219,31 +19033,6 @@
           "name": "staysDown",
           "type": "array",
           "description": "the pages it changes that stay down",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cultures",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "name": "scheduled",
-          "type": "array",
-          "description": "the pages with a time of their own",
           "items": {
             "type": "object",
             "fields": [
@@ -25135,31 +24924,6 @@
           }
         },
         {
-          "name": "scheduled",
-          "type": "array",
-          "description": "the pages with a time of their own",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cultures",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          }
-        },
-        {
           "name": "warnings",
           "type": "array",
           "description": "the names pages could not have, and what they are called (story 739)",
@@ -28876,7 +28640,7 @@
           "name": "drafts",
           "type": "object",
           "nullable": true,
-          "description": "the drafts moved out of Main, the workspaces they went into, and those left, with why (story 1121)",
+          "description": "the drafts moved out of Main, the workspaces they went into, the scheduled changes made of the times pages had (story 1122), and those left, with why (story 1121)",
           "fields": [
             {
               "name": "moved",
@@ -28884,6 +28648,13 @@
             },
             {
               "name": "workspaces",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "scheduled",
               "type": "array",
               "items": {
                 "type": "string"
@@ -28911,6 +28682,38 @@
               }
             }
           ]
+        },
+        {
+          "name": "timesOff",
+          "type": "array",
+          "description": "the times no change was made for: those set on pages in open workspaces, and of what could not go live (story 1122)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "does",
+                "type": "string",
+                "enum": ["publish", "unpublish"]
+              },
+              {
+                "name": "at",
+                "type": "string"
+              },
+              {
+                "name": "workspace",
+                "type": "string",
+                "nullable": true
+              }
+            ]
+          }
         },
         {
           "name": "schema",
@@ -29483,7 +29286,7 @@
         {
           "name": "drafts",
           "type": "object",
-          "description": "the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)",
+          "description": "the drafts in Main the upgrade moves, into how many workspaces, one for each person (story 1121), and how many scheduled changes it makes of the times pages have (story 1122)",
           "fields": [
             {
               "name": "drafts",
@@ -29492,8 +29295,44 @@
             {
               "name": "workspaces",
               "type": "integer"
+            },
+            {
+              "name": "scheduled",
+              "type": "integer"
             }
           ]
+        },
+        {
+          "name": "timesOff",
+          "type": "array",
+          "description": "the times set on pages in open workspaces, which the upgrade takes off (story 1122)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "does",
+                "type": "string",
+                "enum": ["publish", "unpublish"]
+              },
+              {
+                "name": "at",
+                "type": "string"
+              },
+              {
+                "name": "workspace",
+                "type": "string",
+                "nullable": true
+              }
+            ]
+          }
         },
         {
           "name": "webhookChanges",
@@ -34866,31 +34705,6 @@
           }
         },
         {
-          "name": "scheduled",
-          "type": "array",
-          "description": "the pages with a time of their own",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cultures",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          }
-        },
-        {
           "name": "inTheWay",
           "type": "array",
           "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
@@ -36165,31 +35979,6 @@
           "name": "staysDown",
           "type": "array",
           "description": "the pages it changes that stay down",
-          "items": {
-            "type": "object",
-            "fields": [
-              {
-                "name": "key",
-                "type": "string"
-              },
-              {
-                "name": "name",
-                "type": "string"
-              },
-              {
-                "name": "cultures",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "name": "scheduled",
-          "type": "array",
-          "description": "the pages with a time of their own",
           "items": {
             "type": "object",
             "fields": [

@@ -128,7 +128,7 @@ const REMOTE: Record<string, Hold | 'both' | string> = {
   'content-changes/publish': 'tree',
   'content-changes/unpublish': 'tree',
   'content-changes/bring-back': 'tree',
-  'content-changes/unschedule': 'tree',
+  'content-changes/unschedule': 'writes nothing: a page has no time of its own (story 1122)',
   'content-check/repair':
     'an item’s place and deleted mark made to agree with its parent’s, no content',
   'content-blocks/add': 'tree',

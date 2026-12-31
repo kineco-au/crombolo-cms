@@ -187,7 +187,7 @@ export function jobDetails(job: BackgroundJob, now = Date.now()): string[] {
 
 /** What the dashboard warns of when nothing is running the jobs. */
 export const WAITING_WARNING =
-  "Background work is waiting: nothing is running it. Queued jobs, scheduled publishing and notifications will go out once the site's background worker is running again."
+  "Background work is waiting: nothing is running it. Queued jobs, scheduled workspaces and notifications will go out once the site's background worker is running again."
 
 export const jobFields = [
   { name: 'id', type: 'string' },

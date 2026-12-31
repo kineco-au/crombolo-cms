@@ -203,17 +203,24 @@ export class WorkspaceUntilRepository {
     return request !== undefined
   }
 
+  /** Has `second` take down `pages`, passing over what is gone or down by then, as what `first` put up. */
+  async takesDown(
+    first: { key: string },
+    second: { id: number; pages: readonly PutUp[] },
+  ): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ until_of: first.key, until_pages: JSON.stringify({ pages: second.pages }) })
+      .where('id', '=', second.id)
+      .execute()
+  }
+
   /** Says the second change of `first` is made: `second`, which takes down `pages`. */
   async made(
     first: { id: number; key: string },
     second?: { id: number; pages: readonly PutUp[]; key: string },
   ): Promise<void> {
-    if (second)
-      await this.#db.q
-        .updateTable('workspace')
-        .set({ until_of: first.key, until_pages: JSON.stringify({ pages: second.pages }) })
-        .where('id', '=', second.id)
-        .execute()
+    if (second) await this.takesDown(first, second)
     await this.#db.q
       .updateTable('workspace')
       .set({ until_made: second?.key ?? 'none' })

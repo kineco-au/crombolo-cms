@@ -1,7 +1,7 @@
 # 1096 — What writes the database and files together is listed
 
 **Epic:** R — Architecture and reliability · **Priority:** must · **Size:** S · **Release:** 0.118.0
-**Depends on:** 946, 1119
+**Depends on:** —
 
 ## Story
 
@@ -21,7 +21,7 @@ Not to be started before 0.117.0 is out.
 
 ## Plan
 
-Read from the code on 2026-12-30. The builder checks it again once `1119` and `946` are in, as both take writers away, and puts it in `docs/architecture.md` as “Work that writes the database and files”.
+Read from the code on 2026-12-30. The builder checks it against the code as it is and puts it in `docs/architecture.md` as “Work that writes the database and files”. It no longer waits for `1119` and `946` (2026-12-31): `1220` and `1221` need `1098`, and `1119` needs them, so the list is taken first, and `1119`, `946` and `1222` each take their writers off it.
 
 **With a note that outlasts the server**
 

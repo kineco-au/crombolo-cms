@@ -319,7 +319,6 @@ describe(`the jobs that can wait (${dialectUnderTest})`, () => {
     const jobs = createBackgroundJobs({
       db,
       cache: undefined as never,
-      operations: { publishScheduled: count('publishing') } as never,
       nodeState: { version: '1.0.0', revision: '0' },
       nodeId: 'node',
       versionCleanup: {
@@ -327,7 +326,6 @@ describe(`the jobs that can wait (${dialectUnderTest})`, () => {
         keepAllVersionsNewerThanDays: 0,
         keepLatestVersionPerDayForDays: 0,
       },
-      scheduledPublishingMs: 3_600_000,
       searchIndexingMs: 5,
       cleanupMs: 100,
       webhooksMs: 5,

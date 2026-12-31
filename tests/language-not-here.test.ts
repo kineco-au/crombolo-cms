@@ -157,7 +157,7 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
 
   for (const kind of ['document', 'element'] as const)
     for (const [what, iso, inWorkspace, words] of PLACES)
-      test(`${kind}: a publish, unpublish or schedule naming ${what} is refused`, async () => {
+      test(`${kind}: a publish or unpublish naming ${what} is refused`, async () => {
         aboutMain('1119')
         const s = await site()
         const id = await idOf(await s.make(kind, { [EN]: 'Home' }, { [EN]: 'Hello' }))
@@ -166,20 +166,16 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
         const live = async () =>
           (
             (await (await s.h.call(`${V1}/${kind}/${id}`)).json()) as {
-              variants: Array<{ culture: string; state: string; scheduledPublishDate: unknown }>
+              variants: Array<{ culture: string; state: string }>
             }
-          ).variants.map((v) => [v.culture, v.state, v.scheduledPublishDate])
-        const publishes = (schedule?: object) => ({
-          publishSchedules: [{ culture: EN }, { culture: iso, ...(schedule ? { schedule } : {}) }],
-        })
-        const later = new Date(Date.now() + 86_400_000).toISOString()
+          ).variants.map((v) => [v.culture, v.state])
         const before = await live()
-        // A workspace publishes and schedules nothing alone, in whichever language.
-        for (const body of [publishes(), publishes({ publishTime: later })]) {
-          const answer = await act('publish', body)
-          if (inWorkspace) expect(answer.status).toBe(409)
-          else await refused(answer, words)
-        }
+        // A workspace publishes nothing alone, in whichever language.
+        const answer = await act('publish', {
+          publishSchedules: [{ culture: EN }, { culture: iso }],
+        })
+        if (inWorkspace) expect(answer.status).toBe(409)
+        else await refused(answer, words)
         expect(await live()).toEqual(before)
 
         const published = await s.send('PUT', `${kind}/${id}/publish`, {

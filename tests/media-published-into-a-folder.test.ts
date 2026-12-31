@@ -110,6 +110,24 @@ describe(`media published into a folder with settings for new files (${dialectUn
     expect(await inMain(follows)).toMatchObject(INHERITS)
   })
 
+  test('a workspace with settings of its own shows what Main has set since beside them', async () => {
+    const [folder, other, workspace] = [await uploads(), await uploads(), await s.opened()]
+    const made = await picture(folder, workspace)
+    await setRule(other, workspace, s, { ...RULE, newRead: 'members' })
+    await setRule(folder, undefined, s, { ...RULE, newWrite: 'creator' })
+    const [held, above] = [
+      { readPolicy: 'creator', writePolicy: 'creator' },
+      { ...RULE, newWrite: 'creator' },
+    ]
+    const ruleIn = async (key: string) =>
+      (await s.read<{ own: object }>(`${ACCESS}/${key}`, workspace)).own
+    expect(await ruleIn(folder)).toMatchObject(above)
+    expect(await ruleIn(other)).toMatchObject({ newRead: 'members' })
+    expect(await shown(made, workspace)).toMatchObject(held)
+    await s.publishing(workspace)
+    expect(await inMain(made)).toMatchObject(held)
+  })
+
   test('its creator is kept, with what is set for it', async () => {
     const [folder, workspace] = [await uploads(), await s.opened()]
     const { id } = (await new WorkspaceRepository(s.db).byKey(workspace)) as { id: number }
