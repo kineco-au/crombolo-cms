@@ -6233,9 +6233,10 @@ export class DocumentRepository {
    */
   async #recordRemoval(node: NodeRow, kind: 'trash' | 'delete'): Promise<void> {
     const workspace = this.#workspace as number
-    const own = (await placesIn(this.#db, workspace)).given.get(node.id)?.to
+    const places = await placesIn(this.#db, workspace)
+    const own = places.given.get(node.id)?.to
     if (kind === 'trash' && own === 'bin') return
-    if (node.trashed)
+    if (node.trashed || places.lost(node.id))
       await this.#db.q
         .deleteFrom('workspace_pending')
         .where('workspace_id', '=', workspace)
@@ -6288,7 +6289,7 @@ export class DocumentRepository {
   async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
     const places =
       this.#workspace === undefined ? undefined : await placesIn(this.#db, this.#workspace)
-    return new Map(nodes.map((node) => [node.id, places?.of(node) ?? placeInMain(node)]))
+    return new Map(nodes.map((node) => [node.id, places?.standing(node) ?? placeInMain(node)]))
   }
 
   /**

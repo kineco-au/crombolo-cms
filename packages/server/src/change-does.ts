@@ -1,7 +1,7 @@
 /** Story 1149: what a change does to each item, and all of it in a few words. docs/changes.md. */
 import type { ChangeKind, Principal } from '@crombolo/api-management/domain'
 import { REMOVED_PAGE_PREFIX } from '@crombolo/content'
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import { isOutside, normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   type Db,
   inChunks,
@@ -258,7 +258,10 @@ export async function pathsOf(
     const rows = await nodes.byKeys(some)
     const places = await nodePlaces(db, rows, workspace)
     for (const row of rows)
-      chains.set(normaliseUuid(row.key), (places.get(row.id)?.chain ?? []).slice(0, -1))
+      chains.set(
+        normaliseUuid(row.key),
+        (places.get(row.id)?.chain ?? []).slice(0, -1).filter((above) => !isOutside(above)),
+      )
   }
   const above = [...new Set([...chains.values()].flat().map(normaliseUuid))]
   const open = await mayOpen(above)
