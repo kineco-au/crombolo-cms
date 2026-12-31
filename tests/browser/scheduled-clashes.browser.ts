@@ -128,7 +128,7 @@ test('a workspace scheduled after another settles what both change', async ({
   await settle(page)
   const place = page.locator('crombolo-workspaces-page')
   const section = scheduling(page)
-  await section.getByLabel('At a time').check()
+  await section.getByRole('group', { name: 'Publish', exact: true }).getByLabel('At a time').check()
   await section.getByLabel('Publish, date').fill('2090-02-02')
   await section.getByLabel('Publish, time').fill('08:00')
   const give = section.getByRole('button', { name: 'Schedule', exact: true })
