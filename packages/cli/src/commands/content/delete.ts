@@ -11,7 +11,7 @@ export default class ContentDelete extends BaseCommand {
   static override description = [
     'Every page named is checked before any moves: one that cannot be deleted stops them all. A page already in the recycle bin is left there.',
     'To delete for good, empty the recycle bin: `crombolo recycle-bin empty`.',
-    'Library items, named `library:/…`, go to the Library’s recycle bin, a folder with the elements in it.',
+    'Library items, named `library:/…`, go to the Library’s recycle bin. A folder goes with what is in it, as one change, unless something outside it uses an item in it.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content delete "/News/Old post"',

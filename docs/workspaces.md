@@ -95,9 +95,9 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
 | The recycle bin, a page's host names and its notifications | no | yes |
 
-- **A folder is not a way past the rule.** A Library folder with items in it is not moved to the
-  bin in Main while the Library is covered: *This folder has items in it. Delete them first, in a
-  workspace.* Folders of types and of files are deleted only when empty, as before.
+- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
+  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
+  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
 - **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
   it, so with any in it the rename is refused in Main as a change to them is.
 - **No workspace holds a member type** (story `540`): it says what is kept about people and which

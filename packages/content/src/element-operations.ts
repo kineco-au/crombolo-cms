@@ -188,8 +188,8 @@ export interface ElementOperationsOptions {
 
 /**
  * Story 684: each Library write as a workflow covering the Library reads it. The recycle bin's
- * own is Main's alone, as a page's is (story 669), and so are its folders (story 906): the one
- * that asks is `trashFolder`, which would take what is in it.
+ * own is Main's alone, as a page's is (story 669), and so are its folders (story 906): one with
+ * items in it is deleted by a change of its own, which asks (story 1273).
  */
 const ELEMENT_WRITES: KindWriteTable = {
   create: (input: ElementInput) => ({
@@ -227,6 +227,9 @@ export type ElementOperations = ReturnType<typeof createElementOperations>
 const FORBIDDEN = 'You may not do that in the Library.'
 /** Story 906: the folder of items a workspace alone changes. */
 export const FOLDER_HOLDS_ITEMS = 'This folder has items in it. Delete them first, in a workspace.'
+
+/** Something was put in it after it was found empty. */
+const FOLDER_FILLED = 'Something was put in this folder just now. Try again.'
 
 /** Where a write acts: an item or folder by key, the top level (`null`), or the bin. */
 type Place = string | null | 'bin'
@@ -880,8 +883,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       actor: Actor,
       key: string,
     ): Promise<Result<{ change?: MadeChange; waits?: true; warnings?: string[] }>> {
-      const covered = await options.coveredKind?.(actor, { key, does: 'delete' })
-      const asChange = covered && (await deletedAsChange(actor, key))
+      const asChange = await deletedAsChange(actor, key)
       if (asChange) return asChange
       return commit(
         actor,
@@ -889,9 +891,12 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store, tx) => {
           const there = await alreadyIn(actor, key, tx)
           if (there) return there
-          // Story 906: a folder goes, and never as a way round what holds the items in it.
-          if (covered && (await store.folderHoldsItems(key)))
-            return { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
+          // It goes for every workspace at once, so never from one with items in it.
+          if (
+            (options.inWorkspace || options.deletingFolder) &&
+            (await store.folderHoldsItems(key))
+          )
+            return inBin(options.inWorkspace ? FOLDER_HOLDS_ITEMS : FOLDER_FILLED)
           const was = await taking(store, actor, key)
           const gone = found(await store.folderToRecycleBin(key), 'The folder could not be found.')
           return gone.ok ? { ...gone, was } : gone

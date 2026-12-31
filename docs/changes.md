@@ -84,6 +84,23 @@ all that was deleted with it. What else the same change deleted stays in the bin
 `restoreOf` (`@crombolo/data`) says what comes back and where to, `createRestoring` (`packages/server/src/restore-one.ts`) makes the change, and the publish takes it out of the bin (`workspace-merge-run.ts`). A Library folder is taken out before what is in it is placed.
 A change is known for a restore by what it holds, so nothing more is stored. A server keeps one to be published later with `restoring(…, { wait: true })`, which nothing in the back office asks yet.
 
+### Deleting a Library folder is a change (story 1273)
+
+*Delete* on a Library folder with items in it, `PUT element/folder/{id}/move-to-recycle-bin` and `crombolo content delete library:/<folder>` make such a change, named *Delete* and the folder's name, and publish it at once. The folder and all that is in it are in the recycle bin as they stood in the
+Library, and restoring the folder brings all of it back. An empty folder is deleted in Main as it was, with no such change. In a workspace a folder with items in it is still refused.
+
+- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows: the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
+  and neither is what only another workspace uses. What the reader may not open is counted and not named.
+- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between refuses the publish in the same words.
+- **It asks for the right to delete** the folder and each item in it. The change of somebody who lacks one is refused and nothing is left of it.
+- **It waits where a workflow covers the Library.** The answer has `waits: true` beside `change`, nothing in Main differs, and the change is sent, published without approval or discarded as any other. A second deletion of the folder is refused meanwhile, naming the first to somebody who may open it.
+- **The folder stays, and is named,** where something else was put in it before the publish. What the change deletes goes to the bin by itself.
+- **An item of it that Main changed or moved since** is a conflict, as it is for any item a change deletes. An open workspace that has changed one has the conflict its own publish has with a deleted item.
+- **Its undo** is below, under [a Library folder deleted](#a-library-folder-deleted-story-930).
+
+`folderInUse` (`@crombolo/content`) makes the sentence from what is in use, `createDeletingFolder` (`packages/server/src/delete-folder.ts`) makes the change, and `takeFolders` (`workspace-merge-run.ts`) bins the folders once their items are there and puts each item back in its own. The change holds a `trash` row in
+`workspace_pending` for each item and each folder. It doesn't use `stagedChanges`, which would ask for the right to apply another site's changes.
+
 ### Down again at a time
 
 A workspace published with a time to unpublish leaves such a change, scheduled to take down the pages it put up
@@ -844,7 +861,9 @@ without it. The preview's `items` say it becomes `removed`.
 
 A revert brings the folder back where it was, with all that went with it, and what was live in it live. One deleted for good is made again
 under its own key, before the items in it. It asks for the rights to delete and move the folder where it goes back. A folder restored since, or whose place
-is gone, is in the way. The folder is Main's, so such a change is reverted in Main and not in a workspace.
+is gone, is in the way.
+
+While the folder is still in the recycle bin the undo is a change to publish, as any other is (story 1273): the folder comes out first, and then what was in it. Once it has been deleted for good it has to be made again, which no change does, so an administrator undoes that in Main at once.
 
 ### Library folders
 
