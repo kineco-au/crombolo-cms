@@ -343,6 +343,8 @@ export interface ServerIdentity {
   role?: string
   /** The Crombolo release this node runs; `version` is the schema set's. */
   cromboloVersion?: string
+  /** The id of the folder it runs in; none where that has none yet (story 1220). */
+  place?: string | undefined
   /** The content checkpoint its published cache serves, and when it was built (story 174). */
   served?: { checkpoint: number; at: Date }
 }
@@ -352,6 +354,7 @@ export async function touchServer(db: Db, identity: ServerIdentity): Promise<voi
   const now = DbDate.toDb(new Date())
   const role = identity.role ?? null
   const crombolo = identity.cromboloVersion ?? null
+  const place = identity.place ?? null
   const served = identity.served?.checkpoint ?? null
   const servedAt = identity.served ? DbDate.toDb(identity.served.at) : null
   // One statement, so a boot and a poll writing at once can't both find no row and
@@ -364,6 +367,7 @@ export async function touchServer(db: Db, identity: ServerIdentity): Promise<voi
       revision: identity.revision,
       role,
       crombolo_version: crombolo,
+      place,
       last_seen: now,
       served_checkpoint: served,
       served_at: servedAt,
@@ -374,6 +378,7 @@ export async function touchServer(db: Db, identity: ServerIdentity): Promise<voi
         revision: identity.revision,
         role,
         crombolo_version: crombolo,
+        place,
         last_seen: now,
         served_checkpoint: sql<number>`coalesce(${served}, ${sql.ref('server.served_checkpoint')})`,
         served_at: sql<string>`coalesce(${servedAt}, ${sql.ref('server.served_at')})`,
@@ -425,5 +430,30 @@ export async function liveNodes(db: Db, options: { seenWithinMs: number }): Prom
         ? null
         : Number(row.served_checkpoint),
     servedAt: DbDate.fromDb(row.served_at) ?? null,
+  }))
+}
+
+export interface ServerPlace {
+  nodeId: string
+  cromboloVersion: string | null
+  /** The id of the folder it runs in; null where that has none, or its release says none. */
+  place: string | null
+}
+
+/** Where each running server's files are. Apart from `liveNodes`, which an upgrade asks before the column is there. */
+export async function serverPlaces(
+  db: Db,
+  options: { seenWithinMs: number },
+): Promise<ServerPlace[]> {
+  const rows = await db.q
+    .selectFrom('server')
+    .select(['node_id', 'crombolo_version', 'place'])
+    .where('last_seen', '>=', DbDate.toDb(new Date(Date.now() - options.seenWithinMs)))
+    .orderBy('node_id')
+    .execute()
+  return rows.map((row) => ({
+    nodeId: String(row.node_id),
+    cromboloVersion: (row.crombolo_version as string | null) ?? null,
+    place: (row.place as string | null) ?? null,
   }))
 }

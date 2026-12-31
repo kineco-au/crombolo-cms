@@ -23,7 +23,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  unfinishedWorkMigration,
+  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceFileRepository,
@@ -138,7 +138,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        unfinishedWorkMigration.to,
+        serverPlaceMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

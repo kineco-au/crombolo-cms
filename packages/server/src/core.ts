@@ -155,7 +155,7 @@ import { inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
-import { createJournal, ensurePlace } from './journal.ts'
+import { createJournal, ensurePlace, placeOf } from './journal.ts'
 import { liveSiteFor } from './live-site.ts'
 import { logger } from './logging.ts'
 import { afterFilesHands, filesHands, MAIN_FILES, publishHands } from './main-files.ts'
@@ -1509,6 +1509,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: schema.nodeId,
     nodeState: schema.nodeState,
     role: config.role,
+    place: () => placeOf(config.siteDir),
     listed,
     ...(follower
       ? {

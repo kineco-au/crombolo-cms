@@ -29489,6 +29489,14 @@
           }
         },
         {
+          "name": "refusedSettings",
+          "type": "array",
+          "description": "each number setting given something it does not take, which stops the site until it is put right (story 1212)",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "webhookEvents",
           "type": "array",
           "description": "each webhook the upgrade moves to an event's new name (story 794)",

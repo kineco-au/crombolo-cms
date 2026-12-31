@@ -989,7 +989,7 @@ async function ordersPutBack(
     const place = await orderPlace(tx, at === 'root' ? null : at)
     if (!place) continue
     const pages = pagesOf(place.kind)
-    const shown = async () => (await pages.children(place.parentKey, 0, 1_000_000)).items
+    const shown = () => pages.everyChild(place.parentKey)
     const before = JSON.parse(item.before) as string[]
     const after = JSON.parse(item.after) as string[]
     const rows = await shown()

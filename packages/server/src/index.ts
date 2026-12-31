@@ -324,6 +324,7 @@ export {
 } from './new-forms.ts'
 export * from './no-nodes.ts'
 export { OPEN_COMMENTS } from './node-operations.ts'
+export { numberSetting, numberSettingProblems } from './number-settings.ts'
 export * from './oembed.ts'
 export { opensInBin } from './openable.ts'
 export * from './outbound-address.ts'

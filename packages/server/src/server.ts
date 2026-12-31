@@ -311,6 +311,7 @@ import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from '
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { CHANGE_REQUEST_IDLE_SECONDS, movesChange } from './change-requests.ts'
+import { codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
@@ -4027,7 +4028,7 @@ export async function createServer(
     passedOver: workspacesApi.passedOver,
   })
   const changesApi = createChangesApi(db, {
-    takesCode: () => config,
+    codeNotTaken: (code) => codeNotTaken(db, code, config),
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,

@@ -36,12 +36,12 @@ import {
   listeningBodyLimit,
   mediaStoreFor,
   NOT_COVERED,
+  numberSetting,
   placeBlobs,
   provenanceProblem,
   type RestartOutcome,
   readSeed,
   type ServerHandle,
-  setting,
   settleMain,
   siteBundleTrust,
   verifyProvenance,
@@ -375,7 +375,7 @@ async function bootForRestart(io: Io, config: CromboloConfig, options: StartOpti
  * platform's restart policy and alerts take over. docs/operations.md.
  */
 async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOptions) {
-  const attempts = Math.max(1, Number(setting('CROMBOLO_BOOT_ATTEMPTS') ?? 10) || 10)
+  const attempts = Math.max(1, numberSetting('CROMBOLO_BOOT_ATTEMPTS') ?? 10)
   const delays = bootRetryDelays(attempts)
   let failure: BootFailure | undefined
   let progress = { attempt: 1, attempts, retryInSeconds: undefined as number | undefined }

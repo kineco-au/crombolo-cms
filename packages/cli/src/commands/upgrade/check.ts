@@ -415,6 +415,13 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'refusedSettings',
+        type: 'array',
+        description:
+          'each number setting given something it does not take, which stops the site until it is put right (story 1212)',
+        items: { type: 'string' },
+      },
+      {
         name: 'webhookEvents',
         type: 'array',
         description: "each webhook the upgrade moves to an event's new name (story 794)",
@@ -475,10 +482,12 @@ export default class UpgradeCheck extends BaseCommand {
     const { flags } = await this.parse(UpgradeCheck)
     const removedSettings: string[] = []
     const renamedSettings: RenamedSetting[] = []
+    const refusedSettings: string[] = []
     const config = await loadSiteConfig(cwd(), {
-      stops: ({ removed, renamed }) => {
+      stops: ({ removed, renamed, refused }) => {
         removedSettings.push(...removed)
         renamedSettings.push(...renamed)
+        refusedSettings.push(...refused)
       },
     })
     for (const setting of removedSettings) this.say(`  setting  ${removedSettingWords(setting)}`)
@@ -486,6 +495,8 @@ export default class UpgradeCheck extends BaseCommand {
       this.say(
         `  setting  ${renamedSettingWords(setting)} The site does not start until it is renamed.`,
       )
+    for (const says of refusedSettings)
+      this.say(`  setting  ${says} The site does not start until it is put right.`)
     const set = parseSet(flags.set)
     const actions = planActionsMove(config)
     const names = () => planRenamedNames(config, loadTypes(config))
@@ -495,7 +506,8 @@ export default class UpgradeCheck extends BaseCommand {
       bundleForms.some(({ blocks }) => blocks) ||
       middleware.length > 0 ||
       removedSettings.length > 0 ||
-      renamedSettings.length > 0
+      renamedSettings.length > 0 ||
+      refusedSettings.length > 0
     for (const line of bundleFormsLines(bundleForms)) this.say(line)
     for (const line of middlewareLines(middleware)) this.say(line)
     // What stops a form's conversion is settled on the release before, so the database is left as that has it.
@@ -548,6 +560,7 @@ export default class UpgradeCheck extends BaseCommand {
         middleware,
         removedSettings,
         renamedSettings,
+        refusedSettings,
         deprecated: report.deprecated,
         groupsLosing: report.groupsLosing,
         ciWithoutGroup: report.ciWithoutGroup,
@@ -624,6 +637,7 @@ export default class UpgradeCheck extends BaseCommand {
       middleware,
       removedSettings,
       renamedSettings,
+      refusedSettings,
       deprecated: [],
       groupsLosing: fix.groupsLosing,
     }

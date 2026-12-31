@@ -179,10 +179,6 @@ const stoodBefore = async (
     ? NOTHING_BEFORE
     : (event.stood ?? (await docs.eventMarkers(event.key)) ?? NOTHING_BEFORE)
 
-/** A parent's children in order, by key. */
-const childKeys = async (docs: DocumentRepository, parentKey: string | null) =>
-  (await docs.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
-
 /**
  * Story 411: an unpublish, move, reorder, restore or delete straight in Main, put in the
  * person's change with where the page stood; what to announce, or undefined for any other.
@@ -202,9 +198,7 @@ async function placeInChange(
   switch (event.type) {
     case 'sorted': {
       if (!event.before) return undefined
-      const after = (await docs.children(event.parentKey, 0, 10_000)).items.map((n) =>
-        normaliseUuid(n.key),
-      )
+      const after = await docs.childOrder(event.parentKey)
       if (after.join() === event.before.join()) return undefined
       await changes.ordered(userKey, event.parentKey, event.before, after)
       return { key: event.parentKey ?? after[0] ?? null, says: { kind: 'reorder' } }
@@ -241,7 +235,7 @@ async function placeInChange(
       }
       const after = { parentKey: doc.parentKey, published: doc.published }
       if (!(await changes.placed(userKey, page(event.key), before, after, stood))) return undefined
-      await changes.amongSiblings(userKey, doc.parentKey, await childKeys(docs, doc.parentKey))
+      await changes.amongSiblings(userKey, doc.parentKey, await docs.childOrder(doc.parentKey))
       return { key: event.key, says: { kind: 'move' } }
     }
     case 'trashed': {
@@ -579,7 +573,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       const keys = [event.copyKey, ...(await docs.keysBelow(event.copyKey))]
       const made = keys.map((each) => ({ key: each, kind: 'document' }))
       await changes.broughtBy(userKey, made, 'create')
-      await changes.amongSiblings(userKey, copy.parentKey, await childKeys(docs, copy.parentKey))
+      await changes.amongSiblings(userKey, copy.parentKey, await docs.childOrder(copy.parentKey))
       return
     }
     if (!key) return
@@ -606,7 +600,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       const docs = new DocumentRepository(tx)
       const made = await docs.byKey(key)
       if (made)
-        await changes.amongSiblings(userKey, made.parentKey, await childKeys(docs, made.parentKey))
+        await changes.amongSiblings(userKey, made.parentKey, await docs.childOrder(made.parentKey))
     }
     if (!PUBLISHES.has(event.type)) return
     const closed = await changes.publishedBy(userKey, { key, kind: 'document' }, stood)
@@ -880,11 +874,10 @@ export function createMediaEventSink(options: {
       const { parentKey, published } = doc
       const after = { parentKey, published }
       await changes.cameOut(userKey, event.key, along, after, event.binnedFrom)
-      const beside = (await media.children(parentKey, 0, 10_000)).items
       await changes.amongSiblings(
         userKey,
         orderedUnder('media', parentKey),
-        beside.map((node) => normaliseUuid(node.key)),
+        await media.childOrder(parentKey),
       )
     }
     await announceClosed(

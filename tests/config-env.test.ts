@@ -283,10 +283,8 @@ describe('loadConfig reads the environment', () => {
       CROMBOLO_REMOTE_ENVIRONMENT: '',
       CROMBOLO_DELIVERY_API_KEY: '',
       CROMBOLO_DELIVERY_API: 'yes',
-      CROMBOLO_AUDIT_RETENTION_DAYS: '-1',
       CROMBOLO_LOG_LEVEL: 'loud',
       CROMBOLO_LOG_CONSOLE_FORMAT: 'yaml',
-      CROMBOLO_HEAP_INTERVAL_SECONDS: 'soon',
       CROMBOLO_ROLE: '',
       CROMBOLO_DB: 'mysql',
       CROMBOLO_UPGRADE_POLICY: 'whatever',
@@ -299,10 +297,8 @@ describe('loadConfig reads the environment', () => {
     expect(config.remote.environment).toBe('local')
     expect(config.deliveryApi.apiKey).toBeUndefined()
     expect(config.deliveryApi.enabled).toBe(true)
-    expect(config.auditRetentionDays).toBe(365)
     expect(config.logLevel).toBe('info')
     expect(config.logConsoleFormat).toBe('text')
-    expect(config.diagnostics.heapIntervalSeconds).toBe(0)
     expect(config.role).toBe('all')
     expect(config.dialect).toBe('sqlite')
     expect(config.upgradePolicy).toBe('strict')

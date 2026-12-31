@@ -63,6 +63,7 @@ Since `1148`, what each makes is a change with no workspace, and it opens the ch
 
 - **Who is offered them:** the rule a page in a workspace has (`793`), so a workflow whose approval covers the act stands in for the right to it. A writer is offered *Publish…* on a page covered so, and sends the change for approval. Without a workflow they are offered neither.
 - **In a workspace** the list stays, without the workspace the tab is in, as the line it replaces did.
+- **Decided by the maintainer, 2026-12-31:** *In workspaces* stays on a page opened in a workspace, without the workspace it is opened in, though the board draws it only in Main. That is where someone needs to know that another workspace changes the page.
 - **The way back** from the change's page is *Back to* the page it was opened from, as the board has it. Opened from anywhere else it is *Back to Changes*.
 - **One language** is not asked about.
 

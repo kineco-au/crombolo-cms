@@ -66,6 +66,7 @@ import { convertValue } from '@crombolo/schema'
 import { createElementPort } from './adapters/elements.ts'
 import { noteChange } from './answer-wait.ts'
 import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
+import { codeNotTaken } from './code-taken.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
   createElementEventSink,
@@ -93,7 +94,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
-import { codeRefused, codeWaits, publishedCode } from './published-code.ts'
+import { codeWaits, publishedCode } from './published-code.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
@@ -614,7 +615,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
         )
         const code = publishedCode(planned.writes, planned.befores)
-        const refused = codeRefused(code, options.config)
+        const refused = await codeNotTaken(tx, code, options.config)
         return {
           conflicts: [
             ...planned.conflicts.map((c) =>

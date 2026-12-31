@@ -1033,6 +1033,7 @@ export interface CoreTables {
     crombolo_version: string | null
     last_seen: Timestamp
     node_id: string
+    place: string | null
     revision: string | null
     role: string | null
     served_at: Timestamp | null

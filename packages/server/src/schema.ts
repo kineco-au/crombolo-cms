@@ -61,6 +61,7 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
+import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
 import { filesHeldBack, startedHere } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
@@ -252,6 +253,15 @@ export async function syncSchemaDirectory(
   })
 }
 
+/** Story 1224: what the log says of a workflow that the files a site starts on are older than. */
+const OLDER_THAN_SETTINGS = {
+  made: "The workflow \"{name}\" was made in Settings and the site's files don't have it. It still applies. Bring {file} into the site's code: a deployment with a new version and without it removes the workflow.",
+  changed:
+    'The workflow "{name}" was changed in Settings and the site\'s files have it as it was. The one in Settings still applies. Bring {file} into the site\'s code: a deployment with a new version and the older file undoes the change.',
+  deleted:
+    "The workflow \"{name}\" was deleted in Settings and the site's files still have it. It doesn't apply. Take {file} out of the site's code: a deployment with a new version and the file brings the workflow back.",
+} as const
+
 /** `listed: false` for a command, which is no server of the site's (story 1111). */
 export async function bootSchema(
   db: Db,
@@ -262,7 +272,13 @@ export async function bootSchema(
   const own = listed ? {} : { ofCommand: true as const }
   const record = async (state: NodeSchemaState) => {
     if (listed)
-      await touchServer(db, { nodeId, ...state, role: config.role, cromboloVersion: VERSION })
+      await touchServer(db, {
+        nodeId,
+        ...state,
+        role: config.role,
+        cromboloVersion: VERSION,
+        place: placeOf(config.siteDir),
+      })
   }
   startedHere(config)
   if (!existsSync(config.schemaDir)) {
@@ -297,6 +313,8 @@ export async function bootSchema(
   }
   const report = await syncSchemaDirectory(db, config, node, { redirects: true })
   if (report.action === 'refused') throw new SchemaBootError(report)
+  for (const ahead of report.workflowsAhead ?? [])
+    logger('schema').warning(OLDER_THAN_SETTINGS[ahead.how], { ...ahead })
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const older = report.action === 'skipped-older'
@@ -386,6 +404,8 @@ export interface CachePollerOptions {
   nodeState: NodeSchemaState
   /** Recorded in `server` on each poll, so the cluster can be read back by role. */
   role?: string
+  /** The id of the folder it runs in, recorded with it. */
+  place?(): string | undefined
   /** False for a command's, which is no server of the site's and isn't recorded (story 1111). */
   listed?: boolean
   /**
@@ -767,9 +787,16 @@ export class CacheInstructionPoller {
   }
 
   async #touch(served?: { checkpoint: number; at: Date }): Promise<void> {
-    const { db, nodeId, nodeState, role, listed = true } = this.#options
+    const { db, nodeId, nodeState, role, place, listed = true } = this.#options
     if (listed)
-      await touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION, served })
+      await touchServer(db, {
+        nodeId,
+        ...nodeState,
+        role,
+        cromboloVersion: VERSION,
+        place: place?.(),
+        served,
+      })
   }
 
   /**

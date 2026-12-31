@@ -1484,7 +1484,7 @@ one node syncs, the others are stale. Umbraco solves this with a polled
   content. On Postgres the append also sends a `NOTIFY`, so the others poll as
   soon as it commits. On SQLite nothing notifies, and other processes (the
   command line) are picked up by the timer.
-- `server(node_id, last_seen, version)` — node identity for `synced_by` and the
+- `server(node_id, last_seen, version, place)` — node identity for `synced_by` and the
   ledger.
 - `schema_state` — the single row read in step 2.
 

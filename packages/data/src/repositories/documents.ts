@@ -3181,9 +3181,24 @@ export class DocumentRepository {
     )
   }
 
+  /** All that is directly below a parent, in order, however many; `inBin`: also where that is in the bin. */
+  async everyChild(parentKey: string | null, { inBin = false } = {}): Promise<NodeRow[]> {
+    const every = Number.MAX_SAFE_INTEGER
+    const parent = inBin && parentKey ? await this.#nodes.byKey(parentKey) : undefined
+    const { items } = parent?.trashed
+      ? await this.trashed(parentKey, 0, every)
+      : await this.children(parentKey, 0, every)
+    return items
+  }
+
+  /** The order of a parent's children, by key, as a change records it (story 1215). */
+  async childOrder(parentKey: string | null, where?: { inBin?: boolean }): Promise<string[]> {
+    return (await this.everyChild(parentKey, where)).map(({ key }) => normaliseUuid(key))
+  }
+
   /** All of a parent's children, each with the number it has: in a workspace, as its publish leaves them. */
   async placedChildren(parentKey: string | null): Promise<NodeRow[]> {
-    const { items } = await this.children(parentKey, 0, Number.MAX_SAFE_INTEGER)
+    const items = await this.everyChild(parentKey)
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
     if (this.#workspace === undefined || parentId === undefined) return items
     return asPlaced(this.#db, this.#workspace, parentId, this.objectType, items)

@@ -1086,8 +1086,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   /** The keys of a parent's children in their order (story 411): what a reorder changes. */
-  const childOrder = async (parentKey: string | null): Promise<string[]> =>
-    (await repo.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
+  const childOrder = (parentKey: string | null): Promise<string[]> => repo.childOrder(parentKey)
 
   /**
    * Moves pages to the recycle bin in one transaction, every one checked first.
