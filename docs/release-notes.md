@@ -69,6 +69,14 @@ Migrations: none.
 - **An import on a site that takes changes only from workspaces leaves out Library folders with nothing in them (1293).** With `mainWorkspaceOnly` on, an import goes into a workspace, and a Library folder that holds nothing is not made when it is published. The import’s answer lists each under `notStaged` as `nodes/<id>.json`, without its name or that it is a folder. Media folders arrive, and with the setting off so do Library folders. Meant for 0.118.0.
   Make the folders by hand on the receiving site after the import.
 
+- **The pages below a page restored from the recycle bin do not reach a site that had deleted them for good (1279).** Where a page with pages below it is restored in Main on one site, and a second site that had emptied them from its bin takes that change, the page itself comes back there, not live, and none of the pages below it. The second site answers that all is well, with one note that the page arrives not live. Restoring it again on the first site does not help. A page restored from the command line in the site’s own folder is in no change at all, so nothing of it reaches the second site. Seen on SQLite. Meant for 0.118.0.
+  To bring them over, with `CROMBOLO_BUNDLE_PASSPHRASE` set to the same value on both sites:
+  1. On the first site: `crombolo site export --subtree /<page> --drafts --include-content --out <folder>`.
+  2. On the second, with that folder copied over: `crombolo site apply <folder> --dry-run`, which lists each page as new here, then `crombolo site apply <folder>`. Use `site apply`, not `site import`, which takes the folder for a whole site.
+  3. The pages arrive as drafts. `crombolo content publish /<page> --descendants` publishes all of them, those that were drafts or taken down on purpose too: publish one by one where that matters.
+
+  Tried with plain text fields, which came over the same; a members-only page kept its rule.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
