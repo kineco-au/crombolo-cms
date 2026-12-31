@@ -70,7 +70,7 @@ import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
-import { codeWaits, installRefused, publishedCode } from './published-code.ts'
+import { codeRefused, codeWaits, publishedCode, type TakesCode } from './published-code.ts'
 import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
@@ -251,8 +251,8 @@ export function createChangesApi(
   db: Db,
   options: {
     schema: () => WorkspaceSchema | undefined
-    /** Whether packages are installed while the site runs (story 1220). */
-    installs: () => boolean
+    /** What the site takes of its own code while it runs (story 1220). */
+    takesCode: () => TakesCode
     nodeState?: NodeSchemaState
     /** Told after a revert that changed what is served. */
     onReverted?: () => void | Promise<void>
@@ -711,8 +711,8 @@ export function createChangesApi(
       Object.fromEntries(items.map((item) => [item.path, item.before])),
       Object.fromEntries(items.map((item) => [item.path, item.after])),
     )
-    const notInstalled = installRefused(code, options.installs())
-    if (notInstalled) return refused(notInstalled, 409)
+    const notTaken = codeRefused(code, options.takesCode())
+    if (notTaken) return refused(notTaken, 409)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 

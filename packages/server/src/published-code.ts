@@ -79,11 +79,46 @@ export function publishedCode(
 
 const listed = new Intl.ListFormat('en-GB')
 
-/** Why it can't be published where packages aren't installed, or undefined. */
-export const installRefused = (code: PublishedCode, installs: boolean): string | undefined =>
-  installs || code.installs.length === 0
-    ? undefined
-    : `This site doesn’t install packages while it runs, so a change to ${listed.format(code.installs)} can’t be published here.`
+/** What the site takes of its own code while it runs. */
+export interface TakesCode {
+  runtimeInstalls: boolean
+  codeFromHost?: boolean
+}
+
+/** Why this site can't publish it, or undefined. */
+export function codeRefused(code: PublishedCode, site: TakesCode): string | undefined {
+  if (site.codeFromHost && code.restarts.length > 0)
+    return `This site’s code is installed elsewhere, so a change to ${listed.format(code.restarts)} can’t be published here.`
+  if (!site.runtimeInstalls && code.installs.length > 0)
+    return `This site doesn’t install packages while it runs, so a change to ${listed.format(code.installs)} can’t be published here.`
+  return undefined
+}
+
+/** Of a change's files, by their keys in a workspace, the site's own code, by path in the site. */
+export const siteCodeIn = (keys: readonly string[]): string[] =>
+  keys.flatMap((key) => (key.startsWith(SITE) ? [key.slice(SITE.length)] : [])).sort()
+
+/** Why a change sent here is not staged where the host delivers the code, or undefined. */
+export function sentCodeRefused(name: string, keys: readonly string[]): string | undefined {
+  const code = siteCodeIn(keys)
+  return code.length > 0
+    ? `"${name}": this site’s code is installed elsewhere, so the change can’t bring ${listed.format(code)}.`
+    : undefined
+}
+
+/**
+ * Of the code an import would change where nothing is installed while the site runs, what refuses
+ * it: all of it written straight to the site, only what no change holds for a deploy, and none for
+ * one left in a workspace, which its publish weighs.
+ */
+export function installsRefused(
+  code: readonly string[],
+  goes: 'to the site' | 'as a deploy' | 'into a workspace',
+  held: (path: string) => boolean,
+): string[] {
+  if (goes === 'into a workspace') return []
+  return goes === 'as a deploy' ? code.filter((path) => !held(path)) : [...code]
+}
 
 /** What its publish says of a restart. */
 export const codeWaits = (code: PublishedCode): string[] =>

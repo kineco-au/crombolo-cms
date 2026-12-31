@@ -1,10 +1,12 @@
 /** Story 1220: what publishing a change's own code asks of the site, by what it writes. */
 import { describe, expect, test } from 'bun:test'
 import {
+  codeRefused,
   codeWaits,
-  installRefused,
+  installsRefused,
   publishedCode,
   restartReason,
+  sentCodeRefused,
 } from '../packages/server/src/published-code.ts'
 
 const pkg = (more: Record<string, unknown> = {}) =>
@@ -63,13 +65,37 @@ describe('what a publish of the site’s own code asks', () => {
       expect(publishedCode(writes, befores)).toEqual({ restarts, installs })
     })
 
-  test('it is refused only where packages change and can’t be installed', () => {
-    const code = { restarts: ['bun.lock', 'package.json'], installs: ['bun.lock', 'package.json'] }
-    expect(installRefused(code, true)).toBeUndefined()
-    expect(installRefused({ ...code, installs: [] }, false)).toBeUndefined()
-    expect(installRefused(code, false)).toBe(
-      'This site doesn’t install packages while it runs, so a change to bun.lock and package.json can’t be published here.',
+  test('it is refused where packages change and can’t be installed, or the host delivers it', () => {
+    const code = { restarts: ['bun.lock', 'routes/a.ts'], installs: ['bun.lock'] }
+    const none = { restarts: [], installs: [] }
+    expect(codeRefused(code, { runtimeInstalls: true })).toBeUndefined()
+    expect(codeRefused({ ...code, installs: [] }, { runtimeInstalls: false })).toBeUndefined()
+    expect(codeRefused(code, { runtimeInstalls: false })).toBe(
+      'This site doesn’t install packages while it runs, so a change to bun.lock can’t be published here.',
     )
+    for (const runtimeInstalls of [true, false]) {
+      expect(codeRefused(none, { runtimeInstalls, codeFromHost: true })).toBeUndefined()
+      expect(codeRefused(code, { runtimeInstalls, codeFromHost: true })).toBe(
+        'This site’s code is installed elsewhere, so a change to bun.lock and routes/a.ts can’t be published here.',
+      )
+    }
+  })
+
+  test('a change sent to a site whose host delivers its code is refused for the code in it', () => {
+    expect(sentCodeRefused('Spring', ['components/shared/card.tsx'])).toBeUndefined()
+    expect(
+      sentCodeRefused('Spring', ['site/routes/a.ts', 'site/package.json', 'schema/a.ts']),
+    ).toBe(
+      '"Spring": this site’s code is installed elsewhere, so the change can’t bring package.json and routes/a.ts.',
+    )
+  })
+
+  test('where nothing is installed while it runs, an import is refused for what it would write', () => {
+    const code = ['code/package.json', 'components/shared/card.tsx']
+    const held = (path: string) => path.startsWith('components/')
+    expect(installsRefused(code, 'to the site', held)).toEqual(code)
+    expect(installsRefused(code, 'as a deploy', held)).toEqual(['code/package.json'])
+    expect(installsRefused(code, 'into a workspace', held)).toEqual([])
   })
 
   test('a restart is asked for by what waits for it', () => {

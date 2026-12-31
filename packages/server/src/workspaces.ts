@@ -1918,6 +1918,8 @@ export function createWorkspacesApi(
     checks?: () => WorkspaceChecks
     editedAt?: () => string | null
     schema?: () => WorkspaceSchema | undefined
+    /** Whether the host delivers the site's own code, so no workspace holds any (story 1220). */
+    codeFromHost?: () => boolean
     /** Renders one page with the workspace's views (story 377). */
     render?: (
       workspace: { id: number; key: string },
@@ -5522,6 +5524,11 @@ export function createWorkspacesApi(
         if (!schema) return undefined
         if (!principal.isAdmin)
           return refused('Only an administrator changes the site’s own code.', 403)
+        if (options.codeFromHost?.())
+          return refused(
+            'This site’s code is installed elsewhere, so a workspace can’t change it.',
+            409,
+          )
         if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const asked = await body()
         const path = typeof asked.path === 'string' ? asked.path : ''

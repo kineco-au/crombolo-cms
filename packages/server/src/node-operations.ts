@@ -92,7 +92,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
-import { codeWaits, installRefused, publishedCode } from './published-code.ts'
+import { codeRefused, codeWaits, publishedCode } from './published-code.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
@@ -613,7 +613,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
         )
         const code = publishedCode(planned.writes, planned.befores)
-        const refused = installRefused(code, options.config.runtimeInstalls)
+        const refused = codeRefused(code, options.config)
         return {
           conflicts: [
             ...planned.conflicts.map((c) =>

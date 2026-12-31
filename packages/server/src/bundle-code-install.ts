@@ -58,8 +58,9 @@ const bytesOf = (carried: CarriedSections, path: string): Uint8Array => {
   return new Uint8Array(readFileSync(file))
 }
 
-/** Read-only: what installing the bundle's code here would do, file by file. */
+/** Read-only: what installing the bundle's code here would do, file by file; none where the host delivers it. */
 export function planCode(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
+  if (config.codeFromHost) return []
   return (carried.carries.code ?? []).map((path) => {
     const target = join(config.siteDir, sitePath(path))
     return { path, target, action: actionFor(target, bytesOf(carried, path)) }

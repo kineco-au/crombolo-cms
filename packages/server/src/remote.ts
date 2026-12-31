@@ -77,6 +77,7 @@ import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
   carriesUnheld,
   checkBundleContent,
+  heldByChange,
   installBundleContent,
   type ResolvedBundle,
   readBundle,
@@ -144,6 +145,7 @@ import {
 } from './page-comments-routes.ts'
 import { isPersonPicture } from './person-pictures.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { installsRefused } from './published-code.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
 import {
@@ -1392,7 +1394,7 @@ export function createRemote(options: RemoteOptions): Remote {
     input: Parameters<typeof installBundleContent>[2],
     carried: CarriedSections,
   ): Promise<DeployedRest | undefined> {
-    if (!carriesUnheld(carried)) return undefined
+    if (!carriesUnheld(carried, config)) return undefined
     const { read: _, stage: __, deleteFiles: ___, ...rest } = input
     const written = await installBundleContent(db, config, {
       ...rest,
@@ -1512,11 +1514,31 @@ export function createRemote(options: RemoteOptions): Remote {
       // Code that would change this site's files (story 241): installed here, and
       // only by someone a group has given InstallCode, administrators included.
       const changing = code.length + deleteFiles.length
-      if (changing > 0 && !config.runtimeInstalls)
+      const staged =
+        options.stager !== undefined &&
+        (asked.aside ||
+          asked.deploys ||
+          config.mainWorkspaceOnly ||
+          asked.keepEdits ||
+          deleteFiles.length > 0)
+      const goes = !staged
+        ? 'to the site'
+        : asked.deploys && !asked.workspace
+          ? 'as a deploy'
+          : 'into a workspace'
+      const uninstallable = config.runtimeInstalls
+        ? []
+        : installsRefused(
+            [...code, ...deleteFiles].map((file) => file.path),
+            goes,
+            heldByChange,
+          )
+      if (uninstallable.length > 0)
         return problem(409, {
           code: 'installs-elsewhere',
           title: 'This site does not install code while it runs',
           detail: 'Installing code while the site runs is turned off on this site.',
+          items: uninstallable,
         })
       if (changing > 0 && !may(principal, RemotePermissions.InstallCode))
         return problem(403, {

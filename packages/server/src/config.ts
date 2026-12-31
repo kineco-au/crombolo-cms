@@ -1105,6 +1105,11 @@ export interface CromboloConfig {
    */
   installsThrough?: ExtensionHost
   /**
+   * The host delivers the site's own code (story 1220): its config, `package.json`, lockfile and
+   * server code stay out of every change, and an import names what it left out. In code only.
+   */
+  codeFromHost?: boolean
+  /**
    * What this site takes of a bundle's signature (story 060):
    * `CROMBOLO_BUNDLE_SIGNATURES` and `CROMBOLO_BUNDLE_SOURCES`.
    */

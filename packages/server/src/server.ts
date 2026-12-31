@@ -3589,6 +3589,7 @@ export async function createServer(
     workspacesApi.requests.involves(principal)
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
+    codeFromHost: () => config.codeFromHost === true,
     personal,
     previewGone: async (request) => {
       const place = await previewPlaceOf(request)
@@ -3801,6 +3802,7 @@ export async function createServer(
     schema: () => workspaceSchema,
     merge: () => core.operations.merge,
     groupsManaged: () => groupsManaged(config),
+    codeFromHost: () => config.codeFromHost === true,
     locked: () => contentLocked(config),
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
@@ -4023,7 +4025,7 @@ export async function createServer(
     passedOver: workspacesApi.passedOver,
   })
   const changesApi = createChangesApi(db, {
-    installs: () => config.runtimeInstalls,
+    takesCode: () => config,
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,
