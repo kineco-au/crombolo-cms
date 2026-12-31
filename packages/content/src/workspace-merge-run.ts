@@ -5,7 +5,14 @@
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
  */
-import { type DocumentValue, normaliseUuid, ObjectTypes, reached, sameValue } from '@crombolo/core'
+import {
+  type DocumentValue,
+  type MediaPolicy,
+  normaliseUuid,
+  ObjectTypes,
+  reached,
+  sameValue,
+} from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type Arrival,
@@ -32,6 +39,7 @@ import {
   LinkedWorkspaceRepository,
   Locks,
   lookAtCheckpoint,
+  MediaAccessRepository,
   type Named,
   type NameTaken,
   type NodeRow,
@@ -206,6 +214,8 @@ export interface WorkspaceFileMerging {
     items?: ChangeItemInput[]
     /** On the same transaction, once the workspace's pages and media are in Main. */
     afterPages?(): Promise<void>
+    /** The policies the workspace sets for media, by its key. */
+    mediaSaid?: ReadonlyMap<string, { readPolicy: MediaPolicy; writePolicy: MediaPolicy }>
     /** On the same transaction, once all of it is written and recorded. */
     atEnd?(): Promise<void>
   }>
@@ -1332,6 +1342,7 @@ export async function runWorkspaceMerge(
               `In "${workspace.name}": ${n > 0 ? `once ${madeBy(b, earlier)}, ` : ''}${b.says}`
           // Its files first, so its pages are written against the types they need.
           let afterPages: (() => Promise<void>) | undefined
+          let mediaSaid: Awaited<ReturnType<WorkspaceFileMerging['apply']>>['mediaSaid']
           if (files) {
             const applied = await files.apply(tx, filePlans[n], undo)
             written.push(applied)
@@ -1350,6 +1361,7 @@ export async function runWorkspaceMerge(
               )
             }
             afterPages = applied.afterPages
+            mediaSaid = applied.mediaSaid
           }
           // Each after the first is planned again against Main as the ones before left it.
           const plan =
@@ -1457,6 +1469,12 @@ export async function runWorkspaceMerge(
             }
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
+          await new MediaAccessRepository(tx).stampPublished(
+            plan.pages.flatMap(({ page }) =>
+              page.made && page.kind === 'media' ? [page.nodeId] : [],
+            ),
+            mediaSaid,
+          )
           // Story 425: each page it made or moved, with its parent's children in order now.
           const placed = [
             ...plan.pages

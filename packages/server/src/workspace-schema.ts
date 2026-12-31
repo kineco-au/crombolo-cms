@@ -64,6 +64,7 @@ import {
   lostTextWords,
   type NodeSchemaState,
   remadeIn,
+  SETTINGS_MEDIA_ACCESS_FILE,
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   sameIso,
@@ -171,7 +172,7 @@ import { syncOptionsFor } from './schema.ts'
 import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
-import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
+import { mediaPoliciesIn, mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
@@ -1702,6 +1703,7 @@ export function createWorkspaceSchema(
     afterPages(): Promise<void>
     /** Story 1063: refuses what blocks still use of the types taken away, once every item is as it will be. */
     typesFree(): Promise<void>
+    mediaSaid?: ReturnType<typeof mediaPoliciesIn>
     atEnd(): Promise<void>
     items: ChangeItemInput[]
     /** Files nothing names once this is committed, by address. */
@@ -1862,8 +1864,10 @@ export function createWorkspaceSchema(
     const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
     if (plan.domains) write([[plan.domains.file, plan.domains.after]])
     const left: string[] = []
+    const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,
+      ...(mediaAccess ? { mediaSaid: mediaPoliciesIn(mediaAccess) } : {}),
       left,
       async typesFree() {
         for (const [type, types] of retiring) {
