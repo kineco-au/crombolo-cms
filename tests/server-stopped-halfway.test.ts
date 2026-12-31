@@ -816,6 +816,7 @@ for (const beside of [false, true])
       // One running beside it may have brought the type by itself.
       expect({ ...s.at(s.root), folder: false, type: false }).toEqual(WAS)
       if (beside) {
+        await s.h.server.poll()
         const opened = await s.h.post(WORKSPACES, { name: 'Next' })
         expect(opened.status, await opened.clone().text()).toBe(201)
         expect(s.at(s.root)).toMatchObject({ heading: IS.heading, added: true, old: false })
