@@ -2,6 +2,7 @@
 import { afterAll, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { workflowPartProblems } from '@crombolo/schema'
 import { BACKOFFICE, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -68,6 +69,13 @@ let close: (() => unknown) | undefined
 afterAll(async () => {
   await close?.()
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('a workflow with the parts it needs has no problem, and one that is nothing is missing', () => {
+  expect(workflowPartProblems(whole, 'a.ts')).toEqual([])
+  expect(workflowPartProblems(null, 'a.ts').map((p) => p.message)).toEqual([
+    'the workflow is missing',
+  ])
 })
 
 test('saving or trying one that lacks a part is refused, naming it, and writes nothing', async () => {
