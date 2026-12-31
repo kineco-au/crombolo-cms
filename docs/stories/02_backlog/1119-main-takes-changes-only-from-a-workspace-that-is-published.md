@@ -62,6 +62,17 @@ A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 - **A.** `push` and an extension's content go into a workspace, as `site import` does. `pull` over a folder still replaces it: it is the person's own copy.
 - **B.** All three write to Main at once, as today, recorded as a change.
 
+**What a host's own import relies on** (asked of people who host Crombolo, 2026-12-31, who answered from reading their code, with nothing run against 0.118.0). They run none of `site apply`, `site import`, `site deploy` or `push`: they call `contentImport()` from `@crombolo/crombolo/host` in a task beside the running servers, and report the site live from its answer. Whatever the decision above, that function must go on doing this:
+
+- **`publish: true` makes and publishes in one act:** a deploy published at once (`importStager` with `toMain`), first content (`firstContent`), and a whole site put in place of another (`replace: 'replace'`, `replaceFiles`, `resolveAll: 'take-bundle'`, `installTemplates`). Prune, schema and pages go together, and a failure leaves the site as it was. Nobody can publish between the two halves.
+- **It waits for nobody:** a replace or first content isn't held for approval or refused as a conflict; the host has asked the person already. It has no sign-in to exchange, being in-process.
+- **Public files and templates arrive with it:** written by the publish and undone with it, or written at once in that call. A host has no other way to bring a site's public files, and templates must come with a replace where `runtimeInstalls` is false too. `crombolo.config.ts`, `package.json` and server code may be left out and named: a host builds and installs those itself.
+- **It restarts nothing,** and says whether a restart is needed: a host restarts its servers itself, in order, after a backup.
+- **The answer says what was left out,** so a host can refuse to call it done, with `runId`, `published`, `publishFailures`, `check.counts` and `staged` as now.
+- **As now:** an import into a named workspace with `keepEdits`, answering `notStaged`; an extension's content (`expects: 'extension'`), imported before the servers run the extension; `changes expect` and `changes stage --into`; `vouchedBy: 'host'`, `allowDowngrade` and sealed bundles with a passphrase.
+
+Each of these is a test in `tests/host-import.test.ts` (or where the host API's tests are), written before the rule is turned on, and the supported API's notes say any that changes.
+
 **Tests,** the first failing first: `writers-to-main.test.ts` gets a column, refused or let through with why, checked against the table in the doc; `main-merge-only.test.ts` without its setting; `change-undo*.test.ts`; `every-change-has-a-place.test.ts`; both databases.
 
 **What may break.** Every API client, extension and script that writes to Main gets a 409 in words. A 0.117.0 server beside this one takes direct changes until it is replaced: they go live as it says, and drafts and times it saves are moved after (`1121`, `1122`). An operator replaces all servers soon, and the notes say so. No step is a contract, so the `beside` jobs run.
@@ -72,6 +83,7 @@ A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 
 ## Acceptance criteria
 
+- [ ] What a host's own import relies on, as listed in the plan, holds: `contentImport` with `publish: true` makes and publishes in one act with public files and templates, waits for nobody, restarts nothing, and its answer says what was left out. A test for each.
 - [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.
 - [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why.
 - [ ] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500.
