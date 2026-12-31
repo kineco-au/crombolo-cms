@@ -2,7 +2,7 @@
  * Story 542: the remote protocol's routes for a site that holds members for another (story
  * 444). They answer the member and member group ports as this site's own back office uses
  * them, so the other site's remote ports reach them unchanged: members found, read, made,
- * changed and removed, the lookups pickers use, the groups, a member's sign-ins, a reset
+ * changed and removed, the lookups pickers use, the groups, the member types, a member's sign-ins, a reset
  * link and `crombolo members link`. Each is for whoever holds Members here.
  */
 import {
@@ -17,6 +17,7 @@ import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import type { MemberPorts } from './member-admin.ts'
 import { linkMembersByProperty } from './member-links.ts'
+import { MEMBER_TYPES_HELD, memberTypesHere } from './member-types-held.ts'
 import { MEMBER_GROUPS_FOLLOWED, MEMBERS_HELD } from './members-remote.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
@@ -287,8 +288,18 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
     return new Response(null, { status: 405 })
   }
 
+  /** Story 1282: the member types here, and the aliases of their fields. */
+  async function memberTypes(request: Request) {
+    if (request.method !== 'GET') return new Response(null, { status: 405 })
+    const items = (await memberTypesHere(options.db).all()).map(({ key, fields }) => ({
+      key,
+      properties: [...fields.keys()].sort(),
+    }))
+    return Response.json({ items }, { headers: { 'cache-control': 'no-store' } })
+  }
+
   const held =
-    (kind: 'members' | 'member-groups') =>
+    (kind: 'members' | 'member-groups' | 'member-types') =>
     ({ request, url, principal }: RemoteContext, params: Params) => {
       if (principal.ci)
         return problem(403, {
@@ -301,6 +312,7 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
         const level = options.levelRefusal()
         if (level) return level
       }
+      if (kind === 'member-types') return memberTypes(request)
       const rest = (params.rest ?? '').split('/').filter(Boolean).map(decodeURIComponent)
       return kind === 'members'
         ? members(request, url, principal, rest)
@@ -308,12 +320,13 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
     }
 
   const routes = routeTable<RemoteContext>([
+    any('members-held/member-types', 'allowed', held('member-types')),
     any('members-held/members/*rest', 'allowed', held('members')),
     any('members-held/member-groups/*rest', 'allowed', held('member-groups')),
   ])
 
   return {
-    capabilities: [MEMBERS_HELD, MEMBER_GROUPS_FOLLOWED],
+    capabilities: [MEMBERS_HELD, MEMBER_GROUPS_FOLLOWED, MEMBER_TYPES_HELD],
 
     routes,
 

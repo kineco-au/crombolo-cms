@@ -28,6 +28,21 @@ How a member type gets to B is not this story: it is set there by its own comman
 3. **What A refuses.** Adding or saving a member that uses a type or a property the other site lacks is refused by name, in words that say it is the site holding the members that lacks it. Nothing is dropped.
 4. **An older site holding the members,** which can't be asked what it has: B's refusal is put in words that name the type and where it is missing.
 
+## Implementation
+
+**What the property case does,** by the code: since 0.98.0 (`558`) the site holding the members never drops such a value. It throws, nothing in its member routes catches that, and it answers 500. The other site takes any 5xx for a site that is down, so the person is told "Members are kept at …, which isn't answering.", and the whole save is refused. Only a site holding members on 0.83.0 to 0.97 dropped the value without a word.
+
+- **A site says what member types it has:** `members-held/member-types` on the remote protocol, offered as `member-types-held`, gives each type's key and its fields' aliases, its compositions' included. For an account with Members, like the rest of `members-held`.
+- **What is offered:** `member-type/allowed-at-root`, which the back office asks for a new member's types each time Members opens, leaves out a type the other site lacks. Nothing is kept, so one added there is offered without a restart. Settings still lists every type.
+- **Why:** the Members section says under where its members are kept which types and fields aren't there yet (`lacking` of `members-source`). A field is still shown on the member's form, and a value for it is refused.
+- **What is refused:** `remoteMembers` (`members-remote.ts`) asks before it sends a save, so the Management API, the remote protocol, `crombolo members` and `site().members` are refused in the same words. A field left empty isn't sent and refuses nothing. The decisions are in `member-types-held.ts`, pure.
+- **A site before 0.118.0 holding the members** can't be asked. Its 404 for a type is put in the same words. Its failure on a field is told from its being down by asking whether it answers, and names the fields that were filled in, as it doesn't say which.
+- **A site that holds its own members** answered a value for a field its type lacks with a 500 as well. It is a 400 that names the field now.
+
+**A `crombolo` command:** none new. `crombolo members new` and `members update` are refused in the same words, and `types list` lists a site's member types.
+
+**The pairs of `938`:** none added. They try two operations on one site's own database. A member made while the types differ is one request to another site, which checks it again itself, in its own transaction: a type or field taken away there between the question and the save is refused there.
+
 ## Acceptance criteria
 
 - [ ] With two sites, a member type only A has is not offered for a new member, or is shown as not there yet with why.
