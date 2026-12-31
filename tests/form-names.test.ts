@@ -3,6 +3,7 @@
  * be made, a site that has one does not start, and `crombolo upgrade check --fix` renames it with
  * its entries, and the pages that show it, kept.
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -20,7 +21,6 @@ import { packChange, unpackChange } from '../packages/server/src/remote-changes.
 import { createFormEntryRoutes } from '../packages/server/src/remote-form-entries.ts'
 import { ADMIN, createServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -28,6 +28,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { formFiles } from './support/site-forms.ts'
 
@@ -113,7 +114,7 @@ describe('a form of one', () => {
     const local = site(STATE)
     rmSync(join(local.dir, 'components/forms/state.tsx'))
     for (const name of ['state', 'Entry', 'all']) {
-      const run = cli(local, ['forms', 'new', name, '--type', 'stateAnswers'])
+      const run = cliLive(local, ['forms', 'new', name, '--type', 'stateAnswers'])
       expect(run.code).not.toBe(0)
       expect(run.out + run.err).toContain(`A form cannot be called "${name}"`)
       expect(run.out + run.err).toContain('Choose another name.')
@@ -123,7 +124,7 @@ describe('a form of one', () => {
 
   test('is named by `components check`, and stops the start and `crombolo upgrade`', async () => {
     const local = site(STATE)
-    const checked = cli(local, ['components', 'check'])
+    const checked = cliLive(local, ['components', 'check'])
     expect(checked.code).not.toBe(0)
     expect(checked.out + checked.err).toContain('A form cannot be called "state"')
     const failed = await createServer(local.config).then(
@@ -135,7 +136,7 @@ describe('a form of one', () => {
     const said = describeBootFailure(failed, 'site.sqlite')
     expect(said.detail).toContain('components/forms/state.tsx')
     expect(said.remedy).toContain('crombolo upgrade check --fix')
-    const upgraded = cli(local, ['upgrade'])
+    const upgraded = cliLive(local, ['upgrade'])
     expect(upgraded.code).not.toBe(0)
     expect(upgraded.out + upgraded.err).toContain('components/forms/state.tsx')
   })
@@ -246,12 +247,12 @@ export const Box = () => <div><State /><Again /></div>
 `,
       'components/shared/late.ts': "export const late = () => import('../forms/Retry.tsx')\n",
     })
-    const found = cli(local, ['upgrade', 'check'])
+    const found = cliLive(local, ['upgrade', 'check'])
     expect(found.code, found.err).toBe(0)
     expect(found.out).toContain('components/forms/state.tsx: components/forms/stateForm2.tsx')
     expect(has(local, 'components/forms/state.tsx')).toBe(true)
 
-    const fixed = cli(local, ['upgrade', 'check', '--fix', '-o', 'json'])
+    const fixed = cliLive(local, ['upgrade', 'check', '--fix', '-o', 'json'])
     expect(fixed.code, fixed.err).toBe(0)
     const { formNames } = JSON.parse(fixed.out)
     expect(formNames.renamed.sort()).toEqual([
@@ -272,7 +273,7 @@ export const Box = () => <div><State /><Again /></div>
     expect(read(local, 'components/shared/late.ts')).toContain("import('../forms/RetryForm.tsx')")
     expect(formsOf(local).problems).toEqual([])
 
-    const again = cli(local, ['upgrade', 'check', '--fix', '-o', 'json'])
+    const again = cliLive(local, ['upgrade', 'check', '--fix', '-o', 'json'])
     expect(again.code, again.err).toBe(0)
     expect(JSON.parse(again.out).formNames).toBeNull()
   })
@@ -285,7 +286,7 @@ export const Box = () => <div><State /><Again /></div>
         'export default',
       ),
     })
-    const run = cli(local, ['upgrade', 'check', '--fix'])
+    const run = cliLive(local, ['upgrade', 'check', '--fix'])
     expect(run.code).toBe(21)
     expect(run.out).toContain('left     components/forms/state.tsx')
     expect(run.out).toContain("write `key: 'state'`")
@@ -306,9 +307,11 @@ export const Box = () => <div><State /><Again /></div>
       'crombolo.config.ts': 'export default { workspaces: true }\n',
       ...formFiles('contactUs', asked()),
     })
-    expect(cli(local, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(local, ['types', 'sync']).code).toBe(0)
     await keepSignIn(local, await sessionFor(local, ADMIN.username))
-    const opened = cli(local, ['workspace', 'open', 'Spring'], { CROMBOLO_CLI_ACCESS: 'sign-in' })
+    const opened = cliLive(local, ['workspace', 'open', 'Spring'], {
+      CROMBOLO_CLI_ACCESS: 'sign-in',
+    })
     expect(opened.code, opened.err).toBe(0)
     await withSiteDb(local, async (db) => {
       const [space] = await new WorkspaceRepository(db).all()
@@ -320,7 +323,7 @@ export const Box = () => <div><State /><Again /></div>
       )
     })
     writeFiles(local.dir, STATE)
-    const run = cli(local, ['upgrade', 'check', '--fix'])
+    const run = cliLive(local, ['upgrade', 'check', '--fix'])
     expect(run.code, run.out).toBe(21)
     expect(run.out).toContain('the workspace "Spring" changes components/forms/state.tsx')
     expect(run.out).toContain('Nothing was changed')
@@ -338,11 +341,11 @@ export const Box = () => <div><State /><Again /></div>
       userAgent: null,
       values: [{ fieldAlias: 'email', values: [email] }],
     })
-    expect(cli(local, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(local, ['types', 'sync']).code).toBe(0)
     await withSiteDb(local, (db) =>
       new FormEntryRepository(db).create(entry('before@x.test', 'state')),
     )
-    const fixed = cli(local, ['upgrade', 'check', '--fix'])
+    const fixed = cliLive(local, ['upgrade', 'check', '--fix'])
     expect(fixed.code, fixed.out + fixed.err).toBe(0)
 
     const { forms } = formsOf(local)
@@ -353,7 +356,7 @@ export const Box = () => <div><State /><Again /></div>
 
     await keepSignIn(local, await sessionFor(local, ADMIN.username))
     const run = (...args: string[]) => {
-      const done = cli(local, [...args, '-o', 'json'], { CROMBOLO_CLI_ACCESS: 'sign-in' })
+      const done = cliLive(local, [...args, '-o', 'json'], { CROMBOLO_CLI_ACCESS: 'sign-in' })
       expect(done.code, done.err + done.out).toBe(0)
       return JSON.parse(done.out)
     }

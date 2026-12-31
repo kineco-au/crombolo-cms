@@ -3,12 +3,14 @@
  * back, its workspace merged, and what each command refuses, with its exit code. Story 640: a
  * job named by its page and language, and a file taken back by the job it names.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import type { Job, JobDetail, PageStatus } from '../packages/cli/src/support/translation.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -29,7 +31,7 @@ const json = <T>(run: Run): T => {
 
 describe('translation in a site folder (story 585)', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
+  const run = (...args: string[]) => cliLive(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const translation = (...args: string[]) => run('translation', ...args)
 
   beforeAll(() => {
@@ -79,7 +81,7 @@ describe('translation in a site folder (story 585)', () => {
       expect(done.code, done.out + done.err).toBe(0)
       return done.out
     }
-    ok('content', 'new', '/Port', '--type', 'note', '--set', 'title=Port', '--publish')
+    ok('content', 'new', '/Port', '--type', 'note', '--set', 'title=Port')
     ok('workspace', 'open', 'French')
     const IN = ['--workspace', 'French']
     ok(

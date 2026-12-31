@@ -15,7 +15,7 @@ You will publish a workspace, then take it back.
 ### Change the title in a workspace
 
 ```sh
-bunx crombolo content update /Home --workspace "Winter hours" --set title="Winter hours"
+bunx crombolo content update /Home --workspace "Winter hours" --new --set title="Winter hours"
 bunx crombolo workspace publish "Winter hours" --yes
 ```
 

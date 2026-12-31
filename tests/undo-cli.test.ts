@@ -20,7 +20,6 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { aboutMain } from './support/about-main.ts'
-import { commandBeside } from './support/command.ts'
 import {
   createPage,
   type TreeSite,
@@ -30,7 +29,6 @@ import {
 } from './support/content-tree.ts'
 import { ADMIN, BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
-  cli,
   keepSignIn,
   type LocalSite,
   localSite,
@@ -38,6 +36,8 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { draftInMain } from './support/main-draft.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -87,7 +87,7 @@ const trashedIn = (site: LocalSite, name: string) =>
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)
@@ -101,14 +101,14 @@ describe('in a site folder', () => {
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('history, a version shown and diffed, kept and no longer kept', () => {
+  test('history, a version shown and diffed, kept and no longer kept', async () => {
     ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome')
     ok('content', 'update', '/Home', '--set', 'title=Hello')
-    ok('content', 'publish', '/Home')
-    ok('content', 'update', '/Home', '--set', 'title=Draft')
+    const { key } = json<{ key: string }>(run('content', 'show', '/Home', '-o', 'json'))
+    await withSiteDb(here, (db) => draftInMain(db, here.config, key, { title: 'Draft' }))
 
     const text = ok('content', 'history', '/Home')
-    expect(text.out).toContain('Saved by the command line or the site')
+    expect(text.out).toContain('Saved by Administrator')
     expect(text.out).toContain('the draft')
     expect(text.out).toContain('live')
     const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
@@ -144,32 +144,35 @@ describe('in a site folder', () => {
     ).toBe(false)
   }, 120_000)
 
-  test('rollback makes a version the draft; --publish takes it live, and a workflow asks for approval', async () => {
+  test('rollback brings a version back, live with its workspace, and a workflow holds it', async () => {
     ok('content', 'rollback', '/Home', 'latest-published')
     const page = json<{ values: Array<{ value: unknown }>; variants: Array<{ state: string }> }>(
       run('content', 'show', '/Home', '-o', 'json'),
     )
     expect(page.values[0]?.value).toBe('Hello')
-    expect(page.variants[0]?.state).toBe('PublishedPendingChanges')
+    expect(page.variants[0]?.state).toBe('Published')
     const audited = await withSiteDb(here, (db) =>
       db.query<{ action: string }>("SELECT action FROM audit_entry WHERE action = 'Rollback'"),
     )
     expect(audited.length).toBeGreaterThan(0)
 
-    ok('content', 'rollback', '/Home', 'previous', '--publish')
+    ok('content', 'rollback', '/Home', 'previous')
     expect(
       json<{ variants: Array<{ state: string }> }>(run('content', 'show', '/Home', '-o', 'json'))
         .variants[0]?.state,
     ).toBe('Published')
 
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
-    // Story 669: a covered page is not rolled back in Main; story 672: --skip-approval is retired.
-    const asked = run('content', 'rollback', '/Home', 'previous', '--publish')
-    expect(asked.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(asked.err).toContain('Sign Off covers "Home": make the change in a workspace.')
-    const retired = run('content', 'rollback', '/Home', 'previous', '--publish', '--skip-approval')
+    // Story 672: --skip-approval is retired.
+    const { versions } = json<History>(run('content', 'history', '/Home', '-o', 'json'))
+    const asked = run('content', 'rollback', '/Home', versions.at(-1)?.id as string)
+    expect(asked.code).not.toBe(0)
+    expect(asked.out + asked.err).toContain(
+      'A workflow covers this workspace: send it for approval.',
+    )
+    const retired = run('content', 'rollback', '/Home', 'previous', '--skip-approval')
     expect(retired.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(retired.err).toContain('--skip-approval is retired.')
+    expect(retired.err).toContain('--skip-approval has gone.')
     ok('workflows', 'remove', 'signOff')
     expect(run('content', 'rollback', '/Home', 'nothing').code).toBe(ERROR_KINDS.not_found.exitCode)
   }, 120_000)
@@ -251,12 +254,12 @@ describe('in a site folder', () => {
       ['content', 'rollback', '/Home', 'previous'],
       ['recycle-bin', 'list'],
     ]) {
-      const refused = cli(other, args, env)
+      const refused = cliLive(other, args, env)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
       expect(refused.err).toContain('section')
     }
     await keepSignIn(other, await sessionFor(other, ADMIN.username))
-    expect(cli(other, ['recycle-bin', 'list'], env).code).toBe(0)
+    expect(cliLive(other, ['recycle-bin', 'list'], env).code).toBe(0)
   }, 120_000)
 })
 
@@ -316,7 +319,7 @@ describe('on a hosted site, with --profile', () => {
       await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'undo' })
     ).json()) as { token: string }
     const run = async (...args: string[]): Promise<Run> => {
-      return commandBeside([...args, '--profile', 'prod'], {
+      return commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,
@@ -456,7 +459,7 @@ describe('on a hosted site, with --profile', () => {
       `${V1}/document/${home}`,
     )
     expect(untouched.values[0]?.value).toBe('Third')
-    expect((await run('content', 'rollback', home, 'latest-published', '--publish')).code).toBe(0)
+    expect((await run('content', 'rollback', home, 'latest-published')).code).toBe(0)
     const page = await site.h.json<{ values: Array<{ value: unknown }> }>(`${V1}/document/${home}`)
     expect(page.values[0]?.value).toBe('Second')
     // Story 592: a compare, and one property restored, through the remote too.
@@ -492,7 +495,7 @@ describe('on a hosted site, with --profile', () => {
       "SELECT user_name, detail FROM audit_entry WHERE action = 'Rollback'",
     )
     expect(entries[0]?.user_name).toBe('Administrator')
-    expect(entries[0]?.detail).toContain('Through the token undo')
+    expect(entries[0]?.detail).toContain('through the token undo')
 
     const visit = await createPage(site, 'Visit us', home)
     const about = await createPage(site, 'About')
@@ -645,7 +648,7 @@ describe('on a hosted site, with --profile', () => {
       ['content', 'history', randomUUID()],
       ['recycle-bin', 'list'],
     ]) {
-      const { err, code } = await commandBeside([...args, '--profile', 'old'], {
+      const { err, code } = await commandBesideLive([...args, '--profile', 'old'], {
         cwd: dir,
         env: {
           ...process.env,

@@ -2,15 +2,19 @@
  * Story 865: `content unschedule --workspace` says which pages have a time in Main and none in the
  * workspace, here and on a hosted site, and clears nothing in Main.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Db, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
-import { commandBeside, type Ran } from './support/command.ts'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import type { Ran } from './support/command.ts'
 import { CONTENT_SITE } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { localSite, withSiteDb } from './support/local-site.ts'
+import { timesInMain } from './support/main-draft.ts'
+import { commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(180_000)
@@ -47,12 +51,14 @@ async function follow({ run, use }: Site) {
 
   await ok('content', 'new', '/Home', '--type', 'contentPage')
   await ok('content', 'new', '/Home/Offers', '--type', 'contentPage')
-  await ok('content', 'publish', '/Home/Offers', '--at', AT, '--until', UNTIL)
+  const { key } = JSON.parse(await ok('content', 'show', '/Home/Offers', '-o', 'json')) as {
+    key: string
+  }
+  await use((db) => timesInMain(db, key, { at: AT, until: UNTIL }))
 
   // A workspace of a name nobody has opened is not opened by asking.
-  const none = await asked('/Home/Offers', '--workspace', 'Later')
-  expect(none).toMatchObject({ pages: [], changed: false, workspace: 'Later' })
-  expect(none.scheduledInMain.map((p) => p.name)).toEqual(['Offers'])
+  const none = await run('content', 'unschedule', '/Home/Offers', '--workspace', 'Later')
+  expect(none.code).toBe(ERROR_KINDS.not_found.exitCode)
   expect(await use((db) => new WorkspaceRepository(db).openNamed('Later'))).toBeUndefined()
 
   await ok('content', 'update', '/Home', '--set', 'title=x', '--workspace', 'Spring')
@@ -82,7 +88,6 @@ async function follow({ run, use }: Site) {
   // One with a time of its own there is cleared there, and is not named.
   await use(async (db) => {
     const workspace = await new WorkspaceRepository(db).openNamed('Spring')
-    const key = none.scheduledInMain[0]?.key as string
     await new DocumentRepository(db)
       .inWorkspace(workspace?.id as number)
       .setSchedule(key, [{ culture: null, publishTime: new Date(AT), unpublishTime: null }])
@@ -109,7 +114,7 @@ describe('content unschedule --workspace', () => {
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
     writeFiles(here.dir, CONTENT_SITE)
     writeFileSync(join(here.dir, 'crombolo.config.ts'), 'export default { workspaces: true }\n')
-    const run = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
+    const run = (...args: string[]) => commandBesideLive(args, { cwd: here.dir, env: here.env() })
     expect((await run('types', 'sync')).code).toBe(0)
     await follow({ run, use: (work) => withSiteDb(here, work) })
   })

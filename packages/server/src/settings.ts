@@ -1553,6 +1553,14 @@ const DECLARED = [
     appliesTo: 'cli',
   },
   {
+    env: 'CROMBOLO_WORKSPACE',
+    kind: 'string',
+    section: 'Command line',
+    description:
+      'The workspace a command reads and changes when it is not given `--workspace`, for a shell or a job.',
+    appliesTo: 'cli',
+  },
+  {
     env: 'CROMBOLO_PROFILES_FILE',
     kind: 'string',
     default: '~/.crombolo/profiles',

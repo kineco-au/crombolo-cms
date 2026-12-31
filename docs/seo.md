@@ -231,7 +231,7 @@ are audited as the screen's save is, on the site they change: category `settings
 `Save`, entity `SeoSettings`, the field as its key.
 
 - **What travels between sites**, `siteName`, `titleSuffix`, `defaultImage`, `notFoundPage`
-  and `holdingPage`, goes into a workspace with `--workspace <name>`, opened if there is none
+  and `holdingPage`, goes into a workspace with `--workspace <name>`, made first with `--new`
   of that name. It is refused in Main where Main takes changes only from a workspace or a
   workflow covers settings, and refused altogether on a site whose content is locked.
 - **What is the site's own**, `indexable`, `sitemap` and `robotsTxt`, is saved at once,

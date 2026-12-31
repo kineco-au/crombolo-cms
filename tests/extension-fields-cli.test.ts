@@ -3,6 +3,7 @@
  * command line says of it, writes and asks first; a save in the type designer; and a bundle that
  * still adds to forms as before 0.109, named by the checks and never started.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,7 +14,6 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { formsRetired } from '../packages/server/src/bundle-fields.ts'
 import { retiredFormsIn } from '../packages/server/src/extension-shape.ts'
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
-import { commandBeside } from './support/command.ts'
 import {
   FORMS_EXTENSION,
   type FormsSite,
@@ -21,7 +21,8 @@ import {
   formsSite,
 } from './support/forms-extension.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
@@ -122,7 +123,7 @@ export const other = ${helper}({
 
 describe('from the command line', () => {
   let site: LocalSite
-  const run = (...args: string[]) => cli(site, args)
+  const run = (...args: string[]) => cliLive(site, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.out}${done.err}`).toBe(0)
@@ -412,7 +413,7 @@ describe('on a running site', () => {
         await s.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'extensions' })
       ).json()) as { token: string }
       const run = async (...args: string[]) => {
-        return commandBeside(['extension', ...args, '--profile', 'prod', '-o', 'json'], {
+        return commandBesideLive(['extension', ...args, '--profile', 'prod', '-o', 'json'], {
           cwd: s.root,
           env: {
             ...process.env,
@@ -475,11 +476,11 @@ describe('a bundle that still declares `forms`', () => {
       fields: ['postcode'],
       handlers: ['crmHandoff', 'mailOut'],
     })
-    const checked = cli(site, ['extension', 'check', at])
+    const checked = cliLive(site, ['extension', 'check', at])
     expect(checked.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(checked.err).toContain(SAYS)
     await (await bootstrapDatabase(site.config)).db.close()
-    const upgrade = cli(site, ['upgrade', 'check', '-o', 'json'])
+    const upgrade = cliLive(site, ['upgrade', 'check', '-o', 'json'])
     expect(JSON.parse(upgrade.out)).toMatchObject({
       blocking: false,
       bundleForms: [
@@ -491,7 +492,7 @@ describe('a bundle that still declares `forms`', () => {
         },
       ],
     })
-    expect(cli(site, ['upgrade', 'check']).out).toContain(SAYS)
+    expect(cliLive(site, ['upgrade', 'check']).out).toContain(SAYS)
     const s = await formsSite(
       { 'components/content-types/contentPage.tsx': 'export default () => <main>Home</main>\n' },
       { packages: old(), config: { extensions: { 'acme-old': { grant: [] } } } },

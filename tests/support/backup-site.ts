@@ -1,10 +1,11 @@
 /** Site folders of their own on the database under test, which a backup and a restore take whole. */
+
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pgTools } from '@crombolo/server'
-import { command } from './command.ts'
 import { dialectUnderTest } from './db.ts'
+import { commandLive } from './published.ts'
 import { SCHEMA_TS } from './schema-files.ts'
 
 const dirs: string[] = []
@@ -75,7 +76,7 @@ export async function site(dialect = dialectUnderTest): Promise<Site> {
     ...(dialect === 'postgres' ? { CROMBOLO_POSTGRES_URL: await siteDatabase() } : {}),
   }
   const run = (...args: string[]) => {
-    return command(args, { cwd: dir, env })
+    return commandLive(args, { cwd: dir, env })
   }
   const json = <T>(...args: string[]): T => {
     const result = run(...args, '-o', 'json')

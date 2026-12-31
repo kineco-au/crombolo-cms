@@ -808,6 +808,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         'staging-keeps-edits',
         // Story 837: a bundle applied here deletes the files named with it.
         'import-deletes-files',
+        // Story 1120: a bundle applied here goes into a workspace or a change of its own.
+        'import-into-change',
         // Story 877: a bundle applied into a workspace keeps what people changed there.
         'import-keeps-edits',
         // Story 730: a workspace's change updates the one it is linked to.

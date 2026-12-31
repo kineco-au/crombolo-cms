@@ -1,4 +1,5 @@
 /** A site whose types, words, media and code a replace has taken out, for undoing it (stories 1041, 1064). */
+
 import { expect } from 'bun:test'
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ import {
 } from '@crombolo/data'
 import { cli, localSite, withSiteDb } from './local-site.ts'
 import type { Cleanup } from './one-language-sites.ts'
+import { cliLive } from './published.ts'
 import { schemaTs, writeFiles } from './schema-files.ts'
 
 const itemsIn = async (db: Db, kind: 'document' | 'element') => {
@@ -46,7 +48,7 @@ export const article = pageType({ name: 'Article', allowAtRoot: true, properties
   })
   if (media) {
     writeFiles(other.dir, { [media]: 'theirs' })
-    const brought = await cli(other, ['media', 'import', join(other.dir, media)])
+    const brought = await cliLive(other, ['media', 'import', join(other.dir, media)])
     expect(brought.code, brought.err).toBe(0)
   }
   const file = join(other.dir, 'site-file.tgz')

@@ -16,7 +16,8 @@ An endpoint is an address on your site that answers a program: an app, or the sc
 Make a file for the route. The site can go on running.
 
 ```sh
-bunx crombolo components new routes/bread
+bunx crombolo components new routes/bread --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/routes/bread.ts`.

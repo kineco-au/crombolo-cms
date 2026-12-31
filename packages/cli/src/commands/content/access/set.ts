@@ -2,7 +2,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import { acceptFlag } from '../../../support/accept.ts'
-import { heldIn, workspaceFlag } from '../../../support/in-workspace.ts'
+import { changeFlags, heldIn } from '../../../support/in-workspace.ts'
 import { accessFields, whoFor, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -46,7 +46,7 @@ export default class ContentAccessSet extends BaseCommand {
       summary: 'where a member it is not for is sent; needed unless the page has a rule already',
       helpValue: '<page>',
     }),
-    workspace: workspaceFlag,
+    ...changeFlags,
     ...profileFlags,
   }
   static override access = 'site' as const

@@ -1,6 +1,6 @@
 /**
  * Story 836 from the command line: `site import` says what it unpublishes before it starts, in
- * words and in JSON, and `site revert` puts it back.
+ * words and in JSON, and a revert of its change puts it back.
  */
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
@@ -68,7 +68,8 @@ test('site import names what it unpublishes, and a revert publishes it again (st
   expect((said.data ?? said).staysLive).toEqual([])
   expect(await live()).toBe(0)
 
-  const back = await place.run('admin', 'site', 'revert', '--last')
+  const { items } = JSON.parse((await place.run('admin', 'changes', '-o', 'json')).out)
+  const back = await place.run('admin', 'revert', items[0].id, '--yes')
   expect(back.code, back.err).toBe(0)
   expect(await live()).toBe(before)
 })

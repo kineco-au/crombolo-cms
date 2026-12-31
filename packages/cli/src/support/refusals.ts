@@ -10,7 +10,7 @@ import { approvalHint } from './acting.ts'
 
 /** Story 669: a covered page's refusal, naming the flag that makes the change in a workspace. */
 export const COVERED_HINT =
-  'Add --workspace <name> to make the change in a workspace, opened if there is none.'
+  'Add --workspace <name> to make the change in a workspace, with --new where there is none of that name.'
 
 /** The words a refusal is given in: with `--workspace` named, where a workspace takes the change. */
 export const refusalWords = (result: {

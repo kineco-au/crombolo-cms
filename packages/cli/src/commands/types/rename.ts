@@ -35,13 +35,14 @@ export default class TypesRename extends TypesCommand {
       options: [...TYPE_KINDS, 'data'],
     }),
   }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = renameSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesRename)
-    const config = await this.typesIn(flags.workspace)
+    const config = await this.typesNaming(flags, args.alias)
     if (isDataType(config, args.alias, flags.kind)) {
       const found = findDataType(config, args.alias)
       const from = found.dataType.alias

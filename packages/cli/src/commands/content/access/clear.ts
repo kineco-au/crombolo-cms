@@ -1,7 +1,7 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { acceptFlag } from '../../../support/accept.ts'
-import { heldIn, workspaceFlag } from '../../../support/in-workspace.ts'
+import { changeFlags, heldIn } from '../../../support/in-workspace.ts'
 import { accessFields, describeAccess, withMembers } from '../../../support/members.ts'
 import { profileFlags } from '../../../support/remote.ts'
 
@@ -14,7 +14,7 @@ export default class ContentAccessClear extends BaseCommand {
       description: 'the page: a path or a uuid; a uuid on a hosted site',
     }),
   }
-  static override flags = { accept: acceptFlag, workspace: workspaceFlag, ...profileFlags }
+  static override flags = { accept: acceptFlag, ...changeFlags, ...profileFlags }
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

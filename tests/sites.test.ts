@@ -66,7 +66,7 @@ describe('the sites', () => {
       for (const [name, range] of Object.entries(manifest.dependencies))
         if (name.startsWith('@crombolo/')) expect(range).toBe('workspace:*')
       // Its content is its files (stories 164, 167), applied once for each change to them.
-      expect(manifest.scripts.start).toBe('crombolo start --bundle . --publish')
+      expect(manifest.scripts.start).toBe('crombolo start --bundle .')
       expect(existsSync(join(site.dir, 'content', 'pages'))).toBe(true)
     },
   )

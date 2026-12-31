@@ -2,17 +2,18 @@
  * Story 846 from the command line: a media item's versions listed, compared, restored and
  * deleted, and what earlier files take, in a site folder and with --profile.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite, serveSite } from './support/local-site.ts'
+import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
 import { brochureTs, DE, EN, picture } from './support/media-languages.ts'
 import { movingSite } from './support/media-moves.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
@@ -28,7 +29,7 @@ interface History {
     files: Array<{ culture: string | null; src: string; name: string; kept: boolean }>
   }>
 }
-const { confirmation_required, not_found, refused, usage } = ERROR_KINDS
+const { confirmation_required, not_found, refused } = ERROR_KINDS
 
 const json = async <T>(run: Go, ...args: string[]): Promise<T> => {
   const done = await run([...args, '-o', 'json'])
@@ -132,7 +133,7 @@ async function story(run: Go, file: (src: string) => string, ref: string) {
 
 describe('in a site folder', () => {
   let here: LocalSite
-  const run = (args: string[]) => cli(here, args)
+  const run = (args: string[]) => cliLive(here, args)
   beforeAll(async () => {
     here = localSite('media-history-cli')
     writeFiles(here.dir, {
@@ -204,7 +205,7 @@ describe('on a hosted site, with --profile', () => {
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
     writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "${origin}"\n`)
     return (args) =>
-      commandBeside([...args, '--profile', 'prod'], {
+      commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,
@@ -237,7 +238,7 @@ describe('on a hosted site, with --profile', () => {
       '/Hours',
     )
     const elsewhere = await run(['media', 'history', '/Hours', '--workspace', 'Spring'])
-    expect(elsewhere.code).toBe(usage.exitCode)
+    expect(elsewhere.code).toBe(not_found.exitCode)
   })
 
   test('a site from before media had a history is told apart, and is not asked', async () => {

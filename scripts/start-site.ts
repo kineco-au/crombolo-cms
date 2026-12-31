@@ -173,7 +173,7 @@ console.log(
 )
 
 /** `--bundle .` applies the site's content files once per change to them, and says so. */
-const startArgs = seeded ? ['--bundle', '.', '--publish'] : []
+const startArgs = seeded ? ['--bundle', '.'] : []
 const passThrough = args.filter(
   (arg) =>
     arg.startsWith('--') &&

@@ -19,11 +19,11 @@ export default page(contentPage, {
 bunx crombolo site build . --out ../site-bundle
 </code></pre>
 <p>On the server, <code>start</code> applies the bundle and serves the site:</p>
-<pre><code class="language-sh">bunx crombolo start --bundle ../site-bundle --publish
+<pre><code class="language-sh">bunx crombolo start --bundle ../site-bundle
 </code></pre>
 <p>Run it again with nothing changed and nothing is applied; build a changed bundle and only the changes are.</p>
 <p><strong>As a deploy.</strong> With a profile for the site (<a href="/documentation/guides/remotes">Remotes</a>), <code>site deploy</code> sends the site as it is committed: its content, definitions and code, checked first, then applied, then the remote restarted:</p>
-<pre><code class="language-sh">bunx crombolo site deploy --profile production --publish
+<pre><code class="language-sh">bunx crombolo site deploy --profile production
 </code></pre>
 <p><strong>As a push.</strong> <code>push</code> replaces a remote environment with this one, content and all, after you confirm it by name:</p>
 <pre><code class="language-sh">bunx crombolo push --to staging --dry-run
@@ -187,11 +187,11 @@ bunx crombolo upgrade ledger               # every migration, schema sync and im
 bunx crombolo site build . --out ../site-bundle
 </code></pre>
 <p>On the server, <code>start</code> applies the bundle and serves the site:</p>
-<pre><code class="language-sh">bunx crombolo start --bundle ../site-bundle --publish
+<pre><code class="language-sh">bunx crombolo start --bundle ../site-bundle
 </code></pre>
 <p>Run it again with nothing changed and nothing is applied; build a changed bundle and only the changes are.</p>
 <p><strong>As a deploy.</strong> With a profile for the site (<a href="/es/documentacion/guias/remotes">Remotes</a>), <code>site deploy</code> sends the site as it is committed: its content, definitions and code, checked first, then applied, then the remote restarted:</p>
-<pre><code class="language-sh">bunx crombolo site deploy --profile production --publish
+<pre><code class="language-sh">bunx crombolo site deploy --profile production
 </code></pre>
 <p><strong>As a push.</strong> <code>push</code> replaces a remote environment with this one, content and all, after you confirm it by name:</p>
 <pre><code class="language-sh">bunx crombolo push --to staging --dry-run

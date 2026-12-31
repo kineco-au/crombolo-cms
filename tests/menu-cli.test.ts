@@ -3,9 +3,10 @@
  * name the menu by its alias and an item by its labels from the top, or its key:
  * a page, a media item, an address and a heading added, items moved with the
  * items below them, removed the same way, each item's key and what was not
- * touched kept. A draft changes neither a template's `menu()` nor the Delivery
+ * touched kept. A workspace changes neither a template's `menu()` nor the Delivery
  * API's `menus/{alias}`; once published, both follow the new order and nesting.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,7 +15,8 @@ import { currentSchemaState, DocumentRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { ORIGIN } from './support/harness.ts'
-import { cli, type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 
 /** Draws the main menu as `label=url`, items below in brackets. */
 const VIEW = `const draw = (items) => items.map((i) => i.label + '=' + (i.url ?? '-') + (i.children.length ? '[' + draw(i.children) + ']' : '')).join('|')
@@ -49,13 +51,17 @@ const labels = (items: Item[]): string =>
 
 describe('content menu', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  /** The menu's items are changed and read in one workspace, until it is published. */
+  let there: string[] = []
+  const run = (...args: string[]) =>
+    cliLive(here, [...args, ...(args[0] === 'content' && args[1] === 'menu' ? there : [])])
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
     return done
   }
-  const show = () => json<Shown>(run('content', 'menu', 'show', 'main', '-o', 'json'))
+  const show = (where = there) =>
+    json<Shown>(cliLive(here, ['content', 'menu', 'show', 'main', '-o', 'json', ...where]))
 
   /** What the site's template and the Delivery API answer, from a server booted now. */
   async function served() {
@@ -91,7 +97,7 @@ describe('content menu', () => {
       ['content', 'new', '/Home/About/Team', '--type', 'contentPage'],
       ['content', 'new', '/Home/Contact', '--type', 'contentPage'],
       ['content', 'publish', '/Home', '--descendants'],
-      ['content', 'new', 'library:/Main', '--type', 'menu', '--set', 'alias=main', '--publish'],
+      ['content', 'new', 'library:/Main', '--type', 'menu', '--set', 'alias=main'],
     ])
       ok(...args)
     await withSiteDb(here, async (db) => {
@@ -109,12 +115,15 @@ describe('content menu', () => {
       })
     })
   }, 180_000)
+  beforeAll(() => {
+    there = ['--workspace', 'Menu']
+  })
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   test('adds a page, an address, a media item and a heading, under and before others', () => {
     const first = ok('content', 'menu', 'add', 'main', '/Home', '--label', 'Start')
     expect(first.out).toContain('added "Start"')
-    expect(first.out).toContain('crombolo content publish library:/Main')
+    expect(first.out).toContain('In the workspace "Menu"')
     expect(first.out).not.toMatch(UUID)
     ok('content', 'menu', 'add', 'main', '/Home/About')
     ok('content', 'menu', 'add', 'main', '/Home/About/Team', '--under', 'About')
@@ -154,7 +163,7 @@ describe('content menu', () => {
       link: { to: 'https://example.org/shop' },
     })
     expect(shown.items.find((i) => i.label === 'Guide')?.key).toBe(media.item)
-    expect(shown.changes).toBe(true)
+    expect(labels(show([]).items)).toBe('')
 
     const text = ok('content', 'menu', 'show', 'main').out
     expect(text).toContain('Start  → /Home')
@@ -163,7 +172,7 @@ describe('content menu', () => {
     expect(text).not.toMatch(UUID)
   }, 120_000)
 
-  test('a draft changes neither the template nor the Delivery API', async () => {
+  test('a workspace changes neither the template nor the Delivery API', async () => {
     const { page, api } = await served()
     expect(page).toBe('<main></main>')
     expect(api.items).toEqual([])
@@ -209,8 +218,9 @@ describe('content menu', () => {
   }, 120_000)
 
   test('once published, the template and the Delivery API follow the new order and nesting', async () => {
-    ok('content', 'menu', 'remove', 'main', 'Guide', '--publish')
-    expect(show().changes).toBe(false)
+    ok('content', 'menu', 'remove', 'main', 'Guide')
+    ok('workspace', 'publish', 'Menu', '--yes')
+    expect(show([])).toMatchObject({ changes: false })
     const { page, api } = await served()
     expect(page).toBe(
       '<main>Start=/|Team=/about/team|About=/about[More=-[Contact=/contact]]|Shop=https://example.org/shop</main>',

@@ -25,10 +25,10 @@ import {
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { aboutMain } from './support/about-main.ts'
-import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { cli, localSite, serveSite } from './support/local-site.ts'
+import { localSite, serveSite } from './support/local-site.ts'
 import { memorySearch } from './support/memory-search.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -396,7 +396,7 @@ describe('from the command line', () => {
     const here = localSite('search-cli')
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
     writeFiles(here.dir, FILES)
-    expect(cli(here, ['types', 'sync']).code).toBe(0)
+    expect(cliLive(here, ['types', 'sync']).code).toBe(0)
     const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const page = pages(h)
@@ -406,7 +406,7 @@ describe('from the command line', () => {
     } finally {
       await h.db.close()
     }
-    const found = cli(here, [
+    const found = cliLive(here, [
       'search',
       'harbour',
       '--tag',
@@ -421,8 +421,8 @@ describe('from the command line', () => {
       total: 1,
       items: [{ name: 'Ferry', contentType: 'news', excerpt: 'The harbour' }],
     })
-    expect(cli(here, ['search', 'harbour']).out).toContain('2 of 2')
-    const exit = (...args: string[]) => cli(here, ['search', 'harbour', ...args])
+    expect(cliLive(here, ['search', 'harbour']).out).toContain('2 of 2')
+    const exit = (...args: string[]) => cliLive(here, ['search', 'harbour', ...args])
     expect(exit('--tag', 'ferries').code).toBe(ERROR_KINDS.usage.exitCode)
     expect(exit('--from', 'soon').code).toBe(ERROR_KINDS.usage.exitCode)
     expect(exit('--count', 'published:soon').code).toBe(ERROR_KINDS.usage.exitCode)
@@ -433,16 +433,24 @@ describe('from the command line', () => {
     expect(counted.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(counted.err).toContain('gives no counts')
 
-    const queued = cli(here, ['index', 'clear', '--queue-only', '-o', 'json'])
+    const queued = cliLive(here, ['index', 'clear', '--queue-only', '-o', 'json'])
     expect(JSON.parse(queued.out)).toEqual({ pages: 0, pending: 2 })
-    const cleared = cli(here, ['index', 'clear', '-o', 'json'])
+    const cleared = cliLive(here, ['index', 'clear', '-o', 'json'])
     expect(JSON.parse(cleared.out)).toEqual({ pages: 2, pending: 0 })
 
-    const out = cli(here, ['types', 'property', 'update', 'news', 'topics', '--site-search', 'off'])
+    const out = cliLive(here, [
+      'types',
+      'property',
+      'update',
+      'news',
+      'topics',
+      '--site-search',
+      'off',
+    ])
     expect(out.code, out.err).toBe(0)
-    expect(cli(here, ['types', 'update', 'article', '--no-site-search']).code).toBe(0)
-    expect(cli(here, ['index', 'rebuild']).code).toBe(0)
-    const after = cli(here, ['search', 'harbour', '-o', 'json'])
+    expect(cliLive(here, ['types', 'update', 'article', '--no-site-search']).code).toBe(0)
+    expect(cliLive(here, ['index', 'rebuild']).code).toBe(0)
+    const after = cliLive(here, ['search', 'harbour', '-o', 'json'])
     expect(JSON.parse(after.out).items.map((i: { name: string }) => i.name)).toEqual(['Ferry'])
     expect(exit('--tag', 'topics=ferries').err).toContain('there is audience')
   }, 120_000)
@@ -469,7 +477,7 @@ describe('from the command line', () => {
       await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'search' })
     ).json()) as { token: string }
     const run = async (...args: string[]) => {
-      return commandBeside(['search', ...args, '--profile', 'prod'], {
+      return commandBesideLive(['search', ...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,

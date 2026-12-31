@@ -1,13 +1,21 @@
 /**
- * Story 785: the command line on the publishing request. `--dry-run` with `--merge` says what
- * the site would do, writing nothing, as it does on `content publish` and `content unpublish`.
+ * What the command line does to a page goes live as its workspace is published, and no other way
+ * (story 1120): brought back, taken down, with the pages below, and not where it is covered or
+ * whoever asks may not publish it. Each way there was before is refused with what to write.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { ObjectTypes } from '@crombolo/core'
-import { DocumentRepository, resolveNodeRef, WorkspaceRepository } from '@crombolo/data'
+import {
+  DocumentRepository,
+  resolveNodeRef,
+  UserGroupRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { ADMIN } from './support/harness.ts'
+import type { Ran } from './support/command.ts'
+import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
   keepSignIn,
@@ -19,43 +27,42 @@ import {
 } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
-const NOTE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+const type = (
+  alias: string,
+  name: string,
+  children = '',
+) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-export const note = pageType({
-  name: 'Note',
+export const ${alias} = pageType({
+  name: '${name}',
   allowAtRoot: true,
-  properties: { body: { type: textstring, name: 'Body' } },
-})
-`
-const RULE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
-
-export const rule = pageType({
-  name: 'Rule',
-  allowAtRoot: true,
-  properties: { reason: { type: textstring, name: 'Reason', mandatory: true } },
+  ${children}properties: { body: { type: textstring, name: 'Body' } },
 })
 `
 
-type Run = { code: number | null; out: string; err: string }
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { notice } from '../../components/content-types/notice.type.ts'
 
-describe('the command line on the publishing request (story 785)', () => {
+export const legalReview = workflow({
+  name: 'Legal',
+  appliesTo: { contentTypes: [notice] },
+  stages: [{ alias: 'legal', name: 'Legal', approvers: ['legal'], sendBack: 'editor' }],
+})
+`
+
+describe('publishing what the command line changed', () => {
   let here: LocalSite
-  const base = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const on = { ...base, CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
-  const run = (...args: string[]) => cli(here, args, on)
-  const ok = (done: Run) => {
+  const run = (...args: string[]) => cli(here, args, { CROMBOLO_CLI_ACCESS: 'sign-in' })
+  const as = async (login: string) => keepSignIn(here, await sessionFor(here, login))
+  const ok = (done: Ran) => {
     expect(done.code, done.out + done.err).toBe(0)
     return done
   }
-  const page = (path: string) =>
+  const live = (path: string) =>
     withSiteDb(here, async (db) => {
       const found = await resolveNodeRef(db, [ObjectTypes.Document], path)
-      if (!found.ok) throw new Error(`${path} is not in Main`)
-      const docs = new DocumentRepository(db)
-      return {
-        published: (await docs.byKey(found.node.key))?.published === true,
-        schedule: await docs.scheduleEntries(found.node.key),
-      }
+      if (!found.ok) return undefined
+      return (await new DocumentRepository(db).byKey(found.node.key))?.published === true
     })
   const workspaces = () =>
     withSiteDb(here, async (db) =>
@@ -65,110 +72,103 @@ describe('the command line on the publishing request (story 785)', () => {
   beforeAll(async () => {
     here = localSite('publishing-cli')
     writeFiles(here.dir, {
-      'components/content-types/note.type.ts': NOTE,
-      'components/content-types/rule.type.ts': RULE,
+      'components/content-types/note.type.ts': type(
+        'note',
+        'Note',
+        'get allowChildren() {\n    return [note, notice]\n  },\n  ',
+      ).replace('export const', "import { notice } from './notice.type.ts'\n\nexport const"),
+      'components/content-types/notice.type.ts': type('notice', 'Notice'),
+      'components/workflows/legalReview.ts': WORKFLOW,
     })
-    expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here, { workspaces: true }, {}, { writesMain: '1120' })
-    await h.db.close()
-    await keepSignIn(here, await sessionFor(here, ADMIN.username))
-    ok(
-      cli(
-        here,
-        ['content', 'new', '/Hours', '--type', 'note', '--set', 'body=Nine', '--publish'],
-        base,
-      ),
-    )
+    ok(cli(here, ['types', 'sync']))
+    const h = await serveSite(here)
+    try {
+      const groups = new UserGroupRepository(h.server.db)
+      const writer = (await groups.byAlias('writer')) as NonNullable<
+        Awaited<ReturnType<typeof groups.byAlias>>
+      >
+      await groups.save({
+        ...writer,
+        key: crypto.randomUUID(),
+        alias: 'legal',
+        name: 'legal',
+        sections: [...writer.sections],
+      })
+      for (const group of ['editor', 'writer'])
+        await signInAsGroup(h, group, `${group}@example.com`)
+    } finally {
+      await h.db.close()
+    }
+    await as(ADMIN.username)
+    const first = ['--workspace', 'First', '--new']
+    ok(run('content', 'new', '/Hours', '--type', 'note', '--set', 'body=Nine', ...first))
+    ok(run('content', 'new', '/Hours/Holidays', '--type', 'note', ...first))
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('a page made in a workspace goes live with its merge; one made in Main is a draft', async () => {
-    ok(run('content', 'new', '/Offers', '--type', 'note', '--workspace', 'Spring'))
-    ok(run('workspace', 'publish', 'Spring', '--yes'))
-    expect((await page('/Offers')).published).toBe(true)
-    ok(cli(here, ['content', 'new', '/Prices', '--type', 'note'], base))
-    expect((await page('/Prices')).published).toBe(false)
+  test('what is made in a workspace is live once that is published, and not before', async () => {
+    expect(await live('/Hours')).toBeUndefined()
+    ok(run('workspace', 'publish', 'First', '--yes'))
+    expect([await live('/Hours'), await live('/Hours/Holidays')]).toEqual([true, true])
   }, 120_000)
 
-  test('--dry-run with --merge says what the site would do, writing nothing', async () => {
-    const before = await workspaces()
-    const dry = ok(
-      run(
-        'content',
-        'update',
-        '/Prices',
-        '--set',
-        'body=Ten',
-        '--publish',
-        '--to-main',
-        '--dry-run',
-      ),
-    )
-    expect(dry.out).toContain('would save')
-    expect(dry.out).toContain('It would go into Main from a workspace.')
-    expect(await workspaces()).toEqual(before)
-    expect((await page('/Prices')).published).toBe(false)
-  }, 120_000)
+  test.each([
+    [['content', 'update', '/Hours', '--set', 'body=Ten', '--to-main'], '--to-main'],
+    [['content', 'update', '/Hours', '--set', 'body=Ten', '--publish'], '--publish'],
+    [['content', 'publish', '/Hours', '--to-main', '--dry-run'], '--to-main'],
+    [['content', 'publish', '/Hours', '--at', '2099-01-01T09:00:00Z'], '--at'],
+    [['content', 'unpublish', '/Hours', '--to-main'], '--to-main'],
+  ])(
+    '%p is refused with what to write instead',
+    async (args, flag) => {
+      const before = await workspaces()
+      const refused = run(...args)
+      expect(refused.code).toBe(ERROR_KINDS.usage.exitCode)
+      expect(refused.err).toContain(`${flag} has gone.`)
+      expect(refused.err).toContain('crombolo workspace publish')
+      expect(await workspaces()).toEqual(before)
+      expect(ok(run('content', 'show', '/Hours')).out).toContain('Nine')
+    },
+    60_000,
+  )
 
-  test('--dry-run with --merge is refused what the change itself is (story 1019)', async () => {
-    ok(cli(here, ['content', 'new', '/Rule', '--type', 'rule'], base))
+  test('a dry run says what it would do, opening and writing nothing', async () => {
     const before = await workspaces()
-    const args = ['content', 'update', '/Rule', '--name', 'Law', '--publish', '--to-main']
-    const [dry, real] = [run(...args, '--dry-run'), run(...args)]
-    expect(real.code).not.toBe(0)
-    expect(real.err).toContain('reason')
-    expect([dry.code, dry.err]).toEqual([real.code, real.err])
+    const into = ['--workspace', 'Tried', '--new', '--dry-run']
+    expect(ok(run('content', 'unpublish', '/Hours', ...into)).out).toContain('would take down')
+    const saved = ok(run('content', 'update', '/Hours', '--set', 'body=Ten', ...into))
+    expect(saved.out).toContain('Nothing was changed (--dry-run).')
     expect(await workspaces()).toEqual(before)
   }, 120_000)
 
-  test("--merge is recorded as the command line's: its workspace and its writes, the merge as the site's", async () => {
-    const last = await withSiteDb(here, async (db) =>
-      Number(
-        (
-          await db.q
-            .selectFrom('audit_entry')
-            .select((eb) => eb.fn.max('id').as('n'))
-            .executeTakeFirstOrThrow()
-        ).n ?? 0,
-      ),
-    )
-    ok(run('content', 'update', '/Hours', '--set', 'body=Ten', '--publish', '--to-main'))
-    const entries = await withSiteDb(here, (db) =>
-      db.q
-        .selectFrom('audit_entry')
-        .select(['action', 'source', 'entity_type', 'detail'])
-        .where('id', '>', last)
-        .orderBy('id')
-        .execute(),
-    )
-    const sourceOf = (action: string, type: string) =>
-      entries.filter((e) => e.action === action && e.entity_type === type).map((e) => e.source)
-    expect(sourceOf('Open', 'Workspace')).toEqual(['cli'])
-    expect(sourceOf('Publish', 'Workspace')).toEqual(['request'])
-    const writes = entries.filter((e) =>
-      String(e.detail ?? '').startsWith('In the workspace "Hours"'),
-    )
-    expect(writes.length).toBeGreaterThan(0)
-    expect(new Set(writes.map((e) => e.source))).toEqual(new Set(['cli']))
-  }, 120_000)
+  test('a page is taken down, and brought back with those below it', async () => {
+    await as('editor@example.com')
+    const down = ['--workspace', 'Down', '--new']
+    ok(run('content', 'unpublish', '/Hours', '--descendants', ...down))
+    expect(await live('/Hours')).toBe(true)
+    ok(run('workspace', 'publish', 'Down', '--yes'))
+    expect([await live('/Hours'), await live('/Hours/Holidays')]).toEqual([false, false])
 
-  test('content publish and unpublish --dry-run ask the site, writing nothing', async () => {
-    const before = await workspaces()
-    const publish = ok(run('content', 'publish', '/Hours', '--to-main', '--dry-run'))
-    expect(publish.out).toContain('would publish "Hours"')
-    expect(publish.out).toContain('It would go into Main from a workspace.')
-    expect(publish.out).toContain('Nothing was changed (--dry-run).')
-    const down = ok(run('content', 'unpublish', '/Hours', '--to-main', '--dry-run', '--json'))
-    expect(JSON.parse(down.out)).toMatchObject({
-      pages: [{ name: 'Hours' }],
-      published: null,
-      dryRun: true,
-    })
-    const direct = run('content', 'publish', '/Hours', '--dry-run')
-    expect(direct.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(direct.err).toContain('Main takes changes only from a workspace')
-    expect(await workspaces()).toEqual(before)
-    expect((await page('/Prices')).published).toBe(false)
-    expect((await page('/Hours')).published).toBe(true)
-  }, 120_000)
+    const back = ok(
+      run('content', 'publish', '/Hours', '--descendants', '--workspace', 'Back', '--new'),
+    )
+    expect(back.out).toContain('brought back')
+    expect(await live('/Hours')).toBe(false)
+    ok(run('workspace', 'publish', 'Back', '--yes'))
+    expect([await live('/Hours'), await live('/Hours/Holidays')]).toEqual([true, true])
+  }, 180_000)
+
+  test('not published where a workflow covers it, or by somebody who may not', async () => {
+    await as('editor@example.com')
+    ok(run('content', 'new', '/Recall', '--type', 'notice', '--workspace', 'Recall', '--new'))
+    const covered = run('workspace', 'publish', 'Recall', '--yes')
+    expect(covered.code).not.toBe(0)
+    expect(covered.out + covered.err).toContain('send it for approval')
+    expect(await live('/Recall')).toBeUndefined()
+
+    await as('writer@example.com')
+    ok(run('content', 'update', '/Hours', '--set', 'body=Mine', '--workspace', 'Mine', '--new'))
+    expect(run('workspace', 'publish', 'Mine', '--yes').code).not.toBe(0)
+    expect(ok(run('content', 'show', '/Hours')).out).not.toContain('Mine')
+  }, 180_000)
 })

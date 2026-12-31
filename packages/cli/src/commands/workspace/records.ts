@@ -2,7 +2,12 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { problemOf } from '../../remote/client.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 
 interface Listed {
   /** `entry`, `member`, `order`, `page`, or a kind of the site's own code (story 733). */
@@ -24,7 +29,7 @@ export default class WorkspaceRecords extends BaseCommand {
     '<%= config.bin %> workspace records "Spring sale" --kind member -o json',
     '<%= config.bin %> workspace records "Spring sale" --clear',
   ]
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     kind: Flags.string({

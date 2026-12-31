@@ -56,7 +56,7 @@ export default media({
 <h2 id="commands">Commands</h2>
 <pre><code class="language-bash">crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply --publish          # apply it, and publish it
+crombolo site apply          # apply it, and publish it
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 </code></pre>
@@ -64,11 +64,15 @@ crombolo start --bundle .                # apply it before serving, once for eac
 <p>A site made before the <code>content/</code> folder had its files under <code>seed/</code>. Move them with <code>git mv seed content &amp;&amp; git mv content/content content/pages</code>.</p>
 <h2 id="pages-from-the-command-line">Pages from the command line</h2>
 <p>The same shorthand makes and changes pages without a file. These commands write to the site&#39;s database as the back office does, so a page made this way is edited in the back office like any other:</p>
-<pre><code class="language-bash">crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open from **7am**.&quot;
-crombolo content update &quot;/Home/Visit us&quot; --set-file body=visit.md --publish
-crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough
-crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot;
-crombolo content block move /Home blocks sourdough --first
+<pre><code class="language-bash">crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open from **7am**.&quot; \\
+  --workspace &quot;My changes&quot; --new
+crombolo content update &quot;/Home/Visit us&quot; --set-file body=visit.md --workspace &quot;My changes&quot; --new
+crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough \\
+  --workspace &quot;My changes&quot; --new
+crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot; \\
+  --workspace &quot;My changes&quot; --new
+crombolo content block move /Home blocks sourdough --first --workspace &quot;My changes&quot; --new
+crombolo workspace publish &quot;My changes&quot; --yes
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 </code></pre>
 <p>A page made by <code>content new</code> has the key a content file at its path would, so the same command makes the same page in every environment. <code>crombolo content export --root /Home</code> writes pages made this way out as content files, to ship with the site.</p>
@@ -80,7 +84,7 @@ crombolo content show /Home                     # its values, and its blocks wit
 <p><code>crombolo site build</code> turns a site directory into a bundle carrying its schema, views, styles and content files. A bare site becomes that site with <code>start --bundle</code>. This is how the demos start:</p>
 <pre><code class="language-bash">crombolo init --name &quot;Harbourstone&quot;
 crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
-crombolo start --bundle ./harbourstone-bundle --publish
+crombolo start --bundle ./harbourstone-bundle
 </code></pre>`,
     },
     'es-ES': {
@@ -130,7 +134,7 @@ export default media({
 <h2 id="commands">Commands</h2>
 <pre><code class="language-bash">crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply --publish          # apply it, and publish it
+crombolo site apply          # apply it, and publish it
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 </code></pre>
@@ -138,11 +142,15 @@ crombolo start --bundle .                # apply it before serving, once for eac
 <p>A site made before the <code>content/</code> folder had its files under <code>seed/</code>. Move them with <code>git mv seed content &amp;&amp; git mv content/content content/pages</code>.</p>
 <h2 id="pages-from-the-command-line">Pages from the command line</h2>
 <p>The same shorthand makes and changes pages without a file. These commands write to the site&#39;s database as the back office does, so a page made this way is edited in the back office like any other:</p>
-<pre><code class="language-bash">crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open from **7am**.&quot;
-crombolo content update &quot;/Home/Visit us&quot; --set-file body=visit.md --publish
-crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough
-crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot;
-crombolo content block move /Home blocks sourdough --first
+<pre><code class="language-bash">crombolo content new &quot;/Home/Visit us&quot; --type contentPage --set title=&quot;Visit us&quot; --set body=&quot;Open from **7am**.&quot; \\
+  --workspace &quot;My changes&quot; --new
+crombolo content update &quot;/Home/Visit us&quot; --set-file body=visit.md --workspace &quot;My changes&quot; --new
+crombolo content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough \\
+  --workspace &quot;My changes&quot; --new
+crombolo content block update /Home blocks sourdough --set detail=&quot;Three days from starter to loaf.&quot; \\
+  --workspace &quot;My changes&quot; --new
+crombolo content block move /Home blocks sourdough --first --workspace &quot;My changes&quot; --new
+crombolo workspace publish &quot;My changes&quot; --yes
 crombolo content show /Home                     # its values, and its blocks with their aliases and keys
 </code></pre>
 <p>A page made by <code>content new</code> has the key a content file at its path would, so the same command makes the same page in every environment. <code>crombolo content export --root /Home</code> writes pages made this way out as content files, to ship with the site.</p>
@@ -154,7 +162,7 @@ crombolo content show /Home                     # its values, and its blocks wit
 <p><code>crombolo site build</code> turns a site directory into a bundle carrying its schema, views, styles and content files. A bare site becomes that site with <code>start --bundle</code>. This is how the demos start:</p>
 <pre><code class="language-bash">crombolo init --name &quot;Harbourstone&quot;
 crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
-crombolo start --bundle ./harbourstone-bundle --publish
+crombolo start --bundle ./harbourstone-bundle
 </code></pre>`,
     },
   },

@@ -288,7 +288,7 @@ describe('a Next.js front end (story 208)', () => {
     expect(template.next).toBe(true)
     const files = scaffoldFiles({ template })
     const manifest = JSON.parse(at(files, 'package.json')?.text ?? '{}')
-    expect(manifest.scripts['dev:cms']).toBe('crombolo start --bundle . --publish')
+    expect(manifest.scripts['dev:cms']).toBe('crombolo start --bundle .')
     // The site in sites/ runs the same as the one it scaffolds.
     const own = JSON.parse(readFileSync(join(ROOT, 'sites/harbourstone-next/package.json'), 'utf8'))
     expect(own.scripts['dev:cms']).toBe(manifest.scripts['dev:cms'])
@@ -342,9 +342,9 @@ describe('a single-page app (story 347)', () => {
     const site = JSON.parse(at(files, 'package.json')?.text ?? '{}')
     expect(site.workspaces).toEqual(['web'])
     expect(site.scripts).toMatchObject({
-      start: 'crombolo start --bundle . --publish',
+      start: 'crombolo start --bundle .',
       dev: 'bun dev.ts',
-      'dev:cms': 'crombolo start --bundle . --publish',
+      'dev:cms': 'crombolo start --bundle .',
       members: 'bun members.ts',
       serve: 'bun serve.ts',
     })
@@ -522,7 +522,7 @@ describe('what init writes', () => {
     const manifest = JSON.parse(files.find((f) => f.path === 'package.json')?.text ?? '{}') as {
       scripts: Record<string, string>
     }
-    expect(manifest.scripts.start).toBe('crombolo start --bundle . --publish')
+    expect(manifest.scripts.start).toBe('crombolo start --bundle .')
   })
 
   test('lets a template win over the file it would otherwise scaffold', () => {

@@ -2,6 +2,7 @@
  * Story 790 at the command line: a release made with its workspaces, a conflict between them
  * settled, given a time and taken off it, and published as one; as the walkthrough does it.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,13 +17,14 @@ import {
   takesOf,
 } from '../packages/cli/src/support/releases.ts'
 import { byTime, goLiveWords } from '../packages/cli/src/support/workspace-requests.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const AT = '2090-03-01T09:00:00Z'
 let site: LocalSite
 
-const run = (...args: string[]) => cli(site, args)
+const run = (...args: string[]) => cliLive(site, args)
 const ok = (...args: string[]) => {
   const done = run(...args)
   expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
@@ -61,7 +63,7 @@ export const contentPage = pageType({
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   ok('types', 'sync')
-  ok('content', 'new', '/Home', '--type', 'contentPage', '--publish')
+  ok('content', 'new', '/Home', '--type', 'contentPage')
   ok('workspace', 'open', 'Spring menu')
   ok(
     ...['content', 'update', '/Home', '--workspace', 'Spring menu'],

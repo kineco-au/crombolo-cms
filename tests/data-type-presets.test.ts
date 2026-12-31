@@ -6,6 +6,7 @@
  * it back as sent, and renders it, as `every-editor.test.ts` does for the seeded
  * data types.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,8 +17,8 @@ import {
   presetDataType,
   type SchemaDataType,
 } from '@crombolo/schema'
-import { commandBeside } from './support/command.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -146,7 +147,7 @@ describe('every data type preset, from the command line', () => {
     CROMBOLO_LOG_TO_CONSOLE: 'false',
   })
   const cli = async (site: string, ...args: string[]) => {
-    const { out, err, code } = await commandBeside(args, { cwd: site, env: env(site) })
+    const { out, err, code } = await commandBesideLive(args, { cwd: site, env: env(site) })
     return { code, out: out + err }
   }
   const fileName = (alias: string) => `${alias}.type.ts`

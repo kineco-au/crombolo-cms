@@ -232,7 +232,7 @@ describe(`files an import deletes (${dialectUnderTest}, story 837)`, () => {
     ])
 
     const brings = 'components/shared/brought.tsx'
-    const bring = async (name: string, text: string) => {
+    const bring = async (name: string | undefined, text: string) => {
       const staged = await s.apply(await deployment(s.h, (files) => files.set(brings, text)), {
         workspace: name,
         deleteFiles: [{ path: 'components/shared/none.tsx' }],
@@ -240,7 +240,7 @@ describe(`files an import deletes (${dialectUnderTest}, story 837)`, () => {
       return staged.body.workspace?.key as string
     }
     // Published as it came, nobody has changed it.
-    const first = await bring('First', 'export const one = 1\n')
+    const first = await bring(undefined, 'export const one = 1\n')
     const published = await s.publish(first)
     expect(published.status, published.says).toBe(200)
     const known = await s.apply(await deployment(s.h, without(brings)), {
@@ -432,7 +432,8 @@ export const card = blockType({
   test('published at once it is not, until what it takes away is accepted', async () => {
     const s = await site({ config: { mainWorkspaceOnly: true } })
     const staged = await s.apply(await deployment(s.h, without(OLD_ROUTE)), {
-      toMain: true,
+      workspace: undefined,
+      deploys: true,
       deleteFiles: [sent(OLD_ROUTE)],
     })
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)

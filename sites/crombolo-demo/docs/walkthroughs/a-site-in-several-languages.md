@@ -34,8 +34,10 @@ bunx crombolo languages add de-DE --fallback en-US
 Let a page, and its title, be written once for each language.
 
 ```sh
-bunx crombolo types update contentPage --vary-by-culture
-bunx crombolo types property update contentPage title --vary-by-culture
+bunx crombolo types update contentPage --vary-by-culture --workspace "My changes" --new
+bunx crombolo types property update contentPage title --vary-by-culture \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `varies by language`, first for the page, then for its title.
@@ -57,7 +59,9 @@ bunx crombolo domains set /Home --host /fr=fr-FR --host /de=de-DE
 Give the home page a French name and title, and publish them.
 
 ```sh
-bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil --publish
+bunx crombolo content update /Home --culture fr-FR --name Accueil --set title=Accueil \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `saved  /Home`, `named "Accueil"`, then `published`. The English page is left as it was.

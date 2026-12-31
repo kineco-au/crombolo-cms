@@ -9,7 +9,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Db, UserGroupRepository } from '@crombolo/data'
 import { type CromboloConfig, siteDocumentOperations } from '@crombolo/server'
-import { commandBeside, type Ran } from './command.ts'
+import type { Ran } from './command.ts'
 import { CONTENT_SITE } from './content-site.ts'
 import { ADMIN, signInAsGroup } from './harness.ts'
 import { hostedContent } from './hosted-content.ts'
@@ -21,6 +21,7 @@ import {
   sessionFor,
   withSiteDb,
 } from './local-site.ts'
+import { commandBesideLive } from './published.ts'
 import { writeFiles } from './schema-files.ts'
 import { BULLETIN, bulletinLive, DE, valuesSaid } from './two-languages.ts'
 
@@ -78,7 +79,7 @@ export async function folderSite(
     join(here.dir, 'crombolo.config.ts'),
     `export default ${JSON.stringify({ workspaces: true, ...config })}\n`,
   )
-  const command = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
+  const command = (...args: string[]) => commandBesideLive(args, { cwd: here.dir, env: here.env() })
   const synced = await command('types', 'sync')
   expect(synced.code, synced.err).toBe(0)
   const h = await serveSite(here, { workspaces: true }, {}, { eachPublished: true })

@@ -16,6 +16,8 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { describeDatabase } from '@crombolo/server'
+import type { Ran } from '../../support/command.ts'
+import { commandLive, publishedBeside } from '../../support/published.ts'
 import { API, BackOffice, SECURITY } from './back-office.ts'
 import { type SiteDatabase, siteDatabase } from './database.ts'
 import { Visitor } from './visitor.ts'
@@ -25,7 +27,7 @@ const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
 export const ADMIN_LOGIN = 'admin@crombolo.local'
 const PASSWORD = 'integration-password'
 
-export type Run = { code: number | null; out: string; err: string }
+export type Run = Ran
 
 export class StartedSite extends BackOffice {
   proc: ReturnType<typeof Bun.spawn> | undefined
@@ -85,8 +87,16 @@ export class StartedSite extends BackOffice {
 
   #credentials = (login: string) => join(this.dir, 'credentials', login)
 
-  /** The command line in the site's folder, as whoever was last chosen with `as`. */
-  async run(...args: string[]): Promise<Run> {
+  /**
+   * The command line in the site's folder, as whoever was last chosen with `as`; what it changes
+   * with no workspace named is published.
+   */
+  run(...args: string[]): Promise<Run> {
+    return publishedBeside(args, (each) => this.typed(...each))
+  }
+
+  /** The same, with nothing published after it. */
+  async typed(...args: string[]): Promise<Run> {
     const proc = Bun.spawn(['bun', CLI, ...args], {
       cwd: this.folder,
       env: this.environment(),
@@ -103,13 +113,8 @@ export class StartedSite extends BackOffice {
 
   /** Before the site starts, with nobody signed in: setting it up. */
   ok(...args: string[]): string {
-    const proc = Bun.spawnSync(['bun', CLI, ...args], {
-      cwd: this.folder,
-      env: this.environment(),
-      stdin: 'ignore',
-    })
-    const out = proc.stdout.toString()
-    expect(proc.exitCode, `crombolo ${args.join(' ')}\n${out}${proc.stderr.toString()}`).toBe(0)
+    const { code, out, err } = commandLive(args, { cwd: this.folder, env: this.environment() })
+    expect(code, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
     return out
   }
 

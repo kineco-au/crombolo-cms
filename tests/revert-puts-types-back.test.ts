@@ -10,6 +10,7 @@ import { currentSchemaState, type Db, Locks, TransferRunRepository } from '@crom
 import { type CromboloConfig, extractTarball, installBundleContent } from '@crombolo/server'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { replacedDirectly } from './support/direct-import.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { type Cleanup, folderSite } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
@@ -33,7 +34,7 @@ interface Way {
   revert(run: string): Promise<{ run?: string; refused?: string }>
 }
 
-/** `crombolo site import --replace` and `crombolo site revert` in the site's folder. */
+/** `crombolo site revert` in the site's folder. */
 async function commandLine(_trusted: string): Promise<Way> {
   const place = await folderSite(cleanup, {}, false)
   await place.inDb(shelved)
@@ -42,10 +43,7 @@ async function commandLine(_trusted: string): Promise<Way> {
     config: place.here.config,
     inDb: place.inDb,
     async replace(file) {
-      const done = await place.run('admin', 'site', 'import', file, '--replace', '-o', 'json')
-      expect(done.code, done.err).toBe(0)
-      const said = JSON.parse(done.out)
-      return (said.data ?? said).runId
+      return place.inDb((db) => replacedDirectly(db, place.here.config, file))
     },
     async revert(run) {
       const done = await place.run('admin', 'site', 'revert', run, '-o', 'json')
@@ -162,10 +160,7 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
     const place = await folderSite(cleanup, {}, false)
     await place.inDb(shelved)
     const way = { dir: place.here.dir, inDb: place.inDb }
-    const done = await place.run('admin', 'site', 'import', file, '--replace', '-o', 'json')
-    expect(done.code, done.err).toBe(0)
-    const said = JSON.parse(done.out)
-    const run = (said.data ?? said).runId as string
+    const run = await place.inDb((db) => replacedDirectly(db, place.here.config, file))
     rmSync(
       join(
         way.dir,

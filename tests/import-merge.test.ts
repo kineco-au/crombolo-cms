@@ -1,5 +1,5 @@
 /**
- * Story 700: under Main merge-only, an import asked to merge (`toMain: true`, `--merge`) is
+ * Story 700: under Main merge-only, an import asked to merge (`publishes: true`, `--merge`) is
  * staged and, when nothing in it is covered, merged at once as its importer; a
  * covered one is sent as before; one whose importer lacks the import's rights
  * is left, saying why; without merge-only it changes nothing. Through the exported stager.
@@ -164,7 +164,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
   test('nothing covered: merged as its importer', async () => {
     const out = await bundle()
     const h = await site('import-merge', { mainWorkspaceOnly: true })
-    const result = await imported(h, out, { toMain: true })
+    const result = await imported(h, out, { publishes: true })
     expect(result.staged).toBeTruthy()
     const staged = result.staged as NonNullable<typeof result.staged>
     expect(staged.request).toBeNull()
@@ -188,7 +188,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
   test('anything covered: sent for approval as without it', async () => {
     const out = await bundle()
     const h = await site('import-merge-covered', { mainWorkspaceOnly: true, workflow: true })
-    const result = await imported(h, out, { server: h.server, toMain: true })
+    const result = await imported(h, out, { server: h.server, publishes: true })
     expect(result.staged).toMatchObject({ request: { workflows: ['Page check'] } })
     expect(result.staged?.publishedToMain).toBeUndefined()
     expect(await roots(h)).not.toContain('Home')
@@ -200,7 +200,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     open.push(await signInAsGroup(h, 'editor', 'editor@example.com'))
     const result = await imported(h, out, {
       server: h.server,
-      toMain: true,
+      publishes: true,
       owner: 'editor@example.com',
       editable: true,
     })
@@ -221,7 +221,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
   test('without merge-only it changes nothing: written to Main as always', async () => {
     const out = await bundle()
     const h = await site('import-merge-off')
-    const result = await imported(h, out, { server: h.server, toMain: true })
+    const result = await imported(h, out, { server: h.server, publishes: true })
     expect(result.staged).toBeUndefined()
     expect(result.runId).toBeTruthy()
     expect(await roots(h)).toContain('Home')
@@ -257,12 +257,12 @@ describe(`a staged import's one database pool (story 707, ${dialectUnderTest})`,
   test('a staged import holds no more databases at once than an unstaged one', async () => {
     const out = await bundle()
     const plain = await site('import-pool-plain')
-    const unstaged = await databasesHeldBy(() => imported(plain, out, { toMain: true }))
+    const unstaged = await databasesHeldBy(() => imported(plain, out, { publishes: true }))
     expect(unstaged.result.staged).toBeUndefined()
     expect(unstaged.most).toBe(1)
 
     const h = await site('import-pool-staged', { mainWorkspaceOnly: true })
-    const staged = await databasesHeldBy(() => imported(h, out, { toMain: true }))
+    const staged = await databasesHeldBy(() => imported(h, out, { publishes: true }))
     expect(staged.result.staged?.publishedToMain?.changeId).toBeTruthy()
     expect(staged.most).toBeLessThanOrEqual(unstaged.most)
   }, 120_000)
@@ -271,11 +271,11 @@ describe(`a staged import's one database pool (story 707, ${dialectUnderTest})`,
     const out = await bundle()
     const h = await site('import-pool-shared', { mainWorkspaceOnly: true })
     const close = spyOn(h.server, 'close')
-    const shared = await databasesHeldBy(() => imported(h, out, { toMain: true }, h.server))
+    const shared = await databasesHeldBy(() => imported(h, out, { publishes: true }, h.server))
     expect(shared.result.staged?.publishedToMain?.changeId).toBeTruthy()
     expect(shared.most).toBe(0)
     const both = await databasesHeldBy(() =>
-      imported(h, out, { server: h.server, toMain: true }, h.server),
+      imported(h, out, { server: h.server, publishes: true }, h.server),
     )
     expect(both.result.staged).toBeDefined()
     expect(both.most).toBe(0)
@@ -377,7 +377,7 @@ export const section = pageType({
     const { out, p } = await sectionFile()
     const h = await site('import-merge-section', { mainWorkspaceOnly: true })
     await giveAdminsInstallCode(h)
-    const stager = importStager(h.server.config, { toMain: true })
+    const stager = importStager(h.server.config, { publishes: true })
     try {
       const result = await contentImport(h.server.config, {
         bundle: out,

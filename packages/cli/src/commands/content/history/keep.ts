@@ -25,9 +25,10 @@ export default class ContentHistoryKeep extends BaseCommand {
   }
   static override flags = {
     off: Flags.boolean({ summary: 'stop keeping it' }),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
+  static override workspaceUse = 'read' as const
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

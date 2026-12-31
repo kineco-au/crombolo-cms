@@ -34,10 +34,14 @@ bunx crombolo members groups new Customers
 Make a type for the sign-in page, then put a sign-in page and a members' page beneath the home page.
 
 ```sh
-bunx crombolo types new content-type signInPage --name "Sign-in page"
-bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage
-bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in" --publish
-bunx crombolo content new /Home/Members --type contentPage --set title=Members --publish
+bunx crombolo types new content-type signInPage --name "Sign-in page" --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child contentPage --allow-child signInPage \
+  --workspace "My changes" --new
+bunx crombolo content new "/Home/Sign in" --type signInPage --set title="Sign in" \
+  --workspace "My changes" --new
+bunx crombolo content new /Home/Members --type contentPage --set title=Members \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `created components/content-types/signInPage.tsx`, then `made /Home/Sign in (Sign-in page)` and `made /Home/Members (Page)`, each followed by `published`.
@@ -47,7 +51,9 @@ bunx crombolo content new /Home/Members --type contentPage --set title=Members -
 Let only the Customers group see the members' page. Anyone not signed in gets the sign-in page, and a member outside the group the home page.
 
 ```sh
-bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home
+bunx crombolo content access set /Home/Members --group Customers --login-page "/Home/Sign in" --no-access-page /Home \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `/Home/Members is now for Customers.` `bunx crombolo content access show /Home/Members` shows who may see it.

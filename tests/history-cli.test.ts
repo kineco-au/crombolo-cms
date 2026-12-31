@@ -2,11 +2,13 @@
  * Story 592 from the command line: `content history --culture`, `content history compare`
  * and `content rollback --culture|--property`, on a page in two languages and a Library item.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 type Run = { code: number | null; out: string; err: string }
@@ -35,7 +37,9 @@ interface Compared {
 
 describe('in a site folder, in two languages', () => {
   let here: LocalSite
-  const run = (...args: string[]) => cli(here, args)
+  /** The version live before the last three changes. */
+  let then: string
+  const run = (...args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, done.err).toBe(0)
@@ -82,7 +86,12 @@ export const localised = pageType({
       ['update', '/Home', '--culture', 'en-US', '--set', 'title=Hi'],
       ['update', '/Home', '--set', 'hero=b.jpg'],
     ]
-    for (const step of steps) ok('content', ...step)
+    for (const step of steps) {
+      ok('content', ...step)
+      if (step[0] === 'publish')
+        then = json<History>(run('content', 'history', '/Home', '-o', 'json')).versions[0]
+          ?.id as string
+    }
   }, 180_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
@@ -90,10 +99,9 @@ export const localised = pageType({
     const all = json<History>(run('content', 'history', '/Home', '-o', 'json'))
     expect(all.varies).toBe(true)
     expect(all.page.kind).toBe('document')
-    expect(all.versions[0]?.changes).toEqual([{ property: 'hero', name: 'Hero', culture: null }])
-    expect(all.versions[1]?.changes).toEqual([
-      { property: 'title', name: 'Title', culture: 'en-US' },
-    ])
+    const changed = all.versions.filter((v) => v.changes.length > 0)
+    expect(changed[0]?.changes).toEqual([{ property: 'hero', name: 'Hero', culture: null }])
+    expect(changed[1]?.changes).toEqual([{ property: 'title', name: 'Title', culture: 'en-US' }])
     expect(all.versions.find((v) => v.kind === 'publish')?.liveIn.sort()).toEqual([
       'en-US',
       'fr-FR',
@@ -111,29 +119,19 @@ export const localised = pageType({
 
   test('compare: a version against the draft in one language, and two versions', () => {
     const compared = json<Compared>(
-      run(
-        'content',
-        'history',
-        'compare',
-        '/Home',
-        'latest-published',
-        '--culture',
-        'fr-FR',
-        '-o',
-        'json',
-      ),
+      run('content', 'history', 'compare', '/Home', then, '--culture', 'fr-FR', '-o', 'json'),
     )
     expect(compared.to).toBe('draft')
     expect(compared.rows.map((r) => [r.property, r.culture, r.from, r.to])).toEqual([
       ['hero', null, 'a.jpg', 'b.jpg'],
       ['title', 'fr-FR', 'Bonjour', 'Salut'],
     ])
-    const text = ok('content', 'history', 'compare', '/Home', 'latest-published').out
+    const text = ok('content', 'history', 'compare', '/Home', then).out
     expect(text).toContain('"Bonjour"  →  "Salut"')
     const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
     const first = history.versions.at(-1)?.id as string
     const both = json<Compared>(
-      run('content', 'history', 'compare', '/Home', first, 'latest-published', '-o', 'json'),
+      run('content', 'history', 'compare', '/Home', first, then, '-o', 'json'),
     )
     expect(both.rows.some((r) => r.culture === 'fr-FR')).toBe(true)
     expect(run('content', 'history', 'compare', '/Home', '99999').code).toBe(
@@ -146,31 +144,33 @@ export const localised = pageType({
     ok('content', 'update', '/Names', '--culture', 'fr-FR', '--name', 'Noms')
     ok('content', 'update', '/Names', '--culture', 'fr-FR', '--name', 'Les noms')
     expect(ok('content', 'history', '/Names').out).toContain('fr-FR: Name')
-    const shown = run('content', 'history', 'show', '/Names', 'previous', '-o', 'json')
+    const { versions } = json<History>(run('content', 'history', '/Names', '-o', 'json'))
+    const before = versions.slice(1).find((v) => v.kind === 'publish')?.id as string
+    const shown = run('content', 'history', 'show', '/Names', before, '-o', 'json')
     expect(json<{ names: Record<string, string> }>(shown).names).toEqual({
       'en-US': 'Names',
       'fr-FR': 'Noms',
     })
-    expect(ok('content', 'history', 'show', '/Names', 'previous', '--diff').out).toContain(
+    expect(ok('content', 'history', 'show', '/Names', before, '--diff').out).toContain(
       '"Names" (en-US), "Noms" (fr-FR)',
     )
-    expect(ok('content', 'history', 'compare', '/Names', 'previous').out).toContain(
+    expect(ok('content', 'history', 'compare', '/Names', before).out).toContain(
       '"Noms"  →  "Les noms"',
     )
   }, 60_000)
 
   test('rollback restores one language, then one shared property, leaving the rest', () => {
-    const french = json<{ cultures: string[]; published: boolean }>(
-      run('content', 'rollback', '/Home', 'latest-published', '--culture', 'fr-FR', '-o', 'json'),
+    const french = json<{ cultures: string[] }>(
+      run('content', 'rollback', '/Home', then, '--culture', 'fr-FR', '-o', 'json'),
     )
-    expect(french).toMatchObject({ cultures: ['fr-FR'], published: false })
+    expect(french).toMatchObject({ cultures: ['fr-FR'] })
     let values = show()
     expect([
       value(values, 'title', 'fr-FR'),
       value(values, 'title', 'en-US'),
       value(values, 'hero', null),
     ]).toEqual(['Bonjour', 'Hi', 'b.jpg'])
-    ok('content', 'rollback', '/Home', 'latest-published', '--property', 'hero')
+    ok('content', 'rollback', '/Home', then, '--property', 'hero')
     values = show()
     expect([value(values, 'title', 'en-US'), value(values, 'hero', null)]).toEqual(['Hi', 'a.jpg'])
     const unknown = run('content', 'rollback', '/Home', 'latest-published', '--culture', 'de-DE')
@@ -196,7 +196,6 @@ export const localised = pageType({
     )
     expect(dry).toMatchObject({
       dryRun: true,
-      published: false,
       kept: [{ alias: 'summary', name: 'Summary', culture: null }],
       notRestored: [{ alias: 'title', culture: 'fr-FR', reason: 'shared-now' }],
     })
@@ -214,8 +213,7 @@ export const localised = pageType({
     ok('content', 'update', 'library:/Main', '--set', 'alias=start')
     const history = json<History>(run('content', 'history', 'library:/Main', '-o', 'json'))
     expect(history.page.kind).toBe('element')
-    expect(history.versions).toHaveLength(2)
-    ok('content', 'rollback', 'library:/Main', 'previous')
+    ok('content', 'rollback', 'library:/Main', history.versions.at(-1)?.id as string)
     const shown = json<{ values: Array<{ property: string; value: unknown }> }>(
       run('content', 'show', 'library:/Main', '-o', 'json'),
     )

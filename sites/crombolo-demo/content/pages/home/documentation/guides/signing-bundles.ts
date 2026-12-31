@@ -66,7 +66,7 @@ bunx crombolo bundle verify @acme/crm@1.2.0 --require --source &quot;acme/*&quot
 <h2 id="crombolos-own-bundles">Crombolo&#39;s own bundles</h2>
 <p>Every Crombolo release signs its bundles from its tag: the Redirects and Microsoft Entra bundles on npm, and each demo site, attached to the <a href="https://github.com/kineco-au/crombolo-cms/releases">GitHub release</a> as a bundle such as <code>demo-harbourstone-&lt;version&gt;.tgz</code>:</p>
 <pre><code class="language-sh">bunx crombolo bundle verify https://github.com/kineco-au/crombolo-cms/releases/download/v0.45.0/demo-harbourstone-0.45.0.tgz
-bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz --publish
+bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz
 </code></pre>
 <p>To take only Crombolo&#39;s bundles, set <code>CROMBOLO_BUNDLE_SOURCES=kineco-au/crombolo-cms@v*</code>.</p>`,
     },
@@ -127,7 +127,7 @@ bunx crombolo bundle verify @acme/crm@1.2.0 --require --source &quot;acme/*&quot
 <h2 id="crombolos-own-bundles">Crombolo&#39;s own bundles</h2>
 <p>Every Crombolo release signs its bundles from its tag: the Redirects and Microsoft Entra bundles on npm, and each demo site, attached to the <a href="https://github.com/kineco-au/crombolo-cms/releases">GitHub release</a> as a bundle such as <code>demo-harbourstone-&lt;version&gt;.tgz</code>:</p>
 <pre><code class="language-sh">bunx crombolo bundle verify https://github.com/kineco-au/crombolo-cms/releases/download/v0.45.0/demo-harbourstone-0.45.0.tgz
-bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz --publish
+bunx crombolo start --bundle ./demo-harbourstone-0.45.0.tgz
 </code></pre>
 <p>To take only Crombolo&#39;s bundles, set <code>CROMBOLO_BUNDLE_SOURCES=kineco-au/crombolo-cms@v*</code>.</p>`,
     },

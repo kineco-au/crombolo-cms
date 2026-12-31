@@ -183,7 +183,7 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
     expect((await site.ask('GET', 'content-blueprints', undefined, job)).status).toBe(200)
   })
 
-  test('the request `--to-main` makes is refused to the same people', async () => {
+  test('a publishing request is refused to the same people', async () => {
     const site = await hosted()
     const { news } = await filled(site)
     const made = async (path: string) =>
@@ -458,7 +458,7 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
       from: '/Home',
     })
     const removed = await site.ask('DELETE', `content-blueprints/${made.key}`, undefined, them)
-    expect(await removed.json()).toEqual({ key: made.key })
+    expect(await removed.json()).toEqual({ key: made.key, workspace: null })
     await site.done('content-changes/delete', { refs: [story] })
     const { items } = await site.done<{ items: unknown[] }>('recycle-bin/plan-empty', {
       kinds: ['content'],

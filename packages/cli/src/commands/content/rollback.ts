@@ -1,22 +1,21 @@
-import { refusePublishThere } from '@crombolo/server/content-commands'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { acceptFlag } from '../../support/accept.ts'
-import { heldIn, workspaceField, workspaceFlag } from '../../support/in-workspace.ts'
+import { goneFlags } from '../../support/gone-flags.ts'
+import { changeFlags, heldIn, workspaceField } from '../../support/in-workspace.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { describeVersion, pickVersion, saidPlan, withUndo } from '../../support/undo.ts'
 
-/** A version made the page's draft, as the back office's rollback does (story 353). */
+/** A version brought back in a workspace, as the back office's rollback does (story 353). */
 export default class ContentRollback extends BaseCommand {
   static override summary =
-    "restore one of a page's versions as its draft, whole, in a language, or some properties"
+    "restore one of a page's versions in a workspace, whole, in a language, or some properties"
   static override description = [
-    'The whole page goes back, in every language, unless --culture or --property says otherwise: `content history compare <page> <version>` shows what would change. Nothing is published unless --publish says so.',
+    'The whole page goes back, in every language, unless --culture or --property says otherwise: `content history compare <page> <version>` shows what would change.',
     '--culture restores that language alone (repeatable); what every language shares is left. --property restores one property (repeatable): with --culture, in those languages; without, a shared one. `@name` is the name. Each language it writes must be one you may edit.',
     'Where the page type has changed since, it first says what is emptied, replaced or kept, and what cannot be brought back; --dry-run stops there.',
-    'With --publish it is then published as `content publish` publishes it, approvals included.',
-    'A page or Library item a workflow covers is rolled back in a workspace: --workspace names it, opened if there is none, and the site stays as it is until that is published. There the versions are Main’s and the workspace’s own, and the rollback is the workspace’s newest version.',
+    'It is rolled back in the workspace --workspace names, and the site stays as it is until that is published. The versions are Main’s and the workspace’s own, and the rollback is the workspace’s newest version.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content rollback /Home previous',
@@ -24,7 +23,7 @@ export default class ContentRollback extends BaseCommand {
     '<%= config.bin %> content rollback /Home 1040 --culture fr-FR',
     '<%= config.bin %> content rollback /Home 1040 --property hero',
     '<%= config.bin %> content rollback /Home 1040 --property title --culture fr-FR',
-    '<%= config.bin %> content rollback /Home latest-published --publish',
+    '<%= config.bin %> content rollback /Home latest-published',
     '<%= config.bin %> content rollback /Policies/Terms 1040 --workspace "Undo terms"',
   ]
   static override args = {
@@ -45,14 +44,9 @@ export default class ContentRollback extends BaseCommand {
       summary: 'restore this property alone: in --culture, or a shared one',
       multiple: true,
     }),
-    'dry-run': Flags.boolean({
-      summary: 'say what it would do, and change nothing',
-      exclusive: ['publish'],
-    }),
-    publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
-    workspace: workspaceFlag,
-    // Story 672: retired; a page a workflow covers is not rolled back in Main.
-    'skip-approval': Flags.boolean({ summary: 'retired' }),
+    'dry-run': Flags.boolean({ summary: 'say what it would do, and change nothing' }),
+    ...changeFlags,
+    ...goneFlags('publish', 'skip-approval'),
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -72,7 +66,6 @@ export default class ContentRollback extends BaseCommand {
       { name: 'version', type: 'string' },
       { name: 'cultures', type: 'array', description: 'the languages restored, when chosen' },
       { name: 'properties', type: 'array', description: 'the properties restored, when chosen' },
-      { name: 'published', type: 'boolean' },
       { name: 'dryRun', type: 'boolean' },
       workspaceField,
       {
@@ -111,9 +104,11 @@ export default class ContentRollback extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentRollback)
-    if (flags['skip-approval']) this.fail('usage', '--skip-approval is retired.')
-    refusePublishThere(flags, flags.publish)
-    const inWorkspace = flags.workspace ? { named: flags.workspace, reading: false } : undefined
+    const inWorkspace = {
+      named: flags.workspace as string,
+      reading: false,
+      dryRun: flags['dry-run'],
+    }
     return withUndo(
       flags,
       'content-history',
@@ -139,7 +134,7 @@ export default class ContentRollback extends BaseCommand {
         const { name = history.page.name, warnings = [] } = dryRun
           ? {}
           : await site.rollback(history.page, entry.id, {
-              publish: flags.publish,
+              publish: false,
               skipApproval: false,
               ...scope,
             })
@@ -149,21 +144,16 @@ export default class ContentRollback extends BaseCommand {
             ? cultures.join(', ')
             : 'all of it'
         this.say(
-          `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)})${site.workspace ? '' : ' as its draft'}`,
+          `  ${dryRun ? 'would restore' : 'restored'} ${what} of ${history.page.name} from version ${entry.id} (${describeVersion(entry)})`,
         )
         for (const warning of warnings) this.say(`  ${warning}`)
         if (!dryRun && site.workspace) this.say(heldIn(site.workspace))
-        else if (!dryRun)
-          this.say(
-            flags.publish ? '  published' : '\nA draft: `crombolo content publish` takes it live.',
-          )
         return {
           page: { ...history.page, name },
           version: entry.id,
           workspace: site.workspace?.name ?? null,
           ...(cultures && !properties ? { cultures } : {}),
           ...(properties ? { properties } : {}),
-          published: flags.publish === true,
           dryRun,
           kept: plan?.kept ?? null,
           emptied: plan?.emptied ?? null,

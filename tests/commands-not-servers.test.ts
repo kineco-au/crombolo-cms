@@ -1,4 +1,5 @@
 /** Story 1111: a command that opens the site's database is never counted as a server running on it. */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,9 +14,9 @@ import {
 import { loadConfig, olderServers, stepAsideFirst } from '@crombolo/server'
 import { mediaAdd } from '../packages/cli/src/operations/commands.ts'
 import { ok, postgresTools, removeSites, type Site, site } from './support/backup-site.ts'
-import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, createServer, type Harness, signedInServer } from './support/harness.ts'
+import { commandBesideLive } from './support/published.ts'
 
 setDefaultTimeout(120_000)
 afterAll(removeSites)
@@ -131,7 +132,7 @@ describe(`a command beside the servers (${dialectUnderTest}, story 1111)`, () =>
         await working.db.exec(
           "INSERT INTO key_value (key, value, update_date) VALUES ('since', 'x', '2026-01-01')",
         )
-        const ran = await commandBeside(['restore', '--last', '--yes', '-o', 'json'], {
+        const ran = await commandBesideLive(['restore', '--last', '--yes', '-o', 'json'], {
           cwd: s.dir,
           env: s.env,
         })

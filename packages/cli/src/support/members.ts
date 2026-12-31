@@ -39,6 +39,7 @@ import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { commandActor, signedInPerson } from './acting.ts'
+import { hostedPlace } from './hosted-workspace.ts'
 import { workspaceForPages } from './in-workspace.ts'
 import { OPERATOR } from './people.ts'
 import { connectSite, needEnvironment } from './remote.ts'
@@ -104,10 +105,11 @@ export async function withMembers<T>(
   flags: ProfileFlagValues & { workspace?: string },
   needs: keyof typeof CAPABILITIES,
   work: (site: MemberSite) => Promise<T>,
+  { reading = false }: { reading?: boolean } = {},
 ): Promise<T> {
   const hosted = hostedOrHere(flags)
   try {
-    if (hosted) return await work(await hostedMembers(hosted, needs, flags.workspace))
+    if (hosted) return await work(await hostedMembers(hosted, needs, flags.workspace, reading))
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
     try {
@@ -116,7 +118,7 @@ export async function withMembers<T>(
       const workspace =
         flags.workspace === undefined
           ? undefined
-          : await workspaceForPages(db, config, flags.workspace)
+          : await workspaceForPages(db, config, flags.workspace, { reading })
       const operations = async () =>
         (await siteDocumentOperations(db, config, { workspace })).operations
       return await work({
@@ -154,6 +156,7 @@ async function hostedMembers(
   site: HostedSite,
   needs: keyof typeof CAPABILITIES,
   workspace?: string,
+  reading = false,
 ): Promise<MemberSite> {
   const { discovery, client, environment } = await connectSite(site)
   const tooOld = (what: string) =>
@@ -176,14 +179,17 @@ async function hostedMembers(
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-  // Story 683: a page's access in a workspace, opened when no open one is named so.
+  // Story 683: a page's access in a workspace.
   let inWorkspace: Record<string, string> = {}
   if (workspace !== undefined && workspace.trim().toLowerCase() !== 'main') {
     if (!discovery.capabilities?.includes('public-access-workspaces'))
       throw tooOld('set who may see a page in a workspace')
     if (!discovery.capabilities?.includes('workspaces'))
-      throw new CliError('refused', 'This site has workspaces turned off.')
-    inWorkspace = { 'crombolo-workspace': (await hostedWorkspace(send, workspace)).key }
+      throw new CliError(
+        'refused',
+        'This site takes no change in a workspace: CROMBOLO_REMOTE_ACCESS there does not allow it, or workspaces are turned off.',
+      )
+    inWorkspace = await hostedPlace(send, workspace, { reading })
   }
   const member = (ref: string) => send<MemberDetail>(`members/${encodeURIComponent(ref)}`, 'GET')
   return {
@@ -235,27 +241,6 @@ async function hostedMembers(
     setAccess: (page, input) => send(`content/${page}/access`, 'PUT', input, inWorkspace),
     clearAccess: (page) => send(`content/${page}/access`, 'DELETE', undefined, inWorkspace),
   }
-}
-
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
-/** The open workspace on a hosted site a name or key names, opened under that name if none is. */
-export async function hostedWorkspace(
-  send: <R>(path: string, method: string, body?: unknown) => Promise<R>,
-  named: string,
-): Promise<{ key: string; name: string }> {
-  const wanted = named.trim().toLowerCase()
-  const { items } = await send<{ items: Array<{ key: string; name: string; state: string }> }>(
-    'workspaces',
-    'GET',
-  )
-  const open = items.filter((w) => w.state === 'open' && w.key !== 'main')
-  const found =
-    open.find((w) => w.key === wanted) ?? open.find((w) => w.name.toLowerCase() === wanted)
-  if (found) return found
-  if (UUID_SHAPE.test(wanted) || items.some((w) => w.name.toLowerCase() === wanted))
-    throw new CliError('not_found', `There is no open workspace "${named}".`)
-  return send('workspaces', 'POST', { name: named.trim() })
 }
 
 /** Why no link was made (story 282), as the command says it. */

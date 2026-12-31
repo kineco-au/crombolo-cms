@@ -464,7 +464,6 @@
   "tests/public-folder-transfer.test.ts": 17.7,
   "tests/public-folder.test.ts": 24.1,
   "tests/publish-brochureware.test.ts": 0.3,
-  "tests/publish-to-main-cli.test.ts": 4.6,
   "tests/published-cache-admin.test.ts": 2.2,
   "tests/published-names.test.ts": 10.2,
   "tests/published-validator.test.ts": 34.3,

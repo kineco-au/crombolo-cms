@@ -23,8 +23,8 @@ import {
 import { ensureApiClient } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { command } from './support/command.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const ADMIN = 'admin@crombolo.local'
@@ -40,7 +40,7 @@ const env = () => ({
 })
 
 function cli(args: string[], stdin?: string) {
-  const proc = command(args, { cwd: site, env: env(), stdin })
+  const proc = commandLive(args, { cwd: site, env: env(), stdin })
   const out = proc.out
   const err = proc.err
   return {

@@ -27,7 +27,7 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
-import { scheduleTimes } from '../packages/cli/src/support/publish.ts'
+import { scheduleTimes } from '@crombolo/server/content-commands'
 import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'

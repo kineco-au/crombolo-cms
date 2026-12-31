@@ -24,9 +24,10 @@ import {
   type ServerHandle,
   SiteAssets,
 } from '@crombolo/server'
-import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { broughtDirectly } from './support/direct-import.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const harnesses: Harness[] = []
@@ -129,7 +130,7 @@ async function cluster() {
 
 /** Runs the command line beside the nodes, in a process of its own. */
 function crombolo(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const proc = command(args, {
+  const proc = commandLive(args, {
     cwd,
     env: {
       ...process.env,
@@ -170,7 +171,7 @@ const until = async (done: () => Promise<boolean>) => {
 }
 
 describe(`an import in its own process (${dialectUnderTest})`, () => {
-  test('reaches a view, a stylesheet, a script and public files on every node', async () => {
+  test('reaches a view, a stylesheet and a script on every node', async () => {
     const { h, root, visit, nodes } = await cluster()
     for (const node of nodes)
       expect(await (await visit(node, '/')).text()).toContain('The old view')
@@ -182,19 +183,13 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
       'components/content-types/contentPage.tsx': view('The new view'),
       'css/site.css': sheet,
       'scripts/site.js': 'console.log("new")\n',
-      'public/kept.txt': 'kept\n',
-      'public/changed.txt': 'new\n',
-      'public/added.txt': 'added\n',
     })
-    // What a replace takes out is `changedFileSections`'s, below; here, only that a node hears.
-    rmSync(join(root, 'public', 'gone.txt'))
     crombolo(root, ['site', 'apply', bundle, '--replace-files', '--backup-taken'])
 
     // A node's own connection may still be inside a job's transaction.
-    await until(async () => (await kinds(h.server.db, before)).length >= 2)
+    await until(async () => (await kinds(h.server.db, before)).includes('components'))
     const told = await kinds(h.server.db, before)
     expect(told).toContain('components')
-    expect(told).toContain('public-files')
 
     // `asset()` is one resolver per process, so both nodes hear before either is read.
     for (const node of nodes) await node.poll()
@@ -207,9 +202,6 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
       expect(await (await visit(node, address)).text()).toBe(sheet)
       expect(await (await visit(node, '/css/site.css')).text()).toBe(sheet)
       expect(await (await visit(node, '/scripts/site.js')).text()).toBe('console.log("new")\n')
-      expect(await (await visit(node, '/added.txt')).text()).toBe('added\n')
-      expect(await (await visit(node, '/changed.txt')).text()).toBe('new\n')
-      expect((await visit(node, '/gone.txt')).status).toBe(404)
     }
   }, 60_000)
 
@@ -236,14 +228,20 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
     expect(told).not.toContain('public-files')
   }, 60_000)
 
-  test('that touches only public/ leaves the views alone', async () => {
-    const { h, root } = await cluster()
-    const bundle = bundleOf({ 'public/new.txt': 'new\n' })
+  // No change holds a public file (story 1120): a deploy writes them, and an earlier release did.
+  test('that touches only public/ leaves the views alone, and reaches every node', async () => {
+    const { h, visit, nodes } = await cluster()
+    const bundle = bundleOf({ 'public/new.txt': 'new\n', 'public/changed.txt': 'new\n' })
     const before = await latestCacheInstructionId(h.server.db)
-    crombolo(root, ['site', 'apply', bundle, '--backup-taken'])
+    await broughtDirectly(h.server.db, h.server.config, bundle, { replaceFiles: true })
     await until(async () => (await kinds(h.server.db, before)).includes('public-files'))
     const told = await kinds(h.server.db, before)
     expect(told).not.toContain('components')
+    for (const node of nodes) {
+      await node.poll()
+      expect(await (await visit(node, '/new.txt')).text()).toBe('new\n')
+      expect(await (await visit(node, '/changed.txt')).text()).toBe('new\n')
+    }
   }, 60_000)
 })
 
@@ -251,8 +249,7 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
   test('a revert from the command line reaches the nodes too', async () => {
     const { h, root, visit, nodes } = await cluster()
     const bundle = bundleOf({ 'public/new.txt': 'new\n' })
-    const applied = crombolo(root, ['site', 'apply', bundle, '--backup-taken', '-o', 'json'])
-    const { runId } = JSON.parse(applied) as { runId: string }
+    const runId = await broughtDirectly(h.server.db, h.server.config, bundle)
     for (const node of nodes) await node.poll()
     for (const node of nodes) expect((await visit(node, '/new.txt')).status).toBe(200)
 

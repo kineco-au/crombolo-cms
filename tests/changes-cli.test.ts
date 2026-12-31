@@ -2,12 +2,13 @@
  * Story 876: `crombolo changes <id>` says how many files and pages a change holds, here and on
  * a hosted site, whether that site answers how many or each of them.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { needsChangeStates } from '../packages/cli/src/support/change-states.ts'
-import { commandBeside } from './support/command.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -23,7 +24,7 @@ describe('changes <id>', () => {
   let here: LocalSite
   const env = { CROMBOLO_WORKSPACES: 'true' }
   const ok = (...args: string[]) => {
-    const done = cli(here, args, env)
+    const done = cliLive(here, args, env)
     expect(done.code, `${args.join(' ')}\n${done.out}${done.err}`).toBe(0)
     return done.out
   }
@@ -84,7 +85,7 @@ describe('changes <id>', () => {
     expect(ok('changes')).toContain('Autumn  1 page new')
     ok('revert', change.id, '--yes')
     expect(ok('changes', change.id)).toContain('undone')
-    expect(cli(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)
+    expect(cliLive(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)
   }, 180_000)
 
   test('a site on an earlier release is refused a state, never answered with every change', () => {
@@ -124,7 +125,7 @@ describe('changes <id>', () => {
         [{ files: [] }, '0 file(s), 0 page(s)'],
       ] as const) {
         holds = answered
-        const done = await commandBeside(['changes', id, '--profile', 'there'], {
+        const done = await commandBesideLive(['changes', id, '--profile', 'there'], {
           cwd: here.dir,
           env: here.env({ CROMBOLO_PROFILES_FILE: profiles, CROMBOLO_TOKEN: 'crombolo_test' }),
         })

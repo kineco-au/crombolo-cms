@@ -16,11 +16,11 @@ export default class ContentMenuMove extends BaseCommand {
   static override summary = 'move a menu item, with the items below it'
   static override description = [
     '--under puts it below another item and --top at the top of the menu; with neither it stays in its list. --first, --before and --after say where in that list.',
-    'An item cannot go under itself or an item below it. The menu’s draft changes: --publish takes it live.',
+    'An item cannot go under itself or an item below it.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content menu move main "About us/Our team" --top --after "About us"',
-    '<%= config.bin %> content menu move main Contact --first --publish',
+    '<%= config.bin %> content menu move main Contact --first',
   ]
   static override args = {
     ...menuArgs,
@@ -46,7 +46,7 @@ export default class ContentMenuMove extends BaseCommand {
       menu: args.alias,
       item: args.item,
       place: { under, top, first, before, after },
-      publish: flags.publish,
+      publish: false,
       dryRun: flags['dry-run'],
     })
     const where = moved.under ? ` under "${moved.under}"` : flags.top ? ' to the top' : ''

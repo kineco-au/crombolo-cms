@@ -1,47 +1,48 @@
 /**
- * Story 669 at the command line: a covered page is changed with `--workspace`, which opens
- * the workspace when there is none; Main refuses it naming the workflow and that flag;
- * `--for-approval` is retired; an import leaves covered pages out, listed, unless an
- * administrator skips the workflows, on the record.
+ * Story 669 at the command line: a covered page is changed in a workspace, whose
+ * publish waits for approval; `--for-approval` is retired; an import carrying one is a change
+ * sent for approval.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AuditLog, connect, type Db, WorkspaceRepository } from '@crombolo/data'
+import { changeKeyOf, connect, type Db, WorkspaceRepository } from '@crombolo/data'
 import { extractTarball } from '@crombolo/server'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
 
-const cli = (args: string[], more: Record<string, string> = {}) => {
-  return command(args, {
-    cwd: site,
-    env: {
-      ...process.env,
-      CROMBOLO_DB: 'sqlite',
-      CROMBOLO_SQLITE_FILE: 'site.sqlite',
-      CROMBOLO_MEDIA_DIR: 'media',
-      CROMBOLO_COMPONENTS_DIR: 'components',
-      CROMBOLO_SCHEMA_DIR: 'schema',
-      CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
-      CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
-      CROMBOLO_LOG_TO_CONSOLE: 'false',
-      CROMBOLO_PROFILES_FILE: join(site, 'profiles'),
-      ...more,
-    },
-  })
-}
+const place = () => ({
+  cwd: site,
+  env: {
+    ...process.env,
+    CROMBOLO_DB: 'sqlite',
+    CROMBOLO_SQLITE_FILE: 'site.sqlite',
+    CROMBOLO_MEDIA_DIR: 'media',
+    CROMBOLO_COMPONENTS_DIR: 'components',
+    CROMBOLO_SCHEMA_DIR: 'schema',
+    CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
+    CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+    CROMBOLO_LOG_TO_CONSOLE: 'false',
+    CROMBOLO_PROFILES_FILE: join(site, 'profiles'),
+  },
+})
+const cli = (args: string[]) => commandLive(args, place())
 const ok = (...args: string[]) => {
   const run = cli(args)
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
   return run.out
 }
 const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json')) as T
-const refused = (args: string[], kind: keyof typeof ERROR_KINDS, ...says: string[]) => {
+const refused = (args: string[], kind: keyof typeof ERROR_KINDS | 'waits', ...says: string[]) => {
   const run = cli(args)
-  expect(run.code, run.out + run.err).toBe(ERROR_KINDS[kind].exitCode)
+  expect(run.code, run.out + run.err).toBe(
+    kind === 'waits' ? OUTCOMES.conflicts_found.code : ERROR_KINDS[kind].exitCode,
+  )
   for (const words of says) expect(run.out + run.err).toContain(words)
 }
 type Shown = { values: Array<{ property: string; value: unknown }> }
@@ -56,6 +57,7 @@ const database = async <T>(work: (db: Db) => Promise<T>) => {
   }
 }
 
+const COVERED = 'A workflow covers this workspace: send it for approval.'
 const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
 
@@ -87,14 +89,14 @@ export const contentPage = pageType({
   })
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   ok('types', 'sync')
-  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish')
-  ok('content', 'new', '/Sign in', '--type', 'contentPage', '--publish')
+  ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome')
+  ok('content', 'new', '/Sign in', '--type', 'contentPage')
   ok('members', 'groups', 'new', 'Staff')
   // Story 695: someone who can approve, so an import can be sent (accepted below).
   ok('users', 'invite', 'editor@crombolo.local', '--group', 'editor')
   ok('content', 'export', '--root', '/Home')
   ok('site', 'export', '--out', 'before.tgz')
-  ok('content', 'update', '/Home', '--set', 'title=Changed here', '--publish')
+  ok('content', 'update', '/Home', '--set', 'title=Changed here')
   // Story 777: before any workflow covers it, a page is changed in a workspace all the same.
   ok('content', 'update', '/Home', '--set', 'title=Uncovered', '--workspace', 'Uncovered')
   // Only now does a workflow cover the site's pages.
@@ -106,18 +108,9 @@ afterAll(() => {
 })
 
 describe('covered pages at the command line (story 669)', () => {
-  test('Main refuses a covered change, naming the workflow and --workspace', () => {
-    refused(
-      ['content', 'update', '/Home', '--set', 'title=Nope'],
-      'refused',
-      'Sign-off covers "Home": make the change in a workspace.',
-      '--workspace <name>',
-    )
-    refused(
-      ['content', 'new', '/Home/Child', '--type', 'contentPage'],
-      'refused',
-      'Sign-off covers',
-    )
+  test('a covered change is not published without approval', () => {
+    refused(['content', 'update', '/Home', '--set', 'title=Nope'], 'waits', COVERED)
+    refused(['content', 'new', '/Home/Child', '--type', 'contentPage'], 'waits', COVERED)
     expect(title('/Home')).toBe('Changed here')
   }, 120_000)
 
@@ -139,7 +132,7 @@ describe('covered pages at the command line (story 669)', () => {
     expect(title('/Home')).toBe('Changed here')
   }, 60_000)
 
-  test('--workspace uses the open workspace of that name; Main still refuses an administrator there (story 716)', async () => {
+  test('--workspace uses the open workspace of that name (story 716)', async () => {
     ok('content', 'update', '/Home', '--set', 'title=Opened', '--workspace', 'Winter')
     const again = json<{ workspace: string }>(
       ...['content', 'update', '/Home', '--set', 'title=Winter', '--workspace', 'Winter'],
@@ -150,14 +143,12 @@ describe('covered pages at the command line (story 669)', () => {
     )
     expect(named).toHaveLength(1)
     expect(title('/Home', '--workspace', 'Winter')).toBe('Winter')
-    // The back office's plain Save is no command: the command line asks for a workspace still.
-    refused(['content', 'update', '/Home', '--set', 'title=Nope'], 'refused', 'Sign-off covers')
   }, 120_000)
 
-  test('who may see a covered page is changed with --workspace, not in Main', () => {
+  test('who may see a covered page is changed in a workspace, and not published without approval', () => {
     const access = ['content', 'access', 'set', '/Home', '--group', 'Staff']
     const pages = ['--login-page', '/Sign in', '--no-access-page', '/Sign in']
-    refused([...access, ...pages], 'conflict', 'A workflow covers this page')
+    refused([...access, ...pages], 'waits', COVERED)
     const set = ok(...access, ...pages, '--workspace', 'Members area')
     expect(set).toContain('/Home is now for Staff')
     expect(set).toContain('In the workspace "Members area"')
@@ -167,7 +158,7 @@ describe('covered pages at the command line (story 669)', () => {
       ...['content', 'access', 'clear', '/Home', '--workspace', 'Members area'],
     )
     expect(cleared).toMatchObject({ changed: true, access: { rule: 'none', groups: [] } })
-    refused(['content', 'access', 'clear', '/Home'], 'conflict', 'A workflow covers this page')
+    expect(ok('content', 'access', 'clear', '/Home')).toContain('no change')
   }, 120_000)
 
   test('--for-approval is retired, saying what to use instead', () => {
@@ -181,19 +172,14 @@ describe('covered pages at the command line (story 669)', () => {
     refused(['content', 'unpublish', '/Home', '--for-approval'], 'usage', 'is retired')
   }, 60_000)
 
-  test('a covered page is rolled back with --workspace; Main refuses it without (story 691)', () => {
+  test('a covered page is rolled back in a workspace, and not published without approval (story 691)', () => {
     type Listed = {
       versions: Array<{ id: string; kind: string; where?: string; rolledBackTo?: string }>
     }
     const main = json<Listed>('content', 'history', '/Home').versions
     const first = main.at(-1)?.id as string
     const latest = main[0]?.id as string
-    refused(
-      ['content', 'rollback', '/Home', first],
-      'refused',
-      'Sign-off covers "Home": make the change in a workspace.',
-      '--workspace <name>',
-    )
+    refused(['content', 'rollback', '/Home', first], 'waits', COVERED)
     expect(title('/Home')).toBe('Changed here')
     const rolled = json<{ workspace: string; version: string }>(
       ...['content', 'rollback', '/Home', first, '--workspace', 'Undo home'],
@@ -222,13 +208,13 @@ describe('covered pages at the command line (story 669)', () => {
     expect(title('/Home')).toBe('Changed here')
   }, 120_000)
 
-  test('an import carrying a covered page is staged whole and sent; skipping the workflows writes it, audited (story 695)', async () => {
+  test('an import carrying a covered page is staged whole and sent (story 695)', async () => {
     // A whole-site file, looked at before any mode is given, lists what a workflow covers.
     const looked = cli(['site', 'import', 'before.tgz'])
     expect(looked.code).toBe(ERROR_KINDS.usage.exitCode)
     expect(looked.out).toContain('Workflows cover these')
     expect(looked.out).toContain('Home  Sign-off')
-    expect(looked.out).toContain('The import goes into a workspace and is sent for approval.')
+    expect(looked.out).toContain('They need approval before they are published.')
 
     await database((db) =>
       db.q
@@ -236,19 +222,19 @@ describe('covered pages at the command line (story 669)', () => {
         .set({ is_approved: db.dialect.boolValue(true) as boolean })
         .execute(),
     )
-    const sent = cli(['site', 'import', 'before.tgz', '--replace', '--workspace', 'Home import'])
+    const sent = cli(['site', 'import', 'before.tgz', '--replace'])
     expect(sent.code, sent.out + sent.err).toBe(0)
     expect(sent.out + sent.err).toContain('Sent for approval')
     expect(sent.out).toContain(
-      'Home import is waiting for Sign-off. Main is unchanged until it is approved.',
+      'is waiting for Sign-off. Main is unchanged until it is approved and published.',
     )
+    const id = /It is the change ([\w-]+)/.exec(sent.out)?.[1] as string
     expect(title('/Home')).toBe('Changed here')
-    const staged = await database(async (db) =>
-      (await new WorkspaceRepository(db).all()).find((w) => w.name === 'Home import'),
+    const staged = (await database((db) => new WorkspaceRepository(db).all())).find(
+      (w) => changeKeyOf(w) === id,
     )
     expect(staged?.stagedAsCame).toBe(true)
     expect(staged?.sent).toBe(true)
-    expect(title('/Home', '--workspace', 'Home import')).toBe('Welcome')
 
     const asJson = json<{
       workspace: { key: string; name: string } | null
@@ -257,30 +243,12 @@ describe('covered pages at the command line (story 669)', () => {
     }>('site', 'import', 'before.tgz', '--replace', '--editable')
     expect(asJson.leftOut).toBeUndefined()
     expect(asJson.request?.workflows).toEqual(['Sign-off'])
-    expect(asJson.workspace?.name).toContain('replace from before.tgz, ')
+    expect(asJson.workspace?.name).toContain('before.tgz, ')
     const editable = await database(async (db) =>
       new WorkspaceRepository(db).byKey(asJson.workspace?.key as string),
     )
     expect(editable?.stagedChanges).toBeTruthy()
     expect(editable?.stagedAsCame).toBe(false)
-
-    // A draft no workflow approves is written to Main as today.
-    const apply = ['site', 'apply', '--resolve-all=take-bundle']
-    expect(ok(...apply, '--dry-run')).toContain(
-      'The import goes into a workspace and is sent for approval.',
-    )
-    const skipped = json<{ workspace: unknown; request: unknown; runId: string | null }>(
-      ...apply,
-      '--skip-workflows',
-    )
-    expect(skipped).toMatchObject({ workspace: null, request: null })
-    expect(skipped.runId).toBeTruthy()
-    expect(title('/Home')).toBe('Welcome')
-    const entries = await database((db) =>
-      new AuditLog(db).query({ category: 'content' }, { skip: 0, take: 50 }),
-    )
-    const entry = entries.items.find((e) => e.action === 'Workflows skipped')
-    expect(entry?.detail).toContain('"Home" (Sign-off)')
 
     // Story 731: a file whose site held a change it took from elsewhere, staged, holds it at
     // its merge: its staged change includes it.
@@ -290,7 +258,7 @@ describe('covered pages at the command line (story 669)', () => {
         .insertInto('applied_change')
         .values({
           change_key: elsewhere,
-          run_id: skipped.runId as string,
+          run_id: crypto.randomUUID(),
           name: null,
           applied_at: new Date().toISOString(),
         })
@@ -307,11 +275,11 @@ describe('covered pages at the command line (story 669)', () => {
       db.q.deleteFrom('applied_change').where('change_key', '=', elsewhere).execute(),
     )
     // Home moves on here, so the file brings a covered change.
-    const home = join(site, 'content/pages/home.ts')
-    const was = readFileSync(home, 'utf8')
-    writeFileSync(home, was.replace("'Welcome'", "'Moved on'"))
-    ok(...apply, '--skip-workflows')
-    writeFileSync(home, was)
+    rmSync(join(site, 'components/workflows/signOff.ts'))
+    ok('types', 'sync')
+    ok('content', 'update', '/Home', '--set', 'title=Moved on')
+    writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
+    ok('types', 'sync')
     expect(title('/Home')).toBe('Moved on')
     const held = json<{ workspace: { key: string } | null }>(
       'site',
@@ -326,43 +294,19 @@ describe('covered pages at the command line (story 669)', () => {
     expect(heldStaged?.stagedChanges?.[0]?.includes).toEqual(listed)
   }, 240_000)
 
-  test('under Main merge-only, --merge merges an import nothing covers at once; without it, it is left (story 700)', () => {
-    // No workflow covers the pages while this is applied.
+  test('an import nothing covers waits as a change until that is published', async () => {
     rmSync(join(site, 'components/workflows/signOff.ts'))
     ok('types', 'sync')
     const file = join(site, 'content/pages/home.ts')
-    writeFileSync(file, readFileSync(file, 'utf8').replace("'Welcome'", "'Merged here'"))
-    const workspaceOnly = { CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
-    const apply = ['site', 'apply', '--resolve-all=take-bundle', '-o', 'json']
-    type Answer = {
-      workspace: { name: string } | null
-      request: unknown
-      notSent: unknown
-      publishedToMain: { changeId: string } | null
-    }
-    const answer = (...more: string[]) => {
-      const run = cli([...apply, ...more], workspaceOnly)
-      expect(run.code, run.out + run.err).toBe(0)
-      return JSON.parse(run.out) as Answer
-    }
-    const left = answer()
-    expect(left).toMatchObject({ request: null, notSent: null, publishedToMain: null })
-    expect(left.workspace).toBeTruthy()
-    const merged = answer('--to-main')
-    expect(merged).toMatchObject({ request: null, notSent: null })
-    expect(merged.publishedToMain?.changeId).toBeTruthy()
-    expect(title('/Home')).toBe('Merged here')
+    writeFileSync(file, readFileSync(file, 'utf8').replace("'Welcome'", "'Published here'"))
+    const run = command(['site', 'apply', '--resolve-all=take-bundle', '-o', 'json'], place())
+    expect(run.code, run.out + run.err).toBe(0)
+    const { change, request } = JSON.parse(run.out) as { change: { id: string }; request: unknown }
+    expect(request).toBeNull()
+    expect(title('/Home')).toBe('Moved on')
+    ok('changes', 'publish', change.id, '--yes')
+    expect(title('/Home')).toBe('Published here')
     writeFiles(site, { 'components/workflows/signOff.ts': WORKFLOW })
     ok('types', 'sync')
-    // Covered: staged and not merged, as without --to-main (here left: the workspaces open above
-    // conflict with it, so it is not sent).
-    const covered = cli(
-      ['site', 'import', 'before.tgz', '--replace', '--to-main', '-o', 'json'],
-      workspaceOnly,
-    )
-    expect(covered.code, covered.out + covered.err).toBe(0)
-    const kept = JSON.parse(covered.out) as Answer
-    expect(kept.workspace).toBeTruthy()
-    expect(kept.publishedToMain).toBeNull()
   }, 120_000)
 })

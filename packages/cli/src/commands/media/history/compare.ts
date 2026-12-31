@@ -30,7 +30,7 @@ export default class MediaHistoryCompare extends BaseCommand {
   static override flags = {
     culture: cultureFlag('compare one language'),
     all: Flags.boolean({ summary: 'list what is the same too, not only what differs' }),
-    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
+    workspace: workspaceFlag,
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -68,25 +68,30 @@ export default class MediaHistoryCompare extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(MediaHistoryCompare)
-    return withMediaLibrary(flags, 'media-history', async (site) => {
-      const history = await site.history(args.item)
-      const from = pickMediaVersion(history, args.from).id
-      const to = args.to ? pickMediaVersion(history, args.to).id : undefined
-      const compared = await site.compare(history.page.key, from, to, flags.culture)
-      this.say(
-        `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the current one'}`,
-      )
-      const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
-      for (const row of rows) {
-        const label = `${row.name}${row.culture ? ` (${row.culture})` : ''}`.padEnd(24)
+    return withMediaLibrary(
+      flags,
+      'media-history',
+      async (site) => {
+        const history = await site.history(args.item)
+        const from = pickMediaVersion(history, args.from).id
+        const to = args.to ? pickMediaVersion(history, args.to).id : undefined
+        const compared = await site.compare(history.page.key, from, to, flags.culture)
         this.say(
-          row.same
-            ? `  ${label} the same: ${shown(row.from)}`
-            : `  ${label} ${shown(row.from)}  →  ${shown(row.to)}`,
+          `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the current one'}`,
         )
-      }
-      if (rows.length === 0) this.say('  Nothing differs.')
-      return { ...compared, rows }
-    })
+        const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
+        for (const row of rows) {
+          const label = `${row.name}${row.culture ? ` (${row.culture})` : ''}`.padEnd(24)
+          this.say(
+            row.same
+              ? `  ${label} the same: ${shown(row.from)}`
+              : `  ${label} ${shown(row.from)}  →  ${shown(row.to)}`,
+          )
+        }
+        if (rows.length === 0) this.say('  Nothing differs.')
+        return { ...compared, rows }
+      },
+      { reading: true },
+    )
   }
 }

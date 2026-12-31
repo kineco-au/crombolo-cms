@@ -21,12 +21,14 @@ import {
   type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
+  fileAddress,
   forEnvironment,
   normaliseUuid,
   ObjectTypes,
   SystemNodes,
   shopPlacementAllowed,
   threeWay as threeWayOf,
+  UPLOAD_FIELD_EDITOR_ALIAS,
   validationPath,
 } from '@crombolo/core'
 import {
@@ -1229,8 +1231,13 @@ export async function checkBundle(
     // An extension's own page takes the bundle's side of every difference (story 459), and
     // so does every node in a whole-site replace, however often the file was imported before.
     const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
-    const byBlocks = (value: unknown, editor: string | undefined) =>
-      BLOCK_EDITORS.has(editor ?? '') ? blocksCompared(value) : value
+    // An uploaded file's address is kept by itself, or as the `src` of an object.
+    const comparable = (value: unknown, editor: string | undefined) =>
+      BLOCK_EDITORS.has(editor ?? '')
+        ? blocksCompared(value)
+        : editor === UPLOAD_FIELD_EDITOR_ALIAS
+          ? (fileAddress(value) ?? value)
+          : value
     /** Story 1038: said where a content file of an earlier release has one text for several languages. */
     const languagesLost = async (value: unknown, mine: unknown): Promise<string | undefined> => {
       const own = options.takeBundle?.has(node.key)
@@ -1297,9 +1304,9 @@ export async function checkBundle(
       const last = remembered({ alias: value.property, culture, segment, environment })
       const editor = editors.get(value.property)
       const compared = threeWay(
-        byBlocks(mine, editor),
-        byBlocks(value.value, editor),
-        last && { value: byBlocks(last.value, editor) },
+        comparable(mine, editor),
+        comparable(value.value, editor),
+        last && { value: comparable(last.value, editor) },
       )
       if (compared === 'same') continue
       const loses =

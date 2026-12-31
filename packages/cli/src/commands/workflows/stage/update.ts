@@ -57,6 +57,7 @@ export default class WorkflowsStageUpdate extends BaseCommand {
     }),
     ...workflowEditFlags,
   }
+  static override workspaceUse = 'flag' as const
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = editSpec

@@ -47,18 +47,47 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 ## Acceptance criteria
 
-- [ ] Every command that changes what a workspace can hold takes `--workspace <name>`: pages, media, Library items, blocks, blueprints, types, templates and code, and settings. A test goes through every command and fails for one that changes such a thing and doesn’t. The dictionary’s are `918`’s.
-- [ ] Without `--workspace` the command uses `CROMBOLO_WORKSPACE`, and says in its output which workspace it wrote to. `--workspace` wins over it. With neither, the command is refused, with a sentence that gives both ways to name one.
-- [ ] `crombolo workspace publish`, and the other `workspace` commands that take one name, use `CROMBOLO_WORKSPACE` where none is given. A command that deletes or discards a workspace always wants the name written.
-- [ ] Commands that read go by the same rule, so a script reads back what it wrote: `--workspace`, else `CROMBOLO_WORKSPACE`, else Main. A read from a workspace taken from the environment says so, on the error stream where the output is JSON.
-- [ ] `--publish` and `--to-main` are refused wherever they were taken, with a sentence that says what to write instead, not as a flag nobody knows.
-- [ ] `crombolo content publish` and `content unpublish` change the page in the workspace named, and Main when it is published.
-- [ ] In a site's own folder, `types new`, `components new`, `assets new` and `forms new` with no workspace named write nothing, and the refusal gives the line with `--workspace` and `--new` that works. With it the workspace is opened and holds the file, and publishing it writes the file into the folder. It is so in a project `crombolo init` has just made, too.
-- [ ] `crombolo site import` lands in the workspace named and is published by `crombolo workspace publish`. With none named, by flag or environment, it makes a change with no workspace, says its id, and is published by `crombolo changes publish <id>`. `site apply` does the same.
-- [ ] `crombolo site deploy` makes a change, publishes it and restarts, as a person and as a CI job, and the change can be undone. With a workspace named it stops there. Where approval is needed, or the publish is refused, nothing is live, nothing is restarted, and it exits with an error naming the change.
-- [ ] A workspace named that doesn't exist is refused, saying how to make it, unless the command is given `--new`, which makes it.
-- [ ] `crombolo workspace publish <name>` publishes it, as now.
-- [ ] The guides, the templates, the demo sites' own scripts and the seeds of the test sites use the new forms, and none of them holds either flag. A test fails for one that does.
-- [ ] Each command changed is tried in the integration tests, on SQLite and Postgres.
-- [ ] No operation added: what a command did in Main it does in a workspace, and the pairs and sequences are moved in `1124`.
-- [ ] Release notes, heading *Upgrading*, with each old form beside the new one, and `bun run generate`.
+- [x] Every command that changes what a workspace can hold takes `--workspace <name>`: pages, media, Library items, blocks, blueprints, types, templates and code, and settings. A test goes through every command and fails for one that changes such a thing and doesn’t. The dictionary’s are `918`’s.
+- [x] Without `--workspace` the command uses `CROMBOLO_WORKSPACE`, and says in its output which workspace it wrote to. `--workspace` wins over it. With neither, the command is refused, with a sentence that gives both ways to name one.
+- [x] `crombolo workspace publish`, and the other `workspace` commands that take one name, use `CROMBOLO_WORKSPACE` where none is given. A command that deletes or discards a workspace always wants the name written.
+- [ ] Commands that read go by the same rule, so a script reads back what it wrote: `--workspace`, else `CROMBOLO_WORKSPACE`, else Main. A read from a workspace taken from the environment says so, on the error stream where the output is JSON. *So for each command that reads one thing, `types list` and `synonyms list`. `content find`, `media list`, `media find`, `components list` and `assets list` take no `--workspace` and read Main.*
+- [x] `--publish` and `--to-main` are refused wherever they were taken, with a sentence that says what to write instead, not as a flag nobody knows.
+- [x] `crombolo content publish` and `content unpublish` change the page in the workspace named, and Main when it is published.
+- [x] In a site's own folder, `types new`, `components new`, `assets new` and `forms new` with no workspace named write nothing, and the refusal gives the line with `--workspace` and `--new` that works. With it the workspace is opened and holds the file, and publishing it writes the file into the folder. It is so in a project `crombolo init` has just made, too.
+- [x] `crombolo site import` lands in the workspace named and is published by `crombolo workspace publish`. With none named, by flag or environment, it makes a change with no workspace, says its id, and is published by `crombolo changes publish <id>`. `site apply` does the same.
+- [x] `crombolo site deploy` makes a change, publishes it and restarts, as a person and as a CI job, and the change can be undone. With a workspace named it stops there. Where approval is needed, or the publish is refused, nothing is live, nothing is restarted, and it exits with an error naming the change.
+- [x] A workspace named that doesn't exist is refused, saying how to make it, unless the command is given `--new`, which makes it.
+- [x] `crombolo workspace publish <name>` publishes it, as now.
+- [x] The guides, the templates, the demo sites' own scripts and the seeds of the test sites use the new forms, and none of them holds either flag. A test fails for one that does.
+- [ ] Each command changed is tried in the integration tests, on SQLite and Postgres. *On SQLite; on Postgres in the full run at the end of the release.*
+- [x] No operation added: what a command did in Main it does in a workspace, and the pairs and sequences are moved in `1124`.
+- [x] Release notes, heading *Upgrading*, with each old form beside the new one, and `bun run generate`.
+
+## Implementation
+
+**The failing test first** (`a4718e357`): `tests/command-workspace.test.ts`, here and with `--profile`, was 2 passing and 12 failing of 14 before anything was changed. A change that named nothing was written to Main, an unknown name opened a workspace, `CROMBOLO_WORKSPACE` was not read, and the old flags published.
+
+**What answers which workspace** is `packages/cli/src/support/workspace-name.ts`; `docs/workspaces.md`, "Which workspace a command works in", has the rule and what takes no workspace. `support/gone-flags.ts` refuses the flags that went, `support/hosted-workspace.ts` opens one on a hosted site for `--new`, and `merge-at-once.ts` is gone. An import is `docs/content-transfer.md`, "What a workflow covers", and its options in `Crombolo-Options` (`aside`, `new`, `deploys`) are in `docs/remote-protocol.md`.
+
+**Where the plan was not enough, and the smallest way taken:**
+
+- `site apply` and `site import` no longer write what no workspace holds (`crombolo.config.ts`, `package.json`, server code outside `components/`, public files). They name it, and `site deploy` brings it. Writing it at once, as before, is the other way, and the maintainer's to choose too.
+- An import whose media file is missing is staged and says so, where `site apply` stopped without `--allow-missing-blobs`.
+- `crombolo start --bundle` on a site with no pages and nothing imported publishes the bundle, whether or not the site has content files of its own. An integration test showed a bare site refused for want of `--owner`.
+- A CI job's `site deploy` is published by the rule's *Apply changes*, which is asked of any change that came from another copy of the site. The rule needs `--may apply-changes` besides what it had. The first test showed it. The other way, a rule that may deploy publishing its own deploy, is for the maintainer to choose; it is `importRights` alone.
+- `--keep-edits` with a new name stays a change of that name, as story `877` has it, until `changes edit`.
+- An import is undone with `crombolo revert`. `site revert` keeps to those written straight into Main.
+- An import that would replace an edit made here, where no earlier import is remembered, is staged and names it, and is not refused: nothing is live until it is published.
+- A Library folder goes for every workspace at once, so `content delete` of one that holds items is refused.
+- `--new` opens the workspace before the command is tried, so one then refused leaves it open and empty.
+- Emptying the bin has no undo of its own where the deletions were changes: each deletion is undone.
+- `content unschedule`, `content comment` and `content history keep` act on Main where nothing is named: each is about what is in Main already.
+- Lists and searches take no `--workspace`, and read Main.
+- `workspace publish` without `--yes` only says what it would do, as before. A guide's command has it, and a test holds each to it: the integration run found the first walkthrough publishing nothing.
+- An agent given the default tools changes a workspace and can't publish it: `workspace_publish` is among all the tools only. Adding it to the content tools is the maintainer's to choose.
+- A media file with other bytes at the same address left its item as it was, so an import staged as a change brought nothing. `tests/import-replaces-a-media-file-cli.test.ts` showed the old bytes live after the publish. Staged, it now has an address made from its bytes (`mediaApart`; `docs/content-transfer.md`), and an uploaded file is compared by its address in the check.
+- `types … --to` is as it was, for `1119` to decide, with `push`, `pull` and what an extension brings.
+
+**Tests:** `command-workspace`, `every-change-names-a-workspace` (each command, or why it takes none), `old-publish-flags` `site-deploy-cli` and `import-replaces-a-media-file-cli` are new. The tests that reached Main by a command go through `support/published.ts`, which gives a command a workspace and publishes it, or `support/main-draft.ts` where a draft in Main is what the test is about. `support/direct-import.ts` writes an import as an earlier release did, for what is there about `site revert`.
+
+**No operation was added.** What a command did in Main it does in a workspace, by operations there were. The pairs and sequences move in `1124`.

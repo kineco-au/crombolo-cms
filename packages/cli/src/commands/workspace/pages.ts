@@ -1,12 +1,17 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 
 export default class WorkspacePages extends BaseCommand {
   static override summary =
     'each page a workspace affects: its address, whether it rendered, and how long it took'
   static override examples = ['<%= config.bin %> workspace pages "Spring sale" --failing']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = {
     ...siteFlags,
     failing: Flags.boolean({ summary: 'only those that did not render' }),

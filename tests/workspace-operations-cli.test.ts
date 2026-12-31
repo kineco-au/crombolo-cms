@@ -9,9 +9,9 @@ import { BACKOFFICE } from './support/harness.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { makeData, makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import { type ContentKind, ORIGINS, type Seen, WORKSPACES } from './support/workspace-operations.ts'
-import { folder, hosted, WAYS, type Way } from './support/workspace-ways.ts'
+import { folder, WAYS, type Way } from './support/workspace-ways.ts'
 
-const MAIN_ONLY = 'Main takes changes only from a workspace'
+const NAME_ONE = 'Name a workspace to make this change in'
 
 for (const [where, start] of WAYS)
   describe(`--workspace ${where}`, () => {
@@ -152,8 +152,6 @@ for (const [where, start] of WAYS)
         await library.command('content', 'update', await at(), '--name', name)
         expect(await library.one(promo, here)).toMatchObject({ name, title: 'First' })
 
-        // `media update` takes no `--workspace` with `--profile`, saying so.
-        if (start === hosted) return
         const media = await two('media')
         const { key: image } = await pictureOf(s, origin, media.here)
         await media.command('media', 'update', image, '--alt', 'A red door')
@@ -166,8 +164,6 @@ for (const [where, start] of WAYS)
         expect(values.map((v) => v.value)).toContain('A red door')
       }, 60_000)
 
-      // Both refuse `--workspace` with `--profile`, saying so (below).
-      if (start === hosted) continue
       test(`content rollback, on ${origin}`, async () => {
         const t = await two('document')
         const { s, here } = t
@@ -205,7 +201,7 @@ for (const [where, start] of WAYS)
 
     // The last on its site: Main is as this leaves it.
     const last = () =>
-      test('where Main takes changes only from a workspace, it takes the Library’s folders', async () => {
+      test('the Library’s folders are changed from a workspace, which every one shares', async () => {
         const { s } = way
         const folder = async (name: string) =>
           s.keyOf(await s.ok('POST', '/element/folder', { name, parent: null }))
@@ -213,7 +209,7 @@ for (const [where, start] of WAYS)
         const item = await s.make('element', 'Kept', holding)
         way.workspaceOnly()
         const ok = async (...args: string[]) => {
-          const done = await way.run(args)
+          const done = await way.run([...args, '--workspace', 'Folders', '--new'])
           expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)
         }
         const refused = async (says: string, ...args: string[]) => {
@@ -224,30 +220,18 @@ for (const [where, start] of WAYS)
         await ok('content', 'update', 'library:/Old', '--name', 'Older')
         await ok('content', 'move', 'library:/Empty', '--to', 'library:/Older')
         await ok('content', 'delete', 'library:/Older/Empty')
-        await refused('This folder has items in it', 'content', 'delete', 'library:/Holding')
-        await refused(MAIN_ONLY, 'content', 'delete', 'library:/Holding/Kept')
         await refused(
-          ...([MAIN_ONLY, 'content', 'copy', 'library:/Holding/Kept', '--to'] as const),
+          ...(['This folder has items in it', 'content', 'delete', 'library:/Holding'] as const),
+          ...['--workspace', 'Folders'],
+        )
+        await refused(NAME_ONE, 'content', 'delete', 'library:/Holding/Kept')
+        await refused(
+          ...([NAME_ONE, 'content', 'copy', 'library:/Holding/Kept', '--to'] as const),
           'library:/Older',
         )
         expect(await s.status(`/element/${item}`)).toBe(200)
       }, 60_000)
 
-    if (start === hosted)
-      test('is refused where a command has it for a site’s folder alone', async () => {
-        const { s } = way
-        const here = await s.opened()
-        const page = await s.item('document', 'made', here)
-        for (const args of [
-          ['content', 'rollback', page, 'previous'],
-          ['media', 'folder', 'new', '/New'],
-          ['media', 'update', page, '--name', 'New'],
-        ]) {
-          const done = await way.run([...args, '--workspace', here])
-          expect(done.code).toBe(2)
-          expect(done.err).toContain('--workspace is for this site')
-        }
-      })
     last()
   })
 

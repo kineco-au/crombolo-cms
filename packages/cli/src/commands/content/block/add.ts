@@ -17,7 +17,6 @@ export default class ContentBlockAdd extends BaseCommand {
   static override description = [
     'The block goes last unless --before, --after or --first says where. Give it an --alias to name it by later; otherwise it is named by the key this prints.',
     'A single block holds one: the new block replaces the one there.',
-    'Saved as a draft; --publish publishes the page too.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content block add /Home blocks --type highlight --alias sourdough --set heading=Sourdough --set detail="Three days from starter to loaf."',
@@ -62,7 +61,7 @@ export default class ContentBlockAdd extends BaseCommand {
     })
     const { key, alias } = added.block
     const said = `a ${added.type} block${alias ? ` "${alias}"` : ''}`
-    const result = sayBlocks(this, added, args.property, said, flags.publish)
+    const result = sayBlocks(this, added, args.property, said)
     this.say(`  key      ${key}`)
     return { ...result, block: added.block }
   }

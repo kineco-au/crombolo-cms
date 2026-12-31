@@ -6,6 +6,7 @@
  * not; a file is then read by a member of the group and refused to a visitor; an
  * unknown group is refused; and what `set` does not name is kept.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,11 +14,11 @@ import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { summarise } from '../packages/backoffice-host/plugin/media-access-rules.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { commandBeside } from './support/command.ts'
 import { type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
+import { type LocalSite, localSite, serveSite, withSiteDb } from './support/local-site.ts'
 import { type MadeMedia, mediaMaker, writeArticleSchema } from './support/media-commands.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 
 const DIALOG = `${BACKOFFICE}/crombolo/api/media-access`
 
@@ -85,7 +86,7 @@ const visit = (h: Harness, path: string, cookie?: string) =>
 describe('in a site folder', () => {
   let here: LocalSite
   let made: { members: string; inner: string; photo: MadeMedia }
-  const run = (args: string[]) => cli(here, args)
+  const run = (args: string[]) => cliLive(here, args)
   const ok = (...args: string[]) => {
     const done = run(args)
     expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
@@ -270,7 +271,7 @@ describe('on a hosted site, with --profile', () => {
     const members = await make.folder('Members')
     await make.group('Gold')
     const hosted = async (args: string[]): Promise<Run> => {
-      return commandBeside([...args, '--profile', 'prod'], {
+      return commandBesideLive([...args, '--profile', 'prod'], {
         cwd: dir,
         env: {
           ...process.env,

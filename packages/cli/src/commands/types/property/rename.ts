@@ -22,13 +22,14 @@ export default class TypesPropertyRename extends TypesCommand {
     to: Args.string({ required: true, description: 'its new alias' }),
   }
   static override flags = { ...editFlags, ...renameFlags }
+  static override workspaceUse = 'asks' as const
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
   static override spec = renameSpec
 
   async run() {
     const { args, flags } = await this.parse(TypesPropertyRename)
-    const found = findType(await this.typesIn(flags.workspace), args.type, flags.kind)
+    const found = findType(await this.typesNaming(flags, args.type), args.type, flags.kind)
     const property = allProperties(found.type).find(
       (p) => p.alias.toLowerCase() === args.property.toLowerCase(),
     )

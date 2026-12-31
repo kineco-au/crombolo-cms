@@ -2,18 +2,21 @@
  * Story 894: host names, "Used by" and the names suggested for a wrong path keep to what the person
  * asking may open; what they may not is still counted, so nothing in use looks unused.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DocumentPermissions as D, ObjectTypes, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { FolderRepository, UserGroupRepository } from '@crombolo/data'
-import { commandBeside, type Ran } from './support/command.ts'
+import type { Ran } from './support/command.ts'
 import { CONTENT_SITE } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent, SITE } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
+import { timesInMain } from './support/main-draft.ts'
+import { commandBesideLive } from './support/published.ts'
 import { countingQueries } from './support/query-count.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -238,12 +241,15 @@ describe(`used by, and suggestions, on a site (${dialectUnderTest})`, () => {
 
   test('unscheduling a branch in a workspace names no page below they may not open', async () => {
     const at = new Date(Date.now() + 86_400_000).toISOString()
-    await site.ok('content', 'publish', '/Home/News/Branch/Kept', '--at', at)
-    const branch = [keys['/Home/News/Branch'] as string, '--descendants', '--workspace', 'Later']
-    const asked = async (as?: string) =>
-      JSON.parse(
-        ok(await site.runAs(as ?? site.token, 'content', 'unschedule', ...branch, ...json)),
-      ) as { scheduledInMain: Array<{ name: string }> }
+    await timesInMain(site.db, keys['/Home/News/Branch/Kept'] as string, { at })
+    const asked = async (as = site.token) => {
+      const mine = as === token ? 'Newsroom later' : 'Later'
+      ok(await site.runAs(as, 'workspace', 'open', mine))
+      const branch = [keys['/Home/News/Branch'] as string, '--descendants', '--workspace', mine]
+      return JSON.parse(ok(await site.runAs(as, 'content', 'unschedule', ...branch, ...json))) as {
+        scheduledInMain: Array<{ name: string }>
+      }
+    }
     expect((await asked()).scheduledInMain.map((one) => one.name)).toEqual(['Kept'])
     expect((await asked(token)).scheduledInMain).toEqual([])
   })
@@ -376,7 +382,7 @@ describe('host names from a site folder', () => {
   const site = localSite('host-names')
   const keys: Record<string, string> = {}
   const file = join(site.dir, 'domains.ts')
-  const nobody = (...args: string[]) => commandBeside(args, { cwd: site.dir, env: site.env() })
+  const nobody = (...args: string[]) => commandBesideLive(args, { cwd: site.dir, env: site.env() })
   /** Runs as someone signed in to the folder. */
   const as =
     (login: string) =>

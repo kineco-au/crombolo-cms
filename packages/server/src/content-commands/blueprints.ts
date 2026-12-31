@@ -17,13 +17,15 @@ import { createBlueprintPort } from '../adapters/blueprints.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { ContentAsked } from './asked.ts'
 import { needSection } from './library.ts'
-import { chosenKey, madeBefore, makeOnce } from './made.ts'
+import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { findPage, type PageSite, withPages } from './pages.ts'
 import { holdsSectionOf } from './reach.ts'
 
 export interface BlueprintSite {
   site: PageSite
   port: BlueprintPort
+  /** The port of the place asked for, its workspace opened if it was still to be. */
+  written(): Promise<BlueprintPort>
 }
 
 export interface FoundBlueprint {
@@ -38,14 +40,22 @@ export interface FoundBlueprint {
 export function withBlueprints<T>(
   asked: ContentAsked,
   work: (blueprints: BlueprintSite) => Promise<T>,
+  options: { reading?: boolean } = {},
 ): Promise<T> {
-  return withPages(asked, async (site) => {
-    const port = createBlueprintPort(site.db, {
-      nodeState: await followingState(site.db),
-      workspace: site.workspace?.id,
-    })
-    return work({ site, port })
-  })
+  return withPages(
+    asked,
+    async (site) => {
+      const nodeState = await followingState(site.db)
+      const portIn = (workspace: number | undefined) =>
+        createBlueprintPort(site.db, { nodeState, workspace })
+      return work({
+        site,
+        port: portIn(site.workspace?.id),
+        written: async () => portIn((await site.place.open())?.id),
+      })
+    },
+    options,
+  )
 }
 
 const ALL = { skip: 0, take: 100_000 }
@@ -159,35 +169,41 @@ export const listBlueprints = (
   asked: ContentAsked,
   input: { type?: string },
 ): Promise<{ items: BlueprintListed[] }> =>
-  withBlueprints(asked, async ({ site, port }) => {
-    let wanted: Set<string> | undefined
-    if (input.type !== undefined) {
-      const type = await pageTypeNamed(site, input.type)
-      wanted = new Set(
-        (await port.forContentType(type.key, ALL)).items.map((b) => normaliseUuid(b.key)),
+  withBlueprints(asked, (blueprints) => listed(asked, input, blueprints), { reading: true })
+
+async function listed(
+  asked: ContentAsked,
+  input: { type?: string },
+  { site, port }: BlueprintSite,
+): Promise<{ items: BlueprintListed[] }> {
+  let wanted: Set<string> | undefined
+  if (input.type !== undefined) {
+    const type = await pageTypeNamed(site, input.type)
+    wanted = new Set(
+      (await port.forContentType(type.key, ALL)).items.map((b) => normaliseUuid(b.key)),
+    )
+  }
+  const aliases = new Map<string, string>()
+  const items: BlueprintListed[] = []
+  // Who makes pages may start one from any, as the back office offers them.
+  const makesPages = holdsSectionOf(asked.person, false)
+  for (const b of await allBlueprints(port)) {
+    if (wanted && !wanted.has(b.key)) continue
+    if (!makesPages && !(await holdsBlueprint(asked, port, b.key))) continue
+    if (!aliases.has(b.contentTypeKey))
+      aliases.set(
+        b.contentTypeKey,
+        (await site.lookup.typeByKey('document', b.contentTypeKey))?.alias ?? '',
       )
-    }
-    const aliases = new Map<string, string>()
-    const items: BlueprintListed[] = []
-    // Who makes pages may start one from any, as the back office offers them.
-    const makesPages = holdsSectionOf(asked.person, false)
-    for (const b of await allBlueprints(port)) {
-      if (wanted && !wanted.has(b.key)) continue
-      if (!makesPages && !(await holdsBlueprint(asked, port, b.key))) continue
-      if (!aliases.has(b.contentTypeKey))
-        aliases.set(
-          b.contentTypeKey,
-          (await site.lookup.typeByKey('document', b.contentTypeKey))?.alias ?? '',
-        )
-      items.push({
-        key: b.key,
-        name: b.name,
-        type: aliases.get(b.contentTypeKey) ?? '',
-        folder: b.folder,
-      })
-    }
-    return { items }
-  })
+    items.push({
+      key: b.key,
+      name: b.name,
+      type: aliases.get(b.contentTypeKey) ?? '',
+      folder: b.folder,
+    })
+  }
+  return { items }
+}
 
 export interface BlueprintMade {
   key: string
@@ -195,6 +211,7 @@ export interface BlueprintMade {
   type: string
   /** The page's path. */
   from: string
+  workspace: string | null
   /** Made by an earlier request with the same key. */
   again?: true
 }
@@ -207,14 +224,15 @@ export async function newBlueprint(
   const name = input.name.trim()
   if (!name) throw new CommandRefusal('usage', 'Give the blueprint a name.')
   needSection(asked.person, false)
-  return withBlueprints(asked, async ({ site, port }) => {
+  return withBlueprints(asked, async ({ site, port, written }) => {
     const page = await findPage(site, input.from)
     if (asked.person) {
       const { chain, trashed } = await chainOf(site, page.doc.key)
       if (!mayAt(asked.person, [DocumentPermissions.Create], chain, trashed))
         throw new CommandRefusal('refused', 'You may not make a blueprint from this page.')
     }
-    const answer = { name, type: page.type.alias, from: page.path }
+    const { alias: type } = page.type
+    const answer = { name, type, from: page.path, workspace: site.place.name }
     const key = input.key === undefined ? undefined : chosenKey(input.key)
     const taken = (await port.forContentType(page.type.key, ALL)).items
     const before = async (): Promise<BlueprintMade | undefined> => {
@@ -223,6 +241,7 @@ export async function newBlueprint(
         objectType: ObjectTypes.DocumentBlueprint,
         contentTypeKey: page.type.key,
         parentKey: null,
+        workspace: madeIn(site.place),
       }
       return (await madeBefore(site.db, asked.person, key, making))
         ? { key, ...answer, again: true }
@@ -235,7 +254,7 @@ export async function newBlueprint(
         `\`crombolo content blueprint remove "${name}" --type ${page.type.alias}\` frees the name.`,
       )
     return makeOnce(before, async () => {
-      const made = await port.fromDocument(
+      const made = await (await written()).fromDocument(
         page.doc.key,
         { key: key ?? crypto.randomUUID(), name, parentKey: null },
         asked.principal,
@@ -268,9 +287,10 @@ export const blueprintNamed = (
 export const removeBlueprint = (
   asked: ContentAsked,
   input: { key: string; named: string },
-): Promise<void> =>
-  withBlueprints(asked, async ({ port }) => {
+): Promise<{ workspace: string | null }> =>
+  withBlueprints(asked, async ({ site, port, written }) => {
     await needBlueprint(asked, port, normaliseUuid(input.key))
-    if (!(await port.remove(input.key)))
+    if (!(await (await written()).remove(input.key)))
       throw new CommandRefusal('not_found', `There is no blueprint called "${input.named}".`)
+    return { workspace: site.place.name }
   })

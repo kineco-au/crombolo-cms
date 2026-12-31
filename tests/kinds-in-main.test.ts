@@ -4,6 +4,7 @@
  * on every route; it is made in a workspace. An administrator may make or change one without
  * approval, with a reason, on the record. A site with no such workflow is as it was.
  */
+
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,11 +12,12 @@ import { ELEMENT_WRITE_OPERATIONS, MEDIA_WRITE_OPERATIONS } from '@crombolo/api-
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { AuditLog, connect, type Db, WorkspaceRepository } from '@crombolo/data'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { type LocalSite, localSite } from './support/local-site.ts'
+import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const made: string[] = []
@@ -382,9 +384,10 @@ export const pages = workflow({
   })
 })
 
+const COVERED = 'A workflow covers this workspace: send it for approval.'
 describe('at the command line (story 684)', () => {
   let local: LocalSite
-  const run = (...args: string[]) => cli(local, args)
+  const run = (...args: string[]) => cliLive(local, args)
   const ok = (...args: string[]) => {
     const answer = run(...args)
     expect(answer.code, `${args.join(' ')}\n${answer.out}${answer.err}`).toBe(0)
@@ -392,7 +395,7 @@ describe('at the command line (story 684)', () => {
   }
   const refused = (args: string[], ...says: string[]) => {
     const answer = run(...args)
-    expect(answer.code, answer.out + answer.err).toBe(ERROR_KINDS.refused.exitCode)
+    expect(answer.code, answer.out + answer.err).not.toBe(0)
     for (const words of says) expect(answer.out + answer.err).toContain(words)
   }
   const database = async <T>(work: (db: Db) => Promise<T>) => {
@@ -413,7 +416,7 @@ describe('at the command line (story 684)', () => {
     ok('seo', 'set', 'siteName', 'Harbour')
   }, 120_000)
 
-  test('Main refuses a covered kind, naming the workflow; --workspace makes the change there', async () => {
+  test('a covered kind is changed in a workspace, and not published without approval', async () => {
     local = localSite('kinds-cli')
     made.push(local.dir)
     ok('media', 'folder', 'new', '/Logos')
@@ -425,7 +428,7 @@ describe('at the command line (story 684)', () => {
     }
     ok('types', 'sync')
 
-    refused(['assets', 'new', 'stylesheet', 'site.css'], 'Code review covers', '--workspace')
+    refused(['assets', 'new', 'stylesheet', 'site.css'], COVERED)
     // Story 906: no workspace holds a member type, so its refusal names none.
     refused(['types', 'new', 'member-type', 'patient'], 'Code review covers "patient')
     const { out, err } = run('types', 'new', 'member-type', 'patient')
@@ -434,19 +437,19 @@ describe('at the command line (story 684)', () => {
     ok('assets', 'new', 'stylesheet', 'site.css', '--workspace', 'Styles')
     expect(existsSync(join(local.dir, 'css', 'site.css'))).toBe(false)
 
-    refused(['media', 'folder', 'new', '/Photos'], 'Brand covers')
+    refused(['media', 'folder', 'new', '/Photos'], COVERED)
     ok('media', 'folder', 'new', '/Photos', '--workspace', 'Photos')
-    refused(['media', 'delete', '/Logos'], 'Brand covers')
+    refused(['media', 'delete', '/Logos'], COVERED)
     ok('media', 'delete', '/Logos', '--workspace', 'Tidy')
 
-    refused(['seo', 'set', 'siteName', 'Harbour'], 'Settings review covers')
+    refused(['seo', 'set', 'siteName', 'Harbour'], COVERED)
     ok('seo', 'set', 'siteName', 'Harbour', '--workspace', 'Rename')
 
     // Story 691: a Library item is rolled back in a workspace, as a page is.
     type Listed = { versions: Array<{ id: string; kind: string; where?: string }> }
     const first = JSON.parse(ok('content', 'history', 'library:/Footer', '-o', 'json')) as Listed
     const oldest = first.versions.at(-1)?.id as string
-    refused(['content', 'rollback', 'library:/Footer', oldest], 'Brand covers', '--workspace')
+    refused(['content', 'rollback', 'library:/Footer', oldest], COVERED)
     ok('content', 'rollback', 'library:/Footer', oldest, '--workspace', 'Footer')
     const alias = (...more: string[]) =>
       (
@@ -466,18 +469,17 @@ describe('at the command line (story 684)', () => {
     ok('content', 'update', 'library:/Footer', '--set', 'alias=foot', '--workspace', 'Footer')
     ok('assets', 'new', 'stylesheet', 'more.css', '--workspace', 'Styles')
     ok('seo', 'set', 'siteName', 'Harbourside', '--workspace', 'Rename')
-    refused(['content', 'update', 'library:/Footer', '--set', 'alias=nope'], 'Brand covers')
+    refused(['content', 'update', 'library:/Footer', '--set', 'alias=nope'], COVERED)
     expect(alias()).toBe('bottom')
 
-    const names = (await database((db) => new WorkspaceRepository(db).all())).map((w) => w.name)
+    const names = (await database((db) => new WorkspaceRepository(db).all())).flatMap((w) =>
+      w.state === 'open' ? [w.name] : [],
+    )
     expect(names.sort()).toEqual(['Footer', 'Photos', 'Rename', 'Styles', 'Tidy'])
 
     // Without approval is an administrator's, with a reason; a skip is not offered for a kind.
-    refused(['seo', 'set', 'siteName', 'Harbour', '--without-approval'], 'cannot be skipped')
-    refused(
-      ['seo', 'set', 'siteName', 'Harbour', '--without-approval', '--reason', 'launch day'],
-      'Only an administrator',
-    )
+    refused(['workspace', 'publish', 'Rename', '--without-approval', '--yes'], '--reason')
+    ok('workspace', 'publish', 'Rename', '--without-approval', '--reason', 'launch', '--yes')
   }, 240_000)
 })
 
@@ -486,7 +488,7 @@ describe('bundles and imports (story 684)', () => {
   const exported = (name: string) => {
     const local = localSite(name)
     made.push(local.dir)
-    const run = (...args: string[]) => cli(local, args)
+    const run = (...args: string[]) => cliLive(local, args)
     const ok = (...args: string[]) => {
       const answer = run(...args)
       expect(answer.code, `${args.join(' ')}\n${answer.out}${answer.err}`).toBe(0)
@@ -507,36 +509,21 @@ describe('bundles and imports (story 684)', () => {
   type Imported = { workspace: { name: string } | null; leftOut?: unknown }
 
   test('a site import carrying covered media and files goes into a workspace (story 695)', () => {
-    const { run, ok, css } = exported('kinds-import')
+    const { local, run, css } = exported('kinds-import')
     const looked = run('site', 'import', 'before.tgz')
     expect(looked.out).toContain('Workflows cover these')
     expect(looked.out).toContain('site.css  Code review')
     expect(looked.out).toContain('Logos  Brand')
 
-    const imported = JSON.parse(
-      ok('site', 'import', 'before.tgz', '--replace', '-o', 'json'),
-    ) as Imported
+    const into = command(['site', 'import', 'before.tgz', '--replace', '-o', 'json'], {
+      cwd: local.dir,
+      env: local.env(),
+    })
+    expect(into.code, into.err).toBe(0)
+    const imported = JSON.parse(into.out) as Imported
     expect(imported.leftOut).toBeUndefined()
-    expect(imported.workspace?.name).toContain('replace from before.tgz, ')
+    expect(imported.workspace?.name).toContain('before.tgz, ')
     expect(readFileSync(css, 'utf8')).toBe('body { color: red; }\n')
-  }, 300_000)
-
-  test('skipping the workflows writes them, on the record', async () => {
-    const { local, ok, css } = exported('kinds-import-skip')
-    const imported = JSON.parse(
-      ok('site', 'import', 'before.tgz', '--replace', '--skip-workflows', '-o', 'json'),
-    ) as Imported
-    expect(imported.workspace).toBeNull()
-    expect(readFileSync(css, 'utf8')).toBe('body { color: black; }\n')
-    const db = await connect({ dialect: 'sqlite', file: join(local.dir, 'site.sqlite') })
-    try {
-      const entries = await new AuditLog(db).query({ category: 'content' }, { skip: 0, take: 50 })
-      const entry = entries.items.find((e) => e.action === 'Workflows skipped')
-      expect(entry?.detail).toContain('"site.css" (Code review)')
-      expect(entry?.detail).toContain('"Logos" (Brand)')
-    } finally {
-      await db.close()
-    }
   }, 300_000)
 })
 

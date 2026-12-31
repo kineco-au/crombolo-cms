@@ -6,7 +6,12 @@
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, NodeRepository, type NodeRow } from '@crombolo/data'
 import { shownFor } from '@crombolo/server'
-import { findLibraryItem, isFolder, withLibrary } from '@crombolo/server/content-commands'
+import {
+  findLibraryItem,
+  isFolder,
+  type LibrarySite,
+  withLibrary,
+} from '@crombolo/server/content-commands'
 import { askedHere } from './asked.ts'
 import { isLibraryTop, needLibraryVerb, needSection, resolveLibrary } from './library.ts'
 import { sayValues } from './pages.ts'
@@ -22,14 +27,15 @@ const STATES: Record<string, string> = {
 }
 
 /** `content show library:/…`: an element as a page is shown, or what a folder holds. */
-export async function showLibraryItem(io: Io, ref: string) {
-  const asked = askedHere()
+export async function showLibraryItem(io: Io, ref: string, workspace?: string) {
+  const asked = askedHere(workspace === undefined ? {} : { workspace })
   needSection(true)
   needLibraryVerb('read')
-  return withLibrary(asked, async (site) => {
+  const show = async (site: LibrarySite) => {
     const found = await findLibraryItem(site, ref)
     if (found.folder) {
-      const inside = await new NodeRepository(site.db).childrenOf(
+      const nodes = new NodeRepository(site.db, { workspace: site.workspace?.id })
+      const inside = await nodes.childrenOf(
         found.node.id,
         [ObjectTypes.ElementContainer, ObjectTypes.Element],
         0,
@@ -57,6 +63,7 @@ export async function showLibraryItem(io: Io, ref: string) {
     }
     io.say(`${found.path}  (${type.name}, ${type.alias})`)
     io.say(`  key      ${doc.key}`)
+    if (site.place.name !== null) io.say(`  in       the workspace "${site.place.name}"`)
     for (const variant of doc.variants)
       io.say(
         `  ${variant.culture ? `${variant.culture.padEnd(8)} ` : ''}"${variant.name}", ${STATES[variant.state] ?? variant.state}`,
@@ -66,11 +73,13 @@ export async function showLibraryItem(io: Io, ref: string) {
       key: doc.key,
       path: found.path,
       type: type.alias,
+      workspace: site.place.name,
       folder: false,
       variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
       values,
     }
-  })
+  }
+  return withLibrary(asked, show, { reading: true })
 }
 
 /** The Library place `find --under` or `--parent` names, by key; undefined for the top. */

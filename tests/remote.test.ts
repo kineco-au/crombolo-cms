@@ -254,6 +254,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin-empty',
         // Story 944: the Library's items too.
         'recycle-bin-empty-library',
+        // Story 1120: a workspace opened only where the request says to.
+        'workspace-new',
         // Story 943: deleted media files gone at once.
         'recycle-bin-permanently',
         'content-inspect',
@@ -367,6 +369,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 834: staged again, a source keeps the edits made in its workspace.
         'staging-keeps-edits',
         'import-deletes-files',
+        // Story 1120: an import made a change of its own.
+        'import-into-change',
         'import-keeps-edits',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.

@@ -355,7 +355,7 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
       leftOut?: unknown
     }
     expect(dry.leftOut).toBeUndefined()
-    const staged = await apply(h, bytes, { publish: true, workspace: 'Release' })
+    const staged = await apply(h, bytes, { publish: true, workspace: 'Release', new: true })
     expect(staged.status, await staged.clone().text()).toBe(200)
     expect(await staged.json()).toMatchObject({
       staged: true,
@@ -386,67 +386,66 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
   }, 30_000)
 
-  test('where Main takes changes only from a workspace, toMain: true publishes a bundle nothing covers, on the import’s rights (story 700)', async () => {
-    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
-    const bytes = await packed(siteDirectory('From the bundle'))
+  test.each([
+    ['a person', { mainWorkspaceOnly: true }],
+    ['a person, where Main takes changes of its own', {}],
+  ])(
+    'a deploy by %s publishes its change',
+    async (_, config) => {
+      const { h, apply } = await remote({ access: 'content' }, true, config)
+      const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
+        publish: true,
+        deploys: true,
+        aside: true,
+      })
+      expect(applied.status, await applied.clone().text()).toBe(200)
+      const body = (await applied.json()) as { publishedToMain: { changeId: string } | null }
+      expect(body.publishedToMain?.changeId).toBeTruthy()
+      const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+        `${V1}/tree/document/root?take=10`,
+      )
+      expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
+    },
+    30_000,
+  )
+
+  test('a deploy by somebody who may not publish leaves its change waiting, and says so', async () => {
+    const { h, apply } = await remote({ access: 'content' })
     const deployer = await deployers(h, false)
-    const left = await apply(deployer, bytes, { publish: true, toMain: true })
+    const left = await apply(deployer, await packed(siteDirectory('From the bundle')), {
+      publish: true,
+      deploys: true,
+      aside: true,
+    })
     expect(left.status, await left.clone().text()).toBe(200)
     expect(await left.json()).toMatchObject({
       staged: true,
-      request: null,
+      change: { id: expect.any(String) },
       publishedToMain: null,
       notSent: {
         message: 'You may not make every change it holds.',
         items: ['This needs "Apply changes from another copy of the site".'],
       },
     })
-    // Answers a client still sends for the questions of before are ignored (story 786).
-    const merged = await apply(h, bytes, {
-      publish: true,
-      toMain: true,
-      choices: { 'releases.release': 'wait' },
-    })
-    expect(merged.status, await merged.clone().text()).toBe(200)
-    const body = (await merged.json()) as {
-      staged: boolean
-      request: unknown
-      publishedToMain: { changeId: string } | null
-    }
-    expect(body).toMatchObject({ staged: true, request: null })
-    expect(body.publishedToMain?.changeId).toBeTruthy()
-    expect(body.publishedToMain).not.toHaveProperty('choices')
-    const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
-      `${V1}/tree/document/root?take=10`,
-    )
-    expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
   }, 30_000)
 
-  test('where Main takes changes of its own, toMain: true changes nothing (story 700)', async () => {
-    const { h, apply } = await remote({ access: 'content' })
-    const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
-      publish: true,
-      toMain: true,
-    })
-    expect(applied.status, await applied.clone().text()).toBe(200)
-    const body = (await applied.json()) as { runId: string | null; staged?: boolean }
-    expect(body.staged).toBeUndefined()
-    expect(body.runId).toBeTruthy()
-  }, 30_000)
-
-  test('a bundle sent with `merge`, as before 0.111, is refused naming `toMain`, writing nothing (story 794)', async () => {
-    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
-    const refused = await apply(h, await packed(siteDirectory('From the bundle')), {
-      publish: true,
-      merge: true,
-    })
-    expect(refused.status).toBe(400)
-    expect(await refused.text()).toContain('`merge` is now `toMain`')
-    const { items } = await h.json<{ items: Array<{ key: string }> }>(
-      `${BACKOFFICE}/crombolo/api/workspaces`,
-    )
-    expect(items.filter((w) => w.key !== 'main')).toEqual([])
-  }, 30_000)
+  test.each(['toMain', 'merge'])(
+    'an import asked to publish at once with `%s` is refused, writing nothing',
+    async (flag) => {
+      const { h, apply } = await remote({ access: 'content' })
+      const refused = await apply(h, await packed(siteDirectory('From the bundle')), {
+        publish: true,
+        [flag]: true,
+      })
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toMatchObject({ code: 'publishes-at-once' })
+      const { items } = await h.json<{ items: Array<{ key: string }> }>(
+        `${BACKOFFICE}/crombolo/api/workspaces`,
+      )
+      expect(items.filter((w) => w.key !== 'main')).toEqual([])
+    },
+    30_000,
+  )
 
   test('a request cannot vouch for its own bundle (story 319)', async () => {
     const { h, apply } = await remote({ access: 'content' })

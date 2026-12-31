@@ -118,6 +118,7 @@ export interface Applied {
   detail?: string
   items?: string[]
   workspace: { key: string; name: string } | null
+  change?: { id: string; name: string } | null
   notSent?: { message: string; items: string[] } | null
   request?: { workflows: string[] } | null
   deletes?: {
@@ -204,7 +205,7 @@ export async function deployingSite(
           cookie: as.cookie(),
           'content-type': 'application/gzip',
           'crombolo-sha256': sha256(bytes),
-          'crombolo-options': JSON.stringify({ workspace: 'Deploy', ...asked }),
+          'crombolo-options': JSON.stringify({ workspace: 'Deploy', new: true, ...asked }),
         },
         body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
       }),

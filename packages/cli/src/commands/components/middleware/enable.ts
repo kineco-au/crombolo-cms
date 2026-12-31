@@ -24,6 +24,7 @@ export default class ComponentsMiddlewareEnable extends BaseCommand {
       helpValue: '<name>',
     }),
   }
+  static override workspaceUse = 'flag' as const
   static override access = 'site' as const
   static override section = 'code' as const
   static override spec = {

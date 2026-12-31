@@ -1,5 +1,10 @@
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import {
+  onSite,
+  siteFlags,
+  whereField,
+  workspaceOrEnvironmentArg,
+} from '../../support/workspace-commands.ts'
 import {
   requestCall,
   type ShownWorkspaceRequest,
@@ -13,7 +18,7 @@ export default class WorkspaceWithdraw extends BaseCommand {
   static override description =
     'Only whoever sent it, while it waits or once it is approved and not published. The workspace opens again as it was, and its approvers have nothing more to decide.'
   static override examples = ['<%= config.bin %> workspace withdraw "Spring sale"']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = { ...siteFlags }
   static override access = 'site' as const
   static override section = 'site' as const

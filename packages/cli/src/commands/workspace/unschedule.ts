@@ -1,6 +1,6 @@
 import { BaseCommand } from '../../base.ts'
 import { takeTimeOff, unscheduleFields, unscheduleFlags } from '../../support/publish-command.ts'
-import { onSite, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import { onSite, whereField, workspaceOrEnvironmentArg } from '../../support/workspace-commands.ts'
 
 /** Takes a scheduled workspace's time off (story 788). */
 export default class WorkspaceUnschedule extends BaseCommand {
@@ -8,7 +8,7 @@ export default class WorkspaceUnschedule extends BaseCommand {
   static override description =
     'By whoever may publish it, and any administrator. It is open to change again, or approved and waiting where it was approved.'
   static override examples = ['<%= config.bin %> workspace unschedule "Spring sale" --yes']
-  static override args = { workspace: workspaceArg }
+  static override args = { workspace: workspaceOrEnvironmentArg }
   static override flags = unscheduleFlags
   static override access = 'site' as const
   static override section = 'site' as const

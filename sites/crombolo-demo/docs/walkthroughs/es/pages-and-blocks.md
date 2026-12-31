@@ -18,9 +18,13 @@ Pulsa Ctrl+C en la terminal donde se ejecuta el sitio, para que los siguientes c
 Añade un bloque destacado con un encabezado, una pieza que puede ir en cualquier página.
 
 ```sh
-bunx crombolo types new data-type shortText --editor textstring --max-chars 80
-bunx crombolo types new content-type highlight --element --name Highlight --no-view
-bunx crombolo types property add highlight heading --type shortText --name Heading
+bunx crombolo types new data-type shortText --editor textstring --max-chars 80 \
+  --workspace "My changes" --new
+bunx crombolo types new content-type highlight --element --name Highlight --no-view \
+  --workspace "My changes" --new
+bunx crombolo types property add highlight heading --type shortText --name Heading \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás que cada comando dice lo que ha añadido: un tipo de datos y después el tipo de elemento "Highlight", que gana "heading".
@@ -30,9 +34,12 @@ bunx crombolo types property add highlight heading --type shortText --name Headi
 Da a la página una lista de bloques y permite que haya páginas debajo de ella.
 
 ```sh
-bunx crombolo types new data-type pageBlocks --editor block-list --block highlight
-bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks
-bunx crombolo types update contentPage --allow-child contentPage
+bunx crombolo types new data-type pageBlocks --editor block-list --block highlight \
+  --workspace "My changes" --new
+bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks \
+  --workspace "My changes" --new
+bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `The content type "Page" gains "blocks"` y después que permite páginas debajo de ella.
@@ -44,7 +51,8 @@ bunx crombolo types update contentPage --allow-child contentPage
 Escribe una vista para el bloque.
 
 ```sh
-bunx crombolo components new --block highlight
+bunx crombolo components new --block highlight --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > Verás `created components/content-types/highlight.tsx`.

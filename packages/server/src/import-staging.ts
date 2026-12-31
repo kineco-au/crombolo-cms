@@ -10,6 +10,7 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeSourceRepository,
   ContentAppliedRepository,
+  changesOfWorkspaces,
   type Db,
   isStagedInto,
   isWorkspaceMember,
@@ -21,6 +22,7 @@ import { type AnswersGiven, type NodePlan, PLACE_NOT_HERE_WORDS } from '@crombol
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.ts'
+import { noSuchHint } from './command-place.ts'
 import type { CromboloConfig } from './config.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import { letGo } from './let-go.ts'
@@ -28,6 +30,8 @@ import { IMPORT_SOURCE } from './staging-again.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
 
 export type { StagedContent }
+
+const UUID_SHAPE = /^[0-9a-f-]{36}$/i
 
 /** What an import is staged with: what it is, and how it is held. */
 export interface ImportToStage {
@@ -54,8 +58,12 @@ export interface ImportToStage {
   workspace?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Story 700: where Main takes changes only from a workspace, published at once as its importer when nothing covers it. */
-  toMain?: boolean
+  /** Story 1120: staged whatever covers it. */
+  always?: boolean
+  /** Story 1120: whether a name no open workspace has opens one; so where it isn't said. */
+  opens?: boolean
+  /** Published at once as its importer, unless a workflow covers it: a deploy's. */
+  publishes?: boolean
   /** Story 837: the files it deletes. It is then staged whether or not a workflow covers it. */
   deleteFiles?: readonly FileToDelete[]
   /**
@@ -90,13 +98,14 @@ export interface NothingStaged {
 }
 
 /**
- * Story 695: what a person asked of an import's workspace; story 700: and whether it is
- * merged at once when nothing covers it.
+ * Story 695: what a person asked of an import's workspace, and whether it is published at once
+ * when nothing covers it.
  */
 export interface ImportAsked {
   workspace?: string
   editable?: boolean
-  toMain?: boolean
+  opens?: boolean
+  publishes?: boolean
 }
 
 /** Where an import went: its workspace, and the request it was sent as. */
@@ -112,6 +121,10 @@ export interface StagedImport {
   notStaged: string[]
   /** Story 793: what arrives not live, and what is left as it is here. */
   notes?: string[]
+  /** Story 1120: where it has no workspace, the change it is, by the id `changes` takes. */
+  change?: { id: string; name: string }
+  /** Story 1120: what it has live that is down here, and stays down. */
+  staysDown?: Array<{ key: string; name: string }>
   /** Story 837: what became of the files it named to be deleted. */
   deletes?: FilesDeleted
   /** Story 877: with `keepEdits`. One updated is not sent: its people send it. */
@@ -180,21 +193,21 @@ export function createImportStaging(options: ImportStagingOptions) {
   }
 
   /**
-   * Sends a staged workspace for approval, as its import's sender. Under Main merge-only one
-   * nothing covers is left for its owner to merge, or with `toMain` (story 700) merged at once.
+   * Sends a staged workspace for approval, as its import's sender. One nothing covers is left
+   * for its owner to publish, or with `publishes` published at once.
    * A refusal to send or merge leaves it waiting.
    */
   async function sendOrLeave(
     principal: Principal,
     workspace: Workspace,
     note: string,
-    toMain?: boolean,
+    publishes?: boolean,
   ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'publishedToMain'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
     const coverage = await requests.coverage(workspace)
     if (coverage.workflows.length === 0) {
-      if (!toMain || !options.config.mainWorkspaceOnly) return { request: null }
+      if (!publishes) return { request: null }
       try {
         const merged = await requests.mergeImported(principal, workspace, {
           accept: await options.findings(workspace),
@@ -254,6 +267,26 @@ export function createImportStaging(options: ImportStagingOptions) {
     return free
   }
 
+  /** The name a new workspace takes, refused where the import was not told to make one. */
+  async function toOpen(principal: Principal, name: string, opens = true): Promise<string> {
+    if (opens) return name
+    const open = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
+      (w) => w.state === 'open' && !w.changeOnly,
+    )
+    throw new ImportStagingRefused(
+      `There is no open workspace "${name}". ${noSuchHint(open, !UUID_SHAPE.test(name))}`,
+      404,
+    )
+  }
+
+  /** The change a workspace is, where it is no workspace to work in. */
+  async function changeSaid(workspace: Workspace): Promise<Pick<StagedImport, 'change'>> {
+    const now = await workspaces.byId(workspace.id)
+    if (!now?.changeOnly) return {}
+    const id = (await changesOfWorkspaces(options.db, [now])).get(now.id)?.id ?? now.key
+    return { change: { id, name: now.name } }
+  }
+
   /** Stages the import whole, then sends it. Undefined when it changes nothing here. */
   async function stage(principal: Principal, input: ImportToStage): Promise<ImportStageOutcome> {
     const transfer = options.transfer()
@@ -272,12 +305,14 @@ export function createImportStaging(options: ImportStagingOptions) {
     const asked = input.workspace?.trim()
     let into = asked ? '' : await unusedName(principal, importWorkspaceName(input.name))
     let existing = false
+    /** Into one people work in: it stays one, and they send and publish it. */
+    let works = false
     let joined: Workspace | undefined
     if (input.keepEdits) {
       if (!asked)
         throw new ImportStagingRefused('Name the workspace to keep the edits made in.', 400)
       joined = await keepingIn(principal, asked)
-      into = joined?.key ?? asked
+      into = joined?.key ?? (await toOpen(principal, asked, input.opens))
     } else if (asked) {
       const named = /^[0-9a-f-]{36}$/i.test(asked)
         ? await workspaces.byKey(asked)
@@ -285,22 +320,24 @@ export function createImportStaging(options: ImportStagingOptions) {
             (w) => isStagedInto(w) && w.name === asked,
           )
       if (named) {
-        const yours = named.ownerKey === normaliseUuid(principal.id)
-        if (
-          !yours ||
-          named.state !== 'open' ||
-          !named.stagedAsCame ||
-          !named.stagedChanges ||
-          named.sent
-        )
+        if (named.changeOnly && !named.stagedAsCame)
           throw new ImportStagingRefused(
-            `"${named.name}" is not a staged workspace of yours: name a new one, or one of yours still staged.`,
+            `"${named.name}" is a change with no workspace, so nothing goes into it: \`crombolo changes edit ${named.key}\` makes it a workspace.`,
             409,
           )
+        const takes = named.stagedReadOnly
+          ? named.ownerKey === normaliseUuid(principal.id) && named.stagedAsCame
+          : isWorkspaceMember(named, principal.id, principal.groupKeys)
+        if (!takes || named.state !== 'open' || named.sent)
+          throw new ImportStagingRefused(
+            `Nothing can go into "${named.name}" now: name a workspace you are in that is not waiting for approval or scheduled.`,
+            409,
+          )
+        works = !named.stagedReadOnly
         into = named.key
         joined = named
         existing = true
-      } else into = asked
+      } else into = await toOpen(principal, asked, input.opens)
     }
     if (input.under) {
       const nodes = new NodeRepository(options.db, { workspace: joined?.id })
@@ -346,6 +383,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     const said = {
       ...(notes.length > 0 ? { notes } : {}),
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
+      ...(staged.staysDown ? { staysDown: staged.staysDown } : {}),
     }
     const empty = staged.pages.length === 0 && staged.files.length === 0 && staged.orders === 0
     const updated = input.keepEdits === true && staged.opened === false
@@ -393,6 +431,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     const requests = options.requests()
     if (
       !options.config.mainWorkspaceOnly &&
+      !input.always &&
       !existing &&
       deleteFiles.length === 0 &&
       !input.keepEdits &&
@@ -407,8 +446,10 @@ export function createImportStaging(options: ImportStagingOptions) {
     const where = { key: workspace.key, name: workspace.name }
     // Story 877: the people working in it send it when they have finished.
     if (updated) return { workspace: where, request: null, notStaged, ...said, ...edits }
+    /** Story 1120: one opened by the name it was given is a workspace, as `--new` opens one. */
+    const named = asked !== undefined && input.opens !== undefined && !existing && !input.keepEdits
     const editable = async () => {
-      if (!input.editable) return
+      if (!input.editable && !named) return
       await workspaces.makeWorkspace(workspace, principal.id)
       workspace = (await workspaces.byId(workspace.id)) ?? workspace
       where.name = workspace.name
@@ -417,6 +458,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       await editable()
       return {
         workspace: where,
+        ...(await changeSaid(workspace)),
         request: null,
         notSent: { message: 'It holds conflicts to settle first.', items: [] },
         notStaged,
@@ -424,16 +466,17 @@ export function createImportStaging(options: ImportStagingOptions) {
         ...edits,
       }
     }
-    // Story 700: merged while still locked, on the import's rights; opened only if it waits.
+    if (works) return { workspace: where, request: null, notStaged, ...said, ...edits }
+    // Story 700: published while still locked, on the import's rights; opened only if it waits.
     const merging =
-      input.toMain === true &&
-      options.config.mainWorkspaceOnly &&
+      input.publishes === true &&
       requests !== undefined &&
       (await requests.coverage(workspace)).workflows.length === 0
     if (!merging) await editable()
     const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
     if (merging && !outcome.publishedToMain) await editable()
-    return { workspace: where, ...outcome, notStaged, ...said, ...edits }
+    const change = outcome.publishedToMain ? {} : await changeSaid(workspace)
+    return { workspace: where, ...change, ...outcome, notStaged, ...said, ...edits }
   }
 
   /** Story 695: an import of this bundle staged already and still open, if one is. */

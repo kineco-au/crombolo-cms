@@ -25,21 +25,28 @@ import {
 import { CliError } from '../errors.ts'
 import { acceptFlag } from './accept.ts'
 import { commandActor } from './acting.ts'
+import { goneFlags } from './gone-flags.ts'
 import {
   askerHere,
+  changeFlags,
   heldIn,
   reasonFlag,
   refusalWords,
   withoutApprovalFlag,
-  workspaceFlag,
   workspaceHere,
 } from './in-workspace.ts'
 import { asCliError } from './refusals.ts'
 import { inMain, type TypesConfig } from './workspace-types.ts'
 
-/** The flags a command changing types and code or settings takes (story 684). */
+/** The flags a command changing media, types and code or settings takes (story 684). */
 export const kindFlags = {
-  workspace: workspaceFlag,
+  ...changeFlags,
+  accept: acceptFlag,
+  ...goneFlags('without-approval', 'reason'),
+}
+
+/** The flags of a change no workspace holds, made in Main at once: a member type's, say. */
+export const inMainFlags = {
   accept: acceptFlag,
   'without-approval': withoutApprovalFlag,
   reason: reasonFlag,

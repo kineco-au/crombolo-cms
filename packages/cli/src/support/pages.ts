@@ -17,13 +17,8 @@ import { acceptFlag } from './accept.ts'
 import { commandActor } from './acting.ts'
 import { type AskedFlags, askedHere } from './asked.ts'
 import { shownValue } from './describe.ts'
-import {
-  heldIn,
-  reasonFlag,
-  skipApprovalFlag,
-  withoutApprovalFlag,
-  workspaceFlag,
-} from './in-workspace.ts'
+import { APPROVAL_GONE, goneFlags } from './gone-flags.ts'
+import { changeFlags, heldIn } from './in-workspace.ts'
 import { profileFlags } from './remote.ts'
 import type { Io } from './site.ts'
 
@@ -70,10 +65,6 @@ export function sayNamed(io: Io, named: readonly NameTaken[]): void {
   for (const taken of named) io.say(`  ${nameTakenWords(taken)}`)
 }
 
-/** The languages something was published in; nothing for one the same in each. */
-export const inLanguages = (cultures: readonly string[] = []): string =>
-  cultures.length > 0 ? ` in ${cultures.join(', ')}` : ''
-
 export const culturesField = {
   name: 'cultures',
   type: 'array',
@@ -81,19 +72,9 @@ export const culturesField = {
   description: 'the languages published; empty for one that is the same in every language',
 } as const
 
-/** A draft saved in Main. */
-const DRAFT_HERE = '\nA draft: `crombolo content publish` takes it live.'
-
-/** What a page saved is now: live, a draft, or in a workspace waiting for its merge. */
-export function saySaved(
-  io: Io,
-  workspace: string | null,
-  published: boolean,
-  cultures: readonly string[] = [],
-): void {
-  if (published) io.say(`  published${inLanguages(cultures)}`)
+/** Where a page saved waits to be published. */
+export function saySaved(io: Io, workspace: string | null): void {
   if (workspace !== null) io.say(heldIn({ name: workspace }))
-  else if (!published) io.say(DRAFT_HERE)
 }
 
 /** The flags every command that writes a page takes. */
@@ -113,19 +94,11 @@ export const pageFlags = {
     summary: 'the language the values and name are in, for a page that varies by language',
     helpValue: '<iso>',
   }),
-  publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
-  'skip-approval': skipApprovalFlag,
-  'without-approval': withoutApprovalFlag,
-  reason: reasonFlag,
   'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
-  workspace: workspaceFlag,
+  ...changeFlags,
+  ...goneFlags('publish', ...APPROVAL_GONE),
   ...profileFlags,
 }
-
-/** `--publish` on what is there already (story 862). */
-export const publishFlag = Flags.boolean({
-  summary: 'publish it too; with --culture, that language alone',
-})
 
 interface ShownBlock {
   type: string

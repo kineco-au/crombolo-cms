@@ -33,7 +33,9 @@ bunx crombolo backup --note "before the holidays"
 Give the home page a new title, and publish it.
 
 ```sh
-bunx crombolo content update /Home --set "title=Closed for the holidays" --publish
+bunx crombolo content update /Home --set "title=Closed for the holidays" \
+  --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see `saved /Home`, then `published`.

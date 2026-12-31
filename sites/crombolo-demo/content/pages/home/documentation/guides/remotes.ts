@@ -224,12 +224,12 @@ steps:
 <h2 id="applying-a-bundle">Applying a bundle</h2>
 <p>To change part of a running site rather than replace it, apply a bundle there:</p>
 <pre><code class="language-sh">bunx crombolo site apply ./bundles/campaign --profile staging --dry-run
-bunx crombolo site apply ./bundles/campaign --profile staging --publish
-bunx crombolo site apply --profile staging --publish     # this site&#39;s own content files
+bunx crombolo site apply ./bundles/campaign --profile staging
+bunx crombolo site apply --profile staging     # this site&#39;s own content files
 </code></pre>
 <p>The remote checks the bundle and applies it as <a href="/documentation/guides/content-transfer">Content transfer</a> describes. From a site directory it sends the content alone; <code>--structure</code> sends its schema, views, styles and code too, which needs the remote at <code>all</code> and the structure permission. Every apply is a run there:</p>
-<pre><code class="language-sh">bunx crombolo site runs --profile staging
-bunx crombolo site revert 5192ca80-… --profile staging
+<pre><code class="language-sh">bunx crombolo changes --profile staging
+bunx crombolo revert 5192ca80-… --profile staging
 </code></pre>
 <h2 id="deploying-a-site">Deploying a site</h2>
 <p><code>site deploy</code> sends a site directory as it is committed: its content, structure and code, checked first, then applied, then the remote restarted:</p>
@@ -499,12 +499,12 @@ steps:
 <h2 id="applying-a-bundle">Applying a bundle</h2>
 <p>To change part of a running site rather than replace it, apply a bundle there:</p>
 <pre><code class="language-sh">bunx crombolo site apply ./bundles/campaign --profile staging --dry-run
-bunx crombolo site apply ./bundles/campaign --profile staging --publish
-bunx crombolo site apply --profile staging --publish     # this site&#39;s own content files
+bunx crombolo site apply ./bundles/campaign --profile staging
+bunx crombolo site apply --profile staging     # this site&#39;s own content files
 </code></pre>
 <p>The remote checks the bundle and applies it as <a href="/es/documentacion/guias/content-transfer">Content transfer</a> describes. From a site directory it sends the content alone; <code>--structure</code> sends its schema, views, styles and code too, which needs the remote at <code>all</code> and the structure permission. Every apply is a run there:</p>
-<pre><code class="language-sh">bunx crombolo site runs --profile staging
-bunx crombolo site revert 5192ca80-… --profile staging
+<pre><code class="language-sh">bunx crombolo changes --profile staging
+bunx crombolo revert 5192ca80-… --profile staging
 </code></pre>
 <h2 id="deploying-a-site">Deploying a site</h2>
 <p><code>site deploy</code> sends a site directory as it is committed: its content, structure and code, checked first, then applied, then the remote restarted:</p>

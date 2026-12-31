@@ -4,10 +4,11 @@
  * workspace and its empty copy there, and links them; it says what it would do without --yes;
  * and a name taken there, or a conflict on the way in, opens nothing.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { command } from './support/command.ts'
+import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let root: string
@@ -27,7 +28,7 @@ const env = () => ({
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 function cli(site: string, args: string[]) {
-  const proc = command(args, { cwd: at(site), env: env() })
+  const proc = commandLive(args, { cwd: at(site), env: env() })
   const [out, err] = [proc.out, proc.err]
   return { code: proc.code, out, err, all: out + err }
 }
@@ -128,7 +129,6 @@ export const contentPage = pageType({
     'contentPage',
     '--set',
     'title=Welcome',
-    '--publish',
   ])
   expect(made.code, made.all).toBe(0)
   for (const other of ['local', 'second']) {

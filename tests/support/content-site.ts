@@ -153,7 +153,7 @@ export function askedOf(
     principal: person ?? someone(),
     actor,
     libraryActor: actor,
-    ...(workspace === undefined ? {} : { workspace }),
+    ...(workspace === undefined ? {} : { workspace, opens: true }),
     withSite: (work) =>
       work({
         db,

@@ -151,7 +151,7 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
     expect(build.findings).toEqual([])
     const bundle = temp()
     writeSeedPackage(build, bundle)
-    const stager = importStager(h.server.config, { server: h.server, toMain: true })
+    const stager = importStager(h.server.config, { server: h.server, publishes: true })
     try {
       return await installBundleContent(db, h.server.config, {
         bundle,

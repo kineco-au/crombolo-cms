@@ -3,6 +3,7 @@
  * errors are the page's, and whether types were checked at all; a site's own check, waited for or
  * put in the report once it is done; what the command prints and exits with; and the panel's list.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,9 +19,9 @@ import { createTypeWatch, REMOTE_API_PATH } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { typeFindings } from '../packages/server/src/live-reload.ts'
 import { typeProblems } from '../packages/server/src/report-problems.ts'
-import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
-import { cli, localSite, serveSite } from './support/local-site.ts'
+import { localSite, serveSite } from './support/local-site.ts'
+import { cliLive, commandBesideLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const each = (components: readonly ReportComponent[]): ReportComponent[] =>
@@ -373,7 +374,7 @@ describe('on a site', () => {
   })
 
   const command = (...args: string[]) =>
-    commandBeside(['content', 'inspect', ...args, '--profile', 'prod'], {
+    commandBesideLive(['content', 'inspect', ...args, '--profile', 'prod'], {
       cwd: root,
       env: {
         ...process.env,
@@ -553,7 +554,7 @@ describe('in a site folder', () => {
     try {
       writeFiles(here.dir, SITE)
       const run = (args: string[]) =>
-        cli(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
+        cliLive(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
       expect(run(['types', 'sync']).code).toBe(0)
       await (await serveSite(here, {}, {}, { eachPublished: true })).db.close()
       const made = run(['content', 'new', '/Home', '--type', 'contentPage'])

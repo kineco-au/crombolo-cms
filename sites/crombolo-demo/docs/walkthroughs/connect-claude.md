@@ -47,7 +47,8 @@ claude mcp list
 Let a page sit beneath another. Claude changes pages, not their types, unless you allow it more.
 
 ```sh
-bunx crombolo types update contentPage --allow-child contentPage
+bunx crombolo types update contentPage --allow-child contentPage --workspace "My changes" --new
+bunx crombolo workspace publish "My changes" --yes
 ```
 
 > You'll see that it allows page beneath it.

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
+import { publishedBeside } from '../support/published.ts'
 import { BackOffice, SECURITY, WORKSPACES } from './support/back-office.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -58,7 +59,7 @@ function environment(): Record<string, string> {
   }
 }
 
-async function ok(cwd: string, ...args: string[]) {
+async function ran(cwd: string, args: string[]) {
   const proc = Bun.spawn(['bun', CLI, ...args], {
     cwd,
     env: environment(),
@@ -70,7 +71,12 @@ async function ok(cwd: string, ...args: string[]) {
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ])
-  expect(await proc.exited, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
+  return { code: await proc.exited, out, err }
+}
+
+async function ok(cwd: string, ...args: string[]) {
+  const { code, out, err } = await publishedBeside(args, (each) => ran(cwd, each))
+  expect(code, `crombolo ${args.join(' ')}\n${out}${err}`).toBe(0)
 }
 
 /** One copy of the site, running, with a signed-in administrator's session. */
@@ -179,17 +185,7 @@ beforeAll(async () => {
   await ok(local(), 'init', '--name', 'Harbour', '--empty')
   await ok(local(), 'types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
   writeFileSync(join(local(), 'components', 'content-types', 'textPage.tsx'), TEMPLATE)
-  await ok(
-    local(),
-    'content',
-    'new',
-    '/Home',
-    '--type',
-    'textPage',
-    '--set',
-    'title=Home',
-    '--publish',
-  )
+  await ok(local(), 'content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home')
   cpSync(local(), join(dir, 'served'), { recursive: true })
   served = new Site(join(dir, 'served'))
   await served.start()
@@ -247,6 +243,7 @@ describe('a workspace from the command line, to a running site', () => {
       'title=Spring sale',
       '--workspace',
       'Spring sale',
+      '--new',
     )
     const listed = (await crombolo('workspace', 'list')) as {
       items: Array<{ key: string; name: string }>
