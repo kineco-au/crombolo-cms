@@ -43,30 +43,54 @@ An outline; the builder brings a plan before building.
 
 ## For people who host Crombolo
 
-**Proposed, 2026-12-31. Nothing here is built:** it is shown to people who host Crombolo first.
+**Proposed, 2026-12-31. Nothing here is built.** People who host Crombolo were shown it the same day and answered that it fits how they work; what they asked for is in it. The maintainer's decisions are still to come.
 
-**In short.** A site with no content takes a whole-site push at once, as today. Any other takes the same file as a change, over the `changes/*` and `workspaces/*` routes a host passes through already, and it is live only once published. `contentImport()` keeps its options and its answer (`1119`'s plan).
+**In short.** A site nobody has used takes a whole-site push at once, as today. Any other takes the same file as a change, over the `changes/*` and `workspaces/*` routes a host passes through already, and it is live only once published. `contentImport()` keeps its options and its answer (`1119`'s plan).
 
 | Step | Route | What is new |
 | --- | --- | --- |
-| Ask | `POST environments/{id}/pushes/check` | `takes` in the answer: `at-once` for a site with no content, else `change` |
-| First content | `PUT environments/{id}/pushes` | Refused with 409 `push-needs-change` where the site has content, before anything is written |
-| Make the change | `PUT changes/from-site?whole=true` | `whole=true`: what the site has and the file lacks is deleted in the change. `into` names a workspace; without it, it is a change with no workspace. `Crombolo-Passphrase` opens a sealed file. The answer names what the change can't hold (`leftOut`) |
-| Wait for a large one | `GET changes/jobs/{id}` | `from-site` with `Prefer: respond-async` answers 202 with a job, in the shape of `jobs/{id}` |
-| Publish | `POST workspaces/{key}/publish` | `accept: ["whole-site"]`, below. A change with no workspace is published here too, as now |
-| Undo | `POST changes/{id}/revert` | Nothing: the whole of it is one change |
+| Ask, where `push-check` is listed | `POST environments/{id}/pushes/check` | `takes` in the answer: `at-once` or `change` |
+| First content | `PUT environments/{id}/pushes` | Refused with 409 `push-needs-change` where the site is used, before anything is written |
+| Make the change | `PUT changes/from-site?whole=true` | What the site has and the file lacks is deleted in the change. `into` names a workspace; without it, it is a change with no workspace. `Crombolo-Passphrase` opens a sealed file. The answer names what the change can't hold (`leftOut`) |
+| Make it again | `POST changes/{id}/again` | From the file the site was sent, without sending it a second time |
+| Publish | `POST workspaces/{key}/publish` | `accept: ["whole-site@<mark>"]`, below |
+| Undo | `POST changes/{id}/revert` | The whole of it is one change |
+| Wait | `GET changes/jobs/{id}` | `Prefer: respond-async` on each of the four writes above from *Make the change* on answers 202 with a job, in the shape of `jobs/{id}` |
 
-**One capability name, `whole-site-change`,** says all of the above is there.
+**One capability name, `whole-site-change`,** says all of the above is there. `whole=true` stays in the query, so that a host can refuse it without reading the body.
 
-**One answer for the whole.** A publish asks about each thing it takes away, and a whole site may take away hundreds. `accept: ["whole-site"]` agrees to all of them at once.
+**`{key}` of a change with no workspace** is in the answer that made it (`workspace.key`) and in `GET workspaces`, where it is marked `changeOnly`: it is stored as a workspace is. Making one never publishes it. Today `from-site` refuses a request without `into`, so this is new.
 
-- It is taken only for a change made with `whole=true`, that nobody has edited, on a site where nothing was published since it was made.
-- Otherwise the publish is refused with 409 `site-changed`, naming what changed, and nothing is written. The change is made again from the file and published. So the site is never a mixture of the two.
+**The client follows the refusal.** It never decides that a site is unused: only `takes`, or `push-needs-change`, says so, and a host may count a site as used sooner than the site does. On the refusal it goes on to `from-site` with the file it has built already.
+
+**One answer for the whole.** A publish asks about each thing it takes away, and a whole site may take away hundreds.
+
+- **Shown first.** `GET workspaces/{key}/publish` gives `toAccept`, each thing with its counts; for a change made with `whole=true` it also gives one entry for all of it, `whole-site`, with the counts by kind and its `accept`. `GET …/losing?item=whole-site` lists every item, in pages. What the reader may not open is counted and not named.
+- **What was shown is what goes.** The `<mark>` in `accept` is of that list and of Main as it was then. Where either is another by the publish, nothing is written.
+- **Taken only** for a change made with `whole=true` that nobody has edited, on a site where Main hasn't changed since it was made. Otherwise 409 `site-changed`, naming what changed, and saying that the change has to be made again, and approved again where a workflow covers it.
+- **Main has changed** where anything was published or saved into it, a scheduled time that came due among them. A draft in another workspace, a form entry, a member who signs up and a sign-in are no change.
 - What no answer can settle still refuses the publish, by name: a sign-in page the file removes and a rule here still uses, say.
-- The publish is all or nothing, as every publish is.
-- A workflow that covers it still asks for approval. An administrator publishes without it, with a reason, as for any change.
+- The publish is all or nothing, as every publish is. A workflow that covers it asks for approval; an administrator publishes without it, with a reason, as for any change.
 
-**At the back office** nothing is new. The change is listed with all it adds, changes and deletes; each removal is ticked by its kind; what was changed on both sides is settled item by item. Someone who publishes that way has chosen what stays, so the site may differ from the file.
+**Made again from the file the site has.** The file is kept, sealed as it came, until the change is published or discarded. Its passphrase is sent again, and never kept. It counts towards nothing the site shows, and goes with the change.
+
+**Jobs.** Today only a pull and a push are jobs. A publish and an undo are answered on their own connection, for up to an hour (`1237`); a proxy may close it before that, and the site carries on. `crombolo` then says that a publish or a staging *may still be* going on and how to look, and says nothing of the kind for an undo.
+
+- A job is a row in the database, so every server of the site answers for it.
+- One whose server went away ends as failed. For a push that takes up to 10 minutes today, and a step longer than that is called failed while it still runs, as nothing says in between that it is alive. These jobs say so each few seconds, and are failed after a minute of silence.
+- **A stopped publish has happened or not** (`1098`), so its job ends as what the change is, published or not, and never as failed where the change is live.
+- The back office and the command both use it for a whole-site change.
+
+**A host's own refusal** is shown in the host's words, a 413 for a file larger than it takes among them.
+
+**At the back office** nothing is new but the wait. The change is listed with all it adds, changes and deletes; each removal is ticked; what was changed on both sides is settled item by item. Someone who publishes that way has chosen what stays, so the site may differ from the file.
+
+**Carried on to another site** by `changes/{id}/bundle`, such a change deletes what it names. The bundle holds no word of a whole site, so nothing else is taken there for being absent from the file. One thing to know, as for any change today: a page it deletes goes with all that is below it there, pages it never named included. The publish there asks, with how many (*12 pages go with it*). A test is written for both.
+
+**`contentImport()`** goes on replacing a site that has content, in one act, with no approval asked, as `1119`'s plan lists. `replace`, `firstContent`, `publish`, `resolveAll`, `skipWorkflows`, `installTemplates` and `allowMissingBlobs` stay, and so does the answer. Two things differ underneath:
+
+- It is made as a change and published within the call, so an undo of it is an undo of a change.
+- Templates come where `runtimeInstalls` is off. Today a replace written straight to Main refuses them there, whatever `installTemplates` says, unless the site itself vouches for the file (`tests/bundle-install.test.ts`); `1119`'s plan takes them as arriving.
 
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 
@@ -74,16 +98,12 @@ An outline; the builder brings a plan before building.
 
 | Client | Remote | What happens |
 | --- | --- | --- |
-| 0.117 | 0.118, no content | As today |
-| 0.117 | 0.118, with content | Refused in words before anything is written: upgrade `crombolo`, then push into a workspace. Its pulls, and everything else, go on as before |
+| 0.117 | 0.118, unused | As today |
+| 0.117 | 0.118, used | Refused in words before anything is written: upgrade `crombolo`, then push into a workspace. Its pulls, and everything else, go on as before |
 | 0.118 | without `whole-site-change` | The command says that this site can only be replaced at once, and goes on only where told to with `--at-once`. The remote answers as it does today, refusals included |
-| 0.118 | with it, without `takes` | It pushes; on `push-needs-change` it makes a change instead |
+| 0.118 | with it, without `push-check` or `takes` | It pushes; on `push-needs-change` it makes a change instead |
 
-**Asked of people who host Crombolo:**
-
-1. Is *made again and published* enough where the site changed in between? The other way, publishing over what changed, needs the change to hold what the site had when it was made, and to put that back.
-2. Is `changes/jobs/{id}` passed through with the rest of `changes/*`, and how long may one request take before you end it?
-3. Does your remote answer `pushes/check` itself? If so it needs `takes`, or relies on the last row above.
+The second and third rows are to be decided by the maintainer. People who host find the second fine.
 
 ## Acceptance criteria
 
@@ -95,7 +115,11 @@ An outline; the builder brings a plan before building.
 - [ ] No command has a one-step replace of a site with content: a test lists the commands that write to Main and how.
 - [ ] A push to a 0.117.x site, and from one, does what the plan says, with a test.
 - [ ] A whole site put in place of another as one change: what the receiving site has and the other lacks goes; a failed publish leaves the site as it was; a site changed since the change was made is said, and published only where asked; tried on the large site of `945`.
-- [ ] The client chooses by discovery: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
+- [ ] `accept: ["whole-site@<mark>"]` publishes exactly what `toAccept` and `losing` showed, and nothing where the change, its losses or Main are another by then; each thing that counts as a change of Main, and each that doesn't, is tried.
+- [ ] Making, publishing and undoing such a change are jobs where asked, read from another server, and never failed where the change is live; a job whose server went away ends within a minute.
+- [ ] The change is made again from the file the site has, and needs approval again.
+- [ ] Carried to another site, it takes away only what it names and what is below that.
+- [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
 - [ ] The pairs and sequences of `938` include a push published and undone.
 - [ ] The guides and walkthroughs that push, pull or deploy are corrected, their words approved by the maintainer first, and the upgrade notes say what a script that pushes must now do.
