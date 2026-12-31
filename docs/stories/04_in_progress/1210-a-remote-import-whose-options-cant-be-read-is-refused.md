@@ -46,4 +46,6 @@ No operation is added.
 
 **Tests** (`tests/remote-import-options.test.ts`): `importOptions` by a table; seven headers that can't be read on each route, failing first on all seven for a bundle and four for each people file; a check and then an import on each. The command line's `--dry-run` for `site apply`, `members import` and `users import` was right already: the test reads the header as it arrives, with a letter outside ASCII in the workspace's name.
 
+The routes are tried on a site that uses the run's database, and the test checks that it does: 35 pass on SQLite and on Postgres. The three commands reach that site by its address.
+
 No operation is added, so there is no new command and no new pair of operations.

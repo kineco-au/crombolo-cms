@@ -3,15 +3,14 @@
  * whose options can't be read is refused by every route that reads them, and changes nothing.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { importOptions } from '../packages/server/src/import-options.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { deployedFolder, deployment, sha256 } from './support/deploying-site.ts'
-import { BACKOFFICE, giveAdminsInstallCode, type Harness, ORIGIN } from './support/harness.ts'
-import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
+import { type DeployingSite, deployingSite, deployment, sha256 } from './support/deploying-site.ts'
+import { BACKOFFICE, type Harness, ORIGIN } from './support/harness.ts'
 
 setDefaultTimeout(60_000)
 
@@ -51,7 +50,7 @@ describe('the options an import is sent with', () => {
 })
 
 describe(`an import whose options can’t be read (${dialectUnderTest}, story 1210)`, () => {
-  let here: LocalSite
+  let site: DeployingSite
   let h: Harness
   let listening: ReturnType<typeof Bun.serve>
   let token: string
@@ -92,33 +91,14 @@ describe(`an import whose options can’t be read (${dialectUnderTest}, story 12
       workspaces: await total(h.call(`${own}/workspaces`)),
       members: await total(api('members-file/runs')),
       users: await total(api('users-file/runs')),
-      added: existsSync(join(here.dir, ADDED)),
+      added: existsSync(join(site.root, ADDED)),
     }
   }
 
   beforeAll(async () => {
-    here = localSite('remote-import-options')
-    deployedFolder({}, here.dir)
-    h = await serveSite(
-      here,
-      {
-        workspaces: true,
-        schemaWritable: true,
-        runtimeInstalls: true,
-        cliTokens: true,
-        remote: {
-          enabled: true,
-          environment: 'production',
-          protected: false,
-          approvals: false,
-          maxUploadBytes: 1024 ** 3,
-          access: 'all',
-        },
-      },
-      {},
-      { eachPublished: true },
-    )
-    await giveAdminsInstallCode(h)
+    site = await deployingSite({ config: { cliTokens: true } })
+    h = site.h
+    expect(h.server.db.dialect.name).toBe(dialectUnderTest)
     for (const route of ['members-file', 'users-file'] as const) {
       const sealed = await api(`${route}/export`, {
         method: 'POST',
@@ -139,9 +119,9 @@ describe(`an import whose options can’t be read (${dialectUnderTest}, story 12
         return h.server.fetch(request)
       },
     })
-    mkdirSync(join(here.dir, 'elsewhere'))
+    mkdirSync(join(site.root, 'elsewhere'))
     writeFileSync(
-      join(here.dir, 'profiles'),
+      join(site.root, 'profiles'),
       `[prod]\nurl = "http://localhost:${listening.port}"\n`,
     )
     const made = await h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'ci' })
@@ -149,8 +129,7 @@ describe(`an import whose options can’t be read (${dialectUnderTest}, story 12
   }, 60_000)
   afterAll(async () => {
     await listening?.stop(true)
-    await h?.db.close()
-    rmSync(here.dir, { recursive: true, force: true })
+    await site?.close()
   })
 
   for (const route of ROUTES) {
@@ -181,16 +160,16 @@ describe(`an import whose options can’t be read (${dialectUnderTest}, story 12
       ['members-file', ['members', 'import']],
       ['users-file', ['users', 'import']],
     ] as const) {
-      const file = join(here.dir, `${route}.tgz`)
+      const file = join(site.root, `${route}.tgz`)
       writeFileSync(file, files[route])
       sent.length = 0
       const done = await commandBeside(
         [...args.slice(0, 2), file, ...args.slice(2), '--dry-run', '--profile', 'prod'],
         {
-          cwd: join(here.dir, 'elsewhere'),
+          cwd: join(site.root, 'elsewhere'),
           env: {
             ...process.env,
-            CROMBOLO_PROFILES_FILE: join(here.dir, 'profiles'),
+            CROMBOLO_PROFILES_FILE: join(site.root, 'profiles'),
             CROMBOLO_TOKEN: token,
             CROMBOLO_BUNDLE_PASSPHRASE: PASSPHRASE,
           },
