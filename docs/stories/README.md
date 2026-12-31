@@ -427,7 +427,7 @@ it.
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
-| `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | ready | — |
+| `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | in progress | — |
 
 ### Epic T — Types and templates
 
