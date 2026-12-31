@@ -463,7 +463,7 @@ describe(`a restore that waits (${dialectUnderTest}, story 1151)`, () => {
 
 describe(`a restore is announced, for a site or a host that takes changes from here (${dialectUnderTest})`, () => {
   for (const kind of KINDS)
-    test(`${WORDS[kind]}: once as a move, with the change its publish names`, async () => {
+    test(`${WORDS[kind]}: once, as the publish of its change`, async () => {
       const { s, one } = await branch(kind)
       await bin(s, kind, one)
       const events = async () =>
@@ -478,9 +478,7 @@ describe(`a restore is announced, for a site or a host that takes changes from h
       const told = (await events()).filter(({ id }) => !seen.has(id))
       const named = (alias: string) =>
         told.flatMap(({ webhook }) => (webhook?.alias === alias ? [webhook.change] : []))
-      expect(named('Crombolo.ChangePublished')).toMatchObject([
-        { key: change?.key, kind: 'move', by: 'person' },
-      ])
+      expect(named('Crombolo.ChangePublished')).toEqual([])
       expect(named('Crombolo.WorkspacePublished')).toMatchObject([{ key: change?.key }])
     })
 })
