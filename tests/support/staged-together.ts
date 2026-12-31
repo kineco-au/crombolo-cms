@@ -18,7 +18,7 @@ interface Item {
   key: string
   workspace?: string
 }
-/** A change of the first site's, in a workspace it publishes or straight in Main. */
+/** A change of the first site's, in a workspace it publishes or, `inMain`, written there itself. */
 export interface Step {
   inMain?: true
   run(item: Item): Promise<unknown>
@@ -133,7 +133,12 @@ export async function taken({
   sites: OperationsSite[]
 }) {
   const { saved } = await startOn()
-  const first = await operationsSite({ from: saved, config: CONFIG })
+  const inMain = steps.some((step) => step.inMain)
+  const first = await operationsSite({
+    from: saved,
+    config: CONFIG,
+    ...(inMain ? { writesMain: '1123' } : {}),
+  })
   sites.push(first)
   const second = await operationsSite({ from: saved, config: CONFIG })
   sites.push(second)
