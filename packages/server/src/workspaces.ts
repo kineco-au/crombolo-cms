@@ -34,6 +34,7 @@ import {
   fieldsNamed,
   fieldWords,
   inReleaseWords,
+  lackedBelow,
   type MergePlan,
   mergeBlockers,
   putUpBy,
@@ -149,7 +150,7 @@ import {
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
-import type { WorkspaceMerging } from './node-operations.ts'
+import type { PublishMade, WorkspaceMerging } from './node-operations.ts'
 import {
   HIDDEN_ITEM,
   namesJoined,
@@ -1579,6 +1580,38 @@ export const cannotPublish = (names: readonly string[]) => {
   return `You can’t publish ${each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${last}` : last}`
 }
 
+/** The pages of a plan that go, or stand elsewhere, by themselves and not with one above them. Pure. */
+const placedApart = (pending: MergePlan['pending'], workspace?: number): ReadonlySet<string> =>
+  new Set(
+    pending.flatMap(({ pending: { kind, key } }) =>
+      // What a workspace has moved is read where it has it; an undo's moves are in its plan alone.
+      key && (kind === 'trash' || kind === 'delete' || (kind === 'move' && workspace === undefined))
+        ? [normaliseUuid(key)]
+        : [],
+    ),
+  )
+
+/** What a plan deletes along with a page that the person may not (story 1250). */
+async function belowRefusals(
+  db: Db,
+  principal: Principal,
+  { pending }: MergePlan,
+  workspace?: number,
+): Promise<string[]> {
+  const apart = placedApart(pending, workspace)
+  const out: string[] = []
+  for (const { pending: gone } of pending) {
+    if ((gone.kind !== 'trash' && gone.kind !== 'delete') || gone.key === null) continue
+    if ((asKind(gone.objectKind) ?? 'document') !== 'document') continue
+    const lacked = await lackedBelow(db, principal, gone.key, { workspace, apart })
+    if (lacked > 0)
+      out.push(
+        `You may not delete ${lacked} ${lacked === 1 ? 'page' : 'pages'} below "${gone.name}".`,
+      )
+  }
+  return out
+}
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
@@ -1676,6 +1709,8 @@ export async function mergeRefusals(
         `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} the ${KIND_WORDS[kind]} "${pending.name}".`,
       )
   }
+
+  out.push(...(await belowRefusals(db, principal, plan, workspace?.id)))
 
   // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
   for (const draft of drafts) {
@@ -2275,6 +2310,22 @@ export function createWorkspacesApi(
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
         ...(until === undefined ? {} : { until }),
+        made: async (made) => {
+          for (const one of chosen) options.onClosed?.(one.key)
+          await ending.mail()
+          await untils.makeDue()
+          afterWrite(() => void goLive.recheckOthers())
+          const together =
+            chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
+          for (const one of chosen)
+            await audit(
+              principal,
+              'Publish',
+              one,
+              `Published "${one.name}"${together}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${namesSaid(made.warnings)}`,
+              client,
+            )
+        },
       }),
     ).catch(async (thrown: unknown) => {
       const error = asRequestRefused(thrown)
@@ -2292,22 +2343,6 @@ export function createWorkspacesApi(
         },
         409,
       )
-    if (!outcome.rehearsed) {
-      for (const one of chosen) options.onClosed?.(one.key)
-      await ending.mail()
-      await untils.makeDue()
-      afterWrite(() => void goLive.recheckOthers())
-      const together =
-        chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
-      for (const one of chosen)
-        await audit(
-          principal,
-          'Publish',
-          one,
-          `Published "${one.name}"${together}: ${outcome.merged.length} page(s), ${outcome.done.length} move(s) or delete(s)${namesSaid(outcome.warnings)}`,
-          client,
-        )
-    }
     return json(publishedAs(outcome))
   }
 
@@ -2367,6 +2402,8 @@ export function createWorkspacesApi(
       imported?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
+      /** What follows it at once, before its packages are installed. */
+      made?: (outcome: PublishMade) => Promise<void>
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
       until?: WorkspaceUntil | null | undefined
     },
@@ -2408,13 +2445,17 @@ export function createWorkspacesApi(
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.told === undefined ? {} : { told: run.told }),
         ...(run.until === undefined ? {} : { until: run.until }),
+        made: async (made) => {
+          await ending.mail()
+          await run.made?.(made)
+        },
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error
         return { ok: false as const, blockers: [error.message] }
       })
     if (!outcome.ok) return { refusals: [], blockers: outcome.blockers }
-    await ending.mail()
+    if (outcome.rehearsed) await ending.mail()
     return {
       refusals: [],
       blockers: [],
@@ -2561,17 +2602,20 @@ export function createWorkspacesApi(
         ...asked,
         rehearse: false,
         ...(scheduled ? { scheduledFor: scheduled.at } : {}),
+        made: async (made) => {
+          if (!made.changeId) return
+          options.onClosed?.(fresh.key)
+          await audit(
+            sender,
+            'Publish',
+            fresh,
+            `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(made.warnings)}`,
+            scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0 || !done.changeId)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(fresh.key)
-      await audit(
-        sender,
-        'Publish',
-        fresh,
-        `Published "${fresh.name}" ${run.imported ? 'as it was imported' : `${run.withoutApproval ? 'without the approval of' : 'on approval through'} ${run.approvals}`}: ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s)${scheduled ? `, ${scheduled.said()}` : ''}${namesSaid(done.warnings)}`,
-        scheduled ? NOBODY_ASKING : { ipAddress: null, forwardedFor: null },
-      )
       return {
         ok: true,
         changeId: done.changeId,
@@ -2689,17 +2733,19 @@ export function createWorkspacesApi(
         rehearse: false,
         uncovered: true,
         scheduledFor: scheduled.at,
+        made: async (made) => {
+          options.onClosed?.(one.key)
+          await audit(
+            principal,
+            'Publish',
+            one,
+            `Published "${one.name}": ${made.merged.length} page(s), ${made.done.length} move(s) or delete(s), ${scheduled.said()}${namesSaid(made.warnings)}`,
+            NOBODY_ASKING,
+          )
+        },
       })
       if (done.refusals.length > 0 || done.blockers.length > 0)
         return { ok: false, refusals: done.refusals, blockers: done.blockers }
-      options.onClosed?.(one.key)
-      await audit(
-        principal,
-        'Publish',
-        one,
-        `Published "${one.name}": ${done.merged ?? 0} page(s), ${done.done ?? 0} move(s) or delete(s), ${scheduled.said()}${namesSaid(done.warnings)}`,
-        NOBODY_ASKING,
-      )
       return { ok: true }
     },
     settle: async (one) => {

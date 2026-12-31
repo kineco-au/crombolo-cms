@@ -87,6 +87,13 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 - **Seed 416647280,** pages, taken while open: `one workspace: change Item`, `Main: change Item`, `Main: bin Above`.
 - **Seed 416648028,** pages: `one workspace: unpublish Deep`, `Main: change Deep`, `one workspace: change Deep`.
 
+**Two more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same, so they were there. They are on the waiting list and not traced:
+
+- **Seed 341277088,** media: `another: bin Item`, `one workspace: change Below`, `one workspace: bin Below`. The second's bin has the old name.
+- **Seed 341271761,** media: `one workspace: delete Below`, `Main: bin Item`, `one workspace: go live`, `Main: restoreTo Item`. *Below* and *Deep* come out with it on the second site.
+
+`1082` has a third, seed 341260014, that may belong here.
+
 ## Acceptance criteria
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.

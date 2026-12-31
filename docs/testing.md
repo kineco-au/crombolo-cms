@@ -1522,7 +1522,7 @@ FOUND seed 604, 3 of 5 steps:
     `ahead` and `between` are printed with the steps where the seed had them, and are kept with them.
   - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
-  conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
+  conflict answered at a publish that was then refused isn't expected again while Main has what was chosen over (`1248`).
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
@@ -1560,6 +1560,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
   And to a publish's files, its undo's and a release's (story 1098). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
 - `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
+- `tests/commands-partly-restored.test.ts` (story 1230) kills a restore at each step, and holds that no command but the five that help reads or changes the site: every row and file is compared.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
@@ -2023,6 +2024,7 @@ files, where the database plays no part.
 | `tests/maintenance.test.ts` | nodes while the database moves (sqlite) | sqlite | the database is a file the operator moves or replaces under running nodes; a Postgres database does not move under them |
 | `tests/media-history-moves.test.ts` | staged into another site it arrives as one version, with the current files | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
 | `tests/media-history-moves.test.ts` | an import that replaces a file keeps the one before, and undoing it puts it back | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
+| `tests/commands-partly-restored.test.ts` | health and status answer where the database was left unreadable | sqlite | only a SQLite file can be left half copied; `pg_restore` puts a Postgres database back in one transaction |
 | `tests/restore-cut-short.test.ts` | a restore whose pg_restore fails has written nothing, so the site starts (story 952) | postgres | `pg_restore` is Postgres's tool; a SQLite restore that fails before it writes is proven in `tests/backup.test.ts` |
 | `tests/run-databases.test.ts` | the databases of a run | postgres | it runs the test runner and looks at what is left on the Postgres server; a SQLite run is in memory and leaves nothing. Which names are dropped is proven on both |
 | `tests/schema-boot.test.ts` | two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes | postgres | two nodes need one shared database, and the suite's SQLite is in memory |

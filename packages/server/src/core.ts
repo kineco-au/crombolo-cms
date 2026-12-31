@@ -70,7 +70,6 @@ import { createMediaSource, createPublishedContentSource } from './adapters/docu
 import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
-import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
 import { createBinExpiry } from './bin-expiry.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
 import { createBundleFiles, extensionDataDir } from './bundle-files.ts'
@@ -182,9 +181,11 @@ import { removeUnsavedMedia } from './placed-media.ts'
 import { endPrepared } from './prepared-files.ts'
 import { publicBytesFor } from './public-bytes.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
+import { restartReason } from './published-code.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { markRestartPending } from './restart-pending.ts'
+import { keepRestoresOff, restoreNoted } from './restoring.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
@@ -216,6 +217,7 @@ import {
   middlewareGenerations,
   servesMiddleware,
 } from './site-middleware.ts'
+import { installPackages, packagesSaid } from './site-packages.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from './site-routes.ts'
 import { removeOldSearches } from './site-searches.ts'
@@ -311,6 +313,18 @@ export interface ExtensionRunning {
  * office, the APIs and the site; `createWorker` adds `/health`.
  */
 export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
+  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
+  const kept = await keepRestoresOff(config)
+  if ('refused' in kept) throw new Error(kept.refused)
+  try {
+    return await startCore(config, hooks)
+  } finally {
+    // It is in the list of servers by now, which a restore reads.
+    await kept.release()
+  }
+}
+
+async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   const log = logger('server')
   const schemaLog = logger('schema')
   const renderLog = logger('render')
@@ -412,9 +426,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
   let opened = chains
-  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
-  const restoring = restoreCutShort(config)
-  if (restoring) throw new Error(restoreCutShortSaid(restoring))
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {
@@ -636,8 +647,22 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       store: config.schemaStore,
       bytes: publicBytesFor(db, config),
     })
-    // One that is starting reads the site's code, and the settings that code imports, as they are now.
-    journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
+    // One that is starting reads the settings its code imports as they are now. Its config it has
+    // read already, so the code it puts in place itself waits for the next start.
+    const putHere = new WeakSet<object>()
+    journal.register(MAIN_FILES, {
+      steps: {
+        ...files.steps,
+        async files(work, how) {
+          await files.steps.files?.(work, how)
+          putHere.add(work)
+        },
+        async restart(work) {
+          if (work.code?.length && putHere.has(work))
+            markRestartPending(config.siteDir, restartReason(work.code))
+        },
+      },
+    })
     await finishWork()
     await endPrepared(db, config).catch((error: unknown) =>
       logger('publish').error('Files of a stopped publish could not be put right: {error}', {
@@ -657,6 +682,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false }, {
     listed,
   })
+  // On SQLite nothing kept a restore off: one that looked before this was listed left its note first.
+  const restoring = restoreNoted(config)
+  if (restoring) throw new Error(restoring)
   // Story 1066: what another server published is taken up from here on, its files included.
   const follower = schema.compatibilityMode
     ? undefined
@@ -2131,9 +2159,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           else wakeRunners()
         })
     },
-    /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
-    /** Gives up the packages being tried before a publish (story 1220). */
+    /** Installs the packages a publish or an undo left to install (story 1220). */
+    installPackages: () => installPackages(db, config.siteDir, { signal: stopping.signal }),
+    packagesSaid: () => packagesSaid(db, config.siteDir, stopping.signal),
+    /** Gives up the packages being tried before a publish, or installed after one (story 1220). */
     stopTrials: () => stopping.abort(),
+    /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
     async stopJobs(): Promise<void> {
       await memory?.stop()
       workerWatch.stop()

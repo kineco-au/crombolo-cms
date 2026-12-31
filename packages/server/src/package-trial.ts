@@ -109,6 +109,8 @@ export function installFailed(printed: string, dir: string): string {
 
 export interface PackageTrial {
   siteDir: string
+  /** The folder these are installed in, by its path in the site; its own where not said. */
+  folder?: string
   texts: PackageTexts
   /** The site stops. */
   signal?: AbortSignal
@@ -146,7 +148,12 @@ function sweep(trials: string): void {
   }
 }
 
-async function installIn(dir: string, trial: PackageTrial): Promise<string | undefined> {
+/** `bun install` from a folder's lockfile, running no package's scripts: why it failed, or undefined. */
+export async function installFrozen(
+  dir: string,
+  trial: Pick<PackageTrial, 'signal' | 'limitMs'>,
+): Promise<string | undefined> {
+  if (trial.signal?.aborted) return TRIAL_STOPPED
   const limit = AbortSignal.timeout(trial.limitMs ?? TRIAL_LIMIT_MS)
   const run = Bun.spawn([process.execPath, 'install', '--frozen-lockfile', '--ignore-scripts'], {
     cwd: dir,
@@ -168,8 +175,8 @@ async function installIn(dir: string, trial: PackageTrial): Promise<string | und
 
 /** Why these packages can't be installed, or undefined; nothing of the site is written. */
 export async function tryPackages(trial: PackageTrial): Promise<string | undefined> {
-  if (trial.signal?.aborted) return TRIAL_STOPPED
   const { siteDir, texts } = trial
+  const from = join(siteDir, trial.folder ?? '')
   const json = texts['package.json']
   // With no package.json there is nothing to install.
   if (json === null) return undefined
@@ -183,14 +190,14 @@ export async function tryPackages(trial: PackageTrial): Promise<string | undefin
     mkdirSync(dir, { recursive: true })
     for (const file of PACKAGE_FILES) {
       const text = texts[file]
-      const onDisk = join(siteDir, file)
+      const onDisk = join(from, file)
       // As it is, where nothing changes it: `bun.lockb` is no text.
       if (text !== null && existsSync(onDisk) && readFileSync(onDisk, 'utf8') === text)
         cpSync(onDisk, join(dir, file))
       else if (text !== null) writeFileSync(join(dir, file), text)
     }
-    putBeside(siteDir, dir, json, named)
-    return await installIn(dir, trial)
+    putBeside(from, dir, json, named)
+    return await installFrozen(dir, trial)
   } finally {
     rmSync(own, { recursive: true, force: true })
   }

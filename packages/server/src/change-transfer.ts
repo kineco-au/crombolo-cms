@@ -200,6 +200,7 @@ import {
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import { mayHoldCode, textOfFile } from './held-code.ts'
 import {
   type DeletesFrom,
   type FilesDeleted,
@@ -222,13 +223,7 @@ import {
   waitsTold,
 } from './openable.ts'
 import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
-import {
-  CODE_LEFT_OUT,
-  type CodeLeftOut,
-  isPackageFile,
-  sentCodeRefused,
-  siteCodeIn,
-} from './published-code.ts'
+import { CODE_LEFT_OUT, type CodeLeftOut, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { revertsToFinish } from './revert-progress.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
@@ -250,12 +245,7 @@ import {
 import { readUdt, type UdtItem } from './udt.ts'
 import { publicTooLarge } from './upload-limit.ts'
 import { fileName } from './workspace-marks.ts'
-import {
-  changeFileProblem,
-  MEMBER_TYPE_PLACE,
-  SITE_FILES,
-  WORKFLOW_PLACE,
-} from './workspace-schema.ts'
+import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -465,9 +455,8 @@ export function siteFileKey(path: string): string | undefined {
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
   if (!path.startsWith(`${CODE_DIR}/`)) return undefined
-  // The files packages are installed from stay out until a publish installs them (story 1220).
   const own = path.slice(CODE_DIR.length + 1)
-  return SITE_FILES.test(own) && !isPackageFile(own) ? `site/${own}` : undefined
+  return mayHoldCode(own) ? `site/${own}` : undefined
 }
 
 /** Where a whole site's bundle carries its dictionary. */
@@ -2905,7 +2894,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
       let typesChanged = false
       for (const file of change.files) {
-        // A workspace holds the dictionary only once it changes it: until then it is Main's.
         const now = versioned.text(
           file.path,
           (await store.files(workspace.id, file.path)).get(file.path) ??
@@ -5377,7 +5365,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           'It carries a file no change may',
           `Its file "${path}" ${problem}.`,
         )
-      if (key) after.files[key] = await Bun.file(onDisk).text()
+      if (key?.startsWith('site/')) {
+        const text = textOfFile(onDisk)
+        if (text === undefined) leftOut.push(path)
+        else after.files[key] = text
+      } else if (key) after.files[key] = await Bun.file(onDisk).text()
       else if (path === SITE_DICTIONARY) {
         const lines = siteDictionaryLines(await Bun.file(onDisk).text())
         if (lines !== undefined) after.files[WORKSPACE_DICTIONARY] = lines

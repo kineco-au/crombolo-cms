@@ -159,6 +159,7 @@ import {
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
+import { textOfFile } from './held-code.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   finishImport,
@@ -1227,31 +1228,41 @@ export async function installBundleContent(
   return { ...result, schema: { before, after: await state() } }
 }
 
-/** Whether a change holds a file a bundle carries, by its path there. */
-export function heldByChange(path: string): boolean {
+/** Whether a change holds a file a bundle carries, by its path there and where it is read from. */
+export function heldByChange(path: string, onDisk?: string): boolean {
   if (path === SITE_DICTIONARY) return true
   const key = siteFileKey(path)
+  if (key?.startsWith('site/') && onDisk && textOfFile(onDisk) === undefined) return false
   const problem = key ? changeFileProblem(key) : undefined
   return key !== undefined && problem !== MEMBER_TYPE_PLACE && problem !== WORKFLOW_PLACE
 }
 
 /** What a deploy writes beside its change: nothing of the code a host delivers (story 1220). */
-const besideChange = (path: string, { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>) =>
-  !heldByChange(path) && !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
+const besideChange = (
+  path: string,
+  { files }: Pick<CarriedSections, 'files'>,
+  { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>,
+) =>
+  !heldByChange(path, files.get(path)) &&
+  !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
 
 /** Whether a bundle has something no change holds, so a deploy writes it once its change is published. */
 export const carriesUnheld = (carried: CarriedSections, config: CromboloConfig): boolean =>
-  Object.values(carried.carries).some((paths) => paths.some((path) => besideChange(path, config)))
+  Object.values(carried.carries).some((paths) =>
+    paths.some((path) => besideChange(path, carried, config)),
+  )
 
 /** What of a bundle no change holds. */
 function unheldOf(bundle: ResolvedBundle, config: CromboloConfig): ResolvedBundle {
   const carries = Object.fromEntries(
     Object.entries(bundle.carried.carries).flatMap(([section, paths]) => {
-      const left = paths.filter((path) => besideChange(path, config))
+      const left = paths.filter((path) => besideChange(path, bundle.carried, config))
       return left.length > 0 ? [[section, left]] : []
     }),
   )
-  const files = new Map([...bundle.carried.files].filter(([path]) => besideChange(path, config)))
+  const files = new Map(
+    [...bundle.carried.files].filter(([path]) => besideChange(path, bundle.carried, config)),
+  )
   return {
     ...bundle,
     blobs: new Map(),
@@ -1559,7 +1570,7 @@ async function installBundleContentAs(
 
   // Story 493: what changed on disk before this is a change of its own, not this run's.
   const siteFiles = await siteFileSourceFor(db, config)
-  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
+  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId, whole: true })
 
   // ---- 1. Stage
   const runDir = stageBackups(config)
@@ -2178,7 +2189,9 @@ async function filesAndWordsBack(
 ): Promise<RevertedSections> {
   const { runId, revertRunId, installed, again, dir, progress, answer, asked } = revert
   const siteFiles = await siteFileSourceFor(db, config)
-  await progress.step('looked', () => reconcileSiteFiles(db, siteFiles, { by: config.nodeId }))
+  await progress.step('looked', () =>
+    reconcileSiteFiles(db, siteFiles, { by: config.nodeId, whole: true }),
+  )
   // Moved whole by the release that began it: which files those are is told no longer.
   const folders = foldersMoving(config, installed, progress)
   const stand = await progress.once('stand', () => definitionsStand(db, config, runId))
@@ -2241,6 +2254,7 @@ async function filesAndWordsBack(
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
+    whole: true,
   })
   await reached('revert:step')
   if (revertRunId) await markRunPending(db, revertRunId)

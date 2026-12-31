@@ -321,6 +321,52 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
     expect(await workspaces()).toBe(before)
   })
 
+  test.each([
+    ['into a new workspace', 'save-draft', { into: { name: 'New' } }, false],
+    ['into Main', 'save-draft', {}, false],
+    ['published in Main', 'publish', {}, false],
+    ['into the tab’s workspace', 'save-draft', {}, true],
+  ] as const)(
+    'a dry run says that its blueprint is gone, as the save does: %s (story 1144)',
+    async (_, action, more, held) => {
+      const { members } = await branch()
+      const workspace = held ? await s.opened() : undefined
+      const tried = (blueprint: string, dryRun: boolean) =>
+        asks(action, { values: startedFrom(blueprint), ...more, dryRun }, workspace)
+      const gone = crypto.randomUUID()
+      const dry = await tried(gone, true)
+      expect(dry).toMatchObject({ outcome: 'refused', dryRun: true })
+      expect(dry.reasons?.join()).toContain('no longer there')
+      expect(dry.reasons).toEqual((await tried(gone, false)).reasons)
+      expect(await tried(await blueprintOf(members), true)).toMatchObject({ outcome: 'done' })
+    },
+  )
+
+  test('a blueprint’s id that isn’t one is a 400 (story 1144)', async () => {
+    for (const id of ['nonsense', `${crypto.randomUUID()}x`]) {
+      const values = { ...startedFrom(crypto.randomUUID()), blueprint: { id } }
+      for (const dryRun of [true, false])
+        for (const action of ['save-draft', 'publish']) {
+          const answer = await s.h.call(`${BACKOFFICE}/crombolo/api/publishing/${action}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ values, dryRun }),
+          })
+          expect(answer.status, `${action} ${dryRun}`).toBe(400)
+          expect(await answer.text()).toContain('blueprint')
+        }
+      for (const path of ['/document', '/document/create-and-publish']) {
+        const answer = await s.h.call(`${V1}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'crombolo-blueprint': id },
+          body: JSON.stringify({ ...s.body('document', s.fresh('From it'), open), cultures: [] }),
+        })
+        expect(answer.status, path).toBe(400)
+        expect(await answer.text()).toContain('blueprint')
+      }
+    }
+  })
+
   test('a blueprint is named where its sign-in page can’t go, and goes with it to another site', async () => {
     const { members } = await branch()
     const other = await live(s.fresh('Other sign in'))

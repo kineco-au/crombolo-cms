@@ -1332,7 +1332,7 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0
   (migration 042); `--older-than` keeps one trashed before that, and says how
-  many it kept. What you may not open stays too, and is counted, not named (`hidden`, story 989).
+  many it kept. What you may not open stays too, and so does a page with one below it that you may not open or delete (story 1250): both are counted, not named (`hidden`, story 989).
 
 **Moving, copying, sorting and deleting** (story 165), through the same
 operations as the backoffice, as the person at the command line, or on a hosted site with
@@ -1792,10 +1792,17 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
   the same restore again, or one of the backup it took first, to have the site as it was. `crombolo health` says so too, under “Work cut short”.
+  - **So is every other command** (story 1230), one that only reads too, in the same words and before it does anything. What it read could be of two sites, and what it wrote would be gone once the restore is run again.
+    `restore`, `backup`, `backup list`, `health` and `status` go on, change nothing in the site, and say that the restore was cut short. A backup taken then is listed as “partly restored, …”, and never deletes the one the restore took first.
+    A command that acts on a hosted site with `--profile` isn't affected.
+  - **Where the site asks for a sign-in,** `health` and `status` still ask for one. It is checked without being renewed, so one that ran out is refused, with what to run. `restore` and `backup` need none.
   A server that was running all along goes on, and serves what the database holds by then.
-- **No server starts from the site's folder while a restore writes to it** (story 1136). The restore keeps a note beside the backups, `.restoring.json`, from when it has taken its backup until it is done. One stopped in another
-  container can't be told from one still running for an hour, so the message then says that it may still be running and when it began. If it was stopped, run it again at once: nothing waits for the hour.
-  A server with a disk and a backups folder of its own doesn't see the note.
+- **No server starts while a restore runs, and no second restore does** (stories 1136 and 1144), from before it takes its backup until it is done. Each is refused with the backup's name and when its restore began, wherever it runs:
+  on Postgres the restore holds a lock in the database, and on SQLite a lock file beside it. `crombolo health` says so too, under “Work cut short”. A restore waits up to 15 seconds for a server that is starting.
+  - **One that was stopped** has let its lock go. Before it had taken its backup nothing was written, and the site starts. After that a note, `.restoring.json` in its backups folder, keeps servers off until it is run again. On SQLite the
+    note is beside the database too, as `<database>-restoring`. One stopped in another container can't be told from one still running for an hour, so the message says that it may be. Run it again at once: that is refused only while it does run.
+  - **On Postgres, a server with a backups folder of its own doesn't see the note** of a restore that was stopped, and starts. Run the restore again before you start one.
+  - Servers and restores of 0.117 look only for the note in their own backups folder.
 - **A change of Main that a server stopped in is finished by the next one** (story 1097): any server of the site, as it starts or within a minute, puts the
   files in its own folder. `crombolo health` lists it under “Work cut short” until then. One that stays says why the last try failed, such as a full disk
   or a schema store that doesn't answer: put that right, and it is done within a minute. Nothing dismisses it, and until its files are in place no other definition
@@ -2422,6 +2429,8 @@ end with *Restart these servers: …*, and with `servers` in `-o json`. They wai
 syncs first and then replaces its servers, those are the ones about to be replaced.
 
 - **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
+  Until then it draws the older one, and says so once in its log: *These files are older here than the site has published* or *The site has these files and this server hasn’t* (story `1245`). Nothing is taken from the site by it. A workspace opened there has the published files, but changing one of those files in it can't be published from that server without being asked about, as its own copy is older.
+- **To take a template away, or put an earlier one back,** make a change of it: delete it in a workspace, `crombolo site import` or `site apply` with `--delete-file`, or `crombolo site deploy` for an earlier text. A server that starts on a folder without the template leaves it on the site’s list, since it can’t tell a file left out from one it never had; so does `crombolo types sync`.
 - **The site's config, packages and server code** are not published from the CMS unless the servers share a folder: it is refused, saying why ([`workspaces.md`](workspaces.md), story `1220`). Put them on each server the way you deploy the site. `crombolo site deploy` publishes the rest there, and names what it leaves out.
 - **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
 - **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.

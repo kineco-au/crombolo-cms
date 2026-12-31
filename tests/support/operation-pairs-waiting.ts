@@ -27,6 +27,15 @@ export interface Excepted {
 export const EXCEPTED: readonly Excepted[] = []
 
 export const WAITING: readonly Waits[] = [
+  {
+    story: 1247,
+    fault: /^refused: (bin|delete) was refused: .* was deleted with /,
+    pairs: [
+      'sequence deleted in a workspace, what it was moved into deleted in Main (1247) (pages)',
+      'sequence made and deleted in Main with what it was in, then deleted in a workspace (1247) (media)',
+    ],
+    after: [/^(pages|media) in a workspace: move/, /^(pages|media) in a workspace: (bin|delete)/],
+  },
   ...CARRIED.map(({ kept, ...waits }) => ({
     ...waits,
     pairs: kept.flatMap(({ name, trees }) => trees.map((tree) => `sequence ${name} (${tree})`)),

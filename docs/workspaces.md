@@ -136,7 +136,7 @@ Content, Media and the Library each have one *Recycle bin* in their tree. It ope
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
-- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). A page with one below it that they may not open or delete stays too, and *Delete* on it is refused with how many there are (story 1250). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
 - **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
 - **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
 
@@ -757,20 +757,28 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Someone it is shown to, and anyone reading Main's (`main/render`), is held to the
   page the path resolves to: one they may not read is 404, however the path is written
   (story `662`).
-- **Files the site reads only as it starts** (its `package.json` and lockfile,
-  `crombolo.config.ts`, routes, jobs, handlers, and middleware that is not in `components/middleware/`) are carried by an
+- **Files the site reads only as it starts** (its `package.json` and lockfile, those of `extensions/<id>/`,
+  `crombolo.config.ts`, routes, jobs, handlers, middleware that is not in `components/middleware/`, and what `package.json`
+  names as the site's code in `crombolo.code`) are carried by an
   administrator, or whoever holds *Install code on this site*, with `PUT /{key}/site-files { path, text }`, and listed as
-  taking effect at publish. An import puts them in its change too, but for `package.json` and the lockfile, which it names
-  (story `1220`, [`content-transfer.md`](content-transfer.md)).
+  taking effect at publish. An import puts them in its change too (story `1220`, [`content-transfer.md`](content-transfer.md)).
+  A file that isn't text is held by no change until story `1259`. (`server/src/held-code.ts`)
   - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
     status` and `/health` list the files until it has started again. Nothing is restarted by itself.
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
-    scripts and the like) is refused, with nothing written, as it is published, tried or undone. Where it is on, the files are
-    written and nothing is installed yet: run `bun install` before the restart.
+    scripts and the like) is refused, with nothing written, as it is published, tried or undone.
+  - **Packages are installed once the publish, or the undo, has gone through** and its files are in place: the site's own and those
+    of each extension's folder it changes, from the lockfile. No lock is held meanwhile, and the publish answers when it is done.
+    One that fails leaves the publish as it is: the site tries again every minute, and the publish, `crombolo status` and
+    `/health` say not to restart until it has worked. `crombolo revert` takes the change back. A server that stops halfway leaves
+    it to the next: `crombolo start` installs what is missing before it reads the site's code, and starts all the same where it
+    can't. A deploy doesn't restart a site whose packages aren't installed. An undo takes no package out of `node_modules` that
+    `bun install` leaves there. (`server/src/site-packages.ts`, `folder-install.ts`)
   - **Packages are tried before the publish.** One that changes them installs them first in a folder of its own,
     `.crombolo/trying/`, as `bun install --frozen-lockfile --ignore-scripts` would: ten minutes at most, outside any
     transaction, and the folder is taken away after. Where that fails the publish is refused with what the install said, and
-    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them.
+    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them:
+    an undo whose packages can't be had any more goes through, and says they aren't installed.
     Where the site's packages, or what the workspace holds, changed meanwhile, it is refused and can be published again.
   - **Given a time,** they are tried as the time is set, which is refused where they can't be installed; again within the hour
     before, telling whoever set it if they can't be; and at the time, before it goes live, so it may be minutes late. Meanwhile

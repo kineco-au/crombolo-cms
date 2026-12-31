@@ -3,6 +3,7 @@ import {
   BackupRefusedError,
   findBackup,
   listBackups,
+  type RunningServer,
   readBackupManifest,
   restoreBackup,
   restoreProblem,
@@ -36,6 +37,7 @@ export default class Restore extends BaseCommand {
   }
   static override audit = { category: 'system', action: 'Restore' } as const
   static override access = 'none' as const
+  static override partlyRestored = true
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -72,7 +74,7 @@ export default class Restore extends BaseCommand {
         'Which backup? Name one, or pass --last for the newest.',
         '`crombolo backup list` lists them.',
       )
-    const config = await siteConfig()
+    const config = await siteConfig({ partlyRestored: true })
     let backup: BackupEntry
     if (flags.last) {
       const [newest] = await listBackups(config.backupsDir)
@@ -98,21 +100,18 @@ export default class Restore extends BaseCommand {
         'Press Ctrl+C where `crombolo start` runs.',
       )
     this.say(`Restoring ${backup.name}: ${backup.note}, taken ${backup.createdAt}.`)
-    const servers = await serversRunning(config)
-    if (servers.length > 0) {
-      const named = servers.map(({ nodeId, role }) => (role ? `${nodeId} (${role})` : nodeId))
-      this.warning(
-        `  Still running: ${named.join(', ')}. Each shows the restored site within a minute; what is saved as it is restored may be lost.`,
-      )
-    }
+    const asked = await serversRunning(config)
+    this.#running(asked)
     if (!flags.yes)
       await confirm(`  Replace this site's database, files and media with it? [y/N]`, {
         bypass: '--yes',
       })
     const result = await restoreBackup(config, backup, {
       keep: flags.keep,
-      inUse: servers.length > 0,
     })
+    this.#running(
+      result.servers.filter(({ nodeId }) => !asked.some((other) => other.nodeId === nodeId)),
+    )
     this.say(`  backup   ${here(result.before.path)}  (the site as it was)`)
     const partly = result.partly === 'damaged' ? undefined : result.partly
     if (partly) this.say(`  backup   ${here(partly.path)}  (as the stopped restore left it)`)
@@ -141,7 +140,7 @@ export default class Restore extends BaseCommand {
     )
     return {
       restored: result.restored,
-      servers: servers.map(({ nodeId }) => nodeId),
+      servers: result.servers.map(({ nodeId }) => nodeId),
       before: result.before.name,
       partly: partly?.name ?? null,
       files: result.files,
@@ -149,5 +148,13 @@ export default class Restore extends BaseCommand {
       mediaFiles: result.mediaFiles,
       secretKeyChanged: result.secretKeyChanged,
     }
+  }
+
+  #running(servers: readonly RunningServer[]): void {
+    if (servers.length === 0) return
+    const named = servers.map(({ nodeId, role }) => (role ? `${nodeId} (${role})` : nodeId))
+    this.warning(
+      `  Still running: ${named.join(', ')}. Each shows the restored site within a minute; what is saved as it is restored may be lost.`,
+    )
   }
 }

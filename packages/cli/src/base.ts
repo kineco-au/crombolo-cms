@@ -10,7 +10,7 @@ import { Command, Errors, Flags, type Interfaces } from '@oclif/core'
 import { CliError, type ErrorKind, exitCodeOf, OUTCOMES, type OutcomeName } from './errors.ts'
 import type * as ops from './operations/commands.ts'
 import type { ProfileFlagValues } from './profiles/choose.ts'
-import type { Io } from './support/site.ts'
+import { askAgainOfRestores, type Io } from './support/site.ts'
 import type { NamedWorkspace, WorkspaceUse } from './support/workspace-name.ts'
 
 /** A field of one output record, in clispec's closed set of types. */
@@ -90,6 +90,8 @@ export abstract class BaseCommand extends Command implements Io {
    * reads there and any other changes something there.
    */
   static workspaceUse?: WorkspaceUse
+  /** Works on a site that is only partly restored, where every other command is refused (story 1230). */
+  static partlyRestored?: boolean
 
   /** Set by a command whose check found what it reports: the exit code, with no envelope. */
   protected outcome?: OutcomeName
@@ -102,6 +104,7 @@ export abstract class BaseCommand extends Command implements Io {
 
   override async init(): Promise<void> {
     await super.init()
+    askAgainOfRestores()
     if ((this.constructor as typeof BaseCommand).access === 'none') return
     const [{ gate }, { readAccept }, { setProcessWriter }] = await Promise.all([
       import('./support/gate.ts'),
@@ -208,7 +211,10 @@ export abstract class BaseCommand extends Command implements Io {
       import('./support/site.ts'),
     ])
     const { signedIn } = await import('./support/acting.ts')
-    await recordCommand(await siteConfig(), {
+    const { restoreCutShort } = await import('@crombolo/server')
+    const config = await siteConfig({ partlyRestored: true })
+    if (restoreCutShort(config)) return
+    await recordCommand(config, {
       ...audit,
       command: `crombolo ${(this.id ?? '').replaceAll(':', ' ')}`,
       entityKey: this.auditKey,

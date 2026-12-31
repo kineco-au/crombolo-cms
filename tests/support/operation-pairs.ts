@@ -8,6 +8,8 @@ import { dialectUnderTest } from './db.ts'
 import { carried } from './operation-carried.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
+  type Answered,
+  answersNow,
   asMeant,
   asPublished,
   asServed,
@@ -187,8 +189,8 @@ export interface Run {
   began: State
   /** Whether Main changed since, so that an order the workspace made is among other items. */
   mixed?: boolean
-  /** What a refused publish asked about, by item, with Main's as it was then. */
-  answered?: ReadonlyMap<string, string>
+  /** What a refused publish asked about, with Main's as it was then. */
+  answered?: Answered
 }
 
 const OTHERS = (s: SequenceSite, state: State) =>
@@ -279,7 +281,7 @@ function undoneThere(
   // Out of Main's bin with what it is in, where the workspace took that out.
   const binned = into ? into.binned : was.binned
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
-  const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
+  const above = into && s.outOfBinThere.has(into.key) && !into.live && main.get(into.key)?.live
   const at = sorted && !binned ? placeAmong(now, main, after, was) : was.at
   next.set(key, { ...was, at, binned, live: binned || above ? null : was.live })
   // What the workspace moved into it went to the bin with it, and comes back with it.
@@ -309,7 +311,8 @@ function undoneThere(
       // What was moved out of it stays where it went.
       if (own && s.movedThere.has(each) && !chain(now, each).some((i) => i.key === key)) continue
       const item = main.get(each) as Item
-      const down = own && !own.live && !after.get(each)?.live
+      // Taken down by itself before what it is in was deleted, it is down still (1246).
+      const down = s.downThere.has(each) || (own && !own.live && !after.get(each)?.live)
       // What went with it is back as the workspace had written it.
       const back = own ? undefined : after.get(each)
       const text = own ?? back ?? item
@@ -406,15 +409,25 @@ export async function step(
   if (workspace && whole.done && operation === 'sort')
     for (const each of children(after, after.get(key)?.parent ?? null))
       s.sortedThere.set(each.key, each.at)
-  if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
-  if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
+  if (workspace && whole.done && operation === 'move') {
+    s.movedThere.add(key)
+    if (now.get(key)?.binned) s.outOfBinThere.add(key)
+  }
+  if (workspace && whole.done && operation === 'publish') {
+    s.liveThere.add(key)
+    s.downThere.delete(key)
+  }
+  if (workspace && whole.done && operation === 'unpublish' && now.get(key)?.live)
+    s.downThere.add(key)
   // One moved or binned there goes back among those put in order there too (1163).
   const sorted =
     s.sortedThere.has(key) ||
     ((s.movedThere.has(key) || s.removedThere.has(key)) &&
       children(main, main.get(key)?.parent ?? null).some((each) => s.sortedThere.has(each.key)))
   if (workspace && whole.done && operation === 'undo') {
-    for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
+    const { movedThere, liveThere, downThere, outOfBinThere, sortedThere } = s
+    for (const own of [movedThere, liveThere, downThere, outOfBinThere, sortedThere])
+      own.delete(key)
     for (const each of children(after, after.get(key)?.parent ?? null))
       if (s.sortedThere.has(each.key)) s.sortedThere.set(each.key, each.at)
   }
@@ -564,13 +577,9 @@ export async function goLive(
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Preview
   let plan = await view()
   const asked = [...plan.findings.map((f) => f.id), ...plan.conflicts.map((c) => c.field)]
-  // Answered at a publish that was refused, it isn't asked again while Main has the item as it was.
-  const asMainHas = (key: string) => JSON.stringify({ ...main.get(key), at: 0 })
-  const answered = [...(run.answered ?? [])].filter(([key, was]) => was === asMainHas(key))
-  run.answered = new Map([
-    ...answered,
-    ...plan.conflicts.map(({ key }) => [key, asMainHas(key)] as const),
-  ])
+  // Answered at a publish that was refused, it isn't asked again while Main has what was chosen over.
+  const { still, all } = answersNow(run.answered ?? new Map(), plan.conflicts, main)
+  run.answered = all
   for (const { key, field } of plan.conflicts)
     await reasonOf(
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } }),
@@ -616,7 +625,7 @@ export async function goLive(
       { began: run.began, here, main },
       after,
       asked.length > 0,
-      new Set(answered.map(([key]) => key)),
+      still,
     ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)

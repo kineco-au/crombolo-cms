@@ -90,7 +90,11 @@ export async function written(
 }
 
 /** Sets an item to go live with its workspace; a refusal is told in the answer, not its status. */
-async function broughtBack(s: SequenceSite, key: string, workspace: string): Promise<Response> {
+export async function broughtBack(
+  s: SequenceSite,
+  key: string,
+  workspace: string,
+): Promise<Response> {
   const answer = await s.send('POST', s.bringBack, { page: key }, workspace)
   if (!answer.ok) return answer
   const said = (await answer.json()) as { outcome: string; reasons?: string[] }
