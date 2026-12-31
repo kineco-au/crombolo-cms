@@ -299,8 +299,12 @@ export function createPublishRequests(options: PublishRequestOptions) {
     return one.asks
   }
 
+  /** Told, and in it: a group its owner stopped sharing it with is asked no longer. */
   const isTold = (principal: Principal, one: Workspace): boolean =>
-    one.state === 'open' && one.asks !== undefined && inOneOf(principal, one.asks.told)
+    one.state === 'open' &&
+    one.asks !== undefined &&
+    inOneOf(principal, one.asks.told) &&
+    (one.changeOnly || mayUse(one, principal))
 
   return {
     isTold,
@@ -348,7 +352,7 @@ export function createPublishRequests(options: PublishRequestOptions) {
         throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [`${GO_LIVE_REASONS.main(changed)}.`])
       if (asked.check) return groups
       const { user, leftOut } = await leftOutBy(principal)
-      await db.transaction(async (tx) => {
+      const joined = await db.transaction(async (tx) => {
         const now = await new WorkspaceGoLiveRepository(tx).locked(one.id)
         if (await asks(tx).waitingOn(one.id)) throw new ApprovalRefused(ASKED_SAID.already, 409)
         if (
@@ -372,7 +376,15 @@ export function createPublishRequests(options: PublishRequestOptions) {
             ...leftOut.filter((key) => !listed.some((g) => g.key === key)),
             ...groups.flatMap((g) => (g.chosen ? [] : [g.key])),
           ])
+        // Shared with each from here on, however this ends; a change with no workspace is nobody's.
+        const shared: GroupAsked[] = []
+        if (!one.changeOnly)
+          for (const group of chosen)
+            if (await new WorkspaceRepository(tx).addGroup(one.id, group.key)) shared.push(group)
+        return shared
       })
+      for (const { key, name } of joined)
+        await audit(principal, 'Share', one, `Shared with the group "${name}" (${key})`)
       await audit(
         principal,
         'Requested publish',
@@ -420,7 +432,7 @@ export function createPublishRequests(options: PublishRequestOptions) {
         if (!inOneOf(principal, request.told) || request.sentBy === normaliseUuid(principal.id))
           continue
         const one = await new WorkspaceRepository(db).byId(request.workspaceId)
-        if (one?.state !== 'open') continue
+        if (!one || !isTold(principal, one)) continue
         out.push({
           request,
           workspace: one,

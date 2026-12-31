@@ -2185,7 +2185,7 @@ export function createWorkspacesApi(
 
   /**
    * A workspace as someone acts in it: a change with no workspace as theirs too, where they may do
-   * all it does; and one they were asked to publish (story 1138), to publish or send back.
+   * all it does; and one of those they were asked to publish (story 1138), while that waits.
    */
   const acting = async (one: Workspace, principal: Principal): Promise<Workspace> => {
     const theirs = await actingIn(one, principal)

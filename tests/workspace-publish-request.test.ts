@@ -168,9 +168,9 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     await s.ok(await share(web))
     expect([await sharedWith(key, writer), await opens()]).toEqual([['Web team'], 404])
 
-    const groups = await keysOf(s, key, 'editor', 'Web team')
+    const groups = await keysOf(s, key, 'Editors', 'Web team')
     await s.ok(await askTo(s, key, writer, { groups }), 201)
-    expect(await sharedWith(key, writer)).toEqual(['editor', 'Web team'])
+    expect(await sharedWith(key, writer)).toEqual(['Editors', 'Web team'])
     expect(await opens()).toBe(200)
     expect((await askedView(key, editor)).asks).toMatchObject({
       mayPublish: true,
@@ -186,7 +186,7 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     await s.ok(await s.edit(memo, 'Memo theirs', key, editor))
     await s.ok(await askTo(s, key, writer, { groups }), 201)
     await s.ok(await declineAsk(s, key, editor, 'Not yet'))
-    expect([await sharedWith(key, writer), await opens()]).toEqual([['editor', 'Web team'], 200])
+    expect([await sharedWith(key, writer), await opens()]).toEqual([['Editors', 'Web team'], 200])
 
     const editors = (await new UserGroupRepository(s.db).byAlias('editor')) as Group
     const audited = await s.db.q
@@ -198,7 +198,7 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
       .execute()
     expect(audited.map((entry) => entry.detail)).toEqual([
       `Shared with the group "Web team" (${web.key})`,
-      `Shared with the group "editor" (${editors.key})`,
+      `Shared with the group "Editors" (${editors.key})`,
     ])
   })
 
@@ -213,10 +213,10 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     expect(await requestsIn(editor)).toEqual([])
     expect((await editor.call(`${WORKSPACES}/${key}`)).status).toBe(404)
     expect((await s.merge(editor, key)).status).toBe(404)
-    expect((await askedView(key, writer)).asks?.groups).toContain('editor')
+    expect((await askedView(key, writer)).asks?.groups).toContain('Editors')
   })
 
-  test('a change with no workspace, shared with nobody, is opened by those told while it waits alone', async () => {
+  test('a change with no workspace is shared with nobody: those told open it while it waits, whatever they may do by then', async () => {
     const s = await site()
     const memo = await s.page('note', 'Memo')
     const { editor, writer } = s.people
@@ -227,8 +227,12 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
           async (sub) => (await editor.call(`${WORKSPACES}/${key}${sub}`)).status,
         ),
       )
-    expect(await opens()).toEqual([404, 404, 404, 404])
+    // Whoever may do all it does opens it anyway (1148), and those told may, as they are asked.
     await s.ok(await askTo(s, key, writer), 201)
+    const groups = new UserGroupRepository(s.db)
+    const editors = (await groups.byAlias('editor')) as Group
+    const { permissions } = (await groups.byAlias('writer')) as Group
+    await groups.save({ ...editors, permissions })
     expect(await opens()).toEqual([200, 200, 200, 200])
     const shared = await s.db.q.selectFrom('workspace_group').selectAll().execute()
     expect(shared).toEqual([])
