@@ -158,7 +158,7 @@ describe('a site that installs no packages while it runs', () => {
     expect(published.status, published.says).toBe(200)
   })
 
-  test('refuses a deploy whose packages it can’t install, naming only those', async () => {
+  test('publishes nothing of a deploy whose packages it can’t install, which waits', async () => {
     const bytes = await sent({
       [CARD]: NEW_CARD,
       'code/crombolo.config.ts': CONFIG('Deployed'),
@@ -170,9 +170,13 @@ describe('a site that installs no packages while it runs', () => {
       deploys: true,
       publish: true,
     })
-    expect(status, JSON.stringify(body)).toBe(409)
-    expect(body.code).toBe('installs-elsewhere')
-    expect(body.items).toEqual(['code/package.json'])
+    expect(status, JSON.stringify(body)).toBe(200)
+    expect(body.notSent?.items).toEqual([
+      'This site doesn’t install packages while it runs, so a change to package.json can’t be published here.',
+    ])
+    expect(body.workspace).not.toBeNull()
+    expect(site.text('package.json')).toBe(PACKAGES)
+    expect(site.text(CARD)).not.toBe(NEW_CARD)
   })
 })
 

@@ -2848,11 +2848,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
       let typesChanged = false
       for (const file of change.files) {
-        // A workspace holds the dictionary only once it changes it: until then it is Main's.
+        // A workspace holds these only once it changes them: until then they are Main's.
+        const mains = isDatabaseFile(file.path) || file.path.startsWith('site/')
         const now = versioned.text(
           file.path,
           (await store.files(workspace.id, file.path)).get(file.path) ??
-            (isDatabaseFile(file.path) ? await sharedText(file.path) : null),
+            (mains ? await sharedText(file.path) : null),
         )
         // Story 459: here already as the change leaves it, it is held, whatever the change found.
         if (now === file.after) continue

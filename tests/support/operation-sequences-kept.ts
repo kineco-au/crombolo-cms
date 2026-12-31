@@ -1433,6 +1433,23 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: a start-up file with a page and a type, undone, and that undone (1220)',
+    trees: ['mixed'],
+    carried: true,
+    publishes: true,
+    steps: [
+      'one workspace: writeStartUpFile the rare type',
+      'one workspace: addField the rare type',
+      'one workspace: write About',
+      'one workspace: go live',
+      'another: writeStartUpFile the rare type',
+      'another: go live',
+      'Main: undo step 6',
+      'Main: undo step 4',
+      'Main: undo step 8',
+    ],
+  },
+  {
     name: 'carried: a field added beside a member type, and one after it, then the first undone (1204)',
     trees: ['mixed'],
     carried: true,
