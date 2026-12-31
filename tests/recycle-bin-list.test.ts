@@ -4,7 +4,7 @@ import { systemActor } from '@crombolo/content'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
 import { type Db, DbDate, NodeRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signInAsGroup } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -344,6 +344,44 @@ describe(`who the recycle bin is for (${dialectUnderTest}, story 1154)`, () => {
     expect((await who.call(`${BIN}/items/${shut}`)).status).toBe(404)
     const read = await who.json<Item>(`${BIN}/items/${seen}`)
     expect([read.went, read.wentHidden]).toEqual([[], 1])
+  })
+
+  test('a place somebody may not open is answered as one that isn’t there, and nothing is restored to it', async () => {
+    s = await operationsSite()
+    await s.ok('POST', '/member-group', { name: 'Friends' })
+    const login = await s.make('document', 'Sign in')
+    const shut = await s.make('document', 'Shut')
+    await s.ok('POST', `/document/${shut}/public-access`, {
+      memberGroupNames: ['Friends'],
+      memberUserNames: [],
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    })
+    const [one, inShut] = [await s.make('document', 'One'), await s.make('document', 'Two', shut)]
+    await bin('document', one)
+    await bin('document', inShut)
+    const who = await person('kept-out', {
+      granular: [{ key: shut, permission: D.Permissions, context: 'Document' }],
+    })
+    const looked = (key: string, to: string) =>
+      who.json<Plan>(`${BIN}/items/${key}/restore?to=${to}`)
+    const nowhere = crypto.randomUUID()
+    const closed = await looked(one, shut)
+    expect(closed).toMatchObject({ to: { names: [null] }, sees: null })
+    expect(closed).toEqual(await looked(one, nowhere))
+    expect(await looked(one, login)).toMatchObject({
+      to: { names: ['Sign in'] },
+      sees: { everyone: true },
+    })
+    const back = await who.json<Plan>(`${BIN}/items/${inShut}/restore`)
+    expect(back).toMatchObject({ back: { names: [null], may: false }, sees: null })
+    const refused = await who.put(`${V1}/recycle-bin/document/${one}/restore`, {
+      target: { id: shut },
+    })
+    const said = await refused.text()
+    expect(refused.status, said).toBe(403)
+    expect(said).not.toContain('Shut')
+    expect((await new NodeRepository(s.db).byKey(one))?.trashed).toBe(true)
   })
 
   test('someone who doesn’t start at the top has no recycle bin', async () => {
