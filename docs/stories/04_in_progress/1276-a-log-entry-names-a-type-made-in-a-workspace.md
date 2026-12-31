@@ -26,6 +26,12 @@ Found by the builder of `1119`, 2026-12-31. A data type made in a workspace is i
 
 Nothing is migrated: entries already written stay as they are, unless the maintainer decides otherwise (below).
 
+## To be decided by the maintainer: entries already written with no name
+
+- **A. They stay as they are,** and show the key, as built. *For:* the log says what was known when it was written, and nobody edits an entry. *Against:* those from 0.70.0 to 0.117.x for work in workspaces stay hard to read.
+- **B. The reader looks the key up as it shows an entry with no name.** *For:* no migration, and what is still there is named: a published item is in Main under the same key, and an open workspace's is in its record. *Against:* it is today's name, not the one the thing had, so it has to be shown as such. What was deleted, or discarded with its workspace, still has none, and each page of the log costs more reads.
+- **Recommended: A.**
+
 ## Acceptance criteria
 
 - [ ] A page type, media type, data type, language and dictionary item made, renamed and deleted in a workspace are each named in the log, by the name each had then. A test for each.
@@ -35,3 +41,9 @@ Nothing is migrated: entries already written stay as they are, unless the mainta
 - [ ] `crombolo audit list` shows the name.
 - [ ] No command and no operation is added, so nothing joins the pairs and sequences of `938`.
 - [ ] `docs/audit-log.md` and the release notes say it.
+
+## Implementation
+
+- **`itemNames`** (`packages/server/src/adapters/audit-names.ts`) asks the site's own ports for the name of a page, media, member or data type, a template, a language or a dictionary item. In a workspace they answer with what it holds.
+- **The router** names an entry where the request was answered: in its workspace, before a delete and after anything else. Where the workspace can't be asked again after the change, the entry is named from Main's tables as before, so a change that was made is never answered as failed.
+- **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`), and those pages, media and Library items write for themselves.

@@ -270,6 +270,7 @@ import {
   workspaceActionText,
 } from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
+import { itemNames } from './adapters/audit-names.ts'
 import {
   carriedSchemaPicks,
   readCreatedBundlePackage,
@@ -3224,7 +3225,7 @@ export async function createServer(
       },
     },
     allowLocalLogin: config.allowLocalLogin,
-    audit: createAuditSink(db),
+    audit: createAuditSink(db, itemNames(managementDeps)),
     clientAddress,
     onRewritten: (from, to) => {
       const peer = peers.get(from)
