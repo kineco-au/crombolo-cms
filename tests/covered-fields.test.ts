@@ -2,14 +2,16 @@
 import { describe, expect, test } from 'bun:test'
 import { heldFromTyping } from '../packages/backoffice-host/plugin/covered-fields.js'
 
-const property = (covered: boolean) => ({
-  localName: 'umb-property',
-  shadowRoot: { querySelector: (of: string) => (covered && of === '#overlay' ? {} : null) },
+/** An editor as the client's property makes it: its manifest on it, and `readonly` where it is. */
+const editor = (readOnly: boolean, meta: Record<string, unknown> = {}) => ({
+  localName: 'umb-property-editor-ui-number',
+  manifest: { type: 'propertyEditorUi', meta },
+  hasAttribute: (name: string) => readOnly && name === 'readonly',
 })
-const field = { localName: 'input' }
-const event = (type: string, more: Record<string, unknown> = {}, covered = true) => ({
+const field = { localName: 'input', hasAttribute: () => false }
+const event = (type: string, more: Record<string, unknown> = {}, within = editor(true)) => ({
   type,
-  composedPath: () => [field, property(covered), { localName: 'body' }],
+  composedPath: () => [field, {}, within, { localName: 'umb-property' }, globalThis],
   ...more,
 })
 
@@ -36,8 +38,17 @@ describe('a covered field (story 1167)', () => {
       expect(heldFromTyping(event('keydown', { key, metaKey: true }))).toBe(true)
   })
 
+  test('is not one that says itself that it is read only', () => {
+    const own = editor(true, { supportsReadOnly: true })
+    expect(heldFromTyping(event('keydown', { key: 'a' }, own))).toBe(false)
+    const said = editor(true, { supportsReadOnly: false })
+    expect(heldFromTyping(event('keydown', { key: 'a' }, said))).toBe(true)
+    const other = { ...editor(true), manifest: { type: 'dashboard', meta: {} } }
+    expect(heldFromTyping(event('keydown', { key: 'a' }, other))).toBe(false)
+  })
+
   test('is the only one held', () => {
-    expect(heldFromTyping(event('keydown', { key: 'a' }, false))).toBe(false)
+    expect(heldFromTyping(event('keydown', { key: 'a' }, editor(false)))).toBe(false)
     expect(heldFromTyping({ type: 'keydown', key: 'a', composedPath: () => [field] })).toBe(false)
   })
 })

@@ -11,20 +11,27 @@ const nameOf = ({ alias }: Named) => alias.toLowerCase()
 /**
  * Of the types a site has, those whose alias the files give to another: `going`, which the files no
  * longer have, and `yielding`, which they have under another alias. An alias is one type's at a
- * time, of whatever kind, so both are seen to before any type is saved. Pure.
+ * time, of whatever kind, so both are seen to before any type is saved. One going has the key it is
+ * taken `by`, and `joins` where that one is not leaving another alias for it: a workspace's own type
+ * may then be Main's of the same alias, made there meanwhile. Pure.
  */
 export function namesTaken<S extends Named>(
   stored: readonly S[],
   files: readonly Named[],
-): { going: S[]; yielding: S[] } {
+): { going: Array<{ type: S; by: string; joins: boolean }>; yielding: S[] } {
   const keyAt = new Map(files.map((type) => [nameOf(type), idOf(type)]))
   const kept = new Set(files.map(idOf))
+  const elsewhere = new Map(stored.map((type) => [idOf(type), nameOf(type)]))
   const taken = stored.filter((type) => {
     const by = keyAt.get(nameOf(type))
     return by !== undefined && by !== idOf(type)
   })
   return {
-    going: taken.filter((type) => !kept.has(idOf(type))),
+    going: taken.flatMap((type) => {
+      const by = keyAt.get(nameOf(type))
+      if (by === undefined || kept.has(idOf(type))) return []
+      return [{ type, by, joins: (elsewhere.get(by) ?? nameOf(type)) === nameOf(type) }]
+    }),
     yielding: taken.filter((type) => kept.has(idOf(type))),
   }
 }

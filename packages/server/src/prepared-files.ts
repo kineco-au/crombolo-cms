@@ -10,13 +10,14 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { isPublicFileKey } from '@crombolo/core'
 import {
   type Db,
@@ -26,7 +27,8 @@ import {
   SiteFileRepository,
   UnfinishedWorkRepository,
 } from '@crombolo/data'
-import { isNeverCode } from '@crombolo/transfer'
+import { isNeverCode, isPlainFilePath } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import {
@@ -133,6 +135,7 @@ export function prepareFiles(
     }
   }
   try {
+    noteFolders(dirs, files)
     return { files: files.map(prepare), remove }
   } catch (error) {
     remove()
@@ -149,6 +152,53 @@ interface Found extends PreparedName {
   target: string
 }
 
+/** Folders every site's code is in; what else one holds may be large, so none of it is looked through. */
+const CODE_FOLDERS = ['routes', 'jobs', 'middleware', 'handlers']
+
+const foldersFile = (site: string) => join(site, '.crombolo', 'prepared-in.json')
+
+/** The folders a note names that are looked in: in the site, where a change may hold code. Pure. */
+export const foldersNoted = (said: unknown): string[] =>
+  Array.isArray(said)
+    ? [...new Set(said.filter(isPlainFilePath))]
+        .filter((one) => !isNeverCode(one) && !CODE_FOLDERS.includes(one.split('/')[0] ?? ''))
+        .sort()
+    : []
+
+/** The other folders of the site's code a publish has prepared files in, by path in the site. */
+export function foldersPrepared(site: string): string[] {
+  try {
+    return foldersNoted(JSON.parse(readFileSync(foldersFile(site), 'utf8')))
+  } catch {
+    return []
+  }
+}
+
+/** Whether a folder is there and in the site's, wherever a link in its path leads. */
+const isWithin = (site: string, at: string): boolean =>
+  existsSync(at) && realpathSync(at).startsWith(`${realpathSync(site)}${sep}`)
+
+/** Notes where these go before the first is written, so that a start looks there and nowhere else. */
+function noteFolders(dirs: FilesDirs, files: readonly FileChange[]): void {
+  const site = publishedRoots(dirs).find(({ prefix }) => prefix === 'site/')?.dir
+  if (!site) return
+  const known = foldersPrepared(site)
+  const all = foldersNoted([
+    ...known,
+    ...files.flatMap(({ key, before, after }) =>
+      key.startsWith('site/') && before !== after ? [posix.dirname(key.slice('site/'.length))] : [],
+    ),
+  ])
+  if (all.length === known.length) return
+  const file = foldersFile(site)
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileAtomic(file, JSON.stringify(all))
+  } catch (error) {
+    throw new NotPrepared(file, error)
+  }
+}
+
 /** Every prepared file in the folders a publish writes in. */
 function preparedIn(dirs: FilesDirs): Found[] {
   const out: Found[] = []
@@ -158,10 +208,11 @@ function preparedIn(dirs: FilesDirs): Found[] {
   const passed = (at: string) =>
     roots.some(({ dir }) => dir === at) ||
     (site !== undefined && at.startsWith(site) && isNeverCode(relative(site, at)))
-  const walk = (at: string, prefix: string) => {
+  const walk = (at: string, prefix: string, deep = true) => {
     if (!existsSync(at)) return
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.isDirectory()) {
+        if (!deep) continue
         const folder = join(at, entry.name)
         const key = `${prefix}${entry.name}/`
         if ((entry.name.startsWith('.') && key !== WELL_KNOWN) || entry.name === 'node_modules')
@@ -179,7 +230,14 @@ function preparedIn(dirs: FilesDirs): Found[] {
         })
     }
   }
-  for (const { prefix, dir } of roots) walk(dir, prefix)
+  for (const { prefix, dir } of roots) walk(dir, prefix, prefix !== 'site/')
+  if (site) {
+    for (const name of CODE_FOLDERS) walk(join(site, name), `site/${name}/`)
+    for (const folder of foldersPrepared(site)) {
+      const at = join(site, folder)
+      if (!passed(at) && isWithin(site, at)) walk(at, `site/${folder}/`, false)
+    }
+  }
   return out
 }
 
@@ -190,7 +248,9 @@ function preparedIn(dirs: FilesDirs): Found[] {
  */
 export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
   sweepPublicReady(dirs.publicDir)
-  if (preparedIn(dirs).length === 0) return
+  const site = publishedRoots(dirs).find(({ prefix }) => prefix === 'site/')?.dir
+  const note = site && foldersFile(site)
+  if (preparedIn(dirs).length === 0 && !(note && existsSync(note))) return
   await db.locks.withLock(Locks.Schema, async () => {
     const database = await databaseId(db)
     const works = await new UnfinishedWorkRepository(db).all([MAIN_FILES.kind])
@@ -228,6 +288,7 @@ export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
       }
       removePrepared(each.file, each.made)
     }
+    if (note && preparedIn(dirs).length === 0) rmSync(note, { force: true })
     if (put.length > 0)
       log.warning(
         'Another server finished a publish this one stopped in. Its files are here now too: {files}',

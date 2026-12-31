@@ -954,6 +954,13 @@ export class ContentTypeRepository {
     return taken
   }
 
+  /** Whether a type here is the workspace's own and `by` Main's, which its pages take as that is saved. */
+  async givesWayTo(key: string, by: string): Promise<boolean> {
+    if (!this.#workspace) return false
+    const shared = this.#shared()
+    return (await shared.byKey(by)) !== undefined && (await shared.byKey(key)) === undefined
+  }
+
   /**
    * A type the workspace made, whose alias its definitions now give Main's type of
    * another key (the same type made in two workspaces, the other merged first): its

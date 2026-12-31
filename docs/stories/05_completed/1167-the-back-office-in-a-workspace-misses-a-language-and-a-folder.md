@@ -43,7 +43,9 @@ page made in a workspace answered `varies: false`.
 - **An empty folder is Main's alone,** so a folder of types or forms renamed or deleted in a workspace while empty is
   refused with 409, saying it is done in Main. It would be back at the next read otherwise.
 - **The keyboard.** `covered-fields.js` stops keys, typing, paste, cut and drop in an editor the client only covers, in one
-  place for every screen: the cover is the client's own mark that the field is read only and can't say so. The field isn't
+  place for every screen. It first looked for the cover inside `umb-property`, which `tests/plugin-boundary.test.ts` refuses, so it
+  goes by what the client says on the editor itself: `readonly` where the field is, and a manifest without `supportsReadOnly`. The cover is
+  laid by the same two. The field isn't
   made `inert`, which would hide its value from a screen reader. `main-read-only.browser.ts` focuses each such field on each
   screen and presses keys; `tests/covered-fields.test.ts` has the keys that pass. With the listener taken out the browser test fails
   on a data type's *Details*, where two number fields took an 8.

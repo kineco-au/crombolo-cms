@@ -49,10 +49,10 @@ The remote takes a group's file today, from an administrator signed in as themse
 
 ## Acceptance criteria
 
-- [ ] Every part of a group can be made, changed and removed on a hosted site, and read back.
-- [ ] Removing one with people asks where they go; nothing is left half done where a step is refused.
-- [ ] CI, an API client and a tool acting for a person are each refused, and so is somebody who isn't an administrator.
-- [ ] Each is in the audit log. A dry run changes nothing.
+- [x] Every part of a group can be made, changed and removed on a hosted site, and read back.
+- [x] Removing one with people asks where they go; nothing is left half done where a step is refused.
+- [x] CI, an API client and a tool acting for a person are each refused, and so is somebody who isn't an administrator.
+- [x] Each is in the audit log. A dry run changes nothing.
 - [x] An older remote is said in words.
 - [ ] No sentence says to deploy a group. **Open:** a site where `schemaWritable` is false still says its schema "changes only with a deploy", until the maintainer approves the sentence above.
-- [ ] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/schema-as-code.md` and the release notes say it.
+- [x] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/schema-as-code.md` and the release notes say it.
