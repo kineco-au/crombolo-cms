@@ -990,6 +990,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1238` | A push that would be refused says only that (0.118.0) | should | S | done | — |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | done | — |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | done | 1133 |
+| `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
