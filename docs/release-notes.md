@@ -341,7 +341,8 @@ point at `docs/stories/`.
 
   *Upgrading:*
   - A script that undoes an import may be asked about a file where it wasn't before. Answer with `--resolve` or `--resolve-all`.
-  - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those. On a hosted site this needs the site itself to be upgraded.
+  - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
+  - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
 
 ### Hosting and upgrades
 
