@@ -41,6 +41,50 @@ An outline; the builder brings a plan before building.
 5. **The remote protocol:** a whole-site push becomes a change sent and staged. A 0.117.x site is pushed to as before, or refused in words: the builder says which is possible.
 6. **Undo:** one `crombolo revert` of the published change takes back pages, files, packages and public files together. `site revert` of a run remains for runs made before the upgrade.
 
+## For people who host Crombolo
+
+**Proposed, 2026-12-31. Nothing here is built:** it is shown to people who host Crombolo first.
+
+**In short.** A site with no content takes a whole-site push at once, as today. Any other takes the same file as a change, over the `changes/*` and `workspaces/*` routes a host passes through already, and it is live only once published. `contentImport()` keeps its options and its answer (`1119`'s plan).
+
+| Step | Route | What is new |
+| --- | --- | --- |
+| Ask | `POST environments/{id}/pushes/check` | `takes` in the answer: `at-once` for a site with no content, else `change` |
+| First content | `PUT environments/{id}/pushes` | Refused with 409 `push-needs-change` where the site has content, before anything is written |
+| Make the change | `PUT changes/from-site?whole=true` | `whole=true`: what the site has and the file lacks is deleted in the change. `into` names a workspace; without it, it is a change with no workspace. `Crombolo-Passphrase` opens a sealed file. The answer names what the change can't hold (`leftOut`) |
+| Wait for a large one | `GET changes/jobs/{id}` | `from-site` with `Prefer: respond-async` answers 202 with a job, in the shape of `jobs/{id}` |
+| Publish | `POST workspaces/{key}/publish` | `accept: ["whole-site"]`, below. A change with no workspace is published here too, as now |
+| Undo | `POST changes/{id}/revert` | Nothing: the whole of it is one change |
+
+**One capability name, `whole-site-change`,** says all of the above is there.
+
+**One answer for the whole.** A publish asks about each thing it takes away, and a whole site may take away hundreds. `accept: ["whole-site"]` agrees to all of them at once.
+
+- It is taken only for a change made with `whole=true`, that nobody has edited, on a site where nothing was published since it was made.
+- Otherwise the publish is refused with 409 `site-changed`, naming what changed, and nothing is written. The change is made again from the file and published. So the site is never a mixture of the two.
+- What no answer can settle still refuses the publish, by name: a sign-in page the file removes and a rule here still uses, say.
+- The publish is all or nothing, as every publish is.
+- A workflow that covers it still asks for approval. An administrator publishes without it, with a reason, as for any change.
+
+**At the back office** nothing is new. The change is listed with all it adds, changes and deletes; each removal is ticked by its kind; what was changed on both sides is settled item by item. Someone who publishes that way has chosen what stays, so the site may differ from the file.
+
+**A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
+
+**Older and newer together:**
+
+| Client | Remote | What happens |
+| --- | --- | --- |
+| 0.117 | 0.118, no content | As today |
+| 0.117 | 0.118, with content | Refused in words before anything is written: upgrade `crombolo`, then push into a workspace. Its pulls, and everything else, go on as before |
+| 0.118 | without `whole-site-change` | The command says that this site can only be replaced at once, and goes on only where told to with `--at-once`. The remote answers as it does today, refusals included |
+| 0.118 | with it, without `takes` | It pushes; on `push-needs-change` it makes a change instead |
+
+**Asked of people who host Crombolo:**
+
+1. Is *made again and published* enough where the site changed in between? The other way, publishing over what changed, needs the change to hold what the site had when it was made, and to put that back.
+2. Is `changes/jobs/{id}` passed through with the rest of `changes/*`, and how long may one request take before you end it?
+3. Does your remote answer `pushes/check` itself? If so it needs `takes`, or relies on the last row above.
+
 ## Acceptance criteria
 
 - [ ] `crombolo push --to <site> --workspace <name>` stages everything that differs, files included, and changes nothing live; publishing it makes the receiving site's content and files the same as the sender's.
