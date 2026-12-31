@@ -1091,7 +1091,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           changed: () => options.cache?.invalidate(),
         },
       ),
-      (w) => workspaceDictionaryPort(options.db as Db, w.id),
+      (w) =>
+        underSchemaLock(options.db as Db, workspaceDictionaryPort(options.db as Db, w.id), [
+          'create',
+          'update',
+          'move',
+          'delete',
+        ]),
     )
     if (operations && options.cache) {
       const cache = options.cache
