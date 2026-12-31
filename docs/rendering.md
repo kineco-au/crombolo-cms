@@ -1633,7 +1633,8 @@ and `byUrl`, all asynchronous, from a least-recently-used map of
   moved?: [paths] }`: the items it touched, and the old paths of any that moved,
   so their descendants, whose paths changed with them, are dropped too
   (`dropUnder`). A load in flight when its item is dropped answers its caller
-  and is not kept.
+  and is not kept. A workspace's publish says the same of its media, and tells
+  the cache of its own server before it answers (`mediaToldSince`, story 1165).
 - **Every server, its own changes included.** Each poll reads every instruction
   numbered after the checkpoint it followed last, in checkpoint order
   (`instructionsBetween`, indexed on `cache_instruction.checkpoint`), and applies

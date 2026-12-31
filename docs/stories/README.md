@@ -186,6 +186,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094 |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
+| `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 
 ### Epic L — Routing
 
@@ -235,6 +236,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
+| `1169` | A command a site doesn’t offer says so, and not that the site is too old (0.119.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
 
@@ -374,10 +376,10 @@ it.
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
-| `1164` | What is undone in a workspace leaves the other media as they are (0.118.0) | should | S | in progress | 1163 |
-| `1165` | Media published from a workspace is served at once, and logged as media (0.118.0) | should | S | in progress | — |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
+| `1170` | A change the other site has undone isn’t brought as new (0.118.0) | must | S | in progress | — |
+| `1171` | Media published from a workspace is announced as media (0.118.0) | must | S | in progress | 1165 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | in progress | 1116, 1147, 1148 |

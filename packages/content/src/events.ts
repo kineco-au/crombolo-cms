@@ -8,6 +8,7 @@
 import type { DocumentAggregate } from '@crombolo/core'
 import {
   type BinnedWith,
+  type ContentKind,
   type Db,
   type KeptBelow,
   MOVED_OUT_OF_BIN,
@@ -94,11 +95,12 @@ export interface EventSink {
   record(tx: Db, event: DocumentEvent, actor: Actor): Promise<void>
   /**
    * A merge's, several at once and in order, each as `record` would have it (story 607).
-   * `merging`: the workspaces being merged, which hear nothing of their own pages.
+   * `merging`: the workspaces being merged, which hear nothing of their own pages. `kind`: what
+   * the event is of, where that isn't a page (story 1165).
    */
   recordAll?(
     tx: Db,
-    events: ReadonlyArray<{ event: DocumentEvent; at: Date }>,
+    events: ReadonlyArray<{ event: DocumentEvent; at: Date; kind?: ContentKind }>,
     actor: Actor,
     merging: readonly number[],
   ): Promise<void>
@@ -326,13 +328,21 @@ export function liveEventsFor(event: DocumentEvent): Array<{
   }
 }
 
+/** Story 1165: media and Library items are in the audit log as what they are. */
+const loggedAs = (kind?: ContentKind): { category?: 'media'; entityType?: string } =>
+  kind === 'media'
+    ? { category: 'media', entityType: 'Media' }
+    : kind === 'element'
+      ? { entityType: 'Element' }
+      : {}
+
 /**
  * The whole audit entry an event writes, as every transport writes it: the
  * entry, who acted and from where. An operator who skipped approval is said to
  * have. The item's name is the transport's to look up. Pure.
  */
-export function auditEntryFor(event: DocumentEvent, actor: Actor) {
-  const entry = auditFor(event)
+export function auditEntryFor(event: DocumentEvent, actor: Actor, kind?: ContentKind) {
+  const entry = { ...auditFor(event), ...loggedAs(kind) }
   const skipped =
     (actor.kind === 'operator' || actor.kind === 'user') && actor.skipApproval === true
   // Story 671: the workflows a publisher skipped, as they asked.
