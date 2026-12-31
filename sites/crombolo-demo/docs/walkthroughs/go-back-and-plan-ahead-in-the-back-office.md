@@ -1,6 +1,6 @@
 ---
 title: Go back, and plan ahead
-summary: Compare a page with an earlier version, bring that version back, and publish at a time you choose.
+summary: Compare a page with an earlier version, bring back that version or a deleted page, and publish at a time you choose.
 order: 41
 start: your-first-site
 feature: history
@@ -32,6 +32,20 @@ Choose **Restore as draft**. To take only some of it, tick those properties and 
 Choose **Save and publish**.
 
 > You'll see the old title on the site. *Hello* stays in the history.
+
+## Bring back what you deleted
+
+### Find it
+
+Delete a page in a workspace and publish the workspace. Then choose **Recycle bin** at the foot of the tree.
+
+> You'll see the page at the top of the list, with where it was, who deleted it and how many days are left.
+
+### Restore it
+
+Open the page and choose **Restore**. Keep the place it was in, or choose **Another place**, then choose **Restore**.
+
+> You'll see the page back in the tree, unpublished, with what was below it.
 
 ## Plan ahead
 

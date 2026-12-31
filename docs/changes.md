@@ -71,6 +71,7 @@ A site on an earlier release is refused before anything is sent (`change-actions
 all that was deleted with it. What else the same change deleted stays in the bin, where undoing that change would bring all of it back. The answer has the change as `change`: `id`, which `crombolo revert` takes, `key` and `name`.
 
 - **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
+- **Which place,** on the Management API: with no `target`, or a null one, it is where it was, and the top level where that is gone. `"target": null, "top": true` is the top level itself, for pages and media (story 1154). For a Library item a null `target` is the top level.
 - **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
 - **Open to nobody it was closed to:** see [who may see what comes back](#who-may-see-what-comes-back). In another place it keeps a rule of its own, and is under that place's rules.
 - **Refused, with nothing left of it:** what [`workspaces.md`](workspaces.md#what-is-in-the-recycle-bin-story-1150) says stays in the bin, one whose type is gone or whose sign-in page is in the bin, and one whose place is gone or in the bin, until another place is named.
@@ -1467,7 +1468,8 @@ way, with `Change.Kind` saying which (story `411`):
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.
 - **The recycle bin is the delete.** Emptying it announces nothing more; restoring from it
-  is announced as a move.
+  is announced as a move. The change that restores it has no workspace (story `1151`), so its publish raises
+  `Crombolo.WorkspacePublished` too, with the same `Change.Key`. One published later than it was made raises only that.
 
 
 ### What the served copy holds

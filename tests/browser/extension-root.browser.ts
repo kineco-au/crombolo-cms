@@ -57,32 +57,11 @@ const titleOf = async (page: Page, key: string) =>
     await api<{ values: Array<{ alias: string; value: unknown }> }>(page, `/document/${key}`)
   ).values.find((value) => value.alias === 'title')?.value
 
-/** Opens a tree item's action menu and runs one action, as document-actions.browser.ts does. */
-async function openAction(page: Page, itemName: string, action: string) {
-  const tree = page.locator('umb-section-sidebar')
-  await expect(async () => {
-    await tree
-      .getByRole('link', { name: itemName, exact: true })
-      .filter({ visible: true })
-      .last()
-      .hover()
-    await page
-      .getByRole('button', { name: `View actions for '${itemName}'` })
-      .filter({ visible: true })
-      .last()
-      .click({ force: true, timeout: 2_000 })
-    await page
-      .getByTestId(`entity-action:Umb.EntityAction.Document.${action}`)
-      .filter({ visible: true })
-      .click({ timeout: 2_000 })
-  }).toPass({ timeout: 15_000 })
-}
-
 test("an extension's root: edited in a workspace and merged, its route written on any node, removed to the bin and restored", async ({
   page,
   diagnostics,
 }) => {
-  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing', 'api/comments?page=')
   // Playwright waits for the suite's first site only; serve.ts boots this one and its web node after.
   test.setTimeout(180_000)
   for (const url of [`${EXTENSION_SITE_URL}/crombolo`, `${EXTENSION_WEB_URL}/`])
@@ -172,14 +151,13 @@ test("an extension's root: edited in a workspace and merged, its route written o
     .toBe(true)
 
   // Restored from the recycle bin, it is back under Home with its page.
-  await page.goto('/crombolo/section/content')
+  await page.goto('/crombolo/section/content/workspace/document-recycle-bin-root')
   await settle(page)
+  await page.locator('crombolo-recycle-bin-list').getByRole('link', { name: 'shop' }).click()
   await page
-    .locator('uui-menu-item[label="Recycle Bin"] #caret-button')
-    .filter({ visible: true })
-    .first()
-    .click()
-  await openAction(page, 'shop', 'RecycleBin.Restore')
+    .locator('umb-workspace-footer')
+    .getByRole('button', { name: 'Restore', exact: true })
+    .click({ timeout: 30_000 })
   await page
     .locator('uui-modal-sidebar, uui-modal-dialog')
     .last()

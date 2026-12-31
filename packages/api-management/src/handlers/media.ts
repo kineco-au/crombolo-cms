@@ -506,10 +506,12 @@ export function registerMediaHandlers(
   router.handle('PutRecycleBinMediaByIdRestore', async (ctx) => {
     const body = await readBody(ctx)
     const target = 'target' in body ? refId(body.target) : undefined
+    // No target means where it was; Crombolo's own `top` means the top level itself (story 1154).
+    const top = target === null && body.top === true
     const result = await operations.restore(
       actorOf(ctx),
       ctx.params.id as string,
-      target ?? undefined,
+      top ? null : (target ?? undefined),
       { orTop: target === null },
     )
     return result.ok
