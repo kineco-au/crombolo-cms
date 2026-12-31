@@ -415,6 +415,7 @@ it.
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
+| `1206` | A type arranged in Main is a finished change, told at once (0.118.0) | must | M | ready | — |
 
 ### Epic T — Types and templates
 
