@@ -149,6 +149,25 @@ test('the totals are read from the end of a run', () => {
   expect(totalsOf('no summary')).toEqual({ pass: 0, fail: 0, skip: 0 })
 })
 
+describe('a test that runs `bun test` itself, and prints what it said', () => {
+  const nested =
+    'tests/a.test.ts:\n 9 pass\n 3 skip\n 0 fail\n 9 expect() calls\nRan 12 tests across 1 file. [1.00s]\n'
+
+  test('lends the run none of its totals', () => {
+    const own = ' 1 pass\n 2 fail\n 3 expect() calls\nRan 3 tests across 2 files. [2.00s]\n'
+    expect(totalsOf(`${nested}(fail) b\n\n${own}`)).toEqual({ pass: 1, fail: 2, skip: 0 })
+  })
+
+  test('is no end of the run, which stopped after it', () => {
+    const files = ['tests/a.test.ts', 'tests/b.test.ts']
+    expect(finished(nested, files)).toBe(false)
+    expect(problemsOf(nested, files)).toEqual([
+      'tests/a.test.ts: the process stopped here, without its totals',
+      'not run, as it had stopped: tests/b.test.ts',
+    ])
+  })
+})
+
 describe('the files run first', () => {
   const files = ['tests/a.test.ts', 'tests/b.test.ts', 'tests/c.test.ts']
 
