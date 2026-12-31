@@ -1,9 +1,11 @@
 /** Story 1273: a Library folder is deleted in one step with what is in it, where nothing in it is in use. */
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { folderInUse, type ItemInUse } from '@crombolo/content'
+import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
+import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { API, closeSites, site, sitesUndamaged, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -20,6 +22,16 @@ export const promo = blockType({
   properties: { body: { type: textstring, name: 'Body' } },
 })
 `
+const COVERS_LIBRARY = `import { workflow } from '@crombolo/crombolo/schema'
+
+export const shelfReview = workflow({
+  name: 'Shelf',
+  appliesTo: { kinds: ['library'] },
+  publishersMaySkip: true,
+  stages: [{ alias: 'legal', name: 'Legal stage', approvers: ['legal'], sendBack: 'editor' }],
+})
+`
+const COVERED = { 'components/workflows/shelfReview.ts': COVERS_LIBRARY }
 const FOLDER = `${V1}/element/folder`
 interface Change {
   id: string
@@ -103,7 +115,47 @@ async function library(files: Record<string, string> = {}) {
     })
     return { shelf, box, inner, winter, autumn, draft, all }
   }
-  return { ...s, read, folder, item, uses, page, stands, bin, refused, changes, waiting, stocked }
+  /** Someone in a group of their own, with these rights in the Library and to the pages. */
+  const person = async (name: string, permissions: string[], over: object = {}) => {
+    await s.ok(
+      await s.call(s.admin, 'POST', `${V1}/user-group`, {
+        name,
+        alias: name.toLowerCase(),
+        sections: ['Umb.Section.Content', 'Umb.Section.Library'],
+        languages: [],
+        hasAccessToAllLanguages: true,
+        documentRootAccess: true,
+        documentStartNode: null,
+        mediaRootAccess: false,
+        mediaStartNode: null,
+        elementRootAccess: true,
+        elementStartNode: null,
+        fallbackPermissions: permissions,
+        permissions: [],
+        ...over,
+      }),
+      201,
+    )
+    return signInAsGroup(s.admin, name.toLowerCase())
+  }
+  const revert = (id: string | undefined, who: Harness = s.admin) =>
+    s.call(who, 'POST', `${API}/changes/${id}/revert`, {})
+  return {
+    ...s,
+    person,
+    revert,
+    read,
+    folder,
+    item,
+    uses,
+    page,
+    stands,
+    bin,
+    refused,
+    changes,
+    waiting,
+    stocked,
+  }
 }
 
 const OUT = {
@@ -153,4 +205,174 @@ describe(`a Library folder with items in it, deleted (${dialectUnderTest}, story
     expect((await s.changes()).length).toBe(before + 2)
     expect(await s.waiting()).toEqual([])
   })
+})
+
+describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
+  test('what someone may not open is counted, and not named', async () => {
+    const s = await library()
+    const { box, winter } = await s.stocked()
+    const shop = await s.page('Shop')
+    await s.page('Contact', winter)
+    const who = await s.person('Shelver', Object.values(E), {
+      documentRootAccess: false,
+      documentStartNode: { id: shop },
+    })
+    expect(await s.refused(await s.bin(box, who))).toBe(
+      'This folder can\'t be deleted, as "Winter" in it is used by an item you may not open.',
+    )
+    await s.ok(await s.edit(shop, `Shop ${winter}`, undefined, s.admin))
+    const reader = await s.person('Reader', [...Object.values(E), D.Read], {
+      documentRootAccess: false,
+      documentStartNode: { id: shop },
+    })
+    expect(await s.refused(await s.bin(box, reader))).toBe(
+      'This folder can\'t be deleted, as "Winter" in it is used by "Shop" and 1 more.',
+    )
+  })
+
+  test('someone who may not delete in the Library is refused, and nothing is left of it', async () => {
+    const s = await library()
+    const { box, all } = await s.stocked()
+    const who = await s.person('Looker', [E.Read, E.Update])
+    await s.refused(await s.bin(box, who), 403)
+    expect(await all()).toEqual(OUT)
+    expect(await s.waiting()).toEqual([])
+  })
+
+  test('a workflow that covers the Library has it wait, and one used since stops its publish', async () => {
+    const s = await library(COVERED)
+    const { box, winter, all } = await s.stocked()
+    const answered = await s.ok(await s.bin(box))
+    expect(await answered.json()).toMatchObject({ waits: true, change: { name: 'Delete Box' } })
+    expect(await all()).toEqual(OUT)
+    const [change, ...more] = await s.waiting()
+    expect([change?.name, more]).toEqual(['Delete Box', []])
+    const again = '"Box" is deleted by "Delete Box" already: publish that, or discard it first.'
+    expect(await s.refused(await s.bin(box))).toBe(again)
+
+    const publish = () =>
+      s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept: ['page-deleted'],
+      })
+    const contact = await s.page('Contact', winter)
+    const stopped = await publish()
+    expect(stopped.status).toBe(409)
+    expect(await stopped.text()).toContain(
+      'This folder can\'t be deleted, as \\"Winter\\" in it is used by \\"Contact\\".',
+    )
+    expect(await all()).toEqual(OUT)
+
+    await s.ok(await s.edit(contact, 'Contact', undefined, s.admin))
+    await s.ok(await publish())
+    expect(await all()).toEqual(BINNED)
+  })
+
+  test('it is kept, and named, where something was put in it since', async () => {
+    const s = await library(COVERED)
+    const { box, all } = await s.stocked()
+    await s.ok(await s.bin(box))
+    const [change] = await s.waiting()
+    const late = await s.item('Late', box)
+    const done = await s.ok(
+      await s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept: ['page-deleted'],
+      }),
+    )
+    expect(await done.text()).toContain('The folder \\"Box\\" stays, as something else is in it.')
+    expect(await s.stands('element', late)).toBe('out: Box, live')
+    expect(await all()).toEqual({
+      ...BINNED,
+      Box: 'out: Shelf',
+      Inner: 'bin: the top',
+      Autumn: 'bin: the top, down',
+      Draft: 'bin: the top, down',
+    })
+  })
+})
+
+describe(`its undo (${dialectUnderTest}, story 1273)`, () => {
+  test('is a change to publish while the folder is in the bin, and puts all of it back', async () => {
+    const s = await library()
+    const { box, all } = await s.stocked()
+    await s.ok(await s.bin(box))
+    const [deleted] = await s.changes()
+    await s.ok(await s.revert(deleted?.id, s.people.editor))
+    expect(await all()).toEqual(BINNED)
+    const [undo] = await s.waiting(s.people.editor)
+    expect(undo?.name).toBe('Undo Delete Box')
+    await s.ok(await s.merge(s.people.editor, undo?.key as string))
+    expect(await all()).toEqual(OUT)
+  })
+
+  test('is done at once by an administrator once it was deleted for good', async () => {
+    const s = await library()
+    const { box, all } = await s.stocked()
+    await s.ok(await s.bin(box))
+    const [deleted] = await s.changes()
+    await s.ok(await s.call(s.admin, 'DELETE', `${V1}/recycle-bin/element/folder/${box}`))
+    expect((await s.revert(deleted?.id, s.people.editor)).status).toBeGreaterThanOrEqual(400)
+    await s.ok(await s.revert(deleted?.id))
+    expect(await all()).toEqual(OUT)
+  })
+})
+
+describe('what is said of a folder in use (story 1273)', () => {
+  const item = (id: number, name: string, ...by: number[]): ItemInUse => ({
+    id,
+    name,
+    by: by.map((one) => ({ id: one, name: `User ${one}` })),
+  })
+  const everything = new Set(Array.from({ length: 50 }, (_, n) => n))
+  const cases: Array<[string, ItemInUse[], ReadonlySet<number>, string | undefined]> = [
+    ['nothing in use', [], everything, undefined],
+    ['one, by one', [item(1, 'A', 11)], everything, '"A" in it is used by "User 11"'],
+    [
+      'one, by some',
+      [item(1, 'A', 11, 12, 13)],
+      everything,
+      '"A" in it is used by "User 11" and 2 more',
+    ],
+    [
+      'by one not theirs',
+      [item(1, 'A', 11)],
+      new Set([1]),
+      '"A" in it is used by an item you may not open',
+    ],
+    [
+      'by two not theirs',
+      [item(1, 'A', 11, 12)],
+      new Set([1]),
+      '"A" in it is used by 2 items you may not open',
+    ],
+    [
+      'by one of theirs, last',
+      [item(1, 'A', 11, 12)],
+      new Set([1, 12]),
+      '"A" in it is used by "User 12" and 1 more',
+    ],
+    [
+      'told to nobody',
+      [item(1, 'A', 11)],
+      new Set(),
+      'an item in it is used by an item you may not open',
+    ],
+    [
+      'four, three named',
+      [item(1, 'A', 11), item(2, 'B', 12), item(3, 'C', 13), item(4, 'D', 14)],
+      everything,
+      'items in it are in use: "A" by "User 11", "B" by "User 12", "C" by "User 13", and 1 more item',
+    ],
+    [
+      'those that can be named first',
+      [item(1, 'A', 11), item(2, 'B', 12)],
+      new Set([2, 12]),
+      'items in it are in use: "B" by "User 12", an item by an item you may not open',
+    ],
+  ]
+  for (const [what, items, opens, says] of cases)
+    test(what, () => {
+      expect(folderInUse(items, opens)).toBe(says && `This folder can't be deleted, as ${says}.`)
+    })
 })

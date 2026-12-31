@@ -62,7 +62,7 @@ import {
   SHARED_REFUSAL,
   withinLibrary,
 } from './policy.ts'
-import type { MadeChange, RestoreAsChange } from './restore-change.ts'
+import type { DeleteFolderAsChange, MadeChange, RestoreAsChange } from './restore-change.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -180,6 +180,8 @@ export interface ElementOperationsOptions {
   workspace?: number
   /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
   restoring?: RestoreAsChange
+  /** Story 1273: in Main, a folder with items in it is deleted by a change of its own. */
+  deletingFolder?: DeleteFolderAsChange
   /** Story 831: every write is made, then undone: it says only whether it would be refused. */
   checkOnly?: boolean
 }
@@ -480,6 +482,22 @@ export function createElementOperations(options: ElementOperationsOptions) {
     } catch (error) {
       if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
         return { ok: false, kind: 'conflict', status: 409, reason: error.message }
+      throw error
+    }
+  }
+
+  /** Story 1273: a folder with items in it, deleted with them; undefined for one with none. */
+  const deletedAsChange = async (actor: Actor, key: string) => {
+    if (!options.deletingFolder) return undefined
+    if (!permits(actor, 'trashFolder') || !(await within(actor, [key]))) return refusalOf(forbidden)
+    if ((await isIn(key, db)) || !(await options.store(db).folderHoldsItems(key))) return undefined
+    try {
+      const done = await options.deletingFolder(actor, key, { check: options.checkOnly === true })
+      if (done.ok) await options.onChange?.()
+      return done
+    } catch (error) {
+      if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+        return { ok: false, kind: 'conflict', status: 409, reason: error.message } as const
       throw error
     }
   }
@@ -858,8 +876,13 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key },
       ),
 
-    async trashFolder(actor: Actor, key: string) {
+    async trashFolder(
+      actor: Actor,
+      key: string,
+    ): Promise<Result<{ change?: MadeChange; waits?: true; warnings?: string[] }>> {
       const covered = await options.coveredKind?.(actor, { key, does: 'delete' })
+      const asChange = covered && (await deletedAsChange(actor, key))
+      if (asChange) return asChange
       return commit(
         actor,
         'trashFolder',

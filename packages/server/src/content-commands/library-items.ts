@@ -148,6 +148,8 @@ function selected(
   }
 }
 
+const waitsWords = (name: string) => `"${name}" is waiting for approval.`
+
 /** Elements and folders moved to the Library's recycle bin. */
 export function trashLibrary(
   asked: ContentAsked,
@@ -171,16 +173,23 @@ export function trashLibrary(
         if (!node.trashed && isFolder(node) && (await folders.holdsItems(node.key)))
           throw new CommandRefusal('refused', FOLDER_HOLDS_ITEMS)
     const out: Selected['items'] = []
+    const waiting: string[] = []
     for (const node of items) {
-      if (!node.trashed && !dryRun) {
-        const trashed = isFolder(node)
-          ? await site.items.trashFolder(asked.libraryActor(), node.key)
-          : await site.items.trash(asked.libraryActor(), node.key)
+      let waits = false
+      if (!node.trashed && isFolder(node)) {
+        const operations = dryRun ? (await site.place.tried()).library : site.items
+        const trashed = await operations.trashFolder(asked.libraryActor(), node.key)
+        if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
+        waits = trashed.waits === true
+        if (waits) waiting.push(waitsWords(trashed.change?.name ?? nameOf(node)))
+      } else if (!node.trashed && !dryRun) {
+        const trashed = await site.items.trash(asked.libraryActor(), node.key)
         if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
       }
-      out.push({ key: node.key, name: nameOf(node), changed: !node.trashed })
+      out.push({ key: node.key, name: nameOf(node), changed: !node.trashed && !waits })
     }
-    return selected(out, dryRun, site, items)
+    const done = selected(out, dryRun, site, items)
+    return { ...done, warnings: [...done.warnings, ...waiting] }
   })
 }
 
