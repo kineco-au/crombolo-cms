@@ -65,6 +65,9 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
+  **Affected:** nothing to do. No migration and no new command.
+
 - **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
   **Affected:** scripts that run either command with nobody signed in, where `CROMBOLO_CLI_ACCESS` is `sign-in`: sign in first with `crombolo login`. No migration and no new command.
 

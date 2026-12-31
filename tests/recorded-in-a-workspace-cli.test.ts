@@ -42,7 +42,7 @@ const TRIED: Array<[id: string, args: string[], entries: Entry[]]> = [
   [
     'types:new',
     ['data-type', 'shade', '--editor', 'textstring'],
-    [view('Create', '/data-types/shade.ts')],
+    [view('Create', '/data-types/shade.type.ts')],
   ],
   ['types:update', ['article', '--name', 'Story'], [view('Save', type('article'))]],
   ['types:tab:add', ['article', 'Extra'], [view('Save', type('article'))]],
