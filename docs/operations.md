@@ -914,8 +914,8 @@ seconds: raise it where changes are large.
 - One whose server stopped is called failed within a minute, and then nothing was changed. One that was
   committed is done, whatever became of its server.
 - A server that is stopped finishes the changes it has in hand first. Give it time before it is killed.
-- On SQLite, a site goes on answering while a publish that is a job runs. What needs the database waits a little, and a
-  save lands once the publish is done.
+- On SQLite, a site still serves the pages it has drawn already while a publish that is a job runs. What needs the
+  database, a save among it, waits until the publish is done.
 - A proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. Without them the request is answered on
   its own connection, as before.
 
