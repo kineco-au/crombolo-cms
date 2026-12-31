@@ -147,6 +147,19 @@ describe(`imported in a workspace and in Main (story 1039, ${dialectUnderTest})`
           expect([await titleOf(top), await titleOf(under)]).toEqual(['Main’s', 'The workspace’s'])
         }))
 
+      test('what it is in deleted in the workspace and that undone, Main’s later name stands (1208)', () =>
+        imported(tree, async ({ s, of, top, there, toMain, asks, titleOf, isIn, undo, here }) => {
+          await there.remove('target')
+          await toMain()
+          expect((await undo('target')).status).toBe(200)
+          expect(await isIn(top, here)).toBe('target')
+          await s.change(of, top, 'Main’s')
+          const accept = ['publishes-shared-draft']
+          expect(await asks(accept)).toBe('')
+          await s.publishing(here, accept)
+          expect([await titleOf(top), await isIn(top)]).toEqual(['Main’s', 'target'])
+        }))
+
       test('changed in the workspace first, what differs from Main’s is asked about', () =>
         imported(tree, async ({ s, of, top, toMain, asks, titleOf, here }) => {
           await s.change(of, top, 'The workspace’s', here)
@@ -198,6 +211,17 @@ describe(`imported in a workspace and in Main (story 1039, ${dialectUnderTest})`
       expect(await isIn(under, here)).toBe('gone')
       await publish()
       expect(await isIn(under)).toBe('gone')
+    }))
+
+  test('a Library item both have, its deletion undone in the workspace, keeps Main’s later name (1208)', () =>
+    imported('library', async ({ s, of, under, there, toMain, titleOf, isIn, undo, here }) => {
+      await toMain()
+      const was = await isIn(under)
+      await there.remove(under)
+      expect((await undo(under)).status).toBe(200)
+      await s.change(of, under, 'Main’s')
+      await s.publishing(here, ['publishes-shared-draft'])
+      expect([await titleOf(under), await isIn(under)]).toEqual(['Main’s', was])
     }))
 
   test('a Library item both have, moved in the workspace, is there once published', () =>
