@@ -122,11 +122,17 @@ export interface ElementPort {
   emptyRecycleBin(only?: readonly string[]): Promise<string[]>
   /** null at the root; undefined when the element, or folder where one is asked for, does not exist. */
   originalParent(key: string, folder: boolean): Promise<string | null | undefined>
-  recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<ElementTreeItem>>
+  /** What is in the bin, for `person`: only what they may open. */
+  recycleBin(
+    parentKey: string | null,
+    paging: SkipTake,
+    person?: Principal,
+  ): Promise<Page<ElementTreeItem>>
   recycleBinSiblings(
     target: string,
     before: number,
     after: number,
+    person?: Principal,
   ): Promise<{ items: ElementTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   search(
     query: string,
@@ -422,14 +428,20 @@ export interface DocumentPort extends TreePort {
       typeKeys?: readonly string[]
     } & SkipTake,
   ): Promise<Page<DocumentTreeItem>>
-  recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<DocumentTreeItem>>
+  /** What is in the bin, for `person`: only what they may open. */
+  recycleBin(
+    parentKey: string | null,
+    paging: SkipTake,
+    person?: Principal,
+  ): Promise<Page<DocumentTreeItem>>
   recycleBinSiblings(
     target: string,
     before: number,
     after: number,
+    person?: Principal,
   ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
-  /** null at the root; undefined when the document does not exist. */
-  originalParent(key: string): Promise<string | null | undefined>
+  /** null at the root; undefined when the document does not exist, or `person` may not open it. */
+  originalParent(key: string, person?: Principal): Promise<string | null | undefined>
   domains(key: string): Promise<DocumentDomains | undefined>
   /** Every action the user may subscribe to on the document, and whether they have. */
   notifications(
@@ -557,7 +569,17 @@ export interface MediaPort {
     before: number,
     after: number,
   ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
-  recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<DocumentTreeItem>>
+  recycleBin(
+    parentKey: string | null,
+    paging: SkipTake,
+    person?: Principal,
+  ): Promise<Page<DocumentTreeItem>>
+  recycleBinSiblings(
+    target: string,
+    before: number,
+    after: number,
+    person?: Principal,
+  ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   items(keys: readonly string[]): Promise<DocumentTreeItem[]>
   search(
     query: string,

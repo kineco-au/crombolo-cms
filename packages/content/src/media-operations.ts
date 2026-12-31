@@ -59,6 +59,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
+import { closedInBin } from './access-pages.ts'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { type InBinAct, InBinError, inBinRefusal } from './in-bin.ts'
@@ -367,6 +368,7 @@ export interface MediaChange {
 
 const NOT_FOUND = 'The media item could not be found.'
 const NOT_IN_BIN = 'The media item is not in the recycle bin'
+const NONE_IN_BIN = `${NOT_IN_BIN}.`
 interface MediaGone {
   paths: string[]
   kept: string[]
@@ -1399,6 +1401,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (deleting.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       if (!(await permits(actor, deleting.fromBin ? 'bin' : key, { branch: true })))
         return forbidden()
+      if (deleting.fromBin && (await closedInBin(db, actor, key)))
+        return refuse('notFound', 404, NOT_FOUND)
       const binned = await binRefusal(actor, [key], removing)
       if (binned) return binned
       const queued = await queueWhenLarge(actor, [node], deleting.inline, MEDIA_JOBS.delete, {
@@ -1544,6 +1548,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       run: { inline?: boolean; orTop?: boolean } = {},
     ): Promise<Result<{ queued?: string; change?: MadeChange }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
+      if (await closedInBin(db, actor, key)) return refuse('notFound', 404, NONE_IN_BIN)
       const before = await nodes.byKey(key)
       const nested = await binRefusal(actor, [key], 'remove')
       if (nested) return nested
@@ -1581,8 +1586,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         () => (before ? branches([before]) : { keys: [key], moved: [] }),
       ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
       if (typeof result !== 'string') return result
-      if (result === 'notFound')
-        return refuse('notFound', 404, 'The media item is not in the recycle bin.')
+      if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
       if (result === 'invalid')
         return refuse('invalid', 400, 'The restore target does not exist or is in the recycle bin.')
       return { ok: true }

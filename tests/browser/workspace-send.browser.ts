@@ -132,7 +132,10 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(asked).toContainText('1 page')
     await section.getByLabel('Note').fill('Ready for Monday.')
     await expect(section.getByLabel('Now')).toBeChecked()
-    await section.getByLabel('At a time').check()
+    await section
+      .getByRole('group', { name: 'Publish', exact: true })
+      .getByLabel('At a time')
+      .check()
     await expect(section.getByLabel('Publish, time')).toBeVisible()
     await section.getByLabel('Now').check()
     await section.getByRole('button', { name: 'Send for approval', exact: true }).click()
@@ -205,6 +208,49 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(view).toContainText('Two things before Monday.')
     await expect(view.getByRole('region', { name: 'Editorial review' })).toContainText('Sent back')
     await expect(view.getByRole('button', { name: 'Send for approval' })).toBeVisible()
+  } finally {
+    await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
+      data: { accept: ['workflow-requests-withdrawn'] },
+    })
+  }
+})
+
+test('while it waits its page has no Undo change, and has it again once withdrawn (story 1218)', async ({
+  page,
+}) => {
+  const word = Math.random().toString(36).slice(2, 7)
+  await signIn(page)
+  const key = await homePage(page, `Opening ${word}`)
+  const alias = await coverPage(page, key)
+  try {
+    const opened = await page.request.post(WORKSPACES, { data: { name: `Autumn ${word}` } })
+    const workspace = ((await opened.json()) as { key: string }).key
+    await retitle(page, key, 'Every day, 9 to 7', workspace)
+    const at = `${WORKSPACES}/${workspace}`
+    const place = page.locator('crombolo-workspaces-page')
+    const undo = place.getByRole('button', { name: 'Undo change' })
+    const open = async () => {
+      await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}`)
+      await settle(page)
+      await expect(place.locator('ul.changes')).toContainText(`Opening ${word}`, {
+        timeout: 30_000,
+      })
+    }
+    await open()
+    await expect(undo).toBeVisible()
+    const { findings = [] } = (await (await page.request.get(`${at}/publish`)).json()) as {
+      findings?: Array<{ id: string }>
+    }
+    const sent = await page.request.post(`${at}/send`, {
+      data: { accept: findings.map(({ id }) => id) },
+    })
+    expect(sent.status(), await sent.text()).toBe(201)
+    await open()
+    await expect(undo).toHaveCount(0)
+    const withdrawn = await page.request.post(`${at}/withdraw`)
+    expect(withdrawn.ok(), await withdrawn.text()).toBe(true)
+    await open()
+    await expect(undo).toBeVisible()
   } finally {
     await page.request.delete(`${APPROVALS}/workflows/${alias}`, {
       data: { accept: ['workflow-requests-withdrawn'] },

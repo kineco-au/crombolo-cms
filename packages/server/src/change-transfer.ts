@@ -15,12 +15,14 @@ import {
   type DocumentAggregate,
   fitMedia,
   isFileObjectKey,
+  type MediaItemAccess,
   type MediaTypeHere,
   type MediaVariant,
   mediaLanguagesOf,
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
+  parseMediaPolicy,
   reached,
   SITE_SETTINGS_FILE,
   SystemNodes,
@@ -68,6 +70,7 @@ import {
   type LinkedState,
   Locks,
   MEDIA_ACCESS_PREFIX,
+  MediaAccessRepository,
   type MediaTypesHere,
   mediaTypesHere,
   type Named,
@@ -91,6 +94,7 @@ import {
   ReadAhead,
   ReferenceRepository,
   type RemovedItem,
+  SETTINGS_MEDIA_ACCESS_FILE,
   type ServedLanguage,
   type SharedReads,
   SIBLINGS_PREFIX,
@@ -188,9 +192,11 @@ import {
 import { logger } from './logging.ts'
 import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { mediaOncePublished } from './media-library.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import {
+  HIDDEN_ITEM,
   HIDDEN_PAGE,
   namesJoined,
   openable,
@@ -198,6 +204,7 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -1166,6 +1173,12 @@ export const ACCESS_FIELD = '@access'
 const fieldSaid = (field: string) =>
   field === ACCESS_FIELD ? 'who may see it' : (field.split('|')[0] as string)
 
+/** A media item's own setting. */
+type MediaSetting = Pick<MediaItemAccess, 'readPolicy' | 'writePolicy'>
+
+/** Media with no setting of its own: as the folder it is in. */
+const FOLLOWS: MediaSetting = { readPolicy: 'inherit', writePolicy: 'inherit' }
+
 /** A File's upload (story 450), carried beside the media files under its own key. */
 const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
 /** The media files and File uploads a page's state names, which its change carries. Pure. */
@@ -1769,6 +1782,50 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** Who may see and change each media item a change leaves, as `settings` has it. */
+  async function mediaAccessFrom(
+    pages: readonly ChangeBundlePage[],
+    settings: (keys: readonly string[]) => Promise<ReadonlyMap<string, MediaSetting>>,
+  ): Promise<void> {
+    const media = pages.filter((page) => page.kind === 'media' && page.after)
+    if (media.length === 0) return
+    const found = await settings(media.map((page) => page.key))
+    for (const page of media) {
+      const setting = found.get(page.key)
+      if (!setting) continue
+      page.mediaAccess = { readPolicy: setting.readPolicy, writePolicy: setting.writePolicy }
+    }
+  }
+
+  /** The settings of Main's media, by key. */
+  async function mediaSettings(keys: readonly string[]): Promise<Map<string, MediaSetting>> {
+    const nodes = await repo('media').nodes.byKeys(keys)
+    const held = await new MediaAccessRepository(db).itemsAccess(nodes.map((node) => node.id))
+    return new Map(
+      nodes.flatMap((node) => {
+        const setting = held.get(node.id)
+        return setting ? [[normaliseUuid(node.key), setting] as const] : []
+      }),
+    )
+  }
+
+  /** The same as a change left them: as the first change to one since then found it. */
+  async function mediaSettingsAfter(change: string, keys: readonly string[]) {
+    const out = await mediaSettings(keys)
+    const since = await new ChangeRepository(db).fileSince(SETTINGS_MEDIA_ACCESS_FILE, change)
+    const settled = new Set<string>()
+    for (const { before, after } of since) {
+      const [was, is] = [mediaPoliciesIn(before), mediaPoliciesIn(after)]
+      for (const key of out.keys()) {
+        const [a, b] = [was.get(key) ?? FOLLOWS, is.get(key) ?? FOLLOWS]
+        if (settled.has(key) || same(a, b)) continue
+        out.set(key, a)
+        settled.add(key)
+      }
+    }
+    return out
+  }
+
   const pageOf = (
     key: string,
     kind: PageKind,
@@ -1993,6 +2050,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (page.lastChange && page.action !== 'create') depends.push(page.lastChange)
     }
     await rulesFrom(pages, () => changes.rulesRecorded({ change: change.id }))
+    await mediaAccessFrom(pages, (keys) => mediaSettingsAfter(change.id, keys))
     depends.push(
       ...(await madeBy(
         pages.flatMap((page) => [page.after, page.draftAfter ?? null]),
@@ -2231,6 +2289,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ),
       linked,
     )
+    await mediaAccessFrom(pages, async (keys) => {
+      const nodes = await repo('media', workspace.id).nodes.byKeys(keys)
+      const out = new Map<string, MediaSetting>()
+      for (const node of nodes) {
+        const found = await mediaOncePublished(db, workspace.id, node.id)
+        if (found) out.set(normaliseUuid(node.key), found.access)
+      }
+      return out
+    })
     const folders = await foldersFiled(workspace, pages)
     const bundle = bundleOf({
       key: workspace.key,
@@ -2368,6 +2435,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       else if (gone) leftOut.push(`the deletion of ${name}`)
     }
     await rulesFrom(pages, async () => new Map())
+    await mediaAccessFrom(pages, mediaSettings)
     const gone = pages.filter((page) => page.action === 'delete' && recorded.has(page.key))
     const bundle = bundleOf({
       key: crypto.randomUUID(),
@@ -3018,7 +3086,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const notes = [
       ...versionNotes,
       ...liveNotes,
-      ...(await groupsLacking(todo, toldOf, madeHere)),
+      ...(await groupsLacking(todo, toldOf, madeHere, principal)),
       ...todo.flatMap(({ change }) =>
         (change.openPages ?? []).map((page) => ({
           change: change.key,
@@ -3224,8 +3292,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     todo: ReadonlyArray<{ change: ChangeBundle }>,
     toldOf: RulesTold,
     madeHere: ReadonlySet<string>,
+    person: Principal,
   ): Promise<ChangeConflict[]> {
-    const named = todo.flatMap(({ change }) => [
+    const ofPages = todo.flatMap(({ change }) => [
       ...change.pages.flatMap(({ key, action, after, rule: whenMade }) => {
         const rule = after?.access ?? (madeHere.has(normaliseUuid(key)) ? whenMade : undefined)
         return action !== 'delete' && after && rule
@@ -3239,6 +3308,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           : []
       }),
     ])
+    const named = [...ofPages, ...(await mediaGroupsNamed(todo, person))]
     if (!named.some((n) => n.groups.length > 0)) return []
     // Members another site holds may not answer: the rule is staged all the same.
     const heldAt = options.membersHeldAt?.()
@@ -3272,6 +3342,30 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             : `"${change.name ?? change.key}": "${page.name}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
         })),
     )
+  }
+
+  /** The media folders and items whose groups a change sets, with those it names of each. */
+  async function mediaGroupsNamed(
+    todo: ReadonlyArray<{ change: ChangeBundle }>,
+    person: Principal,
+  ) {
+    const set = todo.flatMap(({ change }) =>
+      change.files
+        .filter((file) => file.path === SETTINGS_MEDIA_ACCESS_FILE)
+        .flatMap(({ before, after }) => mediaGroupsSet(before, after))
+        .map((rule) => ({ change, ...rule })),
+    )
+    if (set.length === 0) return []
+    const nodes = await repo('media').nodes.byKeys(set.map(({ key }) => key))
+    const theirs = await readableNodes(db, person, nodes)
+    const here = new Map(
+      nodes.map((n) => [normaliseUuid(n.key), theirs.has(n.id) ? (n.text ?? n.key) : HIDDEN_ITEM]),
+    )
+    return set.flatMap(({ change, key, groups }) => {
+      const coming = change.pages.find((page) => normaliseUuid(page.key) === key)?.after?.name
+      const name = coming ?? here.get(key)
+      return name === undefined ? [] : [{ change, page: { key, name }, groups }]
+    })
   }
 
   /** The member groups a rule here may name. */
@@ -3311,6 +3405,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const found = byKey ?? usable.find((r) => String(r.alias) === page.contentTypeAlias)
     // Story 434: never another workspace's, whose discard it would then stand in the way of.
     return found ? String(found.unique_id) : undefined
+  }
+
+  /** Gives media a workspace makes the setting its change says it has, where `here` writes it. */
+  async function setMediaAccess(here: DocumentRepository, page: ChangeBundlePage): Promise<void> {
+    const setting = page.mediaAccess
+    if (page.kind !== 'media' || !setting) return
+    const set = await here.setMediaAccess(page.key, {
+      readPolicy: parseMediaPolicy(setting.readPolicy),
+      writePolicy: parseMediaPolicy(setting.writePolicy),
+    })
+    if (!set) throw new Error(`Media ${page.key} is not in the workspace that makes it.`)
   }
 
   /** Story 460: who may see a page in a workspace: as it set it, else as Main has it. */
@@ -3705,6 +3810,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
 
     const after = page.after as ChangePageState
+    // One an earlier change made here is as this one leaves it.
+    if (target && page.mediaAccess && !node) await doing('change', () => setMediaAccess(here, page))
     if (!target) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
@@ -3738,7 +3845,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       step.at = 'make'
       await onPage(async (made) => {
-        // Media's own settings aren't in a change: it is published as one uploaded where it goes.
         await made.make({
           key: page.key,
           contentTypeKey,
@@ -3761,6 +3867,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       job.made(page)
       if (waits) await filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job, together?.sorted))
+      // Media the change says no setting of is published as one uploaded where it goes.
+      if (page.mediaAccess) await doing('change', () => setMediaAccess(here, page))
       // Story 460: who may see it, as the change left it.
       if (rule) await doing('change', () => here.setWorkspaceAccess(page.key, pageAccess(rule)))
       return

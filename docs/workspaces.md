@@ -1146,7 +1146,7 @@ from it.
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
-  Changes panel, and refused by the site.
+  Changes panel, not on the workspace's page (story 1218), and refused by the site.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
@@ -2747,7 +2747,8 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     and there is no button. Its time is changed or taken away in *Scheduling*. One not published at
     its time has *Publish* again.
 - **The message after a save** in a workspace, of any kind, is one: "Saved to <workspace>", with
-  *Publish…*, which leads to its *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
+  *Publish…*, or *Send for approval* where a workflow covers the workspace, which leads to its
+  *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
   else.
 - **Workspaces, the last place in the menu** (`section/content/workspaces`): the
   sidebar lists Main and every workspace the person can see, the one the tab is in marked

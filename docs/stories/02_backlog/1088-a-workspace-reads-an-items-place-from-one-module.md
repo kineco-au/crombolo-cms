@@ -49,6 +49,7 @@ Steps 1 to 4 can land without 5. If the release is short, 5 becomes a story of i
 
 ## Acceptance criteria
 
+- [ ] A path typed into a command in a workspace finds an item the workspace moved at its new place, and not at its old one (`childrenCalled`, `namedPath`); `content show` and `media show` give the new path.
 - [ ] The module gives, for pages, media and the Library, the place after each operation of `1087`'s first table, and `merge` gives a place or a question for each row of its second. A unit test holds each row by name.
 - [ ] A workspace's view of the tree, its publish plan and what the publish writes ask the module. A test lists the files that may read the kind of a workspace's row, and fails for any other.
 - [ ] The pairs and the kept sequences of `938` and `1049` pass unchanged on SQLite and Postgres, and a random run of twenty minutes on each finds nothing.

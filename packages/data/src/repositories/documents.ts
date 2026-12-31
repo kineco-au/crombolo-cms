@@ -105,7 +105,7 @@ import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
 import { putOwnMediaLimits } from './limits-opened.ts'
-import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
+import { fileOwners, MediaAccessRepository, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
@@ -2669,6 +2669,17 @@ export class DocumentRepository {
       .where('node_id', '=', node.id)
       .executeTakeFirst()
     return storedAccess(row?.base_access) ?? null
+  }
+
+  /** Who may see and change a media item, by its own setting. False for one it cannot see. */
+  async setMediaAccess(
+    key: string,
+    policies: Pick<MediaItemAccess, 'readPolicy' | 'writePolicy'>,
+  ): Promise<boolean> {
+    return new MediaAccessRepository(this.#db, { workspace: this.#workspace }).setItemAccess(
+      key,
+      policies,
+    )
   }
 
   /**

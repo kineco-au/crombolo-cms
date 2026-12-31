@@ -25,12 +25,21 @@ The back office's list (`1154`) already left such items out and counted them.
 - Someone who may open everything, and the command line with nobody signed in, see what they saw.
 - An older `crombolo` ignores the count, so it can say the bin is empty when all in it is hidden.
 
-**Left to be settled:** the Management API's own restore route asks the right to restore and not whether the item may be opened (read, not run).
+Shown by failing tests the same day, and mended with it:
+
+- The back office's own routes restored and deleted for good an item its reader may not open, by its key, for a page, a media item, a Library item and a Library folder. Both now answer as for a key that isn't there. The check is in the operations (`closedInBin`), so whatever restores or deletes from the bin for a person has it.
+- The older tree routes of the bin (`root`, `children`, `siblings`, and `original-parent` for a page) named every deleted item. They leave out what the reader may not open, and count only the rest.
+- `crombolo recycle-bin empty` named media and Library items its reader may not open in its plan, and `POST recycle-bin/empty` deleted any key it was sent, one its own plan said would stay among them. The plan names none of them and counts them as staying, and the route passes over them.
+
+What is inside an item isn't asked: restoring or deleting one the reader may open takes what is in it along, and the back office's list says how many of those there are.
+
+**Decided by the maintainer, 2026-12-31:** *Empty* deletes what its reader may open and leaves the rest, in the back office as from the command line, and says how many stay. Its question counts only what goes. It deleted everything of its kind before.
 
 ## Acceptance criteria
 
 - [x] The list, by route and by command, leaves out and counts what its reader may not open: `tests/recycle-bin-told-cli.test.ts`, 4 tests that failed before, SQLite and Postgres.
 - [x] A restore of such an item by its key is answered 404: the same file.
+- [x] Restore and delete from the bin by the back office's routes, the tree routes, and the plan and route of `recycle-bin empty`: `tests/recycle-bin-closed.test.ts`, each failing first, SQLite and Postgres.
 - [x] `crombolo recycle-bin list` says how many are hidden; `docs/cli/commands.md` and `clispec.json` have the field.
 - [x] No operation is added, so the pairs and sequences of `938` are as they were.
 - [x] The release notes have it under `### Security`.
