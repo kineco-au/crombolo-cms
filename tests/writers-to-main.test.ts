@@ -715,6 +715,13 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     expect(askedAgain(s.admin)).toEqual([])
   })
 
+  test('a whole site is put in place of another in Main only until story 1222 has it staged', () => {
+    const read = (path: string) => readFileSync(join(import.meta.dir, '..', path), 'utf8')
+    const replaces = read('packages/server/src/bundle-install.ts').includes('pruneSite(')
+    const row = /^\| Everything on a site replaced: .*Until story `1222`/m
+    expect(row.test(read('docs/workspaces.md'))).toBe(replaces)
+  })
+
   test('the dictionary is changed in Main only until story 918 lets a workspace alone change it', () => {
     expect(completed(918) && Object.values(MAIN_TAKES).some((why) => why.includes('918'))).toBe(
       false,

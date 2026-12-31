@@ -73,6 +73,7 @@ point at `docs/stories/`.
   - **A site with its own publishing buttons:** run `crombolo upgrade check`, and change the calls it names.
   - **Extension authors:** a call for a person that names no workspace is refused with 409. A route gets its workspace from the back office, and a job has none.
   - **Webhook receivers** that took a restore from `ChangePublished` should listen for `WorkspacePublished`.
+  - **Replace every server soon.** Until a server of 0.117 is replaced it still takes a direct change to Main, and makes it live.
   - **Before you deploy or import content in a language the site doesn't have,** add the language there, in Settings → Languages or with `crombolo languages add <code>`.
   - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
 

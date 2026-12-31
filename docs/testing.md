@@ -1720,6 +1720,11 @@ the count after it, or leaves out those named "Set up".
 
 ### Tests that write to Main
 
+A site made with `eachPublished: true` has a change that Main refuses asked again in a workspace, which is
+published. To see which files still need that, run them with `CROMBOLO_COUNT_SECOND_ASKS=<file>`: each adds a
+line to it, the test file and what was asked. The number of files that use the option is capped in
+`tests/main-writes.test.ts`, and only falls (story `1126`).
+
 Some tests are about a change made straight to Main, or need a draft there. Each says so with the
 number of the story that rewrites or removes it: `aboutMain('1123')`
 (`tests/support/about-main.ts`) first in the test, or in a file's `beforeAll` for the site it

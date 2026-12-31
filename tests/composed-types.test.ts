@@ -347,6 +347,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(s.inFile('promo')).toEqual([])
   })
 
+  // Fails until story 1285, as the next does: a type broken in Main has no way back through a workspace.
   test('one of a type that ships, left without a file, is given one when it is saved', async () => {
     const s = await site()
     const menu = await s.keyOf('Menu')
@@ -371,6 +372,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(await s.composedOf(leaflet)).toEqual(['Menu'])
   })
 
+  // Fails until story 1285.
   test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
     const s = await site()
     const asked = await s.keyOf('asked')

@@ -334,11 +334,12 @@ describe(`a deploy that is not all here (${dialectUnderTest})`, () => {
 
   test('a new page in a new language waits, with the way round, on a site with nothing in it too', async () => {
     const source = await site()
-    const there = await deployingSite({ files: TYPES })
-    open.push(there)
     const bytes = await source.packed((_set, home) => {
       home.variants.push({ culture: 'da-DK', segment: null, name: 'Hjem' } as never)
     })
+    // On Postgres it takes the place of the one before.
+    const there = await deployingSite({ files: TYPES })
+    open.push(there)
     const { status, body } = await there.apply(bytes, {
       workspace: undefined,
       new: undefined,

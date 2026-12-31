@@ -27,6 +27,7 @@ import { watchChange, watchServer } from './answers.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
 import { publishedAlone, undoPublished } from './in-main.ts'
 import { writeToMain } from './main-writes.ts'
+import { countSecondAsk } from './second-asks.ts'
 
 /**
  * The views cache, per test process *and* per site.
@@ -369,12 +370,12 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
             (await undoPublished(client, path, init, asked)) === 'published'
           ) {
             undoes.set(server, [...undoesPublished(client), path])
-            if (Bun.env.CROMBOLO_COUNT_SECOND_ASKS) console.log(`undo published: ${path}`)
+            countSecondAsk(`undo published: ${path}`)
           }
           return asked
         })
       secondAsks.set(server, [...askedAgain(client), `${method} ${path}`])
-      if (Bun.env.CROMBOLO_COUNT_SECOND_ASKS) console.log(`asked again: ${method} ${path}`)
+      countSecondAsk(`asked again: ${method} ${path}`)
       return watchChange(method, path, () => publishedAlone(client, path, init, async () => asked))
     }
     return watchChange(method, path, () => changing(path, init, method))

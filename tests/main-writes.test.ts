@@ -3,7 +3,8 @@
  * listed in `docs/testing.md`, "Tests that write to Main". The harness stops any other that does.
  */
 import { afterEach, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import {
@@ -16,6 +17,7 @@ import {
 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
 import { writeToMain } from './support/main-writes.ts'
+import { countSecondAsk, testFileIn } from './support/second-asks.ts'
 
 const ROOT = join(import.meta.dir, '..')
 /** The stories that take away a change made straight to Main, or what is done with a draft there. */
@@ -69,6 +71,26 @@ test('a route of Crombolo’s own that Main refuses is asked again in a workspac
   })
   expect(there.status).toBe(200)
   expect(askedAgain(h)).toHaveLength(1)
+})
+
+test('one asked again is counted by the test file it is in, where a run counts them', () => {
+  expect(
+    testFileIn(
+      'at call (/app/tests/support/harness.ts:3:1)\n at async (/app/tests/a-b.test.ts:9:2)',
+    ),
+  ).toBe('a-b.test.ts')
+  expect(testFileIn('/app/tests/integration/two.integration.ts')).toBe(
+    'integration/two.integration.ts',
+  )
+  expect(testFileIn('/app/packages/a.ts')).toBeUndefined()
+  const dir = mkdtempSync(join(tmpdir(), 'second-asks-'))
+  const into = join(dir, 'asks')
+  countSecondAsk('asked again: PUT /a', into)
+  countSecondAsk('asked again: PUT /b', into)
+  expect(readFileSync(into, 'utf8')).toBe(
+    'main-writes.test.ts\tasked again: PUT /a\nmain-writes.test.ts\tasked again: PUT /b\n',
+  )
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test('a site that publishes each change takes one asked of Main through a workspace', async () => {
