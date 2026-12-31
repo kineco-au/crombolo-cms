@@ -1465,6 +1465,31 @@ export class ChangeRepository {
   }
 
   /**
+   * A file as each change begun after `id` was done found and left it, the first of them first. One
+   * made outside the back office is left out: it may have been so before `id`, and noticed after.
+   */
+  async fileSince(path: string, id: string): Promise<Array<Pick<ChangeItem, 'before' | 'after'>>> {
+    const run = await this.byId(id)
+    const from = run?.finishedAt ?? run?.startedAt
+    if (!from) return []
+    const rows = await this.#db.q
+      .selectFrom('change_item as i')
+      .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
+      .select('i.run_id')
+      .where('i.path', '=', path)
+      .where('i.run_id', '!=', id)
+      .where('r.change_kind', '!=', 'outside')
+      .where('r.started_at', '>=', DbDate.toDb(from) as never)
+      .orderBy('r.started_at')
+      .orderBy('i.id')
+      .execute()
+    const out: Array<Pick<ChangeItem, 'before' | 'after'>> = []
+    for (const run of new Set(rows.map((row) => String(row.run_id))))
+      out.push(...(await this.itemsOf(run)).filter((item) => item.path === path))
+    return out
+  }
+
+  /**
    * Story 850: every item at a path beginning `prefix`, as it was before and after, by what `to`
    * makes of it: what a change is undone to, and carries, follows a name that has since changed.
    */

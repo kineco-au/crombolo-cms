@@ -134,6 +134,7 @@ import { imagesAmong } from './changes-api.ts'
 import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { typeKept } from './file-merge-refused.ts'
+import { stagedByImport } from './import-source.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
 import { LIBRARY_FOLDER } from './library-folder-change.ts'
@@ -222,7 +223,6 @@ import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
-  approvesFromMain,
   asRequestRefused,
   coveredInMain,
   createWorkspaceRequests,
@@ -1998,11 +1998,16 @@ export function createWorkspacesApi(
     /** Story 676: an approval webhook was written to the outbox: send it soon. */
     nudgeEvents?: () => void
     /** Story 695: why this person may not send or merge a locked staged workspace, if not. */
-    mayStage?: (principal: Principal, workspace: Workspace) => Promise<string | undefined>
+    mayStage?: (
+      principal: Principal,
+      workspace: Workspace,
+      /** Its importer publishes it at once, as it is imported. */
+      publishesOwn?: boolean,
+    ) => Promise<string | undefined>
     /** Story 703: whether Main takes changes only from a workspace. */
     workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
-    documents?: (workspace?: Workspace) => DocumentOperations | undefined
+    documents?: (workspace?: Workspace, toAsk?: boolean) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
     elements?: (workspace: Workspace) => ElementOperations | undefined
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
@@ -2292,11 +2297,15 @@ export function createWorkspacesApi(
     merging: WorkspaceMerging,
     one: Workspace,
     principal: Principal,
-    run: { skipped?: readonly string[]; approvedBy?: readonly StoredWorkflow[] },
+    run: {
+      skipped?: readonly string[]
+      approvedBy?: readonly StoredWorkflow[]
+      imported?: boolean
+    },
   ): Promise<string[]> => {
     // Story 695: while it is locked, an import's rights stand in for each change's own.
     if (one.stagedAsCame && options.mayStage) {
-      const refused = await options.mayStage(principal, one)
+      const refused = await options.mayStage(principal, one, run.imported === true)
       return refused ? [refused] : []
     }
     const plan = await merging.preview(one, principal)
@@ -2331,6 +2340,8 @@ export function createWorkspacesApi(
       scheduledFor?: Date
       /** Story 788: no workflow covers it, so none is asked past, and its own rights decide. */
       uncovered?: boolean
+      /** Story 700: an import nothing covers, published at once as its importer. */
+      imported?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
@@ -2559,9 +2570,13 @@ export function createWorkspacesApi(
     return merging.losses ? agreedNow(await merging.losses(one), named) : named
   }
 
+  /** Whether it is another site's change still as it came. An import's is asked as a workspace is. */
+  const cameFromSite = async (one: Workspace): Promise<boolean> =>
+    one.stagedAsCame && !(await stagedByImport(db, one.id))
+
   /** The workflows covering a workspace now. */
   const coveringNow = async (one: Workspace) => {
-    if (one.stagedAsCame) return []
+    if (await cameFromSite(one)) return []
     const workflows = await readWorkflows(db)
     if (workflows.length === 0) return []
     const coverage = await workspaceCoverage(db, one, await mergingHere().preview(one), workflows)
@@ -3086,15 +3101,15 @@ export function createWorkspacesApi(
 
   /**
    * Story 664: whether a workflow covers what this workspace would merge, so it goes to Main
-   * only by being sent for approval. A staged change applied whole is not asked: it is applied
-   * as it came. Story 672 lets an administrator past this.
+   * only by being sent for approval. A change staged from another site and applied whole is not
+   * asked: it is applied as it came. Story 672 lets an administrator past this.
    */
   const coveredByWorkflow = async (
     one: Workspace,
     stored?: readonly StoredWorkflow[],
     plan?: MergePlan,
   ): Promise<boolean> => {
-    if (one.state !== 'open' || one.stagedAsCame) return false
+    if (one.state !== 'open' || (await cameFromSite(one))) return false
     const merging = options.merge?.()
     if (!merging) return false
     const workflows = stored ?? (await readWorkflows(db))
@@ -4491,7 +4506,6 @@ export function createWorkspacesApi(
     const ids = nodes.map((node) => node.id)
     const chains = await chainsOf(db, ids)
     const live = await new DocumentRepository(db).liveInMain(ids)
-    const approves = await approvesFromMain(db)
     const items = []
     for (const key of wanted) {
       const node = nodes.find((one) => sameKey(one.key, key))
@@ -4502,14 +4516,16 @@ export function createWorkspacesApi(
         hasCultureAccess(principal, [culture]),
       )
       const worksInIt = stands.cultures.length === 0 || cultures.length > 0
-      const may = async (act: 'publish' | 'unpublish') =>
-        worksInIt &&
-        (mayChangeAt(principal, 'document', chain, [act]) || (await approves(node.id, act)))
+      const changes = worksInIt && mayChangeAt(principal, 'document', chain, ['update'])
+      const may = (act: 'publish' | 'unpublish') =>
+        worksInIt && mayChangeAt(principal, 'document', chain, [act])
+      const [unpublish, bringBack] = [may('unpublish'), may('publish')]
       items.push({
         key,
         live: stands.live,
         cultures,
-        may: { unpublish: await may('unpublish'), bringBack: await may('publish') },
+        may: { unpublish, bringBack },
+        asks: { unpublish: changes && !unpublish, bringBack: changes && !bringBack },
       })
     }
     return items
@@ -4564,7 +4580,7 @@ export function createWorkspacesApi(
         ipAddress: client.ipAddress,
         forwardedFor: client.forwardedFor,
       },
-      documents: (workspace) => options.documents?.(workspace),
+      documents: (workspace, toAsk) => options.documents?.(workspace, toAsk),
       elements: (workspace) => options.elements?.(workspace),
       workspaceOnly: () => options.workspaceOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,

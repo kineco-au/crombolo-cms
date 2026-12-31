@@ -534,7 +534,9 @@ change carries). A staging refused is
 **Where it goes** (story 1120). With `aside: true` a bundle is always staged: into `workspace`, or as a change with no workspace,
 then `change` is `{ id, name }`. An unknown `workspace` is a 404 unless `new` is true. `staysDown` lists what the bundle has live
 that is down here, as `{ key, name }`. With `deploys: true` and no `workspace`, one nothing covers is published at once as the
-caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null otherwise). What no change holds is then written, and
+caller, on the import's rights, and `publishedToMain` is `{ changeId }` (null otherwise). A CI job whose rule has push (and
+push-protected, where the site is protected), apply-types and install-code needs no *Apply changes* for that. It does for any
+other change, `POST workspaces/{key}/publish` included. What an import puts in no change is then written, and
 `rest` is `{ runId, code, problems }`, left out where there is none. `toMain` is refused with a 400, `publishes-at-once`, and nothing
 is written.
 
@@ -661,6 +663,7 @@ other (`remote-bad-environment`), as the id goes into addresses and file names.
 office's `content-query` endpoint and answers the same way, as the signed-in
 person, who needs the Pages section (story 894; Content before 0.116.0): their
 start nodes, their Browse permission and the properties they may read ([`search.md`](search.md), "Finding content by its properties").
+`Crombolo-Workspace` names a workspace to find them in (story 1120, `workspace-new`).
 
 ```json
 { "entity": "document", "contentTypes": ["newsPage"],
@@ -1602,7 +1605,7 @@ confused with `media/{key}`, a push's or a pull's file.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/media-items[?under&type&name&culture&skip&take]` | `{ total, items }`, each with the `languages` it is in, and its name and size in `culture` where given (story 581): with `name`, the items whose names hold it anywhere below `under`; without, the items in `under`, or at the top |
+| `GET <api>/environments/{id}/media-items[?under&type&name&culture&skip&take]` | `{ total, items }`, each with the `languages` it is in, and its name and size in `culture` where given (story 581): with `name`, the items whose names hold it anywhere below `under`; without, the items in `under`, or at the top. In the workspace `Crombolo-Workspace` names (story 1120, `workspace-new`) |
 | `GET <api>/environments/{id}/media-items/{item}[?culture&references=true&skip&take]` | one item, in `culture` or the default language, with `languages: [{ culture, name, file }]`: type, folder, file and its address, size, width, height, alternative text, focal point, and `access`, the dialog's summary; with `references`, what uses it |
 | `PATCH <api>/environments/{id}/media-items/{item}` | `{ culture?, name?, alt?, focal?: "x,y", set?: { property: value }, remove?: true, dryRun? }`; answers `{ key, name, path, culture, changed }`. `culture` is the language changed, added where the item is not in it; `remove` takes that language away. A site without the capability `media-languages` knows neither, nor `set`: the command line does not send them there |
 | `PUT <api>/environments/{id}/media-items/{item}/file[?culture&dryRun=true]` | a new file, for `culture` where given, streamed as a push's media is, its name in `Crombolo-File-Name` (URI-encoded); the key is kept, and the old file stays with its version. Answers as `PATCH` does, with `references` |

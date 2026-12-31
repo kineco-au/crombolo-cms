@@ -33,6 +33,7 @@ import { created, deleteFolder, paging, refOf, registerFolderHandlers } from './
 import {
   asksTime,
   coveredResponse,
+  emptiedSays,
   failureResponse,
   readBody,
   requestActor,
@@ -502,7 +503,7 @@ export function registerElementHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     // Only the whole Library reaches the recycle bin, as for media
     if (!libraryStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(null, page)
+    const result = await port.recycleBin(null, page, ctx.principal)
     return Response.json({
       total: result.total,
       items: result.items.map((i) => toElementTreeItem(i)),
@@ -516,7 +517,7 @@ export function registerElementHandlers(
     if (!parentId)
       return problemResponse(problemDetails({ title: 'parentId is required', status: 400 }))
     if (!libraryStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(parentId, page)
+    const result = await port.recycleBin(parentId, page, ctx.principal)
     return Response.json({
       total: result.total,
       items: result.items.map((i) => toElementTreeItem(i)),
@@ -532,6 +533,7 @@ export function registerElementHandlers(
       target,
       Number(ctx.url.searchParams.get('before') ?? 0),
       Number(ctx.url.searchParams.get('after') ?? 0),
+      ctx.principal,
     )
     if (!found) return problemResponse(notFound('The element could not be found'))
     return Response.json({
@@ -575,7 +577,7 @@ export function registerElementHandlers(
   handle('DeleteRecycleBinElement', async (ctx) => {
     const emptied = await operations.emptyBin(actorOf(ctx))
     if (!emptied.ok) return failed('Could not empty the recycle bin', emptied)
-    return done(ctx, 'Recycle bin emptied')
+    return done(ctx, emptiedSays(emptied.stays))
   })
 
   for (const operation of ['DeleteRecycleBinElementById', 'DeleteRecycleBinElementFolderById'])

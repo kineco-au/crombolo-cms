@@ -88,7 +88,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
 | A page type given its template; a type made another kind | yes | refused |
 | Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
 | A type moved in its tree | on the Components screen, yes | yes |
 | A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
@@ -135,7 +135,7 @@ Content, Media and the Library each have one *Recycle bin* in their tree. It ope
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
-- **Delete** and **Empty** ask once, naming what goes. Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
 - **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
 - **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
 
@@ -386,7 +386,7 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
-- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+- **A type stays in its folder there** (story `997`). A workspace has the folders its files are in and Main's empty ones (below), so a save writes a
   definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
@@ -458,6 +458,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **A move is the workspace's** until its publish: the type's file and its template leave
   one folder and arrive in another, and the files that import it follow. A folder is
   made there by moving a type into it.
+- **A folder with nothing in it is Main's alone** (story `1167`): it has no file for a workspace to hold. It is made,
+  renamed and deleted in Main at once, and each workspace's trees show it: types, forms, actions, routes, middleware,
+  components, stylesheets and scripts (`withEmptyFolders`, `createWorkspaceFilePort`). A folder of types or forms
+  renamed or deleted in a workspace while empty is refused, 409, and one made there, 400. One inside a folder the workspace renamed or emptied isn't shown there.
 - **A type publishes as a type:** the three sides are read against Main's
   definitions, published as above (story 474), and the result is written into
   Main's file in place. A side that does not read there is left to the line publish.
@@ -1142,7 +1146,8 @@ from it.
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
-  Changes panel, and refused by the site.
+  Changes panel, not on the workspace's page, in an item's Actions or in its tree menu (story
+  1218), and refused by the site. *Copy to workspace…* stays: a copy takes nothing from it.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
@@ -1612,8 +1617,8 @@ tree's lock:
   from the back office, the remote protocol or `crombolo workspace publish`, is refused, *A
   workflow covers this workspace: send it for approval.*, and the view's `mayPublish` is
   `false` and `covered` `true`. It reaches Main by being [sent for
-  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
-  for its workspace's approval, but one that publishes or takes down a covered page no
+  approval](#sent-for-approval-story-664). An import's change is asked for the same approval. One from
+  another site applied as it came is not asked for its workspace's approval, but one that publishes or takes down a covered page no
   workflow let through where it was made is refused, naming the workflow (stories 669, 676);
   one opened to work in is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it
@@ -2096,6 +2101,8 @@ Someone who may not publish all a workspace holds asks the people who may, where
 - ***Notifications*** stands below *Scheduling* on the workspace's page, and on the page of a change with no workspace (`workspace-notifications.js`). *Groups* has a tick box for every user group that may publish all of it, by itself:
   Someone who may only by two groups together isn't found by it, and may still publish it. Where no group may, it says so and there is no button. *Note* is optional, and at least one group stays ticked.
 - **The button beside the workspace's name** reads *Request to publish* for whoever may only ask, and leads there.
+  So do *Publish (n)* in the switch's menu, *Publish…* in the message after a save and *Publish* in Main's list of workspaces (story 1211). A workspace says `mayAsk` only when it is read alone (`readAlone`), so each of these reads it.
+- **A change that only takes pages down** is asked for with *Request to unpublish* (`requestLabel`).
 - **The groups a person takes out** are remembered for that person (`publish_request_choice`), and are unticked the next time. A group made since is ticked.
 - **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
   A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may
@@ -2529,8 +2536,13 @@ A command that changes something a workspace can hold makes the change in a work
 - **An import** with no workspace named is a change with no workspace ([content transfer](content-transfer.md#what-a-workflow-covers-story-695)).
 - **What takes no workspace** changes what no workspace holds, or was left as it was: the dictionary (story `918`), languages, domains,
   members, users, workflows, member types, extensions, `types sync`, the recycle bin (story `1151`), `push` and `pull` (story `1119`).
-- **Lists and searches** (`content find`, `media list`, `media find`, `components list`, `assets list`) take no `--workspace` and read Main,
-  whatever `CROMBOLO_WORKSPACE` says. `types list` and `synonyms list` take one.
+- **Lists and searches** (`content find`, `media list`, `media find`, `components list`, `assets list`, `types list`, `synonyms list`) go
+  by the rule for a read. Each finds what it would find in Main once the workspace was published, in the same order, and `content find`
+  gives a page's state as the workspace has it. `heldIn` (`packages/data/src/workspace-held.ts`) reads what the workspace has otherwise
+  than Main: what it changed, made, moved, sorted or deleted, and what is below what it moved. The statement leaves those out of Main's
+  and the filters are asked of them apart, in the same words, then `pageTogether` puts both in the database's own order. The search
+  index holds Main's words alone, so a workspace's own are read from their values.
+- **`components list` and `assets list`** ask for no sign-in, but with a workspace named they need the one the site's other commands do.
 - **`content comment` and `content history keep`** act in the workspace named, or in Main with none, as each acts on
   what is in Main already.
 - **On a hosted site** each needs the capability `workspace-new` for `--new` and for what works in a workspace since 0.118.0. An older
@@ -2621,6 +2633,9 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   is in Main, before the site has answered anything, so nothing is open to typing meanwhile. Fields
   show as text. A type's *Template* and *Source* go by the same place (`filesInMain`, `type-tabs.js`),
   and the plugin's own screens ask `howMainStands()` (`main-read-only.js`).
+- **By the keyboard.** The client lays a cover over an editor with no read-only state of its own, which stops the mouse
+  alone. `covered-fields.js` stops what would change such a field: typing, pasting, dropping, the arrows. It is left
+  readable, by a screen reader too, and passed with Tab (story `1167`).
 - **The bar.** *Save* and *Save and preview* have the condition `Crombolo.Condition.InWorkspace`, and
   *Save and publish*, *Schedule* and *Publish* are gone from both places. *Edit in workspace*
   (`crombolo-edit-in-workspace`) lists the workspaces the person may work in that can still be
@@ -2640,9 +2655,15 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     name, and Main is as it was until the change is published from its page, which opens.
   - A page in several languages asks which first, with Umbraco's dialogs.
   - `GET /in-main?page=<key>&page=<key>`, a hundred at most, says of each page the reader may open
-    whether it is `live`, in which of the languages they work in, and what they `may` do, by the rule
-    `GET /{key}/live/{page}` has: a workflow whose approval covers the act stands in for the right to
-    it. A tree's rows are asked for together (`main-standing.js`).
+    whether it is `live`, in which of the languages they work in, what they `may` do, by their own
+    right to it, and what it `asks` of them: true of an act for whoever may change the page and lacks
+    the right. A tree's rows are asked for together (`main-standing.js`).
+  - **Someone who may change the page and not publish it (story 1211)** has *Request to unpublish…* and
+    *Request to publish…* in their place, with a workflow or without. A press makes the same change,
+    which they request ([above](#request-to-publish-story-1138)) or, where a workflow covers it, send
+    for approval. With `asChange` alone, taking the page down or bringing it back needs *Update* and
+    not *Unpublish* or *Publish*; publishing the change needs them as before. In a workspace
+    and in Main the act is refused as it was. Someone who may not change the page has neither.
 - **The trees and lists.** Copying, moving, sorting, deleting, unpublishing several, renaming a file, putting
   back a version, and setting who may see a page ask the same before anything is sent
   (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked
@@ -2727,7 +2748,8 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     and there is no button. Its time is changed or taken away in *Scheduling*. One not published at
     its time has *Publish* again.
 - **The message after a save** in a workspace, of any kind, is one: "Saved to <workspace>", with
-  *Publish…*, which leads to its *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
+  *Publish…*, or *Send for approval* where a workflow covers the workspace, which leads to its
+  *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
   else.
 - **Workspaces, the last place in the menu** (`section/content/workspaces`): the
   sidebar lists Main and every workspace the person can see, the one the tab is in marked

@@ -105,7 +105,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | ready | — |
 
 ### Epic D — Members and identity
 
@@ -146,6 +145,7 @@ requests, only server-side and build-time front ends can call it.
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
 | `916` | An extension reaches the Library (0.119.0) | could | M | backlog | 906, 1119 |
+| `1226` | A host installs the code a change holds, and names what it installed (0.120.0) | should | L | backlog | 1220, 1222 |
 
 ### Epic H — Importing a site
 
@@ -398,7 +398,6 @@ it.
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | in progress | 1116, 1117, 1148, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
-| `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
@@ -414,17 +413,17 @@ it.
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
-| `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | in progress | 1138 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
-| `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | backlog | 1098, 1120 |
+| `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
+| `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
-| `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | ready | — |
+| `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 

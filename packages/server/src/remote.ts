@@ -754,6 +754,10 @@ export function createRemote(options: RemoteOptions): Remote {
     return found
   }
 
+  /** The same for a request that only reads, whatever its method: one sent for approval is read. */
+  const readingIn = (request: Request, principal: Principal) =>
+    namedWorkspace(new Request(request.url, { headers: request.headers }), principal)
+
   /** Story 683: the operations of the workspace a page's request names, or why not. */
   const pageWorkspace = async (
     request: Request,
@@ -2603,16 +2607,18 @@ export function createRemote(options: RemoteOptions): Remote {
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'pages'))
         return problem(403, { code: 'forbidden', title: PAGES_NEEDED })
+      const named = await readingIn(request, principal)
+      if (named instanceof Response) return named
       const asked: unknown = await request.json().catch(() => undefined)
       // A place they may not open is answered as one that is not there.
       const { under, parent } = (asked ?? {}) as { under?: unknown; parent?: unknown }
       for (const place of [under, parent]) {
         if (typeof place !== 'string' || !looksLikeKey(place.trim())) continue
-        const found = await resolveWithin(db, principal, [ObjectTypes.Document], place)
+        const found = await resolveWithin(db, principal, [ObjectTypes.Document], place, named?.id)
         if (!found.ok)
           return problem(404, { code: 'not-found', title: describeRefFailure(place, found) })
       }
-      return answerContentQuery(db, contentQueryScope(principal), asked)
+      return answerContentQuery(db, contentQueryScope(principal), asked, named?.id)
     }),
     mount('', membersFileRoutes.routes),
     ...(membersHeldRoutes ? [mount('', membersHeldRoutes.routes)] : []),

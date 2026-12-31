@@ -105,7 +105,7 @@ import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
 import { putOwnMediaLimits } from './limits-opened.ts'
-import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
+import { fileOwners, MediaAccessRepository, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
@@ -2671,6 +2671,17 @@ export class DocumentRepository {
     return storedAccess(row?.base_access) ?? null
   }
 
+  /** Who may see and change a media item, by its own setting. False for one it cannot see. */
+  async setMediaAccess(
+    key: string,
+    policies: Pick<MediaItemAccess, 'readPolicy' | 'writePolicy'>,
+  ): Promise<boolean> {
+    return new MediaAccessRepository(this.#db, { workspace: this.#workspace }).setItemAccess(
+      key,
+      policies,
+    )
+  }
+
   /**
    * Story 460: who may see a page, set in this workspace, or `null` to remove Main's. The
    * first time, Main's rule then is kept as its merge base; for one made there as a copy, the rule
@@ -3365,6 +3376,7 @@ export class DocumentRepository {
     }
   }
 
+  /** Whether it varies by language: by its rows, else, as one made in a workspace has none, by its type. */
   async #nodeVaries(nodeId: number): Promise<boolean> {
     const rows = await this.#db.q
       .selectFrom('document_culture_variation')
@@ -3372,7 +3384,7 @@ export class DocumentRepository {
       .where('node_id', '=', nodeId)
       .limit(1)
       .execute()
-    return rows.length > 0
+    return rows.length > 0 || (await this.#variesByCulture(nodeId))
   }
 
   /** Story 592: each language's name at a version of media, as it copied them. */

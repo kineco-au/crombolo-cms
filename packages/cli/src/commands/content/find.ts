@@ -14,6 +14,8 @@ import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { type HostedSite, hostedOrHere } from '../../profiles/choose.ts'
 import { signedInPerson } from '../../support/acting.ts'
+import { laterPlace } from '../../support/hosted-workspace.ts'
+import { workspaceFlag, workspaceForPages } from '../../support/in-workspace.ts'
 import {
   libraryPath,
   needLibraryVerb,
@@ -22,6 +24,7 @@ import {
 } from '../../support/library.ts'
 import { libraryScope } from '../../support/library-content.ts'
 import { connectSite, needEnvironment, profileFlags } from '../../support/remote.ts'
+import { siteConfig } from '../../support/site.ts'
 import { resolveItem, withSite } from '../../support/tree.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -96,6 +99,7 @@ export default class ContentFind extends BaseCommand {
     desc: Flags.boolean({ summary: 'newest, last or Z first' }),
     skip: Flags.integer({ summary: 'how many to skip', min: 0, default: 0 }),
     take: Flags.integer({ summary: 'how many to return', min: 1, max: 100, default: 25 }),
+    workspace: workspaceFlag,
     ...profileFlags,
     profile: Flags.string({
       summary: 'search the site this profile names; a hosted one as you, signed in',
@@ -175,7 +179,9 @@ export default class ContentFind extends BaseCommand {
     const scopes = [flags.under, flags.parent].filter((ref): ref is string => ref !== undefined)
     const library =
       site === undefined
-        ? (await Promise.all(scopes.map((ref) => refersToLibrary(ref)))).some(Boolean)
+        ? (await Promise.all(scopes.map((ref) => refersToLibrary(ref, flags.workspace)))).some(
+            Boolean,
+          )
         : scopes.some((ref) => libraryPath(ref) !== undefined)
     if (library && site)
       throw new CliError(
@@ -187,10 +193,10 @@ export default class ContentFind extends BaseCommand {
     needSection(library)
     if (library) needLibraryVerb('read')
     const result = site
-      ? await this.#remote(site, body, flags.under, flags.parent)
+      ? await this.#remote(site, body, flags.under, flags.parent, flags.workspace)
       : library
-        ? await this.#library(body, flags.under, flags.parent)
-        : await this.#local(body, flags.under, flags.parent)
+        ? await this.#library(body, flags.under, flags.parent, flags.workspace)
+        : await this.#local(body, flags.under, flags.parent, flags.workspace)
 
     for (const item of result.items) {
       const path = [...item.path.map((step) => step.name), item.name].join(' / ')
@@ -209,10 +215,13 @@ export default class ContentFind extends BaseCommand {
     body: Record<string, unknown>,
     under: string | undefined,
     parent: string | undefined,
+    named: string | undefined,
   ): Promise<QueryResult> {
     return withSite(async (db) => {
+      const workspace = (await workspaceForPages(db, await siteConfig(), named, { reading: true }))
+        ?.id
       const place = async (ref: string | undefined) =>
-        ref ? (await resolveItem(db, 'content', ref)).key : undefined
+        ref ? (await resolveItem(db, 'content', ref, workspace)).key : undefined
       const parsed = parseContentQuery({
         ...body,
         under: await place(under),
@@ -221,7 +230,9 @@ export default class ContentFind extends BaseCommand {
       if (!parsed.ok)
         throw new CliError('usage', parsed.problems[0] as string, { details: parsed.problems })
       try {
-        return await queryDocuments(db, parsed.query, commandQueryScope(signedInPerson(), false))
+        return await queryDocuments(db, parsed.query, commandQueryScope(signedInPerson(), false), {
+          workspace,
+        })
       } catch (error) {
         if (error instanceof ContentQueryRefused) throw new CliError('refused', error.message)
         throw error
@@ -233,18 +244,22 @@ export default class ContentFind extends BaseCommand {
     body: Record<string, unknown>,
     under: string | undefined,
     parent: string | undefined,
+    named: string | undefined,
   ): Promise<QueryResult> {
     return withSite(async (db) => {
+      const workspace = (await workspaceForPages(db, await siteConfig(), named, { reading: true }))
+        ?.id
       const parsed = parseContentQuery({
         ...body,
-        under: await libraryScope({ db }, under),
-        parent: await libraryScope({ db }, parent),
+        under: await libraryScope({ db }, under, workspace),
+        parent: await libraryScope({ db }, parent, workspace),
       })
       if (!parsed.ok)
         throw new CliError('usage', parsed.problems[0] as string, { details: parsed.problems })
       try {
         return await queryDocuments(db, parsed.query, commandQueryScope(signedInPerson(), true), {
           library: true,
+          workspace,
         })
       } catch (error) {
         if (error instanceof ContentQueryRefused) throw new CliError('refused', error.message)
@@ -258,6 +273,7 @@ export default class ContentFind extends BaseCommand {
     body: Record<string, unknown>,
     under: string | undefined,
     parent: string | undefined,
+    named: string | undefined,
   ): Promise<QueryResult> {
     // A path names a page in this site's tree; a hosted one is reached by key.
     for (const [flag, ref] of [
@@ -273,6 +289,22 @@ export default class ContentFind extends BaseCommand {
         `${discovery.name} does not offer content search to the command line.`,
       )
     const id = needEnvironment(environment, discovery)
-    return client.post<QueryResult>(`environments/${id}/content/query`, { ...body, under, parent })
+    const place = await laterPlace(
+      discovery,
+      (path, method, sent) =>
+        client.json(`environments/${id}/${path}`, {
+          method,
+          ...(sent === undefined
+            ? {}
+            : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent) }),
+        }),
+      named,
+      { reading: true },
+    )
+    return client.json<QueryResult>(`environments/${id}/content/query`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...place },
+      body: JSON.stringify({ ...body, under, parent }),
+    })
   }
 }

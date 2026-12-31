@@ -1255,7 +1255,7 @@ person before the publish goes ahead: by its id (`property-retired:page.summary`
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
 
-Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). The same holds for the type or a field of it renamed or removed, and for the type's template going with it: nothing is accepted. A template or component that still uses the old name isn't warned of at the publish.
+Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). The same holds for the type or a field of it renamed or removed, and for the type's template going with it: nothing is accepted. Pages and blocks that only an open workspace has count as well: no figure is given for them, so what is asked says “Used in an open workspace”. A file in `content-types/` that names no type is asked about, as what it is for isn't known. A template or component that still uses the old name isn't warned of at the publish.
 
 ### A field given another editor
 

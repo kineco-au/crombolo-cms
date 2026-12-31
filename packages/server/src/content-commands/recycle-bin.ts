@@ -2,12 +2,12 @@
 import { hasSection } from '@crombolo/api-management/domain'
 import { mayInLibrary } from '@crombolo/content'
 import { normaliseUuid, ROOT_ACCESS } from '@crombolo/core'
-import { currentSchemaState, DocumentRepository, NodeRepository } from '@crombolo/data'
+import { currentSchemaState, type Db, DocumentRepository, NodeRepository } from '@crombolo/data'
+import { opensInBin } from '../bin-list.ts'
 import { CommandRefusal } from '../command-refusal.ts'
-import { BIN_ITEMS, BIN_KINDS, BIN_SECTION, type BinKind, binItems } from '../undo.ts'
+import { BIN_ITEMS, BIN_KINDS, BIN_SECTION, type BinKind, binTold, type Opens } from '../undo.ts'
 import type { CommandSite, ContentAsked } from './asked.ts'
 import { kindOf } from './pages.ts'
-import { reachOf } from './reach.ts'
 
 export type { BinKind }
 
@@ -44,6 +44,10 @@ const mayEmpty = ({ person }: ContentAsked, kind: BinKind): boolean =>
   (hasSection(person, kind === 'content' ? 'pages' : BIN_SECTION[kind]) &&
     (kind !== 'library' || mayInLibrary(person, 'emptyBin')) &&
     (person.startNodes[BIN_ITEMS[kind]] ?? ROOT_ACCESS).root)
+
+/** Of some in the bin, those whoever asks may open; undefined for the command line itself. */
+const opensOf = ({ person }: ContentAsked, db: Db): Opens | undefined =>
+  person && ((nodes) => opensInBin(db, person, nodes))
 
 const NAMED = { content: 'pages', media: 'media', library: 'Library items' } as const
 
@@ -104,6 +108,7 @@ export const planEmptyBin = (
     const kinds = input.kinds.filter((kind) => !left.includes(kind))
     needBin(asked, kinds)
     const { db, by } = site
+    const opens = opensOf(asked, db)
     const state = await currentSchemaState(db)
     const cutoff =
       input.olderThan === undefined ? undefined : Date.now() - input.olderThan * 86_400_000
@@ -117,7 +122,9 @@ export const planEmptyBin = (
       cutoff !== undefined && (!at || at.getTime() > cutoff)
     for (const kind of kinds) {
       if (kind === 'library') {
-        for (const { key, name, trashedAt } of await binItems(db, { kinds: [kind] }))
+        const told = await binTold(db, { kinds: [kind], opens })
+        plan.hidden += told.hidden
+        for (const { key, name, trashedAt } of told.items)
           if (tooRecent(trashedAt ? new Date(trashedAt) : undefined)) plan.kept += 1
           else plan.items.push({ key, name, kind, trashedAt })
         await deleteLibrary(asked, site, plan.items, true)
@@ -130,9 +137,9 @@ export const planEmptyBin = (
       })
       const roots = await repo.trashedRoots()
       const dates = await repo.trashedDates(roots.map((node) => node.id))
-      const open = await reachOf(db, asked.person).among(roots)
+      const open = opens ? await opens(roots) : undefined
       for (const node of roots) {
-        if (!open.has(node.id)) {
+        if (open && !open.has(node.id)) {
           plan.hidden += 1
           continue
         }
@@ -160,8 +167,8 @@ const clearsKept = (input: { permanently?: boolean; olderThan?: number }) =>
 
 /**
  * The items planned, deleted for good through the operations: each is recorded and announced as a
- * delete from the back office's bin is, and a media item's files go with it. One gone already, or
- * restored since, is passed over; one refused tells what was deleted before it.
+ * delete from the back office's bin is, and a media item's files go with it. One gone already,
+ * restored since, or not theirs to open is passed over; one refused tells what was deleted before it.
  */
 export const emptyBin = (
   asked: ContentAsked,
@@ -179,10 +186,12 @@ export const emptyBin = (
         ...(input.permanently ? (['media'] as const) : []),
       ]),
     ])
+    const binned = (
+      await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
+    ).filter((node) => node.trashed)
+    const open = await opensOf(asked, site.db)?.(binned)
     const there = new Set(
-      (await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key)))
-        .filter((node) => node.trashed)
-        .map((node) => node.key),
+      binned.filter((node) => !open || open.has(node.id)).map((node) => node.key),
     )
     const items = input.items.filter(({ key }) => there.has(normaliseUuid(key)))
     await deletePages(asked, site, items, false)

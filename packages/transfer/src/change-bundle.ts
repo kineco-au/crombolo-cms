@@ -9,6 +9,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import type { MediaPolicy } from '@crombolo/core'
 import type { BundleAccess } from './model.ts'
 import { writeBundlePackage } from './package.ts'
 import { isPlainFilePath } from './paths.ts'
@@ -116,6 +117,11 @@ export interface ChangeBundlePage {
    * nothing of one that is there. Absent where `after.access` says it, and before 0.117.0.
    */
   rule?: BundleAccess | null
+  /**
+   * Who may see and change a media item by its own setting, for a site that has to make it; it
+   * changes nothing of one that is there. Absent before 0.118.0, and of anything else.
+   */
+  mediaAccess?: { readPolicy: MediaPolicy; writePolicy: MediaPolicy }
 }
 
 /** Story 1077: who may see a page its change also takes away, before it and after. */

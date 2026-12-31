@@ -11,6 +11,7 @@ export const SENT_BACK_LABEL = 'Sent back'
 export const WITHDRAW_LABEL = 'Withdraw'
 /** Story 1138: asked to be published by someone who may not. */
 export const REQUEST_LABEL = 'Request to publish'
+export const REQUEST_UNPUBLISH_LABEL = 'Request to unpublish'
 export const REQUESTED_LABEL = 'Requested'
 export const SENT_BACK_ACTION = 'Send back'
 export const REQUESTED_READ_ONLY_LINE = "Requested, so it can't be changed."
@@ -23,6 +24,17 @@ export const APPROVED_READ_ONLY_LINE = "Approved, so it can't be changed."
 export const PUBLISH_LABEL = 'Publish'
 export const CHANGE_LABEL = 'Change it'
 export const HOLD_LABEL = 'Hold once approved'
+
+/** What asks for a change to be published; `part` is what publishing it does (`publishingDoes`). */
+export const requestLabel = (part) =>
+  part === 'Unpublish' ? REQUEST_UNPUBLISH_LABEL : REQUEST_LABEL
+
+/** *Publish*, or *Request to publish* for whoever may only ask, by the workspace read alone. */
+export const publishLabel = (view) => (view?.mayAsk ? REQUEST_LABEL : PUBLISH_LABEL)
+
+/** Whether a change is offered to be undone on its workspace's page: not while it is sent. Pure. */
+export const offersUndo = (view, change) =>
+  Boolean(view.member && !view.sent && !view.requested && change.key)
 
 /** Why the tab's workspace cannot be changed, from its marks. */
 export const readOnlyLine = (marks) =>

@@ -1,11 +1,12 @@
 import { listAssets } from '@crombolo/server'
-import { BaseCommand } from '../../base.ts'
 import { here } from '../../support/describe.ts'
-import { siteConfig } from '../../support/site.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
+import { inMain, TypesCommand } from '../../support/workspace-types.ts'
 
 /** The stylesheets and scripts the backoffice also edits. */
-export default class AssetsList extends BaseCommand {
+export default class AssetsList extends TypesCommand {
   static override summary = 'the stylesheets and scripts this site has'
+  static override flags = { workspace: workspaceFlag }
   static override access = 'none' as const
   static override spec = {
     effects: 'read_only',
@@ -18,10 +19,14 @@ export default class AssetsList extends BaseCommand {
   } as const
 
   async run() {
-    await this.parse(this.ctor)
-    const found = listAssets(await siteConfig())
+    const { flags } = await this.parse(AssetsList)
+    const config = await this.typesIn(flags.workspace, { reading: true })
+    const found = listAssets(config)
     if (found.length === 0) this.say('No stylesheets or scripts here.')
-    const items = found.map((asset) => ({ kind: asset.kind, path: here(asset.path) }))
+    const items = found.map((asset) => ({
+      kind: asset.kind,
+      path: here(inMain(config, asset.path)),
+    }))
     for (const asset of items) this.say(`  ${asset.kind.padEnd(10)} ${asset.path}`)
     return { items }
   }

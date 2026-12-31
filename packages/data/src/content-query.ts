@@ -8,6 +8,7 @@
  */
 import {
   BLOCK_EDITORS,
+  type DocumentValue,
   dateFromText,
   MEDIA_PICKER_EDITORS,
   ObjectTypes,
@@ -17,9 +18,14 @@ import {
 } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate, fromDbBool } from './dialect.ts'
+import { dictionaryWords } from './dictionary-words.ts'
 import { type Expression, sql } from './query.ts'
+import { NodeRepository, ofTypes } from './repositories/nodes.ts'
+import { placesIn } from './repositories/workspace-places.ts'
+import { hiddenElementProperties } from './search.ts'
 import { fullTextHits } from './search-providers.ts'
-import { escapeLike, searchTerms } from './search-text.ts'
+import { escapeLike, searchTerms, searchWords, valueText } from './search-text.ts'
+import { type HeldItem, heldIn, notHeld, pageTogether } from './workspace-held.ts'
 
 export const QUERY_STATES = ['published', 'draft', 'changed', 'trashed'] as const
 export type QueryState = (typeof QUERY_STATES)[number]
@@ -280,18 +286,19 @@ interface PropertyTarget {
 
 /**
  * The documents a query matches, as the scope may see them; with `library`, the
- * Library's elements instead (story 361), placed under its folders.
+ * Library's elements instead (story 361), placed under its folders; with `workspace`, as that
+ * workspace has them (story 1120).
  */
 export async function queryDocuments(
   db: Db,
   query: ContentQuery,
   scope: QueryScope,
-  options: { library?: boolean } = {},
+  options: { library?: boolean; workspace?: number | undefined } = {},
 ): Promise<QueryResult> {
   const run = async (tx: Db) => {
     if (tx.dialect.name === 'postgres')
       await tx.exec(`SET LOCAL statement_timeout = ${QUERY_TIMEOUT_MS}`)
-    return runQuery(tx, query, scope, options.library === true)
+    return runQuery(tx, query, scope, options.library === true, options.workspace)
   }
   // Postgres's timeout is per transaction; SQLite has none, so the window bounds it.
   return db.dialect.name === 'postgres' ? db.transaction(run) : run(db)
@@ -302,11 +309,19 @@ async function runQuery(
   query: ContentQuery,
   scope: QueryScope,
   library: boolean,
+  workspace: number | undefined,
 ): Promise<QueryResult> {
   const objectType = library ? ObjectTypes.Element : ObjectTypes.Document
   /** What `under` and `parent` may name: a page, or an element or its folder. */
   const places = library ? [ObjectTypes.Element, ObjectTypes.ElementContainer] : [objectType]
   const bool = (value: boolean) => db.dialect.boolValue(value) as boolean
+  const held =
+    workspace === undefined
+      ? undefined
+      : await heldIn(db, workspace, library ? 'element' : 'document', objectType)
+  const placed = workspace === undefined ? undefined : await placesIn(db, workspace)
+  /** What the workspace's own must hold to match, each as the statement asks it of Main's. */
+  const asks: Array<(item: HeldItem) => boolean> = []
 
   // ---- culture
   let languageId: number | undefined
@@ -343,6 +358,7 @@ async function runQuery(
       ),
     )
     .where('n.node_object_type', '=', objectType)
+  if (held) q = q.where(notHeld(db, held, 'n.id'))
 
   // ---- types
   let typeIds: number[] | undefined
@@ -350,20 +366,30 @@ async function runQuery(
     const rows = await db.q
       .selectFrom('content_type as ct')
       .innerJoin('node as tn', 'tn.id', 'ct.node_id')
-      .select(['ct.node_id', 'ct.alias', 'tn.unique_id'])
-      .where('tn.node_object_type', '=', ObjectTypes.DocumentType)
+      .select(['ct.node_id', 'ct.alias', 'tn.unique_id', 'ct.origin_key'])
+      .where(typesSeen(workspace))
       .execute()
     typeIds = []
     for (const wanted of query.contentTypes) {
-      const found = rows.find(
-        (r) =>
-          String(r.alias).toLowerCase() === wanted.toLowerCase() ||
-          String(r.unique_id).toLowerCase() === wanted.toLowerCase(),
+      const found = rows.filter((r) =>
+        [r.alias, r.unique_id, r.origin_key].some(
+          (named) => named !== null && String(named).toLowerCase() === wanted.toLowerCase(),
+        ),
       )
-      if (!found) throw new ContentQueryRefused(`There is no content type "${wanted}".`)
-      typeIds.push(Number(found.node_id))
+      if (found.length === 0) throw new ContentQueryRefused(`There is no content type "${wanted}".`)
+      typeIds.push(...found.map((r) => Number(r.node_id)))
     }
     q = q.where('c.content_type_id', 'in', typeIds)
+    const named = new Set(query.contentTypes.map((wanted) => wanted.toLowerCase()))
+    const keys = new Set(
+      rows
+        .filter((r) => typeIds?.includes(Number(r.node_id)))
+        .map((r) => String(r.origin_key ?? r.unique_id).toLowerCase()),
+    )
+    asks.push(
+      ({ doc }) =>
+        named.has(doc.contentTypeAlias.toLowerCase()) || keys.has(doc.contentTypeKey.toLowerCase()),
+    )
   }
 
   // ---- place
@@ -372,21 +398,35 @@ async function runQuery(
       .selectFrom('node')
       .select(['id', 'path', 'level'])
       .where('unique_id', '=', key.toLowerCase())
-      .where('node_object_type', 'in', places)
+      .where(ofTypes(places, workspace))
       .executeTakeFirst()
-    if (!row)
+    const there = row && placed?.of({ path: String(row.path) })
+    if (!row || there?.gone)
       throw new ContentQueryRefused(
         `"${field}" names no ${library ? 'Library folder' : 'page'}: ${key}.`,
       )
-    return { id: Number(row.id), path: String(row.path), level: Number(row.level) }
+    return {
+      id: Number(row.id),
+      path: String(row.path),
+      level: Number(row.level),
+      depth: there?.ids.length ?? 0,
+    }
   }
   const under = query.under ? await nodeByKey(query.under, 'under') : undefined
   const parent = query.parent ? await nodeByKey(query.parent, 'parent') : undefined
-  if (under) q = q.where(like(sql.ref('n.path'), `${escapeLike(under.path)},%`))
-  if (parent) q = q.where('n.parent_id', '=', parent.id)
+  if (under) {
+    q = q.where(like(sql.ref('n.path'), `${escapeLike(under.path)},%`))
+    asks.push(({ place }) => place.ids.slice(0, -1).includes(under.id))
+  }
+  if (parent) {
+    q = q.where('n.parent_id', '=', parent.id)
+    asks.push(({ place }) => place.ids.at(-2) === parent.id)
+  }
   if (query.maxDepth !== undefined) {
-    const from = (under ?? parent) as { level: number }
-    q = q.where('n.level', '<=', from.level + query.maxDepth)
+    const from = (under ?? parent) as { level: number; depth: number }
+    const deepest = query.maxDepth
+    q = q.where('n.level', '<=', from.level + deepest)
+    asks.push(({ place }) => place.ids.length <= from.depth + deepest)
   }
 
   // ---- start nodes: the statement itself stays inside them
@@ -394,7 +434,7 @@ async function runQuery(
     if (scope.start.keys.length === 0) return { total: 0, exact: true, items: [] }
     const starts = await db.q
       .selectFrom('node')
-      .select('path')
+      .select(['id', 'path'])
       .where(
         'unique_id',
         'in',
@@ -402,6 +442,7 @@ async function runQuery(
       )
       .execute()
     if (starts.length === 0) return { total: 0, exact: true, items: [] }
+    asks.push(({ place }) => starts.some((s) => place.ids.includes(Number(s.id))))
     q = q.where((eb) =>
       eb.or(
         starts.map((s) =>
@@ -433,6 +474,10 @@ async function runQuery(
     if (wantsTrashed) clauses.push(eb('n.trashed', '=', bool(true)))
     return eb.or(clauses)
   })
+  asks.push((item) => {
+    const state = heldState(item, query.culture)
+    return state === 'trashed' ? wantsTrashed : live.includes(state)
+  })
 
   // ---- dates
   const between = (
@@ -444,10 +489,25 @@ async function runQuery(
   }
   between('n.create_date', query.created)
   between('cv.version_date', query.updated)
+  const within = (date: Date, range: { from?: Date; to?: Date } | undefined) =>
+    (!range?.from || date >= range.from) && (!range?.to || date <= range.to)
+  asks.push((item) => {
+    const { created, updated } = heldDates(item)
+    return within(created, query.created) && within(updated, query.updated)
+  })
 
   // ---- name
   if (query.name) {
     const value = query.name.value.toLowerCase()
+    const { op } = query.name
+    asks.push((item) => {
+      const name = heldName(item, query.culture).toLowerCase()
+      return op === 'equals'
+        ? name === value
+        : op === 'startsWith'
+          ? name.startsWith(value)
+          : name.includes(value)
+    })
     const lowered = sql`lower(${nameColumn})`
     if (query.name.op === 'equals') q = q.where((eb) => eb(lowered, '=', value))
     else
@@ -465,11 +525,12 @@ async function runQuery(
     q = hits
       ? q.where((eb) => eb('n.id', 'in', eb.selectFrom(hits.as('h')).select('h.node_id')))
       : q.where(sql<boolean>`${sql.lit(false)}`)
+    if (held) asks.push(await holdsWords(db, query.text))
   }
 
   // ---- properties
   for (const clause of query.properties ?? []) {
-    const target = await propertyTarget(db, clause.alias, typeIds, scope, clause.op)
+    const target = await propertyTarget(db, clause.alias, typeIds, scope, clause.op, workspace)
     const col = sql.ref(`pv.${target.column}`)
     const text = target.storage === 'Ntext' || target.storage === 'Nvarchar'
     let value: unknown
@@ -478,6 +539,21 @@ async function runQuery(
       if (clause.op === 'contains' && !text)
         throw new ContentQueryRefused(`"contains" compares text; "${clause.alias}" is not text.`)
     }
+    asks.push(({ doc }) =>
+      valueMatches(
+        doc.values.filter(
+          (v) =>
+            v.alias.toLowerCase() === clause.alias.toLowerCase() &&
+            v.segment === null &&
+            (!query.culture ||
+              v.culture === null ||
+              v.culture.toLowerCase() === query.culture.toLowerCase()),
+        ),
+        clause.op,
+        value,
+        target.storage,
+      ),
+    )
     q = q.where((eb) => {
       const row = eb
         .selectFrom('property_value as pv')
@@ -521,6 +597,11 @@ async function runQuery(
     sortOrder: sql.ref('n.sort_order'),
   }[by]
 
+  const own = new Map(
+    (held?.items ?? [])
+      .filter((item) => asks.every((ask) => ask(item)))
+      .map((item) => [item.node.id, heldRow(item, query.culture)]),
+  )
   const select = q
     .select([
       'n.id',
@@ -538,25 +619,45 @@ async function runQuery(
     .orderBy(sortColumn, dir)
     .orderBy('n.id', dir)
 
+  /** A page of what matches: Main's alone, or with the workspace's own among them. */
+  const pageOf = async (skip: number, take: number): Promise<Row[]> => {
+    if (!held) return select.limit(take).offset(skip).execute()
+    const ids = await pageTogether(
+      db,
+      q.select(['n.id', sortColumn.as('k')]),
+      [...own].map(([id, row]) => [id, sortValue(row, by)] as const),
+      {
+        as: by === 'sortOrder' ? 'number' : by === 'name' || by === 'path' ? 'text' : 'date',
+        dir,
+        skip,
+        take,
+      },
+    )
+    const mains = ids.filter((id) => !own.has(id))
+    const read = mains.length === 0 ? [] : await select.where('n.id', 'in', mains).execute()
+    const found = new Map<number, Row>(read.map((row) => [Number(row.id), row]))
+    return ids.flatMap((id) => own.get(id) ?? found.get(id) ?? [])
+  }
+
   let rows: Row[]
   let total: number
   let exact = true
   if (!scope.browses) {
     const count = await q.select((eb) => eb.fn.countAll().as('n')).executeTakeFirst()
-    total = Number(count?.n ?? 0)
-    rows = await select.limit(query.take).offset(query.skip).execute()
+    total = Number(count?.n ?? 0) + own.size
+    rows = await pageOf(query.skip, query.take)
   } else {
     const limit = scope.window ?? QUERY_WINDOW
-    const window = await select.limit(limit + 1).execute()
+    const window = await pageOf(0, limit + 1)
     exact = window.length <= limit
-    const keys = await keysByIds(db, window.slice(0, limit))
+    const keys = await keysByIds(db, window.slice(0, limit), workspace)
     const visible = window
       .slice(0, limit)
       .filter((row) => scope.browses?.(chainOf(row.path, row.unique_id, keys)) ?? true)
     total = visible.length
     rows = visible.slice(query.skip, query.skip + query.take)
   }
-  return { total, exact, items: await toItems(db, rows) }
+  return { total, exact, items: await toItems(db, rows, workspace) }
 }
 
 type Row = {
@@ -571,7 +672,149 @@ type Row = {
   version_date: unknown
   published: unknown
   edited: unknown
+  /** The workspace's own, where the row is one of its. */
+  held?: { sortOrder: number; cultures: NonNullable<QueryItem['cultures']> }
 }
+
+/** An item's own version in the language asked for; undefined where it has none. */
+const inCulture = ({ doc }: HeldItem, culture: string | undefined) =>
+  culture === undefined
+    ? undefined
+    : doc.variants.find((v) => v.culture?.toLowerCase() === culture.toLowerCase())
+
+const variantState = (state: string, trashed: boolean) =>
+  stateOf(
+    state === 'Published' || state === 'PublishedPendingChanges',
+    state === 'PublishedPendingChanges',
+    trashed,
+  )
+
+function heldState(item: HeldItem, culture: string | undefined): QueryState {
+  const variant = inCulture(item, culture)
+  return variant && variant.state !== 'Trashed'
+    ? variantState(variant.state, item.place.binned)
+    : stateOf(item.doc.published, item.doc.edited, item.place.binned)
+}
+
+const heldName = (item: HeldItem, culture: string | undefined) =>
+  inCulture(item, culture)?.name || (item.node.text ?? '')
+
+function heldDates({ node, doc }: HeldItem) {
+  const times = doc.variants.map((v) => v.updateDate.getTime())
+  const created = node.createDate ?? doc.variants[0]?.createDate ?? new Date(0)
+  return { created, updated: times.length > 0 ? new Date(Math.max(...times)) : created }
+}
+
+function heldRow(item: HeldItem, culture: string | undefined): Row {
+  const { node, place, doc } = item
+  const { created, updated } = heldDates(item)
+  const state = heldState(item, culture)
+  return {
+    id: node.id,
+    unique_id: node.key,
+    path: [-1, ...place.ids].join(','),
+    trashed: place.binned,
+    create_date: created,
+    name: heldName(item, culture),
+    type_alias: doc.contentTypeAlias,
+    type_key: doc.contentTypeKey,
+    version_date: updated,
+    published: state === 'published' || state === 'changed',
+    edited: state === 'changed',
+    held: {
+      sortOrder: node.sortOrder,
+      cultures: doc.variants
+        .flatMap((v) =>
+          v.culture === null || v.state === 'NotCreated'
+            ? []
+            : [{ culture: v.culture, name: v.name, state: variantState(v.state, place.binned) }],
+        )
+        .sort((a, b) => (a.culture < b.culture ? -1 : 1)),
+    },
+  }
+}
+
+const sortValue = (row: Row, by: (typeof SORT_FIELDS)[number]): string =>
+  by === 'name'
+    ? (row.name ?? '').toLowerCase()
+    : by === 'path'
+      ? row.path
+      : by === 'sortOrder'
+        ? String(row.held?.sortOrder ?? 0)
+        : DbDate.toDb((by === 'createDate' ? row.create_date : row.version_date) as Date)
+
+/** Whether an item holds every word of `text`, by the rules the index is written and read by. */
+async function holdsWords(db: Db, text: string): Promise<(item: HeldItem) => boolean> {
+  const terms = searchTerms(text)
+  const unsearchable = await hiddenElementProperties(db, false)
+  const words = await dictionaryWords(db)
+  return ({ node, doc }) => {
+    const named = doc.variants.filter((v) => v.culture !== null && v.name !== '')
+    const versions = named.length > 0 ? named : [{ culture: null, name: node.text ?? '' }]
+    return versions.some(({ culture, name }) => {
+      const read = words(culture)
+      const held = searchWords(
+        [
+          name,
+          ...doc.values
+            .filter(
+              (v) =>
+                (v.culture === null || v.culture.toLowerCase() === culture?.toLowerCase()) &&
+                !unsearchable(doc.contentTypeKey, v.alias),
+            )
+            .flatMap((v) => valueText(v.value, unsearchable).map((each) => read(each) ?? each)),
+        ].join(' '),
+      )
+      return terms.every((term) => held.some((word) => word.startsWith(term)))
+    })
+  }
+}
+
+/** A clause asked of the workspace's own values, as the statement asks it of Main's. */
+function valueMatches(
+  values: readonly DocumentValue[],
+  op: PropertyOp,
+  wanted: unknown,
+  storage: ValueStorageTypeName,
+): boolean {
+  const kept = values.flatMap(({ value }): Array<string | number> => {
+    if (value === null || value === undefined) return []
+    if (storage === 'Integer')
+      return [typeof value === 'boolean' ? Number(value) : Math.trunc(Number(value))]
+    if (storage === 'Decimal') return [Number(value)]
+    if (storage === 'Date') {
+      const date = value instanceof Date ? value : dateFromText(String(value))
+      return date ? [DbDate.toDb(date)] : []
+    }
+    return [(typeof value === 'string' ? value : JSON.stringify(value)).toLowerCase()]
+  })
+  const has = kept.some((value) => value !== '')
+  if (op === 'exists') return has
+  if (op === 'empty') return !has
+  const to = typeof wanted === 'string' && storage !== 'Date' ? wanted.toLowerCase() : wanted
+  if (op === 'contains') return kept.some((value) => String(value).includes(String(to)))
+  const right = to as string | number
+  if (op === 'ne') return !kept.some((value) => value === right)
+  return kept.some((value) =>
+    op === 'eq'
+      ? value === right
+      : op === 'gt'
+        ? value > right
+        : op === 'gte'
+          ? value >= right
+          : op === 'lt'
+            ? value < right
+            : value <= right,
+  )
+}
+
+/** Main's content types, and a workspace's own copies of them. `ct` and `tn` are the type's rows. */
+const typesSeen = (workspace: number | undefined) =>
+  workspace === undefined
+    ? sql<boolean>`tn.node_object_type = ${ObjectTypes.DocumentType}`
+    : sql<boolean>`(tn.node_object_type = ${ObjectTypes.DocumentType} or
+        (tn.node_object_type = ${ObjectTypes.WorkspaceDocumentType} and ct.workspace_id = ${workspace}
+          and ct.retired_at is null))`
 
 /** `left LIKE pattern`, with `\` escaping the pattern's wildcards as `escapeLike` writes them. */
 const like = (left: Expression<unknown>, pattern: string) =>
@@ -584,6 +827,7 @@ async function propertyTarget(
   typeIds: number[] | undefined,
   scope: QueryScope,
   op: PropertyOp,
+  workspace?: number,
 ): Promise<PropertyTarget> {
   const owners = typeIds ? await withCompositions(db, typeIds) : undefined
   const rows = await db.q
@@ -594,7 +838,7 @@ async function propertyTarget(
     .select(['pt.id', 'pt.unique_id', 'dt.db_type', 'dt.editor_alias'])
     .where((eb) => eb(eb.fn('lower', ['pt.alias']), '=', eb.fn('lower', [eb.val(alias)])))
     .where('pt.retired_at', 'is', null)
-    .where('tn.node_object_type', '=', ObjectTypes.DocumentType)
+    .where(typesSeen(workspace))
     .$if(owners !== undefined, (qb) => qb.where('pt.content_type_id', 'in', owners as number[]))
     .execute()
   if (rows.length === 0)
@@ -664,6 +908,7 @@ function comparable(value: unknown, storage: ValueStorageTypeName, alias: string
 async function keysByIds(
   db: Db,
   rows: ReadonlyArray<{ path: string }>,
+  workspace?: number,
 ): Promise<Map<number, { key: string; name: string }>> {
   const ids = new Set<number>()
   for (const row of rows)
@@ -673,6 +918,12 @@ async function keysByIds(
     }
   const map = new Map<number, { key: string; name: string }>()
   const all = [...ids]
+  if (workspace !== undefined) {
+    const nodes = new NodeRepository(db, { workspace })
+    for (const node of await nodes.namedIn(await nodes.byIds(all), workspace))
+      map.set(node.id, { key: node.key.toLowerCase(), name: node.text ?? '' })
+    return map
+  }
   for (let i = 0; i < all.length; i += 500) {
     const chunk = all.slice(i, i + 500)
     const found = await db.q
@@ -701,9 +952,9 @@ function chainOf(
   return [...ancestors.filter(Boolean), String(key).toLowerCase()]
 }
 
-async function toItems(db: Db, rows: readonly Row[]): Promise<QueryItem[]> {
+async function toItems(db: Db, rows: readonly Row[], workspace?: number): Promise<QueryItem[]> {
   if (rows.length === 0) return []
-  const keys = await keysByIds(db, rows)
+  const keys = await keysByIds(db, rows, workspace)
   const ids = rows.map((r) => Number(r.id))
   const cultures = await db.q
     .selectFrom('document_culture_variation as dcv')
@@ -716,7 +967,15 @@ async function toItems(db: Db, rows: readonly Row[]): Promise<QueryItem[]> {
   const iso = (value: unknown) => (DbDate.fromDb(value) ?? new Date(0)).toISOString()
   return rows.map((row) => {
     const trashed = fromDbBool(row.trashed)
-    const own = cultures.filter((c) => Number(c.node_id) === Number(row.id))
+    const own =
+      row.held?.cultures ??
+      cultures
+        .filter((c) => Number(c.node_id) === Number(row.id))
+        .map((c) => ({
+          culture: String(c.iso_code),
+          name: String(c.name ?? ''),
+          state: stateOf(fromDbBool(c.published), fromDbBool(c.edited), trashed),
+        }))
     const path = String(row.path)
       .split(',')
       .map(Number)
@@ -731,15 +990,7 @@ async function toItems(db: Db, rows: readonly Row[]): Promise<QueryItem[]> {
       state: stateOf(fromDbBool(row.published), fromDbBool(row.edited), trashed),
       createDate: iso(row.create_date),
       updateDate: iso(row.version_date),
-      ...(own.length > 0
-        ? {
-            cultures: own.map((c) => ({
-              culture: String(c.iso_code),
-              name: String(c.name ?? ''),
-              state: stateOf(fromDbBool(c.published), fromDbBool(c.edited), trashed),
-            })),
-          }
-        : {}),
+      ...(own.length > 0 ? { cultures: own } : {}),
     }
   })
 }

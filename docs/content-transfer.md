@@ -555,9 +555,9 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
 - **It is undone** by `crombolo revert <change>`, once published. `site revert` and `site runs` have only the imports written straight
   into Main: a new site's first content, and those of a release before 0.118.0. So `site revert --last` never undoes one of these.
 - **What is named once it is published** is the running servers that wait for a restart, as for `workspace publish`.
-- **What no change holds** is named and left out: `crombolo.config.ts`, `package.json`, the site's own server code outside
-  `components/`, public files, member types and workflows. `site deploy` brings those.
-- **`site deploy`** publishes its change at once, as whoever deploys, then writes what no change holds and restarts. Where a
+- **What an import puts in no change** is named and left out: `crombolo.config.ts`, `package.json`, the site's own server code outside
+  `components/`, public files, member types and workflows. The files are left out only until `1220` and `1221`.
+- **`site deploy`** publishes its change at once, as whoever deploys, then writes what an import puts in no change and restarts. Where a
   workflow covers it, or the publish is refused, the change waits, nothing is live or restarted, and it exits with an error that
   names the change. With a workspace named it goes into that and stops.
 - **A site before 0.118.0** has no `import-into-change` in its discovery. `site apply` and `site import` to it are refused, and

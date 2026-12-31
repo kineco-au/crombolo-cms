@@ -3630,11 +3630,12 @@ export async function createServer(
     },
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
-    mayStage: (principal, workspace) => importRights(principal, workspace),
+    mayStage: (principal, workspace, publishesOwn) =>
+      importRights(principal, workspace, publishesOwn),
     workspaceOnly: () => config.mainWorkspaceOnly === true,
     // Story 785: the publishing request's page operations, in Main or a workspace.
-    documents: (workspace) =>
-      workspace ? core.operations.documentsIn(workspace) : core.operations.documents,
+    documents: (workspace, toAsk) =>
+      workspace ? core.operations.documentsIn(workspace, toAsk) : core.operations.documents,
     elements: (workspace) => core.operations.elementsIn(workspace),
     nodeState: core.schema.nodeState,
     schema: () => workspaceSchema,
@@ -3844,9 +3845,21 @@ export async function createServer(
   const mayBringCode = (principal: Principal) =>
     (serverOptions.besideSite === true && config.cliAccess === 'open') ||
     may(principal, RemotePermissions.InstallCode)
+  /** Story 1120: whether a CI job's rule lets it deploy, and so publish the change its deploy makes. */
+  const mayDeploy = (principal: Principal) =>
+    principal.ci !== undefined &&
+    [
+      RemotePermissions.Push,
+      ...(config.remote.protected ? [RemotePermissions.PushProtected] : []),
+      RemotePermissions.ApplyTypes,
+      RemotePermissions.InstallCode,
+    ].every((right) => may(principal, right))
   /** Story 695: why this person may not send or merge an import's locked workspace, if not. */
-  const importRights = async (principal: Principal, workspace: Workspace) => {
-    if (!mayApplyChanges(principal, config.applyChangesBy, may))
+  const importRights = async (principal: Principal, workspace: Workspace, publishesOwn = false) => {
+    if (
+      !mayApplyChanges(principal, config.applyChangesBy, may) &&
+      !(publishesOwn && mayDeploy(principal))
+    )
       return 'This needs "Apply changes from another copy of the site".'
     const code = (await new WorkspaceFileRepository(db).changes(workspace.id)).some(
       (change) => change.path.startsWith('components/') || change.path.startsWith('site/'),
@@ -8614,6 +8627,7 @@ export async function createServer(
         const response = await folderAction('forms', action, request, {
           componentsDir: place.componentsDir,
           writable: place.writable,
+          inWorkspace: place.inWorkspace,
           onChanged:
             !place.inWorkspace && config.schemaStore
               ? async () => {

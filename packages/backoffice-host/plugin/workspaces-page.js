@@ -34,6 +34,7 @@ import {
   mergeRows,
   PALETTE,
   PALETTE_NAMES,
+  readAlone,
   whoSees,
   workspaceFacts,
   workspacesApi,
@@ -55,12 +56,12 @@ import { recordToggles, recordWords, shownRecords } from './workspace-records-mo
 import {
   APPROVED_LABEL,
   CHANGE_LABEL,
-  PUBLISH_LABEL,
+  offersUndo,
   VIEW_REQUEST,
 } from './workspace-request-model.js'
 import './workspace-notifications.js'
 import './workspace-scheduling.js'
-import { readsAsk, withAsk } from './workspace-scheduling-model.js'
+import { keptAsk, readsAsk, withAsk } from './workspace-scheduling-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   atWorkspaces,
@@ -225,8 +226,22 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
   }
 
+  /** Story 1211: which of those Main lists may only be asked for, each read alone. */
+  async #listAsks() {
+    const listed = this.#workspaces
+    const theirs = workspacesOnly(listed).filter((w) => w.state === 'open' && w.member)
+    const alone = new Map(
+      (await Promise.all(theirs.map(readAlone))).map((view) => [view?.key, view]),
+    )
+    if (listed !== this.#workspaces) return
+    this.#workspaces = listed.map((w) => withAsk(w, alone.get(w.key)))
+    this.requestUpdate()
+  }
+
+  #withAsk = keptAsk()
+
   #view() {
-    return withAsk(
+    return this.#withAsk(
       this.#workspaces.find((w) => w.key === this._chosen),
       this._detail?.alone,
     )
@@ -243,6 +258,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       if (key && key !== 'main') void this.#published(key)
       this._detail = { members: [], changes: [] }
       this._merge = undefined
+      void this.#listAsks()
       return
     }
     // Story 1149: one with no workspace has its page among the changes, and its request is followed here.
@@ -312,7 +328,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 <strong>${change.name}</strong>
                 <span class="hint">${changeWords(change)}</span>
                 ${
-                  view.member && !view.requested && change.key
+                  offersUndo(view, change)
                     ? html`<button
                         type="button"
                         class="link"
@@ -561,11 +577,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               look="primary"
               color="positive"
               compact
-              label=${`${PUBLISH_LABEL} ${row.name}`}
+              label=${`${row.label} ${row.name}`}
               title=${row.merge.why}
               ?disabled=${!row.merge.enabled}
               @click=${() => showWorkspace(row.key, 'publish')}
-            >${PUBLISH_LABEL}</uui-button>
+            >${row.label}</uui-button>
           </uui-table-cell>
         </uui-table-row>`,
       )}

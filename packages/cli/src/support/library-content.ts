@@ -83,8 +83,8 @@ export async function showLibraryItem(io: Io, ref: string, workspace?: string) {
 }
 
 /** The Library place `find --under` or `--parent` names, by key; undefined for the top. */
-export async function libraryScope(site: { db: Db }, ref: string | undefined) {
+export async function libraryScope(site: { db: Db }, ref: string | undefined, workspace?: number) {
   if (ref === undefined || isLibraryTop(ref)) return undefined
-  const node = await resolveLibrary(site.db, ref)
+  const node = await resolveLibrary(site.db, ref, workspace)
   return node?.key
 }

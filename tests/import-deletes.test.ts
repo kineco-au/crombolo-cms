@@ -400,7 +400,9 @@ export const card = blockType({
       pages: 3,
       livePages: 1,
     })
-    expect(about(NOTICE_VIEW)?.loses).toBe('No pages')
+    // Nothing is made of its type, so nobody is asked (story 1166).
+    expect(about(NOTICE_VIEW)).toBeUndefined()
+    expect(about(LONE)).toBeDefined()
     expect(about(LONE)?.loses).toBeUndefined()
     const listed = (await (
       await s.ok(
@@ -427,6 +429,99 @@ export const card = blockType({
     )
     const moved = await (await s.send('GET', `${s.workspaces}/${key}/publish`)).text()
     expect(moved).not.toContain('lose their template')
+  }, 30_000)
+
+  test('a template removed is asked about unless it is of a type nothing is made of', async () => {
+    const block = (
+      name: string,
+    ) => `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const ${name} = blockType({
+  name: '${name}',
+  properties: { words: { type: textstring, name: 'Words' } },
+})
+`
+    const view = (name: string) => `components/content-types/${name}.tsx`
+    const blocks = ['inMain', 'inThis', 'inAnother', 'nowhere']
+    const s = await site({
+      files: {
+        ...Object.fromEntries(
+          blocks.flatMap((name) => [
+            [`components/content-types/${name}.type.ts`, block(name)],
+            [view(name), 'export default () => <p />\n'],
+          ]),
+        ),
+        'components/data-types/parts.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+${blocks.map((name) => `import { ${name} } from '../content-types/${name}.type.ts'`).join('\n')}
+
+export const parts = dataType({
+  name: 'Parts',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [${blocks.map((name) => `{ element: ${name} }`).join(', ')}],
+})
+`,
+        'components/content-types/board.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { parts } from '../data-types/parts.type.ts'
+
+export const board = pageType({
+  name: 'Board',
+  allowAtRoot: true,
+  properties: { parts: { type: parts, name: 'Parts' } },
+})
+`,
+        [view('board')]: 'export default () => <main />\n',
+        [view('aside')]: 'export default () => <aside />\n',
+      },
+    })
+    const types = new ContentTypeRepository(s.h.server.db)
+    const keyOf = async (alias: string) => (await types.byAlias(alias))?.key as string
+    const boardWith = async (alias: string, workspace: string) => {
+      const contentKey = crypto.randomUUID()
+      const value = {
+        layout: { 'Umbraco.BlockList': [{ contentKey }] },
+        contentData: [
+          {
+            key: contentKey,
+            contentTypeKey: await keyOf(alias),
+            values: [{ alias: 'words', culture: null, segment: null, value: 'In a block' }],
+          },
+        ],
+        settingsData: [],
+        expose: [{ contentKey, culture: null, segment: null }],
+      }
+      const body = {
+        documentType: { id: await keyOf('board') },
+        template: null,
+        parent: null,
+        values: [{ alias: 'parts', culture: null, segment: null, value }],
+        variants: [{ culture: null, segment: null, name: `With ${alias}` }],
+      }
+      await s.ok(await s.send('POST', `${V1}/document`, body, workspace))
+    }
+    const opened = async (name: string) =>
+      (
+        (await (await s.ok(await s.send('POST', s.workspaces, { name }))).json()) as {
+          key: string
+        }
+      ).key
+    const published = await opened('Published')
+    await boardWith('inMain', published)
+    await s.ok(await s.send('POST', `${s.workspaces}/${published}/publish`, {}))
+    const key = await opened('Tidy')
+    await boardWith('inThis', key)
+    await boardWith('inAnother', await opened('Another'))
+    const workspace = await new WorkspaceRepository(s.h.server.db).byKey(key)
+    const files = new WorkspaceFileRepository(s.h.server.db)
+    const removed = [...blocks, 'aside', 'notice']
+    for (const name of removed) await files.write(workspace?.id as number, view(name), null)
+    const { toAccept } = (await (
+      await s.ok(await s.send('GET', `${s.workspaces}/${key}/publish`))
+    ).json()) as { toAccept: Array<{ id: string }> }
+    const asked = removed.filter((name) =>
+      toAccept.some(({ id }) => id === `file-removed:${view(name)}`),
+    )
+    expect(asked).toEqual(['inMain', 'inThis', 'inAnother', 'aside'])
   }, 30_000)
 
   test('published at once it is not, until what it takes away is accepted', async () => {

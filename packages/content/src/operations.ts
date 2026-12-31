@@ -64,7 +64,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
-import { mayOpenPage } from './access-pages.ts'
+import { closedInBin, mayOpenPage, openInBin } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
@@ -388,6 +388,7 @@ export type PublicAccessStatus =
 
 const NOT_FOUND = 'The document could not be found.'
 const NOT_IN_BIN = 'The document is not in the recycle bin'
+const NONE_IN_BIN = `${NOT_IN_BIN}.`
 const STALE =
   'Someone else changed this page after you opened it. Your changes have not been saved; copy what you need, then reload the page to see theirs.'
 const REVISION_REQUIRED =
@@ -1825,6 +1826,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
+      if (options_.fromBin && (await closedInBin(db, actor, key)))
+        return refuse('notFound', 404, NOT_FOUND)
       // A workspace takes nothing out of a bin; in Main what was deleted goes, with all that went with it.
       const act = workspace === undefined ? 'remove' : 'change'
       const binned = await binRefusal(actor, [key], act)
@@ -1860,7 +1863,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return { ok: true }
     },
 
-    async emptyBin(actor: Actor): Promise<Result<{ deleted: number }>> {
+    /** Deletes what is in the bin and the actor may open; `stays` is how many more there are. */
+    async emptyBin(actor: Actor): Promise<Result<{ deleted: number; stays: number }>> {
       if (workspace !== undefined)
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
       if (!(await permits(actor, 'emptyBin', 'bin'))) return forbidden()
@@ -1869,10 +1873,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const deleted = await heldByAccess(actor, () =>
         commit(
           actor,
-          async (tx) => {
-            const roots = await tx.trashedRoots()
+          async (tx, txDb) => {
+            const all = await tx.trashedRoots()
+            const roots = await openInBin(txDb, actor, all)
             const keys = await branchKeys(db, roots)
-            return { gone: await deleteTogether(tx, roots), keys }
+            const stays = all.length - roots.length
+            return { gone: await deleteTogether(tx, roots), keys, stays }
           },
           ({ gone, keys }): DocumentEvent[] => [
             ...gone.map((node): DocumentEvent => ({ type: 'deleted', ...node, fromBin: true })),
@@ -1882,7 +1888,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       )
       if (isRefusal(deleted)) return deleted
       changed()
-      return { ok: true, deleted: deleted.gone.length }
+      return { ok: true, deleted: deleted.gone.length, stays: deleted.stays }
     },
 
     /**
@@ -1936,6 +1942,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       { orTop = false }: { orTop?: boolean } = {},
     ): Promise<Result<{ change?: MadeChange }>> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
+      if (await closedInBin(db, actor, key)) return refuse('notFound', 404, NONE_IN_BIN)
       const original = await repo.originalParent(key)
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
@@ -1979,8 +1986,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           [key],
           [],
         )
-        if (result === 'notFound')
-          return refuse('notFound', 404, 'The document is not in the recycle bin.')
+        if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
         if (result === 'invalid')
           return refuse(
             'invalid',

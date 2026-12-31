@@ -12,14 +12,15 @@ import {
   fatesOf,
   leftWithout,
   NodeRepository,
+  type NodeRow,
   nodePlaces,
   type PageAccess,
   type PageUsing,
   usesOf,
   usingOf,
 } from '@crombolo/data'
-import type { Actor } from './actor.ts'
-import { mayAt, mayChangeMedia } from './policy.ts'
+import type { Actor, MediaActor } from './actor.ts'
+import { mayAt, mayChangeMedia, opensAt } from './policy.ts'
 import type { MergeFinding, MergePlan } from './workspace-merge.ts'
 
 /** Whether an actor may open a page, by its key: only a user is held to their pages. */
@@ -36,6 +37,38 @@ export function mayOpenPage(
     const place = (await nodePlaces(db, [node], workspace)).get(node.id)
     return place !== undefined && mayAt(actor.principal, [D.Read], place.chain, place.trashed)
   }
+}
+
+const TREES: Record<string, Parameters<typeof opensAt>[1]> = {
+  [ObjectTypes.Document]: 'document',
+  [ObjectTypes.Media]: 'media',
+  [ObjectTypes.Element]: 'element',
+  [ObjectTypes.ElementContainer]: 'element',
+}
+
+/** Of what is in the recycle bin, what this actor may open. */
+export async function openInBin(
+  db: Db,
+  actor: Actor | MediaActor,
+  binned: readonly NodeRow[],
+): Promise<NodeRow[]> {
+  if (actor.kind !== 'user') return [...binned]
+  const places = await nodePlaces(db, binned)
+  return binned.filter((node) => {
+    const [tree, place] = [TREES[node.objectType ?? ''], places.get(node.id)]
+    return !tree || (place && opensAt(actor.principal, tree, place.chain, place.trashed))
+  })
+}
+
+/** Whether something is in the recycle bin where this actor may not open it. */
+export async function closedInBin(
+  db: Db,
+  actor: Actor | MediaActor,
+  key: string,
+): Promise<boolean> {
+  if (actor.kind !== 'user') return false
+  const node = await new NodeRepository(db).byKey(key)
+  return node?.trashed === true && (await openInBin(db, actor, [node])).length === 0
 }
 
 /** The same of a page or a media folder, whose children have an order. */

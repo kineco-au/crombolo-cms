@@ -59,6 +59,7 @@ import {
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
+import { closedInBin, openInBin } from './access-pages.ts'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { type InBinAct, InBinError, inBinRefusal } from './in-bin.ts'
@@ -367,6 +368,7 @@ export interface MediaChange {
 
 const NOT_FOUND = 'The media item could not be found.'
 const NOT_IN_BIN = 'The media item is not in the recycle bin'
+const NONE_IN_BIN = `${NOT_IN_BIN}.`
 interface MediaGone {
   paths: string[]
   kept: string[]
@@ -1399,6 +1401,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (deleting.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       if (!(await permits(actor, deleting.fromBin ? 'bin' : key, { branch: true })))
         return forbidden()
+      if (deleting.fromBin && (await closedInBin(db, actor, key)))
+        return refuse('notFound', 404, NOT_FOUND)
       const binned = await binRefusal(actor, [key], removing)
       if (binned) return binned
       const queued = await queueWhenLarge(actor, [node], deleting.inline, MEDIA_JOBS.delete, {
@@ -1428,6 +1432,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       return { ok: true }
     },
 
+    /** Deletes what is in the bin and the actor may open; `stays` is how many more there are. */
     async emptyBin(
       actor: MediaActor,
       run: {
@@ -1436,22 +1441,25 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         /** A background job's: deleted a chunk at a time, saying how far it has got. */
         progress?: (done: number, total: number) => Promise<void>
       } = {},
-    ): Promise<Result<{ deleted: number; queued?: string }>> {
+    ): Promise<Result<{ deleted: number; stays: number; queued?: string }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       await finishDeleting()
-      const listed = await repo.trashedRoots()
+      const all = await repo.trashedRoots()
+      const listed = await openInBin(db, actor, all)
+      const stays = all.length - listed.length
+      // Whoever may empty it and open one item in it may open them all, so a job needs no list.
       const queued = await queueWhenLarge(actor, listed, run.inline, MEDIA_JOBS.emptyBin, {
         permanently: run.permanently === true,
       })
-      if (queued) return { ok: true, deleted: 0, queued }
+      if (queued) return { ok: true, deleted: 0, stays, queued }
       if (run.progress) {
         const deleted = await emptyInChunks(actor, listed, run.progress, run)
-        return { ok: true, deleted: deleted.length }
+        return { ok: true, deleted: deleted.length, stays }
       }
       const { gone } = await commitDeleting(
         actor,
         async (tx, txDb) => {
-          const roots = await tx.trashedRoots()
+          const roots = await openInBin(txDb, actor, await tx.trashedRoots())
           const undone = await undoable(actor, tx, txDb, roots)
           const files = await filesOf(txDb, roots, run.permanently ? new Set() : undone)
           const keys = await branchKeys(txDb, roots)
@@ -1472,7 +1480,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         ],
         ({ gone }) => branches(gone),
       )
-      return { ok: true, deleted: gone.length }
+      return { ok: true, deleted: gone.length, stays }
     },
 
     /**
@@ -1544,6 +1552,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       run: { inline?: boolean; orTop?: boolean } = {},
     ): Promise<Result<{ queued?: string; change?: MadeChange }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
+      if (await closedInBin(db, actor, key)) return refuse('notFound', 404, NONE_IN_BIN)
       const before = await nodes.byKey(key)
       const nested = await binRefusal(actor, [key], 'remove')
       if (nested) return nested
@@ -1581,8 +1590,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         () => (before ? branches([before]) : { keys: [key], moved: [] }),
       ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
       if (typeof result !== 'string') return result
-      if (result === 'notFound')
-        return refuse('notFound', 404, 'The media item is not in the recycle bin.')
+      if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
       if (result === 'invalid')
         return refuse('invalid', 400, 'The restore target does not exist or is in the recycle bin.')
       return { ok: true }

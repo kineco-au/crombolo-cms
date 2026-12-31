@@ -9,6 +9,7 @@ import {
   scheduling,
   settle,
   signIn,
+  someoneIn,
   test,
   workspaceControl,
 } from './fixtures.ts'
@@ -16,24 +17,6 @@ import {
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
-
-/** Someone in the built-in group with this alias. */
-async function someoneIn(page: Page, alias: string, name: string) {
-  const { items } = (await (await page.request.get(`${API}/user-group?take=100`)).json()) as {
-    items: Array<{ id: string; alias: string }>
-  }
-  const group = items.find((g) => g.alias === alias) as { id: string }
-  const email = `${Math.random().toString(36).slice(2, 9)}@example.com`
-  const created = await page.request.post(`${API}/user`, {
-    data: { kind: 'Default', email, userName: email, name, userGroupIds: [group] },
-  })
-  expect(created.status(), await created.text()).toBe(201)
-  const key = created.headers()['umb-generated-resource'] as string
-  const { resetPassword } = (await (
-    await page.request.post(`${API}/user/${key}/reset-password`)
-  ).json()) as { resetPassword: string }
-  return { login: email, password: resetPassword }
-}
 
 /** A workspace with a page made in it. */
 async function withPage(page: Page, name: string): Promise<string> {
@@ -68,8 +51,6 @@ test('a workspace is requested, withdrawn, sent back and published', async ({
   const shot = async (who: Page, name: string) => {
     if (SHOTS) await who.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
   }
-  // The Inbox asks for the forms of whoever may not read their entries, too.
-  diagnostics.allowed.push('/crombolo/crombolo/api/form-entries')
   await signIn(page)
   const people = {
     maya: await someoneIn(page, 'writer', unique('Maya')),
@@ -92,7 +73,7 @@ test('a workspace is requested, withdrawn, sent back and published', async ({
     (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
     { key: workspace, name: NAME },
   )
-  await maya.goto('/crombolo/section/content/changes')
+  await maya.goto('/crombolo/section/content')
   await settle(maya)
   await workspaceControl(maya, 'Request to publish').click()
   await expect(maya).toHaveURL(new RegExp(`workspace=${workspace}`))

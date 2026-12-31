@@ -51,11 +51,12 @@ export async function answerContentQuery(
   db: Db,
   scope: QueryScope,
   body: unknown,
+  workspace?: number,
 ): Promise<Response> {
   const parsed = parseContentQuery(body)
   if (!parsed.ok) return badQuery(parsed.problems)
   try {
-    return Response.json(await queryDocuments(db, parsed.query, scope))
+    return Response.json(await queryDocuments(db, parsed.query, scope, { workspace }))
   } catch (error) {
     if (error instanceof ContentQueryRefused) return badQuery([error.message])
     throw error

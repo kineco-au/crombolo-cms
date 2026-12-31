@@ -69,10 +69,16 @@ const SECTIONS: Record<AppAlias, string> = {
   tables: 'Custom tables',
 }
 
-/** Checks each site's sign-in for the command, and has it act as the person found. */
-export async function gate(command: BaseCommand, dirs: readonly string[]): Promise<void> {
+/**
+ * Checks each site's sign-in for the command, and has it act as the person found. `access` is what
+ * it needs, where what it was asked needs more than it declares.
+ */
+export async function gate(
+  command: BaseCommand,
+  dirs: readonly string[],
+  access = (command.constructor as CommandClass).access ?? 'site',
+): Promise<void> {
   const declared = command.constructor as CommandClass
-  const access = declared.access ?? 'site'
   if (access === 'none') return
   const what = namedCommand(declared, command.id)
   const token = setting('CROMBOLO_TOKEN')?.trim() || undefined

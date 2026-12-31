@@ -224,7 +224,7 @@ export async function binList(
     items: await rowsOf(db, kind, found.slice(skip, skip + take), asked),
     total: found.length,
     hidden: wanted ? 0 : all.length - theirs.size,
-    may: { empty: canChange(asked) && all.length > 0 && mayInBin(person, kind).empty },
+    may: { empty: canChange(asked) && theirs.size > 0 && mayInBin(person, kind).empty },
   }
 }
 

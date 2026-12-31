@@ -52,8 +52,7 @@ Deja que despliegue un trabajo de la rama `main` de tu repositorio. Demuestra qu
 ```sh
 bunx crombolo remote trust add --profile production --name Deploys --provider github \
   --repository you/riverside-bakery --branch main \
-  --may push --may push-protected --may apply-types --may install-code \
-  --may apply-changes
+  --may push --may push-protected --may apply-types --may install-code
 ```
 
 > Verás `added  Deploys: GitHub you/riverside-bakery branch main`, después lo que puede hacer, y `never used`.
