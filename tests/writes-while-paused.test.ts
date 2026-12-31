@@ -1,5 +1,6 @@
 /** Story 1028: while editing is paused nothing an editor does writes, wherever it is done. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { typeTemplateKey } from '@crombolo/core'
 import { currentSchemaState, type Db, pauseWrites, resumeWrites } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
@@ -215,4 +216,86 @@ for (const place of PLACES)
           await s.close()
         }
       }, 60_000)
+  })
+
+/** Story 1239: what the Management API writes of the site's code and words, by where it is asked. */
+const FILES: ReadonlyArray<[string, string, string, string]> = [
+  ['a stylesheet', 'stylesheet', 'paused.css', 'p { color: red }'],
+  ['a script', 'script', 'paused.js', 'export const one = 1'],
+  ['a component', 'partial-view', 'paused.tsx', 'export default () => <p>Part</p>'],
+]
+for (const place of PLACES)
+  describe(`code and words in ${place} while editing is paused (${dialectUnderTest}, story 1239)`, () => {
+    let t: TypeSite
+    let workspace: string | undefined
+    let word: string
+    const template = () => `/template/${typeTemplateKey(t.type)}`
+
+    beforeAll(async () => {
+      t = await typeSite('with a template')
+      const { s } = t
+      workspace = place === 'Main' ? undefined : await s.opened('Here')
+      for (const [, path, name, content] of FILES)
+        await s.ok('POST', `/${path}`, { name, content, parent: null }, workspace)
+      word = s.keyOf(
+        await s.ok(
+          'POST',
+          '/dictionary',
+          { name: 'Kept', parent: null, translations: [] },
+          workspace,
+        ),
+      )
+      await closeChanges(s)
+      await fileTakenIn(s)
+      await pauseWrites(s.db, { reason: 'a restore' })
+    }, 60_000)
+    afterAll(() => t?.s.close())
+
+    const refused = (says: string, asked: () => [string, string, unknown?]) =>
+      test(says, async () => {
+        const [method, path, body] = asked()
+        const wrong = await whilePaused(t.s, () => t.s.send(method, path, body, workspace))
+        expect(wrong).toEqual([])
+      })
+
+    refused('its template saved', () => [
+      'PUT',
+      template(),
+      { name: 'kept', alias: 'kept', content: 'export default () => <p>New</p>' },
+    ])
+    refused('its template deleted', () => ['DELETE', template()])
+    for (const [says, path, name, content] of FILES) {
+      const at = `/${path}/${encodeURIComponent(`/${name}`)}`
+      refused(`${says} made`, () => [
+        'POST',
+        `/${path}`,
+        { name: `new-${name}`, content, parent: null },
+      ])
+      refused(`${says} saved`, () => ['PUT', at, { content: `${content}\n` }])
+      refused(`${says} renamed`, () => ['PUT', `${at}/rename`, { name: `other-${name}` }])
+      refused(`${says} deleted`, () => ['DELETE', at])
+    }
+    refused('a dictionary item made', () => [
+      'POST',
+      '/dictionary',
+      { name: 'New', parent: null, translations: [] },
+    ])
+    refused('a dictionary item saved', () => [
+      'PUT',
+      `/dictionary/${word}`,
+      { name: 'Other', translations: [] },
+    ])
+    refused('a dictionary item moved', () => ['PUT', `/dictionary/${word}/move`, { target: null }])
+    refused('a dictionary item deleted', () => ['DELETE', `/dictionary/${word}`])
+    refused('a language made', () => [
+      'POST',
+      '/language',
+      {
+        name: 'French',
+        isoCode: 'fr',
+        isDefault: false,
+        isMandatory: false,
+        fallbackIsoCode: null,
+      },
+    ])
   })
