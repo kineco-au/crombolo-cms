@@ -2335,6 +2335,23 @@ export class ContentTypeRepository {
     return out
   }
 
+  /** Lets another type have this one's alias, until this one is saved with its new one (story 1251). */
+  async letGoOfAlias(key: string): Promise<void> {
+    const node = await this.#nodes.byKey(this.#workspace ? this.#stored(key) : key)
+    if (!node) return
+    const row = await this.#db.q
+      .selectFrom('content_type')
+      .select('alias')
+      .where('node_id', '=', node.id)
+      .executeTakeFirst()
+    if (!row) return
+    await this.#db.q
+      .updateTable('content_type')
+      .set({ alias: heldAlias(String(row.alias), node.id) })
+      .where('node_id', '=', node.id)
+      .execute()
+  }
+
   /** Several aggregates at once, in the order asked, read in as many statements as one. */
   async byKeys(keys: readonly string[]): Promise<ContentTypeAggregate[]> {
     if (keys.length === 0) return []
