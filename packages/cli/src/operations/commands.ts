@@ -85,6 +85,8 @@ import {
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
+  definitionsNotReady,
+  definitionsOvertaken,
   draftsToMove,
   exportMembers,
   exportSite,
@@ -808,8 +810,12 @@ export async function upgradeFix(
   try {
     const losing = await groupsLosingIn(db)
     await installDatabase(db, config, chains)
+    const waits = await definitionsNotReady(db, config)
+    if (waits) throw new CommandError(waits)
+    const overtaken = definitionsOvertaken(config)
     const fix = await runFix(db, loadWithFormsBefore(config), syncNode(), {
       ...(await checkOptions()),
+      overtaken,
       by: config.nodeId,
     })
     return {
@@ -990,8 +996,20 @@ export async function upgradeRun(
     const bundlesApplied = bundlesPending
       .filter((bundle) => bundle.pending.length > 0)
       .map((bundle) => ({ id: bundle.id, applied: bundle.pending.map((step) => step.name) }))
+    const waits = await definitionsNotReady(db, config)
+    if (waits)
+      return {
+        ...seen,
+        action: 'refused',
+        backup,
+        frameworkApplied: corePending,
+        bundlesApplied,
+        reasons: [{ kind: 'blocking', message: waits, link: null }],
+      }
+    const overtaken = definitionsOvertaken(config)
     const result = await runUpgrade(db, loaded(), syncNode(), {
       ...(await checkOptions()),
+      overtaken,
       by: config.nodeId,
       policy: config.upgradePolicy,
       force: input.force,

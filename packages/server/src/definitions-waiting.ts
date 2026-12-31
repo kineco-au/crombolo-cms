@@ -1,9 +1,10 @@
 /** Definitions that Main's database has and the site's files don't yet: a change stopped between (story 1097). */
-import { type Db, UnfinishedWorkRepository } from '@crombolo/data'
+import { type Db, Locks, UnfinishedWorkRepository } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
-import { isDefinitionKey } from './definition-tree.ts'
+import { componentDefinitionFiles, isDefinitionKey } from './definition-tree.ts'
 import { filesHands, finishEarlierFiles, MAIN_FILES, type MainFiles } from './main-files.ts'
 import { publicBytesFor } from './public-bytes.ts'
+import { schemaFilesIn } from './schema-transfer.ts'
 
 export interface DefinitionsWaiting {
   files: string[]
@@ -41,3 +42,29 @@ export async function definitionsFinished(
 
 export const waitingSaid = ({ files, why }: DefinitionsWaiting): string =>
   `a change saved earlier isn’t in the site’s files yet, so they are older than what the site has: ${files.join(', ')}.${why ? ` The last try to write them failed: ${why}` : ' Try again in a minute.'}`
+
+/** Why a command that takes the site's definitions in can't yet; what waits is written first. */
+export async function definitionsNotReady(
+  db: Db,
+  config: CromboloConfig,
+): Promise<string | undefined> {
+  const waiting = await db.locks.withLock(Locks.Schema, () => definitionsFinished(db, config))
+  return waiting && `Nothing was applied: ${waitingSaid(waiting)}`
+}
+
+/**
+ * For whoever is about to read the site's definitions: whether another process has changed them
+ * since, asked in the transaction that takes them in. `Schema` keeps none off on SQLite.
+ */
+export function definitionsOvertaken(
+  config: Pick<CromboloConfig, 'schemaDir' | 'componentsDir'>,
+): (tx: Db) => Promise<boolean> {
+  const texts = () => [
+    schemaFilesIn(config.schemaDir),
+    componentDefinitionFiles(config.componentsDir),
+  ]
+  const read = texts()
+  // In this order: a change writes its files, and only then forgets that they waited.
+  return async (tx) =>
+    (await definitionsWaiting(tx)) !== undefined || !Bun.deepEquals(read, texts())
+}

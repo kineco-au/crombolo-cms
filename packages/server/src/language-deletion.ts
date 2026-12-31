@@ -105,6 +105,7 @@ export function languageDeleter(options: {
             db,
             site,
             async (tx, on) => {
+              media.length = 0
               const value = await new LanguageRepository(tx).delete(isoCode, {
                 files: { remove: async (src) => void media.push(src) },
                 seen,

@@ -62,7 +62,7 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
-import { definitionsFinished, definitionsWaiting, waitingSaid } from './definitions-waiting.ts'
+import { definitionsFinished, definitionsOvertaken, waitingSaid } from './definitions-waiting.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
 import { filesHeldBack, holdFilesBack, startedHere } from './schema-follow.ts'
@@ -223,6 +223,7 @@ export async function syncSchemaDirectory(
   config: CromboloConfig,
   node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
   { copied = false, ...options }: Partial<SyncOptions> & { copied?: boolean } = {},
+  tries = 5,
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
@@ -233,6 +234,7 @@ export async function syncSchemaDirectory(
     const waiting = own ? await definitionsFinished(db, config) : undefined
     if (waiting) return emptySyncReport('refused', { reason: waitingSaid(waiting) })
     if (own) await reached('sync:to-read')
+    const overtaken = own ? definitionsOvertaken(config) : undefined
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
@@ -249,16 +251,18 @@ export async function syncSchemaDirectory(
         {
           ...syncOptionsFor(config),
           ...options,
-          ...(own
-            ? { overtaken: async (tx: Db) => (await definitionsWaiting(tx)) !== undefined }
-            : {}),
+          ...(overtaken ? { overtaken } : {}),
         },
       )
     } finally {
       if (report?.action !== 'applied') back?.()
     }
-    // On Postgres a change that a stopped server had sent can land after the lock is free.
-    if (report.overtaken) return syncSchemaDirectory(db, config, node, options)
+    // By another process on SQLite, where the lock is this one's alone, or by what a stopped server
+    // had sent on Postgres, which can land after its lock is free.
+    if (report.overtaken && tries > 1) {
+      await Bun.sleep(50)
+      return syncSchemaDirectory(db, config, node, options, tries - 1)
+    }
     if (
       report.action === 'applied' &&
       config.schemaWritable &&
@@ -395,7 +399,9 @@ export function watchSchema(
     }
     running = true
     try {
-      onReport(await syncSchemaDirectory(db, config, node, { running: true, redirects: true }))
+      const report = await syncSchemaDirectory(db, config, node, { running: true, redirects: true })
+      // Still being changed: whatever changes them has this called again.
+      if (!report.overtaken) onReport(report)
     } catch (error) {
       if (!closed) logger('schema').error('Watching the schema files failed', { error })
     } finally {

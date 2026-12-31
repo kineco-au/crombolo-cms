@@ -306,6 +306,7 @@ function createLocalizationPort(
         if (on) await createSchemaFileWriter(tx, on).writeLanguages()
         return { ok: true as const }
       })
+      if (!saved.ok && saved.status === 409) return { refused: saved.reason }
       if (!saved.ok) throw new Error(saved.reason)
       onChange?.()
     },
@@ -352,7 +353,8 @@ function localizationIn(
           language,
         ])
         const before = by ? await text() : ''
-        await shared.saveLanguage(language)
+        const refused = await shared.saveLanguage(language)
+        if (refused) return refused
         if (!by) return
         await recordEdit(db, by, file(), before, await text())
         if (!all.some((l) => sameIso(l.isoCode, language.isoCode)))

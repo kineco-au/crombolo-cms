@@ -134,8 +134,8 @@ export interface SyncOptions {
   /** Notes a change to how addresses are built, for whoever redirects the old ones (story 952). */
   redirects?: boolean
   /**
-   * Whether a change is in the database that these files are still to be given. Asked in the
-   * transaction, once they are seen to differ from it: then they are refused as `overtaken`.
+   * Whether the site's files are no longer what was read of them, or wait for a change that the
+   * database has. Asked in the transaction, once they differ from it: then it is `overtaken`.
    */
   overtaken?: (tx: Db) => Promise<boolean>
   /** Story 552: groups are defined outside the site, so its group files are not read. */
@@ -203,7 +203,7 @@ export interface SyncReport {
   userGroups?: { created: string[]; updated: string[] }
   /** Story 1255: refused for a user group that names what the site does not have. */
   groupsRefused?: true
-  /** Refused as a change in the database is still to be written to these files. */
+  /** Refused as these files aren't the site's any more, or not yet. */
   overtaken?: true
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
   rehashed?: true
@@ -351,9 +351,14 @@ async function syncOnce(
               },
             })
           const cutOver = preparedHere !== undefined && status === 'current'
-          if (options.overtaken && hash !== current.hash && (await options.overtaken(tx)))
+          if (
+            !options.dryRun &&
+            options.overtaken &&
+            hash !== current.hash &&
+            (await options.overtaken(tx))
+          )
             return emptySyncReport('refused', {
-              reason: 'a change saved earlier isn’t in the site’s files yet',
+              reason: 'the site’s files were being changed while they were read',
               overtaken: true,
             })
           const cmp = workspace ? 1 : compareStates(fileState, current)

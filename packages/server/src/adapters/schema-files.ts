@@ -18,6 +18,7 @@ import {
   updateSchemaStateHash,
   WorkspaceFileRepository,
   type WorkspaceScope,
+  writingIn,
 } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -419,12 +420,19 @@ export function filesNotSaved(error: unknown): PortFailure | undefined {
   return { ok: false, status: 500, reason: NOT_SAVED }
 }
 
+/** Another process changed the site's files while a save was made from them. */
+class FilesChanging extends Error {}
+const CHANGING =
+  'Nothing was changed: the site’s files are being changed by someone or something else. Try again in a moment.'
+const SAVE_TRIES = 5
+
 const refusedWhole = (error: unknown): PortFailure => {
   if (error instanceof NotKept) return error.failure
   if (error instanceof DefinitionWriteError)
     return { ok: false, status: 400, reason: error.message }
   if (error instanceof TemplateRenameClash)
     return { ok: false, status: 409, reason: `Nothing was changed: ${error.message}.` }
+  if (error instanceof FilesChanging) return { ok: false, status: 409, reason: CHANGING }
   const failure = filesNotSaved(error)
   if (failure) return failure
   throw error
@@ -471,16 +479,16 @@ export async function savedWhole<T extends { ok: true }>(
     return db.transaction((tx) => kept(tx, files)).catch((error: unknown) => refusedWhole(error))
   const own = filesHandsOf(files)
   const hands = { steps: { ...own.steps, ...how.hands?.steps } }
-  return db.locks.withLock(Locks.Schema, async () => {
+  const attempt = async (tries: number): Promise<T | PortFailure> => {
     let copy: DefinitionCopy | undefined
     let noted: number | undefined
-    let done: T
+    let done: T | undefined
     try {
       await finishEarlierFiles(db, own)
       if (await filesWaiting(db)) throw new FilesNotSaved('an earlier change waits for its files')
       const site = dirsOf(files)
       copy = copyDefinitions(site)
-      const { dirs, changed } = copy
+      const { dirs, changed, overtaken } = copy
       await reached('definitions:copied')
       let sends = false
       const on: SchemaFiles = {
@@ -507,8 +515,8 @@ export async function savedWhole<T extends { ok: true }>(
         if (changes.length + made.length + gone.length + (also.media?.length ?? 0) === 0)
           return done
         mayWrite(site, changes)
-        // One a stopped server had sent, which landed since: this change was made without it.
-        if (await filesWaiting(tx)) throw new FilesNotSaved('an earlier change waits for its files')
+        // In this order: a change writes its files, and only then forgets that they waited.
+        if ((await filesWaiting(tx)) || overtaken()) throw new FilesChanging()
         if (sends) await keepingFiles(() => files.store?.list())
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
@@ -516,9 +524,13 @@ export async function savedWhole<T extends { ok: true }>(
       }
       done = await holding(() => db.transaction(save))
     } catch (error) {
-      return refusedWhole(error)
+      if (!(error instanceof FilesChanging) || tries <= 1) return refusedWhole(error)
     } finally {
       copy?.close()
+    }
+    if (done === undefined) {
+      await Bun.sleep(50)
+      return attempt(tries - 1)
     }
     if (noted === undefined) return done
     await reached('definitions:committed')
@@ -528,7 +540,8 @@ export async function savedWhole<T extends { ok: true }>(
       await finishWork(on, MAIN_FILES, hands, id)
     })
     return done
-  })
+  }
+  return db.locks.withLock(Locks.Schema, () => attempt(writingIn(db) ? 1 : SAVE_TRIES))
 }
 
 export function createSchemaFileWriter(
