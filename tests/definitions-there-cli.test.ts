@@ -99,7 +99,7 @@ describe(`with --profile (${dialectUnderTest})`, () => {
   })
 
   beforeAll(async () => {
-    s = await site({ files: { [FILE]: CUSTOMER } })
+    s = await site({ files: { [FILE]: CUSTOMER }, cliTokens: true })
     other = await secondServer(s.admin.server)
     listening = Bun.serve({ port: 0, fetch: (request) => s.admin.server.fetch(request) })
     dir = mkdtempSync(join(process.cwd(), 'output', 'definitions-there-'))
