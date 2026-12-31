@@ -751,6 +751,18 @@ export class NodeRepository {
     return rows.map(mapNode)
   }
 
+  /** All that is in Main's recycle bin, at every level. */
+  async binned(objectTypes: readonly string[]): Promise<NodeRow[]> {
+    const rows = await this.#db.q
+      .selectFrom('node')
+      .select(NODE_COLUMNS)
+      .where('trashed', '=', this.#db.dialect.boolValue(true))
+      .where('node_object_type', 'in', [...objectTypes])
+      .where('workspace_id', 'is', null)
+      .execute()
+    return rows.map(mapNode)
+  }
+
   /** The children of a node with a given name in the tree. */
   async childrenNamed(
     parentId: number,

@@ -1,8 +1,14 @@
 /** `recycle-bin empty`: what it would delete, for a person to be asked about, then the deleting. */
 import { hasSection } from '@crombolo/api-management/domain'
-import { mayInLibrary } from '@crombolo/content'
+import { deletableInBin, mayInLibrary } from '@crombolo/content'
 import { normaliseUuid, ROOT_ACCESS } from '@crombolo/core'
-import { currentSchemaState, type Db, DocumentRepository, NodeRepository } from '@crombolo/data'
+import {
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  NodeRepository,
+  type NodeRow,
+} from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
 import { opensInBin } from '../openable.ts'
 import { BIN_ITEMS, BIN_KINDS, BIN_SECTION, type BinKind, binTold, type Opens } from '../undo.ts'
@@ -30,7 +36,7 @@ export interface BinPlan {
   items: BinItem[]
   /** How many were trashed too recently, or at an unknown time. */
   kept: number
-  /** How many whoever asks may not open, which stay. */
+  /** How many whoever asks may not open, or not delete with all below them, which stay. */
   hidden: number
   /** The kinds whose bin stays, as whoever asks for every kind may not empty it. */
   left?: BinKind[]
@@ -60,6 +66,17 @@ function needBin(asked: ContentAsked, kinds: readonly BinKind[]): void {
     `You may not delete ${NAMED[refused]} for good.`,
     other && `--${other} deletes ${NAMED[other]} alone.`,
   )
+}
+
+/** Of what they may open, what whoever asks may delete, with all that is below it. */
+async function deletableOf(
+  asked: ContentAsked,
+  db: Db,
+  open: ReadonlySet<number>,
+  binned: readonly NodeRow[],
+): Promise<ReadonlySet<number>> {
+  const theirs = binned.filter(({ id }) => open.has(id))
+  return new Set((await deletableInBin(db, asked.actor(), theirs)).map(({ id }) => id))
 }
 
 /** The pages chosen go as one, checked or deleted together (story 816). */
@@ -137,7 +154,7 @@ export const planEmptyBin = (
       })
       const roots = await repo.trashedRoots()
       const dates = await repo.trashedDates(roots.map((node) => node.id))
-      const open = opens ? await opens(roots) : undefined
+      const open = opens ? await deletableOf(asked, db, await opens(roots), roots) : undefined
       for (const node of roots) {
         if (open && !open.has(node.id)) {
           plan.hidden += 1
@@ -189,7 +206,8 @@ export const emptyBin = (
     const binned = (
       await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
     ).filter((node) => node.trashed)
-    const open = await opensOf(asked, site.db)?.(binned)
+    const opens = await opensOf(asked, site.db)?.(binned)
+    const open = opens && (await deletableOf(asked, site.db, opens, binned))
     const there = new Set(
       binned.filter((node) => !open || open.has(node.id)).map((node) => node.key),
     )

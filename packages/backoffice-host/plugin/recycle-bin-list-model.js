@@ -264,12 +264,18 @@ export const restoredSays = (names) =>
 
 export const deleteAsk = (item) => ({ title: `Delete ${item.name}?`, ...wentRows(item) })
 
-export const emptyAsk = (kind, { total, hidden }) => ({
+/** `held` are of the total, and stay as one below isn’t theirs to delete. */
+export const emptyAsk = (kind, { total, hidden, held = 0 }) => ({
   title: 'Empty the recycle bin?',
   rows: [
-    { label: binOf(kind).many, says: String(total) },
-    ...(hidden > 0
-      ? [{ label: `${hidden} you can’t open`, says: hidden === 1 ? 'Stays' : 'Stay' }]
+    { label: binOf(kind).many, says: String(total - held) },
+    ...(hidden + held > 0
+      ? [
+          {
+            label: `${hidden + held} you can’t open${held > 0 ? ' or delete' : ''}`,
+            says: hidden + held === 1 ? 'Stays' : 'Stay',
+          },
+        ]
       : []),
   ],
 })

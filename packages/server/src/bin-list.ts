@@ -1,6 +1,14 @@
 /** The recycle bin as the back office lists it, for the person asking (story 1154). docs/workspaces.md. */
 import type { Principal } from '@crombolo/api-management/domain'
-import { mayAt, mayChangeMedia, mayInLibrary, mayRestore, WRITE_VERBS } from '@crombolo/content'
+import {
+  deletableInBin,
+  mayAt,
+  mayChangeMedia,
+  mayInLibrary,
+  mayRestore,
+  userActor,
+  WRITE_VERBS,
+} from '@crombolo/content'
 import { type MediaPolicy, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type Db,
@@ -58,6 +66,8 @@ export interface BinList {
   total: number
   /** How many more the person may not open; not said of a search. */
   hidden: number
+  /** How many of the total aren't theirs to delete, for a page below that isn't: *Empty* leaves them. */
+  held: number
   may: { empty: boolean }
 }
 
@@ -199,6 +209,8 @@ export async function binList(
     person,
     all.map(({ node }) => node),
   )
+  const open = all.flatMap(({ node }) => (theirs.has(node.id) ? [node] : []))
+  const held = open.length - (await deletableInBin(db, userActor(person), open)).length
   const wanted = (asked.search ?? '').trim().toLowerCase()
   const found = all
     .filter(({ node }) => theirs.has(node.id) && (node.text ?? '').toLowerCase().includes(wanted))
@@ -210,7 +222,8 @@ export async function binList(
     items: await rowsOf(db, kind, found.slice(skip, skip + take), asked),
     total: found.length,
     hidden: wanted ? 0 : all.length - theirs.size,
-    may: { empty: canChange(asked) && theirs.size > 0 && mayInBin(person, kind).empty },
+    held: wanted ? 0 : held,
+    may: { empty: canChange(asked) && open.length > held && mayInBin(person, kind).empty },
   }
 }
 
