@@ -455,6 +455,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | in progress | — |
+| `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | in progress | — |
 
 ### Epic U — The Components tab
 
