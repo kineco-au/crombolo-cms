@@ -1208,6 +1208,19 @@ function fitFound(type: MediaTypeHere, state: ChangePageState): ChangePageState 
   return 'refused' in again ? one : again
 }
 
+/** An item held once for every language, as it is read where its type now varies by language. Pure. */
+export function inItsLanguages(found: ChangePageState, now: ChangePageState): ChangePageState {
+  const cultures = [...new Set(now.values.flatMap((v) => v.culture ?? []))]
+  return {
+    ...found,
+    values: found.values.flatMap((v) =>
+      v.culture === null && cultures.length > 0
+        ? cultures.map((culture) => ({ ...v, culture }))
+        : [v],
+    ),
+  }
+}
+
 /** Story 581: a change's media as the types here hold it, and each item that would lose a language. */
 async function fitPages(pages: readonly ChangeBundlePage[], typeOf: MediaTypesHere) {
   const refused: Array<{ item: string; says: string }> = []
@@ -1227,7 +1240,15 @@ async function fitPages(pages: readonly ChangeBundlePage[], typeOf: MediaTypesHe
       refused.push({ item: label, says: `${label} ${after.refused}.` })
       continue
     }
-    out.push({ ...page, before: page.before && fitFound(type, page.before), after })
+    out.push({
+      ...page,
+      before: page.before && fitFound(type, page.before),
+      after,
+      // One that goes is not put in the type's languages first, so it may still be as it was.
+      ...(page.action === 'delete' && page.before
+        ? { foundAs: [...(page.foundAs ?? []), page.before] }
+        : {}),
+    })
   }
   return { pages: out, refused }
 }
@@ -3627,9 +3648,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const left: ChangeConflict[] = []
     /** Story 1043: the pages with something of the change's not taken here. */
     const keptBack = new Set<string>()
+    const going = new Set(
+      change.pages.flatMap((p) => (p.action === 'delete' ? [normaliseUuid(p.key)] : [])),
+    )
     const job = {
       person,
       linked,
+      /** Whether the change deletes it, so that it stands in the way of no other. */
+      deletes: (key: string) => going.has(normaliseUuid(key)),
       settled,
       keptBack,
       notLive,
@@ -3943,11 +3969,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (page.binned && above?.trashed && above.id > 0) await here.binAtMerge(page.key)
         return
       }
-      const nowFields = fieldsOf(stateOf(target))
+      const now = stateOf(target)
+      const nowFields = fieldsOf(now)
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
+      const foundAs = page.foundAs?.flatMap((found) => [found, inItsLanguages(found, now)])
       if (
-        !asFound(page, nowFields) &&
+        !asFound({ ...page, ...(foundAs ? { foundAs } : {}) }, nowFields) &&
         !(await excused()) &&
         !(await leftBehind(page, nowFields, await shared.eventMarkers(page.key)))
       ) {
@@ -4658,7 +4686,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const parentId = parent && (folder || shared.sees(parent)) ? parent.id : -1
     const clash = siblings.find(
       (s) =>
-        Number(s.parent_id) === Number(parentId) && normaliseUuid(String(s.unique_id)) !== page.key,
+        Number(s.parent_id) === Number(parentId) &&
+        normaliseUuid(String(s.unique_id)) !== page.key &&
+        !job.deletes(String(s.unique_id)),
     )
     return clash ? String(clash.text) : undefined
   }

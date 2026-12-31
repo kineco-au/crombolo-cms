@@ -1227,7 +1227,7 @@ export async function runWorkspaceMerge(
         const refusals: string[] = []
         /** Story 1027: what it does that nobody is asked to accept. */
         const noted: string[] = []
-        const binnedAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
+        const undoneAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
         const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
@@ -1429,7 +1429,7 @@ export async function runWorkspaceMerge(
           const sources = new ChangeSourceRepository(tx)
           Object.assign(brought, await sources.broughtIn(workspace.id))
           const again = await sources.binnedBy(workspace.id)
-          if (again) binnedAgain.push({ ...again, name: workspace.name })
+          if (again) undoneAgain.push({ ...again, name: workspace.name })
           await workspaces.closeMerged(workspace.id, options.userKey)
           // Story 1039: what another workspace has under the key of one made here is its change of it.
           await settleTwins(tx, shared, madeHere)
@@ -1449,7 +1449,7 @@ export async function runWorkspaceMerge(
         // Story 980: what an import brought is what the next compares with, once it is in Main.
         const remembered = await new ContentAppliedRepository(tx).published(brought, changeId)
         await new ChangeRepository(tx).items(changeId, remembered)
-        for (const { name, ...undo } of binnedAgain)
+        for (const { name, ...undo } of undoneAgain)
           for (const says of (await options.binBack?.(tx, undo, changeId)) ?? [])
             noted.push(list.length > 1 ? `In "${name}": ${says}` : says)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.

@@ -563,15 +563,24 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
   (one that begins with a dot, outside `.well-known/`) is left out by name: the site never serves one. No package Crombolo writes has one.
 - **What an import puts in no change** is named and left out: member types and workflows. Files of the site's code that aren't text (a package kept in
   `bundles/`, say) go in it by their bytes, as public files do (story `1259`).
-- **Where the site installs nothing while it runs** (`runtimeInstalls` off), an import that goes into a workspace or a change is
-  taken, with the code in it, as it is published there. A deploy is refused for the code it would install beside its change,
-  naming those files.
+- **Where the site installs nothing while it runs** (`runtimeInstalls` off), an import left in a workspace is taken with
+  the code in it, and its publish weighs that. A deploy, or an import that publishes itself, is refused for any code or
+  template it would change, at its check, with nothing sent. It isn't where `codeFromHost` is set.
 - **Where the host delivers the site's code** (`codeFromHost`), an import and a deploy leave all of it out and name each file that
   differs here, and a change sent from another site that holds some is refused before it is staged
   ([`bundles.md`](bundles.md#where-the-host-delivers-the-code)).
 - **`site deploy`** publishes its change at once, as whoever deploys, then writes the files an import puts in no change and restarts. Where a
   workflow covers it, or the publish is refused, the change waits, nothing is live or restarted, and it exits with an error that
   names the change. With a workspace named it goes into that and stops.
+- **A deploy that is not all there is not published** (story `1119`). `missing-dependency`, `unresolved-reference`, `missing-blob`,
+  `local-trashed` and `invalid-blocks` stop an import straight to Main, and are only named with an import into a change. For a deploy that
+  nothing covers they stop the check, so `site deploy` exits with 21 and sends nothing. One sent without a check, or that meets one after it,
+  is left as a change that waits: `notSent` lists each, and the command exits with 8. An answer lets it through as before (`--resolve
+  <key>=take-bundle` for a reference, `=skip` to leave an item out, `--allow-missing-blobs`). `site deploy` has none of these flags, so
+  there the source is mended. `heldFor` (`packages/server/src/import-held.ts`) decides.
+- **A new language with content in it waits,** as a workspace can't write in a language that only it adds (story `897`). The answer
+  says what to do: add the language first, then import again. `site deploy` stops at its check with that line, exit 21 and nothing sent,
+  as it has always stopped there for a language the site lacks. A new site's first content (`crombolo start --bundle`) brings both.
 - **A site before 0.118.0** has no `import-into-change` in its discovery. `site apply` and `site import` to it are refused, and
   `site deploy` deploys as that site does, so that it can be upgraded.
 - **The server refuses** `toMain` in `Crombolo-Options`. What an older `crombolo` sends without `aside` is written as that

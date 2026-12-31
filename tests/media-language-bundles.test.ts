@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ImportStagingRefused } from '@crombolo/server'
 import { type ContentSet, loadBundle } from '@crombolo/transfer'
+import { inItsLanguages } from '../packages/server/src/change-transfer.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
@@ -64,6 +65,37 @@ const refusedAs = async (bringing: Promise<unknown>): Promise<string> => {
   expect(error).toBeInstanceOf(ImportStagingRefused)
   return ((error as ImportStagingRefused).items ?? []).join()
 }
+
+test('an item held once for every language is compared as each language reads it', () => {
+  const value = (culture: string | null, value: unknown) => ({
+    alias: 'width',
+    culture,
+    segment: null,
+    value,
+  })
+  const state = (...values: ReturnType<typeof value>[]) => ({
+    name: 'Hours',
+    values,
+    published: false,
+  })
+  const cases: Array<[ReturnType<typeof state>, ReturnType<typeof state>, unknown[]]> = [
+    [
+      state(value(null, 16)),
+      state(value('en-US', 16), value('de-DE', 16)),
+      [value('en-US', 16), value('de-DE', 16)],
+    ],
+    [
+      state(value(null, 16)),
+      state(value('en-US', 16), value('de-DE', 9)),
+      [value('en-US', 16), value('de-DE', 16)],
+    ],
+    [state(value(null, 16)), state(value(null, 16)), [value(null, 16)]],
+    [state(value('en-US', 16)), state(value('en-US', 16), value('de-DE', 9)), [value('en-US', 16)]],
+    [state(value(null, 16)), state(), [value(null, 16)]],
+  ]
+  for (const [found, now, values] of cases)
+    expect(inItsLanguages(found, now)).toEqual({ ...found, values } as never)
+})
 
 describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
   test('a selection arrives with each language’s file, names and words, and comes back unchanged', async () => {
@@ -197,11 +229,7 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
     const key = await brochure(from)
     const german = (await from.src(key, DE)).replace(/^\/media\//, '')
     const without = from.written(await from.mediaBundle([key], undefined, [german]))
-    const missing = await to.bring(without)
-    expect(missing.runId).toBeUndefined()
-    expect(missing.check.outstanding.map((f) => [f.code, f.message.includes(german)])).toEqual([
-      ['missing-blob', true],
-    ])
+    await expect(to.bring(without)).rejects.toThrow(german)
     const dir = from.written(await from.mediaBundle([key]))
     writeFileSync(join(dir, 'media', ...german.split('/')), 'not it')
     expect(loadBundle(dir).problems.length).toBeGreaterThan(0)

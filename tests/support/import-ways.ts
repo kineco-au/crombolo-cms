@@ -300,6 +300,8 @@ export async function importingSite(way: Way) {
     options: Partial<Parameters<typeof contentImport>[1]> = {},
     /** Whether staging it is to find nothing to change. */
     nothing = false,
+    /** What keeps it waiting instead of being published. */
+    held?: string,
   ) => {
     const stager = importStager(h.server.config, { server: h.server, publishes: true })
     try {
@@ -314,7 +316,10 @@ export async function importingSite(way: Way) {
       })
       expect(result.problems).toEqual([])
       if (staged && nothing) expect(result.staged).toBeNull()
-      else if (staged) {
+      else if (staged && held) {
+        expect(result.staged?.notSent?.items.join(' ')).toContain(held)
+        expect(result.staged?.publishedToMain).toBeFalsy()
+      } else if (staged) {
         expect(result.staged?.notSent).toBeUndefined()
         expect(result.staged?.publishedToMain?.changeId).toBeTruthy()
       } else {

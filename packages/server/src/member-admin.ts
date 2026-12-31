@@ -1050,7 +1050,8 @@ async function accessStatus(
   if (status === 'ok' || status === 'entry-not-found') return
   if (status === 'covered') {
     const refusal = await operations.coveredRefusal(actor, { key: page, does: 'change' })
-    if (refusal?.covered?.workspaceOnly) throw new MemberAdminError('conflict', refusal.reason)
+    if (refusal && (!refusal.covered || refusal.covered.workspaceOnly))
+      throw new MemberAdminError('conflict', refusal.reason)
   }
   const binned = status === 'in-bin' && (await operations.inBinWords(actor, page))
   if (binned) throw new MemberAdminError('conflict', binned)

@@ -169,6 +169,7 @@ import {
   planImport,
   swapImport,
 } from './import-finish.ts'
+import { heldFor, holdsAnImport, languagesFirst } from './import-held.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -855,28 +856,31 @@ export async function recordWorkflowsSkipped(
   }).catch(() => {})
 }
 
-/** What straight to Main stops for and staging does not: it is named with the workspace instead. */
-const NAMED_AS_STAGED: ReadonlySet<string> = new Set([
-  'missing-dependency',
-  'unresolved-reference',
-  'missing-blob',
-  'local-trashed',
-  'invalid-blocks',
-])
-
 /** Story 980: a bundle checked as it is staged, by the comparison an import straight to Main makes. */
 async function stagedCheck(
   db: Db,
   set: ContentSet,
   options: CheckOptions,
   publish: boolean | undefined,
-): Promise<TransferCheck> {
+  carried: CarriedSections,
+  /** Answered as an import that publishes itself is: what would keep it waiting stops it. */
+  deploys = false,
+): Promise<{ check: TransferCheck; held: string[] }> {
   const check = await checkBundle(db, set, { ...options, publish: publish ?? false, staged: true })
-  const findings = check.findings.map((finding) =>
-    NAMED_AS_STAGED.has(finding.code) ? { ...finding, kind: 'auto' as const } : finding,
-  )
-  return { ...check, findings, outstanding: findings.filter((f) => f.kind !== 'auto') }
+  const findings = check.findings.map((finding) => {
+    if (holdsAnImport(finding.code) && !deploys) return { ...finding, kind: 'auto' as const }
+    return finding.code === 'language-missing' && finding.subjectType === 'bundle'
+      ? { ...finding, message: languagesFirst([finding.subjectName ?? '']) }
+      : finding
+  })
+  return {
+    check: { ...check, findings, outstanding: findings.filter((f) => f.kind !== 'auto') },
+    held: heldFor(check.findings, { types: carriesTypeFiles(carried) }),
+  }
 }
+
+const carriesTypeFiles = ({ carries }: CarriedSections): boolean =>
+  Boolean(carries.schema?.length || carries.components?.length)
 
 /** What nothing is staged for until it is answered; staging itself refuses the rest. */
 const stopsStaging = (check: TransferCheck) =>
@@ -888,12 +892,12 @@ function saidOfStaged(
   carried: CarriedSections,
 ): NonNullable<ImportToStage['says']> {
   // Checked against the types here, which the bundle's own may be to change.
-  const types = carried.carries.schema?.length || carried.carries.components?.length
+  const types = carriesTypeFiles(carried)
   return check.findings.flatMap((f) => {
     const named =
       f.code === 'local-kept' ||
       f.code === REPLACED_HERE ||
-      (NAMED_AS_STAGED.has(f.code) && f.code !== 'local-trashed' && f.code !== 'invalid-blocks') ||
+      (holdsAnImport(f.code) && f.code !== 'local-trashed' && f.code !== 'invalid-blocks') ||
       (!types && ['invalid-blocks', 'editor-mismatch', 'language-missing'].includes(f.code))
     if (!named || !f.subjectKey) return []
     return [
@@ -914,7 +918,7 @@ const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.
 export async function checkBundleContent(
   db: Db,
   site: CromboloConfig,
-  input: TransferInput & { skipWorkflows?: boolean },
+  input: TransferInput & { skipWorkflows?: boolean; deploys?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
   const config = await importingConfig(db, site)
@@ -945,9 +949,17 @@ export async function checkBundleContent(
     workspaceOnly ||
     Boolean(input.deleteFiles?.length || input.keepEdits)
   const bundle = stages ? await bundleApart(config, read) : read
-  const check = stages
-    ? await stagedCheck(db, bundle.set, prepared.options, prepared.options.publish)
-    : await checkBundle(db, bundle.set, prepared.options)
+  const { check } = stages
+    ? await stagedCheck(
+        db,
+        bundle.set,
+        prepared.options,
+        prepared.options.publish,
+        whole,
+        // One a workflow covers waits for its approval whatever it lacks.
+        input.deploys === true && covered.length === 0,
+      )
+    : { check: await checkBundle(db, bundle.set, prepared.options) }
   let deletes: FilesDeleted | undefined
   let staging: ContentCheckResult['staging']
   if (input.deleteFiles?.length || input.keepEdits) {
@@ -1432,11 +1444,12 @@ async function installBundleContentAs(
         provenance,
       }
     const apart = await bundleApart(config, bundle)
-    const check = await stagedCheck(
+    const { check, held } = await stagedCheck(
       db,
       apart.set,
       { ...prepared.options, takeBundle },
       effective.publish,
+      carried,
     )
     if (stopsStaging(check).length > 0)
       return { ...(await outstanding(check)), covered: coveredAll, provenance }
@@ -1452,6 +1465,7 @@ async function installBundleContentAs(
       answers: answersGiven(prepared.options),
       plan: check.plan,
       says: saidOfStaged(check, carried),
+      ...(held.length > 0 ? { held } : {}),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
     })

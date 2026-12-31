@@ -314,7 +314,9 @@ describe("a page's access", () => {
     )
     expect(cleared.changed).toBe(true)
     expect(cleared.access.rule).toBe('none')
-    expect((await clearPageAccess(ports, operations, actor, members)).changed).toBe(false)
+    await expect(clearPageAccess(ports, operations, actor, members)).rejects.toThrow(
+      "the site's code cannot change it here",
+    )
   })
 
   test('a group a page names is removed only when confirmed', async () => {
