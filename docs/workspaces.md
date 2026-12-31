@@ -392,7 +392,7 @@ wrote it.
   until the type is back. An item out of the bin, in a draft or an open workspace, still stops the deletion, named.
   So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
 - **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
-  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`).
+  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`), and not even that where nothing is made of it (story `1166`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -1531,7 +1531,9 @@ tree's lock:
   deleted, and (story 382) each page the workspace deletes (`page-deleted`) and each
   change to its files that loses data, removes or renames, listed in the preview's
   `files.items` with its class and the pages a lossy one touches
-  ([schema-as-code](schema-as-code.md)). A value the workspace gave a property Main has
+  ([schema-as-code](schema-as-code.md)). Nothing is asked for a type nothing is made of, one with none in the
+  bin or in blocks either: it, its fields and its template can be renamed or removed, and nothing warns of a
+  component that still uses the old name (story `1166`). A value the workspace gave a property Main has
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
   kept on the retired property, and comes back if the property is restored. It is asked whatever the
   workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and
