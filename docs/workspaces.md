@@ -2086,6 +2086,7 @@ Someone who may not publish all a workspace holds asks the people who may, where
 
 - ***Notifications*** stands below *Scheduling* on the workspace's page, and on the page of a change with no workspace (`workspace-notifications.js`). *Groups* has a tick box for every user group that may publish all of it, by itself:
   Someone who may only by two groups together isn't found by it, and may still publish it. Where no group may, it says so and there is no button. *Note* is optional, and at least one group stays ticked.
+- **The button beside the workspace's name** reads *Request to publish* for whoever may only ask, and leads there.
 - **The groups a person takes out** are remembered for that person (`publish_request_choice`), and are unticked the next time. A group made since is ticked.
 - **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
   A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may

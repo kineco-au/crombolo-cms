@@ -83,7 +83,7 @@ const PUBLISH_MENU = [
 
 /**
  * Story 1115: what is beside a workspace's name on every screen: how many changes it holds, its
- * one button, *Publish* or *Send for approval*, none while it waits or is empty; and `others`,
+ * one button, *Publish*, *Request to publish* (story 1138) or *Send for approval*, none while it waits or is empty; and `others`,
  * *Withdraw* while it waits for approval and *Change it* once approved.
  *
  * @param {{ view?: any, changes?: number, state?: string, request?: any, publish?: { enabled: boolean, why?: string } }} at
@@ -117,6 +117,7 @@ export function besideName({
       return request?.can?.publish ? { ...offered, enabled: true, why: undefined } : undefined
     if (view.covered && state !== 'not-published')
       return { action: 'send', label: SEND_LABEL, enabled: view.member !== false, menu: [] }
+    if (view.mayAsk) return { action: 'publish', label: REQUEST_LABEL, enabled: true, menu: [] }
     return offered
   }
   return { count, main: main(), others }
