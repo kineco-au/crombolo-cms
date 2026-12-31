@@ -112,7 +112,7 @@ A page taken down in one language is unpublished, and one to be put up again is 
   *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
 - **A new item** has no link until the change is published, as it isn't in Main to be opened.
 
-**What leads there:** a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
+**What leads there:** *Publish…* and *Unpublish…* on a page in Main, and *Open* under *In workspaces* on an item (story 1118), which add `&from=<key>`, so that the way back is to that item; a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
 (`section/content/workspaces?view=published&change=<id>`) and a staged one (`?workspace=<key>`) had before 0.118.0 lead there too.
 
 *Upgrades and imports* in Settings, what an upgrade or an import found, was named *Changes* until 0.118.0. Its old address leads to it.

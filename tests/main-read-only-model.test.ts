@@ -75,6 +75,10 @@ describe('Main read only on Umbraco’s screens (story 1114)', () => {
       expect(SAVES).toContain(`Crombolo.WorkspaceAction.${name}.Save`)
     expect(SAVES.some((alias) => alias.includes('MemberType'))).toBe(false)
     expect(extensions.excluded).toEqual(PUBLISHES_ONE)
+    // Story 1118: in Main its place is *Unpublish…*'s.
+    expect(extensions.conditions['Umb.EntityAction.Document.Unpublish']).toEqual([
+      { alias: IN_WORKSPACE, match: true },
+    ])
     // The rule and the condition alone: no button where the person may work in no workspace.
     expect(extensions.registered.map((m) => m.alias)).toEqual([
       IN_WORKSPACE,

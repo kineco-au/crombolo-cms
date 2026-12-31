@@ -256,6 +256,7 @@ export async function openAction(
   itemName: string,
   action: string,
   entity = 'Document',
+  by = 'Umb',
 ) {
   const tree = page.locator('umb-section-sidebar')
   await expect(async () => {
@@ -275,7 +276,7 @@ export async function openAction(
       .click({ force: true, timeout: 2_000 })
     // The menu's entry; the row may show the same action as a button beside it.
     await page
-      .locator(`uui-menu-item[data-mark="entity-action:Umb.EntityAction.${entity}.${action}"]`)
+      .locator(`uui-menu-item[data-mark="entity-action:${by}.EntityAction.${entity}.${action}"]`)
       .filter({ visible: true })
       .click({ timeout: 2_000 })
   }).toPass({ timeout: 15_000 })

@@ -36,12 +36,36 @@ Since `1148`, what each makes is a change with no workspace, and it opens the ch
 
 ## Acceptance criteria
 
-- [ ] The bottom bar of a page in Main holds, beside *Edit in workspace*, *Unpublish…* where the page is live and *Publish…* where it is down. The same two are in the page's menu in the tree.
-- [ ] Each makes a change with no workspace, named after the page, that takes the page down or brings it back as *Unpublish* and *Bring back* do in a workspace, and opens its *Scheduling* on the change's page (`1149`).
-- [ ] Main is unchanged until the button in *Scheduling* is pressed. A change left there stays, is listed as waiting and not among the workspaces, and can be discarded.
-- [ ] A page in Main lists the workspaces, and the changes with no workspace, that change it: the name of each, what it does to the page, who works in it, its time where it has one, and *Open*. One the person may not open says only whose it is, what it does and its time.
-- [ ] Someone who may not publish the page isn't offered either item.
-- [ ] A page a workflow covers goes the same way, and its change is sent for approval from *Scheduling*.
-- [ ] A browser test takes a live page down at a time from Main, and puts one up now until a time.
-- [ ] No new `crombolo` command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same (`1120`). No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] The bottom bar of a page in Main holds, beside *Edit in workspace*, *Unpublish…* where the page is live and *Publish…* where it is down. The same two are in the page's menu in the tree.
+- [x] Each makes a change with no workspace, named after the page, that takes the page down or brings it back as *Unpublish* and *Bring back* do in a workspace, and opens its *Scheduling* on the change's page (`1149`).
+- [x] Main is unchanged until the button in *Scheduling* is pressed. A change left there stays, is listed as waiting and not among the workspaces, and can be discarded.
+- [x] A page in Main lists the workspaces, and the changes with no workspace, that change it: the name of each, what it does to the page, who works in it, its time where it has one, and *Open*. One the person may not open says only whose it is, what it does and its time.
+- [x] Someone who may not publish the page isn't offered either item.
+- [x] A page a workflow covers goes the same way, and its change is sent for approval from *Scheduling*.
+- [x] A browser test takes a live page down at a time from Main, and puts one up now until a time.
+- [x] No new `crombolo` command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same (`1120`). No operation added, so nothing joins the pairs and sequences of `938`.
+- [x] Release notes.
+
+## Implementation
+
+**What failed first.** `made-for-page.test.ts`: every test, as `asChange` was not read and `in-main` was no route. `workspace-drafts.test.ts` and `workspace-backoffice.test.ts`: no `does` or time, and another person's workspace a month old was left out. `made-for-page-model.test.ts` had no module to load. `main-read-only-model.test.ts`: Umbraco's *Unpublish* was still in the tree's menu in Main.
+
+**Found on the way.** A workspace that only takes a page down, or only brings it back, has no version of it, so it was never listed on the page. `drafts` reads `workspace_document` too, and gives such a one the time its workspace was opened.
+
+**Built.**
+
+- `publishing/unpublish` and `publishing/bring-back` take `asChange` (`publishing.ts`, `madeAsChange`), done by `inOneStep`. A page live already, or not live, is refused before anything is made.
+- `GET workspaces/in-main` says which button a page has, for many pages at once, so that a tree asks once.
+- `made-for-page.js`, `made-for-page-model.js` and `main-standing.js` are the buttons, and `in-workspaces.js` is the list, in place of `workspace-drafts-line.js`.
+- `touched` says what each does with the words of `change-does.ts`. The `does` of `1148`, a list of its own words that was never released, is gone. A page put back up in one language is "brought back", where it was "edited".
+
+**Choices.**
+
+- **Who is offered them:** the rule a page in a workspace has (`793`), so a workflow whose approval covers the act stands in for the right to it. A writer is offered *Publish…* on a page covered so, and sends the change for approval. Without a workflow they are offered neither.
+- **In a workspace** the list stays, without the workspace the tab is in, as the line it replaces did.
+- **The way back** from the change's page is *Back to* the page it was opened from, as the board has it. Opened from anywhere else it is *Back to Changes*.
+- **One language** is not asked about.
+
+**No operation is added.** Each is `unpublish` or `bring-back` in a workspace, which `938` has already, so nothing joins its pairs and sequences.
+
+**Tests.** `made-for-page.test.ts`, `made-for-page-model.test.ts`, `workspace-drafts.test.ts` and `tests/browser/made-for-page.browser.ts`, which has a page in two languages too. `own-drafts.browser.ts` and `workspace-drafts-line.test.ts`, about the line that is gone, are removed.
