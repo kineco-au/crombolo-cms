@@ -83,6 +83,7 @@ import {
   deniedPropertyWrites,
   environmentsApart,
   fieldsNamed,
+  givenWhole,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
@@ -91,7 +92,7 @@ import {
   type WriteKind,
   writesEveryProperty,
 } from './policy.ts'
-import { type MadeChange, type RestoreAsChange, restoringAsks } from './restore-change.ts'
+import { type MadeChange, NO_PLACE, type RestoreAsChange, restoringAsks } from './restore-change.ts'
 import { deletableInBin, lackedBelow, lackedSaid } from './rights-below.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
@@ -629,6 +630,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return true
   }
 
+  /** Whether this actor is refused what isn't there, as what is closed to them is (story 1292). */
+  const hiddenFrom = (actor: Actor, kind: WriteKind) =>
+    actor.kind === 'user' &&
+    !givenWhole(actor.principal.startNodes.document, actor.principal, WRITE_VERBS[kind])
+
   /** How many pages below one this actor may not read or copy (story 990). */
   const notTheirsToCopy = async (actor: Actor, key: string): Promise<number> => {
     if (actor.kind !== 'user') return 0
@@ -902,10 +908,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   /** Where a page of this type may go; the system acts on what was already decided. */
-  const placement = async (actor: Actor, typeKey: string, parentKey: string | null) =>
-    actor.kind === 'system' || repo.kind === 'blueprint'
-      ? undefined
-      : (await types()).placementRefusal(typeKey, parentKey)
+  const placement = async (
+    actor: Actor,
+    typeKey: string,
+    parentKey: string | null,
+  ): Promise<Refusal | undefined> => {
+    if (actor.kind === 'system' || repo.kind === 'blueprint') return undefined
+    // What is no page here is left to be told of as not there, and not named (story 1292).
+    if (parentKey && !(await placeOf(parentKey))) return undefined
+    const why = await (await types()).placementRefusal(typeKey, parentKey)
+    if (!why) return undefined
+    return parentKey && !(await mayOpenPage(db, actor, workspace)(parentKey))
+      ? forbidden()
+      : refuse('invalid', 400, why)
+  }
   const typeOf = async (key: string): Promise<string | undefined> => {
     const rows = await db.q
       .selectFrom('node as n')
@@ -1019,7 +1035,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const why = target && (await repo.whyNotInto(target, node))
       if (why) reasons.push(NOT_INTO[why])
       const misplaced = await misplacedAt(actor, node.key, targetKey)
-      if (misplaced) reasons.push(misplaced)
+      if (misplaced?.kind === 'forbidden') return misplaced
+      if (misplaced) reasons.push(misplaced.reason)
       if (reasons.length > 0) blocked.push({ key: node.key, reasons })
     }
     if (blocked.length > 0)
@@ -1303,7 +1320,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const blocked = await repo.validate(input, null, 'blocks')
       if (blocked.length > 0) return validationRefusal(blocked)
       const check = await checked(input, input.key, input.contentTypeKey, input.parentKey)
@@ -1415,7 +1432,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const check = await checked(input, input.key, input.contentTypeKey, input.parentKey)
       if (isRefusal(check)) return check
       const gate = gateFor(actor)
@@ -1976,6 +1993,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const asks = restoringAsks(targetKey === undefined || backWhereItWas)
       const into = targetKey === undefined ? original : targetKey
       if (!(await permits(actor, asks, into ?? 'root'))) return forbidden()
+      if (targetKey && !(await placeOf(targetKey)))
+        return hiddenFrom(actor, asks) ? forbidden() : refuse('invalid', 400, NO_PLACE)
       const nested = await binRefusal(actor, [key], 'remove')
       if (nested) return nested
       const binned = await nodes.byKey(key)
@@ -1983,7 +2002,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined && !backWhereItWas) {
         const misplaced = await misplacedAt(actor, key, targetKey)
-        if (misplaced) return refuse('invalid', 400, misplaced)
+        if (misplaced) return misplaced
       }
       try {
         if (options.restoring) {
@@ -2009,12 +2028,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           [],
         )
         if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
-        if (result === 'invalid')
-          return refuse(
-            'invalid',
-            400,
-            'The restore target does not exist or is in the recycle bin.',
-          )
+        if (result === 'invalid') return refuse('invalid', 400, NO_PLACE)
         changed()
         return { ok: true, ...names.answer() }
       } catch (error) {
@@ -2055,7 +2069,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       // Only the top page is placed anew: the pages below it keep the parents they had.
       const misplaced = await misplacedAt(actor, key, targetKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const source = await nodes.byKey(key)
       const typeKey = await typeOf(key)
       if (source && typeKey) {
