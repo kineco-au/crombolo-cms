@@ -388,6 +388,18 @@ describe(`with a time to unpublish (${dialectUnderTest}, stories 1117 and 1149)`
     expect(await rowsOf(editor)).toEqual([['Back', '1 page brought back', 'for-approval', UNTIL]])
   })
 
+  test('a page that stays down is edited', async () => {
+    const s = await site()
+    const { editor } = s.people
+    const page = await s.page('note', 'Summer')
+    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${page}/unpublish`, { cultures: null }))
+    const key = await s.workspace('Down', [[page, 'Summer again']])
+    expect(await doing(editor, 'open')).toEqual([['Down', '1 page edited', 'open']])
+    await s.ok(await s.merge(editor, key))
+    expect(await s.inMain(page)).toEqual({ body: 'Summer again', state: 'Draft' })
+    expect((await list(editor, '?take=1')).items[0]).toMatchObject({ does: '1 page edited' })
+  })
+
   test('one language taken down is unpublished, before and after', async () => {
     const s = await languageSite({ varies: true, workspaces: true })
     try {

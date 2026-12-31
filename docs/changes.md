@@ -81,6 +81,7 @@ whatever it touched. *Releases* is the calendar, and a History tab is of one pag
 
 **What a change does** is worked out by one function, `doesWords` (`packages/server/src/change-does.ts`): "2 pages edited, 1 unpublished", "1 file edited". Each item counts once, by the most that is done to it: deleted, new, brought back,
 unpublished, edited, moved. The list, a change's page, *Releases*, *Scheduled*, `crombolo changes` and `crombolo release list` all say it.
+A page taken down in one language is unpublished, and one to be put up again is brought back, as one out of the recycle bin is. Once that is published it is edited: the change doesn't record that the page was down. A change that takes pages down at a time (story 1117) counts only those still up: the rest are passed over.
 
 **A change's page** (`change-page.js`, `change-page-model.js`) is at `section/content/changes?change=<id>`.
 
@@ -88,6 +89,7 @@ unpublished, edited, moved. The list, a change's page, *Releases*, *Scheduled*, 
   and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
 - **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
 - **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
+  *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
 - **A new item** has no link until the change is published, as it isn't in Main to be opened.
 
 **What leads there:** a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change

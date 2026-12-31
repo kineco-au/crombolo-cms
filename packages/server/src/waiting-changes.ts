@@ -14,7 +14,6 @@ import {
   changesOfWorkspaces,
   type Db,
   goesWith,
-  inChunks,
   textIfKept,
   UNDO_SOURCE,
   UserRepository,
@@ -23,7 +22,7 @@ import {
   WorkspaceRequestRepository,
 } from '@crombolo/data'
 import { changedActions } from './action-modules.ts'
-import { pathsOf, readHeld } from './change-does.ts'
+import { liveAmong, pathsOf, readHeld } from './change-does.ts'
 import { IMPORT_SOURCE } from './import-source.ts'
 import { mayOpenAmong, mayUse } from './workspaces.ts'
 
@@ -44,22 +43,6 @@ const standsOf = (workspace: Workspace): ChangeStands => {
   if (workspace.approvedAt) return 'approved'
   if (workspace.sent) return 'waiting'
   return workspace.stagedAsCame ? 'staged' : state
-}
-
-/** Which of these are live in Main. */
-export async function liveAmong(db: Db, keys: readonly string[]): Promise<Set<string>> {
-  const out = new Set<string>()
-  for (const some of inChunks(new Set(keys)))
-    for (const row of await db.q
-      .selectFrom('node as n')
-      .innerJoin('document as d', 'd.node_id', 'n.id')
-      .select(['n.unique_id'])
-      .where('n.unique_id', 'in', some)
-      .where('n.workspace_id', 'is', null)
-      .where('d.published', '=', db.dialect.boolValue(true) as boolean)
-      .execute())
-      out.add(normaliseUuid(String(row.unique_id)))
-  return out
 }
 
 export interface WaitingChangesOptions {

@@ -39,7 +39,7 @@ import {
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
-import { doesWords, doneByChanges, fileDid, pathsOf } from './change-does.ts'
+import { doesWords, doneByChanges, fileDid, liveAmong, pathsOf } from './change-does.ts'
 import {
   besideRevert,
   type ChangeUndo,
@@ -76,12 +76,7 @@ import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
-import {
-  liveAmong,
-  WAITING_STATES,
-  type WaitingChanges,
-  type WaitingState,
-} from './waiting-changes.ts'
+import { WAITING_STATES, type WaitingChanges, type WaitingState } from './waiting-changes.ts'
 import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
 import { hiddenInChange, isMainName, MAIN_NAME_TAKEN, mayOpenAmong } from './workspaces.ts'
 

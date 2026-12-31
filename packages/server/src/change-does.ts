@@ -76,19 +76,30 @@ const PENDING: Partial<Record<WorkspaceChange['kind'], Does>> = {
   sort: 'moved',
 }
 
-/** The items whose waiting change a workspace takes down, and those it takes out of the bin, by key. */
+/** The items a workspace takes down, in a language or in all, and those it puts back up or takes out of the bin, by key. */
 async function takenIn(db: Db, workspace: number) {
   const yes = db.dialect.boolValue(true) as boolean
   const no = db.dialect.boolValue(false) as boolean
-  const [down, back] = await Promise.all([
+  const pages = (was: boolean, is: boolean) =>
     db.q
       .selectFrom('workspace_document as wd')
       .innerJoin('node as n', 'n.id', 'wd.node_id')
       .select('n.unique_id')
       .where('wd.workspace_id', '=', workspace)
-      .where('wd.published', '=', no)
-      .where('wd.base_published', '=', yes)
+      .where('wd.base_published', '=', was)
+      .where('wd.published', '=', is)
+      .execute()
+  const [down, downIn, up, out] = await Promise.all([
+    pages(yes, no),
+    db.q
+      .selectFrom('workspace_document_culture as wc')
+      .innerJoin('node as n', 'n.id', 'wc.node_id')
+      .select('n.unique_id')
+      .where('wc.workspace_id', '=', workspace)
+      .where('wc.base_published', '=', yes)
+      .where('wc.published', '=', no)
       .execute(),
+    pages(no, yes),
     db.q
       .selectFrom('workspace_pending as p')
       .innerJoin('node as n', 'n.id', 'p.node_id')
@@ -100,7 +111,7 @@ async function takenIn(db: Db, workspace: number) {
   ])
   const keys = (rows: typeof down) =>
     new Set(rows.map((row) => normaliseUuid(String(row.unique_id))))
-  return { down: keys(down), back: keys(back) }
+  return { down: keys([...down, ...downIn]), back: keys([...up, ...out]) }
 }
 
 /** What a workspace does to each of `items`, which are of what it `changes`. */
@@ -206,7 +217,8 @@ export async function doneByChanges(
             ? 'new'
             : row.action === 'unrecycle' || (place?.before?.trashed && !place.after?.trashed)
               ? 'brought back'
-              : place?.before?.published && place.after && !place.after.published
+              : (place?.before?.published && place.after && !place.after.published) ||
+                  place?.after?.down?.length
                 ? 'unpublished'
                 : place && row.event_id === row.before_event_id
                   ? 'moved'
@@ -258,12 +270,41 @@ export async function pathsOf(
   return out
 }
 
+/** Which of these are live in Main. */
+export async function liveAmong(db: Db, keys: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const some of inChunks(new Set(keys)))
+    for (const row of await db.q
+      .selectFrom('node as n')
+      .innerJoin('document as d', 'd.node_id', 'n.id')
+      .select(['n.unique_id'])
+      .where('n.unique_id', 'in', some)
+      .where('n.workspace_id', 'is', null)
+      .where('d.published', '=', db.dialect.boolValue(true) as boolean)
+      .execute())
+      out.add(normaliseUuid(String(row.unique_id)))
+  return out
+}
+
 /** What a workspace holds that `principal` may open, all of it with `whole`, and what that does. */
 export async function readHeld(db: Db, principal: Principal, workspace: Workspace, whole: boolean) {
   const changes = await new WorkspaceRepository(db).changes(workspace.id)
   const files = await new WorkspaceFileRepository(db).changes(workspace.id)
   const open = await itemsChanged(db, principal, workspace, changes, whole)
-  const items = await doneIn(db, workspace.id, changes, open)
+  // Story 1117: what is down already is passed over.
+  const up =
+    workspace.changeOnly && workspace.takesDown
+      ? await liveAmong(
+          db,
+          open.map(({ key }) => key),
+        )
+      : undefined
+  const items = await doneIn(
+    db,
+    workspace.id,
+    changes,
+    up ? open.filter(({ key }) => up.has(key)) : open,
+  )
   const shown = files.filter(
     ({ path }) =>
       whole ||

@@ -68,6 +68,26 @@ export function changeButtons(change, view) {
   ]
 }
 
+/**
+ * When it was published, for *Scheduling*: one published at a time, with a time to unpublish, or
+ * that passed pages over. None for any other, whose head says it all.
+ *
+ * @param {any} change
+ * @param {any} [view] its workspace's view
+ */
+export function publishedTimes(change, view) {
+  const { wentLive, until, passedOver = [] } = view ?? {}
+  if (change.stands !== 'published' || !(wentLive || until || passedOver.length > 0))
+    return undefined
+  return {
+    at: change.finishedAt ?? change.startedAt,
+    by: change.publishedBy ?? undefined,
+    wentLive,
+    until,
+    passedOver,
+  }
+}
+
 const UNDER = { media: 'Media', element: 'Library', blueprint: 'Templates' }
 
 /**

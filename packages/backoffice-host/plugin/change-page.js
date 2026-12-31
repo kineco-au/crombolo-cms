@@ -11,6 +11,7 @@ import {
   changeHead,
   itemRow,
   itemsOf,
+  publishedTimes,
   savedForApproval,
   PAGE_WORDS as WORDS,
 } from './change-page-model.js'
@@ -204,7 +205,7 @@ export class CromboloChangePageElement extends UmbLitElement {
     if (this._missing) return html`${back}<p>${this._missing}</p>`
     if (!this._read) return back
     const { change, view, waits } = this._read
-    const { wentLive } = view ?? {}
+    const published = publishedTimes(change, view)
     const staged = waits && view?.staged === true
     const done = (what) => this.#done(what)
     const buttons = changeButtons(change, waits ? view : undefined)
@@ -218,10 +219,8 @@ export class CromboloChangePageElement extends UmbLitElement {
               .conflicts=${staged ? 'apart' : undefined}
               .done=${done}
             ></crombolo-scheduling>`
-          : wentLive && change.stands === 'published'
-            ? html`<crombolo-scheduling
-                .published=${{ at: change.finishedAt ?? change.startedAt, wentLive }}
-              ></crombolo-scheduling>`
+          : published
+            ? html`<crombolo-scheduling .published=${published}></crombolo-scheduling>`
             : nothing
       }
       ${this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing}

@@ -57,11 +57,8 @@ export interface ListedRow {
   waiting: number
   conflicts: number
   goLive?: { at: string; by: { key: string; name: string }; reason: string | null }
-  /** Story 1117: when the pages it puts up come down again, and how many it does. */
+  /** Story 1117: when the pages it puts up come down again. */
   until?: string
-  putsUp?: number
-  /** Story 1117: how many pages it takes down, as another put them up until then. */
-  takesDown?: number
   /** Whether the person may publish it as it stands, or give it a time. */
   mayPublish: boolean
   mayUnschedule: boolean
@@ -100,8 +97,6 @@ export interface ReleasesListOptions {
   conflicts(workspaces: readonly Workspace[]): Promise<number>
   releaseReason(release: WorkspaceRelease, reader: Principal): Promise<string | null>
   workspaceReason(workspace: Workspace, reader: Principal): Promise<string | null>
-  /** Story 1117: how many pages a workspace puts up. */
-  putsUp(workspace: Workspace): Promise<number>
 }
 
 type Timed = { at: Date; state: 'scheduled' | 'failed'; reason: string | null; setAt: Date }
@@ -268,6 +263,8 @@ export function createReleasesList(options: ReleasesListOptions) {
         return does ? { does } : {}
       }
 
+      const untilOf = ({ until }: Workspace) => (until ? { until: until.at.toISOString() } : {})
+
       const ofAsked = async ({ one, ...goLive }: Awaited<ReturnType<typeof askedFor>>[number]) => ({
         kind: 'workspace' as const,
         ...(await listed(one)),
@@ -275,6 +272,7 @@ export function createReleasesList(options: ReleasesListOptions) {
         state: 'for-approval' as const,
         waiting: 0,
         conflicts: 0,
+        ...untilOf(one),
         goLive: timeOf(goLive, null),
         mayPublish: false,
         mayUnschedule: false,
@@ -290,10 +288,7 @@ export function createReleasesList(options: ReleasesListOptions) {
           state: stateOf(goLive),
           waiting: 0,
           conflicts: 0,
-          ...(one.until
-            ? { until: one.until.at.toISOString(), putsUp: await options.putsUp(one) }
-            : {}),
-          ...(one.changeOnly && one.takesDown ? { takesDown: counts.get(one.id) ?? 0 } : {}),
+          ...untilOf(one),
           // What is in its way names what it changes.
           goLive: timeOf(goLive, known.key ? await options.workspaceReason(one, reader) : null),
           mayPublish: await mayAlone(one, reader),

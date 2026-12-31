@@ -78,6 +78,7 @@ As an editor, I want one list of what is about to change on the site and what ha
 - **What a change does** is one function, `doesWords` (`packages/server/src/change-does.ts`), over what is done to each item: `doneIn` works that out for one not published yet, `doneByChanges` for those recorded. The list, the page, *Releases*, `crombolo changes` and `crombolo release list` all have its words from the server.
 - **The list,** `changes-list.js` and `changes-list-model.js`, reads `GET changes?state=…&others=true` for *Waiting* and *Scheduled*, whole, and `GET changes` for *Published*, 20 at a time.
 - **A change's page,** `change-page.js` and `change-page-model.js`, holds `crombolo-scheduling`. For one from another site it stands there twice: its conflicts above what it changes (`conflicts="alone"`), the rest below (`"apart"`), as on the board.
+- **A time to unpublish (`1117`)** was built beside this and joined to it after. A published change's page has it in *Scheduling*, with what was passed over (`publishedTimes`, `change-page-model.js`). `doesWords` alone says what each change does, "1 page new" and then "1 page unpublished", so the counts `1117` gave the rows of *Releases* are gone. A row waiting for approval says until when too.
 - **Its conflicts** are answered by whoever may apply it, while it isn't sent, scheduled or in a release (`settling`, `workspaces.ts`). Story `457` refused that until it was opened to work in; the sixth criterion takes its place.
 - **Addresses.** `movedAddress` (`content-strip-items.js`) leads a published change's old address and the dashboard's to the new ones. A staged change's `?workspace=<key>`, and that of a workspace published since, are led on by the workspaces page, which knows what they are.
 - **History.** Each entry a publish made has its change's id, `change`: from the publish of a page, and from the version of a media or Library item (`page-history.ts`).
@@ -95,5 +96,7 @@ As an editor, I want one list of what is about to change on the site and what ha
 - ***Changes* is only in the strip,** not in the top menu: its section says `cromboloSide: none`, as *Your profile* does.
 - **One sent for approval** has *View request* on its page, which the board doesn't draw: its approvers' marks and *Publish without approval* are only there.
 - **An item deleted permanently** has the name it had, which its change kept.
+- **A published change's items have *Open* alone,** as the board draws them. *View on site*, which the summary had, isn't there.
+- **A page to be put up again** is "brought back" while the change waits, and "edited" once it is published, as the record can't tell the two apart. And one taken down in one language is "unpublished".
 
 **Not joined to the pairs and sequences of `938`:** no operation is added. What is new is reading, and answering a conflict, which they have.

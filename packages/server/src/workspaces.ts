@@ -2747,7 +2747,6 @@ export function createWorkspacesApi(
         : ownRefusals(mergingHere(), one, principal),
     rightsRefusals: (one, principal) => approvedRefusals(mergingHere(), one, principal, {}),
     covering: (one) => coveringNow(one),
-    putsUp: async (one) => putUpBy(await mergingHere().preview(one)).length,
     mayNotChange,
     hiddenIn,
     agreed: (one, accepted) => agreed(one, accepted),
