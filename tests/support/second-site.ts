@@ -178,6 +178,14 @@ export const MAY_DIFFER: readonly MayDiffer[] = [
     },
   },
   {
+    story: 1204,
+    why: 'a member type is the site’s own setting, so none is taken, and the answer names it',
+    allows: ({ thing }, { left }) => {
+      const [, path] = /^file (schema\/member-types\/.+)$/.exec(thing) ?? []
+      return path !== undefined && left.some((says) => says.includes(`"${path}"`))
+    },
+  },
+  {
     story: 927,
     why: 'the version of a site’s definitions is its own',
     allows: ({ thing, first = '', second = '' }) => {

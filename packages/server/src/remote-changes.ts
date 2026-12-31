@@ -36,6 +36,7 @@ import {
 } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
+import { holdsNothingElse, withoutSetInMain } from './change-left-out.ts'
 import {
   ChangeExportRefused,
   type ChangeTransfer,
@@ -159,7 +160,9 @@ export async function unpackChange(file: string) {
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-change-'))
   try {
     await extractTarball(file, dir)
-    const read = readChangeBundle(dir)
+    const { change, media } = readChangeBundle(dir)
+    // Story 1204: a site on 0.117.0 sends what is set in Main alone.
+    const read = { change: withoutSetInMain(change), media }
     // Story 751: one that takes a form of before away is a site's that has converted its own.
     const formsBefore = formsBeforeIn(
       read.change.files.filter(({ after }) => after !== null).map(({ path }) => path),
@@ -663,6 +666,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             )
           return linkedAnswer(done, checking)
         }
+        const nothingToDo = holdsNothingElse(received.change)
         // Story 386: what applying it here would do, staged and set aside again.
         if (checking) {
           const outcome = await transfer.stage(
@@ -689,6 +693,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               { status: 409 },
             )
           return Response.json({
+            ...(nothingToDo ? { nothingToDo } : {}),
             // Story 729: what the workspace staging it opens is called.
             name: stagedName([received.change]),
             skipped: outcome.skipped,
@@ -730,6 +735,21 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               detail:
                 'It is worked in where it arrives, three ways against Main: stage it without into.',
             })
+          // Story 1204: held from here on, so it is not offered again, and leaves no empty workspace.
+          if (nothingToDo && !into) {
+            const done = await transfer.apply([received], principal, { accepted })
+            return Response.json(
+              {
+                workspace: done.workspace ?? null,
+                skipped: done.skipped,
+                conflicts: done.ok ? [] : done.conflicts,
+                actions: [],
+                ...(done.ok ? { nothingToDo } : { refused: true }),
+                ...(done.ok && done.notes ? { notes: done.notes } : {}),
+              },
+              { status: done.ok ? 200 : 409 },
+            )
+          }
           const outcome = await transfer.stage([received], principal, into, false, false, !into)
           // Story 386: a workspace pulled to work on, rather than a change to look at.
           if (url.searchParams.get('editable') === 'true' && outcome.workspace)

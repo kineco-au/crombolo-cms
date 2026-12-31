@@ -1255,7 +1255,13 @@ the site. The site works out the change itself, measured from a base.
   Main, so each one its export carries is left out, whether or not it differs here, and the
   rest is staged. They are named by name in `memberTypes` and in a note, "Member types can't
   be staged, so these were left out: Fan, Patron." Nothing is written under this site's
-  member types. A packed change (`PUT changes`) carrying one is still refused (400).
+  member types.
+- **A packed change is without them too** (story `1204`): a member type or a workflow changed in Main
+  beside something else is left out of `GET changes/{id}/bundle`, its file named in `leftOut`. A site
+  that receives one from a release before 0.118.0, which carries them, leaves them out itself, names
+  each in `notes`, and takes the rest. A change of nothing else is taken as done, with `nothingToDo`:
+  it is held from then on, and no workspace is opened for it. Any other file no change may carry still
+  refuses the whole (400). `withoutSetInMain` (`change-left-out.ts`) does this on both sides.
 - **Into a workspace of the person's own** (story `658`): `into` by key names one they
   are in, or it is staged into a new one. A workspace staged from the same source before
   is replaced only by its owner or an administrator; anyone else's staging is put beside

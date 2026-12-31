@@ -173,6 +173,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
@@ -1730,7 +1731,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 1076: a draft here may never have been sent, whatever `before` names.
       for (const url of carriedFilesIn(page.draftAfter ?? null)) added.add(url)
     }
-    return {
+    return withoutSetInMain({
       key: normaliseUuid(input.key),
       name: input.name,
       kind: input.kind,
@@ -1753,7 +1754,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       media: [...added].sort(),
       ...(input.orders && input.orders.length > 0 ? { orders: input.orders } : {}),
       ...(input.rules && input.rules.length > 0 ? { rules: input.rules } : {}),
-    }
+    })
   }
 
   /** Story 1077: the rules a change set on pages it doesn't leave standing. */
@@ -2069,7 +2070,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         change.key,
       )),
     )
-    for (const f of files) if (f.lastChange) depends.push(f.lastChange)
+    for (const f of files) if (f.lastChange && !setInMainAlone(f.path)) depends.push(f.lastChange)
     const bundle = bundleOf({
       key: change.key,
       name: change.name,
@@ -3141,8 +3142,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         (change.leftOut ?? []).map((item) => ({
           change: change.key,
           item,
-          says:
-            change.kind === EDITS_SINCE
+          says: setInMainAlone(item)
+            ? `"${change.name ?? change.key}": its file "${item}" ${setInMainAlone(item)}.`
+            : change.kind === EDITS_SINCE
               ? `"${change.name ?? change.key}": ${item} is not part of it. Do the same here by hand.`
               : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
         })),
@@ -4993,6 +4995,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       orders: [...orders.values()],
       rules: rulesOfGone([...pages.values()], rules.values()),
       includes: [...keys],
+      leftOut: parts.flatMap((p) => p.leftOut ?? []).filter(setInMainAlone),
       extensions: [...extensions.values()].sort((a, b) => a.id.localeCompare(b.id)),
     })
   }

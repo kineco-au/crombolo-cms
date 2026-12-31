@@ -252,6 +252,23 @@ const asItem = (kinds: readonly MixedKind[], run: MixedOperation['run']): MixedO
   run,
 })
 
+/** The one member type, made or given another name. */
+export async function memberTypeSet(s: OperationsSite): Promise<Response> {
+  const body = {
+    alias: 'customer',
+    name: s.fresh('Customer'),
+    icon: 'icon-user',
+    properties: [],
+    containers: [],
+    compositions: [],
+  }
+  const { items } = await s.read<{ items: Array<{ id: string; name: string }> }>(
+    '/tree/member-type/root?skip=0&take=100',
+  )
+  const own = items.find(({ name }) => name.startsWith('Customer'))
+  return own ? s.send('PUT', `/member-type/${own.id}`, body) : s.send('POST', '/member-type', body)
+}
+
 export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   write: asItem(ITEMS, text(EN)),
   writeDanish: asItem(ITEMS, text(DA)),
@@ -468,6 +485,16 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
       now.properties.push({ ...property(name.replace(' ', '').toLowerCase(), name), sortOrder: 9 })
     }),
   ),
+  /** Both gather in one change of Main, as they are made within its time (story 1204). */
+  addFieldBesideMemberType: {
+    kinds: ['type'],
+    only: 'Main',
+    async run(doing) {
+      const set = await memberTypeSet(doing.s)
+      if (!set.ok) return set
+      return (await MIXED_OPERATIONS.addField?.run(doing)) as Response
+    },
+  },
   removeField: asItem(['type'], (doing) =>
     typeEdited(doing, (now) => {
       now.properties = now.properties.filter((p) => p.alias !== 'extra' && p.alias !== 'note')

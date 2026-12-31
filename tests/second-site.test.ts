@@ -5,7 +5,14 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { settleAnswers } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { DA, EN, MIXED_OPERATIONS, MIXED_THINGS, startOn } from './support/operation-mixed.ts'
+import {
+  DA,
+  EN,
+  MIXED_OPERATIONS,
+  MIXED_THINGS,
+  memberTypeSet,
+  startOn,
+} from './support/operation-mixed.ts'
 import { besideIt, betweenOf } from './support/operation-sequences.ts'
 import {
   CONFIG,
@@ -103,6 +110,20 @@ const FAULTS: Record<number, Tried> = {
       }
     },
     says: /^Target: name is “Target”, not “Newly”/,
+  },
+  1204: {
+    async does(s) {
+      expect((await memberTypeSet(s)).ok).toBe(true)
+      await s.ok('POST', '/dictionary', { name: 'Newly', parent: null, translations: [] })
+    },
+    harm: once((s) =>
+      s.db.q
+        .updateTable('dictionary_item')
+        .set({ item_key: 'Otherwise' })
+        .where('item_key', '=', 'Newly')
+        .execute(),
+    ),
+    says: /name is “Otherwise”, not “Newly”/,
   },
 }
 

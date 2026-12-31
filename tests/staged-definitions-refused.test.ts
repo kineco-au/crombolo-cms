@@ -126,7 +126,7 @@ async function site() {
   const workspaces = async () =>
     (
       (await (await h.call(WORKSPACES)).json()) as {
-        items: Array<{ key: string; main?: boolean }>
+        items: Array<{ key: string; main?: boolean; state?: string }>
       }
     ).items.filter((w) => !w.main)
   /** A workspace's files, by path, as its list holds them. */
@@ -181,20 +181,21 @@ describe(`a staged change whose definitions cannot be used here (${dialectUnderT
     expect(await s.workspaces()).toEqual([])
   }, 60_000)
 
-  test('a change carrying a workflow is refused, naming it: workflows are set in Main (story 674)', async () => {
+  test('a change carrying a workflow is taken without it, naming it: workflows are set in Main (story 674, 1204)', async () => {
     const s = await site()
     const change = carrying([WORKFLOW_PATH, WORKFLOW])
-    for (const query of ['stage=true', 'check=true', '']) {
-      const refused = (await s.putChange(change, query)) as unknown as {
+    for (const query of ['check=true', 'stage=true']) {
+      const taken = (await s.putChange(change, query)) as unknown as {
         status: number
-        body: { detail?: string }
+        body: { nothingToDo?: boolean; notes?: Array<{ says: string }> }
       }
-      expect(refused.status, `${query}: ${JSON.stringify(refused.body)}`).toBe(400)
-      expect(refused.body.detail).toBe(
-        `Its file "${WORKFLOW_PATH}" is a workflow, and workflows are set in Main, in Settings.`,
+      expect(taken.status, `${query}: ${JSON.stringify(taken.body)}`).toBe(200)
+      expect(taken.body.nothingToDo).toBe(true)
+      expect(taken.body.notes?.map((n) => n.says).join()).toContain(
+        `its file "${WORKFLOW_PATH}" is a workflow, and workflows are set in Main, in Settings.`,
       )
     }
-    expect(await s.workspaces()).toEqual([])
+    expect((await s.workspaces()).filter((w) => w.state === 'open')).toEqual([])
   }, 60_000)
 
   test('a second type under one alias is refused naming both files', async () => {
