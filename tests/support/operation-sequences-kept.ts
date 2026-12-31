@@ -1447,7 +1447,7 @@ export const KEPT: readonly Kept[] = [
   },
   {
     name: 'carried: public files with a page, then each workspace undone, and one of the undos (1221)',
-    trees: ['pages', 'media', 'library'],
+    trees: ['pages', 'media'],
     carried: true,
     files: true,
     publishes: true,
