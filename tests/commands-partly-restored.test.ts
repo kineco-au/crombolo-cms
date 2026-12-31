@@ -145,3 +145,19 @@ test.skipIf(dialectUnderTest !== 'sqlite')(
     expect(ok(s, 'content', 'show', '/Home')).toContain('Home')
   },
 )
+
+test('the commands that go on, and the one door every other goes through', () => {
+  const root = join(import.meta.dir, '..', 'packages', 'cli', 'src')
+  const having = (words: string) =>
+    [...new Bun.Glob('**/*.ts').scanSync(root)]
+      .filter((file) => readFileSync(join(root, file), 'utf8').includes(words))
+      .sort()
+  expect(having('static override partlyRestored = true')).toEqual([
+    'commands/backup/index.ts',
+    'commands/backup/list.ts',
+    'commands/health.ts',
+    'commands/restore.ts',
+    'commands/status.ts',
+  ])
+  expect(having('loadSiteConfig(')).toEqual(['commands/upgrade/check.ts', 'support/site.ts'])
+})

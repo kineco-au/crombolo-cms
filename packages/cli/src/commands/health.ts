@@ -1,3 +1,4 @@
+import { connect } from '@crombolo/data'
 import {
   bootstrapDatabase,
   createDiagnosticsPort,
@@ -6,7 +7,7 @@ import {
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
-import { siteConfig } from '../support/site.ts'
+import { restoreSays, siteConfig } from '../support/site.ts'
 
 /** The checks the Settings section's Health Check dashboard runs, for a monitor or a deploy to gate on. */
 export default class Health extends BaseCommand {
@@ -17,6 +18,7 @@ export default class Health extends BaseCommand {
     group: Flags.string({ summary: 'only this group of checks', helpValue: '<name>' }),
   }
   static override access = 'site' as const
+  static override partlyRestored = true
   static override section = 'settings' as const
   static override spec = {
     effects: 'read_only',
@@ -42,8 +44,23 @@ export default class Health extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(Health)
-    const config = await siteConfig()
-    const { db } = await bootstrapDatabase(config)
+    const config = await siteConfig({ partlyRestored: true })
+    const restoring = await restoreSays(config)
+    const db = restoring
+      ? await connect({
+          dialect: config.dialect,
+          file: config.sqliteFile,
+          readOnly: true,
+        }).catch(() => undefined)
+      : (await bootstrapDatabase(config)).db
+    // The stopped restore left a database that nothing can be read from.
+    if (!db) {
+      const message = restoring as string
+      this.say(`Database\n  [Error  ] Work cut short: ${message}`)
+      this.outcome = 'problems_found'
+      const checks = [{ name: 'Work cut short', results: [{ type: 'Error', message }] }]
+      return { groups: [{ name: 'Database', checks }], failed: 1, warnings: 0 }
+    }
     try {
       const diagnostics = createDiagnosticsPort({
         config,
@@ -61,6 +78,8 @@ export default class Health extends BaseCommand {
           `There is no group "${flags.group}".`,
           `The groups: ${groups.map((g) => g.name).join(', ')}.`,
         )
+      if (restoring && !chosen.some((group) => group.name === 'Database'))
+        this.warning(`  ${restoring}`)
       let failed = 0
       let warnings = 0
       const report = []
