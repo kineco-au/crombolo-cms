@@ -76,7 +76,9 @@ async function holdsOneOrTheOther(page: Page, item: Item, inside?: string) {
     .locator('crombolo-history-tab, crombolo-media-history-tab')
     .getByRole('region', { name: 'Versions' })
     .getByRole('button')
-  await expect(versions).toHaveCount(2, { timeout: 30_000 })
+  // A Library item's publish is a version of its own, beside the save it publishes.
+  const publishes = item.kind === 'element' ? (inside ? 1 : 2) : 0
+  await expect(versions).toHaveCount(2 + publishes, { timeout: 30_000 })
   await versions.last().click()
   await expect(restoring.last()).toBeVisible()
   await expect(saving).toHaveCount(0)

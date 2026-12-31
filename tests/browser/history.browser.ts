@@ -148,8 +148,9 @@ test('a merge is one entry, compared with the version before it, its comments be
   const bar = page.locator('umb-workspace-footer')
   await expect(list.getByRole('listitem')).toHaveCount(5, { timeout: 30_000 })
 
-  // A save has no Comments; the merge, the fifth entry, has.
-  await expect(compare.getByRole('heading', { name: 'Comments' })).toHaveCount(0)
+  // The newest has nothing said on it; the fifth has.
+  await expect(compare.getByRole('heading', { name: 'Comments' })).toBeVisible()
+  await expect(compare).not.toContainText('Sundays too?')
   await list.getByRole('button', { name: `Summer ${suffix}` }).click()
   await expect(compare.getByRole('heading', { name: `Summer ${suffix}` })).toBeVisible()
   await expect(compare).toContainText(/Published .+ by /)
