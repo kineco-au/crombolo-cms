@@ -8,6 +8,7 @@ import {
   aheadOf,
   betweenOf,
   causeOf,
+  daysOf,
   inWords,
   newIn,
   onceOf,
@@ -17,6 +18,7 @@ import {
   shortened,
   untilOf,
   waitsFor,
+  withDays,
 } from '../support/operation-sequences.ts'
 import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
 
@@ -48,8 +50,9 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
   for (let n = 0; n < COUNT && Date.now() < UNTIL && causes.size < MOST; n++) {
     const seed = FIRST + n * STEP
     const between = betweenOf(seed, dialectUnderTest)
+    const chosen = sequenceOf(seed)
     const sequence = {
-      ...sequenceOf(seed),
+      ...(daysOf(seed) ? withDays(chosen) : chosen),
       ahead: aheadOf(seed),
       once: onceOf(seed),
       until: untilOf(seed),

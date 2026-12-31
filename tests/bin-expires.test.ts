@@ -125,18 +125,9 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
       expect(said[0]).toMatchObject({ action: 'Delete', entity_name: 'Old', user_key: null })
       expect((await run(s.h.server, 32)).deleted).toEqual([])
 
-      // Media binned by hand is in no change, so the run's own keeps it, in the bin.
-      const now = await changesOf(s)
-      if (kind === 'media') {
-        expect(now).toHaveLength(changes.length + 1)
-        await undo(s, now[0] as string)
-        expect((await nodeOf(s, top))?.trashed).toBe(true)
-        expect(await there(s, keys)).toEqual(keys.map(() => true))
-      } else {
-        expect(now).toEqual(changes)
-        await undo(s, now[0] as string)
-        expect(apart(before, await wholeSite(s))).toEqual([])
-      }
+      expect(await changesOf(s)).toEqual(changes)
+      await undo(s, changes[0] as string)
+      expect(apart(before, await wholeSite(s))).toEqual([])
     })
 
     test(`${WORDS[kind]} in no change: the run’s own change keeps it, and its undo puts it back in the bin`, async () => {
@@ -292,10 +283,10 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
       await s.change('document', key, 'Changed there', workspace)
       await bin(s, 'document', key)
       await goes()
-      const plan = await s.read<{ findings: Array<{ id: string }> }>(
+      const plan = await s.read<{ findings: Array<{ id: string; says: string }> }>(
         `${WORKSPACES}/${workspace}/publish`,
       )
-      asked.push(plan.findings.map(({ id }) => id.replace(key, 'it')))
+      asked.push(plan.findings.map(({ id, says }) => `${id.split(':')[0]}: ${says}`))
     }
     expect(asked[0]?.length).toBeGreaterThan(0)
     expect(asked[1]).toEqual(asked[0] as string[])
@@ -330,17 +321,15 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
     const s = await site()
     await binned('media', s)
     await binned('media', s)
-    const count = async () =>
-      (
-        await s.db.q
-          .selectFrom('content_event')
-          .select(['kind', 'facts'])
-          .orderBy('id')
-          .execute()
-      ).map(({ kind }) => kind)
-    const before = (await count()).length
+    await inNoChange(s)
+    await s.db.q.deleteFrom('content_event').execute()
     await run(s.h.server, 31)
-    expect((await count()).slice(before)).toEqual(['mediaDeleted', 'mediaDeleted', 'change-published'])
+    const told = await s.db.q.selectFrom('content_event').select('kind').orderBy('kind').execute()
+    expect(told.map(({ kind }) => kind)).toEqual([
+      'change-published',
+      'mediaDeleted',
+      'mediaDeleted',
+    ])
     expect(await new ChangeRepository(s.db).list(0, 1)).toMatchObject({ items: [{ name: WHY }] })
   })
 
@@ -350,6 +339,8 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
     const key = await s.create('Front', [await s.file(null, 'front.png')])
     const src = await s.src(key)
     await s.done(await s.h.put(`/umbraco/management/api/v1/media/${key}/move-to-recycle-bin`, {}))
+    for (const table of ['change_item', 'content_transfer_change'] as const)
+      await s.db.q.deleteFrom(table).execute()
     expect((await run(s.h.server, 31)).deleted).toEqual([key])
     expect(s.stored(src)).toBe(false)
     expect(existsSync(join(s.root, 'media', '.deleted'))).toBe(true)

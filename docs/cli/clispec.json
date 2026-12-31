@@ -18633,7 +18633,7 @@
     },
     {
       "name": "recycle-bin list",
-      "description": "list what is in the recycle bin: name, when, by whom, and where it came from",
+      "description": "list what is in the recycle bin: name, when, by whom, where it came from and when it goes",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -18660,6 +18660,12 @@
                 "name": "trashedAt",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "goesAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when it is deleted by itself, unless something keeps it; null where nothing is, or on a site before 0.118.0"
               },
               {
                 "name": "by",
@@ -29450,6 +29456,22 @@
               }
             ]
           }
+        },
+        {
+          "name": "recycleBin",
+          "type": "object",
+          "nullable": true,
+          "description": "what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)",
+          "fields": [
+            {
+              "name": "items",
+              "type": "integer"
+            },
+            {
+              "name": "from",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "unstatedSkip",
