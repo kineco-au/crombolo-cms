@@ -108,7 +108,8 @@ describe(`a look at a job while it publishes (${dialectUnderTest}, story 1257)`,
         [200, 1],
         [200, 1],
       ])
-      await s.db.transaction(async () => {})
+      // Written once the loop turns after the answers, and the publish has ended.
+      await Bun.sleep(100)
       const [used] = (await s.tokens.list(s.user?.id as number)).filter((t) => t.key === issued.key)
       expect(used?.lastUsedAt).toBeInstanceOf(Date)
       const audited = await s.db.query(

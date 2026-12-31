@@ -99,8 +99,7 @@ describe('a look (sqlite, story 1257)', () => {
           )
         expect(write.state.over).toBe(false)
         await write.done
-        // Closing waits for it too; here the next transaction is behind it.
-        await db.transaction(async () => {})
+        await Bun.sleep(50)
         const written = fails ? [] : ['one', 'two', 'three', 'four']
         expect(await lines(db)).toEqual(['before', ...written, 'noted'])
       })
