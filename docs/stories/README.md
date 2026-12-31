@@ -379,7 +379,6 @@ it.
 | `1079` | Pages and media keep their order on the other site (0.118.0) | should | M | backlog | 1049, 1078, 1119, 1124 |
 | `1080` | What a change stops using can be deleted by the same change on the other site (0.118.0) | should | S | backlog | 1049, 1078, 1119, 1124 |
 | `1081` | A copy or a move isn't refused on the other site over a name (0.118.0) | should | S | backlog | 1049, 1119, 1123, 1124 |
-| `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | ready | 1049 |
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
@@ -412,9 +411,11 @@ it.
 | `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
 | `1241` | Public files are changed in the back office (0.119.0) | could | M | ready | 1221 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
-| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | ready | 1220, 1221, 1259 |
+| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
+| `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | backlog | — |
 | `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | in progress | 1098, 1260 |
+| `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | in progress | 1257 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 

@@ -1417,12 +1417,19 @@ Two media or Library items of one name don't stop a replace, and a value it is a
 Neither touches this site's members, users or their groups (story 478), and `--replace-all`
 no longer asks that the file carries an administrator.
 
-**Workflows** (story `689`): a replace writes the workflows its file carries and keeps the
-site's that it does not (`keepSiteWorkflows`, `bundle-sections.ts`); they are not among the
-files that would go. Removing a workflow stays an explicit act: the *Workflows* card in
-Settings, or `crombolo workflows remove`. The workflows a file carries, by a replace or an
-overlay, are synced into Main's workflow store as the import applies, so a changed one's
-`onChange` reaches the requests waiting under it, a workspace's included (story `674`).
+**Member types, user groups and workflows** belong to the whole site, so a replace of a site in
+use leaves them as they are, with the answers members gave (story `1222`): the file's don't come
+in, and the site's are not among the files that would go (`replacingWith`, `site-replace.ts`).
+Those the file has otherwise are in the answer as `left`, by kind, name and how they differ:
+`differs`, `only-here` or `only-in-file`. Two files that say the same but are written otherwise count
+as differing.
+
+- **In use** means that it has a member, or a page. A site's first content, on one with no member,
+  still brings the file's, and keeps the workflows here that the file lacks.
+- **Where one of them needs what the file lacks,** a workflow a page type say, or a member type a
+  data type, the replace is refused, naming the file that is missing, and nothing is changed.
+- An import laid over the site still brings them. A workflow it changes is synced into Main as it
+  applies, so its `onChange` reaches the requests waiting under it, a workspace's included (`674`).
 
 A file's schema is the site's schema files as they stand. Where the site has none, an export
 writes them from its database (story `427`): content, media and member types, data types,

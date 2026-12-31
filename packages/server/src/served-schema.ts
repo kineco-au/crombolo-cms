@@ -160,6 +160,7 @@ async function build(db: Db, served: ServedChangeRepository): Promise<ServedView
   const isServed = (v: FileVersion) =>
     conversions.has(v.changeKey) ||
     reported.has(normaliseUuid(v.changeKey)) ||
+    reported.has(normaliseUuid(v.bundleId)) ||
     v.startedAt.getTime() < since
 
   const hiddenTypes = new Set<string>()

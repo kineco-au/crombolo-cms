@@ -26,6 +26,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **Who may see a media item is kept when a site file is staged as a change (1222).** Since 0.74.0, a site file made into a change left out who may see each media item, so a new one could go live as open as its folder. That is staging a site (`changes/from-site`) and, since 0.106.0, an import that became a change because a workflow covered it or Main takes changes only from a workspace. From 0.101.0 the answer named it among what was left out; before that nothing said so. An item already on the site kept what it had. It is now in the change, goes live with it and is undone with it.
+  **Affected:** sites that staged a site file holding media with permissions of its own. `crombolo push`, and an import written straight to Main, always kept them. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what was published before the upgrade is not changed. Look at media that came with a staged site file and is in a folder anyone can see. No command lists it: `crombolo changes` lists the changes, `crombolo changes <id> -o json` what one holds, and `crombolo media access show <item>` who may see an item. `crombolo media access set <item> --back-office-only` closes one.
+
 - **Media a workspace publishes is for who its folder says (1225).** A media folder can say who may see and change new files in it. A file uploaded straight into the folder got that setting; a file made in a workspace and published into it did not, and was open to whoever the folder itself is open to, which can be more people, visitors among them. It gets the setting now, as it is published. Two things beside it: somebody with only a workspace's share link is no longer served a file not yet published that its folder would close to the public; and media in a change from another site has the setting it had there, where it took the receiving folder's.
   **Affected:** sites with a media folder that has a setting for new files, where files were published into it from a workspace, in 0.117.0 and before. No migration and no new command. A change from a 0.117.x site says no setting for its media, which is taken as an upload here. Who made a file isn't carried between sites: "only who made it" means nobody there until someone is set. `docs/rendering.md`, "Protected media".
 
@@ -400,6 +405,17 @@ point at `docs/stories/`.
 
 ### Content files and imports
 
+- **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `contentImport()` names those that differ, as `left`.
+
+  **Nothing members filled in was deleted.** Put the field, or the type, back under the same alias and the answers are shown again. `crombolo types purge` is what deletes them, so don't run it before you have looked.
+
+  No migration and no new command. `docs/content-transfer.md`, "Replacing a site".
+
+  *Upgrading:*
+  - Look at the fields of your member types on each site that was replaced. Where one is missing, add it again under the alias it had.
+  - A replace no longer brings member types, workflows or user groups to a site in use. Set them there.
+  - A replace is refused where a workflow or a member type here uses a type or data type that the file lacks. Change or remove that workflow or field first.
+
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
   - A file whose item is somewhere else now, or is gone, is removed, with a folder that is left empty. The command names each, and lists them as `removed` with `-o json`.
   - A file that names nothing on the site is left and named, as `left`. So is one that can't be read as a content file.
@@ -566,6 +582,22 @@ point at `docs/stories/`.
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
 
   *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
+
+- **The undo of an import reaches another copy of the site (1082).** An import, its undo and another import of the same file all had one key. A site that had taken the import said it held the other two already, and stayed as the import left it. Each has a key of its own now, and is taken with its files.
+  - The undo of an import, and a second import, have keys of their own in `crombolo changes list` and the remote protocol, where they had the bundle's id. Reporting the bundle's id as served still covers every import of it.
+  - Sending an undo that the site is still finishing is refused, saying so (`409 undo-not-finished`). It said that the change was from before files were recorded.
+
+  No migration and no new command. `docs/changes.md`, "An applied bundle's change".
+
+  *Upgrading:* the undo of an import made before the upgrade can be sent too. A second import of one bundle, made before it, still counts as the first: import it on the other site by hand.
+
+- **A Library folder that was deleted or restored is so on the other site too (1078).** A change sent to another site took the items out of the folder and left the folder, empty, with nothing said; a restore left it in the bin. The folder goes now with what is in it, and an undo there brings it back.
+  - A folder that has something else in it on the other site stays, and is named before and after the publish.
+  - Publishing it asks for the right to delete the folder there.
+
+  No migration and no new command. `docs/changes.md`, "Library folders".
+
+  *Upgrading:* upgrade both sites. One of an earlier release leaves the folder, as before.
 
 - **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
   - A page in several languages asks which.

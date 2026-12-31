@@ -3,7 +3,6 @@
  * the sequences that show it. The fix of one takes it off, and keeps its sequences.
  */
 
-import type { SequenceTree } from './operation-sequences.ts'
 import type { Kept } from './operation-sequences-kept.ts'
 
 interface Carried {
@@ -14,7 +13,6 @@ interface Carried {
   kept: readonly Kept[]
 }
 
-const EACH: readonly SequenceTree[] = ['pages', 'media', 'library']
 const ITS = /^carried: /
 
 export const CARRIED: readonly Carried[] = [
@@ -44,44 +42,6 @@ export const CARRIED: readonly Carried[] = [
         trees: ['mixed'],
         ahead: true,
         steps: ['one workspace: removeField the rare type', 'one workspace: bin Rare'],
-      },
-    ],
-  },
-  {
-    // What an import makes again after it was deleted for good is left out, unsaid.
-    story: 1082,
-    fault: /^carried: ([^:]*: (bin|in) is |.* is not there$)/,
-    after: [/ in Main: import/, /: delete|: the days pass/],
-    kept: [
-      {
-        name: 'carried: imported again after a deletion',
-        trees: ['media'],
-        steps: [
-          'Main: import Below',
-          'Main: delete what is below what step 1 made',
-          'Main: import what step 1 made',
-        ],
-      },
-      {
-        name: 'carried: imported again after the days of the bin took it',
-        trees: ['media'],
-        once: true,
-        steps: [
-          'Main: import Before',
-          'Main: bin Before',
-          'Main: the days pass',
-          'Main: import Within',
-        ],
-      },
-      {
-        name: 'carried: imported again after a workspace deleted what it was in',
-        trees: ['media'],
-        steps: [
-          'one workspace: delete Below',
-          'Main: import Below',
-          'one workspace: go live',
-          'Main: import Above',
-        ],
       },
     ],
   },
@@ -240,33 +200,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A Library folder put in the bin stays out of it on the other site, unsaid.
-    story: 1078,
-    fault: /^carried: [^:]*: (bin|in) is /,
-    after: [/^library in .*: (bin|delete)/],
-    kept: [
-      { name: 'carried: a Library folder binned', trees: ['library'], steps: ['Main: bin Below'] },
-    ],
-  },
-  {
-    // The undo of an import can’t be taken to another site.
-    story: 1082,
-    fault: /^carried: (the change was not given: .*bundle-before-files|[^:]*: (bin|in) is )/,
-    after: [/: import/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: an import undone',
-        trees: EACH,
-        steps: ['Main: import Spare', 'Main: undo step 1'],
-      },
-      {
-        name: 'carried: an import by a workspace undone',
-        trees: ['library'],
-        steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
     // What an undo puts back goes last on the other site.
     story: 1079,
     fault: /^carried: in .* the order is /,
@@ -379,6 +312,25 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
+    // The same: what the undo couldn't put back here, a workspace having it, comes out of the bin there.
+    story: 1078,
+    fault: /^carried: .* is there, out of the bin$/,
+    after: [/ in Main: import/, / in Main: (bin|delete)/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: an import deleted, and that undone after a workspace imported',
+        trees: ['pages'],
+        asked: true,
+        steps: [
+          'Main: import Deep',
+          'Main: delete Deep',
+          'another: import Down',
+          'Main: undo step 2',
+        ],
+      },
+    ],
+  },
+  {
     // What was deleted before what it was in comes out of the bin with it there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
@@ -393,25 +345,6 @@ export const CARRIED: readonly Carried[] = [
           'Main: bin Item',
           'one workspace: go live',
           'Main: restoreTo Item',
-        ],
-      },
-    ],
-  },
-  {
-    // An import deleted, and that undone, is out of the bin on the other site alone; it may be 1078's.
-    story: 1082,
-    fault: /^carried: .* is there, out of the bin$/,
-    after: [/ in Main: import/, / in Main: (bin|delete)/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: an import deleted, and that undone after a workspace imported',
-        trees: ['pages'],
-        asked: true,
-        steps: [
-          'Main: import Deep',
-          'Main: delete Deep',
-          'another: import Down',
-          'Main: undo step 2',
         ],
       },
     ],
