@@ -672,6 +672,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1136` | A stopped restore loses nothing, and no server starts on it (0.117.0) | must | S | done | 952 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | done | 952 |
 | `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | done | — |
+| `1096` | What writes the database and files together is listed (0.118.0) | must | S | done | — |
 
 ### Epic S — Workspaces and changes
 

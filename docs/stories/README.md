@@ -300,8 +300,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 | `1092` | What pages, media and the Library do differently is listed (0.119.0) | should | S | backlog | 1119 |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
-| `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | — |
-| `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
+| `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | in progress | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
