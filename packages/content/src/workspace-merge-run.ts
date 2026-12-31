@@ -36,8 +36,10 @@ import {
   isOrdered,
   type KeptValue,
   keepMergedComments,
+  type LimitsBack,
   LinkedWorkspaceRepository,
   Locks,
+  limitsBack,
   lookAtCheckpoint,
   MediaAccessRepository,
   type Named,
@@ -57,7 +59,9 @@ import {
   PublishBlockedError,
   type PutUp,
   placesIn,
+  putLimits,
   ReadAhead,
+  restoreOf,
   type SaveDocumentInput,
   type ScheduledAnswer,
   type ScheduleEntryAt,
@@ -87,6 +91,7 @@ import {
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
+import { outOfTheBin, restoreHeld } from './restore-change.ts'
 import {
   changedInBin,
   fieldWords,
@@ -183,6 +188,15 @@ export interface WorkspaceMergeOptions {
    * one is refused.
    */
   release?: { id: number; name: string }
+  /** Story 1151: what a restore of one that is no page is told as, on the merge's transaction. */
+  restored?(
+    tx: Db,
+    what: {
+      kind: 'media' | 'element' | 'folder'
+      key: string
+      binnedFrom: string | null | undefined
+    },
+  ): Promise<void>
 }
 
 /** Story 1117: by workspace id, the pages each put up, and the keys of those it took down. */
@@ -605,8 +619,10 @@ async function planFor(
     if (p.key === null) continue
     const node = await reader.nodes.byId(p.nodeId)
     if (!node) continue
-    const kind = KIND_OF[node.objectType ?? ''] ?? 'document'
+    const folder = node.objectType === ObjectTypes.ElementContainer
+    const kind = folder ? 'element' : (KIND_OF[node.objectType ?? ''] ?? 'document')
     p.objectKind = kind
+    if (folder) p.folder = true
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
     const binned =
@@ -638,6 +654,7 @@ async function planFor(
       conflicts: [],
       findings: [],
     }
+  if (workspace.changeOnly) plan.findings.push(...(await outAlready(reader, pending)))
   plan.findings.push(...changedInBin(plan))
   plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
@@ -647,6 +664,20 @@ async function planFor(
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/** Story 1151: what a change restores that is out of the recycle bin since: there is nothing to restore. */
+async function outAlready(
+  reader: DocumentRepository,
+  pending: readonly WorkspacePending[],
+): Promise<MergeFinding[]> {
+  const out: MergeFinding[] = []
+  for (const p of pending) {
+    if (!outOfTheBin(p) || p.key === null || (await reader.nodes.byId(p.nodeId))?.trashed) continue
+    const says = `"${p.name}" was taken out of the recycle bin already.`
+    out.push({ id: `restored-already:${p.key}`, key: p.key, name: p.name, blocking: true, says })
+  }
+  return out
 }
 
 /** An item of Main's that a workspace gave a place in an order, and where Main has it. */
@@ -1452,6 +1483,9 @@ export async function runWorkspaceMerge(
             named,
             together: broughtTogether(workspace),
             asPublished: workspace.asPublished === true,
+            restores: restoreHeld(workspace, plan) !== undefined,
+            staged: Boolean(workspace.stagedChanges?.length),
+            note: (says) => noted.push(inIts({ says, key: null })),
             workspace: workspace.id,
             pages,
             removed: items,
@@ -1689,6 +1723,16 @@ async function fileInFolders(
   return made
 }
 
+/** Story 1151: what came out of the recycle bin with what it was in, as its change keeps it. */
+const cameOut = (node: NodeRow, kind: ContentKind): PageChange => ({
+  key: normaliseUuid(node.key),
+  kind: node.objectType === ObjectTypes.ElementContainer ? 'element-folder' : kind,
+  action: 'unrecycle',
+  beforeEventId: null,
+  beforePublishedEventId: null,
+  eventId: null,
+})
+
 /** Story 460: the rule a page's plan takes, when it takes one: `null` removes Main's. */
 function takenAccess(plan: PageMergePlan): PageAccess | null | undefined {
   const field = plan.take.find((f) => f.field === '@access')
@@ -1772,6 +1816,12 @@ async function apply(
     together: ReadonlySet<string>
     /** Story 793: the publishing request's own workspace, held to what a publish in Main is. */
     asPublished: boolean
+    /** Story 1151: it is a change that restores something and does nothing else. */
+    restores: boolean
+    /** It came from another site, which says itself who may see what it brings. */
+    staged: boolean
+    /** Says something it does that nobody is asked to accept. */
+    note(says: string): void
     /** The workspace being published. */
     workspace: number
     pages: PageChange[]
@@ -1800,12 +1850,18 @@ async function apply(
   }
   const given = await namesAtMerge(sharedAll, plan, out.together)
   out.named.push(...given.taken)
+  const folderTo = async (key: string, to: string | null) => {
+    const folders = new FolderRepository(tx, ...FOLDERS.element)
+    const moved = await folders.move(key, to)
+    if (moved === 'moved') return moved
+    return moved === 'not-found' || moved === 'target-not-found' ? 'notFound' : 'invalid'
+  }
   /**
    * Story 892: moves an item where the workspace has it, or refuses the publish: its new parent
    * may have been deleted, binned or moved beneath it in Main. Undefined where it was refused.
    */
   const moveTo = async (
-    { key, name, objectKind, targetParentId }: MergePlan['pending'][number]['pending'],
+    { key, name, objectKind, folder, targetParentId }: MergePlan['pending'][number]['pending'],
     options: { accessChecked?: boolean } = {},
   ): Promise<{ to: string | null } | undefined> => {
     const to = await keyOf(targetParentId)
@@ -1819,7 +1875,9 @@ async function apply(
     const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
     const moved = gone
       ? 'notFound'
-      : await shared.move(key as string, to, { ...options, keepNames: true })
+      : folder
+        ? await folderTo(key as string, to)
+        : await shared.move(key as string, to, { ...options, keepNames: true })
     if (moved === 'moved') return { to }
     out.refuse(
       moved === 'notFound'
@@ -1844,8 +1902,14 @@ async function apply(
       from: { parentKey: string | null; trashed: boolean }
       along: string[]
       before: Awaited<ReturnType<DocumentRepository['eventMarkers']>>
+      /** It went back to where it was, which asks no rule of what it is in. */
+      back: boolean
+      /** What came out with it, as its change keeps each. */
+      with: PageChange[]
     }
   >()
+  /** Story 1151: who may see what came out of the bin, as it was before it went there. */
+  const limits: Array<{ key: string; name: string; media: boolean; back: LimitsBack }> = []
   const from = { pages: out.pages.length, items: out.removed.length }
   const taken = await TakenFromMain.before(
     tx,
@@ -1885,11 +1949,47 @@ async function apply(
       binnedFrom: await shared.binnedFrom(pending.key),
     }
     const before = await shared.eventMarkers(pending.key)
+    const found = out.staged
+      ? undefined
+      : await restoreOf(tx, pending.key, await keyOf(pending.targetParentId))
+    const were = found && (await limitsBack(tx, found.items, { change: found.change }))
+    const below = await shared.nodes.below(
+      node,
+      pending.folder ? [...FOLDERS.element] : [node.objectType as string],
+    )
     if (!(await moveTo(pending, { accessChecked: true }))) continue
-    await nameWhere(pending.key)
-    await record({ type: 'moved', key: pending.key, from }, pending.objectKind)
-    const along = await shared.keysBelow(pending.key)
-    outOfBin.set(pending.nodeId, { from, along, before })
+    const names = new Map([node, ...below].map((one) => [normaliseUuid(one.key), one.text ?? '']))
+    // In another place, one nothing is kept of is under that place's rules, and has none to ask of.
+    const keptOf = new Set(found?.items.flatMap(({ key, limits }) => (limits ? [key] : [])))
+    for (const [key, back] of were ?? [])
+      if (found?.back || keptOf.has(key))
+        limits.push({
+          key,
+          name: names.get(key) ?? key,
+          media: pending.objectKind === 'media',
+          back,
+        })
+    if (!pending.folder) await nameWhere(pending.key)
+    const kind = pending.objectKind ?? 'document'
+    if ((out.restores || pending.folder) && kind !== 'document')
+      await options.restored?.(tx, {
+        kind: pending.folder ? 'folder' : (kind as 'media' | 'element'),
+        key: pending.key,
+        binnedFrom: from.binnedFrom,
+      })
+    else if (out.restores)
+      await record({ type: 'restored', key: pending.key, binnedFrom: from.binnedFrom }, kind)
+    else await record({ type: 'moved', key: pending.key, from }, pending.objectKind)
+    outOfBin.set(pending.nodeId, {
+      from,
+      along: below.map((one) => normaliseUuid(one.key)),
+      before,
+      back: found?.back === true,
+      with:
+        kind === 'document' || !(out.restores || pending.folder)
+          ? []
+          : [...below].reverse().map((one) => cameOut(one, kind)),
+    })
   }
   const keys = plan.pages.map(({ page }) => normaliseUuid(page.key))
   /** The pages as they stand, for reading only: taken again once they are written. */
@@ -2076,6 +2176,25 @@ async function apply(
   // Story 460: who may see each page, once every page it may name is in Main.
   const rules = new PublicAccessRepository(tx)
   let rulesChanged = false
+  const asked = new Set(
+    plan.pages.flatMap((p) => (takenAccess(p) === undefined ? [] : [normaliseUuid(p.page.key)])),
+  )
+  const putBack = limits.filter(({ key }) => !asked.has(key))
+  for (const { key, name, media, back } of putBack) {
+    if (back.access)
+      await record({
+        type: 'publicAccessChanged',
+        key,
+        change: (await rules.ruleOf(key)) === null ? 'added' : 'set',
+      })
+    if (back.held)
+      out.note(
+        media
+          ? `"${name}" is closed to visitors, as nothing says who could see it before it was deleted.`
+          : `"${name}" was open to fewer people before it was deleted. Check who may see it before you publish it.`,
+      )
+  }
+  await putLimits(tx, putBack)
   for (const pagePlan of plan.pages) {
     const after = takenAccess(pagePlan)
     if (after === undefined) continue
@@ -2266,7 +2385,8 @@ async function apply(
         await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
         place(pending.objectKind ?? 'document', to, key, pending.sortOrder)
       }
-      if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
+      if ((pending.objectKind ?? 'document') === 'document' && !left?.back)
+        await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
       keepPlace(
         key,
@@ -2319,6 +2439,8 @@ async function apply(
     }
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
+    for (const one of left?.with ?? [])
+      if (!out.pages.some((p) => normaliseUuid(p.key) === one.key)) out.pages.push(one)
     if (recorded?.action === 'create' && gone) {
       // Left in the bin by the merge that made it: taken out of its change below (story 606).
       madeAndBinned = true
@@ -2328,8 +2450,12 @@ async function apply(
     } else
       out.pages.push({
         key,
-        kind: pending.objectKind ?? 'document',
-        action: gone ? 'recycle' : 'update',
+        kind: pending.folder ? 'element-folder' : (pending.objectKind ?? 'document'),
+        action: gone
+          ? 'recycle'
+          : pending.folder || (out.restores && pending.objectKind !== 'document')
+            ? 'unrecycle'
+            : 'update',
         beforeEventId: before?.head ?? null,
         beforePublishedEventId: before?.published ?? null,
         servedBefore: before?.served,

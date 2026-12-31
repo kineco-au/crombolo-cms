@@ -117,6 +117,7 @@ keeps its id, its versions, the order of what is below it and its comments, and 
   a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
   the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
   `@crombolo/content`), before anything is written and again under the lock.
+- **Restoring makes a change with no workspace,** published at once, that can be undone (story 1151, [changes](changes.md#restoring-is-a-change-story-1151)).
 - **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
   sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
 - **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).

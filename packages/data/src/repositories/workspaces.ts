@@ -19,6 +19,7 @@ import { ChangeSourceRepository } from './change-sources.ts'
 import type { Change, ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
+import { NodeRepository, type NodeRow } from './nodes.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import { workedIn } from './workspace-activity.ts'
@@ -242,6 +243,8 @@ export interface WorkspaceDraft {
 export interface WorkspacePending {
   /** Which kind it is, once the merge has looked (story 390). */
   objectKind?: ContentKind
+  /** Story 1151: a folder of the Library, coming out of the recycle bin with what is in it. */
+  folder?: true
   /** Null for a page Main has since deleted. */
   key: string | null
   nodeId: number
@@ -1104,6 +1107,50 @@ export class WorkspaceRepository {
       .updateTable('workspace')
       .set({ schema_built: this.#db.dialect.boolValue(built) as boolean })
       .where('id', '=', id)
+      .execute()
+  }
+
+  /** Story 1151: the open workspaces and changes that take something out of Main's recycle bin. */
+  async movingOutOfBin(nodeId: number): Promise<Array<{ id: number; key: string }>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .innerJoin('workspace as w', 'w.id', 'p.workspace_id')
+      .select(['w.id', 'w.key'])
+      .where('p.node_id', '=', nodeId)
+      .where('p.kind', '=', 'move')
+      .where('p.base_parent_id', 'in', [
+        SystemNodes.ContentRecycleBin,
+        SystemNodes.MediaRecycleBin,
+        SystemNodes.ElementRecycleBin,
+      ])
+      .where('w.state', '=', 'open')
+      .orderBy('w.id')
+      .execute()
+    return rows.map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.key)) }))
+  }
+
+  /** Story 1151: a Library folder of Main's bin to come out of it, into another or to the top level. */
+  async restoresFolder(
+    id: number,
+    folder: Pick<NodeRow, 'id' | 'text' | 'sortOrder'>,
+    into: string | null,
+  ): Promise<void> {
+    const target = into === null ? undefined : await new NodeRepository(this.#db).byKey(into)
+    await this.#db.q
+      .insertInto('workspace_pending')
+      .values({
+        workspace_id: id,
+        node_id: folder.id,
+        kind: 'move',
+        target_parent_id: target?.id ?? SystemNodes.Root,
+        sort_order: null,
+        user_id: null,
+        recorded_at: DbDate.toDb(new Date()),
+        base_parent_id: SystemNodes.ElementRecycleBin,
+        base_sort_order: folder.sortOrder,
+        base_event_id: null,
+        name: folder.text,
+      })
       .execute()
   }
 

@@ -78,6 +78,7 @@ import {
   SITE_CODE_SEGMENT,
   serveStaticFile,
 } from '@crombolo/backoffice-host'
+import type { RestoreAsChange } from '@crombolo/content'
 import { servedContract } from '@crombolo/contracts'
 import {
   ADMIN_GROUP_ALIAS,
@@ -980,6 +981,8 @@ export interface ServerHandle {
   workspaceHandover: WorkspaceHandover
   /** Story 1148: does something as one change with no workspace. */
   inOneStep: ReturnType<typeof createWorkspacesApi>['inOneStep']
+  /** Story 1151: restores something by a change of its own, which `wait` leaves to be published. */
+  restoring: RestoreAsChange
   /** The serving generation's actions, by id (story 644). */
   actions(): ActionRegistry | undefined
   /** Runs an action as anywhere but the live site would, storing and sending nothing (story 728). */
@@ -11130,6 +11133,7 @@ export async function createServer(
     memory: core.memory,
     workspaceHandover,
     inOneStep: workspacesApi.inOneStep,
+    restoring: core.operations.restoring,
     pluginApiRoutes,
     pluginApiTables: {
       seo: seo.routes,

@@ -4,7 +4,7 @@
  * with --profile, on a hosted site through the remote protocol. Both go through
  * the operations the back office uses.
  */
-import type { Refusal } from '@crombolo/content'
+import type { MadeChange, Refusal } from '@crombolo/content'
 import type { RestoreNote, RollbackPlan } from '@crombolo/core'
 import { DocumentRepository, looksLikeKey, type NameTaken } from '@crombolo/data'
 import {
@@ -85,13 +85,18 @@ export interface UndoSite {
   /** Story 1150: refuses one that went to the bin with something else, naming that. */
   refuseWentWith(key: string, kinds: readonly BinKind[]): Promise<void>
   place(kind: BinKind, ref: string): Promise<Place>
-  restore(io: Io, item: BinItem, to: Place | undefined): Promise<Renamed>
+  restore(io: Io, item: BinItem, to: Place | undefined): Promise<PutBack>
 }
 
 /** Story 739: a page put back beside one of its name: what it is called now, and why. */
 export interface Renamed {
   name?: string
   warnings?: string[]
+}
+
+/** The change a restore made, where the site says one. */
+interface PutBack extends Renamed {
+  change?: MadeChange
 }
 
 const renamed = (done: { named?: NameTaken[]; warnings?: string[] }): Renamed =>
@@ -260,7 +265,7 @@ export async function withUndo<T>(
                   target,
                 )
         if (!done.ok) throw refusal(done)
-        return renamed(done)
+        return { name: done.named?.[0]?.name, warnings: done.warnings, change: done.change }
       },
     })
   } finally {
@@ -385,11 +390,12 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
         queued?: string
         item?: { name: string }
         warnings?: string[]
+        change?: MadeChange
       }>(`recycle-bin/${item.key}/restore`, 'POST', {
         ...(to !== undefined ? { target: to?.key ?? null } : {}),
       })
       if (!answer.queued)
-        return answer.warnings ? { name: answer.item?.name, warnings: answer.warnings } : {}
+        return { name: answer.item?.name, warnings: answer.warnings, change: answer.change }
       io.say(`  restoring ${item.name}: a large branch, restored in the background`)
       for (;;) {
         await Bun.sleep(POLL_MS)

@@ -18795,6 +18795,26 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "nullable": true,
+          "description": "the change it made, which `revert` takes back; null for a large media branch, or from a site older than 0.118.0",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
         }
       ],
       "args": [

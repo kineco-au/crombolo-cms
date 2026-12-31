@@ -79,6 +79,7 @@ import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
+import { onlyRestores } from './restore-one.ts'
 import { anythingScheduled, mainThen, touchesIn } from './scheduled-in-main.ts'
 import { asStagingUnavailable, StagingUnavailable } from './staging-unavailable.ts'
 import { type Told, withoutApprovalRefused } from './without-approval.ts'
@@ -247,10 +248,12 @@ const isMarked = (
  */
 export async function workspaceCoverage(
   db: Db,
-  workspace: Pick<Workspace, 'id'>,
+  workspace: Pick<Workspace, 'id'> & Partial<Workspace>,
   plan: MergePlan,
   workflows?: readonly StoredWorkflow[],
 ): Promise<WorkspaceCoverage> {
+  // Story 1151: nothing goes live by a restore, so none is asked.
+  if (await onlyRestores(db, workspace, plan)) workflows = []
   const pages = new DocumentRepository(db).inWorkspace(workspace.id)
   const scheduled = await Promise.all(
     (await new WorkspaceRepository(db).scheduled(workspace.id)).map(async (row) => ({

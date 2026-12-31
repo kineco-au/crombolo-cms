@@ -29,6 +29,12 @@ export function noEdit(): void {
   if (edit) edit.over = true
 }
 
+/** Asked before something is begun that would have to be taken away again. */
+export async function askedFirst(): Promise<void> {
+  const edit = edits.getStore()
+  if (edit && !edit.over) await edit.mayWrite()
+}
+
 /** The server's own work within a request, as clearing up what a refused one had begun. */
 export const asServer = <T>(work: () => Promise<T>): Promise<T> => edits.exit(work)
 

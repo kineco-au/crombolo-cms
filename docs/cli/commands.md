@@ -7655,6 +7655,10 @@ crombolo recycle-bin restore library:/Offers
 - `to` (object)
   - `key` (string)
   - `name` (string)
+- `change` (object)
+  - `id` (string)
+  - `key` (string)
+  - `name` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 

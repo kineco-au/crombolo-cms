@@ -64,6 +64,26 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 `<change>` is its id, or its name where only one has it; two are refused with the id of each. For a workspace's change the command to use is given. `crombolo workspace publish <name>` still takes a staged change by name.
 A site on an earlier release is refused before anything is sent (`change-actions`).
 
+### Restoring is a change (story 1151)
+
+*Restore* in the recycle bin, `PUT recycle-bin/…/restore`, the protocol's `recycle-bin/{key}/restore` and `crombolo recycle-bin restore` each make such a change, named *Restore* and the item's name, and publish it at once. It holds the one thing that was restored, with
+all that was deleted with it. What else the same change deleted stays in the bin, where undoing that change would bring all of it back. The answer has the change as `change`: `id`, which `crombolo revert` takes, `key` and `name`.
+
+- **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
+- **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
+- **Open to nobody it was closed to:** see [who may see what comes back](#who-may-see-what-comes-back). In another place it keeps a rule of its own, and is under that place's rules.
+- **Refused, with nothing left of it:** what [`workspaces.md`](workspaces.md#what-is-in-the-recycle-bin-story-1150) says stays in the bin, one whose type is gone or whose sign-in page is in the bin, and one whose place is gone or in the bin, until another place is named.
+- **Until it is published nothing in Main differs,** and the item stays in the bin. A second restore of it is refused, naming the first to someone who may open it. One taken out of the bin meanwhile, by a server of an earlier release beside this one for instance, is a conflict:
+  discard the change.
+- **Undone,** the item is deleted again, to the bin, with its days from then.
+- **A large media branch** is restored by a job, which makes the change and publishes it. The answer is the job's, and names no change.
+- **It needs only the right to restore,** and no approval, while it holds that and nothing else: [permissions](permissions.md#a-change-with-no-workspace-story-1148).
+
+`restoreOf` (`@crombolo/data`) says what comes back and where to, `createRestoring` (`packages/server/src/restore-one.ts`) makes the change, and the publish takes it out of the bin (`workspace-merge-run.ts`). A Library folder is taken out before what is in it is placed.
+A change is known for a restore by what it holds, so nothing more is stored. A server keeps one to be published later with `restoring(…, { wait: true })`, which nothing in the back office asks yet.
+
+### Down again at a time
+
 A workspace published with a time to unpublish leaves such a change, scheduled to take down the pages it put up
 (story 1117, `docs/workspaces.md`, "Until a time").
 
@@ -297,7 +317,7 @@ So is media deleted for good, by itself or with the whole recycle bin (story 943
 **Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
 recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
 rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
-and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
+and are made again there where that site had deleted them. What is taken out of the bin is in a change of its own ([restoring is a change](#restoring-is-a-change-story-1151)). Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
 Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing, and moving media to the recycle bin. `NOT_RECORDED` in
 `tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
 
@@ -713,7 +733,8 @@ The same holds for the other ways back:
   later change, on the page or on any page above where it goes back to; or a page above moved since, where the rule over it now lets more in. It is then a draft, and said.
   A file is closed to visitors instead. Where the audit log no longer goes back to the move (`CROMBOLO_AUDIT_RETENTION_DAYS`), nothing can tell, so it is a draft.
 - **`crombolo site revert`** of a replace asks the same of what the replace moved to the bin, and answers `asDrafts`, those left as drafts.
-- **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
+- **A restore from the bin** leaves a page a draft (story `919`), and puts back a rule it lost, or that was widened, while it was there, on it and on each page below it (story `1151`). One that now lets more in all the same is said, to be looked at before it is published. A file has the rule of the folder it was in set on itself
+  where that has been widened, and is closed to visitors where nothing can tell. In another place only a rule of its own is put back: it is under the rules of where it is put, as one moved there is. A workspace that takes something out of the bin does the same.
 - **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.
 
 **What goes back in its place** is open to nobody it was closed to either (story `955`). An undo that puts a page's or a file's earlier text back is refused

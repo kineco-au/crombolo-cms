@@ -163,6 +163,7 @@ import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { packChange } from './remote-changes.ts'
+import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
@@ -1560,7 +1561,7 @@ export async function mergeRefusals(
   db: Db,
   principal: Principal,
   plan: MergePlan,
-  workspace?: Pick<Workspace, 'id' | 'stagedChanges'>,
+  workspace?: Pick<Workspace, 'id' | 'stagedChanges'> & Partial<Workspace>,
   asked: {
     approved?: ApprovedActs
     /** Story 833: where a node counts as standing, as one in the bin does where it came from. */
@@ -1568,6 +1569,9 @@ export async function mergeRefusals(
   } = {},
 ): Promise<string[]> {
   const out: string[] = []
+  // Story 1151: the right to restore is all that a restore asks, while its change does nothing else.
+  const restores = workspace && (await restoreRefusal(db, principal, workspace, plan))
+  if (restores) return restores.refusal ? [restores.refusal] : []
   const approves = (key: string, act: 'publish' | 'unpublish') =>
     asked.approved?.get(normaliseUuid(key))?.has(act) === true
   const nodes = new NodeRepository(db)

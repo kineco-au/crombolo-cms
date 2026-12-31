@@ -72,6 +72,7 @@ import {
   SHARED_REFUSAL,
   withoutUntouched,
 } from './policy.ts'
+import type { MadeChange, RestoreAsChange } from './restore-change.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A media item as a save sends it. */
@@ -256,6 +257,8 @@ export interface MediaOperationsOptions {
   emptyBinChunk?: number
   /** Story 684: in Main, the gate a workflow covering media holds every write to. */
   coveredKind?: KindGate
+  /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
+  restoring?: RestoreAsChange
 }
 
 /** The background jobs that write a large branch (story 246), run by `mediaJobHandlers`. */
@@ -306,8 +309,18 @@ export function mediaJobHandlers(
     ],
     [
       MEDIA_JOBS.restore,
-      async (p: { key: string; targetKey: string | null | undefined; by: QueuedBy }) =>
-        doneOrGone(await media.restore(jobActor(p.by), p.key, p.targetKey, { inline: true })),
+      async (p: {
+        key: string
+        targetKey: string | null | undefined
+        orTop?: boolean
+        by: QueuedBy
+      }) =>
+        doneOrGone(
+          await media.restore(jobActor(p.by), p.key, p.targetKey, {
+            inline: true,
+            orTop: p.orTop === true,
+          }),
+        ),
     ],
     [
       MEDIA_JOBS.move,
@@ -1501,8 +1514,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       actor: MediaActor,
       key: string,
       targetKey: string | null | undefined,
-      run: { inline?: boolean } = {},
-    ): Promise<Result<{ queued?: string }>> {
+      run: { inline?: boolean; orTop?: boolean } = {},
+    ): Promise<Result<{ queued?: string; change?: MadeChange }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       const before = await nodes.byKey(key)
       const nested = await binRefusal(actor, [key], 'remove')
@@ -1515,9 +1528,21 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         if (misplaced) return refuse('invalid', 400, misplaced)
       }
       const queued = before
-        ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, { key, targetKey })
+        ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, {
+            key,
+            targetKey,
+            orTop: run.orTop,
+          })
         : undefined
       if (queued) return { ok: true, queued }
+      if (options.restoring) {
+        const moved = before ? await branches([before]) : { keys: [key], moved: [] }
+        const done = await options
+          .restoring(actor, { kind: 'media', key, target: targetKey, orTop: run.orTop === true })
+          .catch((error: unknown) => refusalFrom(error, options.refusalReason))
+        if (done.ok) await options.onChange?.(moved)
+        return done
+      }
       const binnedFrom = await repo.binnedFrom(key)
       const result = await commit(
         actor,

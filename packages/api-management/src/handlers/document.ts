@@ -2,7 +2,7 @@
  * Documents: the tree, the editor's read/write cycle, publishing and versions.
  */
 
-import type { DocumentOperations, Precondition, Refusal } from '@crombolo/content'
+import type { DocumentOperations, MadeChange, Precondition, Refusal } from '@crombolo/content'
 import {
   DRAFT_IN_MAIN_HEADER,
   reasonFromHeader,
@@ -781,10 +781,15 @@ export function registerDocumentHandlers(
       : problemResponse(
           problemDetails({ title, status: result.status ?? 400, detail: result.reason }),
         )
-  const done = (ctx: RequestContext, message: string, warnings?: readonly string[]) => {
+  const done = (
+    ctx: RequestContext,
+    message: string,
+    warnings?: readonly string[],
+    change?: MadeChange,
+  ) => {
     ctx.notifications.push({ message, category: 'Content', type: 'Success' })
     warn(ctx, warnings)
-    return new Response(null, { status: 200 })
+    return change ? Response.json({ change }) : new Response(null, { status: 200 })
   }
 
   router.handle('PutDocumentByIdMove', async (ctx) => {
@@ -854,9 +859,10 @@ export function registerDocumentHandlers(
       actorOf(ctx),
       ctx.params.id as string,
       target ?? undefined,
+      { orTop: target === null },
     )
     return result.ok
-      ? done(ctx, 'Document restored', result.warnings)
+      ? done(ctx, 'Document restored', result.warnings, result.change)
       : failed('Could not restore', result)
   })
 
