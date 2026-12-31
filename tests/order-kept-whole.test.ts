@@ -61,7 +61,6 @@ describe(`the order of ${ITEMS.toLocaleString('en')} items (${dialectUnderTest},
     same(JSON.parse(order?.before ?? '[]'), inOrder)
     same(JSON.parse(order?.after ?? '[]'), other)
 
-    // Undone in Main it writes a line for each item: 128 s on Postgres.
     const undone = await timed('undone in a workspace', () =>
       s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true }),
     )

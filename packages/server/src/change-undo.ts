@@ -1298,8 +1298,9 @@ export async function undoInTheWay(
   }
   for (const { kind, parentKey, after } of undo.orders) {
     const now = await documents.ofKind(kind).childOrder(parentKey)
-    const left = after.filter((key) => now.includes(key))
-    if (now.filter((key) => left.includes(key)).join() === left.join()) continue
+    const [here, held] = [new Set(now), new Set(after)]
+    if (now.filter((key) => held.has(key)).join() === after.filter((key) => here.has(key)).join())
+      continue
     const parent = parentKey ? await nodes.byKey(parentKey) : undefined
     moved.push({ key: parentKey ?? 'root', name: parent?.text ?? 'The top level', by: null })
   }
