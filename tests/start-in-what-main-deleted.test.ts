@@ -226,17 +226,11 @@ describe(`a page’s own permissions in what Main bins (${dialectUnderTest})`, (
     expect(opens(before)).toBe(false)
   }, 60_000)
 
-  test('a copy of what it is in in Main gives none of it to a start there', async () => {
+  test('a start at what it is in in Main can’t copy it along', async () => {
     const s = await site('document')
     const who = await s.person('home', [s.own], s.startingAt('document', s.home))
     await s.drop(false)
     const asked = { target: { id: s.home }, relateToOriginal: false, includeDescendants: true }
-    await s.send(who, 'POST', `${V1}/document/${s.home}/copy`, asked, s.own)
-    const path = `${V1}/item/document/search?query=Own%20words&skip=0&take=100`
-    const { items } = (await (await s.send(who, 'GET', path, undefined, s.own)).json()) as {
-      items: Array<{ id: string }>
-    }
-    for (const { id } of items)
-      expect(await s.status(who, 'GET', `${V1}/document/${id}`, undefined, s.own)).toBe(403)
+    expect(await s.status(who, 'POST', `${V1}/document/${s.home}/copy`, asked, s.own)).toBe(403)
   }, 60_000)
 })

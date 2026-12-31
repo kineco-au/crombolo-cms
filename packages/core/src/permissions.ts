@@ -297,6 +297,15 @@ export const withoutLoneReview = (
     ? verbs.filter((verb) => verb !== FormPermissions.EntriesManage)
     : [...verbs]
 
+const OUTSIDE = 'outside:'
+
+/** A chain's key whose permissions count and at which nobody's start reaches what is below it (story 1247). */
+export const asOutside = (key: string): string => `${OUTSIDE}${key}`
+
+export const isOutside = (key: string): boolean => key.startsWith(OUTSIDE)
+
+const permissionsKey = (key: string): string => (isOutside(key) ? key.slice(OUTSIDE.length) : key)
+
 /**
  * The verbs a user holds on a node, as Umbraco calculates them: for each group,
  * the nearest node on the path (the node itself first) that the group sets
@@ -312,7 +321,7 @@ export function permissionsForPath(
   for (const group of groups) {
     let granted = group.defaults
     for (let i = chain.length - 1; i >= 0; i--) {
-      const explicit = group.granular.get(chain[i] as string)
+      const explicit = group.granular.get(permissionsKey(chain[i] as string))
       if (explicit) {
         granted = explicit
         break

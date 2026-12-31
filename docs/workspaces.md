@@ -224,7 +224,9 @@ wrote it.
   It holds as well for what was made in something the workspace has *moved into* what Main bins (story `1050`), and it goes back once Main restores that.
 - **What a workspace moved into something Main then bins or deletes** (story `1247`) is worked on where Main has it, which is where the workspace shows it: it can be changed, moved
   and deleted there, and so can what is below it (`standing`, `workspace-places.ts`). The publish is refused until it is moved somewhere else or deleted, or what it was moved into is back.
-  Deleting it ends its move.
+  Deleting it ends its move. Who may open or change it there is asked of both its places, Main's and where the workspace had put it, as if that weren't in the recycle bin (`nodePlaces`):
+  a start folder or page has to hold both, and the page permissions of where it was put still count. So nobody reaches more of it than before. Once what it was put in is deleted for good
+  that place can't be read, and only a start at the top, or at the item or below it, will do.
 - **What a workspace of 0.117.0 took out of Main's bin, binned again, takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
   it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
   The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.

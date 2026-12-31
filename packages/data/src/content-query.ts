@@ -10,6 +10,7 @@ import {
   BLOCK_EDITORS,
   type DocumentValue,
   dateFromText,
+  hasPathAccess,
   MEDIA_PICKER_EDITORS,
   ObjectTypes,
   STORAGE_COLUMN,
@@ -442,7 +443,7 @@ async function runQuery(
       )
       .execute()
     if (starts.length === 0) return { total: 0, exact: true, items: [] }
-    asks.push(({ place }) => starts.some((s) => place.ids.includes(Number(s.id))))
+    asks.push(({ rights }) => hasPathAccess(scope.start, rights.chain, rights.trashed))
     q = q.where((eb) =>
       eb.or(
         starts.map((s) =>
@@ -653,7 +654,9 @@ async function runQuery(
     const keys = await keysByIds(db, window.slice(0, limit), workspace)
     const visible = window
       .slice(0, limit)
-      .filter((row) => scope.browses?.(chainOf(row.path, row.unique_id, keys)) ?? true)
+      .filter(
+        (row) => scope.browses?.(row.held?.chain ?? chainOf(row.path, row.unique_id, keys)) ?? true,
+      )
     total = visible.length
     rows = visible.slice(query.skip, query.skip + query.take)
   }
@@ -673,7 +676,7 @@ type Row = {
   published: unknown
   edited: unknown
   /** The workspace's own, where the row is one of its. */
-  held?: { sortOrder: number; cultures: NonNullable<QueryItem['cultures']> }
+  held?: { chain: string[]; sortOrder: number; cultures: NonNullable<QueryItem['cultures']> }
 }
 
 /** An item's own version in the language asked for; undefined where it has none. */
@@ -722,6 +725,7 @@ function heldRow(item: HeldItem, culture: string | undefined): Row {
     published: state === 'published' || state === 'changed',
     edited: state === 'changed',
     held: {
+      chain: item.rights.chain,
       sortOrder: node.sortOrder,
       cultures: doc.variants
         .flatMap((v) =>

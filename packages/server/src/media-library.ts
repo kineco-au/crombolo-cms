@@ -339,13 +339,13 @@ async function pageOf(
       ),
     )
   }
-  const own = (held?.items ?? []).filter(({ node, place, doc }) => {
+  const own = (held?.items ?? []).filter(({ node, place, rights, doc }) => {
     if (place.binned) return false
     const above = place.ids.slice(0, -1)
     if (below === 'children' ? above.at(-1) !== folder?.id : folder && !above.includes(folder.id))
       return false
     if (query.type && doc.contentTypeAlias !== query.type) return false
-    if (startIds && !startIds.some((id) => place.ids.includes(id))) return false
+    if (start && !hasPathAccess(start, rights.chain, rights.trashed)) return false
     if (!name) return true
     const named = culture ? Object.values(doc.languages?.names ?? {}).some(Boolean) : false
     const called = named ? doc.languages?.names[culture as string] : node.text

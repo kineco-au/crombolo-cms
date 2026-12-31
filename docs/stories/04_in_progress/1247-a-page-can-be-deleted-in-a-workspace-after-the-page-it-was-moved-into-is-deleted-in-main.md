@@ -34,6 +34,15 @@ A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. O
 - Deleting such an item, or moving it to the recycle bin, ends its move (`#recordRemoval`), so the publish has nothing left to refuse.
 - The publish is refused as before while the move stands, and once *Target* is restored the item goes there as before.
 
+**Who may open and change it** is asked of both its places, Main's and where the workspace had put it, leaving out only that this is in the recycle bin. Judging it by where it is shown would have opened what the workspace wrote to somebody who couldn't open it before.
+
+- `nodePlaces` (`packages/data/src/node-places.ts`) answers it for every reader. What is above the item only in the workspace is marked (`asOutside`, `packages/core/src/permissions.ts`): its page permissions count, and a start there doesn't reach the item. What *Target* itself was in is read from where the recycle bin says it came from.
+- Changed besides: the content query and the media list take a start and page permissions from `HeldItem.rights`, and no longer from where the item is shown; a copy or deletion of what the item is in in Main asks for the item too (`pagesBelow`); the names of what an item is in leave out what is marked (`change-does.ts`); a copy's rule goes on counting *Target*'s (`rule-of-copy.ts`, `asMoved`).
+- As they were, asking `nodePlaces` already: the Management API's checks and page previews (`access.ts`), page, media and Library operations (which ask Main as well), the workspace's own rights (`standsIn`), comments, `reach.ts`, `media-library.ts`, `publishing.ts`, `remote-undo.ts` and `access-pages.ts`. Trees, their pickers and the item search go by where Main has the item, before the deletion and after.
+- Nothing of it is cached: places are read again for each request, so restoring *Target* puts everything back at once.
+
+`tests/start-in-what-main-deleted.test.ts` compares every read of seven people before and after, for pages, media and Library items, with *Target* binned, restored and deleted for good.
+
 The rules of the sequences (`tests/support/operation-rules.ts`) read such a move the same way. They took what was moved so to be in the recycle bin.
 
 ## Acceptance criteria

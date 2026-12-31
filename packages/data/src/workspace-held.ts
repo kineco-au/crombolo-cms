@@ -4,6 +4,7 @@
  */
 import type { DocumentAggregate } from '@crombolo/core'
 import type { Db } from './database.ts'
+import { type NodePlace, nodePlaces } from './node-places.ts'
 import { type Expression, sql } from './query.ts'
 import { DocumentRepository } from './repositories/documents.ts'
 import { isOfType, NodeRepository, type NodeRow } from './repositories/nodes.ts'
@@ -15,6 +16,8 @@ export interface HeldItem {
   /** Named and ordered as the workspace has it. */
   node: NodeRow
   place: WorkspacePlace
+  /** What a person's start and page permissions are asked of. */
+  rights: NodePlace
   doc: DocumentAggregate
 }
 
@@ -84,6 +87,7 @@ export async function heldIn(
     (node) => isOfType(node, objectType, workspace) && !places.of(node).gone,
   )
   for (const node of there) if (node.workspaceId === workspace) own.add(node.key)
+  const rights = await nodePlaces(db, there, workspace)
   const items: HeldItem[] = []
   for (const node of await nodes.namedIn(there, workspace)) {
     if (node.workspaceId !== workspace && own.has(node.key)) continue
@@ -92,6 +96,7 @@ export async function heldIn(
       items.push({
         node: { ...node, sortOrder: orders.get(node.id) ?? node.sortOrder },
         place: places.standing(node),
+        rights: rights.get(node.id) ?? { chain: [], trashed: true },
         doc,
       })
   }
