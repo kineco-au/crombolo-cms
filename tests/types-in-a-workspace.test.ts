@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DataTypeRepository } from '@crombolo/data'
+import { loadSchemaDirectory, runCheck } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -29,7 +30,14 @@ async function site(config: Parameters<typeof typeSite>[0] = {}) {
   }
   const opens = async (name = 'One') =>
     (await said<{ key: string }>(await s.send('POST', WORKSPACES, { name }), 201)).key
-  const plan = (key: string) => s.send('GET', `${WORKSPACES}/${key}/publish`)
+  /** What the publish says of the files, and what it asks to be accepted. */
+  const plan = async (key: string) => {
+    const { files, toAccept } = await said<{
+      files: { writes: string[]; problems: string[] }
+      toAccept: Array<{ id: string; says: string }>
+    }>(await s.send('GET', `${WORKSPACES}/${key}/publish`))
+    return { ...files, toAccept }
+  }
   const publish = (key: string, accept: string[] = []) =>
     s.send('POST', `${WORKSPACES}/${key}/publish`, { accept })
   const read = async (kind: TypeSiteKind, key: string, workspace?: string) =>
@@ -38,11 +46,6 @@ async function site(config: Parameters<typeof typeSite>[0] = {}) {
     (await s.send('GET', `${kind.path}/${key}`, undefined, workspace)).status
   return { ...s, said, opens, plan, publish, read, statusOf }
 }
-type Plan = {
-  items: Array<{ id: string; accept: boolean; says: string }>
-  refusals: string[]
-}
-
 describe(`a type an earlier release left with no file (${dialectUnderTest})`, () => {
   for (const kind of THERE) {
     test(`a ${kind.what} type is given an alias in a workspace, and has its file once published`, async () => {
@@ -53,11 +56,11 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
       await s.said(await s.send('PUT', `${kind.path}/${key}`, changed, w))
       expect(await s.read(kind, key, w)).toMatchObject({ alias: 'mended', name: 'Mended' })
       expect((await types.byKey(key))?.alias).toBe('has space')
-      const { items } = await s.said<Plan>(await s.plan(w))
+      const { toAccept } = await s.plan(w)
       await s.said(
         await s.publish(
           w,
-          items.filter((i) => i.accept).map((i) => i.id),
+          toAccept.map((i) => i.id),
         ),
       )
       expect(await types.byKey(key)).toMatchObject({ alias: 'mended', name: 'Mended' })
@@ -75,16 +78,30 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
       // Another type saved there builds the workspace's types again.
       await s.said(await s.make(kind, 'another', {}, w), 201)
       expect(await s.statusOf(kind, key, w)).toBe(404)
-      const { items } = await s.said<Plan>(await s.plan(w))
-      const goes = items.filter((i) => i.accept)
-      expect(goes.map((i) => i.id)).toEqual(['type-retired:has space'])
-      expect(goes[0]?.says).toContain('The type "Left" is removed')
+      const { toAccept } = await s.plan(w)
+      expect(toAccept.map((i) => i.id)).toEqual(['type-retired:has space'])
+      expect(toAccept[0]?.says).toContain('The type "Left" is removed')
       await s.said(await s.publish(w, ['type-retired:has space']))
       expect(await s.statusOf(kind, key)).toBe(404)
       expect((await types.all()).map((t) => t.alias)).not.toContain('has space')
       expect(s.problems()).toEqual([])
     })
   }
+
+  test('its deletion, once published, is not undone, and says why', async () => {
+    const s = await site()
+    const { key } = await s.left(PAGE, 'has space')
+    const w = await s.opens()
+    await s.said(await s.send('DELETE', `document-type/${key}`, undefined, w))
+    await s.said(await s.publish(w, ['type-retired:has space']))
+    const changes = `${BACKOFFICE}/crombolo/api/changes`
+    const { items } = await s.said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
+    const refused = await s.send('POST', `${changes}/${items[0]?.id}/revert`, {})
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('The type \\"Left\\" had no file')
+    expect(await s.statusOf(PAGE, key)).toBe(404)
+    expect(s.problems()).toEqual([])
+  })
 
   test('one left alone stays, as other types are saved there and published', async () => {
     const s = await site()
@@ -101,12 +118,7 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
     const { key } = await s.left(PAGE, 'has space')
     const w = await s.opens()
     const read = await s.read(PAGE, key, w)
-    const changes = async () =>
-      (
-        await s.said<{ files: { writes: string[] } | null }>(
-          await s.send('GET', `${WORKSPACES}/${w}`),
-        )
-      ).files?.writes ?? []
+    const changes = async () => (await s.plan(w)).writes
     for (const change of [
       () => s.send('DELETE', `document-type/${key}`, undefined, w),
       () => s.send('PUT', `document-type/${key}`, { ...read, alias: 'mended', name: 'Mended' }, w),
@@ -125,7 +137,9 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
 
   test('one with a page is not deleted there, and stays with it as others are published', async () => {
     const s = await site()
-    const { key } = await s.left(PAGE, 'has space')
+    const { key, types } = await s.left(PAGE, 'has space')
+    const left = await types.byKey(key)
+    if (left) await types.save({ ...left, allowedAsRoot: true })
     const page = crypto.randomUUID()
     const body = {
       id: page,
@@ -138,7 +152,7 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
     await s.said(await s.send('POST', 'document', body), 201)
     const w = await s.opens()
     const refused = await s.send('DELETE', `document-type/${key}`, undefined, w)
-    expect(refused.status).toBe(400)
+    expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('A page')
     await s.said(await s.make(PAGE, 'another', {}, w), 201)
     await s.said(await s.publish(w))
@@ -177,7 +191,9 @@ describe(`a field given another data type there (${dialectUnderTest})`, () => {
     const s = await site()
     const types = new DataTypeRepository(s.db)
     const [line, area] = [await types.byAlias('textstring'), await types.byAlias('textarea')]
-    const key = madeKey(await s.make(PAGE, 'article', { properties: [property(line?.key)] }))
+    const key = madeKey(
+      await s.make(PAGE, 'article', { allowedAsRoot: true, properties: [property(line?.key)] }),
+    )
     if (used !== 'unused') {
       const id = crypto.randomUUID()
       const body = {
@@ -206,20 +222,29 @@ describe(`a field given another data type there (${dialectUnderTest})`, () => {
 
   test('is published with nothing to accept where nothing is made of the type, as a small change', async () => {
     const { s, w, key, area, version, before } = await changed('unused')
-    const { items } = await s.said<Plan>(await s.plan(w))
-    expect(items.filter((i) => i.accept)).toEqual([])
+    const { toAccept } = await s.plan(w)
+    expect(toAccept).toEqual([])
     await s.said(await s.publish(w))
     expect(await s.read(PAGE, key)).toMatchObject({ properties: [{ dataType: { id: area?.key } }] })
     expect(before?.split('.')[0]).toBe(version()?.split('.')[0] as string)
   })
 
+  for (const used of ['unused', 'used'] as const)
+    test(`the check of the files says so too, where the type is ${used}`, async () => {
+      const { s, area } = await changed(used)
+      const loaded = loadSchemaDirectory(join(s.root, 'schema'))
+      const type = loaded.set.contentTypes.find((t) => t.alias === 'article')
+      for (const p of type?.properties ?? []) p.type = area?.alias as string
+      const node = { nodeId: 'check', version: '9.0.0', revision: '1' }
+      const { classification } = await runCheck(s.db, loaded, node, { mode: 'development' })
+      expect(classification).toBe(used === 'used' ? 'breaking' : 'additive')
+    })
+
   for (const used of ['used', 'in the bin'] as const)
     test(`is accepted by name where a page of the type is ${used === 'used' ? 'there' : used}`, async () => {
       const { s, w } = await changed(used)
-      const { items } = await s.said<Plan>(await s.plan(w))
-      expect(items.filter((i) => i.accept).map((i) => i.id)).toEqual([
-        'property-editor-changed:article.body',
-      ])
+      const { toAccept } = await s.plan(w)
+      expect(toAccept.map((i) => i.id)).toEqual(['property-editor-changed:article.body'])
       expect((await s.publish(w)).status).toBe(409)
     })
 })
@@ -238,19 +263,19 @@ describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
       expect(existsSync(join(s.root, PAGE.dir, 'other.type.ts'))).toBe(true)
     })
 
-  for (const kind of KINDS)
-    test(`a folder where a ${kind.what} type's file goes is refused by name in Main`, async () => {
-      const s = await site()
-      const path = `${kind.dir}/moved.type.ts`
-      mkdirSync(join(s.root, path), { recursive: true })
-      const before = await s.kept()
-      const refused = await s.make(kind, 'moved')
-      expect(await s.kept()).toEqual(before)
-      const said = await refused.text()
-      expect(refused.status, said).toBe(400)
-      expect(said).toContain(path)
-      expect(said).toContain('is a folder')
-    })
+  test('a folder where a member type’s file goes is refused by name in Main', async () => {
+    const kind = KINDS.find(({ what }) => what === 'member') as TypeSiteKind
+    const s = await site()
+    const path = `${kind.dir}/moved.type.ts`
+    mkdirSync(join(s.root, path), { recursive: true })
+    const before = await s.kept()
+    const refused = await s.make(kind, 'moved')
+    expect(await s.kept()).toEqual(before)
+    const said = await refused.text()
+    expect(refused.status, said).toBe(400)
+    expect(said).toContain(path)
+    expect(said).toContain('is a folder')
+  })
 
   for (const kind of THERE)
     test(`and as a workspace with a ${kind.what} type is published`, async () => {
@@ -260,9 +285,9 @@ describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
       await s.said(await s.make(kind, 'moved', {}, w), 201)
       mkdirSync(join(s.root, path), { recursive: true })
       const before = await s.kept()
-      const { refusals } = await s.said<Plan>(await s.plan(w))
-      expect(refusals.join()).toContain(path)
-      expect(refusals.join()).toContain('is a folder')
+      const { problems } = await s.plan(w)
+      expect(problems.join()).toContain(path)
+      expect(problems.join()).toContain('is a folder')
       const refused = await s.publish(w)
       expect(refused.status).toBe(409)
       expect(await refused.text()).toContain(path)

@@ -238,6 +238,13 @@ export async function checkComponents(options: {
       continue
     }
 
+    if (where.includes('?')) {
+      problems.push({
+        file: where,
+        message: 'has a ? in its path, so it can’t be loaded. Rename the file or its folder.',
+      })
+      continue
+    }
     try {
       // A query does not bust Bun's module cache, so a path imported once in
       // this process answers from the registry. Harmless: the CLI checks each

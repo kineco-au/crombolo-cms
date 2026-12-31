@@ -12,6 +12,7 @@ import {
   readFileSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -82,6 +83,7 @@ import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-i
 import { FilesHeldBackError, filesHeldBack, mayWriteDefinitions } from '../schema-follow.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
+import { unfiledPlace, unfiledText, unfiledTypes } from '../unfiled-types.ts'
 import { recordEdit } from './change-recording.ts'
 
 export interface SchemaFiles extends DiskWatch {
@@ -361,6 +363,13 @@ class NotKept extends Error {
 const NOT_SAVED =
   "Nothing was changed, because the site's files couldn't be saved. The disk or the store they are kept in may be full, or closed to changes."
 
+export const isFolder = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
+
+/** Why a file can't be written where a folder is, `shown` as the site has it (story 1166). */
+export const folderInTheWay = (shown: string): string =>
+  `${shown} is a folder, where a file of that name goes. Rename or remove the folder.`
+
 /** The store the files are kept in, or a workspace's copy of them, would not take a change. */
 export class FilesNotSaved extends Error {
   constructor(override readonly cause: unknown) {
@@ -405,6 +414,10 @@ export async function savedWhole<T extends { ok: true }>(
     ...files,
     changing(file: string) {
       if (before.has(file)) return
+      if (isFolder(file))
+        throw new DefinitionWriteError(
+          `Nothing was written: ${folderInTheWay(relative(dirname(files.schemaDir), file).split(sep).join('/'))}`,
+        )
       before.set(file, existsSync(file) ? readFileSync(file) : undefined)
       for (let dir = dirname(file); !existsSync(dir); dir = dirname(dir)) newDirs.add(dir)
     },
@@ -909,6 +922,17 @@ export function createWorkspaceSchemaFileWriter(
       if (typed) changeClass = 'none'
     },
     async remove(alias) {
+      const unfiled =
+        definitionAliasProblem(kind, alias) === undefined
+          ? undefined
+          : [...(await unfiledTypes(db)).values()].find(
+              (one) => one.kind === kind && one.type.alias === alias,
+            )
+      if (unfiled) {
+        const place = unfiledPlace(unfiled)
+        await store.rebase(workspace.id, place, unfiledText(unfiled), null)
+        return store.write(workspace.id, place, null, 'breaking')
+      }
       await inWorkspaceTree(
         (tree) => {
           const file = definitionFileOf(tree.loaded, kind, alias)

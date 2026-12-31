@@ -31,6 +31,7 @@ import {
   CHANGE_CLASSES,
   costlier,
   isMemberTypeBefore,
+  normaliseUuid,
   oldLayoutFolder,
   SITE_SETTINGS_FILE,
   sameButVersion,
@@ -46,6 +47,7 @@ import {
   type ChangeItemInput,
   CONTENT_TYPE_OBJECT_TYPES,
   type ContentTypeKind,
+  ContentTypeRepository,
   compareStates,
   currentSchemaState,
   type Db,
@@ -81,11 +83,13 @@ import { templateTypeOf } from '@crombolo/render'
 import {
   type ChangeClass,
   type ChangeItem,
+  type DefinitionSaid,
   DefinitionWriteError,
   describeDefinitionChange,
   describeFileChange,
   exportSchemaSet,
   nextSchemaVersion,
+  type SchemaContentType,
   type SchemaLanguage,
   type SyncReport,
   siteFiles,
@@ -101,7 +105,13 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import { definitionsRoot, keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import {
+  definitionsRoot,
+  folderInTheWay,
+  isFolder,
+  keepingFiles,
+  WORKSPACE_SCHEMA_PREFIX,
+} from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -178,6 +188,13 @@ import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, isRowKind, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
+import {
+  type UnfiledType,
+  unfiledAt,
+  unfiledPlace,
+  unfiledText,
+  unfiledTypes,
+} from './unfiled-types.ts'
 import {
   groupFilesWithout,
   importedLanguages,
@@ -468,7 +485,16 @@ export function createWorkspaceSchema(
 
   /** The database's definitions as the site's files, by key, for a site with no schema folder. */
   async function databaseDefinitions(handle: Db): Promise<Map<string, string>> {
-    const set = await exportSchemaSet(handle, boot.nodeState.version)
+    const all = await exportSchemaSet(handle, boot.nodeState.version)
+    const unfiled = await unfiledTypes(handle)
+    const filed = (types: readonly SchemaContentType[] = []) =>
+      types.filter(({ key }) => !key || !unfiled.has(normaliseUuid(key)))
+    const set = {
+      ...all,
+      contentTypes: filed(all.contentTypes),
+      mediaTypes: filed(all.mediaTypes),
+      memberTypes: filed(all.memberTypes),
+    }
     return new Map(
       siteFiles(set, { scaffold: false, check: false }).map((file) => [file.path, file.text]),
     )
@@ -704,7 +730,17 @@ export function createWorkspaceSchema(
     const before = laid.getStore()?.get(key)
     if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
-    return existsSync(file) ? readFileSync(file, 'utf8') : null
+    return existsSync(file) && !isFolder(file) ? readFileSync(file, 'utf8') : null
+  }
+
+  /** Where a file is written, by its key; undefined for one kept elsewhere than on disk. */
+  const targetOf = (key: string): string | undefined => {
+    if (key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+      return existsSync(config.schemaDir)
+        ? join(config.schemaDir, ...shown(key).split('/'))
+        : undefined
+    const area = areaOf(key)
+    return area && join(area.dir, ...key.slice(area.prefix.length).split('/'))
   }
 
   /**
@@ -743,8 +779,9 @@ export function createWorkspaceSchema(
         const [prefix, place] = places.find(([start]) => key.startsWith(start)) ?? []
         if (prefix === undefined || place === undefined) continue
         const target = join(place, ...key.slice(prefix.length).split('/'))
-        if (text === null) rmSync(target, { force: true })
-        else {
+        // A folder in its way too: the site has it, and is not written to.
+        rmSync(target, { recursive: true, force: true })
+        if (text !== null) {
           mkdirSync(dirname(target), { recursive: true })
           writeFileSync(target, text)
         }
@@ -769,9 +806,12 @@ export function createWorkspaceSchema(
               message: `imports ${o.module}, which publishing it removes.`,
             }))
       const named = new Set(orphans.map((o) => o.file))
-      const problems = [...orphans, ...report.problems.filter((p) => !named.has(p.file))].map(
-        (p) => `${p.file}: ${p.message}`,
-      )
+      // One Main has already that no module is loaded from: nothing this publish does.
+      const beyond = (file: string) => file.includes('?') && !(file in writes)
+      const problems = [
+        ...orphans,
+        ...report.problems.filter((p) => !named.has(p.file) && !beyond(p.file)),
+      ].map((p) => `${p.file}: ${p.message}`)
       if (problems.length > 0) return { problems, routes: [], lost: [] }
       const before = await siteRoutesNow(config)
       const others = routesBeside(config)
@@ -905,7 +945,15 @@ export function createWorkspaceSchema(
       config.componentsDir,
     )
     let inUse: SyncReport['inUse']
+    const unfiled = await unfiledIn(workspace, handle)
     const refused = await inTree(definitions, async (tree) => {
+      const { contentTypes, mediaTypes = [] } = tree.loaded.set
+      const filed = new Set(
+        [...contentTypes, ...mediaTypes].flatMap(({ key }) => (key ? [normaliseUuid(key)] : [])),
+      )
+      for (const { key, kind } of unfiled.values())
+        if (!filed.has(key))
+          await new ContentTypeRepository(handle, { kind, workspace }).asInMain(key)
       const report = await syncSchema(
         handle,
         tree.loaded,
@@ -918,6 +966,7 @@ export function createWorkspaceSchema(
           ...syncOptionsFor(config),
           workspace,
           leaving,
+          unfiled: new Set(unfiled.keys()),
         },
       )
       if (report.action !== 'refused') return undefined
@@ -933,6 +982,17 @@ export function createWorkspaceSchema(
     })
     if (refused) throw new DefinitionsRefused(refused, inUse)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
+  }
+
+  /** Main's types with no file, but for those the workspace deletes (story 1166). */
+  async function unfiledIn(workspace: WorkspaceScope, handle: Db) {
+    const unfiled = await unfiledTypes(handle)
+    // Members' types are Main's alone.
+    for (const [key, { kind }] of unfiled) if (kind === 'member') unfiled.delete(key)
+    if (unfiled.size > 0)
+      for (const [path, { now }] of await new WorkspaceFileRepository(handle).hashes(workspace.id))
+        if (now === null) unfiled.delete(unfiledAt(path) ?? '')
+    return unfiled
   }
 
   /** Brings what a workspace has not changed to Main's as it is now; answers the files moved. */
@@ -1074,6 +1134,7 @@ export function createWorkspaceSchema(
       }
     const over = async <T>(use: (was: DefinitionTree) => Promise<T>) =>
       main && !unfiled ? use(await main.get()) : inTree(shared, use)
+    const noFile = await unfiledTypes(handle)
     await over((was) =>
       inTree(merged, (now) => {
         // A type is known by its key, so one renamed is moved too, and another of its name is not it.
@@ -1088,14 +1149,27 @@ export function createWorkspaceSchema(
             out.set(key, [])
             continue
           }
+          const deleted = text === null ? noFile.get(unfiledAt(key) ?? '') : undefined
+          if (deleted) {
+            out.set(key, describeDefinitionChange(shown(key), unfiledSaid(deleted), null))
+            continue
+          }
           const from = moved.get(key) ?? key
           if (!typed.includes(key)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
           const there = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
-          const said = there ? saidOf(was, from) : null
           const says = text === null ? null : saidOf(now, key)
+          const left =
+            !there && says?.what === 'type' && noFile.get(normaliseUuid(says.value.key ?? ''))
+          if (left && says) {
+            const { alias, name } = left.type
+            const held = { ...says, value: { ...says.value, alias, name } } as DefinitionSaid
+            out.set(key, describeDefinitionChange(shown(key), held, says))
+            continue
+          }
+          const said = there ? saidOf(was, from) : null
           if (said === undefined || says === undefined || (!said && !says)) {
             out.set(key, asFiles(key, text, from))
             continue
@@ -1177,9 +1251,13 @@ export function createWorkspaceSchema(
     text: string | null,
     handle: Db = db,
   ) =>
-    text === null && base !== null && path === WORKSPACE_LANGUAGES
-      ? mainLanguagesFile(handle)
-      : text
+    text !== null || base === null
+      ? text
+      : path === WORKSPACE_LANGUAGES
+        ? mainLanguagesFile(handle)
+        : unfiledAt(path)
+          ? unfiledNow((await unfiledTypes(handle)).get(unfiledAt(path) as string))
+          : null
   /** Story 679: see `fileAgainstMain` below. */
   async function fileAgainstMain(
     workspaceId: number,
@@ -1361,12 +1439,15 @@ export function createWorkspaceSchema(
       languages && sharedText(WORKSPACE_LANGUAGES, schema) === null
         ? await mainLanguagesFile(handle)
         : null
+    const noFile = changes.some((c) => unfiledAt(c.path)) ? await unfiledTypes(handle) : undefined
     const nowOf = (key: string) =>
       isDatabaseFile(key)
         ? (rows.get(key) ?? null)
-        : key === WORKSPACE_LANGUAGES && languages?.base
-          ? (sharedText(key, schema) ?? unfiled)
-          : sharedText(key, schema)
+        : unfiledAt(key)
+          ? unfiledNow(noFile?.get(unfiledAt(key) as string))
+          : key === WORKSPACE_LANGUAGES && languages?.base
+            ? (sharedText(key, schema) ?? unfiled)
+            : sharedText(key, schema)
     const writes: Record<string, string | null> = {}
     const conflicts: FileConflict[] = []
     const locked = contentLocked(config)
@@ -1569,6 +1650,10 @@ export function createWorkspaceSchema(
         `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
     )
     refusals.push(...(languagesOut?.refusals ?? []))
+    for (const [key, text] of Object.entries(writes)) {
+      const target = text === null || misplaced.includes(key) ? undefined : targetOf(key)
+      if (target && isFolder(target)) refusals.push(folderInTheWay(key))
+    }
     refusals.push(...lost.map(lostTextWords))
     // Story 549: rows for a table this site does not have yet wait for its code.
     for (const [key, text] of Object.entries(writes)) {
@@ -1796,6 +1881,11 @@ export function createWorkspaceSchema(
           {
             ...syncOptionsFor(config),
             leaving,
+            unfiled: new Set(
+              [...(await unfiledTypes(tx)).values()]
+                .filter((one) => plan.writes[unfiledPlace(one)] !== null)
+                .map(({ key }) => key),
+            ),
             running: true,
             blocksLater: true,
             ...(merging ? { remade: await remadeIn(tx, merging.id) } : {}),
@@ -1927,6 +2017,16 @@ export function createWorkspaceSchema(
   ): Promise<UndonePlan> {
     const writes: Record<string, string | null> = {}
     const befores: Record<string, string | null> = {}
+    const unfiled = files.find(({ path }) => unfiledAt(path))
+    if (unfiled)
+      return {
+        writes,
+        befores,
+        languages: [],
+        refusals: [
+          `The type "${fileName(unfiled.before, unfiled.path)}" had no file, so its deletion can’t be undone.`,
+        ],
+      }
     for (const { path, before, after } of files) {
       writes[path] = before
       befores[path] = after
@@ -2647,6 +2747,13 @@ export class EditRefused extends Error {
 }
 
 export { FileMergeRefused }
+
+const unfiledNow = (one: UnfiledType | undefined): string | null => (one ? unfiledText(one) : null)
+
+const unfiledSaid = ({ type }: UnfiledType): DefinitionSaid => ({
+  what: 'type',
+  value: type as SchemaContentType,
+})
 
 /** The definitions among a merge's writes: `schema/`, and the types' files in `components/`. */
 const definitionWrites = (writes: Record<string, string | null>) =>

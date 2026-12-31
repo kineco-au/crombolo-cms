@@ -210,6 +210,17 @@ export async function countAffected(
   return counts.map((count, ask) => (counted[ask] ? count : undefined))
 }
 
+/** Whether anything is made of a type, or of one composed of it, in the bin or in blocks too. */
+export async function madeOfType(db: Db, alias: string): Promise<boolean> {
+  const { types, carrying } = await definitionsOf(db)
+  const type = types.find((t) => same(t.alias, alias))
+  if (!type) return false
+  const asked = carrying(type.id).map((t) => ({ what: 'type' as const, type: t.alias }))
+  return (await countAffected(db, asked)).some(
+    (n) => n && n.pages + n.media + n.members + n.libraryItems > 0,
+  )
+}
+
 /**
  * Calls `found` for each item each change affects, once and in the order of their ids. False for a
  * change naming what Main does not have, so it cannot be counted. Given a workspace, the pages it
