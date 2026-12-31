@@ -47,7 +47,9 @@ It is also why these two are the only publishes that `1257` doesn't make jobs: "
 - before that commit, the job is `failed` and nothing was changed, which is true.
 - after it, the job is `finishing` until the next server has published the workspace or sent it back. Then its answer is the request as it stands (`decided`, `workspace-requests.ts`).
 
-**Every send and approval asked for so has a job,** not only one that publishes. A client whose answer is lost sends the request again with its key. An approval without a job would have been taken for a new one, and have approved the next stage where the same person may, without their having looked at it. One that is over within a second is still answered directly, with its own status.
+**Every send and approval asked for so has a job,** not only one that publishes. One that is over within a second is still answered directly, with its own status.
+
+**A fault found on the way, and never released:** a client whose answer is lost sends the request again with its key. While only an approval that publishes had a job, one that wasn't the last had nothing to match the key. Sent again it was taken for a new one, and approved the next stage where the same person may, without their having looked at it. `approval-sent-again` failed first. No release has this, and nor has `1257` by itself: before this story neither the command nor the back office sent an approval again. A person who approves by hand a second time after a lost answer still approves the next stage, as in every release.
 
 **The back office** waits in *Send*, sent past every approval, and in *Approve*. An approval is remembered by its request, apart from a publish of its workspace, so that both can be come back to. **The command** waits in `workspace send`, `changes send` and `approvals approve`, each with `--timeout`.
 
