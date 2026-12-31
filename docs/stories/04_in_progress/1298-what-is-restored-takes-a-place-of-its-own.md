@@ -27,8 +27,8 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 
 - [ ] What is restored stands where it does on the site the change is from, whatever else the same workspace brings, on both databases, for pages, media and Library items.
 - [ ] No two items are left with one number by it.
-- [ ] A check before the publish names two at one place, or the doc says why none can be there.
-- [ ] No operation is added or changed, or it is in the pairs and sequences of `938`.
+- [x] A check before the publish names two at one place, or the doc says why none can be there.
+- [x] No operation is added or changed, or it is in the pairs and sequences of `938`.
 
 ## Implementation
 
@@ -45,7 +45,11 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 - **What is decided:** `numbersAround` (`packages/server/src/place-restored.ts`), pure, tried by cases in `tests/place-restored.test.ts`. The restored item goes straight after the one before it. One the workspace gave a number gets another only where it is in the way. One of Main’s gets one only where the publish wouldn’t make it give way.
 - **What is written:** `numbered` in `change-transfer.ts`. One the workspace moves there has its number with the move, the rest with the order. An order staged after a restore goes the same way.
 
-**The check before a publish.** Staging a change no longer leaves two at one number. The check still names such a place, as a workspace may hold one staged before this, or by another way that was not looked for here: `placesSharedInWorkspaces` passed over what is in the recycle bin, and now reads one that the workspace brings back (`tests/stored-damage.test.ts`).
+**The check before a publish.** Staging a change no longer leaves two at one number. The check still names such a place, as a workspace may hold one staged before this, or one ordered by hand (below): `placesSharedInWorkspaces` passed over what is in the recycle bin, and now reads one that the workspace brings back (`tests/stored-damage.test.ts`).
+
+**Still open: an order made by hand beside a staged restore.** With B’s restore staged from another site, the workspace lists A, C and D without B, and refuses an order that names it. D, C, A put in order there gives C the number B has, so a publish leaves two at one number. Tried on SQLite for all three kinds; it is why the first two criteria aren’t ticked. `sort` (`packages/data/src/repositories/documents.ts`) would have to number what the workspace moves there too. The six situations of the tests, all of changes taken from another site, are right on both databases; one moved in from another parent by such a change was not tried.
+
+**Tests:** `staged-back-in-its-place`, `stored-damage`, `shared-places` and `restore-is-a-change` pass on Postgres (117), and those with eleven more files on SQLite (609).
 
 **Operations:** none is added, and none does another thing than it did, so the pairs and sequences of `938` are as they were.
 
