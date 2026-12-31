@@ -14,8 +14,8 @@ import {
   migrate,
   readLedger,
   readState,
-  STATE_CHANGES_ONLY,
   STATE_CONTENT_APPLIED,
+  STATE_MOVED_FROM_MAIN,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -254,10 +254,11 @@ describe('upgrading from the previous release', () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddMovedFromMain',
     ])
-    expect(await readState(db)).toBe(STATE_CHANGES_ONLY)
+    expect(await readState(db)).toBe(STATE_MOVED_FROM_MAIN)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 133 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 134 })
   })
 
   test('a change staged from another site before the upgrade is one with no workspace after it', async () => {
@@ -269,7 +270,10 @@ describe('upgrading from the previous release', () => {
       changesOnlyMigration.from,
       MIGRATION_STATE_KEY,
     ])
-    expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual(['AddChangesOnly'])
+    expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
+      'AddChangesOnly',
+      'AddMovedFromMain',
+    ])
     const { items } = await s.admin.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(
       WORKSPACES,
     )

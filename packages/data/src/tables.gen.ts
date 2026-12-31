@@ -1361,6 +1361,7 @@ export interface CoreTables {
     key: string
     merged_at: Timestamp | null
     merged_by: string | null
+    moved_from_main: string | null
     name: string
     now_live: string | null
     owner_key: string

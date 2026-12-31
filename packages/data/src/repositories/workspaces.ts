@@ -12,6 +12,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { asServer } from '../editing.ts'
 import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
+import { type MovedFromMain, movedFromMainOf } from '../moved-from-main.ts'
 import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
@@ -210,6 +211,8 @@ export interface Workspace {
   description: string | null
   /** The colour its owner chose, `#rrggbb`; null for the one the back office gives it. */
   colour: string | null
+  /** Story 1121: opened at the upgrade for the drafts someone had in Main. */
+  movedFromMain?: MovedFromMain
   /** Story 793: open at the upgrade, the pages only saved in it, and whether it has said so. */
   nowLive?: { pages: string[]; said: boolean }
   /**
@@ -1060,6 +1063,26 @@ export class WorkspaceRepository {
     await this.setStaged(id, changes, staged.stagedReadOnly)
   }
 
+  async movedFrom(id: number, moved: MovedFromMain): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ moved_from_main: JSON.stringify(moved) })
+      .where('id', '=', id)
+      .execute()
+  }
+
+  /** The open workspaces the upgrade made for what someone had in Main (story 1121). */
+  async allMovedFromMain(): Promise<Workspace[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select('id')
+      .where('state', '=', 'open')
+      .where('moved_from_main', 'is not', null)
+      .orderBy('id')
+      .execute()
+    return this.byIds(rows.map((row) => Number(row.id)))
+  }
+
   /** Story 793: a workspace open at the upgrade has said which pages now go live with it. */
   async saidNowLive(id: number): Promise<void> {
     const row = await this.#db.q
@@ -1445,6 +1468,7 @@ export class WorkspaceRepository {
       description?: string | null
       colour?: string | null
       now_live?: string | null
+      moved_from_main?: string | null
       go_live_state?: string | null
       release_id?: number | null
       change_only?: unknown
@@ -1540,6 +1564,7 @@ export class WorkspaceRepository {
       description: row.description ?? null,
       colour: row.colour ?? null,
       ...(row.now_live ? { nowLive: nowLiveOf(row.now_live) } : {}),
+      ...(row.moved_from_main ? { movedFromMain: movedFromMainOf(row.moved_from_main) } : {}),
     }))
   }
 }

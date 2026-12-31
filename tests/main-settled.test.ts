@@ -103,8 +103,7 @@ const save = async (s: Site, page: string, who: Harness, { name = 'Home', ...hel
   })
   await s.ok(response)
 }
-const nameOf = async (who: Harness) =>
-  (await who.json<{ name: string }>(`${V1}/user/current`)).name
+const nameOf = async (who: Harness) => (await who.json<{ name: string }>(`${V1}/user/current`)).name
 
 /** Home, live, with a draft over it by the editor. */
 async function drafted(draft: Fields = { body: 'draft', more: 'draft' }) {
@@ -258,7 +257,10 @@ describe(`a draft in Main at the upgrade (${dialectUnderTest}, story 1121)`, () 
     expect([await inIt(db, key, page), await inIt(db, key, about)]).toEqual(drafts)
     const workspace = await new WorkspaceRepository(db).byKey(key)
     expect(workspace?.groupKeys).toHaveLength(1)
-    expect(workspace?.movedFromMain?.whose).toEqual({ [page]: names[0], [about]: names[1] })
+    expect(workspace?.movedFromMain?.whose).toEqual({
+      [page]: names[0] as string,
+      [about]: names[1] as string,
+    })
   })
 })
 
@@ -304,7 +306,7 @@ describe(`a workspace open over a draft in Main (${dialectUnderTest}, story 1121
       const plan = await previewWorkspaceMerge(db, undefined, one as never)
       return { conflicts: plan.conflicts.map((c) => c.field), asks: plan.findings.map((f) => f.id) }
     }
-    const fields = async () => {
+    const fields = async (): Promise<Record<string, unknown>> => {
       const page_ = await docs(db).byKey(page)
       return {
         name: page_?.variants[0]?.name,
@@ -431,7 +433,10 @@ describe(`a draft in languages (${dialectUnderTest}, story 1121)`, () => {
     expect((await settles(s, home)).result.moved).toBe(0)
     await s.save(home, NAMES, { ...TITLES, [EN]: 'Hi' })
     const { draft } = await settles(s, home)
-    expect(await s.languages(home)).toEqual({ [EN]: ['Home', 'Published'], [DA]: ['Hjem', 'Draft'] })
+    expect(await s.languages(home)).toEqual({
+      [EN]: ['Home', 'Published'],
+      [DA]: ['Hjem', 'Draft'],
+    })
     expect(await s.draft(home)).toMatchObject({
       [`title@${EN}`]: 'Welcome',
       [`title@${DA}`]: 'Velkommen',
