@@ -9,7 +9,6 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { atStopPoints } from '@crombolo/core'
 import {
   ApprovalRepository,
-  appendSchemaState,
   ContentTypeRepository,
   currentSchemaState,
   holdingEveryItem,
@@ -18,8 +17,8 @@ import {
   readAllWorkflows,
 } from '@crombolo/data'
 import { newMember, siteMemberPorts } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { schemaTs } from './support/schema-files.ts'
 import { meanwhile } from './support/stopped-at.ts'
 import {
   API,
@@ -58,6 +57,7 @@ export const enUS = language({ iso: 'en-US', name: 'English (US)', default: true
 
 export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 `
+const GUEST = customer(['phone', 'textstring']).replaceAll('customer', 'guest')
 const OLDER =
   "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
 const ADMIN = {
@@ -144,6 +144,17 @@ function asItBegins(s: Site, then: () => Promise<unknown>) {
   }) as typeof withLock
 }
 
+/** Puts the site's `schema.ts` back to what it was before a change; answers what it said after. */
+async function onOlderFiles(s: Site): Promise<string> {
+  const at = join(s.root, 'schema/schema.ts')
+  const older = readFileSync(at, 'utf8')
+  await s.ok(await edits(s, { edits: { 'schema/member-types/guest.type.ts': GUEST } }))
+  const settings = readFileSync(at, 'utf8')
+  expect(settings).not.toBe(older)
+  writeFileSync(at, older)
+  return settings
+}
+
 describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
   test('refused by its own save, for an answer filled in since its check, changes nothing', async () => {
     const { s, accepted, before } = await inUse()
@@ -174,6 +185,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
       threw = true
       throw new Error('stopped here')
     }
+    expectServerError('definitions/edits')
     const answer = await edits(s, accepted)
     back()
     expect(threw).toBe(true)
@@ -206,6 +218,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
       write: closed,
       remove: closed,
     }
+    expectServerError('definitions/edits')
     const answer = await edits(s, accepted)
     back()
     expect(answer.status).toBe(500)
@@ -320,10 +333,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
   test('is refused on files older than the site’s definitions, and goes in once they are not', async () => {
     const s = await site({ files: { [FILE]: BOTH } })
     const apply = await imported(s)
-    const { revision } = await currentSchemaState(s.db)
-    await s.db.transaction((tx) =>
-      appendSchemaState(tx, { version: '99.0.0', revision, status: 'current' }),
-    )
+    const settings = await onOlderFiles(s)
     const before = await stateOf(s)
     const change = { edits: { 'member-types/customer.type.ts': CITY } }
     const byFile = () => s.remote(s.admin, 'POST', 'schema/edits', change)
@@ -336,7 +346,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
       expect(((await answer.json()) as Record<string, string>)[words]).toBe(OLDER)
       expect(await stateOf(s)).toEqual(before)
     }
-    writeFileSync(join(s.root, 'schema/schema.ts'), schemaTs('99.0.0'))
+    writeFileSync(join(s.root, 'schema/schema.ts'), settings)
     await s.ok(await byFile())
     await s.ok(await apply())
     expect(new Map((await stateOf(s)).files).get(FILE)).toBe(CITY)
@@ -344,10 +354,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
 
   test('and a type’s file saved in the back office on them is refused in the same words', async () => {
     const s = await site()
-    const { revision } = await currentSchemaState(s.db)
-    await s.db.transaction((tx) =>
-      appendSchemaState(tx, { version: '99.0.0', revision, status: 'current' }),
-    )
+    await onOlderFiles(s)
     const before = await stateOf(s)
     const note = await new ContentTypeRepository(s.db).byAlias('note')
     const answer = await s.call(s.admin, 'PUT', `${API}/types/${note?.key}/source`, {
@@ -361,10 +368,9 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
   test('is refused where another change got in since it was checked, and goes in when sent again', async () => {
     const s = await site({ files: { [FILE]: BOTH } })
     const OTHER = 'schema/member-types/guest.type.ts'
-    const guest = customer(['phone', 'textstring']).replaceAll('customer', 'guest')
     let since: Awaited<ReturnType<typeof stateOf>> | undefined
     asItBegins(s, async () => {
-      await s.ok(await edits(s, { edits: { [OTHER]: guest } }))
+      await s.ok(await edits(s, { edits: { [OTHER]: GUEST } }))
       since = await stateOf(s)
     })
     const change = { edits: { [FILE]: customer(['nickname', 'textstring']) } }
@@ -377,7 +383,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     expect(await stateOf(s)).toEqual(since as NonNullable<typeof since>)
     await s.ok(await edits(s, change))
     const files = new Map((await stateOf(s)).files)
-    expect(files.get(OTHER)).toBe(guest)
+    expect(files.get(OTHER)).toBe(GUEST)
     expect(files.get(FILE)).toBe(change.edits[FILE])
   })
 
