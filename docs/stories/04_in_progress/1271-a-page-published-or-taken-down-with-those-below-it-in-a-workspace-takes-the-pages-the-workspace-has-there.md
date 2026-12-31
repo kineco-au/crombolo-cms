@@ -9,7 +9,7 @@ As an editor working in a workspace, I want a page published or taken down with 
 
 ## Context
 
-Found 2026-12-31 by reading for the slip of `1265`: a branch read where Main has it, in a workspace that has moved pages. Tried on SQLite before the mend:
+Found 2026-12-31 by reading for the slip of `1265`: a branch read where Main has it, in a workspace that has moved pages. Tried on SQLite before the mend, where all 21 tests of `tests/published-below-in-a-workspace.test.ts` failed:
 
 - **Taking down with those below**, from the back office and with `crombolo content unpublish --descendants`, took down a page the workspace had moved out, and left live one it had moved in. It listed the same wrong pages. It was refused to somebody who may not change the place a page had been moved to, though that page was no longer in the branch. It is so in 0.117.1 too.
 - **`crombolo content publish --descendants`** in a workspace, which came with `1120` and is in no release, had the same pages wrong. It also brought the pages back one at a time, so a refusal halfway left some of them back; and it named the pages that were live already without asking whether the person may open them.
@@ -25,10 +25,12 @@ Found 2026-12-31 by reading for the slip of `1265`: a branch read where Main has
 
 ## Acceptance criteria
 
-- [ ] In a workspace, taking a page down with those below it takes the pages the workspace has there, and lists those, from the back office and with the command.
-- [ ] Somebody who may not change the place a page was moved to can take down the branch it was moved out of; somebody who may not change a page moved in is refused, and nothing is taken down.
-- [ ] `crombolo content publish --descendants` in a workspace brings back the pages the workspace has there, all of them or none, and a dry run says the same.
-- [ ] It is refused whole where one page isn't the person's to publish or to open, live or down, and the refusal doesn't name the page.
-- [ ] In Main both are as they were.
-- [ ] The same tests pass on Postgres.
-- [ ] No new `crombolo` command. The release notes say what was wrong at taking down.
+All in `tests/published-below-in-a-workspace.test.ts`, which failed before, on SQLite and Postgres. In Main as it was: `tests/content-operations.test.ts` and `tests/content-hosted.test.ts`, unchanged.
+
+- [x] In a workspace, taking a page down with those below it takes the pages the workspace has there, and lists those, from the back office and with the command.
+- [x] Somebody who may not change the place a page was moved to can take down the branch it was moved out of; somebody who may not change a page moved in is refused, and nothing is taken down.
+- [x] `crombolo content publish --descendants` in a workspace brings back the pages the workspace has there, all of them or none, and a dry run says the same.
+- [x] It is refused whole where one page isn't the person's to publish or to open, live or down, and the refusal doesn't name the page.
+- [x] In Main both are as they were.
+- [x] The same tests pass on Postgres.
+- [x] No new `crombolo` command. The release notes say what was wrong at taking down.
