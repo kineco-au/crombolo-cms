@@ -14,7 +14,13 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { type Db, fileHash, SiteFileRepository } from '@crombolo/data'
 import { noteWork } from '../packages/server/src/journal.ts'
-import { type FileChange, MAIN_FILES, putFiles } from '../packages/server/src/main-files.ts'
+import {
+  type FileChange,
+  filesHands,
+  finishEarlierFiles,
+  MAIN_FILES,
+  putFiles,
+} from '../packages/server/src/main-files.ts'
 import {
   endPrepared,
   foldersNoted,
@@ -187,11 +193,13 @@ describe(`a start ends what no note names (${dialectUnderTest})`, () => {
   const IN = { before: 'was', after: 'is' }
   const noteOf = (root: string) => join(root, '.crombolo', 'prepared-in.json')
 
-  test('put in place from a folder only the note says, which then goes', async () => {
+  test('put in place in a folder of its own where its publish was made, and the note of it goes', async () => {
     const { db, id } = await database()
     const s = site({ ...SITE, 'src/words/a.ts': 'was' })
-    prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...IN }], id)
-    await new SiteFileRepository(db).take(new Map([['site/src/words/a.ts', 'is']]))
+    const { files } = prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...IN }], id)
+    await db.transaction((tx) => noteWork(tx, MAIN_FILES, { files }))
+    const hands = filesHands({ dirs: () => s.dirs, bytes: () => Promise.reject(new Error('none')) })
+    await finishEarlierFiles(db, hands)
     await endPrepared(db, s.dirs)
     expect(s.text('src/words/a.ts')).toBe('is')
     expect(s.all().filter(isPreparedPath)).toEqual([])
