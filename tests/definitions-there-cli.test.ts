@@ -218,7 +218,7 @@ describe(`with --profile (${dialectUnderTest})`, () => {
     const before = files()
     const update = ['workflows', 'update', 'legalReview', '--name', 'Counsel']
     const ran = await admin(...update)
-    expect(ran.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(ran.code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(ran.err).toContain(
       'Nothing was changed: prod would not take it: a change saved earlier isn’t in the site’s files yet',
     )

@@ -92,7 +92,7 @@ async function stateOf(s: Site) {
   for (const table of [
     'content_type',
     'property_type',
-    'property_data',
+    'property_value',
     'schema_state',
     'unfinished_work',
     'audit_entry',
