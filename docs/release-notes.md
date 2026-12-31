@@ -292,6 +292,13 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+- **A language unpublished in Main comes down on the other site too (1216).** Edits since a time, taken by another site, left live there what had been unpublished here: one language of a page or a Library item, with an edit or without, and a whole Library item. It now comes down there, and the other languages stay.
+  - The audit log doesn't say which language of a Library item was unpublished by hand. Where that can't be worked out, the item is named in `leftOut`, and in `notes` where the change is staged, to be done there by hand.
+
+  No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what stayed live is not taken down by the upgrade. If a site took edits since a time (`changes/since`) from a site on 0.117 or before, look on it for pages and Library items live in a language that is unpublished on the site they came from, and unpublish them. The site that gives the edits is the one that needs this release.
+
 - **A template deleted in a workspace is deleted where Main has moved it (1205).** Where a page type was moved to a folder in Main after a workspace was opened, and the workspace had changed no file yet, its template was left at the old place there. Deleting it was then published as *already gone from Main*, and the template stayed; changing it was asked about as a conflict. It now moves with its type, and the publish asks about the deletion and names the file where it is.
   **Affected:** sites whose types have moved to another folder while a workspace was open. No migration and no new command.
 

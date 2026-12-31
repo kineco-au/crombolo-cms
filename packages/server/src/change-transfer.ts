@@ -68,7 +68,10 @@ import {
   LanguageRepository,
   LEFT_OUT_PREFIX,
   type LinkedState,
+  type LiveLanguage,
   Locks,
+  liveAt,
+  liveEvidenceSince,
   MEDIA_ACCESS_PREFIX,
   MediaAccessRepository,
   type MediaTypesHere,
@@ -565,6 +568,13 @@ function servedAs(state: ChangePageState, { served }: Pick<PageMarkers, 'served'
     state.live = cultures
   else delete state.live
 }
+
+/** A language as served, by an event nothing asks after. Pure. */
+const servedIn = (culture: LiveLanguage): ServedLanguage => ({
+  languageId: null,
+  culture,
+  eventId: 0,
+})
 
 /** What a page served as a change found it; one before story 594 kept no languages. Pure. */
 const foundServed = (row: TransferChange): PageMarkers => ({
@@ -2351,12 +2361,32 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...rows.map((row) => normaliseUuid(String(row.key))),
       ...recorded.keys(),
     ])
-    return { at, keys: new Set([...edited, ...since.stood.keys()]), edited, recorded, since }
+    const live = await stoodLive(at)
+    const keys = new Set([...edited, ...since.stood.keys(), ...live.keys()])
+    return { at, keys, edited, recorded, since, live }
+  }
+
+  /** Story 1216: the items something took down since, or brought back, by key: what each had live. */
+  async function stoodLive(at: Date): Promise<Map<string, LiveLanguage[] | 'unsure'>> {
+    const evidence = await liveEvidenceSince(db, at)
+    const reads = expecting([...evidence.keys()])
+    const out = new Map<string, LiveLanguage[] | 'unsure'>()
+    for (const [key, said] of evidence)
+      for (const kind of ['document', 'element'] as const) {
+        const stands = await repo(kind, undefined, reads).eventMarkers(key)
+        if (!stands) continue
+        const live = stands.served.flatMap((s) => (s.eventId === null ? [] : [s.culture]))
+        const then = liveAt(at, { ...said, live })
+        if (then === 'unsure' || (then && [...then].sort().join() !== [...live].sort().join()))
+          out.set(key, then)
+        break
+      }
+    return out
   }
 
   /** Everything touched since a point, as one change: each as it stood then, and now. */
   async function exportSince(
-    { at, keys: touched, edited, recorded, since }: Awaited<ReturnType<typeof touchedSince>>,
+    { at, keys: touched, edited, recorded, since, live }: Awaited<ReturnType<typeof touchedSince>>,
     /** Whether one gone for good is named, though nothing says who might open it. */
     namesGone = true,
   ) {
@@ -2398,7 +2428,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (before && stood && !stood.trashed && stood.parentKey === undefined)
           if (since.logged.get(key)?.moved)
             leftOut.push(`the move of ${JSON.stringify(head.variants[0]?.name ?? key)}`)
-        if (before && !placed && !edited.has(key)) break
+        const wasLive = live.get(key)
+        if (before && wasLive === 'unsure')
+          leftOut.push(
+            `the unpublishing of some languages of ${JSON.stringify(head.variants[0]?.name ?? key)}`,
+          )
+        const turned = Array.isArray(wasLive)
+        if (before && !placed && !edited.has(key) && !turned) break
+        // Nothing of it was edited, so it differs in what is live alone.
+        if (turned && !edited.has(key) && page.after) page.before = structuredClone(page.after)
         if (isOrdered(kind) && (!before || page.beforeParentKey !== undefined)) {
           const among = since.siblings.get(orderedUnder(kind, page.parentKey) ?? 'root')
           if (among) page.siblings = among
@@ -2422,6 +2460,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             await draftLeft(page, Number(then.id), reads)
           }
         }
+        if (turned && page.before) servedAs(page.before, { served: wasLive.map(servedIn) })
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
           const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
