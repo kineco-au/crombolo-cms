@@ -5,15 +5,15 @@
  * review bar for an approver looking round it and its rejection for whoever works in it
  * (`workspace-review-bar.js`), then the "Changed in Main" line (`workspace-update-line.js`).
  * Story 784:
- * last, the person's own drafts of the item and who else has one (`workspace-drafts-line.js`).
+ * last, the workspaces and changes that change the item (`in-workspaces.js`).
  * Story 793: before those, whether it is live and which way it goes (`workspace-live-line.js`). While what it holds asks something in the
  * screen's place, it has `fills`, and the fork hides the rest of the screen.
  */
 import { css, html, LitElement } from '@umbraco-cms/backoffice/external/lit'
+import './in-workspaces.js'
 import './workspace-review-bar.js'
 import './workspace-sent-banner.js'
 import './workspace-update-line.js'
-import './workspace-drafts-line.js'
 import './workspace-live-line.js'
 
 export class CromboloScreenBannerElement extends LitElement {
@@ -37,10 +37,10 @@ export class CromboloScreenBannerElement extends LitElement {
     ></crombolo-changed-in-main><crombolo-live-line
       .entityType=${this.entityType}
       .unique=${this.unique}
-    ></crombolo-live-line><crombolo-drafts-line
+    ></crombolo-live-line><crombolo-in-workspaces
       .entityType=${this.entityType}
       .unique=${this.unique}
-    ></crombolo-drafts-line>`
+    ></crombolo-in-workspaces>`
   }
 
   static styles = css`

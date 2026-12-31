@@ -3,6 +3,7 @@
  * the person may do; what each asks; and the rows of *In workspaces*.
  */
 import { describe, expect, test } from 'bun:test'
+import { backTo } from '../packages/backoffice-host/plugin/change-page-model.js'
 import {
   MADE_ACTIONS,
   madeForPageManifests,
@@ -15,7 +16,7 @@ import { inWorkspaceRows } from '../packages/backoffice-host/plugin/workspace-dr
 const may = { unpublish: true, bringBack: true }
 const language = (culture: string, live: boolean) => ({ culture, live })
 const page = (live: boolean, more = {}) => ({ live, cultures: [], may, ...more })
-const has = (stands?: object) =>
+const has = (stands?: { live: boolean }) =>
   MADE_ACTIONS.map(({ action }) => action).filter((action) => offers(stands, action))
 
 describe('the buttons of a page in Main (story 1118)', () => {
@@ -52,7 +53,7 @@ describe('the buttons of a page in Main (story 1118)', () => {
   })
 
   test('in the bar and in the tree’s menu, in Main alone', () => {
-    const manifests = madeForPageManifests({ element: class {}, bar: class {}, menu: class {} })
+    const manifests = madeForPageManifests({ bar: class {}, menu: class {} })
     expect(manifests.map(({ type, meta }) => [type, meta.label])).toEqual([
       ['workspaceAction', 'Unpublish…'],
       ['entityAction', 'Unpublish…'],
@@ -134,4 +135,17 @@ describe('In workspaces, on an item (story 1118)', () => {
     expect(inWorkspaceRows(null)).toEqual([])
     expect(inWorkspaceRows({ mine: [], items: [] })).toEqual([])
   })
+})
+
+test('a change’s page leads back to the page it was opened from, where it changes it', () => {
+  const change = { pageChanges: [{ key: 'AB', kind: 'document', name: 'Summer offer' }] }
+  expect(backTo(change, 'ab')).toEqual({
+    label: 'Back to Summer offer',
+    path: 'section/content/workspace/document/edit/AB',
+  })
+  expect([backTo(change, 'cd'), backTo(change), backTo(undefined, 'ab')]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ])
 })

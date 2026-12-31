@@ -3,6 +3,7 @@
  * Registered by `workspaces.js`: the rule and the buttons on every site, *Edit in workspace*
  * where the person may work in one.
  */
+import { UNPUBLISHES_ONE } from './made-for-page-model.js'
 import {
   editInWorkspaceManifests,
   HELD_WORKSPACES,
@@ -30,7 +31,7 @@ export const IN_WORKSPACE_MANIFEST = {
 export function registerMainReadOnly(extensionRegistry) {
   extensionRegistry.register(IN_WORKSPACE_MANIFEST)
   extensionRegistry.register(MAIN_READ_ONLY)
-  for (const alias of SAVES)
+  for (const alias of [...SAVES, UNPUBLISHES_ONE])
     extensionRegistry.appendCondition(alias, { alias: IN_WORKSPACE, match: true })
   for (const alias of PUBLISHES_ONE) extensionRegistry.exclude(alias)
 }

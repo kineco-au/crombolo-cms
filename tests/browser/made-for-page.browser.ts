@@ -146,7 +146,7 @@ test('the page’s menu in the tree has the same, and a workspace that changes i
   await openPage(page, key)
   await expect(inWorkspaces(page)).toContainText('Edited · You', { timeout: 30_000 })
   await inWorkspaces(page)
-    .getByRole('link', { name: `Open: Spring ${at}` })
+    .getByRole('button', { name: `Open: Spring ${at}` })
     .click()
   await expect(workspaceSwitch(page)).toContainText(`Spring ${at}`, { timeout: 30_000 })
   await expect(page.getByRole('textbox', { name: 'Field for Title' })).toHaveValue(

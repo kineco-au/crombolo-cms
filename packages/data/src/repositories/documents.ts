@@ -6855,6 +6855,38 @@ export class DocumentRepository {
     }
   }
 
+  /** Story 1118: which of these are live in Main, each with its languages where its type has several. */
+  async liveInMain(
+    nodeIds: readonly number[],
+  ): Promise<Map<number, { live: boolean; cultures: Array<{ culture: string; live: boolean }> }>> {
+    const out = new Map<
+      number,
+      { live: boolean; cultures: Array<{ culture: string; live: boolean }> }
+    >()
+    for (const some of inChunks(nodeIds)) {
+      const rows = await this.#db.q
+        .selectFrom('document')
+        .select(['node_id', 'published'])
+        .where('node_id', 'in', some)
+        .execute()
+      for (const row of rows)
+        out.set(Number(row.node_id), { live: fromDbBool(row.published), cultures: [] })
+      const languages = await this.#db.q
+        .selectFrom('document_culture_variation as dcv')
+        .innerJoin('language as l', 'l.id', 'dcv.language_id')
+        .select(['dcv.node_id', 'l.iso_code', 'dcv.published'])
+        .where('dcv.node_id', 'in', some)
+        .orderBy('l.id')
+        .execute()
+      for (const row of languages)
+        if (await this.#variesByCulture(Number(row.node_id)))
+          out
+            .get(Number(row.node_id))
+            ?.cultures.push({ culture: String(row.iso_code), live: fromDbBool(row.published) })
+    }
+    return out
+  }
+
   async #pageCulturesLive(nodeId: number): Promise<WorkspaceLiveness['cultures']> {
     const rows = await this.#db.q
       .selectFrom('document_culture_variation as dcv')

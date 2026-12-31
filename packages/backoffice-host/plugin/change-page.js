@@ -7,6 +7,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { discardChange } from './change-discard.js'
 import {
+  backTo,
   changeButtons,
   changeHead,
   itemRow,
@@ -29,6 +30,7 @@ import { inWords } from './workspace-go-live.js'
 import './workspace-scheduling.js'
 import {
   APPROVALS_KEY,
+  changeOpenedFrom,
   changesAddress,
   keepForApproval,
   showChange,
@@ -151,7 +153,7 @@ export class CromboloChangePageElement extends UmbLitElement {
     if (did === 'rejected') return showChanges()
     if (did === 'published' && changeId) {
       keepForApproval(changeId, forApproval)
-      if (changeId !== this.change) return showChange(changeId, true)
+      if (changeId !== this.change) return showChange(changeId, true, changeOpenedFrom())
     }
     return this.#load()
   }
@@ -201,7 +203,10 @@ export class CromboloChangePageElement extends UmbLitElement {
   }
 
   render() {
-    const back = html`<a class="back" href=${changesAddress()}>${CHANGES_WORDS.back}</a>`
+    const page = backTo(this._read?.change, changeOpenedFrom())
+    const back = page
+      ? html`<a class="back" href=${new URL(page.path, document.baseURI).pathname}>${page.label}</a>`
+      : html`<a class="back" href=${changesAddress()}>${CHANGES_WORDS.back}</a>`
     if (this._missing) return html`${back}<p>${this._missing}</p>`
     if (!this._read) return back
     const { change, view, waits } = this._read

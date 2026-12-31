@@ -217,7 +217,11 @@ export const onInit = async (host, extensionRegistry) => {
   const { installScheduledPrompt } = await import('./scheduled-prompt.js')
   installScheduledPrompt()
   // Not on a locked site, whose own line says where it is edited.
-  if (!mine.contentLocked) await registerEditInWorkspace(extensionRegistry)
+  if (!mine.contentLocked) {
+    await registerEditInWorkspace(extensionRegistry)
+    const { registerMadeForPage } = await import('./made-for-page.js')
+    registerMadeForPage(extensionRegistry)
+  }
   // Story 793: a page's bar in a workspace, whose pages go live with it.
   const { registerWorkspaceBar } = await import('./workspace-bar.js')
   registerWorkspaceBar(extensionRegistry, IN_WORKSPACE)

@@ -134,8 +134,10 @@ describe(`a page of Main taken down or put up by a change (${dialectUnderTest})`
       outcome: 'refused',
       reasons: ['This page is not live.'],
     })
-    expect(await waiting(s.admin)).toEqual([])
-    expect(await workspacesOf(s.admin)).toEqual([])
+    for (const who of [editor, writer]) {
+      expect(await waiting(who)).toEqual([])
+      expect(await workspacesOf(who)).toEqual([])
+    }
     const saves = await s.call(editor, 'POST', `${API}/publishing/publish`, {
       page: note,
       asChange: true,
