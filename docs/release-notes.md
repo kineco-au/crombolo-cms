@@ -544,6 +544,8 @@ point at `docs/stories/`.
   - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
   - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
   - `crombolo types sync` and a start write those files before they read any. Where they can't be written, on a full or read-only disk, `types sync` refuses and names them, and a server starts all the same: it goes by the database, types can't be changed from it, and `/health` counts the files under `definitions: { waiting }`.
+  - On SQLite, a command or a second server that changes the definitions while a development server reads them has its change kept. So has one made while a type is saved in the back office, or during `crombolo upgrade`. A save that keeps meeting such changes is refused, and says to try again in a moment.
+  - A language that couldn't be saved says why. It said only that the server had failed.
   - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
 
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.

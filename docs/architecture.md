@@ -323,6 +323,8 @@ change beforehand. One that fails after it leaves the change saved and its note 
 
 What a sync has to read first is read from that copy too (`savedSynced`), in the transaction that keeps the note, so a sync that refuses leaves the site's files untouched and nothing is put back. `savedFiles` is for files no sync reads: it needs no copy.
 A sync of the site's own files writes what waits before it reads any (`definitions-waiting.ts`), and takes nothing from them while some still does: they are older than the database.
+Another process can change them while they are read, as `Schema` holds nothing between processes on SQLite (`docs/data-model.md`, "Dialect strategy"). So a sync, `savedWhole` and an upgrade each ask in their transaction whether anything waits
+or the files differ from what was read. A sync and a save begin again, five times at most; then a save is refused, and a sync applies nothing. The development watcher says nothing of that, as whatever changes the files calls it again.
 Nothing in this release writes its files first, so `noteWorkFirst`, `madeWork` and `takeBack` wait for `1099`.
 
 The second, `site-packages` (`site-packages.ts`), is the packages a publish or an undo changed, by folder. It takes minutes and reaches the network, so `finishWork` never does it: `installPackages` does, under no lock of the database, after the publish has let its locks go,

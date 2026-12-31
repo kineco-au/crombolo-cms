@@ -572,6 +572,27 @@ actually matter:
 row lock per `Constants.Locks` id); they are the named-lock registry the lock
 abstraction uses.
 
+**On SQLite a named lock holds nothing between processes.** It is a queue inside one process, as is the
+queue of transactions. Between a server and a command, or two servers on one file, only SQLite's own
+write lock does, from a transaction's `BEGIN IMMEDIATE` to its end. On Postgres a named lock is an
+advisory lock, which every process of the site waits for. So whatever is read before a transaction, a
+file above all, may be old by the time it begins, `Schema` held or not: ask again inside it
+(`definitionsOvertaken`, story `1097`), or read it there, as a publish does.
+
+`Schema` is taken in these places. Those marked read or decide outside their transaction and don't ask
+again, by reading alone, so on SQLite another process could change the files between:
+
+- asked again in the transaction: `syncSchemaDirectory` (`schema.ts`), `savedWhole` (`adapters/schema-files.ts`, and
+  through it types, languages, workflows, the address setting and folders), `crombolo upgrade` and `upgrade check --fix`
+- read in the transaction: a publish and an undo (`workspace-schema.ts`, `workspace-merge-run.ts`)
+- **not asked again:** an import (`bundle-install.ts`), which copies the folders before it takes `Schema`;
+  what puts a note's files in place (`putFiles`, `main-files.ts`) and `savedFiles` beside it; the files a
+  server brings level with the database (`schema-follow.ts`)
+- not looked at one by one: `site-files.ts`, `site-packages.ts`, `prepared-files.ts`, `publish-journal.ts`,
+  `staging-again.ts`, `change-transfer.ts`, `changes-api.ts`, `linked-workspaces.ts`, `workspace-copy.ts`,
+  `hosted-groups.ts`, `releases.ts`, `node-operations.ts`, `server.ts`, `import-finish.ts`,
+  `adapters/change-recording.ts`, `adapters/workspace-file-port.ts`, `languages.ts` and `older-files.ts`
+
 ## Building queries
 
 SQL is built with [Kysely](https://kysely.dev) (story `221`). Kysely compiles;
