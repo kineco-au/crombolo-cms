@@ -42,8 +42,8 @@ import {
   versionSaid,
 } from '@crombolo/core'
 import {
-  appendCacheInstruction,
   AnswerOutdatedError,
+  appendCacheInstruction,
   asServer,
   type BlocksAsked,
   behindError,
@@ -209,6 +209,7 @@ import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type
 import {
   type UnfiledType,
   unfiledAt,
+  unfiledNotBack,
   unfiledPlace,
   unfiledText,
   unfiledTypes,
@@ -2128,9 +2129,7 @@ export function createWorkspaceSchema(
         writes,
         befores,
         languages: [],
-        refusals: [
-          `The type "${fileName(unfiled.before, unfiled.path)}" had no file, so its deletion can’t be undone.`,
-        ],
+        refusals: [unfiledNotBack(fileName(unfiled.before, unfiled.path))],
       }
     for (const { path, before, after } of files) {
       writes[path] = before

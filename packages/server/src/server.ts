@@ -3171,11 +3171,10 @@ export async function createServer(
    * Story 684: a write in Main is held by a workflow naming settings.
    */
   const settingsScope: SettingsScope = async (request, principal) => {
-    const scope = contentLocked(config)
-      ? undefined
-      : await workspaceScope(request, principal as unknown as Principal, {
-          operationId: SETTINGS_OPERATION,
-        })
+    if (contentLocked(config)) return undefined
+    const scope = await workspaceScope(request, principal as unknown as Principal, {
+      operationId: SETTINGS_OPERATION,
+    })
     if (scope || request.method === 'GET' || request.method === 'HEAD') return scope
     const gate = await gateFiles(request, principal, [
       { kind: 'settings', key: null, does: 'change' },

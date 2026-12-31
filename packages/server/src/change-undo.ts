@@ -110,8 +110,9 @@ import {
 } from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
 import { problemsTold } from './openable.ts'
+import { unfiledAt, unfiledNotBack } from './unfiled-types.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
-import { shownPath } from './workspace-marks.ts'
+import { fileName, shownPath } from './workspace-marks.ts'
 import { coverageOf, type WorkspaceCoverage } from './workspace-requests.ts'
 import { changeFileProblem, type WorkspaceSchema } from './workspace-schema.ts'
 import {
@@ -1705,7 +1706,8 @@ export const onlyBackInBin = ({ pages, files, folders, orders }: ChangeUndo): bo
 
 /** Why it can't be a change to publish, for the first thing in it that no workspace holds. */
 export function cannotHold(undo: ChangeUndo): string | undefined {
-  for (const { path } of undo.files) {
+  for (const { path, before } of undo.files) {
+    if (unfiledAt(path)) return unfiledNotBack(fileName(before, path))
     const why = changeFileProblem(path)
     if (why) return `${shownPath(path)} ${why}.`
   }
