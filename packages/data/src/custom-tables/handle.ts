@@ -17,12 +17,11 @@ import {
   PostgresAdapter,
   PostgresIntrospector,
   type QueryResult,
-  SqliteAdapter,
   SqliteIntrospector,
   SqliteQueryCompiler,
 } from 'kysely'
 import type { Db } from '../database.ts'
-import { PlaceholderCompiler, readsRows } from '../query.ts'
+import { PlaceholderCompiler, QueuedSqliteAdapter, readsRows } from '../query.ts'
 import type { KyselyTablesOf, TablesShape } from './builder.ts'
 import type { CustomTables, ResolvedSchema } from './schema.ts'
 import { PortableValues, portableParam } from './values.ts'
@@ -131,7 +130,7 @@ export function tablesDatabase<S extends TablesShape = TablesShape>(
 ): Kysely<KyselyTablesOf<S>> {
   const postgres = db.dialect.name === 'postgres'
   const dialect: KyselyDialect = {
-    createAdapter: () => (postgres ? new PostgresAdapter() : new SqliteAdapter()),
+    createAdapter: () => (postgres ? new PostgresAdapter() : new QueuedSqliteAdapter()),
     createDriver: () => new OwnerDriver(db),
     createQueryCompiler: () => (postgres ? new PlaceholderCompiler() : new SqliteQueryCompiler()),
     createIntrospector: (k: Kysely<unknown>): DatabaseIntrospector =>

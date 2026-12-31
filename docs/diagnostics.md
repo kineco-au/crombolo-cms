@@ -60,7 +60,7 @@ is lost. Each finding has its kind, the item, what is wrong and what to do; `-o 
 | `reference-gone` | a picker, or a link or picture in rich text, blocks' own among them, that names something that is nowhere |
 | `sign-in-page-gone` | public access whose sign-in or no-access page is in the recycle bin or is no page |
 | `file-gone` | a media item whose file, as it is now in Main, isn't in the store |
-| `workspace-change-gone` | an open workspace's change to something that is nowhere, and an item made in a workspace that is no longer open |
+| `workspace-change-gone` | an open workspace's change to something that is nowhere, an item made in a workspace that is no longer open, and the files of a workspace that is gone |
 | `blocks` | a page or Library item whose blocks its next save would refuse, with each problem's path in `items` |
 
 What is by design isn't damage: a field taken out of its type keeps what was written in it, a reference may name

@@ -51,6 +51,8 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 
 **Tests:** `staged-back-in-its-place`, `stored-damage`, `shared-places` and `restore-is-a-change` pass on Postgres (117), and those with eleven more files on SQLite (609).
 
+**Found by the pairs after it landed, 2027-01-01.** Where the other site has an item in its recycle bin, and a change that only puts it in order takes it out, that order was refused: *put in another order here since*. The item comes back with no place, and was counted as last, as if somebody had put it there. `stageOrder` leaves such an item out of what it compares, and then puts it where the change has it. The pairs *sort, it there alone binned* had shown it; they had not been run for this story.
+
 **Operations:** none is added, and none does another thing than it did, so the pairs and sequences of `938` are as they were.
 
 **Releases:** by reading, 0.117.1 doesn’t have it. It came with `1151`, which is in no release.

@@ -9,14 +9,23 @@ export interface AmbientTransaction<T> {
   lockOnly?: boolean
   /** What to do once it has committed, given the site's database. */
   after?: Set<(db: unknown) => Promise<void>>
+  /** The transaction this one was begun in, on another database's connection. */
+  within?: AmbientTransaction<unknown> | undefined
 }
 
 export const ambient = new AsyncLocalStorage<AmbientTransaction<unknown>>()
 
 /** The open transaction this chain holds on `owner`'s connection, if any. */
 export function ambientFor<T>(owner: object): T | undefined {
-  const store = ambient.getStore()
-  return store?.owner === owner ? (store.tx as T | undefined) : undefined
+  for (let at = ambient.getStore(); at; at = at.within)
+    if (at.owner === owner && at.tx) return at.tx as T
+  return undefined
+}
+
+/** Whether this chain is in `transaction`, whatever others it has begun since. */
+export function isInside(transaction: AmbientTransaction<unknown>): boolean {
+  for (let at = ambient.getStore(); at; at = at.within) if (at === transaction) return true
+  return false
 }
 
 export function insideTransaction(): boolean {
@@ -35,6 +44,9 @@ export function writingIn(db: { locks: unknown }): AmbientTransaction<unknown> |
 
 /** Aborted when the lock this chain holds was held past its bound (story 559). */
 export const cutOffs = new AsyncLocalStorage<AbortSignal>()
+
+/** Stops the clock on that bound while this chain waits for SQLite's connection; answers what starts it again. */
+export const holdClock = new AsyncLocalStorage<() => () => void>()
 
 /**
  * Runs `work`, giving up the moment the chain is cut off: a transaction it began
