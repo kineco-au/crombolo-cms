@@ -422,7 +422,7 @@ it.
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
-| `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | ready | — |
+| `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | in progress | — |
 
 ### Epic T — Types and templates
 
