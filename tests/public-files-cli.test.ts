@@ -198,8 +198,12 @@ describe('public files from the command line', () => {
     const without = cli('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
     expect(without.all).toContain('Install code on this site')
     await mayInstallCode('b')
-    const sent = ok('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
-    expect(sent).toMatch(/^ {2}file {2}\S*bundles\/crm-1\.0\.0\.tgz/m)
+    // Its bytes went before the refusal, so they aren't sent again.
+    const sent = /^ {2}file {2}\S*bundles\/crm-1\.0\.0\.tgz/m
+    expect(without.all).toMatch(sent)
+    expect(ok('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')).not.toMatch(
+      sent,
+    )
     ok('b', 'workspace', 'publish', 'Kept', '--yes', '--accept-lossy', 'file-removed')
     expect(bytesAt('b', 'bundles/crm-1.0.0.tgz')).toEqual(SECOND)
     expect(bytesAt('b', 'bundles/old-1.0.0.tgz')).toBeUndefined()
