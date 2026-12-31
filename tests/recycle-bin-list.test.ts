@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemActor } from '@crombolo/content'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
-import { type Db, NodeRepository, UserGroupRepository } from '@crombolo/data'
+import { type Db, DbDate, NodeRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
@@ -43,6 +43,7 @@ interface Item extends Row {
 }
 interface Plan {
   back: { key: string | null; names: Array<string | null>; gone: boolean; may: boolean }
+  to?: { names: Array<string | null> }
   below: number
   live?: true
   sees: { everyone?: true; nobody?: true; groups?: string[]; members?: number } | null
@@ -53,7 +54,8 @@ const bin = (kind: string, key: string, workspace?: string) =>
 const list = (kind: Kind, query = '', workspace?: string) =>
   s.read<List>(`${BIN}/${kind}?${query}`, workspace)
 const item = (key: string) => s.read<Item>(`${BIN}/items/${key}`)
-const plan = (key: string, to = '') => s.read<Plan>(`${BIN}/items/${key}/restore${to && `?to=${to}`}`)
+const plan = (key: string, to = '') =>
+  s.read<Plan>(`${BIN}/items/${key}/restore${to && `?to=${to}`}`)
 const folder = async (name: string, parent: string | null = null) => {
   const id = crypto.randomUUID()
   await s.ok('POST', '/element/folder', { id, name, parent: parent && { id: parent } })
@@ -87,10 +89,7 @@ async function copies(db: Db, key: string, count: number) {
   ]
   const first = 1_000_000
   const at = Date.parse('2026-01-01T00:00:00Z')
-  const stamp = (n: number) =>
-    db.name === 'sqlite'
-      ? new Date(at + n * 1000).toISOString().replace('T', ' ').replace('Z', '')
-      : new Date(at + n * 1000)
+  const stamp = (n: number) => DbDate.toDb(new Date(at + n * 1000))
   for (let from = 0; from < count; from += 500) {
     const some = Array.from({ length: Math.min(500, count - from) }, (_, i) => from + i)
     const into = (table: 'node' | 'content' | 'document', rows: Array<Record<string, unknown>>) =>
@@ -283,8 +282,11 @@ describe(`an item of the recycle bin (${dialectUnderTest}, story 1154)`, () => {
       below: 0,
       sees: { groups: ['Friends'], members: 0 },
     })
-    expect((await plan(one, 'top')).sees).toEqual({ everyone: true })
-    expect((await plan(one, login)).sees).toEqual({ everyone: true })
+    expect(await plan(one, 'top')).toMatchObject({ to: { names: [] }, sees: { everyone: true } })
+    expect(await plan(one, login)).toMatchObject({
+      to: { names: ['Sign in'] },
+      sees: { everyone: true },
+    })
     const pictures = await s.make('media', 'Pictures')
     await bin('media', pictures)
     expect(await plan(pictures)).toMatchObject({ live: true, sees: { everyone: true } })

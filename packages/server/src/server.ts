@@ -302,6 +302,7 @@ import {
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
+import { createBinRoutes } from './bin-routes.ts'
 import { type BundleActor, createBundleAdmin, settingsIn } from './bundle-admin.ts'
 import { actingPrincipalOf } from './bundle-api.ts'
 import type { BundleGrants } from './bundle-grants.ts'
@@ -7960,6 +7961,21 @@ export async function createServer(
       ),
     )
   }
+  // Story 1154: the recycle bin as its list shows it; restoring and deleting are the Management API's.
+  const binPath = `${paths.pluginPath}/api/recycle-bin`
+  const binRoutes = createBinRoutes({
+    db,
+    recycleBinDays: config.recycleBinDays,
+    workspace: () => currentWorkspace()?.id,
+    locked: () => contentLocked(config),
+  })
+  const apiRecycleBin: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return inWorkspaceNamed(request, principal, true, () =>
+      binRoutes.handle(request, principal, pathname.slice(binPath.length + 1), pluginGate),
+    )
+  }
   const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.
     if (pathname === environmentValuesPath || pathname.startsWith(`${environmentValuesPath}/`)) {
@@ -9233,6 +9249,7 @@ export async function createServer(
     // classified inside remote-undo
     any('history/*rest', 'allowed', apiHistory),
     any('media-history/*rest', 'allowed', apiMediaHistory),
+    read('recycle-bin/*rest', apiRecycleBin),
     // classified inside environment-values-api
     any('environment-values/*rest', 'allowed', apiEnvironmentValues),
     any('preview-link', 'allowed', apiPreviewLink),
@@ -11143,6 +11160,7 @@ export async function createServer(
       changes: changesApi.routes,
       history: historyRoutes.routes,
       'media-history': mediaHistoryRoutes,
+      'recycle-bin': binRoutes.routes,
       'environment-values': environmentValuesApi.routes,
       // These name their prefix themselves.
       comments: commentRoutes,
