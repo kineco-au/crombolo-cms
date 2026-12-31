@@ -971,6 +971,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
 | `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
 | `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | done | — |
+| `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
 
 
 ### Epic T — Types and templates

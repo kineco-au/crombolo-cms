@@ -33,6 +33,7 @@ import { created, deleteFolder, paging, refOf, registerFolderHandlers } from './
 import {
   asksTime,
   coveredResponse,
+  emptiedSays,
   failureResponse,
   readBody,
   requestActor,
@@ -576,7 +577,7 @@ export function registerElementHandlers(
   handle('DeleteRecycleBinElement', async (ctx) => {
     const emptied = await operations.emptyBin(actorOf(ctx))
     if (!emptied.ok) return failed('Could not empty the recycle bin', emptied)
-    return done(ctx, 'Recycle bin emptied')
+    return done(ctx, emptiedSays(emptied.stays))
   })
 
   for (const operation of ['DeleteRecycleBinElementById', 'DeleteRecycleBinElementFolderById'])

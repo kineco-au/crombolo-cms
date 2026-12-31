@@ -26,6 +26,7 @@ import {
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
 import {
   decidesAsk,
+  keptAsk,
   readsAsk,
   schedulingButtons,
   schedulingLines,
@@ -220,4 +221,16 @@ test('the list says it is requested, and only the workspace alone has who asked 
   expect(withAsk(listed, { key: 'offer', asks: asks() }).asks).toBeUndefined()
   expect(withAsk(listed, { key: 'other', mayAsk: true })).toBe(listed)
   expect(withAsk(undefined, undefined)).toBeUndefined()
+})
+
+test('a page drawn again gives Scheduling the same workspace, until what was read of it changes', () => {
+  const view = keptAsk()
+  const listed = { key: 'offer', name: 'Offer', requested: false }
+  const first = view(listed, { key: 'offer', mayAsk: false })
+  expect(first).toEqual({ ...listed, mayAsk: false })
+  expect(view(listed, { key: 'offer', mayAsk: false, sent: true })).toBe(first)
+  const asked = view(listed, { key: 'offer', mayAsk: true })
+  expect(asked.mayAsk).toBe(true)
+  expect(view({ ...listed }, { key: 'offer', mayAsk: true })).not.toBe(asked)
+  expect(view(undefined, undefined)).toBeUndefined()
 })

@@ -39,7 +39,6 @@ import {
 } from '@crombolo/core'
 import {
   AnswerOutdatedError,
-  appendCacheInstruction,
   asServer,
   type BlocksAsked,
   behindError,
@@ -72,6 +71,7 @@ import {
   sameIso,
   shownAs,
   textIfKept,
+  UnfinishedWorkRepository,
   type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
@@ -106,7 +106,6 @@ import {
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
 import {
-  definitionsRoot,
   folderInTheWay,
   isFolder,
   keepingFiles,
@@ -128,7 +127,6 @@ import {
 import { checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
-  afterDatabaseFile,
   applyDatabaseFile,
   databaseFileText,
   inApplyOrder,
@@ -163,10 +161,17 @@ import {
   TypeInUseRefused,
   typeWaitedFor,
 } from './file-merge-refused.ts'
-import { removeEmptied } from './file-moves.ts'
+import { finishWork, noteWork, type WorkHands } from './journal.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
+import {
+  afterFilesHands,
+  filesHands,
+  finishEarlierFiles,
+  MAIN_FILES,
+  type MainFiles,
+} from './main-files.ts'
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
@@ -187,7 +192,7 @@ import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
-import { foldersGone, isRowKind, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
+import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
 import {
   type UnfiledType,
   unfiledAt,
@@ -1790,10 +1795,33 @@ export function createWorkspaceSchema(
     return { gone, refusals, domains }
   }
 
+  /** What this server does after files are published, with what the caller does. */
+  const handsWith = (more: WorkHands<MainFiles> | undefined): WorkHands<MainFiles> => ({
+    steps: {
+      ...filesHands({
+        dirs: () => config,
+        store: config.schemaStore,
+        sendAll:
+          config.schemaStore &&
+          (async () =>
+            void (await publishSchema(config.schemaStore as SchemaStore, config.schemaDir))),
+      }).steps,
+      ...afterFilesHands({
+        db,
+        ...boot,
+        restartPending: (extensions) =>
+          markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`),
+      }).steps,
+      ...more?.steps,
+    },
+  })
+
   async function applyOf(
     tx: Db,
     plan: FileMergePlan,
     undo: MergeUndo,
+    /** Whether open workspaces are told of its files, and what does that and removes media files. */
+    follows: { told?: boolean; hands?: WorkHands<MainFiles> },
   ): Promise<{
     after(): Promise<void>
     afterPages(): Promise<void>
@@ -1802,8 +1830,6 @@ export function createWorkspaceSchema(
     mediaSaid?: ReturnType<typeof mediaPoliciesIn>
     atEnd(): Promise<void>
     items: ChangeItemInput[]
-    /** Files nothing names once this is committed, by address. */
-    left: readonly string[]
   }> {
     const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
     if (misplaced !== undefined)
@@ -1868,7 +1894,7 @@ export function createWorkspaceSchema(
       ) ?? [])
         if (!here.some((l) => sameIso(l.isoCode, iso))) items.push(languageAdded(iso, name))
     }
-    let publish = false
+    let settingsBefore: string | null = null
     if (definitions.length > 0) {
       // Story 1004: what is there but can't be read is never taken for deleted.
       const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
@@ -1929,6 +1955,8 @@ export function createWorkspaceSchema(
         }
       })
       if (existsSync(config.schemaDir) && config.schemaWritable) {
+        const versionFile = join(config.schemaDir, shown(settings))
+        if (existsSync(versionFile)) settingsBefore = readFileSync(versionFile, 'utf8')
         // A type's file under `components/` is written with the other components.
         write(
           [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
@@ -1938,7 +1966,6 @@ export function createWorkspaceSchema(
                 [join(config.schemaDir, ...shown(key).split('/')), text] as [string, string | null],
             ),
         )
-        publish = true
       }
     }
     if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
@@ -1964,12 +1991,34 @@ export function createWorkspaceSchema(
     )
     const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
     if (plan.domains) write([[plan.domains.file, plan.domains.after]])
-    const left: string[] = []
+    // One the site's code imports reads its settings only as the site starts.
+    const restart = settings
+      .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
+      .filter((id) => importedBySite(config, id))
+    const versioned = plan.versioned
+    const following: MainFiles = {
+      placed: true,
+      files: [
+        ...Object.entries(plan.writes).map(([key, after]) => ({
+          key,
+          before: plan.befores[key] ?? null,
+          after,
+        })),
+        ...(versioned && !(versioned[0] in plan.writes)
+          ? [{ key: versioned[0], before: settingsBefore, after: versioned[1] }]
+          : []),
+      ],
+      emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
+      settings: settings.map(([key]) => key),
+      restart,
+      ...(views ? { views } : {}),
+      ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
+    }
+    const noted = following.files.length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
     const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,
       ...(mediaAccess ? { mediaSaid: mediaPoliciesIn(mediaAccess) } : {}),
-      left,
       async typesFree() {
         for (const [type, types] of retiring) {
           const { keep } = await usesOfTypes(tx, type, types, {
@@ -1981,38 +2030,20 @@ export function createWorkspaceSchema(
       },
       async atEnd() {
         const languages = new LanguageRepository(tx)
+        const media: string[] = []
         for (const { isoCode } of plan.languages ?? [])
-          left.push(...(await languages.drop(isoCode)))
+          media.push(...(await languages.drop(isoCode)))
+        if (media.length > 0 && noted !== undefined)
+          await new UnfinishedWorkRepository(tx).amend(noted, { payload: { ...following, media } })
       },
       async afterPages() {
         for (const [key, text] of settings)
           await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
       },
       async after() {
-        for (const [key] of settings) await afterDatabaseFile(db, key)
-        for (const { of, from } of folders) {
-          const at = join(definitionsRoot(config, isRowKind(of) ? of : 'document'), ...from)
-          if (existsSync(at)) removeEmptied(at)
-        }
-        if (settings.length > 0) boot.settingsPublished?.()
-        // One the site's code imports reads its settings only as the site starts.
-        const extensions = settings
-          .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
-          .filter((id) => importedBySite(config, id))
-        if (extensions.length > 0)
-          markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
-        if (publish && config.schemaStore)
-          await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-        // This node's views before it answers, then every other's. It hears of it too,
-        // for what else it keeps of the site's files.
-        if (views) {
-          const hash = await boot.takeViews?.().catch(() => undefined)
-          await appendCacheInstruction(db, {
-            kind: 'components',
-            payload: { from: 'workspace-merge', ...(hash ? { hash } : {}) },
-            by: `${boot.nodeId}:merge`,
-          })
-        }
+        if (noted === undefined) return
+        const end = await finishWork(db, MAIN_FILES, handsWith(follows.hands), noted)
+        if (end === 'failed') throw new Error('It is noted, and tried again.')
       },
     }
   }
@@ -2066,6 +2097,7 @@ export function createWorkspaceSchema(
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
+    await finishEarlierFiles(db, handsWith(undefined))
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
@@ -2393,8 +2425,13 @@ export function createWorkspaceSchema(
      * then writes every merged file where it lives, through `undo`, which puts
      * them back when the merge is undone after.
      */
-    apply(tx: Db, plan: FileMergePlan, undo: MergeUndo): ReturnType<typeof applyOf> {
-      return upon(plan.onTopOf ?? [], () => applyOf(tx, plan, undo))
+    apply(
+      tx: Db,
+      plan: FileMergePlan,
+      undo: MergeUndo,
+      follows: Parameters<typeof applyOf>[3] = {},
+    ): ReturnType<typeof applyOf> {
+      return upon(plan.onTopOf ?? [], () => applyOf(tx, plan, undo, follows))
     },
 
     /**

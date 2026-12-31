@@ -12,6 +12,7 @@ import {
   fatesOf,
   leftWithout,
   NodeRepository,
+  type NodeRow,
   nodePlaces,
   type PageAccess,
   type PageUsing,
@@ -45,6 +46,20 @@ const TREES: Record<string, Parameters<typeof opensAt>[1]> = {
   [ObjectTypes.ElementContainer]: 'element',
 }
 
+/** Of what is in the recycle bin, what this actor may open. */
+export async function openInBin(
+  db: Db,
+  actor: Actor | MediaActor,
+  binned: readonly NodeRow[],
+): Promise<NodeRow[]> {
+  if (actor.kind !== 'user') return [...binned]
+  const places = await nodePlaces(db, binned)
+  return binned.filter((node) => {
+    const [tree, place] = [TREES[node.objectType ?? ''], places.get(node.id)]
+    return !tree || (place && opensAt(actor.principal, tree, place.chain, place.trashed))
+  })
+}
+
 /** Whether something is in the recycle bin where this actor may not open it. */
 export async function closedInBin(
   db: Db,
@@ -53,10 +68,7 @@ export async function closedInBin(
 ): Promise<boolean> {
   if (actor.kind !== 'user') return false
   const node = await new NodeRepository(db).byKey(key)
-  const tree = TREES[node?.objectType ?? '']
-  if (!node?.trashed || !tree) return false
-  const place = (await nodePlaces(db, [node])).get(node.id)
-  return !place || !opensAt(actor.principal, tree, place.chain, place.trashed)
+  return node?.trashed === true && (await openInBin(db, actor, [node])).length === 0
 }
 
 /** The same of a page or a media folder, whose children have an order. */

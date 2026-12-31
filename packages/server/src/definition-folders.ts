@@ -24,10 +24,9 @@ export type DefinitionKind =
   | 'member-types'
   | 'data-types'
 
-/** Told of what is about to change on disk, so that it can be put back (story 1008). */
+/** Told of each file that is about to change. */
 export interface DiskWatch {
   changing?(file: string): void
-  undoing?(undo: () => void): void
 }
 
 export interface FolderOptions {
@@ -36,7 +35,6 @@ export interface FolderOptions {
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */
   onChanged?: () => Promise<void>
-  undoing?: DiskWatch['undoing']
 }
 
 export type FolderResult =
@@ -120,18 +118,14 @@ export function standingFolder(root: string, raw: unknown): string | undefined {
  * Gives a folder on disk the name `folder` has, where the disk takes the case of a name, or how an
  * accent is written, for nothing and holds it by another (story 1007).
  */
-export function nameAsAsked(root: string, folder: string, undoing?: DiskWatch['undoing']): void {
+export function nameAsAsked(root: string, folder: string): void {
   let at = root
   for (const part of folder.split('/').filter(Boolean)) {
     const names = foldersOnDisk(at)('')
     const was = names.includes(part)
       ? undefined
       : names.find((one) => isSameFolder(join(at, one), join(at, part)))
-    if (was) {
-      const [before, after] = [join(at, was), join(at, part)]
-      undoing?.(() => renameOnDisk(after, before))
-      renameOnDisk(before, after)
-    }
+    if (was) renameOnDisk(join(at, was), join(at, part))
     at = join(at, part)
   }
 }
@@ -196,6 +190,53 @@ export function folderHoldsFiles(
   )
 }
 
+/**
+ * Story 1167: the folders of a workspace with Main's empty ones, which no file of its own makes:
+ * not one in a folder the workspace no longer has.
+ */
+export function withEmptyFolders(
+  folders: readonly string[],
+  mainDir: string,
+  kind: DefinitionKind,
+): string[] {
+  const here = new Set(folders)
+  for (const path of foldersIn(mainDir, kind)) {
+    const above = path.split('/').slice(0, -1).join('/')
+    if (!folderHoldsFiles(mainDir, kind, path) && (!above || here.has(above))) here.add(path)
+  }
+  return [...here].sort((a, b) => a.localeCompare(b))
+}
+
+const LAID: ReadonlyArray<readonly ['schemaDir' | 'componentsDir', DefinitionKind]> = [
+  ['componentsDir', 'pages'],
+  ['componentsDir', 'media-types'],
+  ['componentsDir', 'data-types'],
+  ['componentsDir', 'forms'],
+  ['schemaDir', 'member-types'],
+]
+
+type Dirs = { schemaDir: string; componentsDir: string }
+
+/** Lays Main's empty folders in a workspace's copy of its definitions. */
+export function layEmptyFolders(main: Dirs, own: Dirs): void {
+  for (const [base, kind] of LAID)
+    for (const path of withEmptyFolders(foldersIn(own[base], kind), main[base], kind))
+      mkdirSync(join(rootOf(own[base], kind), path), { recursive: true })
+}
+
+/** Why a workspace doesn't rename or delete a folder, or undefined. An empty one is Main's alone. */
+export function emptyIsMains(
+  componentsDir: string,
+  kind: DefinitionKind,
+  raw: unknown,
+): FolderResult | undefined {
+  const root = rootOf(componentsDir, kind)
+  const path = standingFolder(root, raw)
+  return path && existsSync(join(root, path)) && !folderHoldsFiles(componentsDir, kind, path)
+    ? refused('conflict', `${path} is empty, so it is renamed or deleted in Main.`)
+    : undefined
+}
+
 /** The folder a definition's file sits in, `''` at the top. */
 export const folderOf = (componentsDir: string, kind: DefinitionKind, file: string): string => {
   const folder = relative(rootOf(componentsDir, kind), dirname(file))
@@ -205,16 +246,6 @@ export const folderOf = (componentsDir: string, kind: DefinitionKind, file: stri
 async function changed(options: FolderOptions, path?: string): Promise<FolderResult> {
   await options.onChanged?.()
   return path === undefined ? { ok: true } : { ok: true, path }
-}
-
-/** Makes a folder, and those it is in. */
-export function makeFolder(dir: string, watch: DiskWatch = {}): void {
-  const made: string[] = []
-  for (let at = dir; !existsSync(at); at = dirname(at)) made.push(at)
-  watch.undoing?.(() => {
-    for (const at of made) if (existsSync(at) && readdirSync(at).length === 0) rmdirSync(at)
-  })
-  mkdirSync(dir, { recursive: true })
 }
 
 export async function createFolder(
@@ -230,7 +261,7 @@ export async function createFolder(
   if (!path) return refused('invalid', 'Give the folder a name.')
   const target = join(root, path)
   if (existsSync(target)) return refused('conflict', alreadyThere(path))
-  makeFolder(target, options)
+  mkdirSync(target, { recursive: true })
   return changed(options, path)
 }
 
@@ -274,7 +305,6 @@ export async function deleteFolder(
     return { ok: false, status: 'notFound', message: `There is no folder ${path}.` }
   if (readdirSync(target).some((name) => !name.startsWith('.')))
     return { ok: false, status: 'conflict', message: `${path} is not empty.` }
-  options.undoing?.(() => mkdirSync(target, { recursive: true }))
   rmdirSync(target)
   return changed(options)
 }
@@ -295,11 +325,18 @@ export async function folderAction(
   kind: DefinitionKind,
   path: string,
   request: Request,
-  options: FolderOptions,
+  options: FolderOptions & { inWorkspace?: boolean },
 ): Promise<Response | undefined> {
   if (path !== 'tree-folders') return undefined
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  // It has no file for the workspace to hold (story 1167).
+  if (request.method === 'POST' && options.inWorkspace)
+    return folderResponse(refused('invalid', 'An empty folder is made in Main.'))
   if (request.method === 'POST') return folderResponse(await createFolder(kind, body.path, options))
+  const mains = options.inWorkspace
+    ? emptyIsMains(options.componentsDir, kind, request.method === 'PUT' ? body.from : body.path)
+    : undefined
+  if (mains) return folderResponse(mains)
   if (request.method === 'PUT')
     return folderResponse(await renameFolder(kind, body.from, body.to, options))
   if (request.method === 'DELETE')

@@ -3,7 +3,7 @@
  * killed, and started again; with one server, and with a second that runs throughout.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { MEDIA_JOBS } from '@crombolo/content'
 import type { StopPoint } from '@crombolo/core'
@@ -12,6 +12,7 @@ import {
   type Db,
   NodeRepository,
   TransferRunRepository,
+  UnfinishedWorkRepository,
 } from '@crombolo/data'
 import { createDiagnosticsPort, extractTarball, mediaStoreFor } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
@@ -443,3 +444,164 @@ describe(`an import stopped after its content is in (${dialectUnderTest}, story 
     expect(await unfinished(s)).toEqual(['Nothing was stopped partway.'])
   })
 })
+
+/** The definitions, languages and settings of Main that a change writes in rows and in files. */
+for (const beside of [false, true])
+  describe(`a definition changed as a server is killed (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1097)`, () => {
+    const TYPES = 'components/content-types'
+    const memberType = (alias: string) => ({
+      alias,
+      name: `A ${alias}`,
+      icon: 'icon-user',
+      allowedAsRoot: false,
+      variesByCulture: false,
+      variesBySegment: false,
+      isElement: false,
+      collection: null,
+      properties: [],
+      containers: [],
+      compositions: [],
+    })
+    const site = async () => {
+      const s = await stoppable(cleanup, beside, {}, { schemaWritable: true })
+      const text = (path: string) => {
+        const file = join(s.root, path)
+        return existsSync(file) ? readFileSync(file, 'utf8') : undefined
+      }
+      /** What the database and the files each have of a type, and the version they make. */
+      const typed = (alias: string, file: string, kind: 'document' | 'member' = 'document') => {
+        return async (h: Harness) => ({
+          row:
+            (await new ContentTypeRepository(h.server.db, { kind }).byAlias(alias)) !== undefined,
+          file: text(file) !== undefined,
+          noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
+        })
+      }
+      return { ...s, text, typed }
+    }
+    const [none, whole] = [
+      { row: false, file: false, noted: 0 },
+      { row: true, file: true, noted: 0 },
+    ]
+
+    test('one made is there with its file and its version, or neither is', async () => {
+      const s = await site()
+      const version = s.text('schema/schema.ts')
+      const make = (alias: string, point: StopPoint) =>
+        s.killed({
+          point,
+          requests: [{ method: 'POST', path: `${V1}/member-type`, body: memberType(alias) }],
+        })
+      const look = (alias: string) =>
+        s.typed(alias, `schema/member-types/${alias}.type.ts`, 'member')
+      expect(await make('visitor', 'definitions:written'), s.answered()).toBe(true)
+      expect(await s.started(look('visitor'))).toEqual(none)
+      expect(s.text('schema/schema.ts')).toBe(version as string)
+      for (const [alias, point] of [
+        ['patron', 'definitions:committed'],
+        ['donor', 'definitions:file'],
+      ] as const) {
+        const was = s.text('schema/schema.ts')
+        expect(await make(alias, point), s.answered()).toBe(true)
+        expect(await s.started(look(alias))).toEqual(whole)
+        expect(s.text('schema/schema.ts')).not.toBe(was as string)
+      }
+    })
+
+    test('one moved to a folder takes its template, or stays with it', async () => {
+      const s = await site()
+      const move = (folder: string, point: StopPoint) =>
+        s.killed({
+          point,
+          requests: [
+            {
+              method: 'POST',
+              path: `${BACKOFFICE}/crombolo/api/types/tree-move`,
+              body: { alias: 'contentPage', folder },
+            },
+          ],
+        })
+      const at = (folder: string) =>
+        ['type.ts', 'tsx'].map(
+          (end) => s.text(`${TYPES}/${folder}contentPage.${end}`) !== undefined,
+        )
+      expect(await move('Shop', 'definitions:written'), s.answered()).toBe(true)
+      await s.started(async () => {})
+      expect([at(''), at('Shop/')]).toEqual([
+        [true, true],
+        [false, false],
+      ])
+      expect(await move('Shop', 'definitions:file'), s.answered()).toBe(true)
+      expect(await s.started(s.typed('contentPage', `${TYPES}/Shop/contentPage.type.ts`))).toEqual(
+        whole,
+      )
+      expect([at(''), at('Shop/')]).toEqual([
+        [false, false],
+        [true, true],
+      ])
+    })
+
+    test('a language, the address setting and a type’s search fields are in their files too', async () => {
+      const s = await site()
+      const stopped = async (method: string, path: string, body?: unknown) => {
+        expect(
+          await s.killed({ point: 'definitions:committed', requests: [{ method, path, body }] }),
+          s.answered(),
+        ).toBe(true)
+        return s.started(
+          async (h) => (await new UnfinishedWorkRepository(h.server.db).all()).length,
+        )
+      }
+      const danish = { isDefault: false, isMandatory: false, fallbackIsoCode: null }
+      expect(
+        await stopped('POST', `${V1}/language`, { ...danish, isoCode: 'da-DK', name: 'Danish' }),
+      ).toBe(0)
+      expect(s.text('schema/languages.ts')).toContain('da-DK')
+      expect(await stopped('DELETE', `${V1}/language/da-DK`)).toBe(0)
+      expect(s.text('schema/languages.ts')).not.toContain('da-DK')
+      expect(
+        await stopped('PUT', `${BACKOFFICE}/crombolo/api/url-options`, { hideTopLevel: false }),
+      ).toBe(0)
+      expect(s.text('schema/schema.ts')).toContain('hideTopLevel: false')
+      expect(
+        await stopped('PUT', `${BACKOFFICE}/crombolo/api/seo/type`, {
+          contentType: 'contentPage',
+          seo: { title: 'title' },
+        }),
+      ).toBe(0)
+      expect(s.text(`${TYPES}/contentPage.type.ts`)).toContain('seo:')
+    })
+
+    test('what follows a publish is done after the server that published has stopped', async () => {
+      const s = await site()
+      const open = async (name: string, text: string) => {
+        const { key } = (await (await s.h.post(WORKSPACES, { name })).json()) as { key: string }
+        const saved = await s.h.call(`${V1}/partial-view`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+          body: JSON.stringify({ name: 'heading.tsx', parent: null, content: text }),
+        })
+        expect(saved.status, await saved.clone().text()).toBe(201)
+        return key
+      }
+      const [first, second] = [
+        await open('First', 'export const Heading = () => <h1>First</h1>\n'),
+        await open('Second', 'export const Heading = () => <h2>Second</h2>\n'),
+      ]
+      const raised = (h: Harness) =>
+        h.server.db.q
+          .selectFrom('workspace_conflict_raised')
+          .innerJoin('workspace', 'workspace.id', 'workspace_conflict_raised.workspace_id')
+          .select('workspace.key')
+          .execute()
+      expect(
+        await s.killed({
+          point: 'publish:committed',
+          requests: [{ method: 'POST', path: `${WORKSPACES}/${first}/publish`, body: {} }],
+        }),
+        s.answered(),
+      ).toBe(true)
+      const seen = await s.started(raised)
+      expect(seen.map(({ key }) => String(key).toLowerCase())).toEqual([second])
+    })
+  })

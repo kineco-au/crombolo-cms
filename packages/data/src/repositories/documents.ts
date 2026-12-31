@@ -3376,6 +3376,7 @@ export class DocumentRepository {
     }
   }
 
+  /** Whether it varies by language: by its rows, else, as one made in a workspace has none, by its type. */
   async #nodeVaries(nodeId: number): Promise<boolean> {
     const rows = await this.#db.q
       .selectFrom('document_culture_variation')
@@ -3383,7 +3384,7 @@ export class DocumentRepository {
       .where('node_id', '=', nodeId)
       .limit(1)
       .execute()
-    return rows.length > 0
+    return rows.length > 0 || (await this.#variesByCulture(nodeId))
   }
 
   /** Story 592: each language's name at a version of media, as it copied them. */

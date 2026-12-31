@@ -19,7 +19,7 @@ point at `docs/stories/`.
 
   *Upgrading:* files published before the upgrade are not changed. For each folder with a setting for new files, `crombolo media access show <folder>` and the files' own *Permissions* say who may see them; `crombolo media access set <file> --back-office-only` closes one.
 
-- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin. The back office's own routes had the same gap: such a person could restore or delete for good an item they may not open by its key, and the older lists of the bin named them all. `crombolo recycle-bin empty` named media and Library items they may not open, and could delete an item its own plan said would stay. All are closed the same way.
+- **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin. The back office's own routes had the same gap: such a person could restore or delete for good an item they may not open by its key, and the older lists of the bin named them all. `crombolo recycle-bin empty` named media and Library items they may not open, and could delete an item its own plan said would stay. *Empty* in the back office deleted everything of its kind, what such a person may not open included: it now deletes what they may open, and says how many stay. All are closed the same way.
   **Affected:** sites where some editors may open only part of the content. Somebody who could restore or delete an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
 
   *Upgrading:* nothing to do.
@@ -143,7 +143,7 @@ point at `docs/stories/`.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
-- **A workspace that waits has no *Undo change* on its page (1218).** Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
+- **A workspace that waits has no *Undo change* on its page (1218),** nor in the *Actions* and the tree menu of what it changed. Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
@@ -345,6 +345,16 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A change of Main's definitions is finished when a server stops in the middle of it (1097).** Saving, moving or deleting a type, adding or deleting a language, the address setting and a type's search engine fields each write the database and files. A server killed between the two left one ahead of the other,
+  and the next start could take the change back or keep half of it. Now it is noted in the database until its files are in place, and any server of the site finishes it as it starts or within a minute.
+  - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
+  - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
+  - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
+
+  Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
+
+  *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
+
 - **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
   - A page in several languages asks which.
   - Someone who may change the page and not publish it has *Request to unpublish…* and *Request to publish…* in their place (1211). The change it makes is requested of the people who may publish it, or sent for approval where a workflow covers it. Someone who may not change the page has neither.
@@ -361,6 +371,8 @@ point at `docs/stories/`.
   No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do.
+- **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are made, renamed and
+  deleted in Main: a folder of forms made in a workspace was answered as made and not kept, and is now refused. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
 
 ## v0.117.0 — 2026-12-31
 

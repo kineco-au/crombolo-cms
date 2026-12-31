@@ -88,7 +88,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
 | A page type given its template; a type made another kind | yes | refused |
 | Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
 | A type moved in its tree | on the Components screen, yes | yes |
 | A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
@@ -135,7 +135,7 @@ Content, Media and the Library each have one *Recycle bin* in their tree. It ope
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
-- **Delete** and **Empty** ask once, naming what goes. Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
 - **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
 - **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
 
@@ -386,7 +386,7 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
-- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+- **A type stays in its folder there** (story `997`). A workspace has the folders its files are in and Main's empty ones (below), so a save writes a
   definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
@@ -459,6 +459,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **A move is the workspace's** until its publish: the type's file and its template leave
   one folder and arrive in another, and the files that import it follow. A folder is
   made there by moving a type into it.
+- **A folder with nothing in it is Main's alone** (story `1167`): it has no file for a workspace to hold. It is made,
+  renamed and deleted in Main at once, and each workspace's trees show it: types, forms, actions, routes, middleware,
+  components, stylesheets and scripts (`withEmptyFolders`, `createWorkspaceFilePort`). A folder of types or forms
+  renamed or deleted in a workspace while empty is refused, 409, and one made there, 400. One inside a folder the workspace renamed or emptied isn't shown there.
 - **A type publishes as a type:** the three sides are read against Main's
   definitions, published as above (story 474), and the result is written into
   Main's file in place. A side that does not read there is left to the line publish.
@@ -1143,7 +1147,8 @@ from it.
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
-  Changes panel, not on the workspace's page (story 1218), and refused by the site.
+  Changes panel, not on the workspace's page, in an item's Actions or in its tree menu (story
+  1218), and refused by the site. *Copy to workspace…* stays: a copy takes nothing from it.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 
@@ -2629,6 +2634,9 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   is in Main, before the site has answered anything, so nothing is open to typing meanwhile. Fields
   show as text. A type's *Template* and *Source* go by the same place (`filesInMain`, `type-tabs.js`),
   and the plugin's own screens ask `howMainStands()` (`main-read-only.js`).
+- **By the keyboard.** The client lays a cover over an editor with no read-only state of its own, which stops the mouse
+  alone. `covered-fields.js` stops what would change such a field: typing, pasting, dropping, the arrows. It is left
+  readable, by a screen reader too, and passed with Tab (story `1167`).
 - **The bar.** *Save* and *Save and preview* have the condition `Crombolo.Condition.InWorkspace`, and
   *Save and publish*, *Schedule* and *Publish* are gone from both places. *Edit in workspace*
   (`crombolo-edit-in-workspace`) lists the workspaces the person may work in that can still be

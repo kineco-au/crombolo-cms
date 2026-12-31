@@ -34,7 +34,7 @@ const byJob =
         if (told.push([done, total]) === 1) await then()
       },
     })
-    expect(emptied).toEqual({ ok: true, deleted: 1 })
+    expect(emptied).toEqual({ ok: true, deleted: 1, stays: 0 })
     const [done, total] = told.at(-1) as [number, number]
     expect(done).toBe(total)
   }

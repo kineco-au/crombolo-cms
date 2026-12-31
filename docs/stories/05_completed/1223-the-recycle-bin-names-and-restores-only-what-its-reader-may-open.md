@@ -35,11 +35,15 @@ What is inside an item isn't asked: restoring or deleting one the reader may ope
 
 **Decided by the maintainer, 2026-12-31:** *Empty* deletes what its reader may open and leaves the rest, in the back office as from the command line, and says how many stay. Its question counts only what goes. It deleted everything of its kind before.
 
+- The operations' `emptyBin` takes only what the person may open (`openInBin`) and answers how many stay, for pages, media and the Library. Its answer says "2 items you may not open stay".
+- The dialog has the count of what goes, and "2 you can’t open · Stay" where there are any. *Empty* isn't there for somebody who may open nothing in the bin.
+
 ## Acceptance criteria
 
 - [x] The list, by route and by command, leaves out and counts what its reader may not open: `tests/recycle-bin-told-cli.test.ts`, 4 tests that failed before, SQLite and Postgres.
 - [x] A restore of such an item by its key is answered 404: the same file.
 - [x] Restore and delete from the bin by the back office's routes, the tree routes, and the plan and route of `recycle-bin empty`: `tests/recycle-bin-closed.test.ts`, each failing first, SQLite and Postgres.
+- [x] *Empty* leaves what its reader may not open, for pages, media and the Library, and its question counts only what goes: `tests/recycle-bin-closed.test.ts`, failing first, SQLite and Postgres, and `tests/recycle-bin-list-model.test.ts`.
 - [x] `crombolo recycle-bin list` says how many are hidden; `docs/cli/commands.md` and `clispec.json` have the field.
 - [x] No operation is added, so the pairs and sequences of `938` are as they were.
 - [x] The release notes have it under `### Security`.

@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import {
   appendCacheInstruction,
   type Db,
+  Locks,
   noteAddressesToRedirect,
   readUrlOptions,
   sameUrlOptions,
@@ -21,7 +22,12 @@ import {
   type PublishedCacheOptions,
   type PublishedContentSource,
 } from '@crombolo/render'
-import { createSchemaFileWriter, definitionsSaved, schemaFiles } from './adapters/schema-files.ts'
+import {
+  createSchemaFileWriter,
+  definitionsSaved,
+  savedWhole,
+  schemaFiles,
+} from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
 import type { RedirectTracker } from './redirects.ts'
 
@@ -89,14 +95,21 @@ export async function changeUrlOptions(
       message:
         'This site keeps its address settings with its files, and they cannot be changed in this environment.',
     }
-  const before = await readUrlOptions(ctx.db)
-  if (sameUrlOptions(before, next)) return { ok: true, options: before }
-  await definitionsSaved(ctx.db, schemaFiles(ctx.config), (on) =>
-    on.transaction(async (tx) => {
-      await noteAddressesToRedirect(tx, await writeUrlOptions(tx, next))
-    }),
-  )
-  await createSchemaFileWriter(ctx.db, schemaFiles(ctx.config)).writeUrlOptions(next)
+  const files = schemaFiles(ctx.config)
+  const { before, saved } = await ctx.db.locks.withLock(Locks.Schema, async () => {
+    const before = await readUrlOptions(ctx.db)
+    if (sameUrlOptions(before, next)) return { before }
+    const saved = await savedWhole(ctx.db, files, async (tx, on) => {
+      await definitionsSaved(tx, files, async (inIt) =>
+        noteAddressesToRedirect(inIt, await writeUrlOptions(inIt, next)),
+      )
+      if (on) await createSchemaFileWriter(tx, on).writeUrlOptions(next)
+      return { ok: true as const }
+    })
+    return { before, saved }
+  })
+  if (!saved) return { ok: true, options: before }
+  if (!saved.ok) return { ok: false, status: saved.status ?? 500, message: saved.reason }
   await redirectAfterUrlChange(ctx, before)
   await appendCacheInstruction(ctx.db, {
     kind: 'schema',

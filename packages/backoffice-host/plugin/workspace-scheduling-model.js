@@ -220,6 +220,17 @@ export const withAsk = (listed, alone) => {
   return listed.requested ? { ...listed, asks: alone.asks } : { ...listed, mayAsk: alone.mayAsk }
 }
 
+/** `withAsk`, giving the same object until what was read changes: *Scheduling* reads again for a new one. */
+export const keptAsk = () => {
+  let kept
+  return (listed, alone) => {
+    const view = withAsk(listed, alone)
+    const says = JSON.stringify([view?.mayAsk, view?.asks])
+    if (kept?.listed !== listed || kept.says !== says) kept = { listed, says, view }
+    return kept.view
+  }
+}
+
 /**
  * Story 1138: whether its reader is one who was asked for it, and not who asks: told, or in it
  * and able to publish it.

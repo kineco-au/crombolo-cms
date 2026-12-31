@@ -607,7 +607,11 @@ export async function runCheck(
   )
   for (const { was, is, lost, converts } of recasts) {
     if (!is.live) continue
-    if (lost.length + converts.length === 0 && !(await madeOfType(db, was.typeAlias))) continue
+    if (
+      lost.length + converts.length === 0 &&
+      ['nothing', undefined].includes(await madeOfType(db, was.typeAlias))
+    )
+      continue
     const kept = madeAgainApart({ was, is })
     breaking = true
     const property = {
