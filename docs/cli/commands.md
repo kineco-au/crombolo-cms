@@ -7593,6 +7593,7 @@ crombolo recycle-bin list --media --older-than 30 --profile production
   - `lacks` (object)
     - `types` (array of string)
     - `uses` (array of string)
+- `hidden` (integer)
 
 **Fails with:** `usage`, `internal`, `refused`, `unavailable`.
 

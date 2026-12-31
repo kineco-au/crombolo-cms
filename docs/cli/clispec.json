@@ -18702,6 +18702,11 @@
               }
             ]
           }
+        },
+        {
+          "name": "hidden",
+          "type": "integer",
+          "description": "how many more you may not open; absent where none"
         }
       ],
       "args": [
