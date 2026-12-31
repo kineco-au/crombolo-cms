@@ -29,12 +29,12 @@ It is also why these two are the only publishes that `1257` doesn't make jobs: "
 
 ## Acceptance criteria
 
-- [ ] A server is stopped between the approval and the publish, for the last approval and for a send past every approval: the next one publishes the workspace. The test fails first, on both databases.
-- [ ] Where Main has changed in the meantime, the request goes back to its sender with the reason.
-- [ ] A publish that is still being made when it is looked for isn't made twice.
-- [ ] Both requests, asked with the header, are answered 202, and each job ends with what the request alone would have been answered. What it says of a server that stopped is true.
-- [ ] The back office and the command wait for both as they do for *Publish*.
-- [ ] The release notes name the fault, and what to do about such a workspace on 0.117.
+- [x] A server is stopped between the approval and the publish, for the last approval and for a send past every approval: the next one publishes the workspace. The test fails first, on both databases. *`left-approved`, "is published by the next server", for both. Failed first on both databases.*
+- [x] Where Main has changed in the meantime, the request goes back to its sender with the reason. *`left-approved`, "one Main has changed under since goes back to its sender with the reason".*
+- [x] A publish that is still being made when it is looked for isn't made twice. *`left-approved`, "one that is still being published isn’t published twice".*
+- [x] Both requests, asked with the header, are answered 202, and each job ends with what the request alone would have been answered. What it says of a server that stopped is true. *`left-approved`, "waited for as a job, says how it ended once that is so", for both; `approval-sent-again`.*
+- [x] The back office and the command wait for both as they do for *Publish*. *The command: `change-jobs-cli`, "so do a last approval and a send past every approval". The back office: through the waiting that `change-jobs-plugin` tests; its two screens aren't tested or tried in a browser.*
+- [x] The release notes name the fault, and what to do about such a workspace on 0.117. *`docs/release-notes.md`, with what to do under *Upgrading*.*
 
 ## Implementation
 
