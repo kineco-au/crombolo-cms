@@ -180,7 +180,8 @@ describe(`with the pages below, in a workspace (${dialectUnderTest}, story 1271)
           const who = await s.person(page, verbs)
           for (const more of [{ dryRun: true }, {}]) {
             const done = await s.command('publish')(who, more)
-            expect(done.status, done.text).toBe(403)
+            expect(done.status, done.text).toBe(409)
+            expect(done.text).toContain('You may not do that to this page.')
             expect(done.text.toLowerCase()).not.toContain(page)
             expect(await s.areDown()).toEqual(before)
           }

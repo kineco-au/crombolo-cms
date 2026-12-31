@@ -423,6 +423,9 @@ class AddressesMove extends Error {
   }
 }
 
+/** One of several is gone by the time they are written, so none is. */
+class PageGoneError extends Error {}
+
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
@@ -716,6 +719,58 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           : forbidden()
     }
     return undefined
+  }
+
+  /** Why the actor may not bring these back in a workspace. */
+  const bringBackBarred = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Refusal | undefined> => {
+    if (workspace === undefined)
+      return refuse('conflict', 409, 'A page is brought back in a workspace. In Main, publish it.')
+    for (const key of keys) if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
+    for (const key of keys) if (!(await permits(actor, 'publish', key))) return forbidden()
+    return (
+      (await binRefusal(actor, keys)) ?? (await languagesRefused(actor, keys, 'publish', cultures))
+    )
+  }
+
+  /**
+   * Why pages that are to be brought back as one are not, before any is: each has to be the
+   * actor's to publish and to open (story 1271). It names none of them.
+   */
+  const bringBackRefusal = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Refusal | undefined> => {
+    const mayOpen = mayOpenPage(db, actor, workspace)
+    for (const key of keys) if (!(await mayOpen(key))) return forbidden()
+    return bringBackBarred(actor, keys, cultures)
+  }
+
+  const putUpAgain = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Result> => {
+    try {
+      await commit(
+        actor,
+        async (tx) => {
+          for (const key of keys)
+            if (!(await tx.bringBack(key, cultures))) throw new PageGoneError()
+        },
+        () => keys.map((key): DocumentEvent => ({ type: 'broughtBack', key, cultures })),
+        keys,
+      )
+      changed()
+      return { ok: true }
+    } catch (error) {
+      if (error instanceof PageGoneError) return refuse('notFound', 404, NOT_FOUND)
+      return refusalFrom(error, options.refusalReason)
+    }
   }
 
   /** A page being made, as coverage reads it. */
@@ -1595,31 +1650,18 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     /** Story 793: a page taken down is live again when the workspace is published. */
     async bringBack(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
-      if (workspace === undefined)
-        return refuse(
-          'conflict',
-          409,
-          'A page is brought back in a workspace. In Main, publish it.',
-        )
-      if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
-      if (!(await permits(actor, 'publish', key))) return forbidden()
-      const binned = await binRefusal(actor, [key])
-      if (binned) return binned
-      const barred = await languagesRefused(actor, [key], 'publish', cultures)
-      if (barred) return barred
-      try {
-        const done = await commit(
-          actor,
-          (tx) => tx.bringBack(key, cultures),
-          (page) => (page ? [{ type: 'broughtBack', key, cultures }] : []),
-          [key],
-        )
-        if (!done) return refuse('notFound', 404, NOT_FOUND)
-        changed()
-        return { ok: true }
-      } catch (error) {
-        return refusalFrom(error, options.refusalReason)
-      }
+      return (await bringBackBarred(actor, [key], cultures)) ?? putUpAgain(actor, [key], cultures)
+    },
+
+    bringBackRefusal,
+
+    /** Several pages brought back as one change, parents first: all of them or none. */
+    async bringBackMany(
+      actor: Actor,
+      keys: readonly string[],
+      cultures: string[] | null,
+    ): Promise<Result> {
+      return (await bringBackRefusal(actor, keys, cultures)) ?? putUpAgain(actor, keys, cultures)
     },
 
     async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
