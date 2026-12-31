@@ -11,44 +11,96 @@ As a developer, I want one piece of code to move, order, bin, restore, delete an
 
 Part 2 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md). `1092` lists what the three do differently and which differences are meant. This story makes the rest one.
 
-Each kind keeps what is its own: a page its addresses and redirects, whether it is live, who may see it and its schedules; a media item its files, and their thirty days after a deletion; the Library its folders.
+Each kind keeps what is its own: a page its addresses and redirects, whether it is live and who may see it; a media item its files, kept for some days after a deletion, and its work in the background; the Library its folders.
 
-It can be built before or after `1088`. After it, the one set of operations asks the module of `1088` for an item's place, in one place and not three.
+Read in the code of the 0.118.0 branch, nothing run:
+
+- `operations.ts` (2,473 lines), `media-operations.ts` (1,780) and `element-operations.ts` (884) are three sets over one repository. The Library goes through `ElementStore` (`packages/server/src/adapters/elements.ts`), and has a second set for folders.
+- There are three types of event (`DocumentEvent`, `MediaEvent`, `ElementEvent`) and three functions each for the log and for webhooks. A publish raises only the first, and `asMediaEvent` and `asElementEvent` (`content-events.ts`) turn it into the others.
+- Restoring is a change for all three already (`1151`): what they share is `RestoreAsChange`.
+- After `1119` moving, ordering, binning and copying are reached in a workspace only. Deleting for good and emptying the bin stay in Main, at once.
+- `1202` leaves the tree and bin methods of `documents.ts` to this story (`moveToRecycleBin`, `delete`, `deleteNodes`, `move`, `copy`, `sort`, `sortChildrenBy`, `restore`). They are one for all kinds already, so for them it is only a move into modules.
+
+## What it waits for
+
+`1092`, for the table, and `1202`, for the shape of a module of `documents.ts`. Better after `1088` too: a place is then asked for once and not in three files. Steps 2 to 5 are firm in shape. How much a kind does for itself waits for the table.
+
+## To decide
+
+Each is a difference `1092` found that people can see.
+
+### 1. What webhooks hear when `crombolo recycle-bin empty` deletes media
+
+It deletes the items one after another. For pages each raises `Crombolo.ContentDelete`. For the Library one `Crombolo.ElementEmptiedRecycleBin` names them all. For media nothing is raised, so a system that mirrors media never hears of it. The back office's *Empty* does say so, once.
+
+| | Means | For | Against |
+|---|---|---|---|
+| **A, media raises `Crombolo.MediaDelete` for each** | As pages do, and as media that goes from the bin by itself does | Nothing that is raised today changes. The gap is closed | Pages and the Library still differ |
+| **B, all three raise one event with the keys** | `…EmptiedRecycleBin`, once | One rule, and few deliveries | A site that hears `ContentDelete` from the command stops hearing it, so it needs a notice and a route |
+| **C, as it is** | It is written in `docs/webhooks.md` | Nothing changes | Media goes without a word |
+
+I recommend A.
+
+### 2. What the audit log says when the Library's bin is emptied
+
+For pages and media there is an entry for each item, and one for the emptying. For the Library there is one entry, which names nothing.
+
+| | Means | For | Against |
+|---|---|---|---|
+| **A, an entry for each, as for pages** | *Delete* with the item's name, then the emptying | Who deleted an item for good can be found | A large bin makes many entries, as a page bin does |
+| **B, as it is** | One entry | A short log | An item is gone and the log doesn't say which |
+
+I recommend A. The webhook stays one event, with the keys.
+
+### 3. Several Library items moved or binned in one command
+
+`crombolo content move library:/A library:/B --to library:/Menus` moves them one at a time, and `content delete` bins them so. Where `B` is refused, `A` has moved, and the refusal says so. For pages and media none moves, and each that can't is named.
+
+| | Means | For | Against |
+|---|---|---|---|
+| **A, all or none** | As pages and media | A refusal leaves nothing half done. The dry run and the command ask one thing | A script that relied on the first ones being done finds none done. The refusal lists each |
+| **B, as it is** | One at a time | Nothing changes | The Library stays apart |
+
+I recommend A, in the release notes. Folders are changed in Main and items in the workspace, so in a workspace a command that names both checks both before either is written.
+
+**Settled in the plan and not asked:** several deleted from the bin. Something gone already, or restored since, is passed over for every kind, which the command does before it asks. Anything else that is refused is refused before the first goes. Media still goes in chunks, as one transaction for thousands of files would hold Main.
 
 ## Plan
 
-How sure: the shape is, the size isn't, until `1092`'s table exists.
+Provisional: written for the recommended options above; it is settled with the maintainer once 0.118.0 is finished.
 
-**In the code today**
+1. **Once `1092` and `1202` are in, read the table again** and correct steps 2 to 6 to it.
+2. **Tests first.** `tests/tree-operations.test.ts`: a table of cases that runs each operation for each kind it has, in a workspace and where it stays in Main: done, refused for each reason, tried as a dry run, and what was recorded. It passes on today's code but for the three accidents above, whose cases fail. The payload of each supported event is held by name in it, from `webhook-events-440.test.ts` and `media-announced-as-media.test.ts`.
+3. **`packages/content/src/tree-operations.ts`:** `createTreeOperations(kind, own)`. It keeps the order: read, ask, decide, write, record. What it decides (what is refused, what is passed over, in which order things go) is a function in `tree-decisions.ts`, with a table of cases and no site. `own` is a small object for each kind: its rights, its words, what else refuses, and what follows the write (redirects, files, a job).
+4. **One kind at a time,** each a commit that passes alone: the Library and its folders, media, pages. The three files keep the operations they export and hand them on, so no handler or command changes.
+5. **One event of the tree,** `TreeEvent`, with the kind in it, and what it was moved from and the order before in one shape. `treeWebhookFor` and `treeAuditFor` turn it into the names there are now. `asMediaEvent` and `asElementEvent` lose the cases of the tree.
+6. **The three decisions,** a commit each, with the case that failed.
+7. **The tree and bin methods of `documents.ts`** move into modules, as `1202` moved the others. Nothing else changes in this commit.
+8. **`tests/tree-operations-once.test.ts`:** reads the source, and fails where one of the three files calls the repository's `move`, `sort`, `moveToRecycleBin`, `delete`, `deleteNodes`, `restore` or `copy` itself.
 
-- The three files hold `move`, `moveMany`, `sort`, `trash`, `trashMany`, `restore`, `deleteFromBin`, `emptyBin` and `copy`, or some of them, over one repository told its kind by `ofKind`. The Library goes through `ElementStore` (`packages/server/src/adapters/elements.ts`) and has a second set for folders.
-- Three types of event (`DocumentEvent`, `MediaEvent`, `ElementEvent`) and three log functions.
-- After `1119` most of these are reached in a workspace only, and what differs in Main (redirects, *Changes*, webhooks) is written by the publish, which is one code.
+**What is risky, and how it is tried**
 
-**What is changed, in order**
+- A refusal that comes after something is written: the cases compare the rows before and after each refusal.
+- The words of a refusal, which scripts and tests read: they stay, by kind, in `own`.
+- Media's work in the background: a branch of more than 5,000 is binned, and a bin emptied, with the chunk made small (`emptyBinChunk`), as today's tests do.
+- Speed: the large benchmark, for a branch binned and a bin emptied.
 
-Since `1150` and `1151`, moving out of the bin isn’t one of these operations, and restoring makes a change for all three trees already.
+**Several servers and an upgrade.** Nothing is stored differently. An event waiting to be sent across the upgrade is sent as it was.
 
-1. `packages/content/src/tree-operations.ts`: `createTreeOperations(kind, own)`. `own` is what a kind does for itself, as few functions as `1092`'s table asks for: what is asked of the person, what is refused, what is done after (redirects, files), and the words.
-2. The Library first, as the smallest, then media, then pages, each a commit that passes alone. The three files keep their exported operations and hand these on, so no handler or command changes.
-3. One tree event, turned into the supported names and shapes where webhooks and extensions are told; one log function.
-4. The accidents, each in a commit of its own with its test.
-
-**Tests.** First, for each accident, a test that fails. `tests/tree-operations.test.ts` runs each operation for each kind through one table of cases. `tests/tree-operations-once.test.ts` is the rule over the source. The pairs, the sequences and the commands' tests, unchanged, on both databases.
-
-**What may break.** The order of asking and writing: a refusal must still come before anything is written. A webhook's payload: hold each with its present test before step 3. The database is not touched, so an upgrade, open workspaces and several servers are not affected.
-
-**Goes after** `1092` and `1119`. Better after `1088`, which leaves less to move. `1104` (0.119.0) waits for it.
-
-**Size:** L until `1092` says; probably M after `1119`.
+**Size:** L. `1119` takes the direct writes away but not the three sets. If it has to be shorter, step 7 is a story of its own: nobody waits for it.
 
 ## Acceptance criteria
 
 - [ ] Moving, ordering, binning, restoring, deleting, deleting from the bin, emptying the bin and copying are one set of operations that is told the kind. A test fails where `operations.ts`, `media-operations.ts` or `element-operations.ts` writes one of them itself.
-- [ ] They raise one shape of event and write the log through one function. Each event that `1092` lists as supported keeps its name and shape: `bun run generate` changes nothing in the supported API.
-- [ ] Each difference `1092` marked as an accident is gone, as it was decided. One that people can see is in the release notes.
+- [ ] What they decide is in functions of what was read, each with a table of cases. No function of 150 lines or more has arrived or grown.
+- [ ] They raise one shape of event, and write the log through one function. Each event that `1092` lists as supported keeps its name and shape: `bun run generate` changes nothing in the supported API.
+- [ ] The three decisions are recorded here with the maintainer's answers and built so, each with a test that failed first and a line in the release notes.
+- [ ] Each other difference `1092` marked as an accident is gone.
+- [ ] `tests/tree-operations.test.ts` runs each operation for each kind on SQLite and Postgres.
+- [ ] The tree and bin methods of `documents.ts` are modules, and the class's public methods are the same.
 - [ ] The pairs and the kept sequences of `938` and `1049` pass unchanged on SQLite and Postgres, and a random run of twenty minutes on each finds nothing.
-- [ ] The commands that do these (`crombolo content`, `media`, `library` and `recycle-bin`) answer as before: their tests pass unchanged.
+- [ ] The commands that do these (`crombolo content` for pages and the Library, `media` and `recycle-bin`) answer as before but for the decisions: their tests pass unchanged otherwise.
 - [ ] The large benchmark of `945` is no slower than `951` would notice.
 - [ ] The three files are shorter together than at 0.117.0, with the figures here.
-- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
+- [ ] `docs/tree-operations.md` has one column where the kinds are now one, and `docs/webhooks.md` and `docs/audit-log.md` say what the decisions change.
+- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`. There is no migration.
