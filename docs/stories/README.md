@@ -389,8 +389,7 @@ it.
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | in progress | 1116, 1147, 1148 |
-| `1151` | Restoring something is a change (0.118.0) | must | L | in progress | 1148, 1150 |
-| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | backlog | 1150, 1151 |
+| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | ready | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
