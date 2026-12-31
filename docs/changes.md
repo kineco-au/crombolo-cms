@@ -1556,7 +1556,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
   what the served copy does not have at all is left out; a type changed since is
   offered as it is now. A named workspace is offered everything.
 - **A page using anything not served** still saves and publishes, and its
-  `Crombolo.ChangePublished` lists the changes it `Needs` and what for
+  `Crombolo.WorkspacePublished` lists the changes it `Needs` and what for, but for media types and
+  data types, which it doesn't look at
   ([`webhooks.md`](webhooks.md)), so a host can hold it for the release.
 - **A workspace sent for approval passes on one change,** the one its publish makes at the
   last approval (story `664`), which a workspace's publish does not raise: it waits for a release

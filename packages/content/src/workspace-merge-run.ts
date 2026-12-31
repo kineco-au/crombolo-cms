@@ -69,6 +69,7 @@ import {
   SystemNodes,
   settleTwins,
   siblingsPath,
+  type ToldOfChange,
   TransferRunRepository,
   type Workspace,
   type WorkspaceFileChange,
@@ -128,6 +129,14 @@ import {
 
 export { REMOVED_PAGE_PREFIX }
 
+/** A change a publish made, with the items it wrote and the files. */
+export interface PublishedChange {
+  id: string
+  key: string
+  items: ReadonlyArray<Pick<PageChange, 'key' | 'kind' | 'action'>>
+  files: readonly ChangeItemInput[]
+}
+
 export interface WorkspaceMergeOptions {
   db: Db
   repository?: DocumentRepositoryOptions
@@ -176,6 +185,8 @@ export interface WorkspaceMergeOptions {
   still?(tx: Db): Promise<string | undefined>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
   closing?(tx: Db, change: { id: string; key: string; pages: WorkspacePagesDone }): Promise<void>
+  /** Story 1119: what the publish's event says of its change besides its name, once it is written. */
+  toldOf?(tx: Db, change: PublishedChange): Promise<ToldOfChange>
   /**
    * Story 1000: runs what follows the commit, and answers whether it could. What it couldn't do is
    * its own to say and to do later: the publish was made.
@@ -1448,17 +1459,19 @@ export async function runWorkspaceMerge(
         )
         const made = await new ChangeRepository(tx).byId(changeId)
         if (made) {
+          if (!options.rehearse)
+            await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
+          const written = { id: changeId, key: made.key, items: pages, files: items }
+          const told = options.rehearse ? undefined : await options.toldOf?.(tx, written)
           // Story 400: each workspace the merge closed, announced with the change it made.
           for (const [n, workspace] of list.entries())
             await workspaces.announceMerged(
               workspace.id,
-              { key: made.key, name: made.name },
+              { key: made.key, name: made.name, ...told },
               options.userKey ?? null,
               mergedPages(said[n] ?? []),
               options.scheduledFor,
             )
-          if (!options.rehearse)
-            await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
         }
         for (const each of written) await each.atEnd?.()
         if (!options.rehearse) await reached('publish:all-written')
@@ -1976,6 +1989,7 @@ async function apply(
           takenDown.set(normaliseUuid(page.key), cultures ?? [])
         }
       }
+      if (takenAccess(pagePlan) !== undefined) say('changed', null)
       out.merged.push({
         key: page.key,
         name: called,
@@ -2189,6 +2203,9 @@ async function apply(
       if (pending.key !== null && pending.sortOrder !== null) sorts.push(pending)
     }
     if (sorts.length > 0) await reorder(sorts)
+    for (const { key, name, objectKind } of sorts)
+      if (key !== null && (objectKind ?? 'document') === 'document')
+        out.said.push({ key, name, did: 'sorted', culture: null })
     const pending = plan.pending[n]?.pending
     if (!pending) break
     const key = pending.key

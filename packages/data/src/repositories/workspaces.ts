@@ -25,6 +25,7 @@ import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import { workedIn } from './workspace-activity.ts'
 import {
+  type AnnouncedChange,
   type ConflictedItem,
   type GoLiveEvent,
   type MergedPage,
@@ -1392,7 +1393,7 @@ export class WorkspaceRepository {
    */
   async announceMerged(
     id: number,
-    change: { key: string; name: string | null },
+    change: AnnouncedChange,
     by: string | null,
     pages?: readonly MergedPage[],
     scheduledFor?: Date,

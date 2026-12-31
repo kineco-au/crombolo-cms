@@ -104,6 +104,7 @@ import { mediaToldSince } from './schema.ts'
 import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
+import { toldOfPublish } from './published-needs.ts'
   putHeldFilesLive,
   stagedMediaRefusals,
   sweepStaged,
@@ -1027,6 +1028,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             const locked = contentLocked(options.config)
             const workflows = await readWorkflows(db)
             if (workflows.length === 0) return out
+          toldOf: toldOfPublish,
             for (const key of keys) {
               if (locked && decidedElsewhere(list, key, action)) continue
               const why = coveredWordsOf(
@@ -1113,7 +1115,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     merge: () => merge,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
-    webhooks: options.webhooks,
   })
   return {
     valueIntake: repository.valueIntake,
