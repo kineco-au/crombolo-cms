@@ -52,6 +52,9 @@ Migrations: none.
 
   A webhook added that way with a typed-in secret header fails each delivery, and says the secret key is not set, which is not the reason: remove the webhook and add it again. Type an extension’s secret setting again. 0.118.0 is meant to name what cannot be opened and to mend the key without the database (1267).
 
+- **Undoing a published workspace that made a branch can leave the branch in the recycle bin in pieces (1275).** Where the undo is made as a workspace and then published, each page or media item of a branch the workspace made (a page with pages in it, a media folder with what is in it) goes to the top of the recycle bin by itself, no longer inside its parent. An undo is made as a workspace for anyone but an administrator where a workflow covers something in it or Main takes changes only from a workspace, for an administrator who chooses *Undo in a workspace*, and for `crombolo revert --in-workspace`. An undo done at once puts the branch in the bin whole. Seen on SQLite, for pages and media; the Library was not tried. Meant for 0.118.0.
+  Nothing is lost, and if nobody needs the branch nothing has to be done. To have it whole again: restore the top item to where it was, then each other item into its parent, from the top down. Moving the top item to the recycle bin then takes all of it there together.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
