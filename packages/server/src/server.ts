@@ -380,6 +380,7 @@ import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
 import { folderAction, folderHoldsFiles, folderResponse, foldersIn } from './definition-folders.ts'
 import { definitionsRefusedResponse } from './definitions-refused.ts'
+import { definitionsWaiting } from './definitions-waiting.ts'
 import { deletedMedia } from './deleted-media.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
@@ -3329,12 +3330,16 @@ export async function createServer(
   const processRows = new WorkspaceProcessRepository(db)
   let failingWorkspaces = 0
   let failingCheckedAt = 0
+  let waitingDefinitions = 0
   const refreshFailing = async () => {
     if (Date.now() - failingCheckedAt < 5000) return
     failingCheckedAt = Date.now()
     failingWorkspaces = await processRows
       .failing(PROCESS_FAILURES_REPORTED)
       .catch(() => failingWorkspaces)
+    waitingDefinitions = await definitionsWaiting(db)
+      .then((waiting) => waiting?.files.length ?? 0)
+      .catch(() => waitingDefinitions)
   }
   const processReports: WorkspaceProcessReports = {
     started: (workspace) => {
@@ -3440,6 +3445,8 @@ export async function createServer(
       ...(config.role === 'web' ? {} : { jobs: core.workerWatch.status() }),
       // Reported, never drained on: one workspace failing is its owner's to fix.
       workspaces: { failing: failingWorkspaces },
+      // Reported, never drained on: it serves what the database has (story 1097).
+      definitions: { waiting: waitingDefinitions },
       // Story 461: reported, never drained on: a site whose members another holds runs
       // on its own otherwise, and draining it would make that site's outage this one's.
       ...(membersSource ? { members: membersSource.health() } : {}),

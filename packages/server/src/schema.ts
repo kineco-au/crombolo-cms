@@ -62,9 +62,10 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
+import { definitionsFinished, definitionsWaiting, waitingSaid } from './definitions-waiting.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
-import { filesHeldBack, startedHere } from './schema-follow.ts'
+import { filesHeldBack, holdFilesBack, startedHere } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
 
 export interface SchemaBoot {
@@ -212,19 +213,26 @@ function movedOn(state: NodeSchemaState | undefined, version: string, revision: 
   return () => Object.assign(state, was)
 }
 
-/** One sync of the directory, with key write-back in development; `node.state` moves on with it. */
+/**
+ * One sync of the directory, with key write-back in development; `node.state` moves on with it.
+ * What an earlier change still has to write there is written first, and nothing is read from files
+ * that wait for one. `copied`: the files are a change's own, in a folder apart from the site's.
+ */
 export async function syncSchemaDirectory(
   db: Db,
   config: CromboloConfig,
   node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
-  options: Partial<SyncOptions> = {},
+  { copied = false, ...options }: Partial<SyncOptions> & { copied?: boolean } = {},
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
     const held = options.dryRun ? undefined : filesHeldBack(config)
     if (held) return emptySyncReport('refused', { reason: held })
-    if (!options.dryRun) await reached('sync:to-read')
+    const own = !options.dryRun && !copied
+    const waiting = own ? await definitionsFinished(db, config) : undefined
+    if (waiting) return emptySyncReport('refused', { reason: waitingSaid(waiting) })
+    if (own) await reached('sync:to-read')
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
@@ -237,11 +245,19 @@ export async function syncSchemaDirectory(
         db,
         loaded,
         { nodeId: node.nodeId, version: loaded.set.version, revision: node.revision },
-        { ...syncOptionsFor(config), ...options },
+        {
+          ...syncOptionsFor(config),
+          ...options,
+          ...(own
+            ? { overtaken: async (tx: Db) => (await definitionsWaiting(tx)) !== undefined }
+            : {}),
+        },
       )
     } finally {
       if (report?.action !== 'applied') back?.()
     }
+    // On Postgres a change that a stopped server had sent can land after the lock is free.
+    if (report.overtaken) return syncSchemaDirectory(db, config, node, options)
     if (
       report.action === 'applied' &&
       config.schemaWritable &&
@@ -301,6 +317,20 @@ export async function bootSchema(
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision, ...own }
   await record(nodeState)
+  const waiting = config.syncSchemaAtBoot
+    ? await db.locks.withLock(Locks.Schema, () => definitionsFinished(db, config))
+    : undefined
+  if (waiting) {
+    logger('schema').warning('Started on the definitions the database has: {why}', {
+      why: waitingSaid(waiting),
+    })
+    holdFilesBack(config, `The site’s files can’t be read or changed here: ${waitingSaid(waiting)}`)
+    await ensureSystemMemberTypes(db)
+    await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
+    const followed = await followRaised(db, nodeState, VERSION)
+    const behind = compareStates(nodeState, await currentSchemaState(db)) < 0
+    return { nodeState, nodeId, report: undefined, compatibilityMode: behind, followed }
+  }
   if (!config.syncSchemaAtBoot) {
     const followed = await followRaised(db, nodeState, VERSION)
     return { nodeState, nodeId, report: undefined, compatibilityMode: false, followed }

@@ -322,6 +322,7 @@ The first kind, `main-files` (`main-files.ts`), is the files of a change of Main
 change beforehand. One that fails after it leaves the change saved and its note waiting.
 
 What a sync has to read first is read from that copy too (`savedSynced`), in the transaction that keeps the note, so a sync that refuses leaves the site's files untouched and nothing is put back. `savedFiles` is for files no sync reads: it needs no copy.
+A sync of the site's own files writes what waits before it reads any (`definitions-waiting.ts`), and takes nothing from them while some still does: they are older than the database.
 Nothing in this release writes its files first, so `noteWorkFirst`, `madeWork` and `takeBack` wait for `1099`.
 
 The second, `site-packages` (`site-packages.ts`), is the packages a publish or an undo changed, by folder. It takes minutes and reaches the network, so `finishWork` never does it: `installPackages` does, under no lock of the database, after the publish has let its locks go,

@@ -1807,6 +1807,8 @@ workspaces included, which a whole-site file (`site export`) does not.
   files in its own folder. `crombolo health` lists it under “Work cut short” until then. One that stays says why the last try failed, such as a full disk
   or a schema store that doesn't answer: put that right, and it is done within a minute. Nothing dismisses it, and until its files are in place no other definition
   or component is saved in Main. A file somebody changed since is left as it is, and named in the log.
+- **A server that starts while such files can't be written** goes by the definitions the database has, and says so once in its log, with each file's name. It serves the site, but types can't be changed from it. `/health` stays 200 and counts them, `definitions: { waiting }`, naming none.
+  `crombolo types sync` is refused meanwhile, as the files are older than the site. Free the disk, or make the folder writable: they are written within a minute, or by the next start or sync.
 - **Run again, it backs up what is there first,** as a server that ran on may have saved work since. That backup is listed as “partly restored, before restore of …” (`partly` with `-o json`), and `before` still names the first,
   the site as it was, which is never pruned for it. Where the stopped restore left a SQLite file that can't be read, it says so and goes on without.
 - **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the

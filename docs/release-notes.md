@@ -535,6 +535,7 @@ point at `docs/stories/`.
   - A change the site refuses no longer touches the files at all. They were written and then put back.
   - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
   - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
+  - `crombolo types sync` and a start write those files before they read any. Where they can't be written, on a full or read-only disk, `types sync` refuses and names them, and a server starts all the same: it goes by the database, types can't be changed from it, and `/health` counts the files under `definitions: { waiting }`.
   - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
 
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.

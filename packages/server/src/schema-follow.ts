@@ -53,6 +53,10 @@ export function startedHere(config: Place): void {
  */
 export const filesHeldBack = (config: Place): string | undefined => heldBack.get(placeOf(config))
 
+/** Reads and writes none of this server's files until they are seen to be Main's again. */
+export const holdFilesBack = (config: Place, why: string): void =>
+  void heldBack.set(placeOf(config), why)
+
 /** Whether this server may write the site's type files now. */
 export const mayWriteDefinitions = (config: Place & Pick<CromboloConfig, 'schemaWritable'>) =>
   config.schemaWritable && filesHeldBack(config) === undefined

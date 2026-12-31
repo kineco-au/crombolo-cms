@@ -150,10 +150,11 @@ export async function finishWork<Payload>(
       return 'done'
     } catch (error) {
       const problem = error instanceof Error ? error.message : String(error)
-      log.error('{what} It is tried again every minute: {error}', {
-        what: kind.words(payload),
-        error: problem,
-      })
+      if (problem !== work.problem)
+        log.error('{what} It is tried again every minute: {error}', {
+          what: kind.words(payload),
+          error: problem,
+        })
       await works.amend(id, { stepsDone: done, problem })
       return 'failed'
     }

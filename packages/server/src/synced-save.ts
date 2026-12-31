@@ -70,6 +70,7 @@ export async function savedSynced(
         },
         {
           running: true,
+          copied: true,
           ...(change.redirects ? { redirects: true } : {}),
           ...(change.forceRetireTypes ? { forceRetireTypes: true } : {}),
         },

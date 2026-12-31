@@ -39,6 +39,18 @@ const danish = {
   fallbackIsoCode: null,
 }
 
+/** The page a visitor gets; a server beside may answer 404 for a moment after a sync of types. */
+const visited = async (h: Harness) => {
+  const ask = () => h.server.fetch(new Request('http://localhost/'))
+  let answer = await ask()
+  for (let n = 0; n < 50 && answer.status === 404; n++) {
+    await Bun.sleep(100)
+    answer = await ask()
+  }
+  const page = await answer.text()
+  return /<main>(.*?)<\/main>/.exec(page)?.[1] ?? `${answer.status} ${page.slice(0, 600)}`
+}
+
 for (const beside of [false, true])
   describe(`files that wait (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1097)`, () => {
     const site = async (config: Partial<CromboloConfig> = {}) => {
@@ -63,9 +75,7 @@ for (const beside of [false, true])
       const text = (path: string) => readFileSync(join(s.root, path), 'utf8')
       /** What a visitor, the database and the files each have. */
       const seen = async (h: Harness) => ({
-        page: /<main>(.*?)<\/main>/.exec(
-          await (await h.server.fetch(new Request('http://localhost/'))).text(),
-        )?.[1],
+        page: await visited(h),
         field: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.properties
           .map(({ alias }) => alias)
           .find((alias) => /^(title|headline)$/.test(alias)),
@@ -131,7 +141,7 @@ for (const beside of [false, true])
       const taken = await s.sync()
       expect(await s.started(s.seen)).toEqual({ ...DONE, danish: true, danishInFile: true })
       await s.stopped('DELETE', `${V1}/language/da-DK`)
-      expect([taken.action, (await s.sync()).action]).toEqual(['skipped-same', 'skipped-same'])
+      expect([taken.action, (await s.sync()).action]).toEqual(['applied', 'skipped-same'])
       expect(await s.started(s.seen)).toEqual(DONE)
     })
 

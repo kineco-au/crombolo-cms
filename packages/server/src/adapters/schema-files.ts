@@ -506,6 +506,8 @@ export async function savedWhole<T extends { ok: true }>(
         if (changes.length + made.length + gone.length + (also.media?.length ?? 0) === 0)
           return done
         mayWrite(site, changes)
+        // One a stopped server had sent, which landed since: this change was made without it.
+        if (await filesWaiting(tx)) throw new FilesNotSaved('an earlier change waits for its files')
         if (sends) await keepingFiles(() => files.store?.list())
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
