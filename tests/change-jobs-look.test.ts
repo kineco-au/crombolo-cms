@@ -7,10 +7,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AuthStore, CliTokens } from '@crombolo/auth'
-import { ChangeJobRepository, ContentTypeRepository, DbDate } from '@crombolo/data'
+import { CliTokenPermissions } from '@crombolo/core'
+import {
+  ChangeJobRepository,
+  ContentTypeRepository,
+  DbDate,
+  UserGroupRepository,
+} from '@crombolo/data'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
+import { ADMIN, BACKOFFICE, ORIGIN, V1 } from './support/harness.ts'
 import { meanwhile } from './support/stopped-at.ts'
 
 setDefaultTimeout(120_000)
@@ -24,7 +30,10 @@ afterEach(async () => {
 async function site() {
   const folder = mkdtempSync(join(tmpdir(), 'job-look-'))
   closing.push(() => rmSync(folder, { recursive: true, force: true }))
-  const { h, close } = await contentSite({ sqliteFile: join(folder, 'site.sqlite') })
+  const { h, close } = await contentSite({
+    sqliteFile: join(folder, 'site.sqlite'),
+    cliTokens: true,
+  })
   closing.push(close)
   const { db } = h.server
   const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key
@@ -42,7 +51,11 @@ async function site() {
   })
   expect(made.status, await made.clone().text()).toBe(201)
 
-  const user = await new AuthStore(db).findUserByLogin('admin@example.com')
+  const user = await new AuthStore(db).findUserByLogin(ADMIN.username)
+  const groups = new UserGroupRepository(db)
+  const group = await groups.byAlias('admin')
+  if (!group) throw new Error('There is no group of administrators')
+  await groups.save({ ...group, permissions: [...group.permissions, CliTokenPermissions.Create] })
   const tokens = new CliTokens(db, { enabled: true, maxDays: 90 })
   const token = async (name: string) => {
     const issued = await tokens.issue(user?.id as number, name)
