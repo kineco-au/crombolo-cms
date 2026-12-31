@@ -28,6 +28,7 @@ import {
   type NodeSchemaState,
   type ValueIntake,
 } from '@crombolo/data'
+import { createBinTree } from './bin-tree.ts'
 
 /** The folder view's `orderBy`, as the listing sorts; anything else is sort order. */
 const COLLECTION_SORTS: Record<string, MediaSortField> = {
@@ -50,6 +51,11 @@ export function createMediaPort(
 ): MediaPort {
   const { workspace } = options
   const repo = new DocumentRepository(db, { ...options, kind: 'media' })
+  const bin = createBinTree(
+    db,
+    (...asked) => repo.trashed(...asked),
+    (...asked) => repo.siblings(...asked),
+  )
   const tree = async (rows: readonly NodeRow[]) => repo.treeItems(rows)
   const mediaTypes = new ContentTypeRepository(db, { kind: 'media' })
   const dataTypes = new DataTypeRepository(db)
@@ -132,9 +138,14 @@ export function createMediaPort(
       if (!window) return undefined
       return { ...window, items: await tree(window.items) }
     },
-    async recycleBin(parentKey, paging) {
-      const page = await repo.trashed(parentKey, paging.skip, paging.take)
+    async recycleBin(parentKey, paging, person) {
+      const page = await bin.page(parentKey, paging, person)
       return { total: page.total, items: await tree(page.items) }
+    },
+    async recycleBinSiblings(target, before, after, person) {
+      const window = await bin.siblings(target, before, after, person)
+      if (!window) return undefined
+      return { ...window, items: await tree(window.items) }
     },
     async items(keys) {
       const rows = await Promise.all(keys.map((key) => repo.nodes.byKey(key)))

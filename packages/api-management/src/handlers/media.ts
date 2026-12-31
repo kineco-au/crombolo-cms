@@ -468,7 +468,7 @@ export function registerMediaHandlers(
     if (!page) return problemResponse(invalidSkipTake())
     // Only root access reaches the recycle bin
     if (!mediaStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(null, page)
+    const result = await port.recycleBin(null, page, ctx.principal)
     return Response.json({ total: result.total, items: result.items.map(toMediaRecycleBinItem) })
   })
   router.handle('GetRecycleBinMediaChildren', async (ctx) => {
@@ -478,7 +478,7 @@ export function registerMediaHandlers(
     if (!parentId)
       return problemResponse(problemDetails({ title: 'parentId is required', status: 400 }))
     if (!mediaStart(ctx).root) return Response.json({ total: 0, items: [] })
-    const result = await port.recycleBin(parentId, page)
+    const result = await port.recycleBin(parentId, page, ctx.principal)
     return Response.json({ total: result.total, items: result.items.map(toMediaRecycleBinItem) })
   })
   router.handle('GetRecycleBinMediaSiblings', async (ctx) => {
@@ -486,10 +486,11 @@ export function registerMediaHandlers(
     if (!target)
       return problemResponse(problemDetails({ title: 'target is required', status: 400 }))
     if (!mediaStart(ctx).root) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
-    const window = await port.treeSiblings(
+    const window = await port.recycleBinSiblings(
       target,
       Number(ctx.url.searchParams.get('before') ?? 0),
       Number(ctx.url.searchParams.get('after') ?? 0),
+      ctx.principal,
     )
     if (!window) return problemResponse(notFound('The media item could not be found'))
     return Response.json({
