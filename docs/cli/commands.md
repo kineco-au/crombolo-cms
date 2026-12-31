@@ -8044,7 +8044,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 | `run` | string | The run id: `crombolo site runs` lists them. |
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--last` | boolean | Revert the newest import not yet reverted. |
-| `--resolve` | string[] | Answer a finding: <key>=discard\|skip. |
+| `--resolve` | string[] | Answer a finding, by its item’s key or its file’s path: <key>=discard\|skip. |
 | `--resolve-all` | string | Answer every finding the same way. One of `discard`, `skip`. |
 | `--force` | boolean | Revert over changes made since the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |

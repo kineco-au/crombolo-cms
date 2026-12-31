@@ -185,7 +185,7 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.119.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
-| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
+| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | in progress | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
 | `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | ready | — |

@@ -338,6 +338,21 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
 
+- **An undo of an import puts back the files the import wrote, and no others (1139).** `crombolo site revert` put back whole folders. A template, type or style saved after the import went back to before it, and one made since was lost, with nothing said. The same went for code an import installed. Now:
+  - Files the import didn't write stay as they are. A type made since stays, and so does one the import brought that an item made since uses.
+  - A file the import wrote that was changed since is asked about by name. `--resolve <path>=skip` keeps it, and `--resolve <path>=discard` puts back the one from before the import. `package.json` and its `bun.lock` are one question.
+  - `--resolve` and `--resolve-all` work on a hosted site too, with `--profile`. They were ignored there.
+  - An undo that would leave types the site can't take is refused first, with nothing changed. One that can't bring them in line at the end says so, and is finished later. It said it was done before.
+  - Removing an extension with its content leaves what was changed since, and names it.
+  - `files` has the paths left as `filesKept`, with `-o json`.
+
+  No migration and no new command. `docs/content-transfer.md`, "Files changed since".
+
+  *Upgrading:*
+  - A script that undoes an import may be asked about a file where it wasn't before. Answer with `--resolve` or `--resolve-all`.
+  - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
+  - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
+
 ### Hosting and upgrades
 
 - **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.

@@ -898,6 +898,8 @@ outstanding:
 | `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
 | `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
 | `media-file-changed-since` | person | a media item has another file, under the address the import put its own at (story `1140`). `--resolve <key>=discard` puts the earlier one back, and `skip` leaves the item and its file. Answered with `edited-since` where both are asked |
+| `file-changed-since` | person | a file of the site the import wrote was changed, deleted or made again since (story `1139`). `--resolve <path>=discard` puts back what was there before the import, `--resolve <path>=skip` leaves it as it is |
+| `types-not-taken` | blocking | the site can't take the types as the undo would leave their files, for instance as a type made since needs one it takes away (story `1139`). `--resolve <path>=skip` keeps a file that is needed |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
@@ -906,7 +908,7 @@ else in it stays, and what the run put in it goes by itself.
 **A type the run removed** comes back with the files, which are put back after the content. So the definitions the undo will put back
 are first tried in a transaction that is not kept (`typesReverted` in `packages/server/src/bundle-install.ts`), and `type-gone` is asked
 of the types they leave. Where the site can't take them, the undo is refused with nothing changed. They go back whatever
-their version while the definitions are still those the run left. Without the files, as for a change of people, it is asked of
+their version while the site's files are the definitions the database has, or those are still what the run left. Without the files, as for a change of people, it is asked of
 the types there now.
 
 `children-added` counts only what *somebody else* put there. The run's own
@@ -923,6 +925,26 @@ Where words are kept, one changed since stays in what it is in now. If that woul
 hash of what the import, or the last undo of it, put there (`media.json`), to tell what came since. A run of a release before 0.118.0 has none. It takes the files the item names now for its own, asks nothing, and
 otherwise puts its file back. On a hosted site `--force` puts it back. Uninstalling an extension asks nothing, and leaves a file that came since.
 
+### Files changed since
+
+An undo puts back the files its run wrote and removes those it made. Every other file of the site stays as it is, one saved or made
+since among them (story `1139`; `packages/server/src/written-files.ts` and `revert-files.ts`).
+
+- **The run's folder says what it wrote** (`written.json`): each file by its path in the site, with the hash of what was there and of what
+  the run left, the site's folders and its code apart. An undo writes there what it put back, so undoing that goes by the same rules.
+- **A file that is as the run left it** goes back without a question. One that isn't is asked about (`file-changed-since`), by its path:
+  `components/blog/card.tsx`, `stylesheets/site.css`, `public/logo.png`. `package.json` and its `bun.lock` are one question, under `package.json`.
+- **`--resolve-all`** answers for those asked about. A file named with `--resolve <path>=skip` stays even where it wasn't. A hosted site takes the
+  same answers, and `--force` discards what nothing else answers for.
+- **`schema/schema.ts`** whose version alone was raised since, as saving a type does, stays without a question.
+- **A type is retired only with its file.** The file of a type the import brought stays where an item made since uses it, in a page or a block, with the
+  definitions it imports. The undo names them.
+- **Where the types can't be taken in at the end,** as when a type file was broken meanwhile, the undo says so and isn't finished. It is finished as one cut short is.
+- **Removing an extension with its content** asks nothing. It leaves what was changed since, and names it.
+
+**An import made before 0.118.0** kept no hashes. What it left of a file is read from its change, where that holds the file: types, templates, styles and scripts.
+A file its change lists by name alone, a public file or code, is asked about whenever it differs from what was there before the import, and removing an extension puts those back.
+
 ### Cut short
 
 The content goes back in one transaction, and the files, types, dictionary, code and media files after it. A server or a command
@@ -934,9 +956,9 @@ does that too, before it looks for a run to undo.
   and deleted once all of it is back.
 - **The folder of the import says how far it got** (`reverting.json`). Each step can be done twice, so one that was done and not noted
   is done again. The answers a revert goes by, such as which words to keep, are kept there too, as they can't be told once some of it is back.
-- **What was changed after the undo asked stays,** whatever the answer was, as nobody was asked of it (story `1140`). The dictionary and the hash of each media file as they were then are in the folder
-  (`asked-<id>.json`, named by the note), and what differs once the undo gets there is left as it is. Its answer names each, as `wordsKept` and `mediaKept`, and so does the log of a server that finishes it as it starts.
-  One cut short by 0.117.0 kept neither, and finishes as it did.
+- **What was changed after the undo asked stays,** whatever the answer was, as nobody was asked of it (story `1140`). The dictionary and the hash of each file as they were then are in the folder
+  (`asked-<id>.json`, named by the note), and what differs once the undo gets there is left as it is. Its answer names each, as `wordsKept`, `mediaKept` and `filesKept`, and so does the log of a server that finishes it as it starts.
+  One cut short by 0.117.0 kept none of that. It finishes as it did where it had begun to move the site's folders, and else leaves the files changed since.
 - **The schema lock is held** from before the content goes back until the types and words are, so a server that starts meanwhile waits and then
   finds nothing to finish. Code and media files follow without it, as installing the site's packages can take minutes.
 - **Where the import's folder isn't on a server,** as on one of several with its own disk, that server says so in its log and leaves it for the one that has it.
@@ -1480,8 +1502,9 @@ into the file, as it already did for properties, so two sites whose types were
 created separately can replace one another.
 
 **Reverting** (`site revert <run>`) puts the content back as for any import —
-recycled nodes come out of the bin — then swaps the folders back, re-syncs the
-schema and restores the dictionary as the run found it (`revertSections`). What
+recycled nodes come out of the bin — then puts back the files it changed
+("Files changed since"), re-syncs the schema and
+restores the dictionary as the run found it (`revertSections`). What
 `--replace-all` deleted is not in a run; it is in the backup taken first.
 
 **Starting from a file.** `start --from <file>` refuses in a folder that already
