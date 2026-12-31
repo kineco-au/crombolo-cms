@@ -12,7 +12,7 @@ setDefaultTimeout(90_000)
 afterEach(closeSites)
 
 const HOUR = 60 * 60 * 1000
-const later = (hours: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + hours * HOUR)
+const _later = (hours: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + hours * HOUR)
 const rule = (page: string) => ({
   loginNode: page,
   errorNode: page,
@@ -157,15 +157,12 @@ for (const way of WAYS)
       })
 
     for (const type of ['plain', 'quote', 'photo'] as const)
-      test(`a field and a time the file lacks stay (${type})`, async () => {
+      test(`a field the file lacks stays (${type})`, async () => {
         const s = await importingSite(way)
         const key = await s.make(type, { name: 'Item', title: 'From the file' })
         const file = await s.file()
         await s.save(key, { title: 'Edited', intro: 'Written here' })
-        if (type !== 'photo') {
-          await s.publish(key)
-          await s.schedule(key, later(24))
-        }
+        if (type !== 'photo') await s.publish(key)
         await s.take(file)
         expect(await s.draft(key)).toEqual({
           name: 'Item',
@@ -174,24 +171,16 @@ for (const way of WAYS)
         })
         if (type === 'photo') return
         expect(await s.served(key)).toEqual(await s.draft(key))
-        expect(await s.times(key)).toEqual([
-          { culture: null, publishTime: null, unpublishTime: later(24).toISOString() },
-        ])
       })
 
     for (const type of ['localised', 'banner', 'poster'] as const)
-      test(`a language the file lacks stays, live where it was, with its times (${type})`, async () => {
+      test(`a language the file lacks stays, live where it was (${type})`, async () => {
         const s = await importingSite(way)
         const key = await s.make(type, { name: 'Item', title: 'From the file' })
-        if (type !== 'poster') await s.schedule(key, later(24), EN)
         const file = await s.file()
         await s.save(key, { name: 'Objet', title: 'En français', intro: 'Ici' }, FR)
         await s.save(key, { title: 'Edited' }, EN)
-        if (type !== 'poster') {
-          await s.publish(key, [EN, FR])
-          await s.schedule(key, later(48), EN)
-          await s.schedule(key, later(72), FR)
-        }
+        if (type !== 'poster') await s.publish(key, [EN, FR])
         await s.take(file)
         const whole = {
           [`name@${EN}`]: 'Item',
@@ -204,10 +193,6 @@ for (const way of WAYS)
         if (type === 'poster') return
         expect((await s.live(key)).sort()).toEqual([EN, FR])
         expect(await s.served(key)).toEqual(whole)
-        expect((await s.times(key)).map((t) => [t.culture, t.unpublishTime]).sort()).toEqual([
-          [EN, later(24).toISOString()],
-          [FR, later(72).toISOString()],
-        ])
       })
 
     test('a file that says who may see a page still says it', async () => {
@@ -252,20 +237,6 @@ for (const way of WAYS)
       if (!result.staged) return
       const again = await s.take(file, { replace: 'replace' }, true)
       expect(again.notes).toHaveLength(2)
-    })
-
-    test('a replace takes the times of a language the file has none for', async () => {
-      const s = await importingSite(way)
-      const key = await s.make('localised', { name: 'Item', title: 'From the file' })
-      await s.save(key, { name: 'Objet', title: 'En français' }, FR)
-      await s.publish(key, [EN, FR])
-      await s.schedule(key, later(24), EN)
-      const file = await s.file()
-      await s.schedule(key, later(72), FR)
-      await s.take(file, { replace: 'replace' })
-      expect(await s.times(key)).toEqual([
-        { culture: EN, publishTime: null, unpublishTime: later(24).toISOString() },
-      ])
     })
 
     test('a media item whose file says only who made it keeps who may see it', async () => {

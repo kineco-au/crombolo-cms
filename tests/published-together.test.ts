@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import {
   type ContentKind,
   type OperationsSite,
@@ -32,7 +31,7 @@ interface Item {
 }
 type Act = (item: Item, workspace: string, which: 0 | 1) => Promise<unknown>
 
-const inHours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
+const _inHours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString()
 
 const acts = (kind: ContentKind): Record<string, Act> => ({
   edit: ({ key }, ws, n) => s.change(kind, key, `Edited ${n}`, ws),
@@ -63,13 +62,6 @@ const acts = (kind: ContentKind): Record<string, Act> => ({
         'take down': ({ key }: Item, ws: string) =>
           s.ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, ws),
       }),
-  ...(kind === 'document'
-    ? {
-        // Kept from before a workspace went live whole, or brought by another site's.
-        time: ({ key }: Item, ws: string, n: 0 | 1) =>
-          timeHeldInWorkspace(s.db, ws, key, inHours(5 + n), null, 'unpublish'),
-      }
-    : {}),
 })
 
 /** What stands in the way of a publish; none where it can go. */
@@ -234,11 +226,8 @@ describe(`the dictionary (${dialectUnderTest}, story 967)`, () => {
 })
 
 describe(`what is accepted (${dialectUnderTest}, story 967)`, () => {
-  test('changed times, and changes to a page the one before deletes, go ahead once accepted', async () => {
-    for (const [one, two, accept] of [
-      ['time', 'time', 'schedule-changed'],
-      ['delete', 'edit', 'gone'],
-    ] as const) {
+  test('changes to a page the one before deletes go ahead once accepted', async () => {
+    for (const [one, two, accept] of [['delete', 'edit', 'gone']] as const) {
       const item = await itemOf('document')
       const keys = [await s.opened(), await s.opened()]
       await (acts('document')[one] as Act)(item, keys[0] as string, 0)

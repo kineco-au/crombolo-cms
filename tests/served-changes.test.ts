@@ -16,7 +16,6 @@ import {
   ChangeRepository,
   ContentTypeRepository,
   DbDate,
-  DocumentRepository,
   ExternalLoginRepository,
   externalLoginProvider,
   SiteFileRepository,
@@ -30,7 +29,6 @@ import {
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { noticeLink } from '../packages/server/src/served-api.ts'
 import {
   neededBy,
@@ -374,44 +372,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
 
     expect((await s.report(made.change)).status).toBe(200)
     expect(await s.announcedBy(() => s.publish())).toMatchObject({ needs: [] })
-  }, 30_000)
-
-  test('setting a schedule closes the change, raises the event, and carries the schedule', async () => {
-    aboutMain('1122')
-    const source = await site()
-    const at = '2031-05-01T09:00:00.000Z'
-    const said = await source.announcedBy(() =>
-      source.publish({ publishSchedules: [{ culture: null, schedule: { publishTime: at } }] }),
-    )
-    const change = await new ChangeRepository(source.db).byId(said.key as string)
-    expect(change?.closedAt).not.toBeNull()
-    const response = await source.bearer(
-      await source.h.bearer(),
-      `${PLUGIN}/changes/${change?.id}/bundle`,
-    )
-    expect(response.status, await response.clone().text()).toBe(200)
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    const sha = response.headers.get('crombolo-sha256') as string
-    const file = join(dirs[0] as string, 'scheduled.tgz')
-    writeFileSync(file, bytes)
-    const { change: bundle } = await unpackChange(file)
-    expect(bundle.pages.find((p) => p.key === HOME)?.after?.schedule).toEqual([
-      { culture: null, publishTime: at, unpublishTime: null },
-    ])
-
-    await source.close()
-
-    const served = await site()
-    const applied = await served.bearer(await served.h.bearer(), `${PLUGIN}/changes`, {
-      method: 'PUT',
-      body: bytes as Uint8Array<ArrayBuffer>,
-      headers: { 'crombolo-sha256': sha, 'content-type': 'application/gzip' },
-    })
-    expect(applied.status, await applied.clone().text()).toBe(200)
-    const schedule = await new DocumentRepository(served.db).schedules(HOME)
-    expect(schedule.map((s) => ({ action: s.action, date: s.date.toISOString() }))).toEqual([
-      { action: 'Release', date: at },
-    ])
   }, 30_000)
 
   test('a named workspace’s merge is not passed on', async () => {

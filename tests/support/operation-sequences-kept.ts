@@ -1212,12 +1212,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: bin Item', 'Main: sort Newer', 'Main: undo step 1'],
   },
   {
-    name: 'carried: given a time in the bin (1150)',
-    trees: ['mixed'],
-    carried: true,
-    steps: ['Main: bin About', 'Main: time About'],
-  },
-  {
     name: 'carried: binned by itself out of the bin, taken while open (1150)',
     carried: true,
     trees: ['pages'],

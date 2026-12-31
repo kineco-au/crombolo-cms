@@ -244,13 +244,39 @@ describe('each action does the whole job, wherever Main takes it (story 785)', (
     const published = await s.ask(s.editor, 'publish', { page: key })
     expect(published).toMatchObject({ outcome: 'done', route: 'main', name: 'Hours' })
     expect((await s.doc(key))?.edited).toBe(false)
-    const at = new Date(Date.now() + 3_600_000).toISOString()
-    const scheduled = await s.ask(s.editor, 'schedule', { page: key, unpublishAt: at })
-    expect(scheduled.outcome).toBe('done')
-    expect((await new DocumentRepository(s.db).scheduleEntries(key))[0]?.unpublishTime).toBe(at)
     const down = await s.ask(s.editor, 'unpublish', { page: key })
     expect(down).toMatchObject({ outcome: 'done', route: 'main' })
     expect((await s.doc(key))?.published).toBe(false)
+    expect(await s.openWorkspaces()).toEqual([])
+  }, 60_000)
+
+  test('a page has no time of its own, whichever way one is asked for (story 1122)', async () => {
+    const s = await site({ workspaceOnly: false })
+    const key = await s.page('Hours')
+    const at = new Date(Date.now() + 3_600_000).toISOString()
+    const before = await s.doc(key)
+    for (const [path, body] of [
+      ['schedule', { page: key, publishAt: at }],
+      ['publish', { page: key, publishAt: at }],
+      ['publish', { page: key, unpublishAt: at }],
+      ['publish', { page: key, schedules: [{ culture: null, publishAt: at, unpublishAt: null }] }],
+    ] as const)
+      for (const dryRun of [true, false]) {
+        const answer = await s.editor.post(`${BACKOFFICE}/crombolo/api/publishing/${path}`, {
+          ...body,
+          dryRun,
+        })
+        expect(answer.status, path).toBe(409)
+        expect(await answer.json()).toEqual({
+          message: 'A page has no time of its own. Schedule the workspace.',
+        })
+      }
+    const byApi = await s.editor.put(`${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null, schedule: { publishTime: at } }],
+    })
+    expect(byApi.status).toBe(409)
+    expect(await byApi.text()).toContain('A page has no time of its own. Schedule the workspace.')
+    expect(await s.doc(key)).toEqual(before)
     expect(await s.openWorkspaces()).toEqual([])
   }, 60_000)
 
@@ -647,7 +673,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       values: s.newPage(page.child, s.noteType, page.parent),
     })
     expect(made.outcome, JSON.stringify(made)).toBe('done')
-    const at = new Date(Date.now() + 86_400_000).toISOString()
+    const _at = new Date(Date.now() + 86_400_000).toISOString()
     const typed = (key: string, name: string, text: string) => ({
       ...s.values(text, name),
       id: key,
@@ -674,15 +700,6 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
           page: key,
           send: false,
           values: typed(key, name, text),
-        })
-        expect(done.outcome, JSON.stringify(done)).toBe('done')
-      },
-      schedule: async (key, name, text) => {
-        const done = await s.ask(who, 'schedule', {
-          page: key,
-          send: false,
-          values: typed(key, name, text),
-          schedules: [{ culture: null, publishAt: at, unpublishAt: null }],
         })
         expect(done.outcome, JSON.stringify(done)).toBe('done')
       },
@@ -815,18 +832,6 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
         events: ['Document published', 'Document saved'],
         nodes: 1,
       },
-      schedule: {
-        audit: [
-          OPENED,
-          ['Save', 'Document', '<page>', THERE],
-          ['Publish', 'Document', '<page>', THERE],
-          ['Save', 'Document', '<page>', MERGED],
-          ['Publish', 'Document', '<page>', MERGED],
-          merge(1),
-        ],
-        events: ['Document saved'],
-        nodes: 1,
-      },
       descendants: {
         audit: [
           OPENED,
@@ -854,7 +859,6 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     for (const [does, text] of [
       ['aside', 'Set aside'],
       ['publish', 'Typed'],
-      ['schedule', 'Later'],
       ['descendants', 'All below'],
       ['unpublish', ''],
     ] as const) {

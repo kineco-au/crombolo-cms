@@ -24,10 +24,8 @@ import {
   ContentTypeRepository,
   currentSchemaState,
   DocumentRepository,
-  RedirectRepository,
 } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
-import { scheduleTimes } from '../packages/cli/src/support/publish.ts'
 import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -193,24 +191,6 @@ describe('the command line follows approvals', () => {
         },
       },
     ])
-  })
-})
-
-describe('scheduling from the command line', () => {
-  const at = '2030-01-01T09:00:00.000Z'
-  const until = '2030-02-01T09:00:00.000Z'
-
-  test('--at is when the command acts, --until when its opposite does', () => {
-    expect(scheduleTimes(true, { at, until })).toEqual({
-      publishTime: new Date(at),
-      unpublishTime: new Date(until),
-    })
-    // `content unpublish --at` takes the page down then; it once scheduled a publish.
-    expect(scheduleTimes(false, { at, until })).toEqual({
-      publishTime: new Date(until),
-      unpublishTime: new Date(at),
-    })
-    expect(scheduleTimes(false, { at })).toEqual({ publishTime: null, unpublishTime: new Date(at) })
   })
 })
 
@@ -463,39 +443,8 @@ describe('an older copy cannot overwrite a newer one (story 172)', () => {
   })
 })
 
-describe('the scheduled job', () => {
-  test('tracks a renamed page as an editor’s publish does, and records it as the schedule', async () => {
-    aboutMain('1122')
-    const { h, page, audit } = await site()
-    const home = await page('Home', null)
-    const about = await page('About', home)
-    const document = await h.json<Record<string, unknown>>(`${V1}/document/${about}`)
-    await h.put(`${V1}/document/${about}`, {
-      ...document,
-      variants: [{ culture: null, segment: null, name: 'About us' }],
-    })
-    const soon = new Date(Date.now() + 1000).toISOString()
-    expect(
-      (
-        await h.put(`${V1}/document/${about}/publish`, {
-          publishSchedules: [{ culture: null, schedule: { publishTime: soon } }],
-        })
-      ).status,
-    ).toBe(200)
-    await h.server.jobs.runScheduledPublishing(new Date(Date.now() + 60_000))
-    const redirects = await new RedirectRepository(h.server.db).byDocument(about, { take: 10 })
-    expect(redirects.items.map((r) => r.pattern)).toContain('/about')
-    expect((await audit(about)).find((e) => e.source === 'job')).toMatchObject({
-      action: 'Publish',
-      userName: 'The schedule',
-      detail: 'Scheduled',
-    })
-  })
-})
-
 describe('what an event announces', () => {
   test('the same webhooks, notifications and live events whoever made the change', () => {
-    expect(webhookFor({ type: 'scheduled', key: 'k' })).toBeUndefined()
     expect(webhookFor({ type: 'rolledBack', key: 'k', versionId: '1' })?.alias).toBe(
       'Crombolo.ContentRolledBack',
     )

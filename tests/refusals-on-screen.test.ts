@@ -206,8 +206,8 @@ describe('what a screen says of something to accept (story 920)', () => {
       ['It goes. Accept "x:a.b" or "x" to go ahead.', 'It goes.'],
       ['It goes. Accept "x" to go ahead', 'It goes.'],
       [
-        'Its schedule was changed. Accept "schedule-changed" to set it as the workspace has it.',
-        'Its schedule was changed.',
+        'Its order was changed. Accept "order-changed" to set it as the workspace has it.',
+        'Its order was changed.',
       ],
       ['One goes. Accept "x" to go ahead. Two goes.', 'One goes. Two goes.'],
       ['Accept it again to go on.', 'Accept it again to go on.'],

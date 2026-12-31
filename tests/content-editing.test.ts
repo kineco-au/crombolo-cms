@@ -372,128 +372,31 @@ describe('story 024 publishing a branch and past versions', () => {
   })
 })
 
-describe('story 024 scheduled publishing', () => {
-  test('a future publish time waits for the job; an unpublish time takes the page down later', async () => {
-    aboutMain('1122')
+describe('a page has no time of its own (story 1122)', () => {
+  test('one asked for is refused, to come or passed, up or down, and nothing changes', async () => {
     const { h, create } = await site()
     const home = await create('Home')
-    const inAnHour = new Date(Date.now() + 60 * 60_000)
-    const inADay = new Date(Date.now() + 24 * 60 * 60_000)
-    const scheduled = await h.put(`${V1}/document/${home}/publish`, {
-      publishSchedules: [
-        {
-          culture: null,
-          schedule: { publishTime: inAnHour.toISOString(), unpublishTime: inADay.toISOString() },
-        },
-      ],
-    })
-    expect(scheduled.status).toBe(200)
-    type Doc = {
-      variants: Array<{
-        state: string
-        scheduledPublishDate: string | null
-        scheduledUnpublishDate: string | null
-      }>
-    }
-    const before = await h.json<Doc>(`${V1}/document/${home}`)
+    const read = () => h.json<{ variants: object[] }>(`${V1}/document/${home}`)
+    const before = await read()
     expect(before.variants[0]).toMatchObject({
-      state: 'Draft',
-      scheduledPublishDate: inAnHour.toISOString(),
-      scheduledUnpublishDate: inADay.toISOString(),
-    })
-    expect((await h.call('/')).status).toBe(404)
-
-    // Nothing is due yet
-    expect((await h.server.jobs.runScheduledPublishing()).published).toEqual([])
-    const release = await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 1000))
-    expect(release.published).toEqual([home])
-    expect((await h.call('/')).status).toBe(200)
-    const live = await h.json<Doc>(`${V1}/document/${home}`)
-    expect(live.variants[0]).toMatchObject({
-      state: 'Published',
       scheduledPublishDate: null,
-      scheduledUnpublishDate: inADay.toISOString(),
+      scheduledUnpublishDate: null,
     })
-    // A schedule runs once
-    expect(
-      (await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 2000))).published,
-    ).toEqual([])
-
-    const expire = await h.server.jobs.runScheduledPublishing(new Date(inADay.getTime() + 1000))
-    expect(expire.unpublished).toEqual([home])
-    expect((await h.call('/')).status).toBe(404)
-  })
-
-  test('a page with a publish to come is flagged wherever it is listed (story 268)', async () => {
-    aboutMain('1122')
-    const { h, create } = await site()
-    const home = await create('Home')
-    const about = await create('About', home)
-    const other = await create('Other')
-    const inAnHour = new Date(Date.now() + 60 * 60_000)
-    await h.put(`${V1}/document/${about}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: inAnHour.toISOString() } }],
-    })
-    // Only coming down later is not a publish to come.
-    await h.put(`${V1}/document/${other}/publish`, {
-      publishSchedules: [
-        {
-          culture: null,
-          schedule: { unpublishTime: new Date(Date.now() + 86_400_000).toISOString() },
-        },
-      ],
-    })
-
-    type Flagged = {
-      id: string
-      flags: Array<{ alias: string }>
-      variants: Array<{ flags: Array<{ alias: string }> }>
+    for (const schedule of [
+      { publishTime: '2031-05-01T09:00:00Z' },
+      { publishTime: '2020-05-01T09:00:00Z' },
+      { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' },
+      { publishTime: 'soon' },
+    ]) {
+      const answer = await h.put(`${V1}/document/${home}/publish`, {
+        publishSchedules: [{ culture: null, schedule }],
+      })
+      expect(answer.status).toBe(409)
+      expect(await answer.text()).toContain(
+        'A page has no time of its own. Schedule the workspace.',
+      )
     }
-    const sign = [{ alias: 'Umb.ScheduledForPublish' }]
-    const flagged = (items: Flagged[]) =>
-      Object.fromEntries(items.map((i) => [i.id, [i.flags, i.variants[0]?.flags]]))
-
-    const children = await h.json<{ items: Flagged[] }>(
-      `${V1}/tree/document/children?parentId=${home}&skip=0&take=100`,
-    )
-    expect(flagged(children.items)).toEqual({ [about]: [sign, sign] })
-    const items = await h.json<Flagged[]>(`${V1}/item/document?id=${about}&id=${other}&id=${home}`)
-    expect(flagged(items)).toEqual({ [about]: [sign, sign], [other]: [[], []], [home]: [[], []] })
-    const collection = await h.json<{ items: Flagged[] }>(
-      `${V1}/collection/document/${home}?skip=0&take=100`,
-    )
-    expect(flagged(collection.items)).toEqual({ [about]: [sign, sign] })
-    const document = await h.json<Flagged>(`${V1}/document/${about}`)
-    expect([document.flags, document.variants[0]?.flags]).toEqual([sign, sign])
-
-    // The flag goes once the schedule has run.
-    await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 1000))
-    const after = await h.json<Flagged[]>(`${V1}/item/document?id=${about}`)
-    expect(flagged(after)).toEqual({ [about]: [[], []] })
-  })
-
-  test('publishing now clears a pending schedule; a bad date is refused', async () => {
-    aboutMain('1122')
-    const { h, create } = await site()
-    const home = await create('Home')
-    const later = new Date(Date.now() + 60 * 60_000).toISOString()
-    await h.put(`${V1}/document/${home}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: later } }],
-    })
-    await h.put(`${V1}/document/${home}/publish`, {
-      publishSchedules: [{ culture: null, schedule: null }],
-    })
-    const doc = await h.json<{ variants: Array<{ state: string; scheduledPublishDate: null }> }>(
-      `${V1}/document/${home}`,
-    )
-    expect(doc.variants[0]).toMatchObject({ state: 'Published', scheduledPublishDate: null })
-    expect(
-      (
-        await h.put(`${V1}/document/${home}/publish`, {
-          publishSchedules: [{ culture: null, schedule: { publishTime: 'soon' } }],
-        })
-      ).status,
-    ).toBe(400)
+    expect(await read()).toEqual(before)
   })
 })
 

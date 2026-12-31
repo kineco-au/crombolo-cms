@@ -175,7 +175,6 @@ describe('--merge from the command line (story 703)', () => {
           if (!found.ok) throw new Error(`${path} is not in Main`)
           return {
             published: (await docs.byKey(found.node.key))?.published === true,
-            schedule: await docs.scheduleEntries(found.node.key),
           }
         }),
       )
@@ -202,15 +201,8 @@ describe('--merge from the command line (story 703)', () => {
     ok(run('content', 'publish', '/Hours', '--to-main'))
   }, 120_000)
 
-  test('--at and --until merge a schedule; --descendants the pages below, a covered one refused (story 778)', async () => {
+  test('--descendants publishes the pages below, a covered one refused (story 778)', async () => {
     await as('editor@example.com')
-    const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString()
-    const until = new Date(Date.parse(at) + 3_600_000).toISOString()
-    ok(run('content', 'publish', '/Hours', '--to-main', '--at', at, '--until', until))
-    expect((await pages('/Hours'))[0]?.schedule).toEqual([
-      { culture: null, publishTime: at, unpublishTime: until },
-    ])
-
     ok(cli(here, ['content', 'new', '/Hours/Holidays', '--type', 'note'], base))
     expect((await pages('/Hours/Holidays'))[0]?.published).toBe(false)
     // It goes with the draft it holds in Main, which a merge otherwise asks about.

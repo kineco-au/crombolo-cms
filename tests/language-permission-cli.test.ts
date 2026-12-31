@@ -19,7 +19,6 @@ afterEach(async () => {
 const PAGE = `/Bulletin ${EN}`
 const ITEM = 'library:/Motto'
 const german = ['--culture', DE]
-const SOON = '2099-01-01T09:00'
 const ok = (ran: Ran) => {
   expect(ran.code, ran.out + ran.err).toBe(0)
   return ran.out
@@ -57,9 +56,7 @@ for (const [where, open] of Object.entries({
         content('publish', PAGE),
         content('publish', PAGE, '--dry-run'),
         content('publish', PAGE, '--descendants'),
-        content('publish', PAGE, '--at', SOON),
         content('unpublish', PAGE),
-        content('unpublish', PAGE, '--at', SOON),
         content('update', PAGE, '--publish'),
         content('publish', ITEM),
         content('publish', ITEM, '--dry-run'),
@@ -67,12 +64,6 @@ for (const [where, open] of Object.entries({
       ])
         refused(await run('german', ...args), args.join(' '))
       expect([await live(), await draft()]).toEqual(before)
-
-      ok(await run('admin', ...content('publish', PAGE, '--at', SOON)))
-      refused(await run('german', ...content('unschedule', PAGE)), 'unschedule')
-      expect(ok(await run('admin', ...content('unschedule', PAGE, '--dry-run')))).toContain(
-        new Date(SOON).toISOString(),
-      )
 
       const there = ['--workspace', 'Spring']
       refused(await run('german', ...content('unpublish', PAGE, ...there)), 'there')
@@ -87,8 +78,6 @@ for (const [where, open] of Object.entries({
       await withItem(place)
       for (const args of [
         content('publish', PAGE, ...german),
-        content('publish', PAGE, ...german, '--at', SOON),
-        content('unschedule', PAGE),
         content('unpublish', PAGE, ...german),
         content('unpublish', ITEM, ...german),
         content('publish', ITEM, ...german),

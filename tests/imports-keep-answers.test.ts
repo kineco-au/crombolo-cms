@@ -111,7 +111,7 @@ for (const way of WAYS)
       expect(await s.live(key)).toEqual([])
     })
 
-    test('one kept but for a field keeps who may see it, its times and that it is down', async () => {
+    test('one kept but for a field keeps who may see it and that it is down', async () => {
       const s = await importingSite(way)
       const login = await s.make('plain', { name: 'Login' })
       const pages = [
@@ -126,15 +126,12 @@ for (const way of WAYS)
           memberGroups: ['Gold'],
           memberUserNames: [],
         })
-      await s.schedule(up, new Date('2031-01-01T00:00:00Z'))
       const file = await s.file()
       for (const key of pages) {
         await s.access.remove(key)
         await s.save(key, { title: 'Here' })
         await s.publish(key)
       }
-      const until = new Date('2032-02-02T00:00:00Z')
-      await s.schedule(up, until)
       await s.unpublish(down)
       await s.take(file, {
         resolveAll: 'keep-local',
@@ -146,9 +143,6 @@ for (const way of WAYS)
       }
       expect((await s.served(up))?.title).toBe('File')
       expect(await s.live(down)).toEqual([])
-      expect(
-        (await s.times(up)).map((t) => new Date(t.unpublishTime as string).toISOString()),
-      ).toEqual([until.toISOString()])
     })
 
     test('a replace leaves what an answer keeps, or leaves out', async () => {

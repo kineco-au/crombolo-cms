@@ -28,7 +28,6 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -460,23 +459,6 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
     // Live and unseen, as before it was changed, until the one above it is.
     expect(await s.docs().byKey(child)).toMatchObject({ published: true, edited: false })
     expect((await s.docs().byKey(parent))?.published).toBe(false)
-  }, 60_000)
-
-  test('a page with a time of its own waits for it, and is said as scheduled', async () => {
-    const s = await site()
-    const ws = await s.opened()
-    const at = { workspace: ws }
-    const offers = await s.page('Offers', at)
-    const publishTime = new Date(Date.now() + 3_600_000).toISOString()
-    await timeHeldInWorkspace(s.h.server.db, ws, offers, publishTime)
-    expect((await s.plan(ws)).pages).toEqual([
-      expect.objectContaining({ name: 'Offers', publish: null, scheduled: { cultures: null } }),
-    ])
-    await s.merge(ws)
-    expect((await s.docs().byKey(offers))?.published).toBe(false)
-    expect((await s.docs().schedules(offers)).map((e) => e.date.toISOString())).toEqual([
-      publishTime,
-    ])
   }, 60_000)
 
   test('several workspaces merged as one follow the same rule', async () => {

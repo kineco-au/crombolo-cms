@@ -236,18 +236,6 @@ describe(`used by, and suggestions, on a site (${dialectUnderTest})`, () => {
     expect(group.out + group.err).not.toContain('Secret')
   })
 
-  test('unscheduling a branch in a workspace names no page below they may not open', async () => {
-    const at = new Date(Date.now() + 86_400_000).toISOString()
-    await site.ok('content', 'publish', '/Home/News/Branch/Kept', '--at', at)
-    const branch = [keys['/Home/News/Branch'] as string, '--descendants', '--workspace', 'Later']
-    const asked = async (as?: string) =>
-      JSON.parse(
-        ok(await site.runAs(as ?? site.token, 'content', 'unschedule', ...branch, ...json)),
-      ) as { scheduledInMain: Array<{ name: string }> }
-    expect((await asked()).scheduledInMain.map((one) => one.name)).toEqual(['Kept'])
-    expect((await asked(token)).scheduledInMain).toEqual([])
-  })
-
   test('finding and showing pages asks for the Pages section', async () => {
     const like = await new UserGroupRepository(site.db).byAlias('admin')
     const without = await site.person('site-only', {

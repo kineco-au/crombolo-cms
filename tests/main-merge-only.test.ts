@@ -750,32 +750,18 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     return answer
   }
 
-  test('a schedule merged into Main publishes and takes down there, recorded as any merge is', async () => {
+  test('one publish of a page’s workspace is recorded as any is', async () => {
     const s = await site({ workspaceOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
     const space = await s.workspace('Hours')
-    const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-    const later = new Date(soon.getTime() + 3_600_000)
     await work(s, space, hours, {
       template: null,
       values: s.values('Mon–Fri 8:00–20:00'),
       variants: [{ culture: null, segment: null, name: 'Hours' }],
     })
-    const { db, schema } = s.admin.server
-    // As one held from before story 788, or brought from another site.
-    const { id } = (await new WorkspaceRepository(db).byKey(space)) as { id: number }
-    await new DocumentRepository(db, { workspace: id }).setSchedule(hours, [
-      { culture: null, publishTime: soon, unpublishTime: later },
-    ])
-    const docs = new DocumentRepository(db, { nodeState: schema.nodeState })
-    expect(await docs.scheduleEntries(hours)).toEqual([])
     const merged = await s.call(s.admin, 'POST', `${WORKSPACES}/${space}/publish`, { accept: [] })
     expect(merged.status, await merged.clone().text()).toBe(200)
     const done = (await merged.json()) as { changeId: string }
-    expect(await docs.scheduleEntries(hours)).toEqual([
-      { culture: null, publishTime: soon.toISOString(), unpublishTime: later.toISOString() },
-    ])
-
     // Recorded as a merge made by hand is.
     const change = await new ChangeRepository(s.admin.server.db).byId(done.changeId)
     expect(change?.workspaceKey).toBe(space)
@@ -799,11 +785,6 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
         )
         .filter((e) => e.alias === 'Crombolo.WorkspacePublished' && e.key === space),
     ).toHaveLength(1)
-
-    await s.admin.server.jobs.runScheduledPublishing(new Date(soon.getTime() + 1000))
-    expect(await published(s, hours)).toBe(true)
-    await s.admin.server.jobs.runScheduledPublishing(new Date(later.getTime() + 1000))
-    expect(await published(s, hours)).toBe(false)
   }, 60_000)
 
   test('unpublish reaches Main in one merge; who may not is told so', async () => {

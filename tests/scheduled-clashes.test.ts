@@ -608,27 +608,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
   })
 
-  test('a page of Main’s going live at its own time is let through, and the scheduler told', async () => {
-    aboutMain('1119')
-    const s = await site()
-    const { page, key } = await sale(s)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
-    const timed = {
-      publishSchedules: [{ culture: null, schedule: { publishTime: inHours(2).toISOString() } }],
-    }
-    const set = (headers = {}) =>
-      s.admin.call(`${V1}/document/${page}/publish`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify(timed),
-      })
-    await inTheWay(await set())
-    await s.ok(await set(GO))
-    await s.admin.server.jobs.runScheduledPublishing(after(inHours(2)))
-    expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
-    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-  })
-
   test('made as the scheduled one is being published, neither order loses a value unsaid', async () => {
     aboutMain('1119')
     const s = await site()

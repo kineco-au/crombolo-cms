@@ -155,9 +155,6 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       ['content', 'publish', '/Home', '--to-main', ...json],
       ['content', 'publish', '/Gone'],
       ['content', 'publish', '/Home', '--at', 'soon'],
-      ['content', 'publish', '/Home', '--at', '2098-01-04T09:00:00Z', '--descendants'],
-      ['content', 'unschedule', '/Home', '--dry-run'],
-      ['content', 'unschedule', '/Home', '--descendants', ...json],
       ['content', 'unschedule', '/Home'],
       ['content', 'unpublish', '/Home/Press', '--dry-run', ...json],
       ['content', 'unpublish', '/Home/Press'],
@@ -325,10 +322,6 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
     )
     expect(saved).toMatchObject({ path: '/Start', name: 'Start', published: true })
     expect(saved.publishedToMain).toMatchObject({ workspace: expect.any(String) })
-    const later = ['--at', '2098-01-04T09:00:00Z']
-    expect((await hosted.ok('content', 'publish', '/Start', '--to-main', ...later)).out).toContain(
-      'publish 2098-01-04T09:00:00.000Z',
-    )
     expect(await hosted.workspaces()).toEqual(['Next'])
   })
 
@@ -344,11 +337,9 @@ describe(`content commands on a hosted site (${dialectUnderTest})`, () => {
       ['content', 'publish', '/Home', '--without-approval'],
       ['content', 'publish', '/Home', '--reason', 'x'],
       ['content', 'update', '/Home', '--set', 'title=x', '--publish'],
-      ['content', 'publish', '/Home', '--at', '2098-01-04T09:00:00Z'],
       ['content', 'publish', '/Home', '--without-approval', '--reason', 'Åbning i dag'],
       ['content', 'delete', '/Home'],
       ['content', 'unpublish', '/Home', '--workspace', 'Down'],
-      ['content', 'unschedule', '/Home'],
     ])
     expect((await folder('content', 'publish', '/Home')).code).not.toBe(0)
     expect(JSON.stringify(await hosted.audit())).toContain('Åbning i dag')

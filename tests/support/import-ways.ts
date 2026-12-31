@@ -436,9 +436,6 @@ export async function importingSite(way: Way) {
     remove: (key: string) => writing(() => of(key).delete(key)),
     unpublish: (key: string, cultures: string[] | null = null) =>
       writing(() => of(key).unpublish(key, cultures)),
-    schedule: (key: string, unpublishTime: Date, culture: string | null = null) =>
-      writing(() => of(key).setSchedule(key, [{ culture, publishTime: null, unpublishTime }])),
-    times: (key: string) => of(key).scheduleEntries(key),
     draft: async (key: string) => read((await of(key).byKey(key)) ?? null),
     /** What visitors are given of it, or null. */
     served: async (key: string) => {

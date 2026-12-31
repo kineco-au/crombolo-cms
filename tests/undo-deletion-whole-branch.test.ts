@@ -229,8 +229,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       expect((await s.read<{ isTrashed: boolean }>(`/document/${key}`)).isTrashed).toBe(true)
   })
 
-  test('a page below has its rule and hostname back as the one at the top has, and no schedule', async () => {
-    aboutMain('1122')
+  test('a page below has its rule and hostname back as the one at the top has', async () => {
     const top = await s.make('document', s.fresh('Top'))
     await live(top)
     const below = await s.make('document', s.fresh('Below'), top)
@@ -239,7 +238,6 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
     await live(login)
     const group = s.fresh('Group')
     await s.ok('POST', '/member-group', { name: group })
-    const unpublishTime = new Date(Date.now() + 86_400_000).toISOString()
     for (const key of [top, below]) {
       await s.ok('PUT', `/document/${key}/domains`, {
         defaultIsoCode: null,
@@ -251,26 +249,18 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
         loginDocument: { id: login },
         errorDocument: { id: login },
       })
-      await s.ok('PUT', `/document/${key}/publish`, {
-        publishSchedules: [{ culture: null, schedule: { unpublishTime } }],
-      })
     }
     const has = async (key: string) => ({
       domains: (await s.read<{ domains: unknown[] }>(`/document/${key}/domains`)).domains.length,
       rule: await s.status(`/document/${key}/public-access`),
-      times: (
-        await new DocumentRepository(s.db, {
-          nodeState: s.h.server.schema.nodeState,
-        }).schedules(key)
-      ).length,
     })
-    expect(await has(below)).toEqual({ domains: 1, rule: 200, times: 1 })
+    expect(await has(below)).toEqual({ domains: 1, rule: 200 })
     const change = await WAYS['by a workspace’s publish']?.go('document', top)
     const { notBack } = await undo(change as string, 'in Main')
     const now = await has(top)
-    expect(now).toEqual({ domains: 1, rule: 200, times: 0 })
+    expect(now).toEqual({ domains: 1, rule: 200 })
     expect(await has(below)).toEqual(now)
-    expect(notBack.map(({ what }) => what)).toEqual(['schedule', 'schedule'])
+    expect(notBack).toEqual([])
   })
 
   test('edited in the workspace that deletes the one above it, it comes back as it was before', async () => {

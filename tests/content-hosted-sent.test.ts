@@ -42,7 +42,6 @@ const CHANGES: string[][] = [
   ['content', 'publish', '/Home', '--to-main'],
   ['content', 'publish', '/Home', '--dry-run'],
   ['content', 'unpublish', '/Home'],
-  ['content', 'unschedule', '/Home'],
   ['content', 'bring-back', '/Home', '--workspace', 'W'],
   ['content', 'block', 'add', ...block, '--type', 'highlight'],
   ['content', 'block', 'move', ...block, 'one', '--first'],
@@ -168,7 +167,7 @@ describe(`who a content command acts as on a hosted site (${dialectUnderTest})`,
       const dry = args.filter((arg) => arg !== '--yes')
       const ran = await site.run(...dry, '--dry-run')
       expect(ran.code, args.join(' ') + ran.err).toBe(0)
-      const placed = /^(update|copy|move|sort|delete|unschedule|new)$/.test(args[1] ?? '')
+      const placed = /^(update|copy|move|sort|delete|new)$/.test(args[1] ?? '')
       if (placed && args[0] !== 'dictionary') {
         const into = await site.run(...dry, '--dry-run', '--workspace', 'Dry')
         expect(into.code, args.join(' ') + into.err).toBe(0)

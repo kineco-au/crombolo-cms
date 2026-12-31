@@ -100,10 +100,6 @@ describe('start folders', () => {
             cultures: [],
           }),
       ],
-      [
-        'unschedule',
-        () => commands.unscheduleContent(them, { ref: out, descendants: false, cultures: [] }),
-      ],
       ['bring back', () => commands.bringBack(them, { ref: out, cultures: [] })],
       [
         'block add',

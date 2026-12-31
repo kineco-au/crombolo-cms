@@ -54,7 +54,6 @@ describe('the command line on the publishing request (story 785)', () => {
       const docs = new DocumentRepository(db)
       return {
         published: (await docs.byKey(found.node.key))?.published === true,
-        schedule: await docs.scheduleEntries(found.node.key),
       }
     })
   const workspaces = () =>

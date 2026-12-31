@@ -11,7 +11,7 @@ import { writeToMain } from './support/main-writes.ts'
 
 const ROOT = join(import.meta.dir, '..')
 /** The stories that take away a change made straight to Main, or what is done with a draft there. */
-const TAKEN_ON = ['1119', '1120', '1122', '1123', '1124']
+const TAKEN_ON = ['1119', '1120', '1123', '1124']
 
 const open: Harness[] = []
 afterEach(async () => {

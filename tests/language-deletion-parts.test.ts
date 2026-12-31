@@ -5,13 +5,7 @@
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { SchemaWorkflow } from '@crombolo/core'
-import {
-  ApprovalRepository,
-  DocumentRepository,
-  TranslationRepository,
-  WorkspaceRepository,
-} from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
+import { ApprovalRepository, TranslationRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import {
@@ -32,7 +26,7 @@ const FROM = "from '@crombolo/crombolo/schema'"
 
 interface View {
   seen: string
-  use: { schedules: number }
+  use: object
   heldBy: Array<{ name: string; state: string }>
 }
 
@@ -332,25 +326,12 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
     expect(kept).toEqual([])
   })
 
-  test('an open workspace’s schedules, Main’s as it found them, and staged changes lose it', async () => {
-    aboutMain('1122')
+  test('an open workspace’s staged changes lose it, a time from before 0.118.0 with them', async () => {
     const s = await site()
     const page = await s.page([EN, FR])
-    await s.publish(page, [EN, FR], later(48))
+    await s.publish(page, [EN, FR])
     const workspace = await s.workspace()
     const id = await s.idOf(workspace)
-    // As a workspace of an earlier release holds one: this one schedules a workspace whole.
-    await new DocumentRepository(s.db, {
-      nodeState: s.h.server.schema.nodeState,
-      workspace: id,
-    }).setSchedule(
-      page,
-      [EN, FR].map((culture) => ({
-        culture,
-        publishTime: null,
-        unpublishTime: new Date(later()),
-      })),
-    )
     const repo = new WorkspaceRepository(s.db)
     const entry = (culture: string) => ({ culture, publishTime: later(), unpublishTime: null })
     const change = (cultures: string[]) => ({
@@ -372,24 +353,6 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
     const staged = (await repo.byKey(workspace))?.stagedChanges?.[0]
     expect(staged?.schedules?.[0]?.entries.map((e) => e.culture)).toEqual([EN])
     expect(staged?.bases?.[page]).toEqual(change([EN]).bases[page] as Record<string, unknown>)
-    const base = await s.db.q
-      .selectFrom('workspace_schedule')
-      .select('base')
-      .where('workspace_id', '=', id)
-      .execute()
-    expect(
-      base.map((r) => (JSON.parse(r.base) as Array<{ culture: string }>).map((e) => e.culture)),
-    ).toEqual([[EN]])
-    const times = await s.db.q
-      .selectFrom('content_schedule')
-      .select('workspace_id')
-      .where('node_id', 'in', (eb) =>
-        eb.selectFrom('node').select('id').where('unique_id', '=', page.toLowerCase()),
-      )
-      .execute()
-    expect(
-      times.map((t) => (t.workspace_id === null ? null : Number(t.workspace_id))).sort(),
-    ).toEqual([id, null].sort())
     await s.done(await s.send('POST', `${WORKSPACES}/${workspace}/publish`, { accept: [] }))
   })
 
@@ -410,10 +373,9 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
   })
 
   test('a scheduled workspace with nothing in it goes live still, on Main without it', async () => {
-    aboutMain('1122')
     const s = await site()
     const [home, moving] = [await s.page([EN, FR]), await s.page([EN])]
-    await s.publish(home, [EN, FR], later(48))
+    await s.publish(home, [EN, FR])
     const workspace = await s.workspace('English')
     await s.page([EN], { parent: home, workspace })
     await s.done(
@@ -423,14 +385,11 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
     await s.done(await s.send('POST', `${WORKSPACES}/${workspace}/publish`, { at }))
     const main = async () => (await new WorkspaceRepository(s.db).byKey(workspace))?.goLive?.main
     const items = Object.values((await main())?.items ?? {})
-    expect(items.some((i) => i.cultures.includes(FR) && i.schedule)).toBe(true)
+    expect(items.some((i) => i.cultures.includes(FR))).toBe(true)
     expect((await s.look()).heldBy).toEqual([])
     await s.deleteFrench()
     const after = Object.values((await main())?.items ?? {})
     expect(after.flatMap((i) => i.cultures)).not.toContain(FR)
-    expect(
-      after.flatMap((i) => (i.schedule ? (JSON.parse(i.schedule) as unknown[]) : [])),
-    ).toHaveLength(1)
     const ran = await s.h.server.runScheduledWorkspaces(new Date(Date.parse(at) + 1000))
     expect(ran.published).toEqual([workspace])
   })

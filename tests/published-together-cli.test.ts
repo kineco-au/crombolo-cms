@@ -2,7 +2,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 
 let site: HostedContent
 beforeAll(async () => {
@@ -71,7 +70,7 @@ test('a release says what one of its workspaces changes of the other, to accept 
     items: Array<{ id: string; variants: Array<{ name: string }> }>
   }>(`${V1}/tree/document/root?skip=0&take=10`)
   const pages = items.map((i) => i.id)
-  const first = items.find((i) => i.variants[0]?.name === 'First')?.id as string
+  const _first = items.find((i) => i.variants[0]?.name === 'First')?.id as string
   const keys: string[] = []
   for (const [n, name] of ['Spring', 'Sale'].entries()) {
     const answer = await site.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name })
@@ -87,15 +86,15 @@ test('a release says what one of its workspaces changes of the other, to accept 
       }),
     })
     expect(sorted.status, await sorted.clone().text()).toBe(200)
-    const at = new Date(Date.now() + (n + 50) * 3_600_000)
-    await timeHeldInWorkspace(site.db, key, first, at, null, 'unpublish')
   }
+  await ok('content', 'new', '/First/Below', '--type', 'contentPage', '--workspace', 'Spring')
+  await ok('content', 'delete', '/First', '--workspace', 'Sale')
   await ok('release', 'new', 'Launch', '--add', 'Spring,Sale')
   const publish = ['release', 'publish', 'Launch']
   const refused = await site.run(...publish, '--dry-run')
   expect(refused.code).not.toBe(0)
-  expect(refused.out).toContain('Sale: once "Spring" is published, "First": its schedule')
-  const accept = ['--accept-lossy', 'schedule-changed']
+  expect(refused.out).toMatch(/Sale: once "Spring" is published, .*"First"/)
+  const accept = ['--accept-lossy', 'page-deleted']
   const order = 'once "Spring" is published, the order of what is at the top level was changed'
   expect(await ok(...publish, ...accept, '--dry-run')).toContain(order)
   expect(await ok(...publish, ...accept, '--yes')).toContain(order)

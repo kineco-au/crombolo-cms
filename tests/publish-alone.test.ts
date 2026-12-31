@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { randomUUID } from 'node:crypto'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -175,21 +174,13 @@ describe(`who may write and publish at once (${dialectUnderTest})`, () => {
     expect(await nameOf(at('document'))).toBe(before as string)
   })
 
-  test('Publish alone publishes, schedules and takes down what others saved', async () => {
-    aboutMain('1122')
+  test('Publish alone publishes and takes down what others saved', async () => {
     const { who, token } = people.publisher
     for (const kind of ['document', 'element'] as const) {
       const saved = await send(site.h, 'PUT', at(kind), await written(kind, 'Saved'))
       expect(saved.status, saved.said).toBe(200)
-      const later = new Date(Date.now() + 86_400_000).toISOString()
-      const time = {
-        publishSchedules: [
-          { culture: null, schedule: { publishTime: null, unpublishTime: later } },
-        ],
-      }
       for (const [does, body] of [
         ['publish', NOW],
-        ['publish', time],
         ['unpublish', { cultures: null }],
         ['publish', NOW],
       ] as const) {

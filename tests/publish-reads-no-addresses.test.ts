@@ -243,25 +243,10 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
     expect(await s.read(() => s.publish(about, ['en-US', 'da-DK']))).toBeGreaterThan(0)
   })
 
-  test('reads none for a scheduled publish, nor for a workspace’s', async () => {
-    aboutMain('1122')
+  test('reads none for a workspace’s', async () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
-    await s.save(about, { '': 'About' }, [titled('Later')])
-    const at = new Date(Date.now() + 3_600_000)
-    await s.send('PUT', `${V1}/document/${about}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: at.toISOString() } }],
-    })
-    let published: string[] = []
-    expect(
-      await s.read(async () => {
-        const due = new Date(at.getTime() + 1_000)
-        published = (await s.h.server.jobs.runScheduledPublishing(due)).published
-      }),
-    ).toBe(0)
-    expect(published).toEqual([about])
-
     const sale = await s.workspace('Sale')
     await s.save(about, { '': 'About' }, [titled('On sale')], sale)
     expect(await s.read(() => s.goLive(sale))).toBe(0)
@@ -368,20 +353,6 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
     )
     expect(done.ok).toBe(true)
     expect(await s.moved()).toEqual(['/about', '/about/team'])
-  })
-
-  test('redirects a page renamed for later, when its time comes', async () => {
-    aboutMain('1122')
-    const s = await site()
-    const home = await s.page('plain', { '': 'Home' })
-    const about = await s.page('plain', { '': 'About' }, home)
-    await s.save(about, { '': 'Contact' })
-    const at = new Date(Date.now() + 3_600_000)
-    await s.send('PUT', `${V1}/document/${about}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: at.toISOString() } }],
-    })
-    await s.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1_000))
-    expect(await s.moved()).toEqual(['/about'])
   })
 
   test('redirects what a workspace renamed, and what it moved, with those below', async () => {

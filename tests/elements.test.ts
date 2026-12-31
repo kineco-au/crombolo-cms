@@ -356,85 +356,23 @@ export const banner = blockType({
     expect(states).toEqual({ 'en-US': 'Published', 'da-DK': 'Draft' })
   })
 
-  test('a schedule is kept rather than published, reported, and run by the job', async () => {
-    aboutMain('1122')
+  test('has no time of its own: one asked for is refused, and nothing changes (story 1122)', async () => {
     const { h, create, state } = await site()
     const key = await create('Quote', 'later')
-    const inAnHour = new Date(Date.now() + 3_600_000)
-    const inADay = new Date(Date.now() + 86_400_000)
-    const scheduled = await h.put(`${V1}/element/${key}/publish`, {
-      publishSchedules: [
-        {
-          culture: null,
-          schedule: { publishTime: inAnHour.toISOString(), unpublishTime: inADay.toISOString() },
-        },
-      ],
-    })
-    expect(scheduled.status).toBe(200)
-    expect(await state(key)).toBe('Draft')
-    const variant = (
-      await h.json<{
-        variants: Array<{
-          scheduledPublishDate: string | null
-          scheduledUnpublishDate: string | null
-        }>
-      }>(`${V1}/element/${key}`)
-    ).variants[0]
-    expect(variant?.scheduledPublishDate).toBe(inAnHour.toISOString())
-    expect(variant?.scheduledUnpublishDate).toBe(inADay.toISOString())
-    // Marked in the Library's tree (story 268).
-    const sign = [{ alias: 'Umb.ScheduledForPublish' }]
-    const root = await h.json<{
-      items: Array<{ id: string; flags: unknown[]; variants: Array<{ flags: unknown[] }> }>
-    }>(`${V1}/tree/element/root?skip=0&take=100`)
-    const row = root.items.find((i) => i.id === key)
-    expect([row?.flags, row?.variants[0]?.flags]).toEqual([sign, sign])
-
-    expect((await h.server.jobs.runScheduledPublishing()).published).toEqual([])
-    const release = await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 1000))
-    expect(release.published).toEqual([key])
-    expect(await state(key)).toBe('Published')
-    // Claimed once: a second run does not publish it again.
-    expect(
-      (await h.server.jobs.runScheduledPublishing(new Date(inAnHour.getTime() + 2000))).published,
-    ).toEqual([])
-    const expire = await h.server.jobs.runScheduledPublishing(new Date(inADay.getTime() + 1000))
-    expect(expire.unpublished).toEqual([key])
-    expect(await state(key)).toBe('Draft')
-  })
-
-  test('clearing a schedule, a publish time already past, and a date that does not parse', async () => {
-    aboutMain('1122')
-    const { h, create, state } = await site()
-    const key = await create('Quote', 'soon')
-    const later = new Date(Date.now() + 3_600_000).toISOString()
-    await h.put(`${V1}/element/${key}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: later } }],
-    })
-    const cleared = await h.put(`${V1}/element/${key}/publish`, {
-      publishSchedules: [{ culture: null, schedule: null }],
-    })
-    expect(cleared.status).toBe(200)
-    // No schedule means now.
-    expect(await state(key)).toBe('Published')
-    const variant = (
-      await h.json<{ variants: Array<{ scheduledPublishDate: string | null }> }>(
-        `${V1}/element/${key}`,
+    const before = await state(key)
+    for (const schedule of [
+      { publishTime: '2031-05-01T09:00:00Z' },
+      { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' },
+    ]) {
+      const answer = await h.put(`${V1}/element/${key}/publish`, {
+        publishSchedules: [{ culture: null, schedule }],
+      })
+      expect(answer.status).toBe(409)
+      expect(await answer.text()).toContain(
+        'A Library item has no time of its own. Schedule the workspace.',
       )
-    ).variants[0]
-    expect(variant?.scheduledPublishDate).toBeNull()
-
-    const other = await create('Other', 'past')
-    const past = new Date(Date.now() - 60_000).toISOString()
-    await h.put(`${V1}/element/${other}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: past } }],
-    })
-    expect(await state(other)).toBe('Published')
-
-    const bad = await h.put(`${V1}/element/${other}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { publishTime: 'soon' } }],
-    })
-    expect(bad.status).toBe(400)
+    }
+    expect(await state(key)).toBe(before)
   })
 })
 

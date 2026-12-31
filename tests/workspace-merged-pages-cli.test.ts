@@ -1,7 +1,7 @@
 /**
  * Story 783: a merge from the command line names its pages in `Crombolo.WorkspacePublished`, as
  * one from the back office does: `--merge` on the content commands, each of *Publish to Main*'s
- * ways (now, at a time, with the pages below, taken down), and `workspace merge`.
+ * ways (now, with the pages below, taken down), and `workspace merge`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -88,12 +88,6 @@ describe('a merge from the command line names its pages (story 783)', () => {
     const below = await raised()
     expect(below).toHaveLength(1)
     expect(below[0]?.pages).toContainEqual({ name: 'Holidays', did: 'published' })
-
-    const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString()
-    run('content', 'publish', '/Offer', '--to-main', '--at', at)
-    expect(await raised()).toEqual([
-      { workspace: 'Offer', pages: [{ name: 'Offer', did: 'scheduled', publishAt: at }] },
-    ])
 
     run('content', 'unpublish', '/Offer', '--to-main')
     expect(await raised()).toEqual([

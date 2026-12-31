@@ -404,75 +404,26 @@ export const pageBlocks = dataType({
     }
   }, 30_000)
 
-  test('a schedule shown, and cleared all or in part, here and below (story 591)', () => {
-    const AT = '2030-01-01T09:00:00.000Z'
-    const UNTIL = '2030-02-01T09:00:00.000Z'
-    type Schedule = Array<{
-      culture: string | null
-      publishAt: string | null
-      unpublishAt: string | null
-    }>
-    const scheduleOf = (page: string) =>
-      (JSON.parse(ok('content', 'show', page, '-o', 'json').out) as { schedule: Schedule }).schedule
-    const unschedule = (...args: string[]) =>
-      JSON.parse(ok('content', 'unschedule', ...args, '-o', 'json').out) as {
-        pages: Array<{ name: string; cleared: Schedule }>
-        scheduledInMain: unknown[]
-        changed: boolean
-        workspace: string | null
-      }
-    ok('content', 'new', '/Home/Offers', '--type', 'contentPage')
-    expect(scheduleOf('/Home/Offers')).toEqual([])
-    ok('content', 'publish', '/Home/Offers', '--at', AT, '--until', UNTIL)
-    expect(scheduleOf('/Home/Offers')).toEqual([
-      { culture: null, publishAt: AT, unpublishAt: UNTIL },
-    ])
-    expect(ok('content', 'show', '/Home/Offers').out).toContain(
-      `scheduled  publish ${AT}  unpublish ${UNTIL}`,
-    )
-
-    const dry = unschedule('/Home/Offers', '--only', 'publish', '--dry-run')
-    expect(dry).toEqual({
-      pages: [
-        {
-          key: expect.any(String),
-          name: 'Offers',
-          cleared: [{ culture: null, publishAt: AT, unpublishAt: null }],
-        } as never,
-      ],
-      scheduledInMain: [],
-      changed: false,
-      workspace: null,
-    })
-    expect(scheduleOf('/Home/Offers')).toHaveLength(1)
-    expect(unschedule('/Home/Offers', '--only', 'publish').changed).toBe(true)
-    expect(scheduleOf('/Home/Offers')).toEqual([
-      { culture: null, publishAt: null, unpublishAt: UNTIL },
-    ])
-    expect(unschedule('/Home/Offers', '--only', 'publish')).toEqual({
-      pages: [],
-      scheduledInMain: [],
-      changed: false,
-      workspace: null,
-    })
-    expect(ok('content', 'unschedule', '/Home/Offers', '--only', 'publish').out).toContain(
-      'Nothing was scheduled.',
-    )
-
-    // From the page above, with --descendants, both times.
-    ok('content', 'publish', '/Home/Offers', '--at', AT, '--until', UNTIL)
-    expect(unschedule('/Home').pages).toEqual([])
-    const below = unschedule('/Home', '--descendants')
-    expect(below.pages.map((p) => p.name)).toEqual(['Offers'])
-    expect(below.pages[0]?.cleared).toEqual([{ culture: null, publishAt: AT, unpublishAt: UNTIL }])
-    expect(scheduleOf('/Home/Offers')).toEqual([])
-    expect(shown('/Home/Offers').variants[0]?.state).toBe('Draft')
-
-    expect(cli('content', 'unschedule', '/Nowhere').code).toBe(ERROR_KINDS.not_found.exitCode)
-    expect(cli('content', 'unschedule', '/Home', '--only', 'soon').code).toBe(
-      ERROR_KINDS.usage.exitCode,
-    )
-    ok('content', 'publish', '/Home/Offers', '--at', AT)
+  test('a page is given no time, and none is taken off one (story 1122)', () => {
+    const before = shown('/Home')
+    expect(before).not.toHaveProperty('schedule')
+    for (const args of [
+      ['publish', '/Home', '--at', '2030-01-01T09:00:00Z'],
+      ['publish', '/Home', '--until', '2030-01-01T09:00:00Z'],
+      ['unpublish', '/Home', '--at', '2030-01-01T09:00:00Z'],
+    ]) {
+      const refused = cli('content', ...args)
+      expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
+      expect(refused.out).toContain(
+        'A workspace is what is published at a time. Nothing was changed.',
+      )
+      expect(refused.out).toContain('crombolo workspace publish <name> --at <time>')
+    }
+    const gone = cli('content', 'unschedule', '/Home')
+    expect(gone.code).not.toBe(0)
+    expect(gone.out).toContain('A page has no time of its own.')
+    expect(gone.out).toContain('crombolo workspace unschedule <name>')
+    expect(shown('/Home')).toEqual(before)
   }, 60_000)
 
   test('content show --profile: the page from a hosted site, as content show gives it here', async () => {
@@ -531,16 +482,6 @@ export const pageBlocks = dataType({
       expect((await hosted('content', 'show', 'library:/Menus/Footer')).code).toBe(
         ERROR_KINDS.refused.exitCode,
       )
-      // Story 591: the schedule as here, and cleared there (story 831).
-      const offers = await hosted('content', 'show', '/Home/Offers', '-o', 'json')
-      expect(offers.code, offers.err).toBe(0)
-      expect(JSON.parse(offers.out).schedule).toEqual([
-        { culture: null, publishAt: '2030-01-01T09:00:00.000Z', unpublishAt: null },
-      ])
-      const clear = await hosted('content', 'unschedule', '/Home/Offers')
-      expect(clear.code, clear.err).toBe(0)
-      const cleared = await hosted('content', 'show', '/Home/Offers', '-o', 'json')
-      expect(JSON.parse(cleared.out).schedule).toEqual([])
     } finally {
       await listening.stop(true)
       await server.close()
