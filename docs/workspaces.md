@@ -784,7 +784,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Main's components with the published ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the publish is
   undone, and tells every node to take a new generation of the views. Publishing
-  templates, actions, routes, middleware, stylesheets or scripts needs Code; a file the site reads at start,
+  templates, actions, routes, middleware, stylesheets, scripts or public files needs Code; a file the site reads at start,
   *Install code on this site*, or an administrator.
 
 ## Rolling back in a workspace (story 691)

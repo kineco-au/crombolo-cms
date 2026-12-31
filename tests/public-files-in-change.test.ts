@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, sha256 } from './support/deploying-site.ts'
-import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { BACKOFFICE, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80]
 const FIRST = new Uint8Array([...PNG, 1])
@@ -226,4 +226,57 @@ describe(`public files in a change (${dialectUnderTest})`, () => {
     expect(await served(LOGO)).toEqual(FIRST)
     expect(await served('files/coming.svg')).toBe(404)
   })
+})
+
+describe(`who may change and publish one (${dialectUnderTest})`, () => {
+  test('whoever may change a stylesheet, and nobody else in the workspace', async () => {
+    const key = await opened('Shared')
+    await site.ok(await set(key, 'files/theirs.txt', SECOND))
+    const writer = await signInAsGroup(site.h)
+    const { id: userKey } = await writer.json<{ id: string }>(`${V1}/user/current`)
+    await site.ok(await site.send('POST', `${site.workspaces}/${key}/members`, { userKey }))
+    const refused = [
+      await writer.call(at(key, 'files/mine.txt'), {
+        method: 'PUT',
+        body: new Blob([SECOND as Uint8Array<ArrayBuffer>]),
+      }),
+      await writer.call(at(key, LOGO), { method: 'DELETE' }),
+      await writer.post(`${site.workspaces}/${key}/publish`, {}),
+    ]
+    for (const answered of refused) {
+      expect(answered.status).toBe(403)
+      expect(await answered.text()).toContain('public files')
+    }
+    expect((await site.diff(key)).files.map((f) => f.path)).toEqual(['public/files/theirs.txt'])
+    expect(bytesAt('files/theirs.txt')).toBeUndefined()
+  })
+
+  test('a workflow that covers code covers them', async () => {
+    const covered = async (key: string) =>
+      (
+        (await (
+          await site.ok(await site.send('GET', `${site.workspaces}/${key}/publish`))
+        ).json()) as { covered: unknown }
+      ).covered
+    const key = await opened('Reviewed')
+    await site.ok(await set(key, 'files/reviewed.txt', SECOND))
+    expect(await covered(key)).toBeFalsy()
+    // Its own site: Postgres holds one at a time.
+    await site.close()
+    site = await deployingSite({
+      files: {
+        'components/workflows/codeReview.ts': `import { workflow } from '@crombolo/crombolo/schema'
+
+export const codeReview = workflow({
+  name: 'Code review',
+  appliesTo: { kinds: ['types'] },
+  stages: [{ alias: 'review', approvers: ['editor'] }],
+})
+`,
+      },
+    })
+    const reviewed = await opened('Reviewed')
+    await site.ok(await set(reviewed, 'files/reviewed.txt', SECOND))
+    expect(await covered(reviewed)).toBeTruthy()
+  }, 30_000)
 })
