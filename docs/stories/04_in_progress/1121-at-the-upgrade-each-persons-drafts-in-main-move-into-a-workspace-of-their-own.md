@@ -47,11 +47,11 @@ A draft here is a newer version saved over a live page, or over any other item t
 - [x] After it Main holds no draft, on SQLite and Postgres, and what is live is what was live. (`main-settled.test.ts` on both. An item with a time to be published keeps its draft until `1122`)
 - [x] Each item in such a workspace compares to Main as the draft did, in each language, and publishing the workspace gives what publishing the draft would have. (`main-settled.test.ts`, one language of two with a shared value, and a language never live)
 - [x] The drafts of someone no longer on the site go into one workspace of an administrator's, which says whose they were. (`main-settled-told.test.ts`: `draftOf` in the workspace's changes)
-- [ ] A draft a time waits on goes with its time (`1122`), not here.
+- [x] A draft a time waits on goes with its time (`1122`), not here. (`main-settled.test.ts`: it is left in Main with its time, which `1122` moves)
 - [x] A site with no drafts gets no workspace. (`main-settled.test.ts`)
 - [x] Each person who had drafts is told once, as they next sign in, where they are, and can open the workspace from there. (`main-settled-told.test.ts` and `browser/drafts-moved.browser.ts`)
 - [x] `crombolo upgrade check` says how many drafts move and into how many workspaces. (`main-settled-cli.test.ts`, with `--plan`)
-- [ ] The trial of an upgraded site (`954`) has drafts of two people and of one who left.
+- [x] The trial of an upgraded site (`954`) has drafts of two people and of one who left. (`scripts/lived-in-site.ts`; run from 0.116.0 on SQLite, with no fault)
 - [x] No new `crombolo` command: `crombolo upgrade` does it, and `crombolo workspace list` shows them. No operation added, so nothing joins the pairs and sequences of `938`. *None was added; the list is checked in `main-settled-cli.test.ts`.*
 - [x] Release notes, heading *Upgrading*, and the migration listed. *Done.*
 
