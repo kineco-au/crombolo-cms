@@ -296,6 +296,29 @@ describe(`an item of the recycle bin (${dialectUnderTest}, story 1154)`, () => {
   })
 })
 
+describe(`restoring to the top level, named as the place (${dialectUnderTest}, story 1154)`, () => {
+  for (const [kind, at] of [
+    ['document', 'document'],
+    ['media', 'media'],
+    ['element', 'element'],
+  ] as const)
+    test(`${kind}: it goes there, whether what it was in is there, in the bin or gone`, async () => {
+      s = await operationsSite()
+      const parents = { there: '', binned: '', gone: '' }
+      for (const how of Object.keys(parents) as Array<keyof typeof parents>) {
+        const parent = kind === 'element' ? await folder(how) : await s.make(kind, how)
+        const one = await s.make(kind, `In ${how}`, parent)
+        await bin(at, one)
+        const holder = kind === 'element' ? 'element/folder' : at
+        if (how !== 'there') await bin(holder, parent)
+        if (how === 'gone') await s.ok('DELETE', `/recycle-bin/${holder}/${parent}`)
+        await s.ok('PUT', `/recycle-bin/${at}/${one}/restore`, { target: null, top: true })
+        const node = await new NodeRepository(s.db).byKey(one)
+        expect([how, node?.trashed, node?.level]).toEqual([how, false, 1])
+      }
+    })
+})
+
 describe(`who the recycle bin is for (${dialectUnderTest}, story 1154)`, () => {
   test('what somebody may not open isn’t named, and is counted', async () => {
     s = await operationsSite()
