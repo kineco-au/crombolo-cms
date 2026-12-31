@@ -171,7 +171,7 @@ bunx crombolo upgrade check --fix          # back up, then apply what can be app
 bunx crombolo upgrade                      # check again, back up, migrate and cut over
 ```
 
-`upgrade check` lists anything that needs a person, such as a new mandatory field on existing pages, on the back office's **Changes** dashboard. Editors fill these in on the live site; `--set article.summary="To follow"` fills one value everywhere it is missing. `upgrade` refuses while anything is outstanding.
+`upgrade check` lists anything that needs a person, such as a new mandatory field on existing pages, on the back office's **Upgrades and imports** dashboard. Editors fill these in on the live site; `--set article.summary="To follow"` fills one value everywhere it is missing. `upgrade` refuses while anything is outstanding.
 
 During the cut-over, readers are never interrupted. Old nodes keep serving pages but stop accepting saves. Those that serve editors report themselves unhealthy, so the load balancer sends editors to new nodes, while old `web` nodes stay in service until they are replaced. Start the new nodes, then stop the old ones.
 

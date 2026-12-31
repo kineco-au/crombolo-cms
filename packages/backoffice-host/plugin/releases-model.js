@@ -63,7 +63,8 @@ export function memberTag(member) {
 }
 
 /** Whose it is, to someone who may not open it. */
-export const memberName = (member) => member.name ?? `${member.owner}’s workspace`
+export const memberName = (member) =>
+  member.name ?? `${member.owner}’s ${member.changeOnly ? 'change' : 'workspace'}`
 
 /** Whose it is, where its name does not say so already. */
 export const memberOwner = (member) =>
@@ -110,7 +111,7 @@ export function releaseAbout(row, timeZone, now = Date.now()) {
 }
 
 /**
- * What one with a time does: "12 changes", or "Release of 3 workspaces"; and why it is stuck.
+ * What one with a time does: "1 page unpublished", or "Release of 3 workspaces"; and why it is stuck.
  *
  * @param {any} row
  */
@@ -118,13 +119,14 @@ export const scheduledAbout = (row) =>
   joined([
     row.kind === 'release'
       ? `Release of ${counted(row.workspaces.length, 'workspace')}`
-      : counted(row.changes, 'change'),
+      : (row.does ?? counted(row.changes, 'change')),
     reasonOf(row),
   ])
 
 /** Where one coming up stands, as its tag; what it waits for is beside it. */
 export function comingTag(row) {
   if (row.state === 'waiting') return { says: 'Waiting', ...BROWN }
+  if (row.state === 'for-approval') return { says: 'Waiting for approval', ...BROWN }
   if (row.state === 'conflict') return { says: counted(row.conflicts, 'conflict'), ...AMBER }
   return releaseTag(row)
 }

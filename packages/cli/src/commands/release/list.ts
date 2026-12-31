@@ -1,6 +1,7 @@
 import { BaseCommand } from '../../base.ts'
 import {
   comingUp,
+  comingWords,
   needsReleases,
   type PublishedAlone,
   releaseFlags,
@@ -9,7 +10,6 @@ import {
   whose,
 } from '../../support/releases.ts'
 import { minute, onSite, whereField } from '../../support/workspace-commands.ts'
-import { goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
 
 export default class ReleaseList extends BaseCommand {
   static override summary =
@@ -36,7 +36,7 @@ export default class ReleaseList extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each workspace scheduled on its own, in the same order: owner, changes, state and goLive, with its key and name only where you may open it',
+          'each workspace scheduled on its own, or waiting for approval with a time asked for (`state` is for-approval), in the same order: owner, does, changes, state and goLive, with its key and name only where you may open it',
       },
       {
         name: 'publishedWorkspaces',
@@ -76,7 +76,7 @@ export default class ReleaseList extends BaseCommand {
         if (release) this.say(`  ${release.name}  ${releaseWords(release)}`)
         else if (row.goLive)
           this.say(
-            `  ${whose(row)}  workspace, ${goLiveWords({ ...row.goLive, state: row.state as ShownGoLive['state'] })}`,
+            `  ${whose(row)}  ${row.changeOnly ? 'change' : 'workspace'}, ${row.does ? `${row.does}, ` : ''}${comingWords(row.state, row.goLive)}`,
           )
       }
       for (const row of last.items)

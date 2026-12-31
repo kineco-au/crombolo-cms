@@ -15,6 +15,7 @@ import {
 
 export const SCHEDULING_WORDS = {
   title: 'Scheduling',
+  conflicts: 'Conflicts',
   publish: PUBLISH_LABEL,
   unpublish: 'Unpublish',
   now: 'Now',
@@ -38,12 +39,15 @@ export const SCHEDULING_WORDS = {
   apply: 'Apply',
   reject: 'Reject',
   sendBack: 'Reject and send back',
-  workIn: 'Open to work in',
+  workIn: 'Edit in workspace',
   notYours: 'You may not publish this workspace.',
   viewAll: 'View all changes',
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** What stands between a change from another site and *Apply*. */
+export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
 
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {

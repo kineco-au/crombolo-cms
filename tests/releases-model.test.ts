@@ -300,7 +300,11 @@ describe('the releases, and what is scheduled (stories 791 and 1116)', () => {
   })
 
   test('one waiting for approval says so, and is acted on by nobody here (story 1149)', () => {
-    const one = workspace('for-approval', { mayPublish: false, mayUnschedule: false })
+    const one = workspace('for-approval', {
+      mayPublish: false,
+      mayUnschedule: false,
+      goLive: { at: AT, by, reason: null },
+    })
     expect(comingTag(one)?.says).toBe('Waiting for approval')
     expect(comingActions(one)).toEqual([])
     expect(scheduledRows([one])).toHaveLength(1)

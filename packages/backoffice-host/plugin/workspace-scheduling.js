@@ -23,6 +23,7 @@ import {
   theseWords,
   SCHEDULED_PROMPT_WORDS as WARNED,
 } from './scheduled-prompt-model.js'
+import { aboutChange } from './screen-words.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
@@ -61,6 +62,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  settleFirst,
   stillTicked,
   SCHEDULING_WORDS as WORDS,
 } from './workspace-scheduling-model.js'
@@ -91,6 +93,11 @@ export class CromboloSchedulingElement extends UmbLitElement {
     published: { attribute: false },
     /** Told what was done: `{ did: 'published' | 'scheduled' | 'sent' | 'rejected', changeId?, forApproval? }`. */
     done: { attribute: false },
+    /**
+     * Story 1149: `alone` is only the conflicts of a change from another site, a card of their
+     * own; `apart`, all but them.
+     */
+    conflicts: { attribute: false },
     _read: { state: true },
     _asked: { state: true },
     _refusal: { state: true },
@@ -467,15 +474,6 @@ export class CromboloSchedulingElement extends UmbLitElement {
     })
   }
 
-  /** Story 457: the same, opened to work in, so its conflicts are settled here. */
-  #workIn() {
-    return this.#does(async () => {
-      await workspacesApi.editable(this.workspace.key)
-      workspacesChanged()
-      location.reload()
-    })
-  }
-
   /** What stops whoever reads it from publishing; sent for approval, the check says it instead. */
   #stops() {
     return this.#sends ? [] : (this._read.plan.refusals ?? [])
@@ -548,6 +546,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #conflict(conflict, other, mayKeep) {
+    const { mineIn, keepMine } = this.#sideWords()
     const theirs = conflict.site ?? 'Main'
     const value = (held) => valueShown(conflict.site ? linkedValue(conflict, held) : held)
     return html`<div class="card conflict-card">
@@ -558,9 +557,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
           ? html`<p class="quiet">You may not see "${conflict.name}".</p>`
           : html`<div class="sides">
               <div class="side">
-                <span class="quiet">${mayKeep ? 'In this workspace' : 'In the change'}</span>
+                <span class="quiet">${mineIn}</span>
                 <span class="value">${value(conflict.mine)}</span>
-                ${mayKeep ? html`<uui-button look="primary" label="Keep the workspace's" ?disabled=${this._busy} @click=${() => this.#settle(conflict, 'mine')}></uui-button>` : nothing}
+                ${mayKeep ? html`<uui-button look="primary" label=${keepMine} ?disabled=${this._busy} @click=${() => this.#settle(conflict, 'mine')}></uui-button>` : nothing}
               </div>
               <div class="side">
                 <span class="quiet">${other}</span>
@@ -572,27 +571,48 @@ export class CromboloSchedulingElement extends UmbLitElement {
     </div>`
   }
 
+  /** Whether it is a change with no workspace. */
+  get #changeOnly() {
+    return this.workspace?.changeOnly === true || this.workspace?.staged === true
+  }
+
+  /** What the server says of its workspace, said of the change where it is only that. */
+  #said(says) {
+    return this.#changeOnly ? aboutChange(says) : says
+  }
+
+  #sideWords() {
+    return this.#changeOnly
+      ? { mineIn: 'In the change', keepMine: "Keep the change's", kept: "kept the change's" }
+      : {
+          mineIn: 'In this workspace',
+          keepMine: "Keep the workspace's",
+          kept: "kept the workspace's",
+        }
+  }
+
   /** What it and Main, or it and its copy on another site, both changed. */
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
-    const staged = this.workspace?.staged === true
+    // A change from another site is answered by whoever may apply it.
+    const mayKeep = this.workspace?.staged !== true || this.workspace.mayPublish === true
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
         ? nothing
         : html`<div class="block">
-            <h3>${title}</h3>
-            ${open.map((one) => this.#conflict(one, other(one), !staged))}
+            ${title ? html`<h3>${title}</h3>` : nothing}
+            ${open.map((one) => this.#conflict(one, other(one), mayKeep))}
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>
-                <span class="quiet">Settled: ${one.side === 'mine' ? "kept the workspace's" : `kept ${one.site ?? 'Main'}'s`}.</span>
+                <span class="quiet">Settled: ${one.side === 'mine' ? this.#sideWords().kept : `kept ${one.site ?? 'Main'}'s`}.</span>
               </div>`,
             )}
           </div>`
     const site = [...linked, ...settled(true)][0]?.site
-    return html`${block('Conflicts with Main', conflicts, staged ? [] : settled(false), () => 'In Main')}
-    ${staged ? nothing : block(`Conflicts with ${site}`, linked, settled(true), () => `On ${site}`)}`
+    return html`${block(this.conflicts === 'alone' ? '' : 'Conflicts with Main', conflicts, settled(false), () => 'In Main')}
+    ${block(`Conflicts with ${site}`, linked, settled(true), () => `On ${site}`)}`
   }
 
   #accepting() {
@@ -632,11 +652,11 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const arriving = (plan.pages ?? []).filter((p) => p.arrives).map((p) => p.name)
     const actions = changedActionRows(diff.actions)
     const lists = [diff.routes, diff.middleware, actions].some((one) => one?.length > 0)
-    return html`${this.#stops().map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
+    return html`${this.#stops().map((says) => html`<crombolo-callout kind="warning">${this.#said(says)}</crombolo-callout>`)}
       ${
         refusal && !inConflict
-          ? html`<crombolo-callout headline=${refusal.says}>
-              ${refusal.items.length > 0 ? html`<ul>${refusal.items.map((item) => html`<li>${item}</li>`)}</ul>` : nothing}
+          ? html`<crombolo-callout headline=${this.#said(refusal.says)}>
+              ${refusal.items.length > 0 ? html`<ul>${refusal.items.map((item) => html`<li>${this.#said(item)}</li>`)}</ul>` : nothing}
             </crombolo-callout>`
           : nothing
       }
@@ -665,10 +685,10 @@ export class CromboloSchedulingElement extends UmbLitElement {
           ? html`<div class="block"><h3>Waiting for an extension</h3>${plan.waiting.map((words) => html`<div class="card">${words}</div>`)}</div>`
           : nothing
       }
-      ${settles ? this.#conflicts() : nothing} ${this.#accepting()}
+      ${settles && this.conflicts !== 'apart' ? this.#conflicts() : nothing} ${this.#accepting()}
       ${
         notes?.length > 0
-          ? html`<div class="block"><h3>To know</h3>${notes.map((says) => html`<div class="card">${says}</div>`)}</div>`
+          ? html`<div class="block"><h3>To know</h3>${notes.map((says) => html`<div class="card">${this.#said(says)}</div>`)}</div>`
           : nothing
       }`
   }
@@ -786,6 +806,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const asks = covered && !allSkipped(this._asked)
     const may = covered ? this.workspace.member !== false : this.#one.mayPublish === true
     const timed = this._when === 'time'
+    const toSettle = this.conflicts === 'apart' ? (plan.conflicts ?? []).length : 0
     // With every approval skipped there is nothing to hold it for.
     const holds = this._when === 'hold' && !asks
     return html`${this.#inTheWay()}
@@ -821,7 +842,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
       ${
         this._met
           ? this.#meeting()
-          : html`${may ? nothing : html`<div class="row quiet">${WORDS.notYours}</div>`}
+          : html`${may ? nothing : html`<div class="row quiet">${this.#said(WORDS.notYours)}</div>`}
+            ${may && toSettle > 0 ? html`<div class="row">${settleFirst(toSettle)}</div>` : nothing}
             ${this.#buttons(
               staged &&
                 may && {
@@ -837,13 +859,6 @@ export class CromboloSchedulingElement extends UmbLitElement {
                   label: WORDS.sendBack,
                   disabled: this._busy,
                   onClick: () => this.#sendBack(),
-                },
-              staged &&
-                may && {
-                  kind: 'secondary',
-                  label: WORDS.workIn,
-                  disabled: this._busy,
-                  onClick: () => this.#workIn(),
                 },
               {
                 kind: 'primary',
@@ -862,7 +877,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing
+    return this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing
   }
 
   /** One that is sent, held, or has a time. */
@@ -940,6 +955,13 @@ export class CromboloSchedulingElement extends UmbLitElement {
       const { conflicts = [], linked = [] } = this._read.plan
       const met = conflicts.length + linked.length + this._settled.length > 0
       if (state === 'open' && !this._read.held && !met) return nothing
+      if (this.conflicts === 'alone')
+        return met
+          ? html`<section aria-label=${WORDS.conflicts}>
+              <h2>${WORDS.conflicts}</h2>
+              ${this.#conflicts()}${this.#wrong()}
+            </section>`
+          : nothing
     }
     const content =
       state === 'open'

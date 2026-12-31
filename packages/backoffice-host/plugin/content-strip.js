@@ -16,9 +16,10 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import {
   activeItem,
   activeLiveItem,
+  CHANGES,
   LIVE_CONTENT_SECTION,
   liveStripItems,
-  movedPath,
+  movedAddress,
   stripItems,
   WORKSPACES,
 } from './content-strip-items.js'
@@ -194,6 +195,11 @@ export default class CromboloContentStripElement extends UmbLitElement {
                 href=${new URL(WORKSPACES.path, document.baseURI).pathname}
                 aria-current=${this._active === WORKSPACES.label ? 'page' : 'false'}
                 >${WORKSPACES.label}</a
+              ><a
+                class="workspaces"
+                href=${new URL(CHANGES.path, document.baseURI).pathname}
+                aria-current=${this._active === CHANGES.label ? 'page' : 'false'}
+                >${CHANGES.label}</a
               ><crombolo-workspace-switch></crombolo-workspace-switch
               ><crombolo-workspace-controls></crombolo-workspace-controls>`
           : nothing
@@ -275,12 +281,14 @@ export const SITE_LABEL = 'Site'
 
 /**
  * The Forms place is retired (story 542): an address people have of it opens a form's design
- * in Components, and its entries in the Inbox. Data is Custom tables (story 855).
+ * in Components, and its entries in the Inbox. Data is Custom tables (story 855), and a published
+ * change is a page of Changes (story 1149).
  */
 function addressMoved() {
-  const moved = movedPath(pathHere())
-  if (moved)
-    history.replaceState(null, '', `${new URL(moved, document.baseURI).pathname}${location.search}`)
+  const moved = movedAddress(pathHere(), location.search)
+  if (!moved) return
+  const to = new URL(moved, document.baseURI)
+  history.replaceState(null, '', `${to.pathname}${to.search}`)
 }
 
 /**

@@ -65,7 +65,7 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(200)
     // Published, the tab moves on to what it published: let it, before going elsewhere.
-    await page.waitForURL(/view=published/)
+    await page.waitForURL(/content\/changes\?change=/)
     await settle(page)
 
     await page.goto(`/crombolo/section/content/structure/routes?module=${word}.ts`)

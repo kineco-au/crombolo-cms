@@ -64,6 +64,34 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 `<change>` is its id, or its name where only one has it; two are refused with the id of each. For a workspace's change the command to use is given. `crombolo workspace publish <name>` still takes a staged change by name.
 A site on an earlier release is refused before anything is sent (`change-actions`).
 
+## In the back office (story 1149)
+
+***Changes*** is a place in the strip under Content, beside *Workspaces*, for whoever holds Content (`section/content/changes`, `changes-section.js`). It is the record of the site: each change once,
+whatever it touched. *Releases* is the calendar, and a History tab is of one page, media item or Library item.
+
+**The list** (`changes-list.js`, its words and rows in `changes-list-model.js`) has *Waiting*, *Scheduled* and *Published*, each left out when it is empty.
+
+- **Each row** has its name, what it does, whose it is or the site it came from, its time, and a tag for how it stands. A row of a workspace opens the workspace; any other, the change's page.
+- ***Waiting*** has all that are open, in a workspace or in none. A workspace that changes nothing yet is left out. ***Scheduled*** has those not published at their time first, then those to come. Both are shown whole.
+- ***Published*** has the latest 20, those undone among them, and *Show more* the next 20. It reads from the first again each time, so one published meanwhile leaves none out.
+- **One the reader may not open** says whose it is, what it does and its time, and leads nowhere. What it does counts only what the reader may open, and one with nothing they may open is left out.
+
+**What a change does** is worked out by one function, `doesWords` (`packages/server/src/change-does.ts`): "2 pages edited, 1 unpublished", "1 file edited". Each item counts once, by the most that is done to it: deleted, new, brought back,
+unpublished, edited, moved. The list, a change's page, *Releases*, *Scheduled*, `crombolo changes` and `crombolo release list` all say it.
+
+**A change's page** (`change-page.js`, `change-page-model.js`) is at `section/content/changes?change=<id>`.
+
+- **Not published yet:** what it changes, then *Scheduling* ([workspaces](workspaces.md)), then *Edit in workspace* and *Discard* for whoever may act on it. *Discard* asks first, naming all it holds. A scheduled one has no *Edit in workspace* until it is unscheduled,
+  and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
+- **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
+- **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
+- **A new item** has no link until the change is published, as it isn't in Main to be opened.
+
+**What leads there:** a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
+(`section/content/workspaces?view=published&change=<id>`) and a staged one (`?workspace=<key>`) had before 0.118.0 lead there too.
+
+*Upgrades and imports* in Settings, what an upgrade or an import found, was named *Changes* until 0.118.0. Its old address leads to it.
+
 ## What is recorded
 
 Every change to a site is recorded (story `381`): a published workspace, a definition or a
@@ -321,8 +349,8 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)) |
-| `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
+| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)). Each says what it `does`, how it `stands`, its `owner`, the site it came `from` and the time `asked` for with a request. With a `state`, `&others=true` adds those the reader may not open, with no id or name ([above](#in-the-back-office-story-1149)) |
+| `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did (`did`), its `path`, `forGood` where it was deleted permanently, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
@@ -861,8 +889,8 @@ Management API's (above, "Moving a change without the remote").
   refused before anything is staged (409, `refused: true`, `nameTaken` the workspace's name),
   checked or staged; staged `&into=` a workspace, it takes that one's name and is not refused.
   It is applied whole by its publish or rejected whole by its discard (story
-  `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
-  someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
+  `457`): nothing is edited in it or updated from Main, and only its conflicts are settled, on its page by
+  whoever may apply it (story `1149`), until someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
   staged into it but by its link. Each file is put in with the change's *before* as its base and its
   *after* as its text, so the merge goes three ways against the target's now; a file an

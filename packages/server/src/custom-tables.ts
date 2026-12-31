@@ -240,7 +240,7 @@ export interface TablesReport {
   applied: { name: string; kind: string; release: string | null; appliedAt: string }[]
 }
 
-/** Each chain's steps, applied and pending, as the Changes dashboard shows them. */
+/** Each chain's steps, applied and pending, as the Upgrades and imports dashboard shows them. */
 export async function tablesReport(
   db: Db,
   chains: readonly TablesChain[],

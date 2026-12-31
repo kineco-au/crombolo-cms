@@ -57,8 +57,7 @@ describe('a change’s head', () => {
       undone: { at: '2026-12-29T10:15:00Z', by: { key: 'p', name: 'Priya Nair' } },
     }
     expect(changeHead(undone, at)).toMatchObject({
-      line: 'Undone 29 Dec, 10:15',
-      by: { name: 'Priya Nair' },
+      line: 'Undone by Priya Nair, 29 Dec, 10:15',
       tag: { says: 'Undone' },
       was: { line: 'Published 28 Dec, 09:00', by: { name: 'Tom Reyes' } },
     })
@@ -77,7 +76,7 @@ describe('what may be done', () => {
       'Edit in workspace',
     ])
     expect(labels({ stands: 'staged' }, { ...mine, staged: true, mayPublish: false })).toEqual([])
-    expect(labels({ stands: 'waiting' }, { ...mine, sent: true })).toEqual([])
+    expect(labels({ stands: 'waiting' }, { ...mine, sent: true })).toEqual(['View request'])
     expect(labels({}, { ...mine, member: false })).toEqual([])
     expect(labels({}, undefined)).toEqual([])
   })

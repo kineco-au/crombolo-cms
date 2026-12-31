@@ -1,5 +1,5 @@
 /**
- * Story 695: the words of the Changes dashboard's import where a workflow covers what it
+ * Story 695: the words of *Upgrades and imports*' import where a workflow covers what it
  * brings (artboard 31): sent to a workspace for approval, or written to Main by an
  * administrator who skips the workflows. Pure, so they are tested without a page.
  */

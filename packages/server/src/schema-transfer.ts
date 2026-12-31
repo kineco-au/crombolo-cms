@@ -1,7 +1,7 @@
 /**
  * Settings → Developers → Schema (story 342): the site's schema folder
  * downloaded, and schema files uploaded from elsewhere, held until an
- * administrator approves them on the Changes dashboard.
+ * administrator approves them on the Upgrades and imports dashboard.
  *
  * An upload changes nothing. It is checked against the site, laid over a copy
  * of `schema/`, and kept in `key_value` with its findings in the change report,
@@ -121,7 +121,7 @@ interface Pending {
   uploadedAt: string
 }
 
-/** A waiting import, as the Changes dashboard shows it. */
+/** A waiting import, as the Upgrades and imports dashboard shows it. */
 export interface PendingSchemaImportView {
   fileName: string
   added: string[]
@@ -559,7 +559,7 @@ export function createSchemaTransfer(
       if (blocking(findings))
         return refused(
           409,
-          'Something on the Changes dashboard stops this import. Discard it, or fix the files and upload them again.',
+          'Something on the Upgrades and imports dashboard stops this import. Discard it, or fix the files and upload them again.',
         )
 
       const writes = {

@@ -1,6 +1,6 @@
 /**
  * Story 342: the schema exported from Settings as its files, and schema files
- * uploaded to wait for an administrator's approval on the Changes dashboard.
+ * uploaded to wait for an administrator's approval on the Upgrades and imports dashboard.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -165,7 +165,7 @@ describe('importing the schema (story 342)', () => {
     expect(existsSync(join(schemaDir, 'user-groups', 'authors.ts'))).toBe(false)
     expect(await new UserGroupRepository(h.server.db).byAlias('authors')).toBeUndefined()
 
-    // The Changes dashboard shows it to an administrator.
+    // The Upgrades and imports dashboard shows it to an administrator.
     const report = await h.json<{ schemaImport: { added: string[]; blocked: boolean } }>(
       `${API}/change-report`,
     )

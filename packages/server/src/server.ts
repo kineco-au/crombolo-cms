@@ -7533,7 +7533,7 @@ export async function createServer(
   }
   const apiSchemaTransfer: PluginApiHandler = async ({ request, pathname }) => {
     // Story 342: Settings → Schema, administrators only. An upload waits for
-    // approval on the Changes dashboard; nothing changes until it is applied.
+    // approval on the Upgrades and imports dashboard; nothing changes until it is applied.
     const schemaAction = /^\/api\/schema-transfer\/(export|import|import\/apply)$/.exec(
       pathname.slice(paths.pluginPath.length),
     )?.[1]
@@ -8570,7 +8570,7 @@ export async function createServer(
     })
   }
   const apiAudit: PluginApiHandler = async ({ request, pathname }) => {
-    // Non-contract: what the Changes dashboard and the read-only banner read.
+    // Non-contract: what the Upgrades and imports dashboard and the read-only banner read.
     //
     // Two audiences, so two answers. `health` says this node has fallen behind
     // and writes will be refused, which is the banner in the header — every
@@ -8907,7 +8907,7 @@ export async function createServer(
   }
   const apiTransfers: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Packages: answering a content import's conflicts and running
-    // it, from the Changes dashboard. Packages, because installing is.
+    // it, from the Upgrades and imports dashboard. Packages, because installing is.
     if (pathname.startsWith(`${paths.pluginPath}/api/transfers/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })

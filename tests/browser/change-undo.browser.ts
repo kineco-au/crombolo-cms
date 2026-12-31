@@ -61,11 +61,11 @@ const changed = async (page: Page, key: string, name: string, title: string, wor
 }
 
 const openPublished = async (page: Page, change: string) => {
+  // The address it had among the workspaces until story 1149, which leads to its page.
   await page.goto(`/crombolo/section/content/workspaces?view=published&change=${change}`)
+  await page.waitForURL(/content\/changes\?change=/)
   await settle(page)
-  await expect(page.locator('crombolo-workspaces-page .merged-badge')).toBeVisible({
-    timeout: 20_000,
-  })
+  await expect(page.locator('crombolo-change-page h1')).toBeVisible({ timeout: 20_000 })
 }
 
 test('a published workspace is undone from its page, unless it was changed again since', async ({
@@ -86,7 +86,7 @@ test('a published workspace is undone from its page, unless it was changed again
     changed(page, key, about, 'Open late', space),
   )
 
-  const undo = page.locator('crombolo-workspaces-page').getByRole('button', { name: 'Undo' })
+  const undo = page.locator('crombolo-change-page').getByRole('button', { name: 'Undo' })
   const dialog = page.locator('dialog.crombolo-undo-dialog')
   await openPublished(page, sale)
   await undo.click()
@@ -99,9 +99,9 @@ test('a published workspace is undone from its page, unless it was changed again
   await expect(dialog).toContainText(`Undo Hours ${word}?`)
   await expect(dialog.locator('li')).toHaveText([`${about}Goes back`])
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
-  const summary = page.locator('crombolo-workspaces-page .summary')
-  await expect(summary.locator('.merged-badge')).toHaveText('Undone', { timeout: 20_000 })
-  await expect(summary).toContainText('Undone by ')
+  const head = page.locator('crombolo-change-page .head')
+  await expect(head.getByText('Undone', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(head).toContainText('Undone by ')
   await expect(undo).toHaveCount(0)
   const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
     values: Array<{ alias: string; value: unknown }>

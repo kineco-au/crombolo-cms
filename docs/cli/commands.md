@@ -11042,7 +11042,7 @@ crombolo release unschedule "January launch"
 The changes made there, newest first, those not published yet, or one of them with what it holds. Changes nothing.
 
 ```
-crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-private] [--take <take>] [--state <state>]
+crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-private] [--take <take>] [--skip <skip>] [--state <state>]
 ```
 
 | Argument | Type | What it is |
@@ -11052,6 +11052,7 @@ crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-priva
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--take` | integer | How many. Default `20`. |
+| `--skip` | integer | How many of the first to leave out. Default `0`. |
 | `--state` | string | Those not published yet that you may open: open, with a time, or not published at the time they had. One of `open`, `scheduled`, `not-published`. |
 
 For example:
@@ -11059,6 +11060,7 @@ For example:
 ```
 crombolo changes
 crombolo changes --state scheduled
+crombolo changes --skip 20
 crombolo changes 6f1c… --profile riverside --env production
 ```
 

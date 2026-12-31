@@ -13,6 +13,7 @@ import {
   type WorkspaceRelease,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import type { ReleaseView } from './releases.ts'
 import { mayOpen } from './scheduled-in-main.ts'
@@ -43,8 +44,11 @@ export interface ListedRow {
   /** Whose workspace it is. */
   owner?: string
   ownerKey?: string
-  state: ReleaseView['state']
+  /** Story 1149: `for-approval` for a workspace waiting for that, with a time asked for. */
+  state: ReleaseView['state'] | 'for-approval'
   changes: number
+  /** Story 1149: what a workspace does, of what the person may open. */
+  does?: string
   /** Story 1148: a change with no workspace. */
   changeOnly?: true
   /** A release's. */
@@ -83,6 +87,8 @@ export interface ReleasesListOptions {
   /** The same, with their rights to each thing it changes. */
   mayPut(workspace: Workspace, principal: Principal): Promise<boolean>
   covered(workspace: Workspace): Promise<boolean>
+  /** What it does, in a few words. */
+  does(workspace: Workspace, reader: Principal): Promise<string>
   waiting(workspaces: readonly Workspace[]): Promise<number>
   conflicts(workspaces: readonly Workspace[]): Promise<number>
   releaseReason(release: WorkspaceRelease, reader: Principal): Promise<string | null>
@@ -142,6 +148,20 @@ export function createReleasesList(options: ReleasesListOptions) {
     (await options.mayPublish(workspace, reader)) &&
     (!isStuck(workspace.goLive) || !!workspace.approvedAt || !(await options.covered(workspace)))
 
+  /** Those waiting for approval outside a release with a time asked for, each with who asked. */
+  const askedFor = async () => {
+    const asked = (await new WorkspaceRequestRepository(db).waiting()).filter((r) => r.publishAt)
+    const byId = new Map(
+      (await workspaces.byIds(asked.map((r) => r.workspaceId))).map((w) => [w.id, w]),
+    )
+    return asked.flatMap((request) => {
+      const one = byId.get(request.workspaceId)
+      return one?.state === 'open' && !one.release && !one.goLive && request.publishAt
+        ? [{ one, at: request.publishAt, by: request.sentBy, setAt: request.sentAt }]
+        : []
+    })
+  }
+
   const membersOf = async (list: readonly WorkspaceRelease[]) => {
     const byId = new Map(
       (await workspaces.byIds(list.flatMap((release) => release.workspaceIds))).map((w) => [
@@ -175,11 +195,13 @@ export function createReleasesList(options: ReleasesListOptions) {
     async comingUp(reader: Principal): Promise<{ items: ListedRow[] }> {
       const open = await releases.list('open')
       const alone = await workspaces.timed()
+      const asked = await askedFor()
       const members = await membersOf(open)
-      const inReleases = open.flatMap(members)
-      const counts = await workspaces.changeCounts([...inReleases, ...alone].map((w) => w.id))
+      const every = [...open.flatMap(members), ...alone, ...asked.map(({ one }) => one)]
+      const counts = await workspaces.changeCounts(every.map((w) => w.id))
       const people = await options.namesOf([
-        ...[...inReleases, ...alone].map((w) => w.ownerKey),
+        ...every.map((w) => w.ownerKey),
+        ...asked.map(({ by }) => by),
         ...[...open, ...alone].flatMap((one) => (one.goLive ? [one.goLive.by] : [])),
       ])
       const listed = async (one: Workspace): Promise<ListedWorkspace> => ({
@@ -189,7 +211,7 @@ export function createReleasesList(options: ReleasesListOptions) {
         changes: counts.get(one.id) ?? 0,
         ...(one.changeOnly ? { changeOnly: true as const } : {}),
       })
-      const timeOf = (goLive: Timed & { by: string }, reason: string | null) => ({
+      const timeOf = (goLive: { at: Date; by: string }, reason: string | null) => ({
         at: goLive.at.toISOString(),
         by: { key: goLive.by, name: people.get(goLive.by) ?? 'Its scheduler' },
         reason,
@@ -232,12 +254,30 @@ export function createReleasesList(options: ReleasesListOptions) {
         }
       }
 
+      const doing = async (one: Workspace) => {
+        const does = await options.does(one, reader)
+        return does ? { does } : {}
+      }
+
+      const ofAsked = async ({ one, ...goLive }: Awaited<ReturnType<typeof askedFor>>[number]) => ({
+        kind: 'workspace' as const,
+        ...(await listed(one)),
+        ...(await doing(one)),
+        state: 'for-approval' as const,
+        waiting: 0,
+        conflicts: 0,
+        goLive: timeOf(goLive, null),
+        mayPublish: false,
+        mayUnschedule: false,
+      })
+
       const ofWorkspace = async (one: Workspace): Promise<ListedRow> => {
         const goLive = one.goLive as NonNullable<Workspace['goLive']>
         const known = await listed(one)
         return {
           kind: 'workspace',
           ...known,
+          ...(await doing(one)),
           state: stateOf(goLive),
           waiting: 0,
           conflicts: 0,
@@ -251,6 +291,11 @@ export function createReleasesList(options: ReleasesListOptions) {
       const rows: Parameters<typeof placed>[0] = []
       for (const one of open) rows.push({ row: await ofRelease(one), goLive: one.goLive })
       for (const one of alone) rows.push({ row: await ofWorkspace(one), goLive: one.goLive })
+      for (const one of asked)
+        rows.push({
+          row: await ofAsked(one),
+          goLive: { at: one.at, setAt: one.setAt, state: 'scheduled', reason: null },
+        })
       return { items: placed(rows) }
     },
 

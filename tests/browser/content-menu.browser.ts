@@ -338,7 +338,7 @@ test('Forms has no tab of its own in the header, the Inbox has one, and Settings
     await expect(landing.getByRole('link', { name: card })).toHaveCount(0)
 })
 
-test('someone with no place of their own under Content is offered Workspaces alone', async ({
+test('someone with no place of their own under Content is offered Workspaces and Changes alone', async ({
   page,
 }) => {
   await page.route('**/management/api/v1/user/current', async (route) => {
@@ -351,7 +351,7 @@ test('someone with no place of their own under Content is offered Workspaces alo
   await signIn(page)
   await goToSection(page, 'Content')
   await settle(page)
-  await expect(strip(page).getByRole('link')).toHaveText(['Workspaces'])
+  await expect(strip(page).getByRole('link')).toHaveText(['Workspaces', 'Changes'])
 })
 
 test('forms sit in folders in the tree, and the root lists every entry', async ({ page }) => {

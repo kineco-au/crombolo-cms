@@ -7,23 +7,44 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   type Change,
   ChangeRepository,
+  ChangeSourceRepository,
   type ChangeState,
   changeKeyOf,
   changeStateOf,
   changesOfWorkspaces,
   type Db,
+  goesWith,
   inChunks,
   textIfKept,
+  UNDO_SOURCE,
+  UserRepository,
   type Workspace,
-  WorkspaceFileRepository,
   WorkspaceRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import { changedActions } from './action-modules.ts'
-import { fileRefusals, itemsChanged, mayUse } from './workspaces.ts'
+import { pathsOf, readHeld } from './change-does.ts'
+import { IMPORT_SOURCE } from './import-source.ts'
+import { mayOpenAmong, mayUse } from './workspaces.ts'
 
 /** The states a change not published yet is listed by. */
 export const WAITING_STATES = ['open', 'scheduled', 'not-published'] as const
 export type WaitingState = (typeof WAITING_STATES)[number]
+
+/** Story 1149: how a change stands, as a list says it: its state, and what it waits for. */
+export type ChangeStands = ChangeState | 'staged' | 'waiting' | 'approved' | 'cannot-publish'
+
+const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
+
+const standsOf = (workspace: Workspace): ChangeStands => {
+  const state = changeStateOf(workspace)
+  if (state === 'scheduled')
+    return workspace.goLive?.reason && !workspace.release ? 'cannot-publish' : state
+  if (state !== 'open') return state
+  if (workspace.approvedAt) return 'approved'
+  if (workspace.sent) return 'waiting'
+  return workspace.stagedAsCame ? 'staged' : state
+}
 
 /** Which of these are live in Main. */
 export async function liveAmong(db: Db, keys: readonly string[]): Promise<Set<string>> {
@@ -64,19 +85,46 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
 
   const open = async () => (await workspaces.all()).filter((one) => one.state === 'open')
 
-  /** What it holds: as many items as its trees mark, and as many files. */
-  const held = async (workspace: Workspace) => ({
-    items: await workspaces.changes(workspace.id),
-    files: await new WorkspaceFileRepository(db).changes(workspace.id),
-  })
+  /** Whether all it holds is told to them, whatever they may open of it. */
+  const seesWhole = async (principal: Principal, workspace: Workspace) =>
+    principal.isAdmin || (await options.looksRound(principal, workspace))
+
+  const held = async (principal: Principal, workspace: Workspace) =>
+    readHeld(db, principal, workspace, await seesWhole(principal, workspace))
+
+  const ownersOf = async (list: readonly Workspace[]) =>
+    new Map(
+      (await new UserRepository(db).byKeys([...new Set(list.map((w) => w.ownerKey))])).map((u) => [
+        normaliseUuid(u.key),
+        { key: normaliseUuid(u.key), name: u.name },
+      ]),
+    )
+
+  /** When one waiting for approval was asked to be published. */
+  const askedOf = async (workspace: Workspace) => {
+    if (!workspace.sent || workspace.approvedAt) return {}
+    const at = (await new WorkspaceRequestRepository(db).waitingFor(workspace.id))?.publishAt
+    return at ? { asked: { at } } : {}
+  }
+
+  /** The site a change came from, where it was one that sent it. */
+  const fromOf = async (workspace: Workspace) => {
+    if (!workspace.stagedAsCame) return {}
+    const source = (await new ChangeSourceRepository(db).stagedIn(workspace.id))?.source
+    return source && !source.startsWith(IMPORT_SOURCE) && !source.startsWith(UNDO_SOURCE)
+      ? { from: source }
+      : {}
+  }
 
   const row = (
     workspace: Workspace,
     id: string,
     state: ChangeState,
-    { items, files }: Awaited<ReturnType<typeof held>>,
+    { changes, held: files, does }: Awaited<ReturnType<typeof held>>,
+    owner: { key: string; name: string } | undefined,
+    more: { asked?: { at: Date }; from?: string },
   ) => {
-    const time = workspace.release?.goLive ?? workspace.goLive
+    const time = timeOf(workspace)
     return {
       id,
       kind: 'workspace' as const,
@@ -91,8 +139,12 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
       finishedAt: null,
       closedAt: null,
       items: files.length,
-      pages: new Set(items.map(({ key }) => key)).size,
+      pages: new Set(changes.map(({ key }) => key)).size,
       state,
+      stands: standsOf(workspace),
+      does,
+      owner: owner ?? null,
+      ...more,
       // Story 1148: one with no workspace names none.
       ...(workspace.changeOnly
         ? { changeOnly: true as const }
@@ -101,19 +153,66 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
     }
   }
 
+  /** What is said of one that is not opened: whose it is, what it does and its time. */
+  const limited = (
+    workspace: Workspace,
+    state: ChangeState,
+    does: string,
+    owner: { key: string; name: string } | undefined,
+  ) => {
+    const time = timeOf(workspace)
+    return {
+      state,
+      stands: standsOf(workspace),
+      does,
+      owner: owner ?? null,
+      ...(workspace.changeOnly ? { changeOnly: true as const } : {}),
+      ...(time ? { goLive: { at: time.at } } : {}),
+    }
+  }
+
   return {
-    /** Those that stand so and `principal` may open: newest first, or soonest for those with a time. */
-    async list(principal: Principal, state: WaitingState, skip: number, take: number) {
-      const found: Workspace[] = []
-      for (const one of await open())
-        if (changeStateOf(one) === state && (await mayOpen(principal, one))) found.push(one)
-      const at = (one: Workspace) => (one.release?.goLive ?? one.goLive)?.at.getTime() ?? 0
+    /**
+     * Those that stand so and `principal` may open: newest first, or soonest for those with a
+     * time. With `others`, those they may not, as `limited` says them, where they do anything
+     * `principal` may open.
+     */
+    async list(
+      principal: Principal,
+      state: WaitingState,
+      skip: number,
+      take: number,
+      others = false,
+    ) {
+      const found: Array<{ one: Workspace; opens: boolean; does?: string }> = []
+      for (const one of await open()) {
+        if (changeStateOf(one) !== state) continue
+        if (await mayOpen(principal, one)) found.push({ one, opens: true })
+        else if (others && hasSection(principal, 'site')) {
+          const { does } = await readHeld(db, principal, one, false)
+          if (does) found.push({ one, opens: false, does })
+        }
+      }
+      const at = ({ one }: { one: Workspace }) => timeOf(one)?.at.getTime() ?? 0
       if (state !== 'open') found.sort((a, b) => at(a) - at(b))
       const page = found.slice(skip, skip + take)
-      const said = await changesOfWorkspaces(db, page)
+      const said = await changesOfWorkspaces(
+        db,
+        page.flatMap(({ one, opens }) => (opens ? [one] : [])),
+      )
+      const owners = await ownersOf(page.map(({ one }) => one))
       const items = []
-      for (const one of page)
-        items.push(row(one, said.get(one.id)?.id ?? one.key, state, await held(one)))
+      for (const { one, opens, does = '' } of page) {
+        const owner = owners.get(one.ownerKey)
+        items.push(
+          opens
+            ? row(one, said.get(one.id)?.id ?? one.key, state, await held(principal, one), owner, {
+                ...(await askedOf(one)),
+                ...(await fromOf(one)),
+              })
+            : limited(one, state, does, owner),
+        )
+      }
       return { total: found.length, items }
     },
 
@@ -125,37 +224,49 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
       for (const workspace of candidates) {
         if (!(await mayOpen(principal, workspace))) continue
         const id = (await changesOfWorkspaces(db, [workspace])).get(workspace.id)?.id ?? key
-        const all = await held(workspace)
-        const whole = principal.isAdmin || (await options.looksRound(principal, workspace))
-        const items = await itemsChanged(db, principal, workspace, all.items, whole)
-        const live = await liveAmong(
+        const all = await held(principal, workspace)
+        const { items } = all
+        const keys = items.map((item) => item.key)
+        const live = await liveAmong(db, keys)
+        const paths = await pathsOf(
           db,
-          items.map((item) => item.key),
+          keys,
+          (above) => mayOpenAmong(db, principal, above),
+          workspace.id,
         )
-        const files = all.files
-          .filter(
-            ({ path }) =>
-              whole ||
-              mayUse(workspace, principal) ||
-              fileRefusals(principal, { [path]: true }).length === 0,
-          )
-          .map((file) => ({
-            path: file.path,
-            kind: file.path.startsWith('schema/') ? 'definition' : 'file',
-            class: file.class ?? 'none',
-            before: textIfKept(file, 'base') ?? null,
-            after: textIfKept(file, 'now') ?? null,
-          }))
+        const pending = await workspaces.pending(workspace.id)
+        const gone = await goesWith(db, workspace.id, pending)
+        const below = new Map(
+          pending.flatMap((p) => (p.key ? [[p.key, gone.get(p.nodeId)?.length ?? 0]] : [])),
+        )
+        const files = all.files.map((file) => ({
+          path: file.path,
+          kind: file.path.startsWith('schema/') ? 'definition' : 'file',
+          class: file.class ?? 'none',
+          before: textIfKept(file, 'base') ?? null,
+          after: textIfKept(file, 'now') ?? null,
+        }))
         return {
-          ...row(workspace, id, changeStateOf(workspace), all),
+          ...row(
+            workspace,
+            id,
+            changeStateOf(workspace),
+            all,
+            (await ownersOf([workspace])).get(workspace.ownerKey),
+            { ...(await askedOf(workspace)), ...(await fromOf(workspace)) },
+          ),
           publishedBy: null,
           files,
           actions: changedActions(files),
-          pageChanges: items.map(({ key, name, kind, action }) => ({
+          pageChanges: items.map(({ key, name, kind, action, did, forGood }) => ({
             key,
             action,
             kind,
             name,
+            did,
+            path: paths.get(key) ?? [],
+            ...(forGood ? { forGood } : {}),
+            ...(did === 'deleted' && below.get(key) ? { below: below.get(key) } : {}),
             live: live.has(key),
             wasLive: live.has(key),
           })),

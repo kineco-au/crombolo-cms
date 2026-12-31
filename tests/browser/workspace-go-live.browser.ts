@@ -66,7 +66,7 @@ test('a workspace is published now, in Scheduling', async ({ page, diagnostics }
   await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}`)
   await expect(scheduling(page)).toContainText('1 page goes live', { timeout: 30_000 })
   await publishNow(page)
-  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
   const live = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
     values: Array<{ alias: string; value: unknown }>
   }

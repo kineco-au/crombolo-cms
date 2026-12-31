@@ -46,7 +46,8 @@ import { inWords, unschedule } from './workspace-go-live.js'
 import { dayMoment, longMoment } from './workspace-go-live-model.js'
 import './workspace-scheduling.js'
 import {
-  mergedAddress,
+  changeAddress,
+  showChange,
   showWorkspace,
   workspaceAddress,
   workspacesChanged,
@@ -220,12 +221,14 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     if (action === 'unschedule')
       return release ? this.#act(action, row) : void this.#does(() => unschedule(row))
     if (release) showReleases({ key: row.key })
+    else if (row.changeOnly) showChange(row.key)
     else showWorkspace(row.key, 'publish')
   }
 
   #named(row) {
     if (row.kind === 'release') return this.#link({ key: row.key }, row.name, 'name')
-    const href = row.change ? mergedAddress(row.change) : row.key ? workspaceAddress(row.key) : ''
+    const change = row.change ?? (row.changeOnly ? row.key : undefined)
+    const href = change ? changeAddress(change) : row.key ? workspaceAddress(row.key) : ''
     return href
       ? html`<a class="name" href=${href}>${memberName(row)}</a>`
       : html`<strong>${memberName(row)}</strong>`

@@ -1,7 +1,7 @@
 /**
  * Settings → Schema (story 342): the site's types and definitions downloaded,
- * and schema files uploaded to wait for approval on the Changes
- * dashboard. Administrators only.
+ * and schema files uploaded to wait for approval in *Upgrades and
+ * imports*. Administrators only.
  */
 
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -12,7 +12,7 @@ import { exportUrl, fetchPending, uploadSchema } from './schema-transfer-client.
 import { ACCEPT, describeImport } from './schema-transfer-words.js'
 import './callout.js'
 
-const changesPath = () => `${base()}/section/settings/dashboard/changes`
+const changesPath = () => `${base()}/section/settings/dashboard/upgrades-and-imports`
 
 export default class CromboloSchemaTransferElement extends UmbLitElement {
   static properties = {
@@ -84,7 +84,7 @@ export default class CromboloSchemaTransferElement extends UmbLitElement {
             ? html`Something stops it from being applied.`
             : html`Nothing changes until it is applied.`
         }
-        <a href=${changesPath()}>Review it on the Changes dashboard</a>
+        <a href=${changesPath()}>Review it in Upgrades and imports</a>
       </div>
     </div>`
   }
@@ -105,7 +105,7 @@ export default class CromboloSchemaTransferElement extends UmbLitElement {
           state.writable
             ? html`<p>
                   Upload a schema downloaded from another site, as a zip or a single file. It is
-                  checked against this site and waits on the Changes dashboard until an administrator
+                  checked against this site and waits in Upgrades and imports until an administrator
                   applies it.
                 </p>
                 ${this.#pending()}

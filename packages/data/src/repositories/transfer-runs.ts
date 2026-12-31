@@ -49,7 +49,7 @@ export interface TransferRun {
   status: TransferRunStatus
   /**
    * What kind of run it is: a bundle or a replace, or (story 477) `members`, a members
-   * file's import or its revert, which `site runs` and the Changes dashboard leave out.
+   * file's import or its revert, which `site runs` and the Upgrades and imports dashboard leave out.
    */
   changeKind?: string
 }

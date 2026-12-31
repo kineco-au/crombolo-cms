@@ -227,7 +227,7 @@ describe(`a wired bundle with tables (${dialectUnderTest})`, () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ count: 1 })
 
-    // The Changes dashboard lists what ran, under the bundle's own name.
+    // The Upgrades and imports dashboard lists what ran, under the bundle's own name.
     const report = await h.json<{
       bundles: { id: string; name: string; applied: { name: string }[] }[]
     }>(`${BACKOFFICE}/crombolo/api/change-report`)

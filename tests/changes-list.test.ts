@@ -25,6 +25,7 @@ interface Row {
   state: string
   workspaceKey?: string | null
   changeOnly?: true
+  goLive?: { at: string }
   asked?: { at: string }
 }
 interface Page {
@@ -113,12 +114,13 @@ describe(`what each change does (${dialectUnderTest}, story 1149)`, () => {
     await put(s, gone, 'move-to-recycle-bin', tidy.key)
     await tidy.published()
     const { id } = (await list(editor, '?take=1')).items[0] as { id: string }
-
-    const back = await says('Back', '1 page brought back', '1 page restored')
-    await put(s, gone, 'move', back.key, { target: null })
-    await back.published()
-
-    await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${id}/revert`, {}))
+    const undone = await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${id}/revert`, {}))
+    const { revertId } = (await undone.json()) as { revertId: string }
+    const { items } = await list(editor, '?take=2')
+    expect(items.map((c) => [c.id, c.does, c.stands])).toEqual([
+      [revertId, '1 page restored', 'published'],
+      [id, '1 page deleted', 'undone'],
+    ])
   })
 
   test('is said with how it stands: waiting for approval, scheduled, and from another site', async () => {
@@ -239,11 +241,7 @@ describe(`a change’s page (${dialectUnderTest}, story 1149)`, () => {
       await s.make('document', 'Gone', null),
     ]
     const key = await s.workspace('Tidy')
-    for (const page of [binned, gone])
-      await s.status(s.h, 'PUT', `${V1}/document/${page}/move-to-recycle-bin`, {}, key)
-    expect(
-      await s.status(s.h, 'DELETE', `${V1}/recycle-bin/document/${gone}`, undefined, key),
-    ).toBeLessThan(300)
+    await s.status(s.h, 'PUT', `${V1}/document/${binned}/move-to-recycle-bin`, {}, key)
     const { findings } = await s.h.json<{ findings: Array<{ id: string }> }>(
       `${WORKSPACES}/${key}/publish`,
     )
@@ -252,12 +250,19 @@ describe(`a change’s page (${dialectUnderTest}, story 1149)`, () => {
         accept: findings.map((f) => f.id),
       }),
     ).toBe(200)
-    const { pageChanges, does } = await shown(s.h, key)
-    expect(does).toBe('2 pages deleted')
-    expect(pageChanges.find((p) => p.name === 'Binned')).toMatchObject({
-      did: 'deleted',
-      trashed: true,
-    })
+    const tidied = await shown(s.h, key)
+    expect(tidied.does).toBe('1 page deleted')
+    expect(tidied.pageChanges).toMatchObject([{ name: 'Binned', did: 'deleted', trashed: true }])
+    expect(tidied.pageChanges[0]).not.toHaveProperty('forGood')
+
+    // Only Main's recycle bin deletes permanently.
+    for (const [method, path] of [
+      ['PUT', `document/${gone}/move-to-recycle-bin`],
+      ['DELETE', `recycle-bin/document/${gone}`],
+    ] as const)
+      expect(await s.status(s.h, method, `${V1}/${path}`)).toBeLessThan(300)
+    const { items } = await s.h.json<Page>(`${API}/changes?take=1`)
+    const { pageChanges } = await shown(s.h, items[0]?.id as string)
     expect(pageChanges.find((p) => p.name === 'Gone')).toMatchObject({
       did: 'deleted',
       forGood: true,

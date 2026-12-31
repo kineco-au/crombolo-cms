@@ -117,7 +117,7 @@ async function mergeView(page: Page) {
 
 async function mergeIt(page: Page) {
   await publishNow(page)
-  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
 }
 
 test('a page renamed in one language merges with nothing to settle', async ({
