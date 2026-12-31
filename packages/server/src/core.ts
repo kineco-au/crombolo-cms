@@ -630,7 +630,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     )
   if (owns) {
     const files = filesHands({ dirs: () => config, store: config.schemaStore })
-    // One that is starting reads the settings its code imports as they are now.
+    // One that is starting reads the site's code, and the settings that code imports, as they are now.
     journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
     await finishWork()
   }
@@ -1859,8 +1859,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       nodeId: schema.nodeId,
       takeViews: () => snapshots.refresh(),
       settingsPublished: () => hooks.onSearchSettingsChanged?.(),
-      restartPending: (extensions) =>
-        markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`),
+      restartPending: (reason) => markRestartPending(config.siteDir, reason),
     })
     const { restart, ...most } = after.steps
     const publishes = publishHands(

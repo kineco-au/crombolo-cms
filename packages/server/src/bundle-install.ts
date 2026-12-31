@@ -1207,26 +1207,30 @@ export async function installBundleContent(
 }
 
 /** Whether a change holds a file a bundle carries, by its path there. */
-function heldByChange(path: string): boolean {
+export function heldByChange(path: string): boolean {
   if (path === SITE_DICTIONARY) return true
   const key = siteFileKey(path)
   const problem = key ? changeFileProblem(key) : undefined
   return key !== undefined && problem !== MEMBER_TYPE_PLACE && problem !== WORKFLOW_PLACE
 }
 
+/** What a deploy writes beside its change: nothing of the code a host delivers (story 1220). */
+const besideChange = (path: string, { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>) =>
+  !heldByChange(path) && !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
+
 /** Whether a bundle has something no change holds, so a deploy writes it once its change is published. */
-export const carriesUnheld = (carried: CarriedSections): boolean =>
-  Object.values(carried.carries).some((paths) => paths.some((path) => !heldByChange(path)))
+export const carriesUnheld = (carried: CarriedSections, config: CromboloConfig): boolean =>
+  Object.values(carried.carries).some((paths) => paths.some((path) => besideChange(path, config)))
 
 /** What of a bundle no change holds. */
-function unheldOf(bundle: ResolvedBundle): ResolvedBundle {
+function unheldOf(bundle: ResolvedBundle, config: CromboloConfig): ResolvedBundle {
   const carries = Object.fromEntries(
     Object.entries(bundle.carried.carries).flatMap(([section, paths]) => {
-      const left = paths.filter((path) => !heldByChange(path))
+      const left = paths.filter((path) => besideChange(path, config))
       return left.length > 0 ? [[section, left]] : []
     }),
   )
-  const files = new Map([...bundle.carried.files].filter(([path]) => !heldByChange(path)))
+  const files = new Map([...bundle.carried.files].filter(([path]) => besideChange(path, config)))
   return {
     ...bundle,
     blobs: new Map(),
@@ -1250,7 +1254,7 @@ async function installBundleContentAs(
       before: input.read,
     }),
   )
-  const bundle = input.unheld ? unheldOf(read) : read
+  const bundle = input.unheld ? unheldOf(read, config) : read
   const { blobs } = bundle
   let carried = bundle.carried
   const set = bundle.set

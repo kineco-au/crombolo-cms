@@ -33,7 +33,7 @@ export interface CodeFile {
 
 interface CodeRecord {
   files: CodeFile[]
-  /** Whether the dependencies were installed, and so are installed again on a revert. */
+  /** Whether the site's own dependencies were installed, and so are again on a revert. */
   installed: boolean
 }
 
@@ -58,8 +58,9 @@ const bytesOf = (carried: CarriedSections, path: string): Uint8Array => {
   return new Uint8Array(readFileSync(file))
 }
 
-/** Read-only: what installing the bundle's code here would do, file by file. */
+/** Read-only: what installing the bundle's code here would do, file by file; none where the host delivers it. */
 export function planCode(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
+  if (config.codeFromHost) return []
   return (carried.carries.code ?? []).map((path) => {
     const target = join(config.siteDir, sitePath(path))
     return { path, target, action: actionFor(target, bytesOf(carried, path)) }
@@ -85,6 +86,37 @@ async function installFromLockfile(dir: string): Promise<string | undefined> {
   if (code === 0) return undefined
   const tail = `${err}\n${out}`.trim().split('\n').slice(-5).join(' / ')
   return `the install from its bun.lock failed: ${tail}`
+}
+
+/** The extensions' own folders whose packages these files change (story 326). */
+const extensionFoldersOf = (files: readonly CodeFile[]): string[] => [
+  ...new Set(
+    files
+      .map(({ path }) => path.split('/'))
+      .filter(
+        ([dir, id, file, ...deeper]) =>
+          dir === EXTENSION_ROOTS_DIR && id && DEPENDENCY_FILES.has(file ?? '') && !deeper.length,
+      )
+      .map(([dir, id]) => `${dir}/${id}`),
+  ),
+]
+
+/** Installs the site's folder, where asked, and each extension's that changed, from its own lockfile. */
+async function installFolders(
+  config: CromboloConfig,
+  files: readonly CodeFile[],
+  site: boolean,
+  result: { installed: boolean; problems: string[] },
+): Promise<void> {
+  // An undo takes away the package.json of an extension the import added.
+  const extensions = extensionFoldersOf(files).filter((folder) =>
+    existsSync(join(config.siteDir, folder, 'package.json')),
+  )
+  for (const folder of [...(site ? [''] : []), ...extensions]) {
+    const failed = await installFromLockfile(join(config.siteDir, folder))
+    if (failed) result.problems.push(folder ? `${folder}/: ${failed}` : failed)
+    else result.installed = true
+  }
 }
 
 /** Copies the code to install into the run's folder, for one cut short to go on from. */
@@ -136,30 +168,7 @@ export async function installCode(
   await progress.step('put code', () => {
     for (const { path } of files) copy(join(next, path), join(config.siteDir, path))
   })
-  // Story 326: each extension's root whose files changed installs from its own lockfile.
-  const roots = new Set(
-    files
-      .map(({ path }) => path.split('/'))
-      .filter(
-        (parts) =>
-          parts.length === 3 &&
-          parts[0] === EXTENSION_ROOTS_DIR &&
-          DEPENDENCY_FILES.has(parts[2] as string),
-      )
-      .map((parts) => parts[1] as string),
-  )
-  await progress.step('installed code', async () => {
-    if (dependencies) {
-      const failed = await installFromLockfile(config.siteDir)
-      if (failed) result.problems.push(failed)
-      else result.installed = true
-    }
-    for (const id of roots) {
-      const failed = await installFromLockfile(join(config.siteDir, EXTENSION_ROOTS_DIR, id))
-      if (failed) result.problems.push(`${EXTENSION_ROOTS_DIR}/${id}/: ${failed}`)
-      else result.installed = true
-    }
-  })
+  await progress.step('installed code', () => installFolders(config, files, dependencies, result))
   rmSync(next, { recursive: true, force: true })
   markRestartPending(config.siteDir, `${label}: ${files.length} code file(s) installed`)
   return result
@@ -225,12 +234,9 @@ export async function revertCode(
         result.removed.push(target)
       }
   })
-  if (record.installed)
-    await progress.step('installed code', async () => {
-      const failed = await installFromLockfile(config.siteDir)
-      if (failed) result.problems.push(failed)
-      else result.installed = true
-    })
+  await progress.step('installed code', () =>
+    installFolders(config, record.files, record.installed, result),
+  )
   markRestartPending(
     config.siteDir,
     again ? `run ${runId} put back, and its code` : `run ${runId} reverted: its code put back`,

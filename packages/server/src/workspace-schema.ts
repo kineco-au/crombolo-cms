@@ -175,6 +175,7 @@ import {
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
+import { publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -1809,8 +1810,7 @@ export function createWorkspaceSchema(
       ...afterFilesHands({
         db,
         ...boot,
-        restartPending: (extensions) =>
-          markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`),
+        restartPending: (reason) => markRestartPending(config.siteDir, reason),
       }).steps,
       ...more?.steps,
     },
@@ -1995,6 +1995,7 @@ export function createWorkspaceSchema(
     const restart = settings
       .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
       .filter((id) => importedBySite(config, id))
+    const { restarts: code } = publishedCode(plan.writes, plan.befores)
     const versioned = plan.versioned
     const following: MainFiles = {
       placed: true,
@@ -2011,6 +2012,7 @@ export function createWorkspaceSchema(
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
+      ...(code.length > 0 ? { code } : {}),
       ...(views ? { views } : {}),
       ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
     }

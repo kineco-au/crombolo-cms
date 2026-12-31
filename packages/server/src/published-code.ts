@@ -1,0 +1,131 @@
+/** Story 1220: what publishing or undoing a change's own code asks of the site, by what it writes. */
+
+/** The files `bun install` reads, by their path in the site. */
+const PACKAGE_FILE = 'package.json'
+const LOCKFILES = new Set(['bun.lock', 'bun.lockb'])
+
+/** What of `package.json` no install reads; any other field may change what is installed. */
+const NOT_INSTALLED_FROM = new Set([
+  'name',
+  'version',
+  'private',
+  'description',
+  'keywords',
+  'license',
+  'author',
+  'homepage',
+  'repository',
+  'type',
+  'scripts',
+  'crombolo',
+])
+
+const SITE = 'site/'
+
+/** What a publish of these writes needs: each list by path in the site, in order. */
+export interface PublishedCode {
+  /** The files the site reads only as it starts. */
+  restarts: string[]
+  /** Those of them that change which packages are installed. */
+  installs: string[]
+}
+
+/** Whether a file, by its path in the site, is one packages are installed from. */
+export const isPackageFile = (path: string): boolean => path === PACKAGE_FILE || LOCKFILES.has(path)
+
+/** The fields of a `package.json` an install reads, in one order; undefined for one that isn't JSON. */
+function installedFrom(text: string | null): string | undefined {
+  if (text === null) return undefined
+  try {
+    const json: unknown = JSON.parse(text)
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) return undefined
+    return JSON.stringify(
+      Object.entries(json)
+        .filter(([field]) => !NOT_INSTALLED_FROM.has(field))
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+    )
+  } catch {
+    return undefined
+  }
+}
+
+function changesPackages(path: string, before: string | null, after: string | null): boolean {
+  if (LOCKFILES.has(path)) return true
+  if (path !== PACKAGE_FILE) return false
+  const now = installedFrom(after)
+  return now === undefined || now !== installedFrom(before)
+}
+
+/** What publishing `writes` over `befores` needs, each by its key in a workspace. */
+export function publishedCode(
+  writes: Readonly<Record<string, string | null>>,
+  befores: Readonly<Record<string, string | null>>,
+): PublishedCode {
+  const changed = Object.entries(writes)
+    .filter(([key, after]) => key.startsWith(SITE) && after !== (befores[key] ?? null))
+    .map(([key, after]) => ({
+      path: key.slice(SITE.length),
+      before: befores[key] ?? null,
+      after,
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
+  return {
+    restarts: changed.map(({ path }) => path),
+    installs: changed.flatMap(({ path, before, after }) =>
+      changesPackages(path, before, after) ? [path] : [],
+    ),
+  }
+}
+
+const listed = new Intl.ListFormat('en-GB')
+
+/** What the site takes of its own code while it runs. */
+export interface TakesCode {
+  runtimeInstalls: boolean
+  codeFromHost?: boolean
+}
+
+/** Why this site can't publish it, or undefined. */
+export function codeRefused(code: PublishedCode, site: TakesCode): string | undefined {
+  if (site.codeFromHost && code.restarts.length > 0)
+    return `This site’s code is installed elsewhere, so a change to ${listed.format(code.restarts)} can’t be published here.`
+  if (!site.runtimeInstalls && code.installs.length > 0)
+    return `This site doesn’t install packages while it runs, so a change to ${listed.format(code.installs)} can’t be published here.`
+  return undefined
+}
+
+/** Of a change's files, by their keys in a workspace, the site's own code, by path in the site. */
+export const siteCodeIn = (keys: readonly string[]): string[] =>
+  keys.flatMap((key) => (key.startsWith(SITE) ? [key.slice(SITE.length)] : [])).sort()
+
+/** Why a change sent here is not staged where the host delivers the code, or undefined. */
+export function sentCodeRefused(name: string, keys: readonly string[]): string | undefined {
+  const code = siteCodeIn(keys)
+  return code.length > 0
+    ? `"${name}": this site’s code is installed elsewhere, so the change can’t bring ${listed.format(code)}.`
+    : undefined
+}
+
+/**
+ * Of the code an import would change where nothing is installed while the site runs, what refuses
+ * it: all of it written straight to the site, only what no change holds for a deploy, and none for
+ * one left in a workspace, which its publish weighs.
+ */
+export function installsRefused(
+  code: readonly string[],
+  goes: 'to the site' | 'as a deploy' | 'into a workspace',
+  held: (path: string) => boolean,
+): string[] {
+  if (goes === 'into a workspace') return []
+  return goes === 'as a deploy' ? code.filter((path) => !held(path)) : [...code]
+}
+
+/** What its publish says of a restart. */
+export const codeWaits = (code: PublishedCode): string[] =>
+  code.restarts.length > 0 ? ['Its code takes effect once the site restarts.'] : []
+
+const NAMED = 3
+
+/** Why the site waits for a restart, as `crombolo health` and `crombolo status` list it. */
+export const restartReason = (paths: readonly string[]): string =>
+  `${paths.length > NAMED ? `${paths.length} files of the site’s own code` : listed.format(paths)} published`

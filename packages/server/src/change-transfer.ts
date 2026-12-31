@@ -131,6 +131,7 @@ import {
   type ChangePageState,
   type ChangeRule,
   type ChangeValue,
+  CODE_DIR,
   type ContentSet,
   type CoveredPages,
   checkedBlob,
@@ -204,6 +205,7 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import { isPackageFile, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
@@ -223,7 +225,12 @@ import {
 } from './staging-unavailable.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
-import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
+import {
+  changeFileProblem,
+  MEMBER_TYPE_PLACE,
+  SITE_FILES,
+  WORKFLOW_PLACE,
+} from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -425,7 +432,10 @@ export function siteFileKey(path: string): string | undefined {
   if (path.startsWith('schema/') || path.startsWith('components/') || path.startsWith('scripts/'))
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
-  return undefined
+  if (!path.startsWith(`${CODE_DIR}/`)) return undefined
+  // The files packages are installed from stay out until a publish installs them (story 1220).
+  const own = path.slice(CODE_DIR.length + 1)
+  return SITE_FILES.test(own) && !isPackageFile(own) ? `site/${own}` : undefined
 }
 
 /** Where a whole site's bundle carries its dictionary. */
@@ -894,6 +904,8 @@ export interface ChangeTransferOptions {
   locked?: () => boolean
   /** Story 405: whether user groups are defined outside the site, so a change carrying one is refused. */
   groupsManaged?: () => boolean
+  /** Story 1220: whether the host delivers the site's own code, so no change holds any. */
+  codeFromHost?: () => boolean
   /** Story 460: the member groups a rule here may name; by default the site's own. */
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
@@ -2612,6 +2624,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `"${b.change.name ?? b.change.key}": this site's user groups are defined outside it, so the change cannot carry one.`,
           })),
         }
+    }
+    if (options.codeFromHost?.()) {
+      const coded = todo.flatMap(({ change }) => {
+        const keys = change.files.map((f) => f.path)
+        const says = sentCodeRefused(change.name ?? change.key, keys)
+        return says ? [{ change: change.key, item: siteCodeIn(keys).join(', '), says }] : []
+      })
+      if (coded.length > 0)
+        return { workspace: undefined, skipped, refused: true, conflicts: coded }
     }
     // Story 674: workflows are set in Main, so no change brings one into a workspace.
     const workflowFiles = todo.flatMap((b) =>
@@ -5195,8 +5216,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const memberTypes = new Set<string>()
     const workflows = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
+    const codeFromHost = options.codeFromHost?.() === true
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
+      if (codeFromHost && path.startsWith(`${CODE_DIR}/`)) {
+        const own = `site/${path.slice(CODE_DIR.length + 1)}`
+        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text()))
+          leftOut.push(path)
+        continue
+      }
       // Story 657: held to what any change may carry, or the whole site is refused.
       const problem = key ? changeFileProblem(key) : undefined
       // Story 680: but a site's own member types are left out, as a workspace's change leaves them.
@@ -5430,6 +5458,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const versioned = await atVersion()
     const versionSays = versionNotTaken(after.files[SITE_SETTINGS_FILE] ?? null, versioned.main)
     versioned.record(after.files)
+    // Staged from its source before the host delivered the code, it would be deleted.
+    if (codeFromHost)
+      for (const own of siteCodeIn(Object.keys(base.files))) delete base.files[`site/${own}`]
     versioned.record(base.files)
 
     // Story 402: the dictionary as this site holds one, then measured item by item. The

@@ -1753,7 +1753,8 @@ const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   webhook: 'You may not change the site’s webhooks.',
   settings: 'You may not change the site’s settings.',
   mediaAccess: 'You may not change who may see media.',
-  admin: 'Only an administrator publishes a change to the site’s own code or settings.',
+  siteCode: 'Publishing a change to the site’s own code needs "Install code on this site".',
+  admin: 'Only an administrator publishes a change to the site’s settings file or user groups.',
   tableRows: 'Only an administrator publishes a change to the site’s own tables.',
 }
 
@@ -1918,6 +1919,8 @@ export function createWorkspacesApi(
     checks?: () => WorkspaceChecks
     editedAt?: () => string | null
     schema?: () => WorkspaceSchema | undefined
+    /** Whether the host delivers the site's own code, so no workspace holds any (story 1220). */
+    codeFromHost?: () => boolean
     /** Renders one page with the workspace's views (story 377). */
     render?: (
       workspace: { id: number; key: string },
@@ -5520,8 +5523,13 @@ export function createWorkspacesApi(
       inOne(async ({ principal, body }, { found }) => {
         const schema = options.schema?.()
         if (!schema) return undefined
-        if (!principal.isAdmin)
-          return refused('Only an administrator changes the site’s own code.', 403)
+        if (!mayChangeArea(principal, 'siteCode'))
+          return refused('Changing the site’s own code needs "Install code on this site".', 403)
+        if (options.codeFromHost?.())
+          return refused(
+            'This site’s code is installed elsewhere, so a workspace can’t change it.',
+            409,
+          )
         if (found.state === 'merged') return refused('This workspace was published already.', 409)
         const asked = await body()
         const path = typeof asked.path === 'string' ? asked.path : ''

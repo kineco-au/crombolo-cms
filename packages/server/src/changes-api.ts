@@ -70,6 +70,7 @@ import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
+import { codeRefused, codeWaits, publishedCode, type TakesCode } from './published-code.ts'
 import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
@@ -250,6 +251,8 @@ export function createChangesApi(
   db: Db,
   options: {
     schema: () => WorkspaceSchema | undefined
+    /** What the site takes of its own code while it runs (story 1220). */
+    takesCode: () => TakesCode
     nodeState?: NodeSchemaState
     /** Told after a revert that changed what is served. */
     onReverted?: () => void | Promise<void>
@@ -704,6 +707,12 @@ export function createChangesApi(
     if (way.says.length > 0) return refused(way.says.join(' '), 409, { findings: way.says })
     if (mustHold || asked.inWorkspace) return hold(reading, principal, client)
     const items = reading.files
+    const code = publishedCode(
+      Object.fromEntries(items.map((item) => [item.path, item.before])),
+      Object.fromEntries(items.map((item) => [item.path, item.after])),
+    )
+    const notTaken = codeRefused(code, options.takesCode())
+    if (notTaken) return refused(notTaken, 409)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 
@@ -720,7 +729,7 @@ export function createChangesApi(
     let written = false
     // A workspace takes a copy of Main's files as it opens.
     const withFiles = schema !== undefined && (items.length > 0 || asked.toWorkspace)
-    const warnings: string[] = []
+    const warnings: string[] = codeWaits(code)
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
     const emptied = namesOf(await emptiedBy(reading))

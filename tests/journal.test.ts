@@ -21,11 +21,13 @@ import {
 } from '../packages/server/src/journal.ts'
 import { nextForFile, nextForWork } from '../packages/server/src/journal-decisions.ts'
 import {
+  afterFilesHands,
   type FilesDirs,
   filesHands,
   filesWaiting,
   MAIN_FILES,
   type MainFiles,
+  restartReasonsOf,
 } from '../packages/server/src/main-files.ts'
 import { workMark } from '../packages/server/src/work-mark.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
@@ -108,6 +110,25 @@ describe('what is done about work that was noted', () => {
   ] as const)('a file %s', (_name, now, from, to, next) => {
     expect(nextForFile(now, from, to)).toBe(next)
   })
+})
+
+test.each([
+  ['nothing it reads only as it starts', {}, []],
+  ['the settings of what its code imports', { restart: ['forms'] }, ['Settings of forms changed']],
+  [
+    'its own code',
+    { code: ['crombolo.config.ts', 'routes/a.ts'] },
+    ['crombolo.config.ts and routes/a.ts published'],
+  ],
+  [
+    'both',
+    { restart: ['forms', 'crm'], code: ['routes/a.ts'] },
+    ['Settings of forms, crm changed', 'routes/a.ts published'],
+  ],
+] as const)('the site waits for a restart after a publish of %s', (_name, work, reasons) => {
+  const whole = { files: [], placed: true, ...work } as unknown as MainFiles
+  expect(restartReasonsOf(whole)).toEqual([...reasons])
+  expect(MAIN_FILES.steps(whole)).toEqual(reasons.length > 0 ? ['restart'] : [])
 })
 
 describe(`a note (${dialectUnderTest})`, () => {
@@ -323,6 +344,27 @@ describe(`the files of a change of Main (${dialectUnderTest})`, () => {
     const files = filesHands({ dirs: () => s.dirs, store })
     expect(await finishWork(db, MAIN_FILES, files, id, { recovered: true })).toBe('done')
     expect([...kept]).toEqual([['schema.ts', '1.1.0']])
+  })
+
+  test('of its own code say the site waits for a restart, though its server stopped', async () => {
+    const db = await database()
+    const work: MainFiles = {
+      files: [{ key: 'site/routes/a.ts', before: null, after: 'a' }],
+      placed: true,
+      code: ['routes/a.ts'],
+    }
+    const id = await db.transaction((tx) => noteWork(tx, MAIN_FILES, work))
+    const said: string[] = []
+    const { steps } = afterFilesHands({
+      db,
+      nodeId: 'another',
+      restartPending: (reason) => void said.push(reason),
+    })
+    expect(await finishWork(db, MAIN_FILES, { steps: {} }, id, { recovered: true })).toBe('waiting')
+    expect(await held(db)).toHaveLength(1)
+    await finishWork(db, MAIN_FILES, { steps }, id, { recovered: true })
+    expect(said).toEqual(['routes/a.ts published'])
+    expect(await held(db)).toEqual([])
   })
 
   test('never go outside the site', async () => {

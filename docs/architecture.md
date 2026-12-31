@@ -317,7 +317,7 @@ journal below; `1098` turns a publish round, and `1099` moves the older notes th
 What is done about a row, and about a file that isn't as either text has it, is in `journal-decisions.ts`. A mark left on another machine counts as work going on for two minutes (`AT_WORK_ELSEWHERE_MS`).
 Work that needs one server's folder says `needsPlace`: it is left to that server, which health names. Nothing uses it yet.
 
-The one kind so far, `main-files` (`main-files.ts`), is the files of a change of Main and what follows them: files, folders, settings kept in caches, the schema store, templates, open workspaces told, and media files nothing names.
+The one kind so far, `main-files` (`main-files.ts`), is the files of a change of Main and what follows them: files, folders, settings kept in caches, the mark that the site waits for a restart, the schema store, templates, open workspaces told, and media files nothing names.
 `savedWhole` runs a change against a copy of the site's definitions (`definition-copy.ts`), notes what it changed there, and touches the site's own files only once the rows are in. A disk that can't be written, or a store that doesn't answer, still refuses the
 change beforehand. One that fails after it leaves the change saved and its note waiting.
 
@@ -336,7 +336,7 @@ change beforehand. One that fails after it leaves the change saved and its note 
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
 | A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
-| What follows a publish or an undo | The same, in the publish's transaction | Emptied folders, settings, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | The same | `Schema` | Does it | “Work cut short” |
+| What follows a publish or an undo | The same, in the publish's transaction | Emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | The same | `Schema` | Does it | “Work cut short” |
 
 **No note at all.**
 
