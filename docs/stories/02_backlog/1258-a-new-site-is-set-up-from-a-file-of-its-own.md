@@ -102,7 +102,7 @@ What they asked for, 2026-12-31. From `@crombolo/crombolo/host`: `siteSetup(conf
 - **Of the six things they asked for in `1256`,** these hold here: some parts alone, before content is brought, trusted with `runtimeInstalls` off, a sealed package's passphrase taken, every server without a restart, and saying that it is there. Counting what is lost doesn't apply, as nothing is taken away.
 - **To ask whether a site counts as used,** with the reason and without running the step.
 - **A live site made from a first site:** the file is written from the first and given to the second, for member types and member groups alone.
-- **A site already in use** isn't this step's. Member types and workflows are `1256`'s function, which is still to be decided. Languages are below.
+- **A site already in use** isn't this step's. Member types are `1256`'s function. Workflows are changed there by command alone. Languages are below.
 
 ## Languages, and `946`
 
@@ -122,7 +122,7 @@ What they asked for, 2026-12-31. From `@crombolo/crombolo/host`: `siteSetup(conf
 2. *A first site put over its live site,* `replace: 'replace'`, where the first gained a language. Refused until the live site has it.
 3. *A publish that adds one.* It is added in Main instead, once `946` is built.
 
-So they need **a way to add a language in their own process on a site in use,** and **the choice of `--languages` in `contentImport()`.** Neither was in a story. Both belong to `946`, which builds the commands they are the counterpart of, and are criteria there now, to be decided.
+So they need **a way to add a language in their own process on a site in use,** and **the choice of `--languages` in `contentImport()`.** Neither was in a story. Both belong to `946`, which builds the commands they are the counterpart of. The maintainer decided for both, 2026-12-31.
 
 ## Questions for the maintainer
 

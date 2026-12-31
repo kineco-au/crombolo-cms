@@ -27,9 +27,25 @@ From `1222`: no push, pull, replace or deploy brings them and no change holds th
 
 ### For people who host Crombolo
 
-They have no command line in their own process. Proposed: `setDefinitions(config, { files, check, accept }, { vouchedBy: 'host' })` from `@crombolo/crombolo/host`, where `files` names each member type or workflow by its path, with its text, or null to remove it. It takes what they choose from a site file and is not a bringing of everything. What they asked for, 2026-12-31:
+**Decided by the maintainer, 2026-12-31 (question 51, A):** people who host get calls in their own process, for member types here and for languages in `946`, on a site in use. No wider than this:
 
-1. Either kind alone, so that a workflow naming a group the site lacks doesn't refuse the member types.
+- **`setDefinitions(config, { files, check, accept }, { vouchedBy: 'host' })`** from `@crombolo/crombolo/host`. `files` names each member type by its path, with its text, or null to remove it. It sets what it is given by name, and is not a bringing of everything.
+- **`check` counts first what would be lost,** and answers it as data: the type, the field, the field's type, and how many members have an answer in it.
+- **What was shown holds at the call.** A person may agree minutes later. `accept` is tied to what was shown: that much is taken, and the call is refused where more would go by then, with nothing written.
+- **A call that only adds has nothing to ask:** no `check` first and no `accept`.
+- **Whole or nothing,** in the audit log as done by the host, on a site whose content is locked too, with `runtimeInstalls` off.
+- **It says it is there:** the export itself, and a capability. It is supported API, so `bun run generate` and the API docs have it.
+- **Workflows are left out,** as nobody asked for them. A workflow's file is refused by name. The function could take them: they are files saved in the same way.
+
+**The process that calls isn't the one that serves.** People who host call it from a one-off process beside the site's running servers, on the same database, as they do `contentImport()`. So "no restart" means servers already running in other processes, which take the change up by themselves.
+
+**Their order:** languages, and the member types and fields that are added, before the replace; what is removed, after it.
+
+**A site whose version was lowered.** On 0.117.1 a replace by a package with a lower version of the definitions leaves markers above the site's version. A member field so marked is shown and can be changed, but isn't required until the version reaches the old one. `1261` mends the markers. The function's tests include such a site.
+
+What they asked for, 2026-12-31:
+
+1. Member types without workflows. Their live sites run with workflows off (`CROMBOLO_WORKFLOWS=false`); the site people edit on has them as any site does, and needs no host call for them.
 2. Before a replace as well as after it. They check, ask about any loss, set the member types and then replace the content.
 3. `check` counts what is lost, and `accept` is tied to what was shown.
 4. Every server takes it with no restart, and a start in production afterwards takes it too.
@@ -42,9 +58,7 @@ They have no command line in their own process. Proposed: `setDefinitions(config
 - **A member type** raises the version. The other servers take it up as they run, within 5 seconds, where a running server or an import raised it, which says so beside it (`1066`). `crombolo types sync` says nothing, and they wait for a deploy. So this function has to say so, from a task beside the servers too.
 - **The files** are written in the folder of whoever makes the call. A server with a folder of its own goes on, and starts, on the files it has. A deploy with a newer version whose files lack the change puts it back, so the files a host builds from have to take it in.
 
-**They have no other way.** A replace is the only call that changes member types on a live site for them today, and `1222` ends that. The set-up of `1258` is for a site nobody has used. A language added to a site in use would come in here too, where it is approved (`946`).
-
-**To be decided by the maintainer: whether the host's function is wanted,** as the command that brought both was refused. Proposed: yes, as it sets what it is given by name.
+**They have no other way.** A replace is the only call that changes member types on a live site for them today, and `1222` ends that. The set-up of `1258` is for a site nobody has used. A language on a site in use is a call of its own (`946`).
 
 **The pairs of `938`:** a member type and a workflow aren't among the kinds tried there. Proposed: a workflow set while a request waits, and a member type's field removed while a member is saved, each as a race of its own.
 
@@ -53,7 +67,11 @@ They have no command line in their own process. Proposed: `setDefinitions(config
 - [ ] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
 - [ ] Removing a field says the type, the field and how many members have filled it in; more by then is refused, and nothing is written.
 - [ ] Two servers, one with files of its own: both take each change with no restart, and that one starts again in production.
-- [ ] The host's function does the same with `runtimeInstalls` off, either kind alone, before a replace and after.
+- [ ] The host's function sets and removes member types by name with `runtimeInstalls` off and content locked, before a replace and after, whole or nothing. It is in the audit log as the host's. A workflow's file is refused by name.
+- [ ] Called from a process beside a running server, on SQLite and on Postgres: that server shows the new field, and no longer a removed one, within 5 seconds (`1066`) and with no restart.
+- [ ] `check` names the type, the field, its type and how many members have an answer. The call made later takes what was shown, and is refused where more would go.
+- [ ] A call that only adds needs neither `check` nor `accept`.
+- [ ] Tried on a site whose version of the definitions was lowered by a replace (`1261`): a required field set there is required.
 - [ ] Refused for anyone but an administrator. Each is in the audit log. A dry run changes nothing.
 - [ ] An older remote, and a site where `schemaWritable` is false, are each said in words that are true.
 - [ ] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/api.md` and the release notes say it.
