@@ -980,6 +980,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | done | — |
 | `1203` | A page made and then taken down stays down on the other site (0.117.1) | must | S | done | — |
 | `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
+| `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
 
 
 ### Epic T — Types and templates
