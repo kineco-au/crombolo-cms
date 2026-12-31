@@ -69,6 +69,7 @@ import { mediaHands } from './main-files.ts'
 import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
+import type { ReadyPublicFiles } from './public-ready.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
 import { codeWaits, type PublishedCode, publishedCode } from './published-code.ts'
 import { type ReopenedFor, shareReopened } from './reopened-for.ts'
@@ -734,6 +735,7 @@ export function createChangesApi(
           withFiles<T>(work: () => Promise<T>): Promise<T>
         }
       | undefined
+    let publicReady: ReadyPublicFiles | undefined
     let revertId = ''
     let committed = false
     let reopened: { key: string; left: string[]; shared?: ReopenedFor } | undefined
@@ -850,7 +852,7 @@ export function createChangesApi(
               leaving: new Set(await goneWith(tx, pages)),
             },
             undo,
-            { hands: mediaHands(options.media) },
+            { hands: mediaHands(options.media), ...(publicReady ? { ready: publicReady } : {}) },
           )
           await done.afterPages()
           applied = done
@@ -897,7 +899,16 @@ export function createChangesApi(
         await reached('publish:all-written')
         written = true
       }
-      await asOne(withFiles, undo, undoneIn, following)
+      const undoing = (ready?: ReadyPublicFiles) => {
+        publicReady = ready
+        return asOne(withFiles, undo, undoneIn, following)
+      }
+      await (schema && items.length > 0
+        ? schema.withPublicOf(
+            items.map(({ path, before }) => ({ key: path, line: before })),
+            undoing,
+          )
+        : undoing())
     } catch (error) {
       if (!committed) {
         undo.undo()

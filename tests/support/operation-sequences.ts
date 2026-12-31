@@ -6,6 +6,7 @@ import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
 import { DAYS_PASS, daysPass, emptied } from './operation-days.ts'
+import { publicFiles } from './operation-files.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
@@ -70,6 +71,8 @@ export interface Sequence {
   until?: boolean
   /** Each workspace is asked for, by a member who may not publish it, before it goes live (story 1138). */
   asked?: boolean
+  /** Each workspace has public files in it as it goes live (story 1221). Not in the mixed tree. */
+  files?: boolean
 }
 
 /** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
@@ -101,6 +104,9 @@ export const untilOf = (seed: number) => seed % 7 === 2
 
 /** One seed in three has its workspaces requested first (story 1138), but for those that are only changes. */
 export const askedOf = (seed: number) => seed % 3 === 0 && !onceOf(seed)
+
+/** One seed in five has public files in its workspaces (story 1221), but for those asked for and mere changes. */
+export const filesIn = (seed: number) => seed % 5 === 2 && !onceOf(seed) && !askedOf(seed)
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -360,7 +366,16 @@ interface Done {
  * site takes each change of Main's as it is made, unless it is to go without.
  */
 export async function played(
-  { tree, steps, between, ahead = false, once = false, until = false, asked = false }: Sequence,
+  {
+    tree,
+    steps,
+    between,
+    ahead = false,
+    once = false,
+    until = false,
+    asked = false,
+    files = false,
+  }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
   if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once, until, asked })
@@ -384,6 +399,7 @@ export async function played(
   const nth = new Map<number, number>()
   let lastDone: number | undefined
   const second = alone ? undefined : await besideIt(s, between?.[1])
+  const holding = files ? publicFiles(s, () => second?.s) : undefined
   const writes = second ? writesOf(s) : []
   /** What Main did last goes to the second site. */
   const carry = async (change: string | undefined) => {
@@ -409,6 +425,8 @@ export async function played(
       sortedThere: new Map(),
       movedThere: new Set(),
       liveThere: new Set(),
+      downThere: new Set(),
+      outOfBinThere: new Set(),
     }
     const run: Open = {
       ...shared,
@@ -453,6 +471,7 @@ export async function played(
     run.mixed = !run.alone
     const before = shared.steps.length
     if (once) await asOnlyAChange(s.h, run.workspace)
+    if (holding) shared.faults.push(...(await holding.put(run.workspace)))
     if (ahead && run.alone) await second?.takeOpen(run.workspace)
     const requested = asked ? await askedFirst(s, run.workspace) : undefined
     if (requested) {
@@ -472,7 +491,9 @@ export async function played(
     for (const each of open.values()) each.alone = false
     await gained(now)
     writes.length = 0
+    holding?.published(run.workspace, published.change)
     await carry(published.change)
+    if (holding) shared.faults.push(...holding.wrong(second?.parted ?? false))
     return published
   }
 
@@ -630,6 +651,10 @@ export async function played(
       if (under && operation === 'make') s.label(under, `what step ${nth.get(id)} made under it`)
     }
     if (!inWorkspace) await carry(did.change)
+    if (holding && !inWorkspace) {
+      if (changed?.change && did.change) holding.undone(changed.change, did.change)
+      shared.faults.push(...holding.wrong(second?.parted ?? false))
+    }
     done.set(id, {
       made: did.made,
       below: under,

@@ -235,7 +235,7 @@ describe('a file a workspace carries asks what changing it directly does (story 
         'scripts/a.js': 'x',
       }),
     ).toEqual([
-      'You may not change the site’s templates, actions, routes, middleware, stylesheets or scripts.',
+      'You may not change the site’s templates, actions, routes, middleware, stylesheets, scripts or public files.',
     ])
   })
 })

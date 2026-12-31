@@ -23,6 +23,8 @@ export interface Kept {
   until?: true
   /** Each workspace is asked for before it goes live (story 1138). */
   asked?: true
+  /** Each workspace has public files in it as it goes live (story 1221). */
+  files?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }
@@ -1458,6 +1460,79 @@ export const KEPT: readonly Kept[] = [
       'Main: renameField the rare type',
       'Main: addFieldBesideMemberType the varied type',
       'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: public files with a page, then each workspace undone, and one of the undos (1221)',
+    trees: ['pages', 'media'],
+    carried: true,
+    files: true,
+    publishes: true,
+    steps: [
+      'one workspace: change Item',
+      'another: make Above',
+      'one workspace: go live',
+      'another: go live',
+      'Main: undo step 3',
+      'Main: undo step 4',
+      'Main: undo step 5',
+    ],
+  },
+  {
+    name: 'taken down with what it is in, deleted and undone in a workspace (1246)',
+    trees: ['pages'],
+    steps: [
+      'another: unpublish Below',
+      'another: move Below',
+      'another: delete Deep',
+      'another: undo Deep',
+    ],
+  },
+  {
+    name: 'taken down, what it is in deleted and undone in a workspace (1246)',
+    trees: ['pages'],
+    once: true,
+    until: true,
+    steps: [
+      'one workspace: unpublish Deep',
+      'one workspace: delete Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'deleted in a workspace, what it was moved into deleted in Main (1247)',
+    trees: ['pages'],
+    once: true,
+    steps: [
+      'one workspace: move Below',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: bin Deep',
+    ],
+  },
+  {
+    name: 'made and deleted in Main with what it was in, then deleted in a workspace (1247)',
+    trees: ['media'],
+    asked: true,
+    steps: [
+      'another: move Below',
+      'Main: make Below',
+      'Main: bin Target',
+      'Main: make what step 2 made',
+      'another: bin what step 4 made',
+    ],
+  },
+  {
+    name: 'changed in two workspaces, asked at a publish that was refused, then restored in Main (1248)',
+    trees: ['media'],
+    steps: [
+      'another: move Deep',
+      'another: change Deep',
+      'one workspace: change Deep',
+      'Main: bin Deep',
+      'one workspace: go live',
+      'another: go live',
+      'Main: restore Deep',
     ],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),

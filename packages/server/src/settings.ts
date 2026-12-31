@@ -1400,10 +1400,10 @@ const DECLARED = [
     env: 'CROMBOLO_REMOTE_MAX_UPLOAD_GB',
     kind: 'number',
     config: 'remote.maxUploadBytes',
-    default: '50',
+    default: '8',
     section: 'Remote',
     description:
-      'The largest push, media file or change a client may upload, in gigabytes: a change is taken up to this size wherever workspaces or remote access are on. Every other request keeps the usual body limit.',
+      'The largest push, media file, public file or change a client may upload, in gigabytes, a fraction such as `0.5` among them; the public files of a change count together: a change is taken up to this size wherever workspaces or remote access are on. Every other request keeps the usual body limit.',
   },
   {
     env: 'CROMBOLO_REMOTE_AGENTS_GUIDE',

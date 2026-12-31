@@ -22,12 +22,12 @@ import {
   migrate,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publicBlobsMigration,
   readKeyValue,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WEBHOOK_FILES_TO_MOVE,
@@ -76,7 +76,7 @@ async function before151(db: Db): Promise<void> {
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
       workspaceUntilMigration.to,
-      serverPlaceMigration.to,
+      publicBlobsMigration.to,
     ],
   )
 }

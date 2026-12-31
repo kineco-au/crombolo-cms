@@ -34,6 +34,7 @@ import {
   fieldsNamed,
   fieldWords,
   inReleaseWords,
+  lackedBelow,
   type MergePlan,
   mergeBlockers,
   putUpBy,
@@ -46,6 +47,7 @@ import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
   type DocumentAggregate,
+  isPublicFileKey,
   maySharedFields,
   normaliseUuid,
   ObjectTypes,
@@ -129,6 +131,7 @@ import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
 import { holdsAnything, inOneStep, type OneStep } from './change-only.ts'
+import { packedWhole } from './change-public-files.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { imagesAmong } from './changes-api.ts'
 import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
@@ -171,7 +174,6 @@ import {
 import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
-import { packChange } from './remote-changes.ts'
 import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
@@ -220,6 +222,7 @@ import {
 import { losingAsked, losingPagesFor } from './workspace-loss-pages.ts'
 import { fileName, markedIn, workspaceMarks } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
+import { putPublicFile, removePublicFile } from './workspace-public-files.ts'
 import {
   type ApprovedActs,
   approvedActs,
@@ -240,11 +243,15 @@ import {
   fileCards,
   pageCards,
   pageClashes,
+  shownCards,
   type UpdateAnswer,
   type UpdateCard,
 } from './workspace-update.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
+
+const ONE_OR_THE_OTHER =
+  'A public file is kept as it is here or as Main has it, never written as text.'
 
 const held = new AsyncLocalStorage<Workspace>()
 
@@ -670,6 +677,8 @@ export const SHARED_REFUSALS: Record<string, string> = {
   pending: 'Main has nothing waiting to go: what it holds is the site.',
   'site-files':
     'Main’s own code is not carried here: change it in a workspace, and it arrives when that is published.',
+  'public-files':
+    'Main’s public files are not changed here: change them in a workspace, and they arrive when that is published.',
   files: 'Main’s files are not a workspace’s changes: `crombolo changes` lists what changed them.',
   change: 'Main is not taken as a change: stage a workspace, or apply a change made elsewhere.',
   marks: 'Main marks nothing: a mark is what a workspace changed of it.',
@@ -1571,6 +1580,38 @@ export const cannotPublish = (names: readonly string[]) => {
   return `You can’t publish ${each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${last}` : last}`
 }
 
+/** The pages of a plan that go, or stand elsewhere, by themselves and not with one above them. Pure. */
+const placedApart = (pending: MergePlan['pending'], workspace?: number): ReadonlySet<string> =>
+  new Set(
+    pending.flatMap(({ pending: { kind, key } }) =>
+      // What a workspace has moved is read where it has it; an undo's moves are in its plan alone.
+      key && (kind === 'trash' || kind === 'delete' || (kind === 'move' && workspace === undefined))
+        ? [normaliseUuid(key)]
+        : [],
+    ),
+  )
+
+/** What a plan deletes along with a page that the person may not (story 1250). */
+async function belowRefusals(
+  db: Db,
+  principal: Principal,
+  { pending }: MergePlan,
+  workspace?: number,
+): Promise<string[]> {
+  const apart = placedApart(pending, workspace)
+  const out: string[] = []
+  for (const { pending: gone } of pending) {
+    if ((gone.kind !== 'trash' && gone.kind !== 'delete') || gone.key === null) continue
+    if ((asKind(gone.objectKind) ?? 'document') !== 'document') continue
+    const lacked = await lackedBelow(db, principal, gone.key, { workspace, apart })
+    if (lacked > 0)
+      out.push(
+        `You may not delete ${lacked} ${lacked === 1 ? 'page' : 'pages'} below "${gone.name}".`,
+      )
+  }
+  return out
+}
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
@@ -1667,6 +1708,8 @@ export async function mergeRefusals(
       )
   }
 
+  out.push(...(await belowRefusals(db, principal, plan, workspace?.id)))
+
   // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
   for (const draft of drafts) {
     const node = byKey.get(normaliseUuid(draft.key))
@@ -1730,7 +1773,9 @@ function filePlace(key: string): string {
       ? 'Stylesheets'
       : key.startsWith('scripts/')
         ? 'Scripts'
-        : 'Templates'
+        : isPublicFileKey(key)
+          ? 'Public files'
+          : 'Templates'
   return FILE_PLACES[area] ?? ''
 }
 
@@ -1745,7 +1790,7 @@ export const CODE_FILE_AREAS = new Set<ReturnType<typeof areaOfFile>>([
 const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   type: 'You may not change the site’s types.',
   memberType: 'You may not change the site’s member types.',
-  code: 'You may not change the site’s templates, actions, routes, middleware, stylesheets or scripts.',
+  code: 'You may not change the site’s templates, actions, routes, middleware, stylesheets, scripts or public files.',
   form: 'You may not change the site’s forms.',
   workflow: 'You may not change the site’s approval workflows.',
   language: 'You may not change the site’s languages.',
@@ -1921,6 +1966,8 @@ export function createWorkspacesApi(
     schema?: () => WorkspaceSchema | undefined
     /** Whether the host delivers the site's own code, so no workspace holds any (story 1220). */
     codeFromHost?: () => boolean
+    /** The largest public file it takes, in bytes, or all of a workspace's together (story 1221). */
+    maxUploadBytes?: () => number
     /** Renders one page with the workspace's views (story 377). */
     render?: (
       workspace: { id: number; key: string },
@@ -4154,10 +4201,11 @@ export function createWorkspacesApi(
     const asking = against?.behind ? await schema.fileClashes(found.id, item.path) : undefined
     return json({
       item: { path: schema.shown(item.path), name: item.name },
-      code: true,
+      // One answered with a side alone, never with a text.
+      code: !isPublicFileKey(item.path),
       changedInMain: against?.behind === true,
-      cards: against ? fileCards(against.now, against.mine) : [],
-      clashes: asking?.clashes ?? [],
+      cards: shownCards(item.path, against ? fileCards(against.now, against.mine) : []),
+      clashes: shownCards(item.path, asking?.clashes ?? []),
     })
   }
 
@@ -4247,6 +4295,8 @@ export function createWorkspacesApi(
         )
       )
         return refused('The text still holds conflict markers.', 400)
+      if (Object.values(answers).some((a) => typeof a === 'object') && isPublicFileKey(item.path))
+        return refused(ONE_OR_THE_OTHER, 400)
       if (
         Object.values(answers).some((a) => typeof a === 'object') &&
         !mayWriteText(principal, item.path)
@@ -4271,7 +4321,7 @@ export function createWorkspacesApi(
       if (done === false) return upToDate
       if (done !== true)
         return clashed(
-          done.unanswered,
+          shownCards(item.path, done.unanswered),
           done.outdated ? new AnswerOutdatedError([]).message : undefined,
         )
       const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
@@ -5559,6 +5609,41 @@ export function createWorkspacesApi(
         return json({ path, takesEffect: 'at publish' })
       }),
     ),
+    // Story 1221: `?path=images/logo.png`, put in `public/` or taken from it at the publish.
+    ...(['PUT', 'DELETE'] as const).map((method) =>
+      write(
+        method,
+        ':key/public-files',
+        'content',
+        inOne(async ({ request, principal }, { found, usable }) => {
+          const schema = options.schema?.()
+          if (!schema) return undefined
+          if (!usable) return refused('Only its members change a workspace.', 403)
+          if (!mayChangeArea(principal, 'code'))
+            return refused('Changing public files needs "Code".', 403)
+          if (found.state === 'merged') return refused('This workspace was published already.', 409)
+          if (found.stagedReadOnly) return refused(takenWhole(found), 409)
+          if (schema.codeLocked())
+            return refused('The site’s code is locked, so this file is not changed here.', 409)
+          const path = new URL(request.url).searchParams.get('path') ?? ''
+          const done =
+            method === 'PUT'
+              ? await putPublicFile(db, schema, request, {
+                  workspace: found.id,
+                  path,
+                  limit: options.maxUploadBytes?.() ?? Number.POSITIVE_INFINITY,
+                })
+              : await removePublicFile(schema, { workspace: found.id, path })
+          if (!done.ok) return refused(done.says, done.status)
+          return json({
+            path: done.path,
+            ...(done.size === undefined ? {} : { size: done.size }),
+            ...(method === 'PUT' ? { replaced: done.change === 'replaced' } : {}),
+            ...(done.change === 'as-it-is' ? { unchanged: true } : {}),
+          })
+        }),
+      ),
+    ),
     // Story 379: a member opens the workspace's site to look at it; links let someone else look.
     write(
       'POST',
@@ -5676,6 +5761,8 @@ export function createWorkspacesApi(
         if (inUse) return refused(inUse, 409)
         const sent = await transfer.sendBack(found, principal)
         if (!sent.ok) return json({ message: sent.says, holders: sent.holders }, 409)
+        // Somebody carries this file, so its public files go in it; the workspace goes only then.
+        const packed = await packedWhole(sent.change, sent.media, options.schema?.()?.publicBytes)
         const files = await filesNamedBy(db, found.id)
         await workspaces.discard(found.id, principal.id)
         options.onClosed?.(found.key)
@@ -5687,11 +5774,11 @@ export function createWorkspacesApi(
           `Rejected "${found.name}" and sent back ${sent.sent.length} change(s) as "${sent.change.name}"`,
           client,
         )
-        const bytes = packChange(sent.change, sent.media)
-        return new Response(bytes, {
+        return new Response(packed.body, {
           headers: {
             'content-type': 'application/gzip',
-            'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+            'content-length': String(packed.size),
+            'crombolo-sha256': packed.sha256,
             'content-disposition': `attachment; filename="change-${sent.change.key}.tgz"`,
           },
         })
@@ -5969,6 +6056,7 @@ export function createWorkspacesApi(
           return refused('The site’s code is locked, so this file is not changed here.', 409)
         if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text))
           return refused('The text still holds conflict markers.', 400)
+        if ('text' in answer && isPublicFileKey(key)) return refused(ONE_OR_THE_OTHER, 400)
         if ('text' in answer && !mayWriteText(principal, key)) return refused(ROWS_HIDDEN, 403)
         // Story 730: one with its copy on another site, rather than with Main.
         const against = typeof asked.against === 'string' ? asked.against : undefined

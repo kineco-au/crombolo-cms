@@ -559,8 +559,10 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
   lockfile, those of each extension's folder, what is in `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json`
   names in `crombolo.code`. A file that is the same here is not in it. Publishing it asks for *Install code on this site*, or an
   administrator, installs the packages it changes ([`workspaces.md`](workspaces.md)), and the site then waits for a restart.
-- **What an import puts in no change** is named and left out: public files, files of the site's code that aren't text (a package
-  kept in `bundles/`, say), member types and workflows. The files are left out only until `1221`.
+- **Its public files go in the change** (story `1221`): one it adds, one it replaces, and one it removes where the import removes files. A hidden file
+  (one that begins with a dot, outside `.well-known/`) is left out by name: the site never serves one. No package Crombolo writes has one.
+- **What an import puts in no change** is named and left out: files of the site's code that aren't text (a package kept in
+  `bundles/`, say), member types and workflows. The files are left out only until story `1259`.
 - **Where the site installs nothing while it runs** (`runtimeInstalls` off), an import that goes into a workspace or a change is
   taken, with the code in it, as it is published there. A deploy is refused for the code it would install beside its change,
   naming those files.
@@ -610,7 +612,7 @@ delete files by mistake. Each file is named with the SHA-256 of its text as the 
   - a template that pages or Library items use, with how many pages and how many are live: Main's, the workspace's and the
     import's own. One whose type is drawn by another file afterwards, as when it moved folder, is deleted.
 - **Passed over** where it has gone already.
-- **Refused, the whole import with it,** where a name is no file an import deletes: outside `components/`, a page's, data or
+- **Refused, the whole import with it,** where a name is no file an import deletes: outside `components/` and `public/` (story `1221`, by its hash alone), a page's, data or
   other type's definition, a workflow or a member type, a file the import also brings, a link or a file reached through one,
   or another spelling of a file here (`..`, `//`, a backslash, other letter case). So is one that another file imports,
   naming that file. The files are read as they would be after the import, so one importer deleted, or changed to import it

@@ -136,6 +136,7 @@ import { announceFinished } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
 import { createFileIntake } from './file-intake.ts'
+import { noteFiles } from './folder-note.ts'
 import { type DeleteLanguage, languageDeleter } from './language-deletion.ts'
 import { createLogViewerPort } from './log-viewer.ts'
 import { logger } from './logging.ts'
@@ -723,11 +724,15 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     own?: (port: FileSystemPort, workspace: number) => FileSystemPort,
   ) =>
     options.db
-      ? inWorkspaces(recordingFilePort(options.db, area.prefix, shared), (w) =>
-          (own ?? ((port: FileSystemPort) => port))(
-            createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
-            w.id,
+      ? inWorkspaces(
+          recordingFilePort(options.db, area.prefix, shared, (files) =>
+            noteFiles(options.config, files),
           ),
+          (w) =>
+            (own ?? ((port: FileSystemPort) => port))(
+              createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
+              w.id,
+            ),
         )
       : shared
   // Stories 767, 770: a route or a middleware is loaded to be checked, so never where the code is locked.

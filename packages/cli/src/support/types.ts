@@ -94,6 +94,21 @@ export async function sayToRestart(io: Io, db: Db, named: readonly string[] = []
   return servers.map(({ nodeId }) => nodeId)
 }
 
+/** Brings the list of the site's files to this folder, as a start-up does (story 493). */
+export async function recordFiles(io: Io, db: Db, config: CromboloConfig): Promise<void> {
+  const { differences, pendingRun } = await reconcileSiteFiles(
+    db,
+    await siteFileSourceFor(db, config),
+    { by: config.nodeId, start: true },
+  )
+  if (differences.length > 0)
+    io.say(
+      pendingRun
+        ? `  recorded ${differences.length} file(s) with the import that brought them`
+        : `  recorded ${differences.length} file(s) changed outside the back office`,
+    )
+}
+
 /**
  * Applies `schema/` as a boot or a deploy step would, and reports what it did, with the servers it
  * leaves waiting for a restart.
@@ -119,19 +134,7 @@ export async function applySchema(
       throw new CliError('refused', `The schema was not applied: ${describeSync(report)}.`, {
         details: problems,
       })
-    // Story 493: the deploy step keeps the list of the site's files, as a start-up does.
-    if (report.action !== 'skipped-older') {
-      const recorded = await reconcileSiteFiles(db, await siteFileSourceFor(db, config), {
-        by: config.nodeId,
-        start: true,
-      })
-      if (recorded.differences.length > 0)
-        io.say(
-          recorded.pendingRun
-            ? `  recorded ${recorded.differences.length} file(s) with the import that brought them`
-            : `  recorded ${recorded.differences.length} file(s) changed outside the back office`,
-        )
-    }
+    if (report.action !== 'skipped-older') await recordFiles(io, db, config)
     return { ...report, servers: report.action === 'applied' ? await sayToRestart(io, db) : [] }
   } finally {
     await db.close()

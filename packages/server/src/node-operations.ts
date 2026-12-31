@@ -94,6 +94,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPackageTrials, type PackageTrials, type TriedPackages } from './package-trials.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
+import type { ReadyPublicFiles } from './public-ready.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { codeWaits, publishedCode } from './published-code.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
@@ -293,6 +294,8 @@ export interface NodeOperationsOptions {
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
   /** Takes this server's views as they are on disk now, and answers their hash (story 609). */
   takeViews?: () => Promise<string | undefined>
+  /** Lists this server's public files again. */
+  publicChanged?: () => void
   /** Told once settings were published, for what this server keeps of them. */
   settingsPublished?: () => void
   /** The server stops: packages being tried before a publish are given up. */
@@ -615,6 +618,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         nodeState: options.nodeState,
         takeViews: options.takeViews,
         settingsPublished: options.settingsPublished,
+        ...(options.publicChanged ? { publicChanged: options.publicChanged } : {}),
       })
     : undefined
   // Story 789: every write to Main is held to what is scheduled.
@@ -632,6 +636,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     told: Principal | null,
     /** Story 1220: why it isn't what was tried, asked as each is planned. */
     asTried?: TriedPackages['since'],
+    publicReady?: ReadyPublicFiles,
   ): WorkspaceFileMerging | undefined =>
     workspaceSchema && {
       async plan(workspaceId, tx, before = []) {
@@ -692,6 +697,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           .apply(tx, ready as FileMergePlan, undo, {
             told: true,
             hands: publishHands(db, conflicts, options.mediaFiles),
+            ...(publicReady ? { ready: publicReady } : {}),
           })
           .catch(inUse)
         return {
@@ -940,7 +946,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
-      const files = filesFor(run.told === undefined ? principal : run.told, tried?.since)
       const before = run.rehearse ? [] : await addressesBefore(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false
@@ -950,87 +955,100 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         late ||= !done
         return done
       }
-      const outcome = await runWorkspaceMerge(list, {
-        ...(findings.size > 0 ? { findings } : {}),
-        db,
-        repository,
-        convert: convertValue,
-        events: contentEvents,
-        actor: userActor(principal, {
-          ...run.origin,
-          via: `publishing ${run.release ? `the release "${run.release.name}"` : `${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
-        }),
-        userId: run.userId,
-        userKey: principal.id,
-        accepted: run.accepted,
-        rehearse: run.rehearse,
-        ...(run.changeKey ? { changeKey: run.changeKey } : {}),
-        ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
-        ...(files ? { files } : {}),
-        ...(run.still ? { still: run.still } : {}),
-        follow: after,
-        closing: async (tx, made) => {
-          for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
-          await tracker.keep(tx, before)
-          const untils = new WorkspaceUntilRepository(tx)
-          for (const w of list) {
-            const { up = [], down } = made.pages.get(w.id) ?? {}
-            if (!w.changeOnly || !w.takesDown)
-              await untils.published(w.id, up, list.length > 1 ? undefined : run.until)
-            else
-              await untils.passedOver(
-                w.id,
-                w.takesDown,
-                w.takesDown.pages.flatMap((p) => (down?.has(p.key) ? [] : [p.name])),
+      const publish = (publicReady?: ReadyPublicFiles) => {
+        const told = run.told === undefined ? principal : run.told
+        const files = filesFor(told, tried?.since, publicReady)
+        return runWorkspaceMerge(list, {
+          ...(findings.size > 0 ? { findings } : {}),
+          db,
+          repository,
+          convert: convertValue,
+          events: contentEvents,
+          actor: userActor(principal, {
+            ...run.origin,
+            via: `publishing ${run.release ? `the release "${run.release.name}"` : `${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
+          }),
+          userId: run.userId,
+          userKey: principal.id,
+          accepted: run.accepted,
+          rehearse: run.rehearse,
+          ...(run.changeKey ? { changeKey: run.changeKey } : {}),
+          ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
+          ...(files ? { files } : {}),
+          ...(run.still ? { still: run.still } : {}),
+          follow: after,
+          closing: async (tx, made) => {
+            for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
+            await tracker.keep(tx, before)
+            const untils = new WorkspaceUntilRepository(tx)
+            for (const w of list) {
+              const { up = [], down } = made.pages.get(w.id) ?? {}
+              if (!w.changeOnly || !w.takesDown)
+                await untils.published(w.id, up, list.length > 1 ? undefined : run.until)
+              else
+                await untils.passedOver(
+                  w.id,
+                  w.takesDown,
+                  w.takesDown.pages.flatMap((p) => (down?.has(p.key) ? [] : [p.name])),
+                )
+            }
+            await run.closing?.(tx, made)
+            // Story 676: who let its staged changes through where they were made, unless approved here.
+            const carried = list
+              .flatMap((w) => w.stagedChanges ?? [])
+              .flatMap((c) => c.approvals ?? [])
+            const changes = new ChangeRepository(tx)
+            if (
+              carried.length > 0 &&
+              !run.approved &&
+              !(await changes.byId(made.id))?.approvals?.length
+            )
+              await changes.setApprovals(made.id, carried)
+          },
+          ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
+          ...(run.answers ? { answers: run.answers } : {}),
+          ...(run.release ? { release: run.release } : {}),
+          restored: async (tx, { kind, key, binnedFrom }) => {
+            const actor = userActor(principal, run.origin)
+            if (kind === 'media')
+              await mediaTold.record(tx, { type: 'restored', key, binnedFrom }, actor)
+            else {
+              const type = kind === 'folder' ? 'folderRestored' : 'restored'
+              await libraryTold.record(tx, { type, key, binnedFrom }, actor)
+            }
+            const merging = list.map(({ id }) => id)
+            await conflicts.itemsWritten(tx, [key], normaliseUuid(principal.id), merging)
+            nudge = true
+          },
+          // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
+          publishRefusal: async (key, action) =>
+            run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
+              ? undefined
+              : coveredWordsOf(await coveredInMain(db, [{ key, does: action }])),
+          publishRefusals: async (keys, action) => {
+            const out = new Map<string, string>()
+            if (run.approved) return out
+            const locked = contentLocked(options.config)
+            const workflows = await readWorkflows(db)
+            if (workflows.length === 0) return out
+            for (const key of keys) {
+              if (locked && decidedElsewhere(list, key, action)) continue
+              const why = coveredWordsOf(
+                await coveredInMain(db, [{ key, does: action }], workflows),
               )
-          }
-          await run.closing?.(tx, made)
-          // Story 676: who let its staged changes through where they were made, unless approved here.
-          const carried = list
-            .flatMap((w) => w.stagedChanges ?? [])
-            .flatMap((c) => c.approvals ?? [])
-          const changes = new ChangeRepository(tx)
-          if (
-            carried.length > 0 &&
-            !run.approved &&
-            !(await changes.byId(made.id))?.approvals?.length
-          )
-            await changes.setApprovals(made.id, carried)
-        },
-        ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
-        ...(run.answers ? { answers: run.answers } : {}),
-        ...(run.release ? { release: run.release } : {}),
-        restored: async (tx, { kind, key, binnedFrom }) => {
-          const actor = userActor(principal, run.origin)
-          if (kind === 'media')
-            await mediaTold.record(tx, { type: 'restored', key, binnedFrom }, actor)
-          else {
-            const type = kind === 'folder' ? 'folderRestored' : 'restored'
-            await libraryTold.record(tx, { type, key, binnedFrom }, actor)
-          }
-          const merging = list.map(({ id }) => id)
-          await conflicts.itemsWritten(tx, [key], normaliseUuid(principal.id), merging)
-          nudge = true
-        },
-        // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
-        publishRefusal: async (key, action) =>
-          run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
-            ? undefined
-            : coveredWordsOf(await coveredInMain(db, [{ key, does: action }])),
-        publishRefusals: async (keys, action) => {
-          const out = new Map<string, string>()
-          if (run.approved) return out
-          const locked = contentLocked(options.config)
-          const workflows = await readWorkflows(db)
-          if (workflows.length === 0) return out
-          for (const key of keys) {
-            if (locked && decidedElsewhere(list, key, action)) continue
-            const why = coveredWordsOf(await coveredInMain(db, [{ key, does: action }], workflows))
-            if (why) out.set(normaliseUuid(key), why)
-          }
-          return out
-        },
-      })
+              if (why) out.set(normaliseUuid(key), why)
+            }
+            return out
+          },
+        })
+      }
+      const outcome =
+        workspaceSchema && !run.rehearse
+          ? await workspaceSchema.withPublic(
+              list.map(({ id }) => id),
+              publish,
+            )
+          : await publish()
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
       if (outcome.rehearsed) return outcome
       if (nudge) options.nudgeEvents?.()

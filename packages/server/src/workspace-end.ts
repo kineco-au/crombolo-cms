@@ -7,7 +7,6 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
-  isDatabaseFile,
   type LinkedState,
   type Workspace,
   WorkspaceFileRepository,
@@ -15,6 +14,7 @@ import {
 } from '@crombolo/data'
 import type { ChangeBundlePage } from '@crombolo/transfer'
 import { type ChangeTransfer, PAGE_KINDS, stateOf } from './change-transfer.ts'
+import { heldOnceChanged } from './database-files.ts'
 import { type End, linkedStateOf, type Reading } from './linked-state.ts'
 import { atMainsVersion } from './mains-version.ts'
 
@@ -99,7 +99,7 @@ export function createEnds(options: {
     const texts = new Map<string, string | null>()
     for (const path of new Set([state, ...also].flatMap((one) => Object.keys(one.files)))) {
       const held = await store.held(workspace.id, path)
-      const text = held ? held.text : isDatabaseFile(path) ? await options.textNow(path) : null
+      const text = held ? held.text : heldOnceChanged(path) ? await options.textNow(path) : null
       texts.set(path, versioned.text(path, text))
     }
     return { change, state, read, texts, media }

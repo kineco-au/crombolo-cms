@@ -10,6 +10,7 @@ import { SCRIPTING_FILE, serveStaticFile } from '@crombolo/backoffice-host'
 import { hashedAddress, splitHashedAddress } from '@crombolo/render'
 import { BUNDLE_SECTIONS, hashFile, type PublicSource } from '@crombolo/transfer'
 import { isSitePath } from './middleware.ts'
+import { FOLDER_KEEPER, isServable, publicPathProblem } from './public-paths.ts'
 import { REMOTE_DISCOVERY_PATH } from './remote-paths.ts'
 
 export { REMOTE_DISCOVERY_PATH }
@@ -18,9 +19,6 @@ export { REMOTE_DISCOVERY_PATH }
 export const PUBLIC_WARNING_BYTES = 100 * 1024 ** 2
 
 const IMMUTABLE = 'public, max-age=31536000, immutable'
-const WELL_KNOWN = '.well-known'
-/** What git needs to keep an empty folder: it travels with the folder, and is never served. */
-const FOLDER_KEEPER = '.gitkeep'
 const RESCAN_DELAY_MS = 25
 /**
  * After a node is told of a change, it lists the folder again at these delays:
@@ -38,12 +36,6 @@ export function isReservedPublicPath(path: string, backOfficePath: string): bool
     ['/css', '/scripts'].some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`))
   )
 }
-
-/** A dotfile, and anything in a dot folder, stays private except under `.well-known/`. Pure. */
-const isServable = (relativePath: string): boolean =>
-  relativePath
-    .split('/')
-    .every((part, index) => !part.startsWith('.') || (index === 0 && part === WELL_KNOWN))
 
 /** A symlink counts only when it ends inside the folder and at a file. */
 function isInsideFolder(root: string, file: string): boolean {
@@ -65,6 +57,10 @@ function filesIn(root: string, dir = root, out: string[] = []): string[] {
   }
   return out
 }
+
+/** The files a change may hold, each by its path in the folder; none where there is no folder. */
+export const publicFilesIn = (root: string): string[] =>
+  existsSync(root) ? filesIn(root).filter((path) => publicPathProblem(path) === undefined) : []
 
 /** What a bundle carries from the folder: the files that are served, and what keeps it in git. */
 export function publicSources(root: string): PublicSource[] {

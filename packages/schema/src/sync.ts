@@ -80,10 +80,12 @@ import { hashSchemaSet, type LoadedSchema, storedByEarlier } from './load.ts'
 import {
   allProperties,
   type SchemaContentType,
+  type SchemaDataType,
   type SchemaProblem,
   type SchemaProperty,
   typeFileKey,
 } from './model.ts'
+import { keysClaimed, namesTaken, renamedFirst } from './names-taken.ts'
 import { startsOnOlderFiles, type WorkflowAhead } from './older-files.ts'
 import { validateSchemaSet } from './validate.ts'
 import { convertValue } from './value-migrations.ts'
@@ -485,10 +487,7 @@ async function syncOnce(
           // type's config may name a type this same change adds.
           const settledTypeKeys = new Map<string, Map<string, string>>()
           for (const kind of kinds) {
-            const fileTypeKeys = new Set(
-              kind.types.flatMap((t) => (t.key ? [t.key.toLowerCase()] : [])),
-            )
-            const resolved = await resolveTypeKeys(kind.repo, kind.name, kind.types, fileTypeKeys)
+            const resolved = await resolveTypeKeys(kind.repo, kind.name, kind.types)
             settledTypeKeys.set(
               kind.name,
               new Map(kind.types.map((t) => [t.alias, resolved(t).key])),
@@ -524,7 +523,18 @@ async function syncOnce(
             dataTypes.saveAll(dataTypesToSave.splice(0), (model, save) =>
               keptOwnId(model.alias as string, save),
             )
-          for (const d of set.dataTypes) {
+          const byOwnKey = new Map(
+            (
+              await dataTypes.byKeys(
+                set.dataTypes.map((d) => d.key ?? dataTypeKeyFor(d.alias)),
+                { includeRetired: true },
+              )
+            ).map((model) => [model.key.toLowerCase(), model]),
+          )
+          const keysOfFiles = new Map<string, string>()
+          const itsOwn = (d: SchemaDataType) =>
+            byOwnKey.get((d.key ?? dataTypeKeyFor(d.alias)).toLowerCase())
+          for (const d of renamedFirst(set.dataTypes, (d) => itsOwn(d)?.alias)) {
             const there = dataTypesThere.get(d.alias)
             // One this change gives another alias frees this one, for a deleted one that had it.
             const freed = there !== undefined && settled.has(there.key)
@@ -540,7 +550,9 @@ async function syncOnce(
               (await dataTypes.referencedBy(found.key)).length === 0 &&
               !(await dataTypes.usedInWorkspace(found.key))
             if (gives) await dataTypes.delete(found.key)
-            const existing = gives ? undefined : found
+            // The one with its key is it, whatever has its alias now (story 1251).
+            const own = itsOwn(d)
+            const existing = gives ? undefined : (own ?? found)
             const builtin = BUILTIN_DATA_TYPES.find((b) => b.alias === d.alias)
             // A key this site has never had, for an alias it has, is that data
             // type: the row keeps its key and the file is given it (story 105).
@@ -548,9 +560,10 @@ async function syncOnce(
               d.key !== undefined &&
               existing !== undefined &&
               existing.key.toLowerCase() !== d.key.toLowerCase() &&
-              !(await dataTypes.byKey(d.key, { includeRetired: true }))
+              own === undefined
             const expected = dataTypeKeyFor(d.alias)
             const key = (rekeyed ? existing?.key : d.key) ?? existing?.key ?? expected
+            keysOfFiles.set(d.alias, key)
             // Written back only when the file needs it: a key no file without one would get.
             if ((!d.key && key.toLowerCase() !== expected.toLowerCase()) || rekeyed)
               report.assignedKeys.push({
@@ -622,7 +635,7 @@ async function syncOnce(
             ...BUILTIN_DATA_TYPES.map((b) => b.alias),
             ...set.dataTypes.map((d) => d.alias),
           ]))
-            dataTypeKeyByAlias.set(alias, key)
+            dataTypeKeyByAlias.set(alias, keysOfFiles.get(alias) ?? key)
 
           // ---- languages: the site's, never a workspace's
           if (set.languages.length > 0 && !workspace) {
@@ -687,11 +700,11 @@ async function syncOnce(
             takesProperties: true,
           }
           const claimed = new Map<string, string>()
-          const wasOn = new Map<string, string>()
+          const wasOn = new Map<string, ContentTypeAggregate>()
           if (status === 'prepared')
             for (const { repo } of kinds)
               for (const type of await repo.all())
-                for (const { key } of type.properties) wasOn.set(key, type.alias)
+                for (const { key } of type.properties) wasOn.set(key, type)
           type Kind = (typeof kinds)[number]
           const retireThere = async (
             kind: Kind,
@@ -726,23 +739,27 @@ async function syncOnce(
               .execute()
             report.retiredTypes.push(alias)
           }
-          // Story 1013: one made again as another kind takes the alias, so the first goes before it is saved.
-          for (const kind of kinds) {
-            if (workspace && kind.name === 'member') continue
-            const own = new Set([...(settledTypeKeys.get(kind.name)?.values() ?? [])])
-            const taken = new Set(
-              kinds.flatMap((k) => (k === kind ? [] : k.types.map(({ alias }) => alias))),
-            )
-            for (const type of await kind.repo.all()) {
-              if (!taken.has(type.alias) || own.has(type.key)) continue
-              if (status === 'prepared')
-                throw new SchemaSyncRefused(
-                  `"${type.alias}" is a ${kind.noun} on the site and another kind of type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
-                )
-              if (workspace) await retireThere(kind, type)
-              else await retireInMain(kind, type.key, type.alias)
-            }
+          // Stories 1013, 1251: an alias is one type's at a time, so what leaves one goes before any is saved.
+          const held = []
+          for (const kind of kinds)
+            if (!(workspace && kind.name === 'member'))
+              for (const { key, alias, name } of await kind.repo.all())
+                held.push({ kind, key, alias, name })
+          const { going, yielding } = namesTaken(
+            held,
+            [...settledTypeKeys.values()].flatMap((keys) =>
+              [...keys].map(([alias, key]) => ({ alias, key })),
+            ),
+          )
+          for (const { kind, ...type } of going) {
+            if (status === 'prepared')
+              throw new SchemaSyncRefused(
+                `"${type.alias}" is a ${kind.noun} on the site and another type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
+              )
+            if (workspace) await retireThere(kind, type)
+            else await retireInMain(kind, type.key, type.alias)
           }
+          for (const { kind, key } of yielding) await kind.repo.letGoOfAlias(key)
           for (const kind of kinds) {
             // A workspace holds no member type (story 540): it reads Main's.
             if (workspace && kind.name === 'member') continue
@@ -760,10 +777,7 @@ async function syncOnce(
               type: SchemaContentType
               aggregate: ContentTypeAggregate
             }> = []
-            const fileTypeKeys = new Set(
-              kind.types.flatMap((t) => (t.key ? [t.key.toLowerCase()] : [])),
-            )
-            const resolvedOf = await resolveTypeKeys(kind.repo, kind.name, kind.types, fileTypeKeys)
+            const resolvedOf = await resolveTypeKeys(kind.repo, kind.name, kind.types)
             const retiredOf = await kind.repo.retiredPropertiesOf(
               kind.types.flatMap((t) => resolvedOf(t).existing?.key ?? []),
             )
@@ -784,10 +798,14 @@ async function syncOnce(
                 (existing?.properties ?? []).map((p) => [p.key.toLowerCase(), p]),
               )
               const shippedProperties = shippedPropertyKeys(kind.name, t.alias)
+              const derivedOf = (p: SchemaProperty) =>
+                propertyKeyFor(typeKey, p.alias, shippedProperties)
               // Another field of the file's has them, renamed.
-              const named = new Set(allProperties(t).flatMap((p) => p.key?.toLowerCase() ?? []))
+              const spokenFor = keysClaimed(allProperties(t), derivedOf, (key) =>
+                liveByKey.has(key),
+              )
               const free = <T extends { key: string }>(one: T | undefined): T | undefined =>
-                one && !named.has(one.key.toLowerCase()) ? one : undefined
+                one && !spokenFor.has(one.key.toLowerCase()) ? one : undefined
 
               const containers: ContentTypeAggregate['containers'] = []
               const properties: PropertyTypeModel[] = []
@@ -799,9 +817,10 @@ async function syncOnce(
                 let key = p.key
                 let revived = false
                 if (!key) {
-                  const live = free(liveByAlias.get(p.alias))
+                  const expectedKey = derivedOf(p)
+                  const live =
+                    liveByKey.get(expectedKey.toLowerCase()) ?? free(liveByAlias.get(p.alias))
                   const back = free(retired.find((r) => r.alias === p.alias))
-                  const expectedKey = propertyKeyFor(typeKey, p.alias, shippedProperties)
                   key = live?.key ?? back?.key ?? expectedKey
                   revived = !live && back !== undefined
                   if (key.toLowerCase() !== expectedKey.toLowerCase())
@@ -817,8 +836,8 @@ async function syncOnce(
                   report.revived.push(`${t.alias}.${p.alias}`)
                 }
                 const from = wasOn.get(key.toLowerCase())
-                if (from !== undefined && from !== (existing?.alias ?? t.alias)) {
-                  report.deferred.push(`${t.alias}.${p.alias} (moved from ${from})`)
+                if (from !== undefined && from.key.toLowerCase() !== typeKey.toLowerCase()) {
+                  report.deferred.push(`${t.alias}.${p.alias} (moved from ${from.alias})`)
                   return []
                 }
                 // Under a prepared state an existing property keeps its editor: the old
@@ -1055,9 +1074,9 @@ async function syncOnce(
 
           // Story 903: a data type is retired with its file, as a type is; what ships has none.
           if (!workspace) {
-            const inFiles = new Set(set.dataTypes.map((d) => d.alias))
+            const inFiles = new Set([...keysOfFiles.values()].map((key) => key.toLowerCase()))
             for (const { key, alias } of await dataTypes.all()) {
-              if (!alias || inFiles.has(alias)) continue
+              if (!alias || inFiles.has(key.toLowerCase())) continue
               if (BUILTIN_DATA_TYPES.some((b) => b.alias === alias)) continue
               if ((await dataTypes.typesUsing(key)).length > 0) continue
               if (await dataTypes.usedInWorkspace(key)) continue
@@ -1227,8 +1246,8 @@ async function itemsStaying(
 }
 
 /**
- * Each type's key (story 161): the file's, else the row that has its alias, else
- * the shipped or derived one. A key this site has never had, for an alias it
+ * Each type's key (story 161): the file's, else the shipped or derived one where a row
+ * has it, else that of the row that has its alias, else the shipped or derived one. A key this site has never had, for an alias it
  * has and no other file claims, is that type: the row keeps its key, and the
  * file is given it (story 105).
  */
@@ -1236,7 +1255,6 @@ async function resolveTypeKeys(
   repo: ContentTypeRepository,
   kind: 'document' | 'media' | 'member',
   types: readonly SchemaContentType[],
-  fileTypeKeys: ReadonlySet<string>,
 ): Promise<
   (t: SchemaContentType) => {
     existing: ContentTypeAggregate | undefined
@@ -1244,23 +1262,23 @@ async function resolveTypeKeys(
     rekeyed: boolean
   }
 > {
+  const derived = (t: SchemaContentType) => typeKeyFor(kind, t.alias)
   const byKey = new Map(
-    (await repo.byKeys(types.flatMap((t) => t.key ?? []))).map((type) => [
+    (await repo.byKeys(types.map((t) => t.key ?? derived(t)))).map((type) => [
       type.key.toLowerCase(),
       type,
     ]),
   )
-  const keyed = (t: SchemaContentType) => (t.key ? byKey.get(t.key.toLowerCase()) : undefined)
+  const keyed = (t: SchemaContentType) => byKey.get((t.key ?? derived(t)).toLowerCase())
+  const claimed = keysClaimed(types, derived, (key) => byKey.has(key))
   const byAlias = await repo.byAliases(types.filter((t) => !keyed(t)).map((t) => t.alias))
   return (t) => {
-    const named = byAlias.get(t.alias)
-    let existing = t.key ? keyed(t) : named
-    let rekeyed = false
-    if (!existing && named && !fileTypeKeys.has(named.key.toLowerCase())) {
-      existing = named
-      rekeyed = true
-    }
-    const key = (rekeyed ? existing?.key : t.key) ?? existing?.key ?? typeKeyFor(kind, t.alias)
+    const own = keyed(t)
+    const there = byAlias.get(t.alias)
+    const named = there && !claimed.has(there.key.toLowerCase()) ? there : undefined
+    const existing = own ?? named
+    const rekeyed = t.key !== undefined && !own && named !== undefined
+    const key = (rekeyed ? existing?.key : t.key) ?? existing?.key ?? derived(t)
     return { existing, key, rekeyed }
   }
 }

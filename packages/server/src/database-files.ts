@@ -6,6 +6,7 @@
  * rows, and a merge or an applied change brings the rows to the file. docs/changes.md,
  * "Settings in a change".
  */
+import { isPublicFileKey } from '@crombolo/core'
 import {
   type Db,
   isDatabaseFile,
@@ -64,6 +65,10 @@ export function inApplyOrder<T extends readonly [string, ...unknown[]]>(db: Db, 
 /** The kind that writes `path`, or undefined for a file kept on disk. */
 export const databaseFileOf = (path: string): DatabaseFileKind | undefined =>
   isDatabaseFile(path) ? kinds.find((kind) => kind.matches(path)) : undefined
+
+/** Whether a workspace holds the file only once it changes it, and is Main's until then. */
+export const heldOnceChanged = (path: string): boolean =>
+  isDatabaseFile(path) || isPublicFileKey(path) || path.startsWith('site/')
 
 /** Main's text of a database file, or null when it holds none or no kind writes it. */
 export async function databaseFileText(db: Db, path: string): Promise<string | null> {

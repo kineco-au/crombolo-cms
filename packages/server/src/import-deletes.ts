@@ -5,6 +5,7 @@
  * deletes".
  */
 import { posix } from 'node:path'
+import { isPublicFileKey, PUBLIC_FILES, readPublicLine } from '@crombolo/core'
 import type { AffectedItems } from '@crombolo/data'
 import { templateTypeOf } from '@crombolo/render'
 import { withoutComments } from './action-modules.ts'
@@ -138,8 +139,8 @@ async function problemOf(path: string, site: DeletesFrom): Promise<string | unde
   const said = JSON.stringify(path)
   const problem = changeFileProblem(path)
   if (problem) return `${said} ${problem}.`
-  if (!path.startsWith(COMPONENTS))
-    return `${said} is outside ${COMPONENTS}, the only place an import deletes files from.`
+  if (!path.startsWith(COMPONENTS) && !isPublicFileKey(path))
+    return `${said} is outside ${COMPONENTS} and ${PUBLIC_FILES}, the only places an import deletes files from.`
   if (isDefinitionKey(path)) return `${said} is a definition, which an import does not delete.`
   if (site.brings.has(path)) return `${said} is in the import too.`
   const listed = [...site.main.keys(), ...(site.workspace?.files.keys() ?? [])]
@@ -177,8 +178,10 @@ async function standing(
     if (main !== null && !(await site.asImported(path, main))) return { why: 'unknown' }
     return { text: main ?? own }
   }
+  const sent = text === undefined ? hash?.toLowerCase() : sha256(text)
+  // A public file is held as a line that says its bytes' SHA-256.
   const asSent = (one: string) =>
-    text !== undefined ? one === text : sha256(one) === hash?.toLowerCase()
+    (isPublicFileKey(path) ? readPublicLine(one)?.sha256 : sha256(one)) === sent
   if (!asSent(own) || (main !== base && (main === null || !asSent(main)))) return { why: 'changed' }
   return { text: main ?? own }
 }

@@ -77,7 +77,7 @@ export function s3MediaStore(options: S3MediaStoreOptions): MediaStore {
       if (!isSafeMediaKey(key)) throw new Error(`"${key}" is not a usable media key.`)
       await client.write(objectKey(key), body, {
         type: putOptions?.contentType ?? contentTypeFor(key),
-        acl: options.acl,
+        acl: putOptions?.private && options.acl ? 'private' : options.acl,
       })
     },
 

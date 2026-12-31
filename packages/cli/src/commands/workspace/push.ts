@@ -2,6 +2,7 @@ import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { problemOf } from '../../remote/client.ts'
+import { sendPublicFiles } from '../../support/change-public-files.ts'
 import {
   type Chosen,
   type Exchanged,
@@ -18,6 +19,7 @@ import {
   waitingRefusal,
 } from '../../support/linked-workspaces.ts'
 import { notStagedNow } from '../../support/not-staged-now.ts'
+import type { Io } from '../../support/site.ts'
 import { type WorkSite, workSite } from '../../support/work-site.ts'
 import {
   onSite,
@@ -176,8 +178,12 @@ export default class WorkspacePush extends BaseCommand {
     }
     const answered =
       older || keeps
-        ? await sentUnlinked(site, chosen, there, editable, flags.yes)
-        : await exchange({ site, ...chosen }, { site: there }, { check: !flags.yes, editable })
+        ? await sentUnlinked(this, site, chosen, there, editable, flags.yes)
+        : await exchange(
+            { site, ...chosen },
+            { site: there },
+            { check: !flags.yes, editable, io: this },
+          )
     const { body } = answered
     if (body.nameTaken)
       this.fail(
@@ -280,7 +286,7 @@ export default class WorkspacePush extends BaseCommand {
     const { body } = await exchange(
       { site, ...chosen, revision: at.link.revision },
       { site: there, key: link.workspace },
-      { check: !yes, editable },
+      { check: !yes, editable, io: this },
     )
     if (body.sentBy)
       throw waitingRefusal(body.sentBy, at.name, `on ${there.link.name}`, 'push', other.flags)
@@ -311,6 +317,7 @@ export default class WorkspacePush extends BaseCommand {
 
 /** Story 729's push: to or from a site that links no workspaces, or besides the one linked. */
 async function sentUnlinked(
+  io: Pick<Io, 'say'>,
   site: WorkSite,
   chosen: Chosen,
   there: WorkSite,
@@ -323,10 +330,12 @@ async function sentUnlinked(
       'refused',
       `The workspace could not be taken: ${(await problemOf(taken)).message}`,
     )
+  const bytes = new Uint8Array(await taken.arrayBuffer())
+  await sendPublicFiles(io, { site, workspace: chosen.key }, there, bytes, { check: !yes })
   const answered = await there.call(
     'PUT',
     yes ? `changes?stage=true${editable ? '&editable=true' : ''}` : 'changes?check=true',
-    new Uint8Array(await taken.arrayBuffer()),
+    bytes,
     {
       'content-type': 'application/gzip',
       'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',

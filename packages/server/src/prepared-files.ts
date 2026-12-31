@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { isPublicFileKey } from '@crombolo/core'
 import {
   type Db,
   fileHash,
@@ -46,6 +47,8 @@ import {
   preparedName,
   readPreparedName,
 } from './prepared-names.ts'
+import { publicBytesFor } from './public-bytes.ts'
+import { type ReadyPublicFiles, sweepPublicReady } from './public-ready.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
 
 const log = logger('publish')
@@ -81,6 +84,7 @@ export function prepareFiles(
   dirs: FilesDirs,
   files: readonly FileChange[],
   id: string,
+  ready?: ReadyPublicFiles,
 ): { files: FileChange[]; remove(): void } {
   const written: Array<{ file: string; made: number }> = []
   const remove = () => {
@@ -114,10 +118,15 @@ export function prepareFiles(
         as: change.after === null ? 'gone' : 'new',
       })
       written.push({ file: join(folder, prepared), made })
-      writeFileSync(join(folder, prepared), change.after ?? '', {
-        flag: 'wx',
-        ...(there ? { mode: there.mode & 0o777 } : {}),
-      })
+      const beside = join(folder, prepared)
+      if (isPublicFileKey(change.key) && change.after !== null) {
+        if (!ready?.putAt(change.key, change.after, beside))
+          throw new Error('It was not made ready.')
+      } else
+        writeFileSync(beside, change.after ?? '', {
+          flag: 'wx',
+          ...(there ? { mode: there.mode & 0o777 } : {}),
+        })
       return { ...change, prepared }
     } catch (error) {
       throw new NotPrepared(file, error)
@@ -130,6 +139,8 @@ export function prepareFiles(
     throw error
   }
 }
+
+const WELL_KNOWN = 'public/.well-known/'
 
 interface Found extends PreparedName {
   key: string
@@ -152,8 +163,10 @@ function preparedIn(dirs: FilesDirs): Found[] {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.isDirectory()) {
         const folder = join(at, entry.name)
-        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
-        if (!(prefix.startsWith('site/') && passed(folder))) walk(folder, `${prefix}${entry.name}/`)
+        const key = `${prefix}${entry.name}/`
+        if ((entry.name.startsWith('.') && key !== WELL_KNOWN) || entry.name === 'node_modules')
+          continue
+        if (!(prefix.startsWith('site/') && passed(folder))) walk(folder, key)
         continue
       }
       const said = readPreparedName(entry.name)
@@ -176,6 +189,7 @@ function preparedIn(dirs: FilesDirs): Found[] {
  * own, and removed otherwise. Under the schema lock, which a publish still running holds.
  */
 export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
+  sweepPublicReady(dirs.publicDir)
   if (preparedIn(dirs).length === 0) return
   await db.locks.withLock(Locks.Schema, async () => {
     const database = await databaseId(db)
@@ -191,12 +205,14 @@ export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
     const put: string[] = []
     // The folders made for several are counted by the first of them, so it goes last.
     for (const each of preparedIn(dirs).sort((a, b) => a.made - b.made)) {
+      // The site keeps no list of its public files, and one may be large, so neither is read.
+      const unread = isPublicFileKey(each.key)
       const next = nextForPrepared(
-        { ...each, hash: fileHash(readFileSync(each.file, 'utf8')) },
+        { ...each, hash: unread ? '' : fileHash(readFileSync(each.file, 'utf8')) },
         {
           database,
           noted: noted.has(each.file.slice(dirname(each.file).length + 1)),
-          now: hashOf(saidOnDisk(dirs, each.key)),
+          now: unread ? undefined : hashOf(saidOnDisk(dirs, each.key)),
           listed: listed.get(each.key),
           lists: lists && isListedSiteFile(each.key, null),
         },
@@ -227,6 +243,13 @@ export async function finishPublishes(db: Db, config: CromboloConfig): Promise<v
   await recoverPublishes(db, config, config.nodeId)
   // Where a store has the definitions, a server finishes them: its copy of them isn't here.
   if (config.schemaStore && config.schemaDir !== config.schemaCacheDir) return
-  await finishEarlierFiles(db, filesHands({ dirs: () => config, store: config.schemaStore }))
+  await finishEarlierFiles(
+    db,
+    filesHands({
+      dirs: () => config,
+      store: config.schemaStore,
+      bytes: publicBytesFor(db, config),
+    }),
+  )
   await endPrepared(db, config)
 }

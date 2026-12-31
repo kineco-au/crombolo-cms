@@ -164,8 +164,10 @@ by its hash (`file_blob`) and never shows them as files. Between the two is a li
   copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
   `.js` under scripts, each up to 1 MB), the dictionary as a workspace holds it
   (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
-  up to 16 MB. Media, the site's own code and `public/` are not listed,
-  and neither is any other file in those folders.
+  up to 16 MB. Media, the site's own code and public files are not listed,
+  and neither is any other file in those folders. So a start records nothing of a public file that is missing or
+  was changed by hand. A change that has one holds a line that names its bytes, which are kept in the media store and listed in
+  `public_blob` ([workspaces](workspaces.md#public-files-story-1221)).
 - **Every recorded change keeps it.** A file item recorded for a change (a publish's, a
   direct edit's, a revert's) sets the list to what the change wrote, in the same
   transaction.
@@ -186,8 +188,8 @@ When it reconciles:
 
 | When | Recorded as |
 | --- | --- |
-| Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside |
-| `crombolo types sync`, and any command that applies the schema | the pending import's change, the expected one's, or a change made outside |
+| Start-up, after the schema sync and under its lock | the pending import's change, the expected one's, or a change made outside; not what the folder is only behind on (below) |
+| `crombolo types sync`, and any command that applies the schema | as a start-up |
 | Before a publish, an export of changes, a site staged as a change, a workspace opening, and a bundle's import or revert | a change made outside, so a save made while the site ran is never folded into someone else's change |
 | After a bundle's import, and after its revert | that run's own files |
 
@@ -227,8 +229,27 @@ recorded. On a site of several servers, start-up follows the schema sync's gate
 (`docs/schema-as-code.md`, "Four rules"): a server on older files than the database
 records nothing and leaves the list alone, and so does one that leaves the sync to a
 deploy step (`CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`), where `crombolo types sync` keeps
-the list. A rollout that changes templates without a schema version bump, where an old
-server restarts midway, records the old files and the new server records them back.
+the list.
+
+**A folder that is only behind says nothing** (story `1245`). A server with a disk of its own, or
+one started again from its image, may lack a template published since, with the same types. As a
+server starts, and before a publish, an export of changes or a workspace opening, each file that
+differs from the list is one of three (`nextForOutside`, `outside-decisions.ts`):
+
+| Found | Made of it |
+| --- | --- |
+| A text Main never had | Recorded as changed outside |
+| An earlier text of Main's, or a file Main deleted | Recorded only where this folder is known to have had what Main has now, so somebody put it back; behind otherwise |
+| Missing | Recorded only where this folder is known to have had the file; it stays on the list otherwise |
+
+What a folder has had is in a note in it, `.crombolo/files.json`: its listed files by hash, written each
+time it is compared and as a publish puts files in it. A folder with no note, or one that can't be
+written to, is not known to have had anything. What is left is logged once for each server's run. The
+settings and the dictionary are rows, not files of the folder, and the definitions have the sync's own
+rule, so both are recorded as before.
+
+A bundle's import and its revert take the folder whole, as does a start-up while an import is pending
+or expected.
 
 A workspace opens from the list: each file's base is the hash the site lists, and no
 file is read or kept again.
@@ -321,7 +342,7 @@ on another site and published there as a publish's change is.
   would arrive without their templates and types. Move the site file it came from, or
   stage the whole site as a change (`crombolo changes stage`).
 - **What it leaves out.** A site file also writes what a change does not carry: public
-  files, the site's code, and a file of a kind or size the site does not list. Each is
+  files (only where it was written straight into Main, as a new site's first content is), the site's code, and a file of a kind or size the site does not list. Each is
   kept on the change (a `left-out/<path>` item), shown in its detail and carried in the
   exported change as `leftOut`. Staged on another site, every one is a note saying to
   move it with the site's files; nothing is refused for it.
@@ -452,6 +473,8 @@ Content section, only the remote's rights:
 | `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its publish will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`). 403 to a member who may not open all it holds, naming what (story `902`) |
 | `PUT <backoffice>/crombolo/api/changes` | a change, with `?check`, `?stage`, `&into`, `&editable` and `?accept` as on the remote. Needs *Apply changes*, and *Install code* when it carries templates or the site's own code |
 
+- **Its public files** go before it, by the same three routes as on the remote, `changes/files/…`
+  ([remote-protocol.md](remote-protocol.md#a-changes-public-files-story-1221)), and `?files=true` on the first two rows gives a file with the bytes in it.
 - **The same limits:** `Crombolo-Sha256` is required and checked, and the body is
   streamed to disk up to `CROMBOLO_REMOTE_MAX_UPLOAD_GB`. The rights are checked before
   any of it is read.
@@ -1274,7 +1297,8 @@ the site. The site works out the change itself, measured from a base.
 - **What travels:** its definitions, components, stylesheets and scripts, its dictionary
   (as the workspace keeps one, `content/dictionary.jsonl`, published by item), and its
   pages, media items (with their files), Library items and blueprints, with the folders
-  the last two are in (story `616`). Its code, `public/` and folders nothing in the change
+  the last two are in (story `616`), and its public files (story `1221`), but for a hidden one, which is left out by name.
+  Its code and folders nothing in the change
   needs are left out and listed (`leftOut`).
 - **The dictionary is measured item by item** (story `402`): an item whose key the site
   has not got is matched to the site's item of the same name; a translation for a

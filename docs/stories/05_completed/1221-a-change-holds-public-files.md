@@ -45,18 +45,38 @@ An outline; the builder brings a plan before building.
 
 ## Acceptance criteria
 
-- [ ] An import of a package with an added, a replaced and a removed public file stages all three, and names none as left out.
-- [ ] Publishing serves the new bytes from every server; undoing serves the old ones and removes the added file.
-- [ ] Nothing live changes until the publish: the replaced file is served as it was while the change waits.
-- [ ] Two workspaces that replace one file: the second is asked which to keep.
-- [ ] The file travels: `workspace push`, `workspace pull` and a change file bring the bytes, checked by their sha.
-- [ ] A 0.117.x site is sent such a change and refuses it in words, with a code of its own; a change with no public file in it is taken by a 0.117.x site as before.
-- [ ] A file or a change over the limit is refused before anything is staged.
-- [ ] Bytes the receiving site has already are not sent again.
-- [ ] A crombolo command adds, replaces and removes a public file in a workspace.
-- [ ] Who may publish one, and the largest file, are as decided, each with a test.
-- [ ] `CROMBOLO_REMOTE_MAX_UPLOAD_GB` is 8 unless set, in the docs and the upgrade notes too, and what is over it is refused in words that name the setting.
-- [ ] Bytes no longer named by anything are removed, and a test shows those still named are kept.
-- [ ] The migration is undone in every test that rewinds.
-- [ ] The pairs and sequences of `938` publish and undo a change with a public file in it.
-- [ ] `docs/workspaces.md`, `docs/content-transfer.md`, `docs/changes.md` and the release notes say it.
+- [x] An import of a package with an added, a replaced and a removed public file stages all three, and names none as left out.
+- [x] Publishing serves the new bytes from every server; undoing serves the old ones and removes the added file.
+- [x] Nothing live changes until the publish: the replaced file is served as it was while the change waits.
+- [x] Two workspaces that replace one file: the second is asked which to keep.
+- [x] The file travels: `workspace push`, `workspace pull` and a change file bring the bytes, checked by their sha.
+- [x] `crombolo` sends a 0.117.x site no change with a public file in it: it says the site needs upgrading, with a code of its own (`site-needs-upgrade`), before anything is sent. From this release on a site refuses a format it doesn't read with `change-format-newer`; 0.117.x itself answers `not-a-change`, saying the change is from a newer release, to whoever carries the file themselves. A change with no public file in it is taken by a 0.117.x site as before.
+- [x] A file or a change over the limit is refused before anything is staged.
+- [x] Bytes the receiving site has already are not sent again.
+- [x] A crombolo command adds, replaces and removes a public file in a workspace.
+- [x] Who may publish one, and the largest file, are as decided, each with a test.
+- [x] `CROMBOLO_REMOTE_MAX_UPLOAD_GB` is 8 unless set, in the docs and the upgrade notes too, and what is over it is refused in words that name the setting.
+- [x] Bytes no longer named by anything are removed, and a test shows those still named are kept.
+- [x] The migration is undone in every test that rewinds.
+- [x] The pairs and sequences of `938` publish and undo a change with a public file in it.
+- [x] `docs/workspaces.md`, `docs/content-transfer.md`, `docs/changes.md` and the release notes say it.
+
+## Implementation
+
+`docs/workspaces.md`, "Public files", says how it works, and `docs/remote-protocol.md`, "A change's public files", how one moves.
+
+- **What a workspace holds** is an ordinary file at `public/<path>` whose text is one line with the SHA-256 and size (`packages/core/src/public-file.ts`), so conflicts, publishing, records and undoing are those of any file.
+- **The bytes** are in the media store under `.public/`, listed in `public_blob` (migration 188, `AddPublicBlobs`): `packages/data/src/repositories/public-blobs.ts` and `packages/server/src/public-bytes.ts`. What is let go is one rule, `bytesToLetGo`. What a publish replaced is kept for good, as the maintainer decided.
+- **Publishing and undoing** get the bytes ready beside `public/` (`public-ready.ts`) before the transaction, and rename them into place with the other files of a publish (`prepared-files.ts`, `1098`).
+- **In a workspace:** `workspace-public-files.ts`, the route `workspaces/{key}/public-files` and the commands `crombolo workspace public set` and `remove`.
+- **Between sites:** `change-public-files.ts`, three routes in `remote-changes.ts`, the capability `change-public-files`, and format 4 only where a change holds a public file.
+- **An import** stages them (`change-transfer.ts`), and can delete them by name (`import-deletes.ts`). A hidden file is left out by name: exported packages never have one, and the site never served one.
+
+What is otherwise than the outline:
+
+- A comparison shows a file's size and the start of its hash, and no picture. `1241` is the screen for them.
+- `crombolo workspace pull` stops at a change that removes a file, a public one too, for somebody to accept it in the workspace it opens.
+- An import written straight into Main (a new site's first content) still names public files as left out of its recorded change, as nothing kept what they replaced.
+- `crombolo changes stage <folder>` sends no `public/` from a checkout, as before.
+
+**Tests:** `tests/public-files-in-change.test.ts`, `public-files-published.test.ts`, `public-files-moved.test.ts`, `public-files-cli.test.ts`, `public-bytes.test.ts`, `public-blobs.test.ts`, `public-paths.test.ts` and `operation-pairs-public.test.ts`; the sequences have them in one seed of five, but for those requested first and mere changes.

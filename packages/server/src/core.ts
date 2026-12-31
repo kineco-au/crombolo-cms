@@ -70,7 +70,6 @@ import { createMediaSource, createPublishedContentSource } from './adapters/docu
 import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
-import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
 import { createBinExpiry } from './bin-expiry.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
 import { createBundleFiles, extensionDataDir } from './bundle-files.ts'
@@ -180,11 +179,13 @@ import {
 import { createPersonPictures } from './person-pictures.ts'
 import { removeUnsavedMedia } from './placed-media.ts'
 import { endPrepared } from './prepared-files.ts'
+import { publicBytesFor } from './public-bytes.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { restartReason } from './published-code.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { markRestartPending } from './restart-pending.ts'
+import { keepRestoresOff, restoreNoted } from './restoring.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
@@ -312,6 +313,18 @@ export interface ExtensionRunning {
  * office, the APIs and the site; `createWorker` adds `/health`.
  */
 export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
+  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
+  const kept = await keepRestoresOff(config)
+  if ('refused' in kept) throw new Error(kept.refused)
+  try {
+    return await startCore(config, hooks)
+  } finally {
+    // It is in the list of servers by now, which a restore reads.
+    await kept.release()
+  }
+}
+
+async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   const log = logger('server')
   const schemaLog = logger('schema')
   const renderLog = logger('render')
@@ -413,9 +426,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
   let opened = chains
-  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
-  const restoring = restoreCutShort(config)
-  if (restoring) throw new Error(restoreCutShortSaid(restoring))
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {
@@ -632,7 +642,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     )
   if (owns) {
-    const files = filesHands({ dirs: () => config, store: config.schemaStore })
+    const files = filesHands({
+      dirs: () => config,
+      store: config.schemaStore,
+      bytes: publicBytesFor(db, config),
+    })
     // One that is starting reads the settings its code imports as they are now. Its config it has
     // read already, so the code it puts in place itself waits for the next start.
     const putHere = new WeakSet<object>()
@@ -668,6 +682,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false }, {
     listed,
   })
+  // On SQLite nothing kept a restore off: one that looked before this was listed left its note first.
+  const restoring = restoreNoted(config)
+  if (restoring) throw new Error(restoring)
   // Story 1066: what another server published is taken up from here on, its files included.
   const follower = schema.compatibilityMode
     ? undefined
@@ -1024,6 +1041,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     backOfficeUrl: backOfficeUrl(config),
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
     takeViews: () => snapshots.refresh(),
+    publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
@@ -1883,6 +1901,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       db,
       nodeId: schema.nodeId,
       takeViews: () => snapshots.refresh(),
+      publicChanged: () => hooks.onSiteFiles?.('public'),
       settingsPublished: () => hooks.onSearchSettingsChanged?.(),
       restartPending: (reason) => markRestartPending(config.siteDir, reason),
     })

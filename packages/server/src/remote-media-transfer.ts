@@ -21,6 +21,7 @@ import {
 } from './media-transfer.ts'
 import type { RemoteContext } from './remote-context.ts'
 import type { MediaLibraryRouteOptions } from './remote-media-library.ts'
+import { takesUpTo } from './upload-limit.ts'
 
 /** The capability of a site that takes and gives files this way. */
 export const MEDIA_TRANSFER = 'media-transfer'
@@ -144,6 +145,9 @@ export function createMediaTransferAnswers(
           return problem(413, {
             code: 'too-large',
             title: 'The file is larger than this remote takes',
+            ...(options.maxUploadBytes === undefined
+              ? {}
+              : { detail: takesUpTo(options.maxUploadBytes) }),
           })
         }
         if (!received && file.size > 0)

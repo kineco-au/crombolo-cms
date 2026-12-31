@@ -34,7 +34,7 @@ export interface WorkSite {
   link: { name: string; address: string; environment: string | null }
   /** `riverside › production (main)`, or `… › workspace Spring sale`. */
   where(workspace?: string): string
-  /** A request to the environment's routes, by their path under it: `workspaces`. */
+  /** A request to the environment's routes, by their path under it; bytes and files are sent as they are. */
   call(
     method: string,
     path: string,
@@ -51,6 +51,9 @@ export interface WorkSite {
   offers(capability: string): boolean
   close(): Promise<void>
 }
+
+const isBytes = (body: unknown): body is Uint8Array<ArrayBuffer> | Blob =>
+  body instanceof Uint8Array || body instanceof Blob
 
 export interface WorkSiteOptions {
   /**
@@ -186,16 +189,13 @@ export async function hostedWorkSite(
       client.call(`${discovery.api}/environments/${env}/${path}`, {
         method,
         headers: {
-          ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
+          ...(isBytes(body) ? {} : { 'content-type': 'application/json' }),
           ...headers,
         },
         ...(body === undefined
           ? {}
           : {
-              body:
-                body instanceof Uint8Array
-                  ? (body as Uint8Array<ArrayBuffer>)
-                  : JSON.stringify(body),
+              body: isBytes(body) ? body : JSON.stringify(body),
             }),
       }),
     )
@@ -249,17 +249,14 @@ export async function workSite(
       new Request(`${origin}${REMOTE_API_PATH}/environments/${env}/${path}`, {
         method,
         headers: {
-          ...(body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }),
+          ...(isBytes(body) ? {} : { 'content-type': 'application/json' }),
           ...acceptHeaders(),
           ...headers,
         },
         ...(body === undefined
           ? {}
           : {
-              body:
-                body instanceof Uint8Array
-                  ? (body as Uint8Array<ArrayBuffer>)
-                  : JSON.stringify(body),
+              body: isBytes(body) ? body : JSON.stringify(body),
             }),
       }),
       person,

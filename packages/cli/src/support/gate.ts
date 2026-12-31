@@ -18,9 +18,11 @@ import { chooseSite, type ProfileFlagValues, siteFolder } from '../profiles/choo
 import { actAs } from './acting.ts'
 import { readSiteSignIn, resolveSiteSignIn, resolveSiteToken } from './local-sign-in.ts'
 import { hostedFlags } from './remote.ts'
-import { cwd, siteConfigAt } from './site.ts'
+import { cwd, restoreSays, siteConfigAt } from './site.ts'
 
 type CommandClass = typeof BaseCommand
+
+const UNKNOWN = { refused: 'unknown' } as const
 
 /**
  * The site folders a command acts on: this one, or the one a folder profile
@@ -83,12 +85,18 @@ export async function gate(
   const what = namedCommand(declared, command.id)
   const token = setting('CROMBOLO_TOKEN')?.trim() || undefined
   for (const dir of dirs) {
-    const config = await siteConfigAt(dir)
+    const { partlyRestored } = declared
+    const config = await siteConfigAt(dir, { partlyRestored })
+    // Checked without writing, and without what a half-restored database can't say (story 1230).
+    const restoring = partlyRestored ? await restoreSays(config) : undefined
     if (token) {
-      const found = await resolveSiteToken(config, token)
+      const found = await (restoring
+        ? resolveSiteToken(config, token, { readOnly: true }).catch(() => UNKNOWN)
+        : resolveSiteToken(config, token))
       if ('refused' in found)
         throw new CliError('auth', `CROMBOLO_TOKEN: ${CLI_TOKEN_REFUSALS[found.refused]}`, {
-          hint: 'Make a new token with `crombolo tokens new`, or unset CROMBOLO_TOKEN.',
+          hint:
+            restoring ?? 'Make a new token with `crombolo tokens new`, or unset CROMBOLO_TOKEN.',
         })
       check(declared, what, found.person)
       actAs(found.person)
@@ -108,13 +116,19 @@ export async function gate(
         access === 'person'
           ? `${what} acts as a person, so it needs you signed in to this site.`
           : `This site needs you signed in to run ${what}.`,
-        { hint: 'Sign in with `crombolo login` while the site is running.' },
+        { hint: restoring ?? 'Sign in with `crombolo login` while the site is running.' },
       )
     }
-    const resolved = await resolveSiteSignIn(config, stored)
+    const resolved = await (restoring
+      ? resolveSiteSignIn(config, stored, { readOnly: true }).catch(() => 'ended' as const)
+      : resolveSiteSignIn(config, stored))
+    if (restoring && resolved === 'ended' && access === 'site' && config.cliAccess === 'open')
+      continue
     if (resolved === 'ended')
       throw new CliError('auth', 'Your sign-in to this site has ended.', {
-        hint: 'Sign in again with `crombolo login` while the site is running, or sign out with `crombolo logout`.',
+        hint:
+          restoring ??
+          'Sign in again with `crombolo login` while the site is running, or sign out with `crombolo logout`.',
       })
     check(declared, what, resolved.person)
     actAs(resolved.person)

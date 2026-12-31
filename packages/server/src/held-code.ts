@@ -27,7 +27,7 @@ export const isSiteCode = (path: string, patterns: readonly string[]): boolean =
     isExtensionPackageFile(path) ||
     patterns.some((pattern) => new Bun.Glob(pattern).match(path)))
 
-/** A file's text, or undefined for one that is none, which no change holds yet (story 1221). */
+/** A file's text, or undefined for one that is none, which no change holds yet (story 1259). */
 export function textOfFile(file: string): string | undefined {
   const bytes = readFileSync(file)
   const text = bytes.toString('utf8')

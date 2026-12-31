@@ -43,6 +43,7 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
   changes rendered with its own views (below), its server actions following Main's while it
   has not changed them (story `722`) and merged with the rest (story `723`). Files the site
   reads only as it starts are carried to the publish.
+- **Public files** (`1221`), added, replaced and removed: [Public files](#public-files-story-1221).
 - **Media and Library items** (`390`), made, changed, moved, sorted and deleted as pages
   are; a media item's file is its own until the publish (below).
 - **Languages, the dictionary, blueprints and forms** (`392`): all but blueprints as files
@@ -135,7 +136,7 @@ Content, Media and the Library each have one *Recycle bin* in their tree. It ope
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
-- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
+- **Delete** and **Empty** ask once, naming what goes. *Empty* deletes what its reader may open and leaves the rest: it says how many stay, and isn't there where nothing is theirs to delete (story 1223). A page with one below it that they may not open or delete stays too, and *Delete* on it is refused with how many there are (story 1250). Neither is there in a workspace, whose bin is Main's, nor on a site whose content is changed on another.
 - **What is asked:** `GET <back office>/crombolo/api/recycle-bin/{content|media|library}` (`search`, `skip`, `take`), `…/items/{key}` and `…/items/{key}/restore?to={key|top}` (`bin-list.ts`). Restoring, deleting and emptying are the Management API's own routes, so there is no command and no operation of the screen's: `crombolo recycle-bin` does the same.
 - **In the client,** the plugin's entry, list, buttons and dialogs (`recycle-bin*.js`) stand in place of Umbraco's, whose tree, collection and actions for the bin are not registered. An extension that added to those has nothing to add to.
 
@@ -761,7 +762,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   names as the site's code in `crombolo.code`) are carried by an
   administrator, or whoever holds *Install code on this site*, with `PUT /{key}/site-files { path, text }`, and listed as
   taking effect at publish. An import puts them in its change too (story `1220`, [`content-transfer.md`](content-transfer.md)).
-  A file that isn't text is held by no change until story `1221`. (`server/src/held-code.ts`)
+  A file that isn't text is held by no change until story `1259`. (`server/src/held-code.ts`)
   - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
     status` and `/health` list the files until it has started again. Nothing is restarted by itself.
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
@@ -795,7 +796,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   Main's components with the published ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the publish is
   undone, and tells every node to take a new generation of the views. Publishing
-  templates, actions, routes, middleware, stylesheets or scripts needs Code; a file the site reads at start,
+  templates, actions, routes, middleware, stylesheets, scripts or public files needs Code; a file the site reads at start,
   *Install code on this site*, or an administrator.
 
 ## Rolling back in a workspace (story 691)
@@ -875,6 +876,37 @@ A media or Library item is checked before a save against the workspace's own typ
 
 A publish goes ahead whole or not at all: a move, order or removal Main refuses stops it, with the reason,
 and the workspace is kept.
+
+## Public files (story 1221)
+
+A workspace holds what it does to the site's `public/` folder, and nothing live changes until the publish.
+
+- **How it is held.** An ordinary file of the workspace at `public/<path>`, whose text is one line: `public file sha256:<hash> <size> bytes` (`publicLine`,
+  `packages/core/src/public-file.ts`). So conflicts, the publish's base, a change's record and an undo treat it as any other file, whole and never merged by line.
+- **The bytes** are kept once each in the media store under `.public/`, listed in `public_blob` (migration 188), from the moment they are taken. No server keeps them on its own
+  disk between two requests, so any server takes any of them. They are read and written a piece at a time.
+- **Nobody reaches them by address.** The key in the store has a random id that no route and no error tells, `/media/` answers for nothing under `.public/`, and `publicUrl` is never asked for one. A media folder on
+  disk is not served as a folder. In an S3 bucket they are written `private` where the site sets an ACL, and with none by the bucket's own rule; an Azure container has one rule for all in it. In a bucket or
+  container that anyone may read, the random id is what keeps them unseen, as with media staged in a workspace.
+- **A path the site doesn't serve** is refused: one outside `public/`, one under an address of Crombolo's own, and a file or folder that begins with a dot, except in `.well-known/`.
+- **Who may.** What puts a stylesheet or a script in a workspace and publishes it (*Code*), and a workflow that covers code covers these.
+- **On the workspace's own site** its public files are served over Main's, never stored by the browser, and one it removes is a 404 there.
+- **Publishing** gets the bytes ready beside the site's folder before the transaction, on the disk `public/` is on, so a full disk refuses it with nothing changed. They are renamed into place after the
+  commit, as the other files of a publish are ([Stopped halfway](#stopped-halfway-stories-788-1098)), and the other servers are told. What a stopped server got ready goes once it is an hour old.
+- **What it replaces is kept** in the store first, for as long as a change names it, which is for good. An undo puts it back, and removes what was added.
+- **Refused by name, before anything is written:** a file where a folder goes or a folder where a file goes, and a path that differs from another only in case.
+- **Removing one** is accepted as for any file (`file-removed`).
+- **Bytes nothing names go,** each hour, once they are 24 hours old. What goes is decided in one place, `bytesToLetGo` (`packages/data/src/repositories/public-blobs.ts`).
+- **A `.gitkeep`** is no public file: it is not listed, sent or removed.
+
+| | |
+| --- | --- |
+| `PUT /{key}/public-files?path=` | the file as the body: `{ path, size, replaced, unchanged? }`. `Crombolo-Sha256` is checked where it is given (400). 413 over the limit, naming `CROMBOLO_REMOTE_MAX_UPLOAD_GB` |
+| `DELETE /{key}/public-files?path=` | removes it from the workspace's site, or takes out one the workspace added |
+
+`crombolo workspace public set <workspace> <file> [--as <path>]` and `crombolo workspace public remove <workspace> <path>` do the same. The back office shows one among a
+workspace's changes, compared by size; adding one there is story `1241`. How they move to another site is in
+[`remote-protocol.md`](remote-protocol.md#a-changes-public-files-story-1221).
 
 ## Media and the Library (story 390)
 
@@ -1423,7 +1455,7 @@ the whole list; a fresh answer is still the publish preview. `crombolo workspace
 
 **A change may be as large as an upload (story `422`).** A change carries the media it
 added, so wherever workspaces are on, remote access or not, the site listens with
-`CROMBOLO_REMOTE_MAX_UPLOAD_GB` (50 GB unless set) and takes a change up to that size at
+`CROMBOLO_REMOTE_MAX_UPLOAD_GB` (8 GB unless set) and takes a change up to that size at
 the Management API's `PUT changes` and `PUT changes/from-site`, streamed to a file. Every
 other route is still held to `CROMBOLO_MAX_REQUEST_BODY_MB` (32 MB) from its headers,
 and a caller without Apply changes is refused before any of the body is read. With
@@ -2608,7 +2640,7 @@ hosted site's environment: `open` (`--from <site>`, story `732`), `list`, `statu
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
 brought into one page or file, story `679`), `records` (the person's temporary records,
 `--kind`, `--clear`, story `734`), `check` (`--all`),
-`errors`, `pages`, `render`, `address`, `publish` (several names as one, `--dry-run`,
+`errors`, `pages`, `render`, `address`, `public set` and `public remove` (a public file, story `1221`), `publish` (several names as one, `--dry-run`,
 `--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`, `--dry-run`) and `withdraw`
 (for approval, stories `664`, `665`), `rename` (story `729`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 published is checked together by `changes check --since <change>` (story `406`,

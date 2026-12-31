@@ -91,3 +91,17 @@ export const ok = (site: Site, ...args: string[]) => {
   expect(result.code, `${args.join(' ')}\n${result.out}${result.err}`).toBe(0)
   return result.out
 }
+
+/** Runs a command that is killed the `nth` time it reaches a point (`stops-command.ts`). */
+export async function killedAt(s: Site, point: string, nth: number, ...args: string[]) {
+  const child = Bun.spawn(
+    [process.execPath, join(import.meta.dir, 'stops-command.ts'), point, `${nth}`, ...args],
+    { cwd: s.dir, env: s.env, stdout: 'pipe', stderr: 'pipe' },
+  )
+  const [out, err] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ])
+  await child.exited
+  expect(child.signalCode, `${out}${err}`).toBe('SIGKILL')
+}
