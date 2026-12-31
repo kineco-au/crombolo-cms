@@ -969,6 +969,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | done | 1114, 1149, 1151, 1152 |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | done | 1116, 1117, 1121, 1148 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
+| `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates

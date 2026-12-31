@@ -1,4 +1,4 @@
-# 1208 — Undoing a deletion in a workspace keeps a later name in Main
+# 1208 — The random sequences know a later name in Main is kept
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
 **Depends on:** —
@@ -22,7 +22,7 @@ Found 2026-12-31 by the random sequences, run for three minutes on SQLite while 
 5. Main: change what step 3 made
 6. publish the workspace
 
-It says `published: Imported: name is "Changed 1", not "Imported"`: Main's later name is overwritten by the workspace's, and nothing says so. By the test's rule the name is "Changed 1", or the publish asks.
+**This was read wrongly at first, as a name lost: none was, see Implementation.** It says `published: Imported: name is "Changed 1", not "Imported"`: Main's later name is overwritten by the workspace's, and nothing says so. By the test's rule the name is "Changed 1", or the publish asks.
 
 ## Plan
 
@@ -37,7 +37,7 @@ No operation is added.
 - [x] The sequence of seed 878932324 is kept and passes on SQLite and Postgres: `tests/support/operation-sequences-kept.ts`, for pages, media and the Library.
 - [x] The same steps for a page and for a Library item keep Main's later change, or ask: `tests/imported-in-both.test.ts`, which reads the name after the publish.
 - [x] What caused it is written here.
-- [ ] The release notes have it: nothing changed for a site, so there is nothing to note.
+- [x] The release notes: nothing changed for a site, so there is nothing to note.
 
 ## Implementation
 
