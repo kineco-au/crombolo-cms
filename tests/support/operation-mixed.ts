@@ -23,9 +23,12 @@ import {
   picture,
   reverted,
   savedStart,
+  undoPublished,
   type Written,
+  waitingUndo,
   writesOf,
 } from './operation-site.ts'
+import { LEAVE_UNDO, PUBLISH_UNDO } from './operation-undo.ts'
 import { timeComes, untils, withUntil } from './operation-until.ts'
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
@@ -541,7 +544,7 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   },
 }
 
-/** Undoes a change of Main's, an import of files as `crombolo site revert` does. */
+/** Asks to undo a change of Main's; an import of files is undone at once, as `crombolo site revert` does. */
 export const undoneIn = (s: OperationsSite, change: string) =>
   reverted({ ...s, imports: IMPORTS.get(s) ?? new Set() }, change)
 
@@ -814,6 +817,8 @@ export async function playedMixed(
   /** The workspaces since whose opening Main has changed. */
   const late = new Set<string>()
   const done = new Map<number, { made?: string; kind?: MixedKind; changes: string[] }>()
+  /** The undos that wait to be published, by the step each undoes. */
+  const undos = new Map<number, { change: string; asked: number }>()
 
   /** Does it in Main, and has the second site take what that made. */
   const inMain = async (act: () => Promise<Response>): Promise<[Response, string[]]> => {
@@ -904,9 +909,26 @@ export async function playedMixed(
     if (undoes !== undefined) {
       const [change] = done.get(undoes)?.changes ?? []
       if (!change) return void said.push(`${says}: there is nothing to undo`)
-      const [answer, changes] = await inMain(() => undoneIn(s, change))
-      if (!(await tell(says, answer))) return
+      if (operation !== PUBLISH_UNDO) {
+        const [answer, changes] = await inMain(() => undoneIn(s, change))
+        if (!(await tell(says, answer))) return
+        const waits = await waitingUndo(answer)
+        // Nothing of Main's is changed yet, which the second site is held to.
+        await follow(changes)
+        if (!waits) return void done.set(id, { changes })
+        if (changes.length > 0)
+          faults.push(...breaks('quiet', ['an undo is in a change before it is published']))
+        undos.set(undoes, { change: waits, asked: id })
+        if (operation === LEAVE_UNDO) return
+      }
+      const waits = undos.get(undoes)
+      if (!waits) return void said.push(`${says}: no undo of it waits`)
+      undos.delete(undoes)
+      const [answer, changes] = await inMain(() => undoPublished(s, waits.change))
+      if (!(await tell(`${place}, publish the undo`, answer)))
+        return void (await (await s.send('DELETE', `${WORKSPACES}/${waits.change}`)).text())
       done.set(id, { changes })
+      done.set(waits.asked, { changes })
       await follow(changes)
       return
     }

@@ -14,6 +14,7 @@ import { BACKOFFICE, V1 } from './harness.ts'
 import type { Item, ItemKind, State } from './operation-rules.ts'
 import type { Done } from './operations.ts'
 import {
+  ACCEPT,
   type ContentKind,
   type OperationsSite,
   operationsSite,
@@ -513,7 +514,39 @@ export const changesOf = async (s: OperationsSite) =>
     (i) => i.id,
   )
 
-/** Undoes a change of Main's; an import as `crombolo site revert` does. */
+/** The change an undo made, which waits to be published; undefined for one done at once, or refused. */
+export async function waitingUndo(undone: Response): Promise<string | undefined> {
+  if (!undone.ok) return undefined
+  return ((await undone.clone().json()) as { change?: { key: string } }).change?.key
+}
+
+/** Publishes the change an undo made, going ahead with all it asks about. */
+export async function undoPublished(s: OperationsSite, change: string): Promise<Response> {
+  const at = `${WORKSPACES}/${change}`
+  type Asked = {
+    findings: Array<{ id: string }>
+    conflicts: Array<{ key: string; field: string }>
+    toAccept?: Array<{ accept: string }>
+  }
+  const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Asked
+  let plan = await view()
+  for (const { key, field } of plan.conflicts)
+    await (
+      await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } })
+    ).text()
+  if (plan.conflicts.length > 0) plan = await view()
+  const accept = [
+    ...ACCEPT,
+    ...plan.findings.map((f) => f.id),
+    ...(plan.toAccept ?? []).map((a) => a.accept),
+  ]
+  return s.send('POST', `${at}/publish`, { accept })
+}
+
+/**
+ * Asks to undo a change of Main's, which makes a change that waits (story 1119); an import is undone
+ * at once, as `crombolo site revert` does.
+ */
 export async function reverted(
   s: OperationsSite & { imports?: Set<string> },
   change: string,
