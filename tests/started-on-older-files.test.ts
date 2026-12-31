@@ -151,20 +151,43 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
       const atStart = { outside: await outside(), listed: await listed() }
       await other.server.poll()
       await s.h.server.poll()
-      const seen = {
-        ...atStart,
-        sameTypes: (await currentSchemaState(s.db)).hash === types.hash,
-        firstDisk: onDisk(s.root),
-        otherDisk: onDisk(older),
-        servedByFirst: await visited(s.h.server),
-        servedByOther: await visited(other.server),
-        copyFromOther: await copied(other.h, 'From the other'),
-        copyFromFirst: await copied(s.h, 'From the first'),
-        outsideAfter: await outside(),
-        listedAfter: await listed(),
-      }
-      console.log(`SEEN ${says} ${JSON.stringify(seen, null, 1)}`)
       expect(atStart).toEqual({ outside: [], listed: BOTH })
-      expect(seen.firstDisk).toEqual(BOTH)
+      expect((await currentSchemaState(s.db)).hash).toBe(types.hash)
+      expect(onDisk(s.root)).toEqual(BOTH)
+      expect(await visited(s.h.server)).toBe(true)
+      expect(await copied(other.h, 'From the other')).toEqual(BOTH)
+      expect(await copied(s.h, 'From the first')).toEqual(BOTH)
+      expect([await outside(), await listed()]).toEqual([[], BOTH])
     })
+
+  const field = async (workspace: string) => {
+    const path = `${V1}/document-type/${s.pageType}`
+    const now = (await (await send(s.h, 'GET', path, undefined, workspace)).json()) as {
+      properties: Array<Record<string, unknown>>
+    }
+    const added = { id: crypto.randomUUID(), alias: 'summary', name: 'Summary', sortOrder: 9 }
+    const properties = [...now.properties, { ...now.properties[0], ...added }]
+    await taken(await send(s.h, 'PUT', path, { ...now, properties }, workspace))
+  }
+
+  test('one that goes on running on a disk of its own, as a workspace is opened there', async () => {
+    const other = await startedOnOlder({ nodeId: 'second' })
+    await published()
+    await other.server.poll()
+    expect([await outside(), await listed()]).toEqual([[], BOTH])
+    await copied(other.h, 'From the other')
+    expect([await outside(), await listed()]).toEqual([[], BOTH])
+  })
+
+  test('one started on older files and older types, and as a workspace is opened there', async () => {
+    const workspace = await s.opened('Type')
+    await field(workspace)
+    await taken(await send(s.h, 'POST', `${WORKSPACES}/${workspace}/publish`, { accept: ACCEPT }))
+    await published()
+    const other = await startedOnOlder({ nodeId: 'second' })
+    expect([await outside(), await listed()]).toEqual([[], BOTH])
+    await other.server.poll()
+    await copied(other.h, 'From the other')
+    expect([await outside(), await listed()]).toEqual([[], BOTH])
+  })
 })

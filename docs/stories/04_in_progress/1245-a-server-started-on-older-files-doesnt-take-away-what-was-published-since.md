@@ -20,5 +20,27 @@ It can’t happen on one server that keeps its disk. It is for a second server, 
 
 ## Acceptance criteria
 
-- [ ] A test shows what such a start records, for a second server and for the same one started again, on SQLite and Postgres.
+- [x] A test shows what such a start records, for a second server and for the same one started again, on SQLite and Postgres.
 - [ ] What is to happen is decided, and written here.
+
+## What the tests show
+
+`tests/started-on-older-files.test.ts`, failing on SQLite and Postgres. A workspace adds a component and changes a page type's template, and is published on one server. The other has a folder copied before that.
+
+| The other server | What happens |
+| --- | --- |
+| Started on the older folder, with the same types | Its start records *Changed outside the back office*: the component removed, the template as it was before |
+| The same server started again on the older folder | The same |
+| Running all along on a disk of its own | Nothing, until a workspace is opened there: then the same |
+| Started on older types too | Nothing at the start. The same once a workspace is opened there |
+
+After the first two:
+
+- The list the database keeps of Main's files no longer has what was published, and a workspace opened on that server has the older files.
+- The first server's disk keeps the published files, and its visitors go on seeing them. No file is taken off another server.
+- A workspace opened on the first server then records the opposite, so the list has them again. The two go back and forth, a change in the history each time.
+- The recorded change keeps the text of what went.
+
+So it needs no start: `reconcile` in `workspace-schema.ts` does it each time a workspace is opened.
+
+`1098` and `1220` change none of this: the files a publish puts in place are the publishing server's folder's. A public file is untried, as `1221` hasn't landed.
