@@ -59,6 +59,7 @@ import {
 } from './support/harness.ts'
 import { publishedAsMade } from './support/in-main.ts'
 import { localSite } from './support/local-site.ts'
+import { operationsInMain } from './support/operations-in-main.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
@@ -367,21 +368,28 @@ describe(`member-admin on members another site holds (${dialectUnderTest})`, () 
 
     expect(await pageAccess(p, members)).toMatchObject({ rule: 'none' })
     expect(
-      await setPageAccess(p, operations, actor, members, {
-        groups: ['subscribers'],
-        loginPage: signIn,
-        noAccessPage: noAccess,
-      }),
+      await operationsInMain(content, (there) =>
+        setPageAccess(p, there, actor, members, {
+          groups: ['subscribers'],
+          loginPage: signIn,
+          noAccessPage: noAccess,
+        }),
+      ),
     ).toMatchObject({ rule: 'own', groups: ['Subscribers'], members: [] })
     expect(
-      await setPageAccess(p, operations, actor, members, { members: ['ANA@example.test'] }),
+      await operationsInMain(content, (there) =>
+        setPageAccess(p, there, actor, members, { members: ['ANA@example.test'] }),
+      ),
     ).toMatchObject({ groups: [], members: ['ana'] })
     expect(
       (await refusal(setPageAccess(p, operations, actor, members, { groups: ['Nope'] }))).kind,
     ).toBe('not_found')
     await removeMember(p, me, 'ana')
     expect((await pageAccess(p, members)).members).toEqual([])
-    expect((await clearPageAccess(p, operations, actor, members)).changed).toBe(true)
+    const cleared = await operationsInMain(content, (there) =>
+      clearPageAccess(p, there, actor, members),
+    )
+    expect(cleared.changed).toBe(true)
   }, 60_000)
 
   test('show lists the providers they sign in with as that site knows them, and so does the sign-ins panel’s route', async () => {

@@ -26,6 +26,7 @@ import {
 } from '@crombolo/server'
 import { codeAs } from './support/code-actor.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
+import { operationsInMain } from './support/operations-in-main.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const CUSTOMER = `import { memberType, textstring, trueFalse } from '@crombolo/crombolo/schema'
@@ -282,11 +283,13 @@ describe("a page's access", () => {
     )
     expect(both.message).toContain('not both')
 
-    const set = await setPageAccess(ports, operations, actor, members, {
-      groups: ['subscribers'],
-      loginPage: signIn,
-      noAccessPage: noAccess,
-    })
+    const set = await operationsInMain(made.h, (there) =>
+      setPageAccess(ports, there, actor, members, {
+        groups: ['subscribers'],
+        loginPage: signIn,
+        noAccessPage: noAccess,
+      }),
+    )
     expect(set).toMatchObject({
       page: { path: '/Home/Members' },
       rule: 'own',
@@ -295,9 +298,9 @@ describe("a page's access", () => {
       noAccessPage: { path: '/Home/Subscribe' },
     })
 
-    const byMember = await setPageAccess(ports, operations, actor, members, {
-      members: ['ANA@example.com'],
-    })
+    const byMember = await operationsInMain(made.h, (there) =>
+      setPageAccess(ports, there, actor, members, { members: ['ANA@example.com'] }),
+    )
     expect(byMember).toMatchObject({ groups: [], members: ['ana'], loginPage: { key: signIn } })
 
     expect(await pageAccess(ports, inside)).toMatchObject({
@@ -306,7 +309,9 @@ describe("a page's access", () => {
       members: ['ana'],
     })
 
-    const cleared = await clearPageAccess(ports, operations, actor, members)
+    const cleared = await operationsInMain(made.h, (there) =>
+      clearPageAccess(ports, there, actor, members),
+    )
     expect(cleared.changed).toBe(true)
     expect(cleared.access.rule).toBe('none')
     expect((await clearPageAccess(ports, operations, actor, members)).changed).toBe(false)
@@ -314,17 +319,17 @@ describe("a page's access", () => {
 
   test('a group a page names is removed only when confirmed', async () => {
     const { site: made, ports } = await site()
-    const db = made.h.server.db
-    const operations = (await siteDocumentOperations(db, made.h.server.config)).operations
     const actor = codeAs('the site')
     const page = await createPage(made, 'Members')
     const signIn = await createPage(made, 'Sign in')
     await newGroup(ports, 'Subscribers')
-    await setPageAccess(ports, operations, actor, page, {
-      groups: ['Subscribers'],
-      loginPage: signIn,
-      noAccessPage: signIn,
-    })
+    await operationsInMain(made.h, (there) =>
+      setPageAccess(ports, there, actor, page, {
+        groups: ['Subscribers'],
+        loginPage: signIn,
+        noAccessPage: signIn,
+      }),
+    )
     const refused = await refusal(removeGroup(ports, 'Subscribers', false))
     expect(refused.details).toEqual(['/Members'])
     expect((await removeGroup(ports, 'Subscribers', true)).pages).toEqual([

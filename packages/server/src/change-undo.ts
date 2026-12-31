@@ -1748,7 +1748,8 @@ export async function undoInWorkspace(
         file.path === WORKSPACE_LANGUAGES
           ? (await languagesPutBack(db, file, undo.added)).text
           : file.before
-      await store.write(opened.id, file.path, before, file.class)
+      const loses = isDefinitionKey(file.path) ? 'breaking' : file.class
+      await store.write(opened.id, file.path, before, loses)
     }
     for (const [path, text] of await groupsWithout(db, undo, schema))
       await store.write(opened.id, path, text, 'none')

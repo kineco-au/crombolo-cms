@@ -10,6 +10,7 @@ import {
   ChangeRepository,
   type ContentTypeKind,
   ContentTypeRepository,
+  WORKSPACE_MERGED_KIND,
 } from '@crombolo/data'
 import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -44,19 +45,22 @@ afterEach(async () => {
 
 /**
  * Story 1025: whatever a test here did in Main, each change it finished was announced once, and so
- * was each restore, which a change with no workspace does (story 1151). Each can be opened.
+ * was each restore, by the event of the publish it is (stories 1151, 1119). Each can be opened.
  */
 async function eachFinishedIsAnnounced(site: Harness) {
   const { db } = site.server
   const events = await db.q
     .selectFrom('content_event')
-    .select('facts')
-    .where('kind', '=', 'change-published')
+    .select(['kind', 'facts'])
+    .where('kind', 'in', ['change-published', WORKSPACE_MERGED_KIND])
     .execute()
-  const told = events.map(
-    ({ facts }) =>
-      (JSON.parse(String(facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
-  )
+  const told = events.flatMap(({ kind, facts }) => {
+    const { change } = (
+      JSON.parse(String(facts)) as { webhook: { change: { key: string; name: string | null } } }
+    ).webhook
+    const counts = kind === 'change-published' || /^Restore /.test(change.name ?? '')
+    return counts ? [change.key] : []
+  })
   const { items } = await new ChangeRepository(db).list(0, 500)
   const finished = items.filter(
     ({ kind, name, closedAt }) =>

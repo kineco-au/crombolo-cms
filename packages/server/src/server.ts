@@ -6658,8 +6658,8 @@ export async function createServer(
       if (!principal) return new Response('Unauthorized', { status: 401 })
       const rest = pathname.slice(seoPath.length)
       const answer = () => seo.handle(request, rest, principal)
-      const response = await (rest === '/preview'
-        ? inWorkspaceNamed(request, principal, true, answer)
+      const response = await (rest === '/preview' || rest === '/type'
+        ? inWorkspaceNamed(request, principal, rest === '/preview', answer)
         : answer())
       if (response) return response
     }
@@ -9215,7 +9215,8 @@ export async function createServer(
       'allowed',
       // Story 684: a page type's SEO fields are part of its file; the settings go by their scope.
       kinded(
-        (_request, rest) => (rest === 'seo/type' ? { kind: 'types', does: 'change' } : undefined),
+        (_request, rest) =>
+          rest === 'seo/type' ? { kind: 'types', does: 'change', inWorkspace: true } : undefined,
         apiSeo,
       ),
     ),

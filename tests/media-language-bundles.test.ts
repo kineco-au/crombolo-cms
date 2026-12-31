@@ -5,6 +5,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ImportStagingRefused } from '@crombolo/server'
 import { type ContentSet, loadBundle } from '@crombolo/transfer'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -57,6 +58,13 @@ const before = (set: ContentSet): ContentSet => ({
   })),
 })
 
+/** Why nothing was staged. */
+const refusedAs = async (bringing: Promise<unknown>): Promise<string> => {
+  const error = await bringing.then(() => undefined).catch((thrown: unknown) => thrown)
+  expect(error).toBeInstanceOf(ImportStagingRefused)
+  return ((error as ImportStagingRefused).items ?? []).join()
+}
+
 describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
   test('a selection arrives with each language’s file, names and words, and comes back unchanged', async () => {
     const [from, to] = [await site(VARIES), await site(VARIES)]
@@ -69,7 +77,7 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
     expect(from.manifest(dir)?.formatVersion).toBe(11)
     const result = await to.bring(dir)
     expect(result.problems).toEqual([])
-    expect(result.runId).toBeDefined()
+    expect(result.staged?.publishedToMain).toBeTruthy()
     expect(await to.whole(key)).toEqual(await from.whole(key))
     expect(await to.served(await to.src(key, DE))).toBe(200)
     const again = await to.bring(to.written(await to.mediaBundle([key])))
@@ -94,7 +102,7 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
       expect([added.problems, added.check.outstanding]).toEqual([[], []])
       expect(await to.whole(key)).toEqual(there)
     }
-    const to = await site({ varies: false }, false)
+    const to = await site({ varies: false }, [DE])
     const old = await to.create('Hours', [await to.file(null, 'old.png')])
     const replaced = await to.bring(await to.unpacked(files[0]?.file as string), {
       replace: 'replace',
@@ -151,11 +159,8 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
   test('a site whose type does not vary refuses several languages, and takes one alone', async () => {
     const [from, to] = [await site(VARIES), await site({ varies: false })]
     const key = await brochure(from)
-    const refused = await to.bring(from.written(await from.mediaBundle([key])), {
-      resolveAll: 'take-bundle',
-    })
-    expect(refused.runId).toBeUndefined()
-    expect(refused.check.outstanding.map((f) => f.message).join()).toContain(
+    const dir = from.written(await from.mediaBundle([key]))
+    expect(await refusedAs(to.bring(dir, { resolveAll: 'take-bundle' }))).toContain(
       `is in ${DE}, ${EN}, and its media type does not vary by language here`,
     )
     const only = await from.create({ [EN]: 'Only' }, [await from.file(EN, 'only.png')])
@@ -171,8 +176,9 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
     const key = await brochure(from)
     const dir = from.written(await from.mediaBundle([key]))
     const lacking = await site(VARIES, [FR])
-    const refused = await lacking.bring(dir)
-    expect([...new Set(refused.check.outstanding.map((f) => f.code))]).toEqual(['language-missing'])
+    expect(await refusedAs(lacking.bring(dir))).toContain(
+      `is in ${DE}, a language this site does not have`,
+    )
     const other = await site(VARIES)
     await other.done(
       await other.h.put(`/umbraco/management/api/v1/language/${DE}`, {

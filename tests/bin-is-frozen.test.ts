@@ -510,7 +510,8 @@ test(`a Library item in a folder in the bin goes and comes with the folder (${di
     changed: `${refused} Restore "Top" first.`,
     restored: refused,
     deleted: refused,
-    again: '200 ',
+    // Main takes no deletion, and a workspace says what it was deleted with.
+    again: `${refused} Restore "Top" first.`,
   })
   expect(await kept(s.h.server.db)).toEqual(before)
 })

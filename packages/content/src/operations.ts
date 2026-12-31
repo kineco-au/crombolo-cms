@@ -738,7 +738,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const siteCode = actor.kind === 'user' && actor.siteCode === true
     const by = writes.length > 0 ? await options.coveredBy(writes, siteCode) : undefined
     if (by) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
-    if (siteCode)
+    // One tried off the live site is judged as the visit has the page, before this is asked.
+    if (siteCode && options.checkOnly !== true)
       for (const key of alteredBy(writes))
         if ((await repo.byKey(key))?.published) return refuse('invalid', 400, LIVE_NOT_CHANGED)
     return undefined
