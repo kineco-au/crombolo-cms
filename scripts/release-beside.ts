@@ -200,10 +200,11 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
       `${candidate} names the two of ${older} as still running, and nothing else`,
       async () => {
         // It exits with a problem where one there is, as these are.
-        const { out, err } = await after.tried('status', '-o', 'json')
-        const named = serversNamed(out)
-        if (JSON.stringify(named) !== JSON.stringify([`api ${older}`, `web ${older}`]))
-          throw new Error(`crombolo status names ${named.join(', ') || 'none'}:\n${out}${err}`)
+        const { code, out, err } = await after.tried('status', '-o', 'json')
+        const said = `crombolo status exited with ${code}:\n${out}${err}`
+        const named = out.startsWith('{') ? serversNamed(out) : []
+        if (named.join() !== [`api ${older}`, `web ${older}`].join())
+          throw new Error(`It names ${named.join(', ') || 'none'}. ${said}`)
       },
     )
 
