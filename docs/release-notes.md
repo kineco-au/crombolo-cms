@@ -550,6 +550,7 @@ point at `docs/stories/`.
   - The first start in each folder writes the note. Until it has, an earlier text or a missing file there is left and logged, not recorded; anything new is recorded as before. So start each site once on 0.118 before you put a file back or delete one by hand.
   - If you deploy an image and count on a start to take a template away, or to put an earlier one back, make a change of it instead: delete it in a workspace, `crombolo site import … --delete-file`, or `crombolo site deploy` for an earlier text.
 - **A remote import whose options can’t be read is refused (1210).** A package sent to a site with a `Crombolo-Options` header that was cut short or wasn’t JSON was imported as if it had no options, even where it was sent only as a check. It is now refused with a 400 and nothing is written. The same holds for a members or users file whose options are JSON but not an object. What `crombolo` sends was right already; this is for other clients, and for what is changed on the way.
+- **A remote import’s option of the wrong kind is refused (1253).** An option sent with a value of the wrong kind, such as `"dryRun": "true"`, was taken as not given, so a check sent that way was imported. A package, a members file or a users file sent so is now refused with a 400 that names the option, and nothing is written. `null` is refused too: leave the option out instead. An option the site doesn’t know is still ignored. What `crombolo` sends was right already.
 
 ## v0.117.1 — 2026-12-31
 

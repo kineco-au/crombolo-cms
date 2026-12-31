@@ -505,7 +505,10 @@ it is sending.
   story 1120's `aside`, `new` and `deploys`, where `import-into-change` is offered; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
   delete with it, where `import-deletes-files` is offered; story 877's `keepEdits`, with `workspace`, where
   `import-keeps-edits` is offered. Options that aren't a JSON object are refused with 400 `bad-options`, and
-  nothing is written: a check is never carried out as an import (story 1210).
+  nothing is written: a check is never carried out as an import (story 1210). So is one of these whose value is of
+  the wrong kind, the title naming it, as `"dryRun": "true"` or `null` (story 1253); `keepEdits` and `deleteFiles` keep
+  their own codes, `bad-keep-edits` and `files-to-delete`. An option the site doesn't know is ignored, so a newer client goes on working
+  with an older site: what must not be lost has a capability to look for first.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -1367,7 +1370,8 @@ only where said below.
   otherwise), since it can create administrators; *Import members* does not reach it. The
   administrator importing is never changed by it, and its result has `signedOut` in place
   of `resets`.
-- **`Crombolo-Options`** that aren't a JSON object are refused as a bundle's are (story 1210).
+- **`Crombolo-Options`** that aren't a JSON object, or hold one of these of the wrong kind, are refused as a bundle's are (stories 1210,
+  1253); one the site doesn't know is ignored. `resolveAll` is `skip` or `take-bundle`.
 - **Only a person imports.** A CI or API-client token is refused (403 `person-required`),
   so a pipeline's token cannot plant people; *Import members* cannot be given to a CI trust
   rule. Administrators hold it, as they hold every remote verb not given by name.

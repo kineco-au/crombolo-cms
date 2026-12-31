@@ -19,7 +19,7 @@ import type { Db } from '@crombolo/data'
 import type { NodeResolutions, PeopleFileKind, Resolution } from '@crombolo/transfer'
 import { CommandError } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
-import { importOptions } from './import-options.ts'
+import { importOptions, MEMBERS_OPTIONS, USERS_OPTIONS } from './import-options.ts'
 import { exportMembers, importMembers } from './members-file.ts'
 import { peopleRuns, revertPeopleRun } from './people-file.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -141,7 +141,10 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     if (refused) return refused
     const passphrase = passphraseOf(request.headers.get('crombolo-passphrase'))
     if (!passphrase) return noPassphrase()
-    const sent = importOptions(request.headers.get('crombolo-options'))
+    const sent = importOptions(
+      request.headers.get('crombolo-options'),
+      kind === 'members' ? MEMBERS_OPTIONS : USERS_OPTIONS,
+    )
     if ('refused' in sent) return problem(400, { code: 'bad-options', title: sent.refused })
     const given = sent.asked
     const dir = join(tmpdir(), `crombolo-${kind}-${crypto.randomUUID()}`)
@@ -153,10 +156,7 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
       if (!received)
         return problem(400, { code: 'body-required', title: 'The request carried no file' })
       await extractTarball(file, unpacked)
-      const resolveAll =
-        given.resolveAll === 'skip' || given.resolveAll === 'take-bundle'
-          ? (given.resolveAll as Resolution)
-          : undefined
+      const resolveAll = given.resolveAll as Resolution | undefined
       const chosen = {
         file: unpacked,
         passphrase,
