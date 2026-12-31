@@ -1718,6 +1718,14 @@ together, through the remote protocol's `schema-files` and `schema-edit`
      version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
+- **What `--to` still changes (story `1119`):** member types. The site refuses a page, media, element or data type, as Main there takes changes only from a workspace, and nothing here is
+  written: change it here and deploy it. With `--all` the site's other set-up files go too. Where a site allows it, a type can go as a change instead: made here with `--workspace`, sent with
+  `crombolo workspace push <workspace> --to <site> --editable`, and published there with `crombolo workspace publish`, which writes its files on that site. The site has to take changes
+  (`CROMBOLO_REMOTE_ACCESS` `content` or `all`), and who sends it needs "Install code on this site", which even an administrator has only from a group.
+  - Without that permission nothing is sent, and the refusal names it.
+  - Nothing is sent either where a workspace of that name is open there; rename yours (`crombolo workspace rename`) and send it again.
+  - Another type of that alias there is a conflict when it is published.
+  - A workflow there that covers types has to approve it first.
 - **Several types with a problem each are changed one after the other** (story `954`): a change is
   refused while the definitions have any problem, also one it didn't make, unless it is given
   `--no-apply`. Then only a problem it adds refuses it, and the last change, without the flag, applies them all.
@@ -1788,7 +1796,7 @@ bunx crombolo types sync             # apply (a deploy step, or leave it to boot
 bunx crombolo types export           # database → files (adopting an existing site)
 bunx crombolo types check --against production    # where a hosted site's definitions differ
 bunx crombolo types export --from production      # a hosted site's definitions → the files
-bunx crombolo types update article --name News --to production   # the files, then the site
+bunx crombolo types update memberProfile --name Profile --to production   # a member type: the files, then the site
 bunx crombolo generate --delivery --out ../app/src/cms-types.ts   # the Delivery API's JSON, for an app
 ```
 

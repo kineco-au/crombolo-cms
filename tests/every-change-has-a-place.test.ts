@@ -10,6 +10,7 @@ import {
   ChangeRepository,
   type ContentTypeKind,
   ContentTypeRepository,
+  WORKSPACE_MERGED_KIND,
 } from '@crombolo/data'
 import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -44,19 +45,22 @@ afterEach(async () => {
 
 /**
  * Story 1025: whatever a test here did in Main, each change it finished was announced once, and so
- * was each restore, which a change with no workspace does (story 1151). Each can be opened.
+ * was each restore, by the event of the publish it is (stories 1151, 1119). Each can be opened.
  */
 async function eachFinishedIsAnnounced(site: Harness) {
   const { db } = site.server
   const events = await db.q
     .selectFrom('content_event')
-    .select('facts')
-    .where('kind', '=', 'change-published')
+    .select(['kind', 'facts'])
+    .where('kind', 'in', ['change-published', WORKSPACE_MERGED_KIND])
     .execute()
-  const told = events.map(
-    ({ facts }) =>
-      (JSON.parse(String(facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
-  )
+  const told = events.flatMap(({ kind, facts }) => {
+    const { change } = (
+      JSON.parse(String(facts)) as { webhook: { change: { key: string; name: string | null } } }
+    ).webhook
+    const counts = kind === 'change-published' || /^Restore /.test(change.name ?? '')
+    return counts ? [change.key] : []
+  })
   const { items } = await new ChangeRepository(db).list(0, 500)
   const finished = items.filter(
     ({ kind, name, closedAt }) =>
@@ -82,16 +86,15 @@ export const review = workflow({
 })
 `
 
-/** What stands in Main's way: the setting, or a workflow covering every kind. */
-type Rule = 'setting' | 'workflow'
-const RULES: Rule[] = ['setting', 'workflow']
+/** What stands in Main's way: that it takes none, by itself or with a workflow covering every kind. */
+type Rule = 'no workflow' | 'workflow'
+const RULES: Rule[] = ['no workflow', 'workflow']
 
 /** The same, and story 1020: with a change reported served, whatever else the site asks. */
 const PLACES: Array<{ name: string; rule?: Rule; served: boolean }> = [
-  { name: 'the setting', rule: 'setting', served: false },
+  { name: 'no workflow', served: false },
   { name: 'the workflow', rule: 'workflow', served: false },
   { name: 'a change reported served', served: true },
-  { name: 'the setting and a change reported served', rule: 'setting', served: true },
   { name: 'the workflow and a change reported served', rule: 'workflow', served: true },
 ]
 
@@ -146,7 +149,6 @@ async function site(rule?: Rule, options: { withReason?: boolean; served?: boole
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: rule === 'setting',
       publishWithoutApproval: options.withReason !== false,
     },
   })
@@ -447,7 +449,7 @@ for (const { name, rule, served } of PLACES)
   })
 
 for (const rule of RULES)
-  describe(`every change has a place (${dialectUnderTest}, story 906), with the ${rule}`, () => {
+  describe(`every change has a place (${dialectUnderTest}, story 906), with ${rule === 'workflow' ? 'a workflow' : rule}`, () => {
     test('Main takes the Library’s folders, recorded, and one that takes an item with it by a change', async () => {
       const s = await site(rule)
       const folder = (name: string, parent: string | null = null) =>

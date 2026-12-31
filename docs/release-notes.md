@@ -48,6 +48,31 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **Main changes only when a workspace is published (1119).** What a workspace can hold is read only in Main, for everyone, administrators included: pages, blueprints, media, Library items, types, templates, stylesheets, scripts, public files and settings. It holds for the back office, both APIs, API clients and `crombolo`. A write that names no workspace is refused: *Main takes changes only from a workspace: make this change in one.* This was a setting, `CROMBOLO_MAIN_WORKSPACE_ONLY`, off by default. It is now how every site works, and the setting is no longer read. `docs/workspaces.md` lists what may still write to Main, such as folders, member types, languages and hostnames.
+  - **An undo is a change to publish.** *Undo* and `crombolo revert` make *Undo <name>*, and nothing changes in Main until that is published. An administrator's undo was done at once before. The first change then says *Undone by* and the undo *Undoes*, each a link to the other. *Undone* as a tag is kept for a change undone at once. To have the work back, undo the undo: `crombolo revert --to-workspace` is gone.
+  - **Undoing brings back more.** Publishing an undo also brings back hostnames that no other page has since, the earlier versions of a media item, who may see a page, and what was in the recycle bin. A draft that a page had on top of its live version becomes an earlier version of it. What can't be brought back is named before the undo is made, and again as it is published.
+  - **Still undone at once, by an administrator only:** a change with something no workspace holds, such as a member type or a workflow, and a whole site brought over. All of it is listed first. So is a change that only deleted from the recycle bin; until now whoever could delete it could undo it.
+  - **A type's search and sharing values** (*Every Article page*, on a page's search preview) are changed in a workspace too, and its preview shows them there.
+  - **Undoing a change to a type or a data type** raises the version of the site's types as a deletion does (`2.0.0` after `1.3.0`), whoever publishes the undo.
+  - **An import, `site apply` and `site deploy` go into a workspace** on a site that has content. A deploy still publishes its own. An import run from the dashboard leaves its list once it is in a workspace.
+  - **`crombolo workspace pull --from` and `workspace open --from` take the other site's changes without publishing them.** They wait here, and the command says which. `--publish` publishes each as it is taken. One that can't be taken cleanly while earlier ones wait isn't taken, and the command stops there.
+  - **The site's own code writes to Main as before,** except that `site().content.update` of a live page is refused, in Main's preview too.
+  - **An extension acting by itself**, in a job, an event or a visitor's request, may make, publish, unpublish and delete pages, and add and delete media. It can't move a live page or change media that is there.
+  - **The publishing buttons and calls of a site's own pages** publish through a workspace: `publish`, `schedule` and the other calls that wrote to Main are refused. Save with `saveDraft` into a workspace, then use `publishWorkspace`. `crombolo upgrade check` names the files that use the old calls. It can't see code inside installed extensions.
+  - **An extension that can't start with the settings a workspace changes** is named before the workspace is published and again after. The publish goes through.
+  - **Files of an import declared with `crombolo changes expect`** go into the change its publish makes. An import that fails leaves the declaration, so running it again fills it. Declaring another import ends the wait of the one before.
+
+  **Webhooks.** The `Change` of `Crombolo.WorkspacePublished` has two new fields: `Needs`, for a host that reports what its served copy holds, lists the changes not yet there that this one needs, and `ApprovedBy` is who gave the last approval. `Needs` doesn't look at media types or data types. `Pages[]` says `sorted` for a page whose place alone changed, and names a page of which only who may see it changed, as `changed`. A restore from the recycle bin raises `WorkspacePublished` alone, and no `ChangePublished`. `Crombolo.WorkspaceOpened` is no longer raised by an undo.
+
+  No migration. `docs/workspaces.md`, `docs/changes.md`, `docs/webhooks.md`, `docs/extensions.md`.
+
+  *Upgrading:*
+  - **API clients, scripts and scheduled jobs that write to Main** need a workspace: send `Crombolo-Workspace`, or `--workspace <name>` to `crombolo`, and publish it.
+  - **A site with its own publishing buttons:** run `crombolo upgrade check`, and change the calls it names.
+  - **Extension authors:** a call for a person that names no workspace is refused with 409. A route gets its workspace from the back office, and a job has none.
+  - **Webhook receivers** that took a restore from `ChangePublished` should listen for `WorkspacePublished`.
+  - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
+
 - **A publish that is stopped has happened or not (1098).** The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.
   - A file that can't be written refuses the publish as before, and now no file of the site has been touched.
   - If a file can't be put in place after that, the publish stands and says some of it isn't finished. The site tries again every minute, `crombolo health` names the file, and until then nothing else that changes files is published or undone.

@@ -520,8 +520,12 @@ describe('no new way round anything (story 785)', () => {
       values: s.values('Spring', 'Hours'),
     })
     s.admin.server.config.contentEditing = 'locked'
-    const answer = await s.editor.post(`${PUBLISHING}/workspace`, { workspace: workspace.key })
-    expect(answer.status, await answer.text()).toBe(409)
+    const refused = await s.ask(s.editor, 'workspace', { workspace: workspace.key })
+    expect(refused).toMatchObject({
+      outcome: 'refused',
+      reasons: ['This site takes its content by change'],
+      keptIn: workspace,
+    })
     expect(await s.body(key)).toBe('Hours text')
   }, 60_000)
 

@@ -1251,7 +1251,6 @@ const mergeOnlySite = await createServer(
       immutableAssets: true,
       secureCookies: false,
       workspaces: true,
-      mainWorkspaceOnly: true,
       backoffice: { panels: [PUBLISHING_PANEL_CONFIG] },
     },
     mergeOnlyRoot,

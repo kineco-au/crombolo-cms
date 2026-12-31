@@ -227,8 +227,7 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
     const input = { bundle: dir, under: shelf, stage, keepEdits: true }
     for (const result of [await check(input), await install(input)])
       expect(said(result)).toEqual([['place-in-bin', IN_BIN]])
-    const mainOnly = { ...h.server.config, mainWorkspaceOnly: true }
-    const result = await installBundleContent(h.server.db, mainOnly, {
+    const result = await installBundleContent(h.server.db, h.server.config, {
       bundle: dir,
       under: shelf,
       stage,

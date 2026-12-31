@@ -36,12 +36,11 @@ type Run = { code: number | null; out: string; err: string }
 describe('a workspace published from the command line names its pages (story 783)', () => {
   let here: LocalSite
   const base = { CROMBOLO_CLI_ACCESS: 'sign-in', CROMBOLO_WORKSPACES: 'true' }
-  const on = { ...base, CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }
   const ok = (done: Run) => {
     expect(done.code, done.out + done.err).toBe(0)
     return done
   }
-  const run = (...args: string[]) => ok(cliLive(here, args, on))
+  const run = (...args: string[]) => ok(cliLive(here, args, base))
   const seen = new Set<string>()
   /** The pages of each `WorkspaceMerged` raised since last asked, by workspace name. */
   const raised = () =>

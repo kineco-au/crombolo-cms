@@ -710,9 +710,10 @@ export function createChangesApi(
       Object.fromEntries(items.map((item) => [item.path, item.before])),
       Object.fromEntries(items.map((item) => [item.path, item.after])),
     )
+    // Asked again as it is published, where it is what the servers hold then that counts.
+    if (!atOnce) return hold(reading, principal, client)
     const notTaken = await options.codeNotTaken(code)
     if (notTaken) return refused(notTaken, 409)
-    if (!atOnce) return hold(reading, principal, client)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 

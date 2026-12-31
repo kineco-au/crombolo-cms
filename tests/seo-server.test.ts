@@ -400,6 +400,20 @@ describe("a type's values (story 317)", () => {
     })
     expect(wrong.status).toBe(400)
     expect(((await wrong.json()) as { message: string }).message).toContain('no property "nope"')
+
+    const spring = inWorkspace(h, key)
+    const waiting = await spring.put(seoApi('/type'), {
+      contentType: 'contentPage',
+      seo: { title: '{heading} in spring' },
+    })
+    expect(waiting.status, await waiting.clone().text()).toBe(200)
+    type Shown = { meta: { title: { value: string } }; mapping: { type: { seo: object } } }
+    const there = await spring.json<Shown>(seoApi(`/preview?document=${home}`))
+    expect(there.meta.title.value).toBe('Welcome home in spring')
+    expect(there.mapping.type.seo).toEqual({ title: '{heading} in spring' })
+    const here = await h.json<Shown>(seoApi(`/preview?document=${home}`))
+    expect(here.meta.title.value).toBe('Welcome home | Acme')
+    expect(here.mapping.type.seo).toEqual({ title: '{heading} | Acme' })
   })
 
   test('an editor sees them, and cannot change them', async () => {

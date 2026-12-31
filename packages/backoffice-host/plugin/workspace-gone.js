@@ -61,7 +61,6 @@ const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const inPreview = () => /^preview\/?$/.test(below(location.pathname, backOfficeBase()) ?? '')
 
 let host
-let workspaceOnly = false
 let notifications
 let modals = []
 let waiting
@@ -88,7 +87,7 @@ function say(gone, isHeld = false) {
     waiting = () => say(gone, isHeld)
     return
   }
-  const message = goneLine({ ...gone, held: isHeld, workspaceOnly })
+  const message = goneLine({ ...gone, held: isHeld })
   if (shown?.message === message) return
   const before = shown
   const toast = notifications.stay('warning', {
@@ -215,9 +214,8 @@ async function watchPreview(names) {
  * Asked before the back office's first call is sent: whether the tab may go on. False where it
  * is being loaded again in Main.
  */
-export async function startsInWorkspace(mine, forHost) {
+export async function startsInWorkspace(forHost) {
   host = forHost
-  workspaceOnly = mine.mainWorkspaceOnly === true
   onWorkspaceRefused(refused)
   const here = currentSide() === 'live' ? null : currentWorkspace()
   const chosen = here?.key === 'main' ? null : here

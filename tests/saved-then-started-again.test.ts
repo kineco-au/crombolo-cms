@@ -248,8 +248,14 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
 
   test('the state a release before left beside such a save is told the same way', async () => {
     const beside = await joined('beside')
+    const { version: was } = await currentSchemaState(s.db)
     await withField(s.h)
-    // As 0.117.0 and before kept it: the definitions with the version of their files.
+    // As 0.117.0 and before kept it: the version from before, the definitions with their files'.
+    await s.db.q
+      .updateTable('schema_state')
+      .set({ version: was })
+      .where('id', '=', (await currentSchemaState(s.db)).id)
+      .execute()
     const { set } = loadSchemaDirectory(join(s.root, 'schema'), {
       componentsDir: join(s.root, 'components'),
     })

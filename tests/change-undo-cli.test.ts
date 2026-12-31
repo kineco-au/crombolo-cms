@@ -293,7 +293,6 @@ describe('crombolo revert with --profile', () => {
       config: {
         cliTokens: true,
         workspaces: true,
-        mainWorkspaceOnly: false,
         remote: {
           enabled: true,
           environment: 'production',

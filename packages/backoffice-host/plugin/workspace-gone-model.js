@@ -9,7 +9,7 @@ export const GO_TO_MAIN = 'Go to Main'
  * The message. `state` is the site's word: `published`, or `gone` for any other reason, said
  * alike so nothing is learnt of a workspace taken from someone. `held` is a tab that stays.
  */
-export function goneLine({ name, state, held = false, workspaceOnly = false }) {
+export function goneLine({ name, state, held = false }) {
   const what = name || 'The workspace'
   return [
     state === 'published'
@@ -17,9 +17,7 @@ export function goneLine({ name, state, held = false, workspaceOnly = false }) {
       : `${what} was deleted, or is no longer open to you.`,
     held
       ? 'Nothing more can be saved in it.'
-      : workspaceOnly
-        ? 'You are now in Main. Open a new workspace to make changes.'
-        : 'You are now in Main.',
+      : 'You are now in Main. Open a new workspace to make changes.',
   ].join(' ')
 }
 
