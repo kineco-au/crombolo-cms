@@ -9,6 +9,7 @@ import {
   type LoadedSchema,
   loadSchemaDirectory,
   newerByVersionAlone,
+  newWorkflow,
 } from '@crombolo/schema'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
@@ -168,11 +169,8 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
     },
     'an approval workflow': {
       save: (h) =>
-        send(h, 'POST', `${API}/workflows`, {
-          alias: 'another',
-          name: 'Another',
-          appliesTo: { kinds: ['media'] },
-          stages: [{ alias: 'review', approvers: ['editor'] }],
+        send(h, 'PUT', `${API}/workflows/another`, {
+          workflow: newWorkflow({ alias: 'another', name: 'Another' }),
         }),
     },
     'a page type put in a folder, after another save': {

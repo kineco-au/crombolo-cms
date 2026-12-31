@@ -1803,6 +1803,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/restricted-pages-removed.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/revert-serves.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/routes-backoffice.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
+| `tests/saved-then-started-again.test.ts` | `1119` | A type saved in Main, and what a server that starts after it says (6 tests) |
 | `tests/scheduled-clashes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (9 tests) |
 | `tests/scheduled-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/scheduled-release-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
