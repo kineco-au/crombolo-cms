@@ -61,6 +61,7 @@ import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, importSchema, type SchemaImportResult } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
+import { type WorkflowsNow, workflowsNow } from './workflows-now.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
 
 const KEY = 'crombolo:schema-import'
@@ -808,6 +809,12 @@ export function createSchemaTransfer(
         version: currentSettings().version,
         files: Object.fromEntries([...definitionsWith({})].sort(([a], [b]) => a.localeCompare(b))),
       }
+    },
+
+    /** The requests waiting on each workflow, and the stages nobody could approve (story 1256). */
+    async workflowsNow(): Promise<WorkflowsNow> {
+      const { set } = loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir })
+      return workflowsNow(db, set.workflows ?? [])
     },
 
     /**

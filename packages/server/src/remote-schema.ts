@@ -3,10 +3,13 @@
  * reads them, and `schema/edits` writes and removes them by the definition and
  * applies the change at once, as a type saved in the back office is. Reading
  * takes Pull; changing takes Push and ApplyTypes, at the `content` level.
+ * `definitions` is every definition of the site, and `definitions/edits` sets its member types and
+ * workflows, for an administrator alone (story 1256).
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { RemotePermissions, type RemoteVerb } from '@crombolo/core'
+import type { AnswersLost } from '@crombolo/data'
 import { GROUPS_NEED_ADMINISTRATOR, isGroupFile, mayChangeGroups } from './group-files.ts'
 import type { RequestGate } from './kinds-in-main.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -14,6 +17,7 @@ import { any, type Gate, routeTable } from './route-table.ts'
 import {
   type createSchemaTransfer,
   type SchemaEdit,
+  type SchemaOutcome,
   type SchemaWrites,
   schemaPathOf,
 } from './schema-transfer.ts'
@@ -23,10 +27,18 @@ interface Problem {
   title: string
   detail?: string
   items?: string[]
+  lost?: readonly AnswersLost[]
 }
 
+/** Story 1256: what a site offers for each, from the command line. */
+export const MEMBER_TYPE_EDITS = 'member-type-edits'
+export const WORKFLOW_EDITS = 'workflow-edits'
+
 export interface SchemaRouteOptions {
-  transfer: () => Pick<ReturnType<typeof createSchemaTransfer>, 'files' | 'edit'>
+  transfer: () => Pick<
+    ReturnType<typeof createSchemaTransfer>,
+    'files' | 'edit' | 'definitions' | 'workflowsNow'
+  >
   problem(status: number, body: Problem): Response
   /** Whether the site's remote access level is at least this. */
   atLeast(level: 'read' | 'content'): boolean
@@ -65,17 +77,45 @@ export function schemaEditOf(asked: unknown): SchemaEdit | undefined {
       base[path] = hash
     }
   }
+  const accept = asked.accept
+  if (
+    accept !== undefined &&
+    !(Array.isArray(accept) && accept.every((id) => typeof id === 'string'))
+  )
+    return undefined
   return {
     edits,
     ...(base ? { base } : {}),
+    ...(accept ? { accept: accept as string[] } : {}),
     retire: asked.retire === true,
     force: asked.force === true,
     dryRun: asked.dryRun === true,
   }
 }
 
+const NEEDS_ADMINISTRATOR = {
+  code: 'needs-administrator',
+  title: 'Only an administrator, signed in, changes member types and workflows here',
+  detail:
+    'They are the whole site’s, so they are taken only from an administrator signed in as themselves, never from CI, an API client or a tool acting for a person.',
+}
+
+/** Paths as the site keeps them, `schema/member-types/…`, by those an edit takes. */
+const withoutPrefix = <T>(paths: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(paths).map(([path, text]) => [path.replace(/^schema\//, ''), text]),
+  )
+
 export function createSchemaRoutes(options: SchemaRouteOptions) {
   const { problem, atLeast, notAtLevel, may, mayChange } = options
+
+  const refusal = (outcome: Extract<SchemaOutcome, { ok: false }>) =>
+    problem(outcome.status, {
+      code: outcome.code ?? 'refused',
+      title: outcome.message,
+      ...(outcome.problems ? { items: outcome.problems } : {}),
+      ...(outcome.lost ? { lost: outcome.lost } : {}),
+    })
 
   const routes = routeTable<RemoteContext>([
     any('schema', 'allowed', ({ request, principal }) => {
@@ -137,11 +177,52 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
         const { ok: _, ...result } = outcome
         return Response.json(result)
       }
-      return problem(outcome.status, {
-        code: outcome.code ?? 'refused',
-        title: outcome.message,
-        ...(outcome.problems ? { items: outcome.problems } : {}),
+      return refusal(outcome)
+    }),
+    any('definitions', 'allowed', ({ request, principal }) => {
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      if (!atLeast('read')) return notAtLevel('read', 'reading the definitions')
+      if (!mayChangeGroups(principal)) return problem(403, NEEDS_ADMINISTRATOR)
+      return Response.json(options.transfer().definitions(), {
+        headers: { 'cache-control': 'private, no-store' },
       })
+    }),
+    any('definitions/workflows', 'allowed', async ({ request, principal }) => {
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      if (!atLeast('read')) return notAtLevel('read', 'reading the workflows')
+      if (!mayChangeGroups(principal)) return problem(403, NEEDS_ADMINISTRATOR)
+      return Response.json(await options.transfer().workflowsNow(), {
+        headers: { 'cache-control': 'private, no-store' },
+      })
+    }),
+    any('definitions/edits', 'content', async ({ request, principal }) => {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      if (!atLeast('content')) return notAtLevel('content', 'changes to the definitions')
+      if (!mayChangeGroups(principal)) return problem(403, NEEDS_ADMINISTRATOR)
+      if (!mayChange(principal))
+        return problem(403, { code: 'forbidden', title: 'You may not change this environment' })
+      const sent = schemaEditOf(await request.json().catch(() => undefined))
+      if (!sent)
+        return problem(400, {
+          code: 'bad-request',
+          title: 'That is not an edit of the definitions',
+          detail: 'Send { edits: { <path>: <text> | null }, base?, accept?, retire?, dryRun? }.',
+        })
+      const asked = {
+        ...sent,
+        edits: withoutPrefix(sent.edits),
+        ...(sent.base ? { base: withoutPrefix(sent.base) } : {}),
+        force: false,
+      }
+      const gated = await options.kindsInMain?.(request, principal, sent.edits)
+      if (gated instanceof Response) return gated
+      const outcome = await options
+        .transfer()
+        .edit({ id: principal.id, name: principal.name, ipAddress: null }, asked, 'administrator')
+      if (!outcome.ok) return refusal(outcome)
+      if (gated && !asked.dryRun) await gated.after()
+      const { ok: _, ...result } = outcome
+      return Response.json(result)
     }),
   ])
 
@@ -150,7 +231,7 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
     capabilities(): string[] {
       return [
         ...(atLeast('read') ? ['schema-files'] : []),
-        ...(atLeast('content') ? ['schema-edit'] : []),
+        ...(atLeast('content') ? ['schema-edit', MEMBER_TYPE_EDITS, WORKFLOW_EDITS] : []),
       ]
     },
 

@@ -22,6 +22,7 @@ import { CliError } from '../errors.ts'
 import { siteOf } from '../profiles/choose.ts'
 import { profileNamed } from '../profiles/profiles-file.ts'
 import { RemoteError } from '../remote/client.ts'
+import { answersRefused } from './definitions-there.ts'
 import { here } from './describe.ts'
 import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment } from './remote.ts'
@@ -138,7 +139,7 @@ export const toFlags = {
     summary: 'change this hosted site too, by its profile, after the files',
     helpValue: '<profile>',
   }),
-  env: Flags.string({ summary: "the --to site's environment", helpValue: '<id>' }),
+  env: Flags.string({ summary: 'the environment of the hosted site named', helpValue: '<id>' }),
   force: Flags.boolean({
     summary: "with --to: change it there though the site's copy differs from these files",
   }),
@@ -208,7 +209,7 @@ export class HostedChange {
     config: CromboloConfig,
     writes: SchemaWrites,
     flags: ToFlags,
-    options: { retire?: boolean } = {},
+    options: { retire?: boolean; accept?: readonly string[] } = {},
   ): Promise<HostedChange | undefined> {
     if (!flags.to) {
       const stray = (['env', 'force', 'all', 'yes'] as const).filter(
@@ -262,7 +263,12 @@ export class HostedChange {
     const base = Object.fromEntries(
       Object.keys(edits).map((path) => [path, schemaFileHash(there.get(path))]),
     )
-    const sending: SchemaEdit = { edits, base, retire: options.retire === true }
+    const sending: SchemaEdit = {
+      edits,
+      base,
+      retire: options.retire === true,
+      ...(options.accept?.length ? { accept: options.accept } : {}),
+    }
     if (Object.keys(edits).length === 0) {
       io.say(`  on ${site}  already so`)
       return new HostedChange(hosted, sending, [])
@@ -343,8 +349,10 @@ async function bringVersion(
 }
 
 /** A hosted site's refusal, in the command's words, with the site's own reason. */
-function refusal(error: unknown, lead: string, options: { hint?: string } = {}): CliError {
+export function refusal(error: unknown, lead: string, options: { hint?: string } = {}): CliError {
   const failure = classify(error)
+  const lost = error instanceof RemoteError ? error.problem.lost : undefined
+  if (lost?.length) return answersRefused(lost, options.hint)
   const withContent = error instanceof RemoteError && error.problem.code === 'removed-with-content'
   return new CliError(failure.kind, `${lead}: ${failure.message}`, {
     hint:

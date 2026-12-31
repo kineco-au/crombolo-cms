@@ -19,7 +19,16 @@ export interface AnswersLost {
 /** The site's member types and their fields that aren't retired, by their ids. */
 export interface MemberForms {
   types: ReadonlyMap<number, { alias: string; name: string }>
-  fields: ReadonlyMap<number, { typeId: number; alias: string; name: string; dataType: string }>
+  /** By `type/field`: a type has the fields of what it is composed of too. */
+  fields: ReadonlyMap<string, MemberField>
+}
+
+interface MemberField {
+  typeId: number
+  fieldId: number
+  alias: string
+  name: string
+  dataType: string
 }
 
 const idOf = (type: string, field: string | null, members: number) =>
@@ -76,6 +85,18 @@ export async function memberForms(db: Db): Promise<MemberForms> {
     .where('p.retired_at', 'is', null)
     .orderBy('p.alias')
     .execute()
+  const composed = await db.q
+    .selectFrom('content_type_composition as cc')
+    .select(['cc.child_content_type_id', 'cc.parent_content_type_id'])
+    .execute()
+  const partsOf = (typeId: number, seen = new Set<number>()): Set<number> => {
+    if (seen.has(typeId)) return seen
+    seen.add(typeId)
+    for (const row of composed)
+      if (Number(row.child_content_type_id) === typeId)
+        partsOf(Number(row.parent_content_type_id), seen)
+    return seen
+  }
   return {
     types: new Map(
       types.map((row) => [
@@ -84,27 +105,39 @@ export async function memberForms(db: Db): Promise<MemberForms> {
       ]),
     ),
     fields: new Map(
-      fields.map((row) => [
-        Number(row.id),
-        {
-          typeId: Number(row.content_type_id),
-          alias: String(row.alias),
-          name: String(row.name ?? row.alias),
-          dataType: String(row.text ?? ''),
-        },
-      ]),
+      types.flatMap((type) => {
+        const typeId = Number(type.node_id)
+        const parts = partsOf(typeId)
+        return fields
+          .filter((row) => parts.has(Number(row.content_type_id)))
+          .map((row): [string, MemberField] => [
+            `${typeId}/${Number(row.id)}`,
+            {
+              typeId,
+              fieldId: Number(row.id),
+              alias: String(row.alias),
+              name: String(row.name ?? row.alias),
+              dataType: String(row.text ?? ''),
+            },
+          ])
+      }),
     ),
   }
 }
 
-/** How many members have filled in each of these fields. */
-async function answersIn(db: Db, fields: readonly number[]): Promise<Map<number, number>> {
-  const out = new Map<number, number>()
+/** How many members of each type have filled in each of these fields, by `type/field`. */
+async function answersIn(db: Db, fields: readonly number[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
   for (const ids of inChunks(fields))
     for (const row of await db.q
       .selectFrom('property_value as v')
       .innerJoin('member as m', 'm.node_id', 'v.node_id')
-      .select((eb) => ['v.property_type_id', eb.fn.count('v.node_id').distinct().as('members')])
+      .innerJoin('content as c', 'c.node_id', 'm.node_id')
+      .select((eb) => [
+        'c.content_type_id',
+        'v.property_type_id',
+        eb.fn.count('v.node_id').distinct().as('members'),
+      ])
       .where('v.property_type_id', 'in', ids)
       .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
       .where('v.workspace_id', 'is', null)
@@ -117,9 +150,9 @@ async function answersIn(db: Db, fields: readonly number[]): Promise<Map<number,
           eb('v.text_value', '<>', ''),
         ]),
       )
-      .groupBy('v.property_type_id')
+      .groupBy(['c.content_type_id', 'v.property_type_id'])
       .execute())
-      out.set(Number(row.property_type_id), Number(row.members))
+      out.set(`${Number(row.content_type_id)}/${Number(row.property_type_id)}`, Number(row.members))
   return out
 }
 
@@ -152,10 +185,7 @@ export async function answersLost(
       db,
       types.map(([id]) => id),
     ),
-    await answersIn(
-      db,
-      fields.map(([id]) => id),
-    ),
+    await answersIn(db, [...new Set(fields.map(([, { fieldId }]) => fieldId))]),
   ]
   return [
     ...types.flatMap(([id, { alias, name }]): AnswersLost[] => {

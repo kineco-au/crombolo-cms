@@ -372,6 +372,7 @@ export * from './remote-members-file.ts'
 export { actorOf, type ExchangeActor } from './remote-people.ts'
 export { PUBLISHED_ITEMS } from './remote-published.ts'
 export { RECEIVED_FILES } from './remote-received.ts'
+export { MEMBER_TYPE_EDITS, WORKFLOW_EDITS } from './remote-schema.ts'
 export * from './restart-pending.ts'
 export * from './restoring.ts'
 export * from './revert-import.ts'
@@ -513,6 +514,7 @@ export {
 } from './without-approval.ts'
 export * from './worker.ts'
 export * from './worker-watch.ts'
+export { type WorkflowsNow, workflowsNow } from './workflows-now.ts'
 export {
   createWorkflowsSwitch,
   SWITCH_WORDS,
