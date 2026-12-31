@@ -261,6 +261,7 @@ for (const kind of ['document', 'element'] as const)
         'AddCompositionOrder',
         'KeepValuesAsTheyAre',
         'AddChangesOnly',
+        'AddWorkspaceUntil',
         'AddMovedFromMain',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)

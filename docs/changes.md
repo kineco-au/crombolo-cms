@@ -64,6 +64,9 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 `<change>` is its id, or its name where only one has it; two are refused with the id of each. For a workspace's change the command to use is given. `crombolo workspace publish <name>` still takes a staged change by name.
 A site on an earlier release is refused before anything is sent (`change-actions`).
 
+A workspace published with a time to unpublish leaves such a change, scheduled to take down the pages it put up
+(story 1117, `docs/workspaces.md`, "Until a time").
+
 ## What is recorded
 
 Every change to a site is recorded (story `381`): a published workspace, a definition or a
@@ -1388,6 +1391,8 @@ way, with `Change.Kind` saying which (story `411`):
   site, the page is put after the nearest one before it that the site has, else before
   the nearest after it; the others keep their order, and it is never a conflict. So pages
   that arrive in another order than they were made end in the order they were made in.
+  A page or media item that one change deletes and a later one restores, both staged in one
+  workspace, takes its place the same way (story `1164`).
 - **Where content is locked, a reorder is always applied** (story `425`): nobody reorders
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.

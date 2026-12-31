@@ -65,6 +65,17 @@ point at `docs/stories/`.
   - `--workspace` naming one is refused for a write, saying the command to use.
   - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
 
+- **A workspace that puts pages up can be given a time to take them down (1117).** *Scheduling* has *Unpublish* beneath *Publish*, at *No time* unless you pick one. The pages the workspace put up come down then, each in the languages it put up. What it changed on pages that were live already stays.
+  - Once the workspace is published, a change named after it, such as "Summer offer, until", is scheduled to take the pages down. It can be given another time, unscheduled or published early.
+  - A page deleted or taken down before then is passed over, and the change says so.
+  - Under a workflow both times are shown to its approvers, and one approval covers both.
+  - *Scheduled* says until when, and lists the second change once the first is published.
+  - `--until <time>` on `crombolo workspace publish`, `workspace send`, `changes publish` and `changes send` sets it, alone or with `--at`, and `--until none` takes it off. `crombolo workspace status` says both times.
+
+  Migration 183, `AddWorkspaceUntil`, adds columns to `workspace` and rewrites nothing. `docs/workspaces.md`, "Until a time".
+
+  *Upgrading:* set no time to unpublish until every server is on this release. A workspace that a server on an earlier release publishes keeps its pages up, and whoever set the time is told in their Inbox.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.
@@ -152,6 +163,14 @@ point at `docs/stories/`.
 
 - **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
   In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
+
+- **What one change deleted and a later one restored is in its place on the other site (1164).** Among A, B, C and D, B was deleted by one change and restored by another, which puts it last. Staged on a second site in one workspace, the two left B where it had been there: A, B, C, D and not A, C, D, B. Both sites have the same order now, for pages and media.
+  No migration and no new command. `docs/changes.md`.
+
+- **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
+  The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
+
+  *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
 
 ## v0.117.0 — 2026-12-31
 

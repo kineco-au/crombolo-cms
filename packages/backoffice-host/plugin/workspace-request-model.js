@@ -192,13 +192,14 @@ export const onlyToAccept = (error) => (error?.body?.stillToAccept ?? 0) > 0
  * time) as an ISO time, or none to publish when approved, the workflows skipped, and whether
  * it is held once approved.
  *
- * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[], accept?: Iterable<string> }} asked
+ * @param {{ note?: string, when?: string, at?: string, until?: string | null, skip?: readonly string[], accept?: Iterable<string> }} asked
  */
-export function sendBody({ note = '', when = 'approved', at = '', skip = [], accept = [] }) {
+export function sendBody({ note = '', when = 'approved', at = '', until, skip = [], accept = [] }) {
   const time = when === 'time' && at ? new Date(at) : undefined
   return {
     note: String(note).trim(),
     at: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
+    ...(until === undefined ? {} : { until }),
     skip: [...skip],
     accept: [...accept],
     ...(when === 'hold' ? { hold: true } : {}),
@@ -376,8 +377,15 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
   return {
     heading: back ? SENT_BACK_LABEL : request.state === 'approved' ? APPROVED_LABEL : WAITING_LABEL,
     sent: { ...request.sentBy, when: whenWords(request.sentAt, now, timeZone) },
-    publishes:
-      request.publishAt && !back ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',
+    publishes: back
+      ? ''
+      : [
+          request.publishAt ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',
+          // Story 1117: approved with it.
+          request.until ? `Unpublishes ${whenWords(request.until, now, timeZone)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
     rows: request.workflows.map((w) => partRow(w, now, timeZone)),
     sentBack: back
       ? {

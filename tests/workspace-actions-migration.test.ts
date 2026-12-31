@@ -5,7 +5,6 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -31,6 +30,7 @@ import {
   WorkspaceRepository,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoWorkspaceActions } from './support/db.ts'
 
@@ -137,7 +137,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
         movedFromMainMigration.to,
       ],
     )

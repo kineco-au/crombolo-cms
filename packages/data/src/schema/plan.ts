@@ -195,6 +195,7 @@ import { workspaceReleasesMigration } from './workspace-releases.ts'
 import { workspaceRequestsMigration } from './workspace-requests.ts'
 import { workspaceSchedulesMigration } from './workspace-schedules.ts'
 import { workspaceSchemaMigration } from './workspace-schema.ts'
+import { workspaceUntilMigration } from './workspace-until.ts'
 import { workspacesMigration } from './workspaces.ts'
 
 export const cromboloPlan = new MigrationPlan([
@@ -380,5 +381,6 @@ export const cromboloPlan = new MigrationPlan([
   compositionOrderMigration,
   valuesAsTheyAreMigration,
   changesOnlyMigration,
+  workspaceUntilMigration,
   movedFromMainMigration,
 ])

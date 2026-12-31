@@ -9,7 +9,6 @@ import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
   areaNamesMigration,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -47,6 +46,7 @@ import {
   workspaceHoldsMigration,
   workspaceMarksMigration,
   workspaceRequestsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoMainWorkspace } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -209,7 +209,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
         movedFromMainMigration.to,
       ],
     )

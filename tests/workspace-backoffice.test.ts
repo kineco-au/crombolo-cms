@@ -1309,6 +1309,14 @@ describe('story 668: sending a workspace from its bar', () => {
       mayWithdraw: true,
       mayPublishWithoutApproval: false,
     })
+    // Story 1117: both times, or the one alone.
+    const times = (more: Record<string, unknown>) =>
+      requestModel(request('waiting', [], more), now, 'UTC').publishes
+    const until = '2026-12-28T18:00:00Z'
+    expect(times({ publishAt: '2026-12-21T08:00:00Z', until })).toBe(
+      'Publishes Monday 21 December, 08:00 · Unpublishes Monday 28 December, 18:00',
+    )
+    expect(times({ until })).toBe('Unpublishes Monday 28 December, 18:00')
     // Skipped (story 671) is said with who skipped it.
     expect(
       partRow(

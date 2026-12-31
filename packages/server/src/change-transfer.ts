@@ -3539,6 +3539,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return found
       },
       sorted: (page: ChangeBundlePage, order: string[]) => orders.set(slot(page), order),
+      /** The order beneath its parent changed otherwise, as did what waits for the bin. */
+      reordered(page: ChangeBundlePage) {
+        orders.delete(slot(page))
+        binned = undefined
+      },
       /** Whether a page waits for the recycle bin in the workspace. */
       async waitsForBin(nodeId: number): Promise<boolean> {
         binned ??= new WorkspaceRepository(db)
@@ -3795,6 +3800,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       step.at = 'make'
       await onPage(async (made) => {
+        // Media's own settings aren't in a change: it is published as one uploaded where it goes.
         await made.make({
           key: page.key,
           contentTypeKey,
@@ -3825,10 +3831,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
     const comesOut = page.restored === true || page.action === 'create' || !page.binned
+    let takenOut = false
     if (comesOut)
       for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
-        if (await job.waitsForBin(id))
-          await new WorkspaceRepository(db).dropPending(workspace.id, id, ['trash'])
+        if (await job.waitsForBin(id)) {
+          await new WorkspaceRepository(db).takeOut(workspace.id, id, ['trash'])
+          takenOut = true
+        }
+    if (takenOut) {
+      job.reordered(page)
+      // Story 1164: and is where that change has it among the rest.
+      const at = await here.byKey(page.key)
+      if (at && (at.parentKey ?? null) === (page.parentKey ?? null))
+        await doing('place', () => placeAmong(here, page, job))
+    }
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
     const inBin = node?.trashed === true && !(await comingOut(workspace, node))
     const binned = inBin && comesOut

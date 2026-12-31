@@ -192,9 +192,12 @@ const given = new WeakMap<object, Holding>()
 
 /** Every workspace scheduled, and any published since `since`: the one read where there are none. */
 export async function scheduledNow(db: Db, since?: Date): Promise<Scheduled[]> {
+  const no = db.dialect.boolValue(false) as boolean
   const rows = await db.q
     .selectFrom('workspace')
     .select(['id', 'go_live_token', 'go_live_state'])
+    // Story 1117: what takes down what another put up is in no way: it passes over what is gone.
+    .where((eb) => eb.or([eb('until_of', 'is', null), eb('change_only', '=', no)]))
     .where((eb) =>
       eb.or([
         eb.and([eb('go_live_state', '=', 'scheduled'), eb('state', '=', 'open')]),

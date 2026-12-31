@@ -1731,6 +1731,42 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   `not-published`. `publishWorkspace(key, { at })` in `@crombolo/crombolo/publishing` answers
   `outcome: 'scheduled'`.
 
+### Until a time (story 1117)
+
+A workspace that puts pages up may be given a second time, at which they come down again. It undoes
+nothing else: what it edited on pages that were live already stays.
+`packages/server/src/workspace-until.ts` holds the rules,
+`packages/data/src/repositories/workspace-until.ts` the rows.
+
+- **What comes down** is each page the publish puts up, new or brought back, in the languages it put up
+  (`putUpBy`). Library items and media are not taken down.
+- **The time** is after now and after the time to publish. It is set as the workspace is published, scheduled or
+  sent, by somebody who may also take those pages down, and is refused where no page is put up. It goes with the
+  time or the request it was set with (`until_with`): once either is taken off, by any server, so is this.
+- **A second change**, named "<workspace>, until", with no workspace, is made and scheduled once the first is published.
+  What was put up is noted in the publish's own transaction (`until_pages`), and the timer of any server makes the
+  change if the one that published stops first. It is made once, under the first's row lock.
+- **It is a scheduled change like any other**, set by whoever set the time and published on their rights as they
+  are then: its time can be changed, it can be unscheduled, and it can be published early.
+- **An edit in between is not in its way**, and it is in the way of none. A page deleted, in the recycle bin or down
+  already is passed over, and the change says which.
+- **Under a workflow** the second change goes on the approval of the first, which is copied to it
+  (`approvedAs`). Once approved, a later time or none needs no new approval; an earlier one, or a first one, does where a workflow covers unpublishing.
+- **Held once approved,** the time is kept. Passed by the time somebody presses *Publish*, the publish is refused until
+  it is changed or taken off.
+- **Late:** a first published late, with this time gone by, is still followed by its second at the timer's next run, up
+  to the hour any late one is allowed. After that it is *Not published*.
+- **In a release** a workspace has no time of its own, so it loses this one too.
+- **Beside a server on an earlier release** during an upgrade: one published by that server has nothing noted, so
+  nothing is taken down by a guess. Whoever set the time is told in their Inbox to unpublish the pages.
+- **Kept** in `workspace.until_*` (migration 183). `until_made` is the key of the second change, `until_of` that of the
+  first.
+- **Routes:** `until` on `POST /{key}/publish`, `/{key}/send` and `/{key}/without-approval`: a time sets it, `null` takes it off, and left
+  out it stays. `until` on a workspace, a request and a row of `releases/coming-up`; `putUp` on `GET /{key}/publish`; `passedOver` on
+  the second change.
+- **At the command line:** `--until <time>` or `--until none`, on `workspace publish`, `workspace send`,
+  `changes publish` and `changes send`.
+
 ### In the way (story 789)
 
 Two scheduled workspaces may change the same page, media item, type or setting. Where they change the

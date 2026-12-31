@@ -457,6 +457,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
       'AddMovedFromMain',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()

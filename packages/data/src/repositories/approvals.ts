@@ -169,6 +169,15 @@ const TIMED_WORKFLOW = JSON.stringify({
 /** The workflow's identity on a request: its key, or its alias when it has none. Pure. */
 export const workflowIdentity = (workflow: SchemaWorkflow): string => workflow.key ?? workflow.alias
 
+/** A row as it was read, for a copy of it to be written: its times as the database takes them. Pure. */
+export const written = <T extends object>(row: T) =>
+  Object.fromEntries(
+    Object.entries(row).map(([column, value]) => [
+      column,
+      value instanceof Date ? DbDate.toDb(value) : value,
+    ]),
+  ) as { [K in keyof T]: Exclude<T[K], Date> }
+
 export class ApprovalRepository {
   #db: Db
   constructor(db: Db) {
@@ -293,6 +302,47 @@ export class ApprovalRepository {
       .where('workspace_request_id', '=', workspaceRequestId)
       .where('workflow_key', '=', TIMED_PART)
       .execute()
+  }
+
+  /** Story 1117: a workflow's part of one request, with its steps and what was said, given to another. */
+  async copyPart(id: number, workspaceRequestId: number): Promise<void> {
+    const q = this.#db.q
+    const all = q.selectFrom('approval_request').selectAll().where('id', '=', id)
+    const { id: _, ...part } = await all.executeTakeFirstOrThrow()
+    const key = crypto.randomUUID()
+    const { id: made } = await q
+      .insertInto('approval_request')
+      .values({ ...written(part), key, event_id: null, workspace_request_id: workspaceRequestId })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const steps = new Map<number, number>()
+    for (const { id: was, ...step } of await q
+      .selectFrom('approval_step')
+      .selectAll()
+      .where('request_id', '=', id)
+      .orderBy('id')
+      .execute()) {
+      const row = await q
+        .insertInto('approval_step')
+        .values({ ...written(step), request_id: made })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+      steps.set(Number(was), Number(row.id))
+    }
+    for (const { id: _said, ...said } of await q
+      .selectFrom('approval_history')
+      .selectAll()
+      .where('request_id', '=', id)
+      .orderBy('id')
+      .execute())
+      await q
+        .insertInto('approval_history')
+        .values({
+          ...written(said),
+          request_id: made,
+          step_id: said.step_id === null ? null : (steps.get(Number(said.step_id)) ?? null),
+        })
+        .execute()
   }
 
   async setState(id: number, state: ApprovalState): Promise<void> {

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -39,6 +38,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -75,7 +75,7 @@ async function before151(db: Db): Promise<void> {
       userHandlesMigration.to,
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
-      changesOnlyMigration.to,
+      workspaceUntilMigration.to,
       movedFromMainMigration.to,
     ],
   )

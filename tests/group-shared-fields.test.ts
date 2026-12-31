@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
 import {
   ContentTypeRepository,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   entryAnswersMarkedMigration,
@@ -29,6 +28,7 @@ import {
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { migratedDb, undoGroupSharedFields } from './support/db.ts'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
@@ -458,7 +458,7 @@ test('an upgrade keeps what each group could do', async () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
         movedFromMainMigration.to,
       ],
     )

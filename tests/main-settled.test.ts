@@ -412,6 +412,127 @@ describe(`a workspace open over a draft in Main (${dialectUnderTest}, story 1121
   })
 })
 
+describe(`a draft beside changes and times (${dialectUnderTest}, story 1121)`, () => {
+  /** "Offer", with the editor's page Summer made in it. */
+  const offer = async (s: Site) => {
+    const key = await s.workspace('Offer', [])
+    const type = await s.db.q
+      .selectFrom('content_type as t')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .select('n.unique_id')
+      .where('t.alias', '=', 'note')
+      .where('t.workspace_id', 'is', null)
+      .executeTakeFirstOrThrow()
+    const made = await s.ok(
+      await s.call(
+        s.people.editor,
+        'POST',
+        `${V1}/document`,
+        {
+          documentType: { id: type.unique_id },
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'Summer first' }],
+          variants: [{ culture: null, segment: null, name: 'Summer' }],
+        },
+        key,
+      ),
+      201,
+    )
+    return { key, summer: made.headers.get('umb-generated-resource') as string }
+  }
+  const run = (s: Site, at: Date) =>
+    s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
+  const second = async (s: Site) => {
+    const { items } = await s.admin.json<{
+      items: Array<{ key: string; name: string; goLive?: { at: string; reason: string | null } }>
+    }>(WORKSPACES)
+    return items.find((each) => each.name === 'Offer, until')
+  }
+  const down = async (s: Site, page: string) => (await s.inMain(page)).state !== 'Published'
+
+  test('of a page put up until a time moves, and the page comes down then', async () => {
+    const s = await site({ writesMain: '1123' })
+    const { key, summer } = await offer(s)
+    const until = new Date(Date.now() + 5 * HOUR)
+    await s.ok(await s.merge(s.people.editor, key, { until: until.toISOString() }))
+    await save(s, summer, s.people.editor, { name: 'Summer', body: 'draft' })
+    const [before, draft] = [await live(s.db, summer), await says(s.db, summer)]
+    const waits = await second(s)
+    expect(waits?.goLive).toMatchObject({ at: until.toISOString(), reason: null })
+    const result = await settle(s.admin)
+    expect(result.moved).toBe(1)
+    await nothingLeft(s.admin, result)
+    expect(await live(s.db, summer)).toEqual(before)
+    expect(await second(s)).toEqual(waits)
+    const mine = (await only(s.db)).key
+    expect(mine).not.toBe(waits?.key as string)
+    expect((await run(s, until)).published).toEqual([waits?.key as string])
+    expect(await down(s, summer)).toBe(true)
+    expect(await inIt(s.db, mine, summer)).toBe(draft as string)
+  })
+
+  test('leaves a workspace over it the times it publishes and unpublishes at', async () => {
+    const { s, page, db } = await drafted()
+    const { key, summer } = await offer(s)
+    await s.ok(
+      await s.call(
+        s.people.editor,
+        'PUT',
+        `${V1}/document/${page}`,
+        {
+          template: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: 'sale' }],
+          variants: [{ culture: null, segment: null, name: 'Home' }],
+        },
+        key,
+      ),
+    )
+    const [at, until] = [2, 5].map((n) => new Date(Date.now() + n * HOUR)) as [Date, Date]
+    await s.ok(
+      await s.merge(s.people.editor, key, {
+        at: at.toISOString(),
+        until: until.toISOString(),
+        accept: [DRAFT],
+      }),
+    )
+    const result = await settle(s.admin)
+    await nothingLeft(s.admin, result)
+    expect(await s.viewOf(key)).toMatchObject({
+      until: until.toISOString(),
+      goLive: { at: at.toISOString(), reason: null },
+    })
+    expect((await run(s, at)).published).toEqual([key])
+    expect(await down(s, summer)).toBe(false)
+    await run(s, until)
+    expect([await down(s, summer), await down(s, page)]).toEqual([true, false])
+    expect((await only(db)).owner).toBe(await s.keyOf(s.people.editor))
+  })
+
+  test('never goes into a change with no workspace, whatever that is called', async () => {
+    const { s, page, db } = await drafted()
+    const about = await s.page('note', 'About')
+    const key = await s.workspace('Mine', [[about, 'changed']])
+    const workspaces = new WorkspaceRepository(db)
+    const { id } = (await workspaces.byKey(key)) as { id: number }
+    const day = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date())
+    const name = `${await nameOf(s.people.editor)}'s drafts, ${day}`
+    await workspaces.makeChangeOnly(id, name)
+    const [draft, held] = [await says(db, page), await inIt(db, key, about)]
+    await nothingLeft(s.admin, await settle(s.admin))
+    const opened = await only(db)
+    expect(opened).toMatchObject({ name, owner: await s.keyOf(s.people.editor) })
+    expect(opened.key).not.toBe(key)
+    expect(await inIt(db, opened.key, page)).toBe(draft as string)
+    expect((await workspaces.changes(id)).map((change) => change.key)).toEqual([about])
+    expect(await inIt(db, key, about)).toBe(held as string)
+    expect(await workspaces.byKey(key)).toMatchObject({ name, changeOnly: true })
+  })
+})
+
 describe(`a draft in languages (${dialectUnderTest}, story 1121)`, () => {
   const NAMES = { [EN]: 'Home', [DA]: 'Hjem' }
   const TITLES = { [EN]: 'Welcome', [DA]: 'Velkommen' }

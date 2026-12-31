@@ -17,6 +17,8 @@ export interface ShownWorkspaceRequest {
   sentAt: string
   note: string | null
   publishAt: string | null
+  /** Story 1117: absent where nothing it puts up is unpublished again. */
+  until?: string
   outcome: string | null
   changeKey: string | null
   /** Story 787: absent from a site of before it. */
@@ -35,6 +37,17 @@ export interface ShownWorkspaceRequest {
   }>
 }
 
+export const untilField = {
+  name: 'until',
+  type: 'string',
+  nullable: true,
+  description: 'when the pages it puts up are unpublished again (story 1117)',
+} as const
+
+/** When what is put up is unpublished, as a line of a request. Pure. */
+const untilLines = (request: ShownWorkspaceRequest): string[] =>
+  request.until ? [`    unpublished again at ${minute(request.until)}`] : []
+
 export const workspaceRequestFields = [
   { name: 'key', type: 'string' },
   { name: 'workspace', type: 'object' },
@@ -42,6 +55,7 @@ export const workspaceRequestFields = [
   { name: 'sentBy', type: 'object' },
   { name: 'sentAt', type: 'string' },
   { name: 'publishAt', type: 'string', nullable: true },
+  untilField,
   { name: 'outcome', type: 'string', nullable: true },
   {
     name: 'heldBy',
@@ -118,11 +132,34 @@ export function needsSchedules(site: WorkSite): void {
     })
 }
 
+/** Refused where the site would publish it and leave its pages up. */
+export function needsUntil(site: WorkSite): void {
+  if (!site.offers('workspace-until'))
+    throw new CliError(
+      'refused',
+      'This site needs a newer crombolo to unpublish a workspace’s pages at a time.',
+      { hint: `${site.site} has to be upgraded first.` },
+    )
+}
+
+/** `--until` as a time after `at`: null for `none`, undefined where it is not given. */
+export function untilAsked(value: string | undefined, at?: Date): Date | null | undefined {
+  if (value === undefined) return undefined
+  if (value.trim().toLowerCase() === 'none') return null
+  const until = timeAsked(value, '--until')
+  if (at && until.getTime() <= at.getTime())
+    throw new CliError('usage', 'Pick a time to unpublish after the time to publish.')
+  return until
+}
+
 /** `--at` as a time still to come. */
-export function timeAsked(value: string): Date {
+export function timeAsked(value: string, flag = '--at'): Date {
   const at = new Date(value)
   if (Number.isNaN(at.getTime()))
-    throw new CliError('usage', 'Give --at as an ISO date and time, such as 2027-03-01T09:00:00Z.')
+    throw new CliError(
+      'usage',
+      `Give ${flag} as an ISO date and time, such as 2027-03-01T09:00:00Z.`,
+    )
   if (at.getTime() <= Date.now()) throw new CliError('usage', 'Pick a time in the future.')
   return at
 }
@@ -176,6 +213,7 @@ export function workspaceRequestLines(request: ShownWorkspaceRequest): string[] 
   return [
     `  ${request.workspace.name}  ${notApproved ? 'published without approval' : skippedAll ? 'published' : STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...untilLines(request),
     ...heldLines(request),
     ...(request.outcome ? [`    ${request.outcome}`] : []),
     ...request.workflows.map(workflowLine),
@@ -326,6 +364,7 @@ export function requestInFullLines(request: ShownRequestInFull): string[] {
     `  ${request.workspace.name}  ${STATES[request.state]}  sent by ${request.sentBy.name}, ${minute(request.sentAt)}`,
     ...(request.note ? [`    ${request.note}`] : []),
     ...(request.publishAt ? [`    goes live at ${minute(request.publishAt)}`] : []),
+    ...untilLines(request),
     ...heldLines(request),
     ...(request.lost ?? []).map((says) => `    lost  ${says}`),
     ...toAcceptLines(request),

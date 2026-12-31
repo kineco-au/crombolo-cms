@@ -265,6 +265,7 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
       'AddMovedFromMain',
     ])
     expect(await readState(db)).toBe(STATE_MOVED_FROM_MAIN)

@@ -10,7 +10,6 @@ import { createElementOperations, ELEMENT_VERBS, operatorActor, userActor } from
 import { ROOT_ACCESS } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   entryAnswersMarkedMigration,
@@ -31,6 +30,7 @@ import {
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
 import { migratedDb, undoGroupLibraryStart } from './support/db.ts'
@@ -373,7 +373,7 @@ describe('groups with the Library and no folder', () => {
           userHandlesMigration.to,
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
-          changesOnlyMigration.to,
+          workspaceUntilMigration.to,
           movedFromMainMigration.to,
         ],
       )

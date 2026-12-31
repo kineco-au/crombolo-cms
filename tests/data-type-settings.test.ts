@@ -366,6 +366,7 @@ describe('the upgrade of a site from before', () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
       'AddMovedFromMain',
     ])
     expect(result.blockMinimums).toHaveLength(1)

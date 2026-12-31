@@ -455,9 +455,18 @@ export const MOVED_FROM_MAIN_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddMovedFromMain'",
 ]
 
-/** The statements that undo 182, and 184 after it, on SQLite and Postgres (story 1148): no workspace is only a change. */
-export const CHANGES_ONLY_REWIND: readonly string[] = [
+/** The statements that undo 183, and 184 after it, on SQLite and Postgres (story 1117): nothing published comes down at a time. */
+export const WORKSPACE_UNTIL_REWIND: readonly string[] = [
   ...MOVED_FROM_MAIN_REWIND,
+  ...['at', 'by', 'with', 'pages', 'made', 'of'].map(
+    (column) => `ALTER TABLE workspace DROP COLUMN until_${column}`,
+  ),
+  "DELETE FROM migration_history WHERE name = 'AddWorkspaceUntil'",
+]
+
+/** The statements that undo 182, and 183 after it, on SQLite and Postgres (story 1148): no workspace is only a change. */
+export const CHANGES_ONLY_REWIND: readonly string[] = [
+  ...WORKSPACE_UNTIL_REWIND,
   'ALTER TABLE workspace DROP COLUMN change_only',
   "DELETE FROM migration_history WHERE name = 'AddChangesOnly'",
 ]

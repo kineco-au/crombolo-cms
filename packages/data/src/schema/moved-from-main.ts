@@ -5,12 +5,12 @@
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'
 import { schemaOps } from '../schema-ops.ts'
-import { STATE_CHANGES_ONLY } from './changes-only.ts'
+import { STATE_WORKSPACE_UNTIL } from './workspace-until.ts'
 
 export const STATE_MOVED_FROM_MAIN = '{9c4e1a73-0184-4f5b-8d26-c07b3e9a0184}'
 
 export const movedFromMainMigration: Migration = {
-  from: STATE_CHANGES_ONLY,
+  from: STATE_WORKSPACE_UNTIL,
   to: STATE_MOVED_FROM_MAIN,
   name: 'AddMovedFromMain',
   kind: 'expand',

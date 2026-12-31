@@ -254,11 +254,12 @@ describe('upgrading from the previous release', () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
       'AddMovedFromMain',
     ])
     expect(await readState(db)).toBe(STATE_MOVED_FROM_MAIN)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 134 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 135 })
   })
 
   test('a change staged from another site before the upgrade is one with no workspace after it', async () => {
@@ -272,6 +273,7 @@ describe('upgrading from the previous release', () => {
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddChangesOnly',
+      'AddWorkspaceUntil',
       'AddMovedFromMain',
     ])
     const { items } = await s.admin.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(

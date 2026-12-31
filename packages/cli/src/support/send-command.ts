@@ -8,8 +8,10 @@ import { siteFlags, toAcceptField, whereField } from './workspace-commands.ts'
 import {
   needsHolds,
   needsSchedules,
+  needsUntil,
   requestCall,
   type ShownWorkspaceRequest,
+  untilAsked,
   workspaceRequestFields,
   workspaceRequestLines,
 } from './workspace-requests.ts'
@@ -21,6 +23,11 @@ export const sendFlags = {
   at: Flags.string({
     summary: 'when it goes live once approved, as an ISO date and time',
     helpValue: '<time>',
+  }),
+  until: Flags.string({
+    summary:
+      'unpublish the pages it puts up again at this time, as an ISO date and time; none for never',
+    helpValue: '<time>|none',
   }),
   hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),
   'dry-run': Flags.boolean({ summary: 'make the checks sending makes, sending nothing' }),
@@ -44,6 +51,7 @@ export const sendFields = [
 
 export interface SendAsked {
   note?: string
+  until?: string
   hold?: boolean
   'dry-run'?: boolean
   'without-approval'?: string[]
@@ -58,15 +66,18 @@ export async function sendChosen(
   flags: SendAsked,
   at?: Date,
 ) {
+  const until = untilAsked(flags.until, at)
   const asked = {
     ...(flags.note ? { note: flags.note } : {}),
     ...(at ? { at: at.toISOString() } : {}),
+    ...(until ? { until: until.toISOString() } : {}),
     accept: flags['accept-lossy'] ?? [],
     ...(flags.hold ? { hold: true } : {}),
     ...(flags['without-approval'] ? { skip: flags['without-approval'] } : {}),
   }
   if (flags.hold) needsHolds(site)
   if (at) needsSchedules(site)
+  if (until) needsUntil(site)
   if (flags['dry-run']) {
     const checked = await requestCall<{
       workflows: Array<{ alias: string; name: string; maySkip: boolean }>

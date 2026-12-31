@@ -41,6 +41,7 @@ import {
   asRemovedFolder,
   ChangeRepository,
   ContentEventRepository,
+  type ContentKind,
   currentAuditContext,
   currentSchemaState,
   type Db,
@@ -582,8 +583,9 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     actor: Actor,
     at?: Date,
     pages?: ReadAhead,
+    kind?: ContentKind,
   ): Promise<{ entry: AuditEntryInput; outbox?: NewContentEvent }> {
-    const entry = auditEntryFor(event, actor)
+    const entry = auditEntryFor(event, actor, kind)
     // A deleted page cannot be named after it went: the operation read its name first.
     const subject =
       event.type === 'deleted'
@@ -670,8 +672,8 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         }),
       )
       const said = []
-      for (const { event, at } of list)
-        said.push({ at, ...(await saidOf(tx, event, actor, at, pages)) })
+      for (const { event, at, kind } of list)
+        said.push({ at, ...(await saidOf(tx, event, actor, at, pages, kind)) })
       await new AuditLog(tx).record(said.map(({ entry }) => entry))
       await new ContentEventRepository(tx).recordAll(
         said.flatMap(({ outbox, at }) => (outbox ? [{ ...outbox, at }] : [])),

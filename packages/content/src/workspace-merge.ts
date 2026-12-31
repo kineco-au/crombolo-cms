@@ -9,6 +9,7 @@ import {
   type MergeField,
   mergeBlockLanguages,
   type PageUsing,
+  type PutUp,
   type ScheduledAnswer,
   type WorkspacePageMerge,
   type WorkspacePending,
@@ -545,6 +546,46 @@ export function settlePlan(
     return [stands ? { pending: each.pending } : each]
   })
   return { ...plan, pages, pending, conflicts }
+}
+
+/** Story 1117: the pages publishing puts up: not live before it, and live after. Pure. */
+export function putUpBy(plan: Pick<MergePlan, 'pages'>): PutUp[] {
+  return plan.pages.flatMap(({ page, name, publish }) => {
+    if (!publish || page.kind !== 'document') return []
+    const wasDown = page.made || page.trashed === true
+    const liveIn = wasDown ? [] : page.cultures.flatMap((c) => (c.theirs ? [c.iso] : []))
+    // Live in Main as a page of no language, it is up already in each it has now.
+    if (!wasDown && page.published.theirs && liveIn.length === 0 && !page.liveElsewhere?.length)
+      return []
+    const cultures = publish.cultures?.filter((iso) => !liveIn.includes(iso)) ?? null
+    return cultures === null || cultures.length > 0 ? [{ key: page.key, name, cultures }] : []
+  })
+}
+
+/** Story 1117: a plan that takes these of its pages down and does nothing else. Pure. */
+export function takingDown(plan: MergePlan, pages: readonly PutUp[]): MergePlan {
+  const down = new Map(pages.map((p) => [p.key, p]))
+  return {
+    pages: plan.pages.flatMap((each) => {
+      const own = down.get(each.page.key)
+      return own
+        ? [
+            {
+              ...each,
+              page: { ...each.page, made: false },
+              take: [],
+              publish: null,
+              unpublish: { cultures: own.cultures },
+              stays: null,
+              later: null,
+            },
+          ]
+        : []
+    }),
+    pending: [],
+    conflicts: [],
+    findings: [],
+  }
 }
 
 /** A field as a person reads it: `its name`, `its template`, `who may see it`, or the property, with its language. */

@@ -5933,7 +5933,7 @@ export class DocumentRepository {
         await keepFromBin(tx, node)
         // The branch is no longer published: other nodes drop it, and so does site search.
         await queueForSearch(tx, branch)
-        await repo.#instructContent(node.key)
+        await repo.#instructContent(node.key, node.path)
         return true
       }),
     )
@@ -6361,7 +6361,7 @@ export class DocumentRepository {
       if (rules) await this.#publicAccessChanged(tx)
       // A page deleted from the bin was never served, but an item deleted
       // directly may have been: every node is told (story 174).
-      await this.#child(tx).#instructContent(node.key)
+      await this.#child(tx).#instructContent(node.key, node.path)
       return true
     })
   }
@@ -6483,7 +6483,7 @@ export class DocumentRepository {
           )
         }
         await repo.#nameWhere(node, parentId, options)
-        await repo.#instructContent(node.key)
+        await repo.#instructContent(node.key, node.path)
         return 'moved'
       }),
     )
@@ -9952,9 +9952,15 @@ export class DocumentRepository {
     return (await this.#nodes.byId(Number(parentId)))?.key ?? null
   }
 
-  /** Other nodes drop their published cache when they see this; media, only that item (story 197). */
-  async #instructContent(key: string): Promise<void> {
-    const payload = this.objectType === ObjectTypes.Media ? { media: [key] } : { key }
+  /**
+   * Other nodes drop their published cache when they see this; media, only that item (story 197)
+   * and all beneath the path it had, where it went from there.
+   */
+  async #instructContent(key: string, wentFrom?: string): Promise<void> {
+    const payload =
+      this.objectType === ObjectTypes.Media
+        ? { media: [key], ...(wentFrom ? { moved: [wentFrom] } : {}) }
+        : { key }
     if (this.#hand) this.#hand.changed.push(payload)
     else await appendCacheInstruction(this.#db, { kind: 'content', payload, by: this.#nodeId })
   }

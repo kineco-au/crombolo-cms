@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { checkAnswers } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   DataTypeRepository,
@@ -25,6 +24,7 @@ import {
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import {
   askedFields,
@@ -782,7 +782,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
       userHandlesMigration.to,
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
-      changesOnlyMigration.to,
+      workspaceUntilMigration.to,
       movedFromMainMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
