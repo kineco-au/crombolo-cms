@@ -1004,6 +1004,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           await conflicts.itemsWritten(tx, [key], normaliseUuid(principal.id), merging)
           nudge = true
         },
+        folderBinned: (tx, key) =>
+          libraryTold.record(tx, { type: 'folderTrashed', key }, userActor(principal, run.origin)),
         // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))

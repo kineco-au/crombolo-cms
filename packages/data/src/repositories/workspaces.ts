@@ -143,6 +143,8 @@ export interface StagedChange {
     /** `here` is one Main had then: it is never made again (story 1021). */
     folders: Array<{ key: string; name: string; here?: true }>
   }>
+  /** Story 1078: the Library folders it puts in the recycle bin, once what it bins of them is there. */
+  foldersBinned?: Array<{ key: string; name: string; parentKey: string | null }>
   /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
   drafts?: StagedDraft[]
   schedules?: Array<{

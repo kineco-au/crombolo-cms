@@ -465,6 +465,22 @@ point at `docs/stories/`.
 
   *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
 
+- **The undo of an import reaches another copy of the site (1082).** An import, its undo and another import of the same file all had one key. A site that had taken the import said it held the other two already, and stayed as the import left it. Each has a key of its own now, and is taken with its files.
+  - The undo of an import, and a second import, have keys of their own in `crombolo changes list` and the remote protocol, where they had the bundle's id. Reporting the bundle's id as served still covers every import of it.
+  - Sending an undo that the site is still finishing is refused, saying so (`409 undo-not-finished`). It said that the change was from before files were recorded.
+
+  No migration and no new command. `docs/changes.md`, "An applied bundle's change".
+
+  *Upgrading:* the undo of an import made before the upgrade can be sent too. A second import of one bundle, made before it, still counts as the first: import it on the other site by hand.
+
+- **A Library folder that was deleted or restored is so on the other site too (1078).** A change sent to another site took the items out of the folder and left the folder, empty, with nothing said; a restore left it in the bin. The folder goes now with what is in it, and an undo there brings it back.
+  - A folder that has something else in it on the other site stays, and is named before and after the publish.
+  - Publishing it asks for the right to delete the folder there.
+
+  No migration and no new command. `docs/changes.md`, "Library folders".
+
+  *Upgrading:* upgrade both sites. One of an earlier release leaves the folder, as before.
+
 - **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
   - A page in several languages asks which.
   - Someone who may change the page and not publish it has *Request to unpublish…* and *Request to publish…* in their place (1211). The change it makes is requested of the people who may publish it, or sent for approval where a workflow covers it. Someone who may not change the page has neither.

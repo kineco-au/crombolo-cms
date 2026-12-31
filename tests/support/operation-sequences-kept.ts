@@ -1500,6 +1500,7 @@ export const KEPT: readonly Kept[] = [
         ['Main: bin Item', 'Main: restore Item', 'Main: undo step 2'],
       ],
       ['deleted for good', ['Main: delete Item']],
+      ['with nothing in it binned', ['Main: bin Within']],
     ] as const
   ).map(([did, steps]) => ({
     name: `carried: a Library folder ${did} (1078)`,

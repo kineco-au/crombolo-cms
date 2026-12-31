@@ -89,6 +89,7 @@ import {
 } from './access-pages.ts'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
+import { binFolders, folderStaysWords } from './folders-binned.ts'
 import { mergedPages, type PageOutcome } from './merged-pages.ts'
 import { outOfTheBin, restoreHeld } from './restore-change.ts'
 import {
@@ -196,6 +197,8 @@ export interface WorkspaceMergeOptions {
       binnedFrom: string | null | undefined
     },
   ): Promise<void>
+  /** Story 1078: a Library folder a staged change put in the recycle bin, told in the same way. */
+  folderBinned?(tx: Db, key: string): Promise<void>
 }
 
 /** Story 1117: by workspace id, the pages each put up, and the keys of those it took down. */
@@ -1327,6 +1330,11 @@ export async function runWorkspaceMerge(
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
+          for (const name of await takeFolders(shared, tx, workspace, applying, options, {
+            pages,
+            items,
+          }))
+            noted.push(inIts({ says: folderStaysWords(name), key: null }))
           // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
           for (const change of workspace.stagedChanges ?? [])
             for (const draft of applying.has(change.key) ? (change.drafts ?? []) : []) {
@@ -1473,6 +1481,35 @@ export async function runWorkspaceMerge(
       for (const event of events) options.events.afterCommit?.(event, options.actor)
     })
   return outcome as WorkspaceMergeOutcome
+}
+
+/** Story 1078: bins the Library folders its staged changes did, kept with the change. Answers those that stay. */
+async function takeFolders(
+  shared: DocumentRepository,
+  tx: Db,
+  workspace: Workspace,
+  applying: ReadonlySet<string>,
+  options: Pick<WorkspaceMergeOptions, 'folderBinned'>,
+  out: { pages: PageChange[]; items: ChangeItemInput[] },
+): Promise<string[]> {
+  const keys = (workspace.stagedChanges ?? []).flatMap((change) =>
+    applying.has(change.key) ? (change.foldersBinned ?? []).map(({ key }) => key) : [],
+  )
+  if (keys.length === 0) return []
+  const { binned, items, stays } = await binFolders(shared, tx, keys, out)
+  out.items.push(...items)
+  for (const { key } of binned) {
+    out.pages.push({
+      key,
+      kind: 'element-folder',
+      action: 'recycle',
+      beforeEventId: null,
+      beforePublishedEventId: null,
+      eventId: null,
+    })
+    await options.folderBinned?.(tx, key)
+  }
+  return stays.map(({ name }) => name)
 }
 
 interface FolderMade {

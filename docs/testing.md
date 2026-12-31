@@ -1491,6 +1491,7 @@ One seed in three of the sequences below has each of its workspaces requested, w
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
+and an import with files that is undone, with a file saved in between (story `1082`),
 judged by the second site alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
 
 ```

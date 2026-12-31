@@ -99,3 +99,20 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 - [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 - [ ] The four sequences found on 2026-12-30, in the context above, pass with the second site or are each in a story of their own.
+
+None is ticked by step 5 alone: each is of all the steps. Step 5 is built, as below.
+
+## Implementation
+
+**Step 5, the Library folders,** was built with `1082`, which needed it. The other steps are still to do.
+
+**What failed first** (SQLite): the seven tests of `tests/change-deletions-carried.test.ts` as it began, five new sequences of a Library folder, and the two of `1082` that undo an import with a folder. The folder stayed out of the bin on the other site, empty, and its items were at the top of the bin.
+
+- **The bundle** has `foldersBinned` and `foldersRestored` (`foldersMoved` in `packages/server/src/change-folders.ts`), read from the rows and kept items of `930`, so a change of 0.117.0 has them too.
+- **Binned:** kept as `foldersBinned` with `stagedChanges`. The publish bins them after its items, and puts each item back in its folder in the bin (`packages/content/src/folders-binned.ts`; `foldersGoing` and `binnedOutOf` decide, and are tried with cases). Each has a row of its own and its kept item, so an undo there has it.
+- **With something else in it** a folder stays and is named, as the change is staged and by the publish, as that can come later.
+- **Taken out:** staged as a restore of `1151` is, before the items. One that isn't there any more is named and not made, unless the change has items to put in it. A restore names no item below the folder yet: that is `1153`'s first step, so nothing in such a folder comes back either.
+- **Two staged together,** a folder binned and then taken out: it stays where it is.
+- An open workspace passes on what it holds (`foldersStaged`).
+
+The kept sequence *a Library folder binned* is off the list, with six more beside it. No operation, no command and no migration.

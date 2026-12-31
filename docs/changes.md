@@ -320,6 +320,9 @@ on another site and published there as a publish's change is.
   alone. Exporting it is refused (`409 bundle-before-files`): moved as it is, its pages
   would arrive without their templates and types. Move the site file it came from, or
   stage the whole site as a change (`crombolo changes stage`).
+- **Its undo, and the same bundle again, are changes of their own** (story `1082`). An import is known by its bundle's id, so the same import on two sites is one change. The undo of it, and another import of the bundle, each have a key of their own, so
+  another site that has the import takes them too. What was made after another import needs only that the bundle was imported there. An undo recorded by an earlier release has a key of its own as well; another import recorded by one can't be told from the first, and is still held as it.
+- **An undo that isn't finished** has no files yet, so exporting it is refused (`409 undo-not-finished`) until the site has put them back.
 - **What it leaves out.** A site file also writes what a change does not carry: public
   files, the site's code, and a file of a kind or size the site does not list. Each is
   kept on the change (a `left-out/<path>` item), shown in its detail and carried in the
@@ -827,8 +830,20 @@ without it. The preview's `items` say it becomes `removed`.
 
 A revert brings the folder back where it was, with all that went with it, and what was live in it live. One deleted for good is made again
 under its own key, before the items in it. It asks for the rights to delete and move the folder where it goes back. A folder restored since, or whose place
-is gone, is in the way. The folder is Main's, so such a change is reverted in Main and not in a workspace. A change sent to another site
-carries the items and not the folders: what the change took there stays as an empty folder.
+is gone, is in the way. The folder is Main's, so such a change is reverted in Main and not in a workspace.
+
+### Library folders
+
+**Taken by another site** (story `1078`). A change names the Library folders it put in the recycle bin, deleted or took out of it: `foldersBinned` and `foldersRestored` in its bundle, each with its key, name and place, outermost first.
+`packages/server/src/change-folders.ts` reads and stages them, and `packages/content/src/folders-binned.ts` bins them.
+
+- **Binned:** they wait with the staged change (`foldersBinned` in `stagedChanges`). The publish bins what the change bins, then the folders, then puts each item back in the one it was in, so the bin is as it is where the change was made. Each folder is in
+  the publish's own change, so an undo there brings it back. It asks for the right to delete the folder there.
+- **With something else in it there,** a folder stays, and is named: in `notes` as the change is staged, and in `warnings` by the publish.
+- **Taken out:** the folder comes out of the bin with the workspace, with what is in it there. One whose parent isn't there goes at the top, and one whose parent is in the bin is a conflict. One that isn't there at all is made again only for the items the change says are in it (`folders`),
+  and is otherwise named in `notes`.
+- **Several staged together:** a folder that one bins and a later one takes out stays where it is.
+- A change from a release before 0.118.0 is read as it is now from what it recorded. A site of an earlier release ignores both fields: it bins the items and leaves the folder.
 
 ### Who may revert (story 833)
 
@@ -1038,7 +1053,7 @@ Management API's (above, "Moving a change without the remote").
 - **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
   published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
 - **An open workspace goes as its publish will leave it** (story `1083`): a page or Library item it made is sent as live, in each language its publish makes live, and is live on the other site once published there. The folders that its publish will make, for what a package
-  imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
+  imported into it put in them, go with it, each item in its own, and so do the folders a change staged in it puts in the bin or takes out (story `1078`). A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
 - **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
   is left where it was written, as before (story `793`).
 - **Several changes staged into one workspace** end the same as staged and published one at a time (stories `1203` and `1207`). A page or Library item that one of them made is weighed as it goes live with the workspace, in each language: a later change that takes it down
@@ -1427,7 +1442,7 @@ So does every act in Main that leaves a finished change (story `1025`): a dictio
 imported, from the back office or the command line, is a change of its own and announced once,
 after any change it finished on the way, which are those still open that hold the dictionary; and a Library
 folder moved to the bin or deleted is announced as a delete, though it held nothing. The
-change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
+change of an empty folder carries the folder alone (story `1078`).
 What only joins a person's open change, as words, types and folders edited one at a time do, is
 announced with the change once an act of theirs finishes it. One that no act finishes
 is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds. It is
@@ -1497,7 +1512,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **Files that reach a site outside the back office** (a deploy, a site bundle's
   import) are recorded as an `outside` or `bundle` change. Report that change's key once
   the live site holds the same files; until then, a type it made is not offered. A bundle's
-  change is known by its bundle's id, as the site's changes list it. The files an import
+  change is known by its bundle's id, as the site's changes list it; reporting the id covers every
+  import of the bundle, though a second one has a key of its own (story `1082`). The files an import
   brings with a restart, its code, are that import's change (story `685`, "An import's
   files arrive with the restart" above), so reporting it covers them, and a page of a type
   they change does not `Need` "Changed outside the back office".

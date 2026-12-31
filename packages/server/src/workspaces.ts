@@ -1599,6 +1599,7 @@ export async function mergeRefusals(
   const nodes = new NodeRepository(db)
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
   const drafts = (workspace?.stagedChanges ?? []).flatMap((c) => c.drafts ?? [])
+  const binned = (workspace?.stagedChanges ?? []).flatMap((c) => c.foldersBinned ?? [])
   const byKey = new Map<
     string,
     { id: number; objectType: string | null; name: string; trashed: boolean }
@@ -1606,6 +1607,7 @@ export async function mergeRefusals(
   for (const key of new Set([
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
     ...drafts.map((d) => normaliseUuid(d.key)),
+    ...binned.map((f) => normaliseUuid(f.key)),
   ])) {
     const node = await nodes.byKey(key)
     if (node)
@@ -1680,6 +1682,12 @@ export async function mergeRefusals(
       out.push(
         `The draft of "${node.name}", which comes beside what goes live, changes a language you do not work in.`,
       )
+  }
+
+  for (const folder of binned) {
+    const node = byKey.get(normaliseUuid(folder.key))
+    if (node && !node.trashed && !may('element', node.id, ['delete']))
+      out.push(`You may not delete the folder "${node.name}".`)
   }
 
   // Story 616: the folders a staged change files its items in, made where Main lacks them.
