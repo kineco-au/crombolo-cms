@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DataTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -247,6 +247,110 @@ describe(`a field given another data type there (${dialectUnderTest})`, () => {
       expect(toAccept.map((i) => i.id)).toEqual(['property-editor-changed:article.body'])
       expect((await s.publish(w)).status).toBe(409)
     })
+})
+
+describe(`a type or a field renamed or removed there (${dialectUnderTest})`, () => {
+  type How = 'renamed' | 'removed'
+  /** A type with a field and a template, in Main; with a page of it, there or in the bin. */
+  const article = async (used?: 'there' | 'in the bin') => {
+    const s = await site()
+    const line = await new DataTypeRepository(s.db).byAlias('textstring')
+    const key = madeKey(
+      await s.make(PAGE, 'article', { allowedAsRoot: true, properties: [property(line?.key)] }),
+    )
+    writeFiles(s.root, {
+      [`${PAGE.dir}/article.tsx`]: 'export default function Article() {\n  return <p>News</p>\n}\n',
+    })
+    if (used) {
+      const id = crypto.randomUUID()
+      const variants = [{ culture: null, segment: null, name: 'A page' }]
+      const body = {
+        id,
+        documentType: { id: key },
+        parent: null,
+        template: null,
+        values: [],
+        variants,
+      }
+      await s.said(await s.send('POST', 'document', body), 201)
+      if (used === 'in the bin')
+        await s.said(await s.send('PUT', `document/${id}/move-to-recycle-bin`))
+    }
+    const w = await s.opens()
+    const type = async (how: How) => {
+      if (how === 'removed')
+        return s.said(await s.send('DELETE', `${PAGE.path}/${key}`, undefined, w))
+      const next = { ...(await s.read(PAGE, key, w)), alias: 'story' }
+      await s.said(await s.send('PUT', `${PAGE.path}/${key}`, next, w))
+    }
+    const field = async (how: How) => {
+      const now = await s.read(PAGE, key, w)
+      const properties =
+        how === 'removed' ? [] : (now.properties as object[]).map((p) => ({ ...p, alias: 'words' }))
+      await s.said(await s.send('PUT', `${PAGE.path}/${key}`, { ...now, properties }, w))
+    }
+    return { s, w, key, type, field }
+  }
+
+  for (const how of ['renamed', 'removed'] as const) {
+    test(`a type nothing is made of is ${how} with nothing to accept, its template with it`, async () => {
+      const { s, w, key, type } = await article()
+      await type(how)
+      expect((await s.plan(w)).toAccept).toEqual([])
+      await s.said(await s.publish(w))
+      if (how === 'removed') expect(await s.statusOf(PAGE, key)).toBe(404)
+      else expect(await s.read(PAGE, key)).toMatchObject({ alias: 'story' })
+    })
+
+    test(`and so is a field of it, on a type renamed too`, async () => {
+      const { s, w, key, type, field } = await article()
+      await field(how)
+      await type('renamed')
+      expect((await s.plan(w)).toAccept).toEqual([])
+      await s.said(await s.publish(w))
+      const { alias, properties } = await s.read(PAGE, key)
+      expect(alias).toBe('story')
+      expect((properties as Array<{ alias: string }>).map((p) => p.alias)).toEqual(
+        how === 'removed' ? [] : ['words'],
+      )
+    })
+
+    for (const used of ['there', 'in the bin'] as const)
+      test(`a field ${how} is accepted by name where a page of the type is ${used}`, async () => {
+        const { s, w, field } = await article(used)
+        await field(how)
+        const { toAccept } = await s.plan(w)
+        const kind = how === 'removed' ? 'property-retired' : 'property-renamed'
+        expect(toAccept.map((i) => i.id)).toEqual([`${kind}:article.body`])
+        expect((await s.publish(w)).status).toBe(409)
+      })
+
+    test(`the check of the files has nothing to settle for either ${how}`, async () => {
+      const { s } = await article()
+      const loaded = loadSchemaDirectory(join(s.root, 'schema'))
+      const types = loaded.set.contentTypes
+      const type = types.find((t) => t.alias === 'article')
+      if (!type) throw new Error('There is no article type.')
+      const keyed = await new ContentTypeRepository(s.db).byAlias('article')
+      if (how === 'removed') type.properties = []
+      else {
+        Object.assign(type, { key: keyed?.key, alias: 'story' })
+        for (const p of type.properties)
+          Object.assign(p, { key: keyed?.properties[0]?.key, alias: 'words' })
+      }
+      const node = { nodeId: 'check', version: '9.0.0', revision: '1' }
+      const checked = await runCheck(s.db, loaded, node, { mode: 'development' })
+      expect([checked.classification, checked.outstanding]).toEqual(['additive', []])
+    })
+  }
+
+  test('a type renamed is accepted by name where a page of it is there, its template too', async () => {
+    const { s, w, type } = await article('there')
+    await type('renamed')
+    const ids = (await s.plan(w)).toAccept.map((i) => i.id)
+    expect(ids).toContain('type-renamed:article')
+    expect(ids.some((id) => id.startsWith('file-'))).toBe(true)
+  })
 })
 
 describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
