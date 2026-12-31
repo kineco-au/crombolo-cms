@@ -5,6 +5,8 @@
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, someoneIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const ENTRIES = '/crombolo/crombolo/api/form-entries'
 

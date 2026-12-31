@@ -112,6 +112,7 @@ test('the ways a test has round the rule are used by no more files than they wer
   for (const [what, pattern, most, ends] of [
     ['eachPublished', /eachPublished: true/, 337, 'story 1126'],
     ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
+    ['setUpPublished', /setUpPublished: true/, 4, 'story 1126'],
     ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 90, 'stories 1123 and 1124'],
     [
       'leftByAnEarlierRelease',
