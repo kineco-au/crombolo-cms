@@ -57,6 +57,6 @@ Found by the tests of who may open it, and mended with it. A page can be refused
 - [x] What the workspace shows and refuses once *Target* is gone is said here, from a test.
 - [x] The decision is written here, with who made it: none was needed, as said above.
 - [x] The page can be deleted in the workspace and the workspace published: `tests/moved-into-what-main-deleted.test.ts`.
-- [ ] Both sequences pass and are off `tests/support/operation-pairs-waiting.ts`, and stay as tests, on SQLite and Postgres.
+- [x] Both sequences pass and are off `tests/support/operation-pairs-waiting.ts`, and stay as tests, on SQLite and Postgres.
 - [x] No operation is added, so nothing joins the pairs and sequences of `938`, and no new `crombolo` command.
 - [x] Release notes.
