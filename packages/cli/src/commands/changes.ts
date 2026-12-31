@@ -15,12 +15,14 @@ export default class Changes extends BaseCommand {
   static override examples = [
     '<%= config.bin %> changes',
     '<%= config.bin %> changes --state scheduled',
+    '<%= config.bin %> changes --skip 20',
     '<%= config.bin %> changes 6f1c… --profile riverside --env production',
   ]
   static override args = { change: Args.string({ description: 'one change, by its id' }) }
   static override flags = {
     ...siteFlags,
     take: Flags.integer({ summary: 'how many', default: 20 }),
+    skip: Flags.integer({ summary: 'how many of the first to leave out', default: 0, min: 0 }),
     state: Flags.string({
       summary:
         'those not published yet that you may open: open, with a time, or not published at the time they had',
@@ -39,7 +41,7 @@ export default class Changes extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each change: `state` is open, scheduled, not-published, published or undone; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time',
+          'each change: `state` is open, scheduled, not-published, published or undone; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time',
       },
       { name: 'change', type: 'object', nullable: true },
     ],
@@ -82,14 +84,18 @@ export default class Changes extends BaseCommand {
           name: string | null
           status: string
           startedAt: string
+          does?: string
           goLive?: { at: string }
         }>
-      }>('GET', `changes?skip=0&take=${flags.take}${flags.state ? `&state=${flags.state}` : ''}`)
+      }>(
+        'GET',
+        `changes?skip=${flags.skip}&take=${flags.take}${flags.state ? `&state=${flags.state}` : ''}`,
+      )
       if (flags.state && items.length === 0) this.say('  No changes.')
       // Story 690: an import expected and not yet come, by its bundle's id.
       for (const c of items)
         this.say(
-          `  ${(c.goLive?.at ?? c.startedAt).slice(0, 16)}  ${c.kind.padEnd(19)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}  ${c.id}`,
+          `  ${(c.goLive?.at ?? c.startedAt).slice(0, 16)}  ${c.kind.padEnd(19)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}${c.does ? `  ${c.does}` : ''}  ${c.id}`,
         )
       return { items, change: null }
     })

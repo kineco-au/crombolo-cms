@@ -30,7 +30,7 @@ const EVERYTHING = {
     dashboard('Crombolo.Dashboard.ContentSettings', 'content-settings'),
     dashboard('Crombolo.Dashboard.Addresses', 'addresses'),
     dashboard('Umb.Dashboard.RedirectManagement', 'redirect-management'),
-    dashboard('Crombolo.Dashboard.Changes', 'changes'),
+    dashboard('Crombolo.Dashboard.Changes', 'upgrades-and-imports'),
     dashboard('Crombolo.Dashboard.AuditLog', 'audit-log'),
     dashboard('Crombolo.Dashboard.BackgroundJobs', 'background-jobs'),
     dashboard('Crombolo.Dashboard.Commerce', 'commerce'),
@@ -54,7 +54,7 @@ describe('the Settings landing page', () => {
       Site: ['Content settings', 'Search', 'SEO & sharing', 'Webhooks', 'Logs', 'Background jobs'],
       Access: ['Users and groups'],
       Health: ['Service status', 'Caching', 'Commerce'],
-      History: ['Changes', 'Audit log'],
+      History: ['Upgrades and imports', 'Audit log'],
       // Story 238: after History, a developer's tool, then installing extensions.
       Developers: ['Extension insights', 'Schema'],
       Extensions: ['Extensions'],

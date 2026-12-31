@@ -63,7 +63,7 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
   await expect(screen.getByRole('status')).toContainText('waiting for approval')
   expect(existsSync(target)).toBe(false)
 
-  await screen.getByRole('link', { name: 'Review it on the Changes dashboard' }).click()
+  await screen.getByRole('link', { name: 'Review it in Upgrades and imports' }).click()
   await settle(page)
   const changes = page.locator('crombolo-changes-dashboard')
   await expect(changes).toContainText('Schema import')

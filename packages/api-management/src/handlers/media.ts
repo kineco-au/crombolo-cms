@@ -3,7 +3,7 @@
  * and the file URLs its thumbnails and pickers need.
  */
 
-import type { MediaOperations, Refusal } from '@crombolo/content'
+import type { MadeChange, MediaOperations, Refusal } from '@crombolo/content'
 import type { DocumentAggregate, DocumentTreeItem } from '@crombolo/core'
 import {
   DEFAULT_UPLOAD_SETTINGS,
@@ -159,7 +159,12 @@ export function registerMediaHandlers(
    * A large branch's write was queued (story 246): the editor is told it is under
    * way, and `Crombolo-Job` names the job its progress is read from.
    */
-  const queuedOr = (ctx: RequestContext, result: { queued?: string }, message: string) => {
+  const queuedOr = (
+    ctx: RequestContext,
+    result: { queued?: string; change?: MadeChange },
+    message: string,
+  ) => {
+    if (result.change) return Response.json({ change: result.change })
     if (!result.queued) return done(ctx)
     ctx.notifications.push({ message, category: 'Media', type: 'Info' })
     return new Response(null, { status: 200, headers: { 'crombolo-job': result.queued } })
@@ -505,6 +510,7 @@ export function registerMediaHandlers(
       actorOf(ctx),
       ctx.params.id as string,
       target ?? undefined,
+      { orTop: target === null },
     )
     return result.ok
       ? queuedOr(

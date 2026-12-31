@@ -53,6 +53,7 @@ import {
   OPERATIONS,
   type Operation,
   type Place,
+  RESTORES,
   unrecorded,
   written,
 } from './operations.ts'
@@ -157,7 +158,7 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     tree === 'library'
   )
     return 'what is below it is in the bin with it, so nothing was done to it'
-  if (makes && !across && then === 'restore' && on !== 'what it is in')
+  if (makes && !across && RESTORES.has(then) && on !== 'what it is in')
     return 'what was just made is not in the bin'
   if (makes && then === 'undo' && on === 'what is below it' && two === 'Main')
     return 'it was made by the change that made what it is in'
@@ -619,7 +620,7 @@ export async function goLive(
     ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
-  noteBinned(s, main, after)
+  noteBinned(s, main, after, false)
   const change = (await changesOf(s)).find((each) => !recorded.includes(each))
   return { change, before: main, after }
 }
@@ -704,7 +705,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
           for (const each of sites)
             await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
-      if (operation === 'restore' && (isFirst || !(first === 'bin' && key === focus))) {
+      if (RESTORES.has(operation) && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
         const path = its === 'folder' ? 'element/folder' : its
         await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
@@ -728,7 +729,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       needs.push([then, second, two, false])
     // What puts something in the bin is done last: nothing changes it there (story 1150).
     const bins = ([operation, , place]: Parameters<typeof prepare>) =>
-      operation === 'restore' || (operation === 'undo' && place === 'Main' && tree === 'library')
+      RESTORES.has(operation) || (operation === 'undo' && place === 'Main' && tree === 'library')
     const binned = needs.filter(bins)
     for (const need of needs.filter((each) => !bins(each))) await prepare(...need)
 

@@ -32,8 +32,8 @@ import {
 /** A page's events before and after a merge, which its change records (story 381). */
 export interface PageChange {
   key: string
-  kind: ContentKind
-  action: 'create' | 'update' | 'recycle'
+  kind: ContentKind | 'element-folder'
+  action: 'create' | 'update' | 'recycle' | 'unrecycle'
   beforeEventId: number | null
   beforePublishedEventId: number | null
   servedBefore?: ServedLanguage[]

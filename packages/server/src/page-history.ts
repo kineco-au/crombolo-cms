@@ -59,6 +59,8 @@ export interface HistoryVersion {
   rolledBackTo?: string
   /** Story 714: the workspace that wrote it, by its id among `workspaces`. */
   workspace?: string
+  /** Story 1149: of a media or Library item, the change that published it. */
+  change?: string
   /** The version before it, whatever the view lists; null for the first. */
   before: VersionBefore | null
 }
@@ -101,6 +103,7 @@ export interface RemovedSave {
   restorable: false
   /** Story 714: the workspace that wrote it, by its id among `workspaces`. */
   workspace?: string
+  change?: string
 }
 
 /** Something done to it that made no version: unpublished, scheduled, an approval's steps. */
@@ -275,10 +278,12 @@ export async function itemHistory(
   const languages = (
     await db.q.selectFrom('language').select(['iso_code', 'culture_name']).orderBy('id').execute()
   ).map((l) => ({ culture: String(l.iso_code), name: String(l.culture_name) }))
-  const merges = kind === 'document' ? await mergesOf(db, history.key) : []
+  const published = await mergesOf(db, history.key)
+  // A page's stand as one entry each; of any other item each version names its own.
+  const merges = kind === 'document' ? published : []
   const mergeOf = (id: string) => {
-    const merge = merges.find((m) => inMerge(m, id))
-    return merge ? { workspace: merge.id } : {}
+    const merge = published.find((m) => inMerge(m, id))
+    return merge ? (kind === 'document' ? { workspace: merge.id } : { change: merge.id }) : {}
   }
   const before = versionsBefore(
     history,

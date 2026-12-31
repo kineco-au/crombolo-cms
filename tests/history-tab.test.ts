@@ -107,6 +107,23 @@ describe('the list', () => {
       live: 'Live in English, French',
     })
     expect(entries[0]).toMatchObject({ draft: true, live: '' })
+    expect(entries[0]?.change).toBeUndefined()
+  })
+
+  test('one a publish made names its change (story 1149)', () => {
+    const history = { varies: false, languages, removed: [], events: [], total: 2 }
+    const merge = { id: 'c1', name: 'Winter', date: '2026-12-10T10:00:00Z', by, versions: ['1'] }
+    const [merged] = timeline({
+      ...history,
+      versions: [v('1', '2026-12-10T10:00:00Z', { workspace: 'c1' })],
+      workspaces: [{ ...merge, changes: [], liveIn: [], live: true, draft: false }],
+    })
+    expect(merged.change).toBe('c1')
+    const [alone] = timeline({
+      ...history,
+      versions: [v('1', '2026-12-10T10:00:00Z', { change: 'c2' })],
+    })
+    expect(alone.change).toBe('c2')
   })
 
   test('following one language, live says only that it is', () => {

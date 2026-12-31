@@ -39,6 +39,7 @@ import {
 import { historyPages } from './history-pages.js'
 import { personIcon } from './person.js'
 import { tabWorkspace } from './workspace-client.js'
+import { changeAddress } from './workspaces-state.js'
 
 export default class CromboloHistoryTabElement extends UmbElementMixin(LitElement) {
   static properties = {
@@ -326,6 +327,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         >
         ${changes}</span>
       </button>
+      ${e.change ? html`<a class="to-change" href=${changeAddress(e.change)}>See the change</a>` : nothing}
     </li>`
   }
 
@@ -493,6 +495,12 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       display: flex;
       flex-direction: column;
       gap: var(--uui-size-space-2);
+    }
+    .to-change {
+      display: inline-block;
+      padding: 0 var(--uui-size-space-3) var(--uui-size-space-3);
+      color: var(--uui-color-interactive);
+      font-size: var(--uui-type-small-size);
     }
     .version {
       all: unset;

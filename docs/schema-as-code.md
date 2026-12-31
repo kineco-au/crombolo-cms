@@ -1628,7 +1628,7 @@ definitions between sites without the command line
   validate, or the upload is refused with the problems.
 - **Nothing applies on upload.** The files that differ are kept in `key_value`
   (`crombolo:schema-import`), checked as a deploy would check them, and their
-  findings go to the change report as source `import`. The Changes dashboard shows
+  findings go to the change report as source `import`. The Upgrades and imports dashboard shows
   them with the files, and an administrator applies or discards them there. A new
   upload replaces the one waiting.
 - **Applying** checks again, since the site may have moved on, writes the files under

@@ -498,7 +498,12 @@ export const SCREENS: Screen[] = [
         'crombolo-addresses-dashboard',
         'Crombolo.Dashboard.Addresses',
       ],
-      ['Changes', 'changes', 'crombolo-changes-dashboard', 'Crombolo.Dashboard.Changes'],
+      [
+        'Upgrades and imports',
+        'upgrades-and-imports',
+        'crombolo-changes-dashboard',
+        'Crombolo.Dashboard.Changes',
+      ],
       ['Commerce', 'commerce', 'crombolo-commerce-dashboard', 'Crombolo.Dashboard.Commerce'],
       [
         'Background jobs',
@@ -563,6 +568,11 @@ export const SCREENS: Screen[] = [
     name: 'Workspaces',
     covers: ['Crombolo.Section.Workspaces', 'Crombolo.SectionLayout.Workspaces'],
     open: (page) => at(page, '/crombolo/section/content/workspaces', 'crombolo-workspaces-page'),
+  },
+  {
+    name: 'Changes',
+    covers: ['Crombolo.Section.Changes', 'Crombolo.SectionLayout.Changes'],
+    open: (page) => at(page, '/crombolo/section/content/changes', 'crombolo-changes-list'),
   },
   {
     name: 'Media',

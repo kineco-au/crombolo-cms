@@ -345,7 +345,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     return Response.json({
       item: { ...described(item), name: given?.[0]?.name ?? item.name },
       restored: true,
-      ...(given ? { warnings: done.warnings } : {}),
+      ...(done.warnings?.length ? { warnings: done.warnings } : {}),
+      ...(done.change ? { change: done.change } : {}),
     })
   }
 

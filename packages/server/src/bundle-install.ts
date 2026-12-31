@@ -866,7 +866,7 @@ function saidOfStaged(
 const DELETES_NEED_WORKSPACE = 'Files are deleted only by an import into a workspace.'
 const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.'
 
-/** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
+/** Read-only: what installing a bundle here would do. Its findings go to the Upgrades and imports dashboard. */
 export async function checkBundleContent(
   db: Db,
   config: CromboloConfig,
@@ -954,7 +954,7 @@ export async function checkBundleContent(
       message: `"${names.get(refusal.key) ?? refusal.key}" would not be published: ${refusal.reason}`,
       link: null,
     })
-  // Story 669: on the Changes dashboard, beside the check's own; not the check's.
+  // Story 669: on the Upgrades and imports dashboard, beside the check's own; not the check's.
   const subjectOf = (key: string): Finding['subjectType'] => {
     const node = bundle.set.nodes.find((n) => normaliseUuid(n.key) === normaliseUuid(key))
     return !node

@@ -164,7 +164,7 @@ bunx crombolo upgrade check                # read-only: what the new release nee
 bunx crombolo upgrade check --fix          # back up, then apply what can be applied early
 bunx crombolo upgrade                      # check again, back up, migrate and cut over
 </code></pre>
-<p><code>upgrade check</code> lists anything that needs a person, such as a new mandatory field on existing pages, on the back office&#39;s <strong>Changes</strong> dashboard. Editors fill these in on the live site; <code>--set article.summary=&quot;To follow&quot;</code> fills one value everywhere it is missing. <code>upgrade</code> refuses while anything is outstanding.</p>
+<p><code>upgrade check</code> lists anything that needs a person, such as a new mandatory field on existing pages, on the back office&#39;s <strong>Upgrades and imports</strong> dashboard. Editors fill these in on the live site; <code>--set article.summary=&quot;To follow&quot;</code> fills one value everywhere it is missing. <code>upgrade</code> refuses while anything is outstanding.</p>
 <p>During the cut-over, readers are never interrupted. Old nodes keep serving pages but stop accepting saves. Those that serve editors report themselves unhealthy, so the load balancer sends editors to new nodes, while old <code>web</code> nodes stay in service until they are replaced. Start the new nodes, then stop the old ones.</p>
 <pre><code class="language-sh">bunx crombolo upgrade --plan               # the database changes a pending upgrade would make
 bunx crombolo upgrade ledger               # every migration, schema sync and import applied here
@@ -332,7 +332,7 @@ bunx crombolo upgrade check                # read-only: what the new release nee
 bunx crombolo upgrade check --fix          # back up, then apply what can be applied early
 bunx crombolo upgrade                      # check again, back up, migrate and cut over
 </code></pre>
-<p><code>upgrade check</code> lists anything that needs a person, such as a new mandatory field on existing pages, on the back office&#39;s <strong>Changes</strong> dashboard. Editors fill these in on the live site; <code>--set article.summary=&quot;To follow&quot;</code> fills one value everywhere it is missing. <code>upgrade</code> refuses while anything is outstanding.</p>
+<p><code>upgrade check</code> lists anything that needs a person, such as a new mandatory field on existing pages, on the back office&#39;s <strong>Upgrades and imports</strong> dashboard. Editors fill these in on the live site; <code>--set article.summary=&quot;To follow&quot;</code> fills one value everywhere it is missing. <code>upgrade</code> refuses while anything is outstanding.</p>
 <p>During the cut-over, readers are never interrupted. Old nodes keep serving pages but stop accepting saves. Those that serve editors report themselves unhealthy, so the load balancer sends editors to new nodes, while old <code>web</code> nodes stay in service until they are replaced. Start the new nodes, then stop the old ones.</p>
 <pre><code class="language-sh">bunx crombolo upgrade --plan               # the database changes a pending upgrade would make
 bunx crombolo upgrade ledger               # every migration, schema sync and import applied here

@@ -6,8 +6,10 @@ import {
   below,
   chain,
   children,
+  first,
   type Item,
   type ItemKind,
+  ORDERED,
   PUBLISHED,
   type State,
 } from './operation-rules.ts'
@@ -105,6 +107,19 @@ export function goesTo(s: SequenceSite, now: State, key: string): string {
   return (inTarget ? spare : target) as string
 }
 
+/** The same of one in the bin: a place it was not in. */
+function elsewhere(s: SequenceSite, now: State, key: string): string {
+  const { target, spare } = s.keys
+  const to = goesTo(s, now, key)
+  return (s.binnedFrom.get(key) === to ? (to === target ? spare : target) : to) as string
+}
+
+function outOfBin(now: State, key: string): Map<string, Item> {
+  const next = changing(now)
+  for (const each of [key, ...below(now, key)]) change(next, each, { binned: false, live: null })
+  return next
+}
+
 function without(now: State, key: string): State {
   const next = changing(now)
   for (const each of [key, ...below(now, key)]) next.delete(each)
@@ -185,6 +200,8 @@ export function unrecorded(tree: Tree, operation: string, item?: Item): string |
     return 'only an empty folder goes without the bin, and there is nothing in it to put back'
   return NOT_RECORDED[tree][operation]
 }
+
+export const RESTORES: ReadonlySet<string> = new Set(['restore', 'restoreTo'])
 
 export const OPERATIONS: Record<string, Operation> = {
   make: {
@@ -491,18 +508,42 @@ export const OPERATIONS: Record<string, Operation> = {
       if (!item) return { refused: GONE }
       if (!item.binned) return { refused: 'it is not in the bin' }
       if (item.parent !== null) return { refused: WITH }
-      const from = s.binnedFrom.get(key)
-      const to = from === undefined ? item.parent : from
+      const to = s.binnedFrom.get(key) ?? null
       const into = to === null ? undefined : now.get(to)
       if (to !== null && !into) return { refused: 'where it was is gone' }
       if (into?.binned) return { refused: 'where it was is in the bin' }
-      const next = changing(now)
-      for (const each of [key, ...below(now, key)])
-        change(next, each, { binned: false, live: null })
-      change(next, key, {
-        parent: to,
-        at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
-      })
+      const next = outOfBin(now, key)
+      const at = s.binnedAt.get(key) ?? last(now, to)
+      change(next, key, first({ ...item, parent: to, at: ORDERED.has(item.kind) ? at : 0 }))
+      change(next, key, { binned: false, live: null })
+      return next
+    },
+  },
+  restoreTo: {
+    operations: [
+      'PutRecycleBinDocumentByIdRestore',
+      'PutRecycleBinMediaByIdRestore',
+      'PutRecycleBinElementByIdRestore',
+      'PutRecycleBinElementFolderByIdRestore',
+    ],
+    says: 'restore it to another place',
+    not: (_, place) => (place === 'a workspace' ? MAINS_BIN : undefined),
+    run: async ({ s, key, kind, now }) => ({
+      answer: await s.send('PUT', `/recycle-bin/${at(kind)}/${key}/restore`, {
+        target: id(elsewhere(s, now, key)),
+      }),
+    }),
+    meant({ s, key, now }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      if (!item.binned) return { refused: 'it is not in the bin' }
+      if (item.parent !== null) return { refused: WITH }
+      const to = elsewhere(s, now, key)
+      const into = now.get(to)
+      if (!into) return { refused: 'where it goes is gone' }
+      if (into.binned) return { refused: 'where it goes is in the bin' }
+      const next = outOfBin(now, key)
+      change(next, key, { parent: to, at: ORDERED.has(item.kind) ? last(now, to) : 0 })
       return next
     },
   },

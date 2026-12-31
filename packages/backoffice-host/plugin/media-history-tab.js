@@ -25,6 +25,7 @@ import {
   pictureOf,
 } from './media-history-model.js'
 import { personOf } from './person.js'
+import { changeAddress } from './workspaces-state.js'
 
 /** Asks before deleting a version for good; answers whether it went. */
 function askDelete(key, entry, files) {
@@ -327,6 +328,7 @@ export default class CromboloMediaHistoryTabElement extends UmbElementMixin(LitE
           ${changes}
         </span>
       </button>
+      ${e.change ? html`<a class="to-change" href=${changeAddress(e.change)}>See the change</a>` : nothing}
     </li>`
   }
 
@@ -433,6 +435,12 @@ export default class CromboloMediaHistoryTabElement extends UmbElementMixin(LitE
       .show + ol,
       li + li {
         border-top: 1px solid var(--uui-color-divider);
+      }
+      .to-change {
+        display: inline-block;
+        padding: 0 var(--uui-size-space-3) var(--uui-size-space-3);
+        color: var(--uui-color-interactive);
+        font-size: var(--uui-type-small-size);
       }
       .version {
         all: unset;

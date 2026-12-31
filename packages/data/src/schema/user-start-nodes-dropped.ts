@@ -5,7 +5,7 @@
  * A user's own start nodes replaced any group start node they overlapped, so
  * they usually narrowed someone; without them that user reaches what their
  * groups do. Nothing converts them faithfully, so each one is named on the
- * Changes dashboard and in the audit log, where the user had been held, before
+ * Upgrades and imports dashboard and in the audit log, where the user had been held, before
  * the table goes. Statements only, never a read, so the upgrade can be planned.
  */
 import type { Kysely } from 'kysely'

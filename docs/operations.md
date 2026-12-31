@@ -233,7 +233,7 @@ A database that comes up after the server is picked up without a restart.
 **Upgrading.** `crombolo upgrade check`, then `crombolo upgrade`. Each framework
 step commits with its own record in the ledger. A step that fails is rolled back
 and named, with what to do. The next run carries on from that step and never
-repeats one that landed. The Changes dashboard shows the version, when the site
+repeats one that landed. The Upgrades and imports dashboard shows the version, when the site
 was installed, and its last upgrade.
 
 ## Moving to Postgres

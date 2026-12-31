@@ -71,7 +71,7 @@ const KIND_OF: Record<string, ItemKind> = {
   [ObjectTypes.ElementContainer]: 'folder',
 }
 export const PUBLISHED: ReadonlySet<ItemKind> = new Set(['document', 'element'])
-const ORDERED: ReadonlySet<ItemKind> = new Set(['document', 'media'])
+export const ORDERED: ReadonlySet<ItemKind> = new Set(['document', 'media'])
 
 const titleOf = (values: ReadonlyArray<{ alias: string; value: unknown }>) =>
   values.find((v) => v.alias === 'title')?.value ?? null
@@ -108,7 +108,7 @@ export const stateOf = (s: OperationsSite, workspace?: string): Promise<State> =
   readOnce(s, `state ${workspace}`, () => readState(s, workspace))
 
 /** Put back by an undo, it is before what has taken its number since (story 1059). */
-const first = (item: Item): Item => {
+export const first = (item: Item): Item => {
   const order = Math.floor(item.at)
   return { ...item, at: order + (item.at - order) / 1e6 }
 }

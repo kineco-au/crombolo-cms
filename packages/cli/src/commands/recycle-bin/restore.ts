@@ -13,6 +13,7 @@ export default class RecycleBinRestore extends BaseCommand {
   static override description = [
     'The item is named by its key, by the path it was at (`/Home/Visit us`, `library:/Offers/Winter`), or by its name when only one item in the bin has it. `recycle-bin list` shows each.',
     `When the place it came from is gone, it is refused unless --to gives another: a page or folder, or ${TOP} for the top level. A media branch large enough to be restored in the background is followed until it is done.`,
+    'It comes back as a draft, by a change of its own, which `revert` takes back.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> recycle-bin restore "/Home/Visit us"',
@@ -64,6 +65,18 @@ export default class RecycleBinRestore extends BaseCommand {
           { name: 'name', type: 'string' },
         ],
       },
+      {
+        name: 'change',
+        type: 'object',
+        nullable: true,
+        description:
+          'the change it made, which `revert` takes back; null for a large media branch, or from a site older than 0.118.0',
+        fields: [
+          { name: 'id', type: 'string' },
+          { name: 'key', type: 'string' },
+          { name: 'name', type: 'string' },
+        ],
+      },
     ],
     errors: ['not_found', 'refused', 'usage', 'unavailable'],
   } as const
@@ -81,7 +94,7 @@ export default class RecycleBinRestore extends BaseCommand {
       const named = flags.to === undefined ? undefined : await site.place(item.kind, flags.to)
       if (named === undefined) refuseGonePlace(item)
       for (const says of lacksSaid(item)) this.say(`  ${item.name}: ${says}`)
-      const { name = item.name, warnings = [] } = await site.restore(this, item, named)
+      const { name = item.name, warnings = [], change } = await site.restore(this, item, named)
       const to =
         named !== undefined
           ? named
@@ -89,8 +102,9 @@ export default class RecycleBinRestore extends BaseCommand {
             ? { key: item.from.key, name: item.from.path ?? item.from.key }
             : null
       this.say(`  restored ${item.name} to ${to ? to.name : 'the top level'}`)
+      if (change) this.say(`  change ${change.name}`)
       for (const warning of warnings) this.say(`  ${warning}`)
-      return { item: { key: item.key, name, kind: item.kind }, to }
+      return { item: { key: item.key, name, kind: item.kind }, to, change: change ?? null }
     })
   }
 }

@@ -494,7 +494,7 @@ What a server from before 0.117.0 does, beside an upgrade by this release or a l
 
 Step 3 is where the process lives, and editors do not read terminals. `check`
 writes its findings to a `change_report` table with a **stable shape**; the
-backoffice has a Changes dashboard reading it — counts by kind, each item with
+backoffice has an Upgrades and imports dashboard reading it — counts by kind, each item with
 a link to its page, items marked resolved as re-runs stop reporting them.
 
 It must ship now rather than with the first real upgrade: during any future
@@ -672,8 +672,8 @@ Framework releases and a site's own schema changes go through one process
 the change and lists what the data needs, a **fix** that applies the additive
 part and every conversion early — under a state no live node reads — and an
 **upgrade** that refuses over anything outstanding, runs the framework's
-migrations, and cuts over. Findings land in the backoffice's **Changes**
-dashboard (Settings), each linked to its page and grouped by where it came from
+migrations, and cuts over. Findings land in the backoffice's **Upgrades and
+imports** dashboard (Settings), each linked to its page and grouped by where it came from
 — a pending upgrade or an arriving content bundle; a server that has fallen
 behind shows a read-only banner, answers 409 to writes and 503 on `/health`.
 
