@@ -16,6 +16,7 @@ import {
 } from './support/operation-site.ts'
 import {
   linesOf,
+  TEMPLATED,
   TYPE_OPERATIONS,
   type TypeSite,
   typeSite,
@@ -177,7 +178,8 @@ for (const place of PLACES)
   describe(`types in ${place} while editing is paused (${dialectUnderTest}, story 1028)`, () => {
     for (const [name, operation] of Object.entries(TYPE_OPERATIONS))
       test(operation.says, async () => {
-        const t: TypeSite = await typeSite('unused')
+        const of = TEMPLATED.includes(name) ? 'with a template' : 'unused'
+        const t: TypeSite = await typeSite(of)
         const { s } = t
         try {
           const workspace = place === 'Main' ? undefined : await s.opened('Here')
@@ -197,6 +199,7 @@ for (const place of PLACES)
               ).changes
             : []
           const now = await linesOf(t, workspace)
+          expect(now.has('the template')).toBe(TEMPLATED.includes(name))
           await fileTakenIn(s)
           await pauseWrites(s.db, { reason: 'a restore' })
           const wrong = await whilePaused(s, () =>
