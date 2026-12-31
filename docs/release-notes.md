@@ -179,13 +179,19 @@ point at `docs/stories/`.
   No migration and no new command. `docs/changes.md`.
 
 - **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
+  The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
+
+  *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
+
 - **Media and Library items published from a workspace are announced as what they are (1171).** Webhooks and the site's own handlers heard a publish of media as `Crombolo.ContentSaved`, `Crombolo.ContentMoved` and so on, the events of a page, and nothing as media. A Library item was announced as a page too. Each now raises
   the event a direct change of it raises: `Crombolo.MediaSave`, `Crombolo.ElementPublish` and the others.
 
   *Upgrading:* a webhook or handler for pages that had been hearing of media and Library items published from a workspace stops hearing of them. Add the `Media` and `Element` events to it if it should.
-  The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
 
-  *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
+- **A change that the other site has undone isn't brought from it (1170).** `crombolo workspace open --from` and `crombolo workspace pull --from` offered a change that the other site took from elsewhere, published and undid, as one this site lacked, and could bring the undone work back. It is left out now.
+  One undone there that this site still has is named, with the `crombolo revert` line for it. Nothing is undone by itself. A site that has more changes than the 500 it lists is said to have older ones, where this site may lack them. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
 ## v0.117.0 — 2026-12-31
 
