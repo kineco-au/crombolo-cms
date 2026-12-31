@@ -146,6 +146,7 @@ requests, only server-side and build-time front ends can call it.
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
 | `916` | An extension reaches the Library (0.119.0) | could | M | backlog | 906, 1119 |
+| `1226` | A host installs the code a change holds, and names what it installed (0.120.0) | should | L | backlog | 1220, 1222 |
 
 ### Epic H — Importing a site
 
