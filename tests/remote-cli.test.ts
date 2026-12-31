@@ -12,7 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path'
 import { contentImport } from '@crombolo/cli'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { currentSchemaState, DocumentRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+} from '@crombolo/data'
 import {
   bootstrapDatabase,
   type CromboloConfig,
@@ -22,6 +27,7 @@ import {
   memoryKeychain,
   type RemoteSettings,
   readSignIn,
+  syncSchemaDirectory,
   withRemoteMedia,
   writeRemoteMedia,
 } from '@crombolo/server'
@@ -42,7 +48,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
-import { SCHEMA_TS } from './support/schema-files.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
 const SECURITY = `${V1}/security/back-office`
@@ -246,6 +252,68 @@ describe(`pull, change, push (${dialectUnderTest})`, () => {
     const after = await h.json<{ variants: { name: string }[] }>(`${V1}/document/${home}`)
     expect(after.variants[0]?.name).toBe('Home, changed locally')
   }, 10_000)
+
+  test('either side taken to the other’s earlier version keeps its fields live (story 1261)', async () => {
+    const withTitle = (config: CromboloConfig, version: string) =>
+      writeFiles(config.siteDir, {
+        'schema/schema.ts': schemaTs(version),
+        'components/content-types/contentPage.type.ts': PAGE.replace(
+          'import { pageType }',
+          'import { pageType, textstring }',
+        ).replace(
+          'allowAtRoot: true',
+          "allowAtRoot: true, properties: { title: { type: textstring, name: 'Title' } }",
+        ),
+      })
+    const waiting = async (db: Db) => {
+      const { version, revision } = await currentSchemaState(db)
+      const types = new ContentTypeRepository(db, { nodeState: { version, revision } })
+      const page = await types.byAlias('contentPage')
+      return [version, page?.properties.map((p) => [p.alias, p.pending?.version ?? 'live'])]
+    }
+    const sync = async (db: Db, config: CromboloConfig) =>
+      expect(
+        (await syncSchemaDirectory(db, config, { nodeId: 'test', revision: '0' })).action,
+      ).toBe('applied')
+
+    // The remote at 1.1.0; the copy pulled from it into a site at 1.2.0.
+    const { h } = await remoteSite()
+    withTitle(h.server.config, '1.1.0')
+    await sync(h.server.db, h.server.config)
+    const { client } = await signedInClient(h)
+    const out = join(temp('pulled'), 'site.tgz')
+    const pulled = await pullFile(client, { environment: 'production', out, ...noWait })
+    const local = localSite()
+    withTitle(local, '1.2.0')
+    const { db } = await bootstrapDatabase(local)
+    await sync(db, local)
+    await db.close()
+    const replaced = await contentImport(local, {
+      bundle: out,
+      passphrase: pulled.passphrase,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(replaced.problems).toEqual([])
+    const after = await bootstrapDatabase(local)
+    expect(await waiting(after.db)).toEqual(['1.1.0', [['title', 'live']]])
+    await after.db.close()
+
+    // Pushed back whole to the remote, which a release has taken to 1.3.0 meanwhile.
+    withTitle(h.server.config, '1.3.0')
+    await sync(h.server.db, h.server.config)
+    // Its field as 1.3.0 would have left it, had that brought it; and moved on as a server started there is.
+    const newest = await currentSchemaState(h.server.db)
+    await h.server.db.q
+      .updateTable('property_type')
+      .set({ since_state_id: newest.id })
+      .where('alias', '=', 'title')
+      .execute()
+    Object.assign(h.server.schema.nodeState, { version: '1.3.0' })
+    const pushed = await pushSite(local, client, { environment: 'production', ...noWait })
+    expect(pushed.job?.state).toBe('done')
+    expect(await waiting(h.server.db)).toEqual(['1.1.0', [['title', 'live']]])
+  }, 20_000)
 
   test('a protected environment refuses without --force, then waits for approval', async () => {
     const { h } = await remoteSite({ protected: true, approvals: true }, { secretKey: SECRET_KEY })

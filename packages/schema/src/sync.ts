@@ -44,6 +44,7 @@ import {
   latestPreparedState,
   lostOf,
   makeStateCurrent,
+  moveOvertakenMarkers,
   type NodeSchemaState,
   noteAddressesToRedirect,
   recastFields,
@@ -249,6 +250,7 @@ function inCompositionOrder(types: readonly SchemaContentType[]): SchemaContentT
 
 /** What Main has otherwise than its files, where nothing else is to be synced: fields' keys (story 933), compositions' order (story 936). */
 async function bringInStep(tx: Db, set: LoadedSchema['set']): Promise<void> {
+  await moveOvertakenMarkers(tx)
   for (const [kind, types] of [
     ['document', set.contentTypes],
     ['media', set.mediaTypes ?? []],
@@ -1121,6 +1123,7 @@ async function syncOnce(
             await makeStateCurrent(tx, state.id)
             await updateSchemaStateHash(tx, state.id, hash)
           }
+          if (status === 'current') await moveOvertakenMarkers(tx)
           await appendCacheInstruction(tx, {
             kind: 'schema',
             payload: { stateId: state.id },

@@ -13,6 +13,8 @@ import {
   ContentTypeRepository,
   currentSchemaState,
   DocumentRepository,
+  overtakenBy,
+  type SchemaStateRow,
 } from '@crombolo/data'
 import {
   checkSchemaDirectory,
@@ -119,10 +121,12 @@ async function site() {
   })
   open.push(h)
   const db = h.server.db
+  let started = 0
   /** The site's files at a version, and a server started on them. */
   const start = async (version?: string, has: Has = 'added', at = root) => {
     if (version) put(at, version, has)
-    return secondServer(h.server, foldersOf(at))
+    started += 1
+    return secondServer(h.server, { ...foldersOf(at), nodeId: `server-${started}` })
   }
   const types = new ContentTypeRepository(db)
   const typeKey = async (kind: ContentKind, alias: string) =>
@@ -235,6 +239,24 @@ async function site() {
 }
 
 type Site = Awaited<ReturnType<typeof site>>
+
+const states = (...versions: string[]) =>
+  versions.map((said, n): SchemaStateRow => {
+    const [version = '', status = 'current'] = said.split(' ')
+    return { id: n + 1, version, revision: '0', hash: null, status: status as 'current' }
+  })
+
+test.each([
+  ['a site that only goes up', ['1.0.0', '1.2.0'], []],
+  ['taken back', ['1.0.0', '1.2.0', '1.0.0'], [2]],
+  ['taken back, then up again below it', ['1.0.0', '1.2.0', '1.0.0', '1.1.0'], [2]],
+  ['taken back, then past it', ['1.0.0', '1.2.0', '1.0.0', '1.3.0'], []],
+  ['the same version again', ['1.2.0', '1.2.0'], []],
+  ['a release prepared and not made yet', ['1.0.0', '2.0.0 prepared', '1.0.1'], []],
+] as const)('which states a site has gone back from: %s', (_, versions, ids) => {
+  const all = states(...versions)
+  expect(overtakenBy(all.at(-1) as SchemaStateRow, all).map(({ id }) => id)).toEqual([...ids])
+})
 
 /** What a server draws and offers of the site, and what its back office calls the fields. */
 async function seen(s: Site, server: ServerHandle) {
@@ -356,16 +378,18 @@ describe(`a site taken to an earlier version (story 1261, ${dialectUnderTest})`,
       const newer = await s.start(undefined, 'newer', next)
       older ??= await s.start()
       await s.make(newer, 'document', 'plain', 'Newer', { extra: 'x', newer: 'filled in' })
-      const newerDrawn = async (server: ServerHandle) => {
-        server.cache.invalidate()
-        return (await (await server.fetch(new Request(`${ORIGIN}/newer`))).text()).includes(
-          'filled in',
-        )
+      // What each has to draw: a process draws with the templates of the server started last.
+      const newerHas = async (server: ServerHandle, changed = false) => {
+        if (changed) server.cache.invalidate()
+        const [view] = [...(await server.cache.fresh()).views.values()]
+        const page = [...(view?.byKey.values() ?? [])].find(({ name }) => name === 'Newer')
+        return page?.properties.map(({ alias, value }) => `${alias} ${value}`).toSorted()
       }
       const markers = () =>
         s.db.q.selectFrom('property_type').select(['id', 'since_state_id']).orderBy('id').execute()
       const before = await markers()
-      expect([await newerDrawn(newer), await newerDrawn(older)]).toEqual([true, false])
+      const HAS = [['extra x', 'newer filled in'], ['extra x']]
+      expect([await newerHas(newer, true), await newerHas(older, true)]).toEqual(HAS)
       expect((await seen(s, older)).waiting).toEqual([
         'later (goes live in 1.1.0)',
         'newer (goes live in 1.3.0)',
@@ -373,7 +397,7 @@ describe(`a site taken to an earlier version (story 1261, ${dialectUnderTest})`,
       // Each started again changes nothing.
       const again = [await s.start(undefined, 'newer', next), await s.start()] as const
       expect(await markers()).toEqual(before)
-      expect([await newerDrawn(again[0]), await newerDrawn(again[1])]).toEqual([true, false])
+      expect([await newerHas(again[0]), await newerHas(again[1])]).toEqual(HAS)
     })
 
   test('leaves what `upgrade check --fix` made early waiting for its release', async () => {
