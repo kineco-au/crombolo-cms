@@ -445,6 +445,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | done | 984, 1016 |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | done | — |
 | `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | done | — |
+| `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
 
 ### Epic L — Routing
 
