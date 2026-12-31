@@ -9,6 +9,7 @@ import {
   withBesideLine,
 } from '../scripts/beside-versions.ts'
 import { words } from '../scripts/lived-in-site.ts'
+import { serversNamed } from '../scripts/release-beside.ts'
 
 const all = (versions: string[], over: Record<string, string | undefined> = {}): Published =>
   new Map(versions.map((v) => [v, v in over ? over[v] : 'compatible']))
@@ -103,5 +104,24 @@ test('its commands are read as they are typed', () => {
     '/Events/Spring fair',
     '--set',
     'title=Ten to four',
+  ])
+})
+
+test('the servers `crombolo status` names are told by role and release, and one not said to be older is told (1111)', () => {
+  const server = (role: string, release: string, older: boolean) => ({
+    nodeId: 'a',
+    role,
+    release,
+    older,
+  })
+  expect(
+    serversNamed(
+      JSON.stringify({
+        servers: [server('web', '0.116.0', true), server('api', '0.116.0', true)],
+      }),
+    ),
+  ).toEqual(['api 0.116.0', 'web 0.116.0'])
+  expect(serversNamed(JSON.stringify({ servers: [server('all', '0.118.0', false)] }))).toEqual([
+    'all 0.118.0, not as older',
   ])
 })
