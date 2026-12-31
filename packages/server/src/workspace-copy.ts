@@ -26,6 +26,7 @@ import {
   type NodeRow,
   namingTexts,
   type PageAccess,
+  placesIn,
   textIfKept,
   textsOf,
   type Workspace,
@@ -644,14 +645,26 @@ export function createWorkspaceCopy(
       await new NodeRepository(db, { workspace: workspace.id }).byKey(key),
       workspace.id,
     )
-    if (!node) return false
-    const below = await db.q
+    return node !== undefined && (await directlyBelow(workspace, node.id)).length > 0
+  }
+
+  /** What is directly below an item in `workspace`, what it moves there with it. */
+  async function directlyBelow(
+    workspace: Workspace,
+    id: number,
+  ): Promise<Array<{ id: number; name: string }>> {
+    const { given } = await placesIn(db, workspace.id)
+    const moved = [...given].flatMap(([node, { to }]) => (to === id ? [node] : []))
+    const rows = await db.q
       .selectFrom('node')
-      .select('id')
-      .where('parent_id', '=', node.id)
-      .limit(1)
+      .select(['id', 'text'])
+      .where((eb) =>
+        eb.or([eb('parent_id', '=', id), ...(moved.length > 0 ? [eb('id', 'in', moved)] : [])]),
+      )
+      .orderBy('sort_order')
+      .orderBy('id')
       .execute()
-    return below.length > 0
+    return rows.map((row) => ({ id: Number(row.id), name: String(row.text ?? '') }))
   }
 
   /** Whether a file `workspace` holds is still imported by another file there. */
@@ -683,17 +696,14 @@ export function createWorkspaceCopy(
     return rows.map((row) => ({ id: Number(row.id), name: String(row.text ?? '') }))
   }
 
-  /** Whether a page `workspace` made has pages below it there. */
-  async function hasPagesBelow(workspace: Workspace, key: string): Promise<boolean> {
+  /** What is below a page `workspace` made there. */
+  async function pagesBelow(
+    workspace: Workspace,
+    key: string,
+  ): Promise<Array<{ id: number; name: string }>> {
     const node = await new NodeRepository(db, { workspace: workspace.id }).byKey(key)
-    if (!node || node.workspaceId !== workspace.id) return false
-    const below = await db.q
-      .selectFrom('node')
-      .select('id')
-      .where('parent_id', '=', node.id)
-      .limit(1)
-      .execute()
-    return below.length > 0
+    if (!node || node.workspaceId !== workspace.id) return []
+    return directlyBelow(workspace, node.id)
   }
 
   return {
@@ -705,7 +715,7 @@ export function createWorkspaceCopy(
     stillNamed,
     stillImported,
     pagesOfType,
-    hasPagesBelow,
+    pagesBelow,
   }
 }
 

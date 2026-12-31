@@ -1313,7 +1313,8 @@ Library items as well as pages.
   made. `values` are as the command line's `content show` gives them, and
   `diff` lists each property `added` (only in the version), `removed` (only in
   the draft) or `changed`, with its `draft` and `version` values.
-- **A bin item** is `{ key, name, kind, trashedAt, by, from }`, `kind` being
+- **A bin item** is `{ key, name, kind, trashedAt, goesAt, by, from }`. `goesAt` is when it
+  is deleted by itself (story `1152`): null where nothing is, absent before 0.118.0. `kind` is
   `content` or `media`, and `from` `{ key, path, gone }`: a null key and `/`
   for the top level, and `gone` when that place has been deleted or is in the
   bin itself. Only what was put in the bin is listed, not what went with it.

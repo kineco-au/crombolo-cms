@@ -644,15 +644,24 @@ export function createElementOperations(options: ElementOperationsOptions) {
       ),
 
     /** Story 440: an element or folder deleted for good, from the bin. */
-    remove: (actor: Actor, key: string) =>
+    remove: (
+      actor: Actor,
+      key: string,
+      /** Asked under the lock, before anything goes: what it throws leaves it. */
+      { first }: { first?: (tx: Db, key: string) => Promise<void> } = {},
+    ) =>
       commit(
         actor,
         'delete',
-        async (store) =>
-          (await store.standing(key))
-            ? { ok: false as const, status: 400, reason: 'The item is not in the recycle bin' }
-            : found(await store.remove(key), 'The item could not be found.'),
-        () => ({ type: 'deleted', key }),
+        async (store, tx) => {
+          if (await store.standing(key))
+            return { ok: false, status: 400, reason: 'The item is not in the recycle bin' }
+          const name = (await new NodeRepository(tx).byKey(key))?.text ?? null
+          await first?.(tx, key)
+          const gone = found(await store.remove(key), 'The item could not be found.')
+          return gone.ok ? { ...gone, name } : gone
+        },
+        ({ name }) => ({ type: 'deleted', key, name }),
         ['bin'],
         { key, act: removing },
       ),

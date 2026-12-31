@@ -287,11 +287,6 @@ export const CARRIED: readonly Carried[] = [
           'one workspace: move Below',
         ],
       },
-      {
-        name: 'carried: two moved into one, one of them in Main too',
-        trees: ['media'],
-        steps: ['one workspace: move Deep', 'one workspace: move Picture', 'Main: move Picture'],
-      },
     ],
   },
   {

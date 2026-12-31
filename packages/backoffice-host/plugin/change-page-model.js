@@ -138,6 +138,21 @@ function linkOf(item, { user, waits }) {
     : undefined
 }
 
+/**
+ * Where its page leads back to: the item it was opened from, where it is one it changes.
+ *
+ * @param {any} change
+ * @param {string} [from] the item's key
+ */
+export function backTo(change, from) {
+  const item = itemsOf(change ?? {}).find(
+    ({ key }) => from && key?.toLowerCase() === from.toLowerCase(),
+  )
+  return item?.name && OPENS[item.kind]
+    ? { label: `Back to ${item.name}`, path: `${OPENS[item.kind]}${item.key}` }
+    : undefined
+}
+
 const NOUN = { media: 'A media item', element: 'A Library item' }
 
 /**

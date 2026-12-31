@@ -25,6 +25,7 @@ import {
   type NodeRow,
   type WorkspaceScope,
 } from '@crombolo/data'
+import { goesAtOf } from './bin-expiry.ts'
 import { type PathKind, schemaLookup, shorthandReader } from './seed/index.ts'
 
 const OBJECT_TYPES: Record<PathKind, string> = {
@@ -319,6 +320,8 @@ export interface BinItem {
   from: { key: string | null; path: string | null; gone: boolean }
   /** Story 1041: what it would come back without; absent where nothing. */
   lacks?: BinLacks
+  /** Story 1152: when it goes by itself; null where nothing does. */
+  goesAt: string | null
 }
 
 /** What a hosted site says that lists and restores the Library's recycle bin. */
@@ -354,7 +357,6 @@ async function foldersInBin(db: Db) {
   return { items, binned: await folders.binned(items.map((node) => node.id)) }
 }
 
-/** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
 /** Story 1150: why one that went to the bin with something else isn't restored by itself, for whoever sees that bin. */
 export async function wentWith(
   db: Db,
@@ -373,9 +375,16 @@ export async function wentWith(
   return says ? { kind, says } : undefined
 }
 
+/** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
 export async function binItems(
   db: Db,
-  options: { kinds?: readonly BinKind[]; olderThanDays?: number; now?: number } = {},
+  options: {
+    kinds?: readonly BinKind[]
+    olderThanDays?: number
+    now?: number
+    /** The site's own, for when each goes. */
+    recycleBinDays?: number
+  } = {},
 ): Promise<BinItem[]> {
   const kinds = options.kinds ?? BIN_KINDS
   const cutoff =
@@ -383,6 +392,7 @@ export async function binItems(
       ? undefined
       : (options.now ?? Date.now()) - options.olderThanDays * 86_400_000
   const nodes = new NodeRepository(db)
+  const goesAt = await goesAtOf(db, options.recycleBinDays ?? 0)
   const items: BinItem[] = []
   for (const kind of kinds) {
     const repo = await documents(db, BIN_ITEMS[kind])
@@ -435,6 +445,7 @@ export async function binItems(
         trashedAt: trashedAt?.toISOString() ?? null,
         by: trashers.get(node.key) ?? null,
         from,
+        goesAt: goesAt(trashedAt),
         ...(lacks.has(node.key) ? { lacks: lacks.get(node.key) as BinLacks } : {}),
       })
     }

@@ -558,6 +558,7 @@ export function createRemote(options: RemoteOptions): Remote {
   const undo = options.operations
     ? createUndoRoutes({
         db,
+        recycleBinDays: options.config.recycleBinDays,
         operations: options.operations,
         problem,
         levelRefusal: () =>

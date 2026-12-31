@@ -14,7 +14,23 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
+  **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
+
+  *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
+
 ### Changes and workspaces
+
+- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
+  - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
+  - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.
+  - `crombolo recycle-bin list` says when each goes. *Delete* and *Empty* work as before.
+
+  No migration and no new command. `docs/changes.md`, "What goes from the recycle bin by itself".
+
+  *Upgrading:*
+  - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
+  - Another site counts its own days, from its own upgrade.
 
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
@@ -211,7 +227,8 @@ point at `docs/stories/`.
 - **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
   In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
 
-- **What one change deleted and a later one restored is in its place on the other site (1164).** Among A, B, C and D, B was deleted by one change and restored by another, which puts it last. Staged on a second site in one workspace, the two left B where it had been there: A, B, C, D and not A, C, D, B. Both sites have the same order now, for pages and media.
+- **What one change deleted and a later one restored is in its place on the other site (1164).** B was deleted by one change and restored by another. Staged on a second site in one workspace, the two left B where it had been there, not where it was put. Both sites have the same order now, for pages and media.
+- **A change staged after another order keeps that order (1164).** One change put pages in another order, and a later one made or restored a page beside them. Staged in one workspace, the second put them back in Main's order. A second change of the order was refused, as if somebody had put them in order there. All three are taken as they were made now, for pages and media. An order you gave in that workspace yourself is a conflict now, not written over.
   No migration and no new command. `docs/changes.md`.
 
 - **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
@@ -236,6 +253,23 @@ point at `docs/stories/`.
   - A folder where a type's file should go is refused by its name. It was an error with no reason.
 
   No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
+  *Upgrading:* nothing to do.
+
+- **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
+  - A page in several languages asks which.
+  - Someone who may not publish the page is offered neither, unless a workflow approves it for them.
+  - *In workspaces*, at the top of a page, a media item or a Library item, takes the place of the line about drafts. It lists every workspace and change that changes the item, what each does to it, whose it is and its time. One left for more than a week is listed too.
+  - `crombolo workspace list --page` says what each does and its time.
+  - `GET workspaces/touched/{item}` has `does`, `state`, `stands` and `goLive` on each.
+
+  No migration and no new command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same. `docs/workspaces.md`, "Main in the back office".
+
+- **A publish leaves alone what Main and the workspace agree on (1141).** An item moved to the same place in both keeps the place among the others that Main gave it, where the publish put it last.
+  - A workspace that put items in order is published though Main has deleted one of them since. The rest take the order given, and that one stays in the recycle bin. The publish was refused before. One the workspace also changed is still asked about.
+  - Moving a page to another workspace is refused where other pages were moved into it, and names them. Those moves were dropped before, unsaid. The refusal for a page with pages below it names them too.
+
+  No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do.
 

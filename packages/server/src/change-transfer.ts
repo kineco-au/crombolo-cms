@@ -3465,9 +3465,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (!held.includes(key)) held.push(key)
           return held
         }
-        const found = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
-          normaliseUuid(n.key),
-        )
+        const found = (await inTheirOrder(here, page.parentKey)).map((n) => normaliseUuid(n.key))
         orders.set(slot(page), found)
         return found
       },
@@ -4086,6 +4084,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
+  /** A parent's children, each at the place an order staged before gives it (story 1164). */
+  async function inTheirOrder(
+    here: DocumentRepository,
+    parentKey: string | null,
+  ): Promise<NodeRow[]> {
+    const { items } = await here.children(parentKey, 0, 10_000)
+    const placed = await here.placedChildren(parentKey)
+    const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
+    return items
+      .map((item) => ({ ...item, sortOrder: at.get(item.id) ?? item.sortOrder }))
+      .sort((a, b) => a.treeGroup - b.treeGroup || a.sortOrder - b.sortOrder)
+  }
+
   /**
    * Story 425: a page a change made or moved, put where it stood among its parent's
    * children there: after the nearest one before it that this site has, else before the
@@ -4111,7 +4122,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (leavesBin) {
       const after = next[next.indexOf(key) + 1]
       if (after === undefined) return
-      const beside = (await here.children(page.parentKey, 0, 10_000)).items
+      const beside = await inTheirOrder(here, page.parentKey)
       const sortOrder = beside.find((n) => normaliseUuid(n.key) === after)?.sortOrder
       if (sortOrder === undefined) return
       await here.move(page.key, page.parentKey, { keepNames: true, sortOrder })
@@ -4144,7 +4155,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const here = repo(kind, workspace.id)
     const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
     if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
-    const now = (await here.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
+    const now = (await inTheirOrder(here, parentKey)).map((n) => normaliseUuid(n.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
     const both = new Set(now.filter((k) => found.has(k)))

@@ -71,6 +71,8 @@ export type PublishingAnswer =
       takes: Place[]
       warnings: string[]
       dryRun?: true
+      /** Story 1118: the change made of it, with `asChange`, which is not published yet. */
+      change?: Place
     }
   | {
       /** Story 788: a workspace goes live at `at`, all of it. */
@@ -122,6 +124,8 @@ export interface PublishingAsked {
   note: string | null
   withoutApproval: string | undefined
   dryRun: boolean
+  /** Story 1118: a page of Main taken down or brought back in a change with no workspace. */
+  asChange: boolean
   /** The command line's `--to-main`: a page a workflow covers is refused, not sent. */
   ifCovered: 'send' | 'refuse'
   accept: string[]
@@ -154,6 +158,9 @@ export function publishingAsked(
     return 'A workspace is not taken down at a time: leave out unpublishAt.'
   if (publishAt === 'invalid') return 'Give the time as an ISO date and time.'
   if (publishAt && publishAt.getTime() <= now) return 'Pick a time in the future.'
+  const asChange = body.asChange === true
+  if (asChange && !((action === 'unpublish' || action === 'bring-back') && page && !values))
+    return 'A change is made of taking a page down or bringing it back.'
   const into = body.into as Record<string, unknown> | undefined
   const workspace = typeof body.workspace === 'string' ? body.workspace : null
   if (action === 'workspace' && (!workspace || !UUID.test(workspace)))
@@ -183,6 +190,7 @@ export function publishingAsked(
     note: typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null,
     withoutApproval,
     dryRun: body.dryRun === true,
+    asChange,
     ifCovered: body.ifCovered === 'refuse' ? 'refuse' : 'send',
     accept: Array.isArray(body.accept)
       ? body.accept.filter((a): a is string => typeof a === 'string')
@@ -246,6 +254,12 @@ export interface PublishingDeps {
   usable(key: string, principal: Principal, whole?: boolean): Promise<Workspace | string>
   open(name: string, principal: Principal): Promise<Workspace>
   discard(workspace: Workspace, principal: Principal): Promise<void>
+  /** Story 1118: `work` done as one change with no workspace; none is left where it is refused. */
+  asChange(
+    name: string,
+    principal: Principal,
+    work: (workspace: Workspace) => Promise<PublishingAnswer>,
+  ): Promise<{ value: PublishingAnswer; change?: Workspace }>
   /** The merge route's answer, as its status and body. */
   merge(
     workspace: Workspace,
@@ -353,6 +367,8 @@ const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
 const BRING_BACK_IN_MAIN = 'A page is brought back in a workspace. In Main, publish it.'
 
 const NO_PAGE = 'There is no such page.'
+const LIVE_ALREADY = 'This page is live already.'
+const NOT_LIVE = 'This page is not live.'
 const NOT_YOURS = 'You may not do that to this page.'
 const GONE_TO_BRING_BACK = 'It is not here any more. It was deleted, or what it was in was.'
 
@@ -603,12 +619,44 @@ export function createPublishing(deps: PublishingDeps) {
   /** The workflow covering the work in Main, if one does. */
   const coveredBy = async (writes: CoveredWrite[]) => coveredInMain(db, writes)
 
+  /** Story 1118: a page of Main taken down or brought back in a change of its own, named after it. */
+  async function madeAsChange(
+    principal: Principal,
+    action: 'unpublish' | 'bring-back',
+    asked: PublishingAsked & { page: string },
+  ): Promise<PublishingAnswer> {
+    const refusal = deps.workspacesRefusal(principal)
+    if (refusal) return refusedAnswer([refusal], 'check')
+    const binned = await inBinWords(principal, asked.page)
+    if (binned) return refusedAnswer([binned], 'check', { kind: 'conflict' })
+    const [page] = (await targetsOf(asked.page, false)) ?? []
+    if (!page || !(await opens(principal, page.node)))
+      return refusedAnswer([NO_PAGE], 'check', { kind: 'notFound' })
+    const stands = (await new DocumentRepository(db).liveInMain([page.node.id])).get(page.node.id)
+    const named = new Set(asked.cultures?.map((culture) => culture.toLowerCase()))
+    const parts = stands?.cultures.filter(
+      ({ culture }) => named.size === 0 || named.has(culture.toLowerCase()),
+    )
+    const live = action === 'unpublish'
+    if (!(parts?.length ? parts : [{ live: stands?.live }]).some((part) => part.live === live))
+      return refusedAnswer([live ? NOT_LIVE : LIVE_ALREADY], 'check', { kind: 'conflict' })
+    const { value, change } = await deps.asChange(page.name, principal, (workspace) =>
+      inWorkspace(principal, action, asked, workspace, true),
+    )
+    return value.outcome === 'done' && change
+      ? { ...value, workspace: null, change: { key: change.key, name: change.name } }
+      : value
+  }
+
   async function pageAction(
     principal: Principal,
     action: Exclude<PublishingAction, 'workspace'>,
     asked: PublishingAsked,
     callerWorkspace: string | null,
   ): Promise<PublishingAnswer> {
+    const { page: ofMain } = asked
+    if (asked.asChange && ofMain !== null && (action === 'unpublish' || action === 'bring-back'))
+      return madeAsChange(principal, action, { ...asked, page: ofMain })
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     // In the caller's workspace (or the one a draft is saved into), the work is held there.
     const intoKey =

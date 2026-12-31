@@ -99,6 +99,7 @@ import {
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
   folderStands,
+  foldersBackInBin,
   foldersRemade,
   foldersTaken,
   isFolderRow,
@@ -619,7 +620,9 @@ export async function readUndo(
   }
   const taken = await foldersTaken(db, rows, (key) => {
     const was = parsed<DocumentAggregate>(kept.get(key)?.before ?? null)
-    return was ? { parentKey: was.parentKey, name: nameOfDocument(was) } : undefined
+    return was
+      ? { parentKey: was.parentKey, name: nameOfDocument(was), inBin: was.isTrashed }
+      : undefined
   })
   const removed = belowIn(all)
   const tops = pages.flatMap(({ key, kind, remake }) =>
@@ -1545,6 +1548,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         if (wentWith) continue
         await settled.ofKind(kind).moveToRecycleBin(key, { accessChecked: true })
       }
+      await foldersBackInBin(tx, undo.folders)
       for (const { key, kind, binnedIn } of undo.pages)
         if (binnedIn) await settled.ofKind(kind).backInBin(key, binnedIn)
       const out = undo.pages.filter((page) => page.wentWith && !page.remake)

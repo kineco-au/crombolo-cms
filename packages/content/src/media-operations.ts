@@ -207,7 +207,9 @@ export function mediaAuditEntryFor(event: MediaEvent, actor: MediaActor) {
         ? `A member${actor.via ? `, through ${actor.via}` : ''} (${actor.member.key})`
         : event.type === 'moved' && event.fromBin
           ? MOVED_OUT_OF_BIN
-          : null,
+          : actor.kind === 'system'
+            ? (actor.note ?? null)
+            : null,
     ...(event.type === 'moved' ? { movedFrom: movedFrom(event) } : {}),
   }
 }
@@ -929,7 +931,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       permanently = false,
       whole = true,
       deleted = [],
-    }: { permanently?: boolean; whole?: boolean; deleted?: string[] } = {},
+      first: before,
+      each = false,
+    }: {
+      permanently?: boolean
+      whole?: boolean
+      deleted?: string[]
+      first?: (tx: Db, key: string) => Promise<void>
+      each?: boolean
+    } = {},
   ): Promise<string[]> => {
     const total = await branchSize(roots, true)
     const keys: string[] = []
@@ -944,6 +954,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
             const now = await tx.nodes.byId(root.id)
             if (!now?.trashed) return { root, rows: [], last: false, paths: [], kept: [] }
             if (first) {
+              await before?.(txDb, now.key)
               const binned = await changeThatBinned(txDb, tx.nodes, now)
               if (binned) await keepBelowInBin(txDb, tx, now)
               const undone = (await undoable(actor, tx, txDb, [now], true)).has(now.id)
@@ -974,7 +985,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           },
           ({ root, last }): MediaEvent[] =>
             last
-              ? [{ type: 'deleted', key: root.key, name: root.text ?? null, fromBin: true }]
+              ? [{ type: 'deleted', key: root.key, name: root.text ?? null, fromBin: !each }]
               : [],
           ({ root }) => branches([root]),
         )
@@ -1471,7 +1482,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     async deleteFromBin(
       actor: MediaActor,
       keys: readonly string[],
-      { permanently = false }: { permanently?: boolean } = {},
+      {
+        permanently = false,
+        first,
+        each = false,
+      }: {
+        permanently?: boolean
+        /** Asked of each under the lock, before anything of it goes: what it throws leaves it. */
+        first?: (tx: Db, key: string) => Promise<void>
+        /** Webhooks are told of each, as of one deleted by itself. */
+        each?: boolean
+      } = {},
     ): Promise<Result<{ deleted: string[] }> | (Refusal & { deleted: string[] })> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       await finishDeleting()
@@ -1487,7 +1508,13 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       // Each is deleted for good as it goes: one refused says which went before it.
       const deleted: string[] = []
       try {
-        await emptyInChunks(actor, found, async () => {}, { permanently, whole: false, deleted })
+        await emptyInChunks(actor, found, async () => {}, {
+          permanently,
+          whole: false,
+          deleted,
+          each,
+          ...(first ? { first } : {}),
+        })
         return { ok: true, deleted }
       } catch (error) {
         const refusal: Refusal & { deleted: string[] } = {

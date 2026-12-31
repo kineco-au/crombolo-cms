@@ -18414,7 +18414,7 @@
     },
     {
       "name": "recycle-bin list",
-      "description": "list what is in the recycle bin: name, when, by whom, and where it came from",
+      "description": "list what is in the recycle bin: name, when, by whom, where it came from and when it goes",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -18441,6 +18441,12 @@
                 "name": "trashedAt",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "goesAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when it is deleted by itself, unless something keeps it; null where nothing is, or on a site before 0.118.0"
               },
               {
                 "name": "by",
@@ -29313,6 +29319,22 @@
           }
         },
         {
+          "name": "recycleBin",
+          "type": "object",
+          "nullable": true,
+          "description": "what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)",
+          "fields": [
+            {
+              "name": "items",
+              "type": "integer"
+            },
+            {
+              "name": "from",
+              "type": "string"
+            }
+          ]
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -34291,7 +34313,7 @@
         {
           "name": "mine",
           "type": "array",
-          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page",
+          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned`, `does`, what it does to the page, `state`, `goLive.at` when it has a time, and `at`, when it last changed the page",
           "items": {
             "type": "object"
           }
@@ -34299,7 +34321,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
+          "description": "with --page: who else changes it, each `owner`, `does`, `state`, `goLive.at` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }

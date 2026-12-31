@@ -112,7 +112,7 @@ A page taken down in one language is unpublished, and one to be put up again is 
   *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
 - **A new item** has no link until the change is published, as it isn't in Main to be opened.
 
-**What leads there:** a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
+**What leads there:** *Publish…* and *Unpublish…* on a page in Main, and *Open* under *In workspaces* on an item (story 1118), which add `&from=<key>`, so that the way back is to that item; a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
 (`section/content/workspaces?view=published&change=<id>`) and a staged one (`?workspace=<key>`) had before 0.118.0 lead there too.
 
 *Upgrades and imports* in Settings, what an upgrade or an import found, was named *Changes* until 0.118.0. Its old address leads to it.
@@ -689,6 +689,17 @@ A workspace holds no versions of Main's, so an undo there says *Back without its
 - **Publishes before 0.117.0 left the files where they were.** The first of those jobs finds them in the changes that deleted media, and keeps for the same time, from then on, those that no item, page, version or open workspace names.
 - **`crombolo recycle-bin empty --media --permanently`** deletes the files at once, and those still kept of media deleted before unless `--older-than` is given. *Changes* still lists the deletion; its undo is refused, *Not back, as its file was deleted for good*,
   as it is once the time is up. Erasing all that a change holds of an item is story `1036`.
+
+#### What goes from the recycle bin by itself (story 1152)
+
+Pages, media, Library items and Library folders go from the recycle bin once they have been there for 30 days, with what went there with them. `CROMBOLO_RECYCLE_BIN_DAYS` (`recycleBinDays`) sets the number; `0` turns it off. Another site that has a change of this one's counts its own days.
+
+- **From when:** the day it was deleted, or the day the site first ran with this on, where that is later. Nothing goes sooner than that after an upgrade, or after it is turned off and on. The first server to start writes the day as `Crombolo.RecycleBin.ExpiresFrom` in `key_value`, and one that starts with it off removes it.
+- **The change that deleted it** can still be undone, as after the bin is emptied. What is in no change, as media moved there by hand, is kept in a change of the run's own, *Removed from the recycle bin after 30 days*, made by nobody. Its undo puts it back in the bin. The files of media are kept `CROMBOLO_DELETED_MEDIA_DAYS` from the day it goes.
+- **What stays past its days:** what an open or scheduled change restores (story `1151`), what the site needs, such as a sign-in page, and what an extension protects. It is asked again every hour, and the log says each reason once.
+- **An open workspace that changed it** is asked at its publish, as when the bin is emptied.
+- **Who hears of it:** the audit log has each deletion with *Removed from the recycle bin after 30 days*, by nobody. Webhooks are told of each item deleted, not of the bin emptied.
+- **Several servers:** one has the turn at a time (`Crombolo.RecycleBin.Expiring`), for ten minutes unless it says it is still there. Each item goes in a transaction of its own that asks again whether it is due, so a server that stops leaves whole items, and the next goes on. A large media folder goes in parts, as when the bin is emptied, and the next run finishes one left part-way.
 
 #### Below what went to the recycle bin (story 934)
 

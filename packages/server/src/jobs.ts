@@ -25,6 +25,7 @@ import {
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { auditRetainedSince } from './adapters/audit.ts'
+import type { BinExpired, BinExpiry } from './bin-expiry.ts'
 import type { ContentDispatcher } from './content-dispatch.ts'
 import type {
   ContentNotificationRunner,
@@ -86,6 +87,8 @@ export interface JobsOptions {
   extensionActivityDays?: number
   /** Story 943: the files of deleted media, and what finishes a deletion that was cut short. */
   deletedMedia?: DeletedMedia & { finish(): Promise<void> }
+  /** Story 1152: what has been in the recycle bin for its days goes. */
+  recycleBin?: Pick<BinExpiry, 'run'>
   /** Content notifications (story 045): queued by changes, sent here. Absent without e-mail. */
   contentNotifications?: ContentNotificationRunner
   contentNotificationsMs?: number
@@ -114,6 +117,8 @@ export interface BackgroundJobs {
   runActivityRetention(now?: Date): Promise<number>
   /** Runs whether or not the hourly job is enabled; the policy decides what goes. */
   runVersionCleanup(now?: Date): Promise<{ nodes: number; versionsDeleted: number }>
+  /** Deletes what has been in the recycle bin for its days (story 1152). */
+  runBinExpiry(now?: Date): Promise<BinExpired>
   start(): void
   /**
    * Disarms the timers, then waits for a run already going to finish, so a
@@ -220,6 +225,11 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     // Story 450: a File's upload goes with the last version naming it.
     if (options.mediaFiles) await removeUnnamedFileObjects(options.db, options.mediaFiles.store)
     return done
+  }
+
+  let stopping = false
+  async function runBinExpiryUntraced(now = new Date()): Promise<BinExpired> {
+    return (await options.recycleBin?.run(now, () => stopping)) ?? { deleted: [], passed: [] }
   }
 
   /** The later of the time asked for and now: what was queued a moment ago is due too. */
@@ -342,10 +352,12 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     runActivityRetentionUntraced,
   )
   const runVersionCleanup = tracedJob('version cleanup', runVersionCleanupUntraced)
+  const runBinExpiry = tracedJob('recycle bin', runBinExpiryUntraced)
   const runWebhooks = tracedJob('webhooks', runWebhooksUntraced)
 
   return {
     runVersionCleanup,
+    runBinExpiry,
     runAuditRetention,
     runSearchesRetention,
     runActivityRetention,
@@ -363,6 +375,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       kicked.unref()
     },
     start() {
+      stopping = false
       // The queue is shared, so this also picks up what other nodes wrote.
       const searchTimer = setInterval(indexQuietly, options.searchIndexingMs ?? 5_000)
       searchTimer.unref()
@@ -410,6 +423,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       hourly(() => giveHandles(options.db))
       const { deletedMedia } = options
       if (deletedMedia) hourly(() => clearDeletedMedia(deletedMedia))
+      if (options.recycleBin) hourly(runBinExpiry)
       const files = options.mediaFiles
       if (files) {
         hourly(() => files.cleanupExpired())
@@ -417,6 +431,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       }
     },
     async stop() {
+      stopping = true
       for (const timer of timers.splice(0)) clearInterval(timer)
       if (kicked) clearTimeout(kicked)
       kicked = undefined

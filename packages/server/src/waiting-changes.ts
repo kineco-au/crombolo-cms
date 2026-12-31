@@ -33,9 +33,9 @@ export type WaitingState = (typeof WAITING_STATES)[number]
 /** Story 1149: how a change stands, as a list says it: its state, and what it waits for. */
 export type ChangeStands = ChangeState | 'staged' | 'waiting' | 'approved' | 'cannot-publish'
 
-const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
+export const timeOf = (workspace: Workspace) => workspace.release?.goLive ?? workspace.goLive
 
-const standsOf = (workspace: Workspace): ChangeStands => {
+export const standsOf = (workspace: Workspace): ChangeStands => {
   const state = changeStateOf(workspace)
   if (state === 'scheduled')
     return workspace.goLive?.reason && !workspace.release ? 'cannot-publish' : state

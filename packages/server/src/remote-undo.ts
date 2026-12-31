@@ -50,6 +50,8 @@ interface Problem {
 
 export interface UndoRouteOptions {
   db: Db
+  /** The site's own, for when each item of the bin goes (story 1152). */
+  recycleBinDays: number
   operations: {
     documents: DocumentOperations
     media: MediaOperations
@@ -517,6 +519,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         items: await binItems(db, {
           kinds,
           ...(days !== null ? { olderThanDays: Number(days) } : {}),
+          recycleBinDays: options.recycleBinDays,
         }),
       })
     }),

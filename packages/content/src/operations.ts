@@ -1892,7 +1892,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async deleteFromBin(
       actor: Actor,
       keys: readonly string[],
-      many: { dryRun?: boolean } = {},
+      many: {
+        dryRun?: boolean
+        /** Asked of each under the lock, before anything goes: what it throws leaves them all. */
+        first?: (tx: Db, key: string) => Promise<void>
+      } = {},
     ): Promise<Result<{ deleted: number }>> {
       if (workspace !== undefined)
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
@@ -1914,6 +1918,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             const now = await tx.nodes.byKeys(found.map((node) => node.key))
             if (now.length < found.length || now.some((node) => !node.trashed)) throw new NotInBin()
             await assertOut(tx, txDb, actor, keys, 'remove')
+            for (const node of now) await many.first?.(txDb, node.key)
             return deleteTogether(tx, now)
           },
           (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),

@@ -413,9 +413,17 @@ describe(`who may act on a change with no workspace (${dialectUnderTest})`, () =
     expect([items, mine]).toEqual([[], []])
     for (const one of changes) {
       expect(Object.keys(one).sort()).toEqual(
-        ['at', 'does', 'mine', 'owner', 'state', ...(one.goLive ? ['goLive'] : [])].sort(),
+        [
+          'at',
+          'does',
+          'mine',
+          'owner',
+          'stands',
+          'state',
+          ...(one.goLive ? ['goLive'] : []),
+        ].sort(),
       )
-      expect(one).toMatchObject({ mine: false, does: ['change', 'publish'] })
+      expect(one).toMatchObject({ mine: false, does: 'edited' })
     }
     expect(changes.map((one) => one.goLive !== undefined).sort()).toEqual([false, true])
     const waiting = await writer.json<{ items: unknown[] }>(`${API}/changes?state=open`)
