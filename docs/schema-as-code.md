@@ -1330,6 +1330,12 @@ environment, and a language removed each say what goes, "12 pages lose their sub
 (story `842`): how many of the pages the workspace makes, edits, deletes, moves or takes down, each counted once. The plan's
 item has the numbers: `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems`.
 
+Where a form has entries, a field of it removed or renamed says how many have an answer to it that isn't blank, "3 entries
+have an answer to it", and its type how many "were sent with it" (story `1244`, `entriesWords`). It takes the place of "No
+pages", and follows what is said of pages where there are some. The item's number is `entries`. It is told to whoever
+publishes or approves, whether or not they may open the entries; nothing else of an entry is. Entries marked as spam count.
+An entry sent after the loss was accepted doesn't ask for it again.
+
 - An item counts once, however many languages or blocks hold the value. A value in a block, at any depth, counts
   for the page, media item, member or Library item whose value holds the block.
 - They are Main's items as they are before the publish: those the same change deletes count, and so do those in

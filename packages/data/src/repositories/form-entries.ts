@@ -502,6 +502,26 @@ export class FormEntryRepository {
     return [...forms.values()].sort((a, b) => a.formAlias.localeCompare(b.formAlias))
   }
 
+  /** How many entries of these forms there are, or of those with an answer to a field that isn't blank. */
+  async countOver(formKeys: readonly string[], field?: string): Promise<number> {
+    if (formKeys.length === 0) return 0
+    const row = await this.#db.q
+      .selectFrom('form_entry as e')
+      .select(sql<number>`count(*)`.as('n'))
+      .where('e.form_key', 'in', [...formKeys])
+      .$if(field !== undefined, (q) =>
+        q.where('e.id', 'in', (eb) =>
+          eb
+            .selectFrom('form_entry_value as v')
+            .select('v.entry_id')
+            .where((v) => v(v.fn('lower', ['v.field_alias']), '=', (field as string).toLowerCase()))
+            .where('v.value', '<>', ''),
+        ),
+      )
+      .executeTakeFirst()
+    return Number(row?.n ?? 0)
+  }
+
   /** The fields a form's entries hold an answer to, whether or not it still has them. */
   async fields(formKey: string): Promise<string[]> {
     const rows = await this.#db.q

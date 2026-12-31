@@ -259,6 +259,8 @@ export interface ToAccept {
   members?: number
   libraryItems?: number
   liveLibraryItems?: number
+  /** Story 1244: the form entries with an answer to the field, or sent with the type. */
+  entries?: number
 }
 
 const counted = (name: string, description: string) =>
@@ -312,6 +314,10 @@ export const toAcceptField = {
       counted('members', 'the members it affects'),
       counted('libraryItems', 'the Library items it affects'),
       counted('liveLibraryItems', 'how many of them are live'),
+      counted(
+        'entries',
+        "the form entries with an answer to the field, or sent with the form's type",
+      ),
     ],
   },
   description: 'each thing to accept as it is published (story 832), by its id or kind',
@@ -343,6 +349,7 @@ export function toAcceptOf(plan: AcceptPlan): ToAccept[] {
         ...(asked(item.id)?.accept ? { accept: asked(item.id)?.accept } : {}),
         ...(item.title === undefined ? {} : { title: item.title }),
         ...(item.loses === undefined ? {} : { loses: item.loses }),
+        ...(item.entries === undefined ? {} : { entries: item.entries }),
         ...(item.does === undefined ? {} : { does: item.does }),
         ...(item.pages === undefined
           ? {}

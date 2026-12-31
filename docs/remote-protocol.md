@@ -867,7 +867,7 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
   they may open it.
 - **Sent again.** What is not made twice, moved from where it no longer is, or renamed may be sent
   again after a lost connection. One that names an item by a path or label the change itself takes
-  away may not: look first. A slow one may go 30 seconds without sending anything, and goes on at
+  away may not: look first. A slow one sends nothing until it is done, and goes on at
   the site if its connection closes.
 - **`publishing/{action}`** is the request the back office publishes with, by the page's key from `content-items/{page}`. CI is
   refused each but `workspace`.
@@ -1813,7 +1813,7 @@ level is `content`:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832) |
+| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832). One that renames or removes a field of a form with entries, or its type, has `entries` (story 1244) |
 | `POST <api>/environments/{id}/workspaces/{key}/publish` `{ accept?, rehearse? }` | publishes it, all or nothing: `{ published, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a
@@ -1993,8 +1993,8 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   Any other page it leaves has `rule`, null for everyone, for a site that has to make it. A page or blueprint that isn't here and has neither is a conflict, and isn't made. `rules` is taken only for a page that is deleted here too.
   The stage and `check` answers list them: `rules: [{ key, name, open }]`, `open` where the page is for everyone since. A name the caller may not see is *A page you may not open*.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
-- **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the publish
-  and its preview (`workspaces/{key}/publish`) may go 30 seconds without sending anything. A caller
+- **A slow answer** (stories 607, 1237): a request sends nothing until it is done, which for a large change
+  takes minutes. The site waits up to an hour with it, once it knows who asks; what is between may not. A caller
   whose connection closes first cannot tell whether a staging or a publish finished: it goes on at
   the site, so look at `workspaces` or `changes` before sending it again.
 - **An extension's version** (story 462, [changes](changes.md#an-extensions-version-story-462)):

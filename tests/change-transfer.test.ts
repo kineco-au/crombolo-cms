@@ -5547,4 +5547,62 @@ export const note = blockType({
       '"Bin picture": "Picture" is still used here by "Draft" in another workspace, so it is not deleted.',
     )
   }, 60_000)
+  const plainPic = PIC.replaceAll('-', '')
+  const FORMS = [PIC, PIC.toUpperCase(), plainPic, plainPic.toUpperCase()]
+  const BOTH = [
+    ['a page', 'document'],
+    ['a media item', 'media'],
+    ['a Library item', 'element'],
+  ] as const
+  for (const [what, kind] of BOTH)
+    test(`${what} is found in use by its key in either form, short or long (story 1213)`, async () => {
+      const made = {
+        files: NOTE,
+        pageType: PAGE_TS.replace('pageType, textstring', 'pageType, textarea, textstring').replace(
+          'intro: { type: textstring',
+          'intro: { type: textarea',
+        ),
+      }
+      const [source, target] = [await site(made), await siteBeside(made)]
+      for (const s of [source, target])
+        if (kind === 'document') await s.page('Picture', { title: 'Picture' }, { key: PIC })
+        else if (kind === 'element') await makeNote(s, PIC, 'Picture')
+        else
+          await ok(s, 'POST', 'media', {
+            id: PIC,
+            mediaType: { id: 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d' },
+            parent: null,
+            values: [],
+            variants: [{ culture: null, segment: null, name: 'Picture' }],
+          })
+      const change = await does(source, 'Bin picture', (w) =>
+        ok(source, 'PUT', `${kind}/${PIC}/move-to-recycle-bin`, undefined, w),
+      )
+      const found: string[] = []
+      const wanted: string[] = []
+      for (const place of ['Main', 'a workspace'])
+        for (const field of ['title', 'intro'])
+          for (const form of FORMS) {
+            const name = `${place} ${field} ${form}`
+            const value = { [field]: `umb://${kind}/${form}` }
+            const there = place === 'Main' ? undefined : (await target.opened(name)).key
+            const user = await target.page(
+              'User',
+              { title: 'User', ...value },
+              there ? { workspace: there } : {},
+            )
+            const kept = await stageOn(target, change)
+            const within = there ? ' in another workspace' : ''
+            wanted.push(
+              `${name}: "Bin picture": "Picture" is still used here by "User"${within}, so it is not deleted.`,
+            )
+            found.push(`${name}: ${kept.says}`)
+            for (const w of [kept.workspace, there])
+              if (w)
+                expect((await target.send('DELETE', `${WORKSPACES}/${w}`)).status).toBeLessThan(300)
+            if (!there) await ok(target, 'PUT', `document/${user}/move-to-recycle-bin`, {})
+          }
+      expect(found).toEqual(wanted)
+      await takes(target, change)
+    }, 120_000)
 })

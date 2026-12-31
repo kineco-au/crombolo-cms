@@ -43,6 +43,8 @@ An undo of a publish, and several workspaces published together, go the same way
 
 After `1097`. It touches the publish that `1087` to `1090` read, so it isn't built beside them.
 
+**Approved by the maintainer, 2026-12-31:** “The files of an earlier change are still being put in place on the site’s server, so nothing was changed. The site tries again every minute.”
+
 ## Acceptance criteria
 
 - [x] A file that can't be written, on a full disk or one the server may not write, fails the publish with nothing changed, in the words it has now. The tests of `1000` pass, changed only where they name the order. *(`publish-whole-or-nothing`, `prepared-files`. Since `1220`’s merge a publish names a file above in the way as it is planned, so the refusal while preparing is shown by an undo and by `prepared-files`; a full disk itself wasn't tried)*

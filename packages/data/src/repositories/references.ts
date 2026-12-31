@@ -41,6 +41,20 @@ function patterns(key: string): [string, string] {
   return [`%${dashed}%`, `%${dashed.replaceAll('-', '')}%`]
 }
 
+/** The values, kept ones and all, that name an item by its key in either spelling and any case. */
+export const valuesNaming = (db: Db, key: string) =>
+  db.q
+    .selectFrom('property_value as pv')
+    .innerJoin('node as n', 'n.id', 'pv.node_id')
+    .where((eb) =>
+      eb.or(
+        patterns(key).flatMap((mention) => [
+          eb(eb.fn<string>('lower', ['pv.varchar_value']), 'like', mention),
+          eb(eb.fn<string>('lower', ['pv.text_value']), 'like', mention),
+        ]),
+      ),
+    )
+
 export class ReferenceRepository {
   #db: Db
   #workspace: number | undefined
@@ -61,22 +75,10 @@ export class ReferenceRepository {
       return found
     }
     for (const key of keys) {
-      const [dashed, plain] = patterns(key)
-      const rows = await this.#db.q
-        .selectFrom('property_value as pv')
+      const rows = await valuesNaming(this.#db, key)
         .select('pv.node_id as id')
         .distinct()
         .where('pv.is_current', '=', this.#db.dialect.boolValue(true))
-        .where((eb) => {
-          const varchar = eb.fn<string>('lower', ['pv.varchar_value'])
-          const text = eb.fn<string>('lower', ['pv.text_value'])
-          return eb.or([
-            eb(varchar, 'like', dashed),
-            eb(text, 'like', dashed),
-            eb(varchar, 'like', plain),
-            eb(text, 'like', plain),
-          ])
-        })
         .execute()
       found.set(
         normaliseUuid(key),
@@ -88,16 +90,11 @@ export class ReferenceRepository {
 
   /** The items mentioning a key as the workspace has them: not one it deletes, nor another's. */
   async #referencingIn(workspace: number, key: string): Promise<number[]> {
-    const [dashed, plain] = patterns(key)
-    const values = () =>
-      this.#db.q
-        .selectFrom('property_value as pv')
-        .leftJoin('workspace_document as wd', (join) =>
-          join.onRef('wd.node_id', '=', 'pv.node_id').on('wd.workspace_id', '=', workspace),
-        )
     // Any it may use: a page it changed reads Main's values as they were when it began.
-    const rows = await values()
-      .innerJoin('node as n', 'n.id', 'pv.node_id')
+    const rows = await valuesNaming(this.#db, key)
+      .leftJoin('workspace_document as wd', (join) =>
+        join.onRef('wd.node_id', '=', 'pv.node_id').on('wd.workspace_id', '=', workspace),
+      )
       .select(['n.id', 'n.path', 'wd.node_id as changed'])
       .distinct()
       .where((eb) =>
@@ -111,14 +108,6 @@ export class ReferenceRepository {
             ]),
           ]),
         ]),
-      )
-      .where((eb) =>
-        eb.or(
-          [dashed, plain].flatMap((mention) => [
-            eb(eb.fn<string>('lower', ['pv.varchar_value']), 'like', mention),
-            eb(eb.fn<string>('lower', ['pv.text_value']), 'like', mention),
-          ]),
-        ),
       )
       .where((eb) =>
         eb.or([
@@ -144,9 +133,13 @@ export class ReferenceRepository {
     )
     const changed = here.flatMap((row) => (row.changed === null ? [] : [Number(row.id)]))
     const still = new Set<number>()
-    const mentions = [dashed, plain].map((mention) => mention.replaceAll('%', ''))
+    const mentions = patterns(key).map((mention) => mention.replaceAll('%', ''))
     for (const ids of inChunks(changed)) {
-      const all = await values()
+      const all = await this.#db.q
+        .selectFrom('property_value as pv')
+        .innerJoin('workspace_document as wd', (join) =>
+          join.onRef('wd.node_id', '=', 'pv.node_id').on('wd.workspace_id', '=', workspace),
+        )
         .select([
           'pv.node_id',
           'pv.property_type_id',
