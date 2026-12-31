@@ -1043,6 +1043,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | done | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | done | 1130, 1131 |
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
+| `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 
 
 ### Epic U — The Components tab
