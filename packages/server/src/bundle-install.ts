@@ -41,6 +41,7 @@ import {
   familyOf,
   holdingEveryItem,
   inBinAt,
+  LanguageRepository,
   LEFT_OUT_PREFIX,
   Locks,
   NodeRepository,
@@ -185,6 +186,7 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
+import { type MissingLanguage, missingLanguages } from './missing-languages.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
 import type { AskedOfRevert } from './revert-asked.ts'
 import {
@@ -212,7 +214,7 @@ import {
   requiresProblems,
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
-import type { LeftHere } from './sites-own.ts'
+import { type LeftHere, neededSaid } from './sites-own.ts'
 import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import {
@@ -665,6 +667,8 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
   left?: LeftHere[]
+  /** Story 946: the languages the file has and the site lacks, to add before it comes in. */
+  missingLanguages?: MissingLanguage[]
   /** Nothing outstanding: the bundle would import cleanly. */
   clean: boolean
   /** Story 490: media files here this bundle would replace, and those it may not. */
@@ -930,9 +934,14 @@ export async function checkBundleContent(
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
   const prepared = await transferOptions(db, config, read, input)
   const inBin = prepared.under?.trashed === true
-  const { carried: whole, left } = input.replace
+  const {
+    carried: whole,
+    left,
+    needed,
+  } = input.replace
     ? await replacingWith(db, config, read.carried)
-    : { carried: read.carried, left: [] }
+    : { carried: read.carried, left: [], needed: [] }
+  const lacked = input.withoutFiles || input.withoutSchema ? [] : neededSaid(needed, false)
   const found = await coveredOf(db, read.set, prepared.under, input.replace, {
     config,
     carried: whole,
@@ -1032,6 +1041,11 @@ export async function checkBundleContent(
     bundle.blobs.size > 0
       ? await planMedia(db, await mediaStoreFor(config), bundle)
       : { fresh: [], replaced: [], refused: [] }
+  const lacking = missingLanguages(
+    bundle.set.manifest.dependencies.schema.languages,
+    (await new LanguageRepository(db).all()).map(({ isoCode }) => isoCode),
+    bundle.carried.files.get('schema/languages.ts'),
+  )
   return {
     bundle: summarise(bundle),
     payloadDir: bundle.payloadDir,
@@ -1045,7 +1059,8 @@ export async function checkBundleContent(
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
     ...(left.length > 0 ? { left } : {}),
-    clean: check.outstanding.length === 0 && media.refused.length === 0,
+    ...(lacking.length > 0 ? { missingLanguages: lacking } : {}),
+    clean: check.outstanding.length === 0 && media.refused.length === 0 && lacked.length === 0,
     media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,
     covered,
@@ -1057,6 +1072,7 @@ export async function checkBundleContent(
     },
     problems: [
       ...prepared.problems,
+      ...lacked,
       ...(media.refused.length > 0 ? mediaRefusal(media.refused) : []),
     ],
   }
@@ -1325,8 +1341,12 @@ async function installBundleContentAs(
   const missing = requiresProblems(manifest, config.siteDir)
   if (missing.length > 0) return refuse(missing)
   let left: LeftHere[] = []
-  if (replace)
-    ({ carried, left } = await replacingWith(db, config, carried, input.firstContent === true))
+  if (replace) {
+    const taken = await replacingWith(db, config, carried, input.firstContent === true)
+    if (taken.needed.length > 0 && !input.withoutFiles && !input.withoutSchema)
+      return refuse(neededSaid(taken.needed, true))
+    ;({ carried, left } = taken)
+  }
   // Story 459: an extension's root and the keys it ships, before anything is written.
   const extension = bundle.package.bundleType === 'extension' ? bundle.package : undefined
   const shippedPages = set.nodes

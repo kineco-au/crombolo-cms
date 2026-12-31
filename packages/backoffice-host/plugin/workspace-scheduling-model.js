@@ -226,7 +226,7 @@ export const keptAsk = () => {
   return (listed, alone) => {
     const view = withAsk(listed, alone)
     const says = JSON.stringify([view?.mayAsk, view?.asks])
-    if (kept?.listed !== listed || kept.says !== says) kept = { listed, says, view }
+    if (!kept || kept.listed !== listed || kept.says !== says) kept = { listed, says, view }
     return kept.view
   }
 }

@@ -1166,13 +1166,14 @@ critical finding. The last run, for 1.0, also found no moderate or minor ones.
 
 ### Findings not fixed
 
-Two, neither in Crombolo's code nor the fork's. The sweep lets them through by rule and place
+Three, none in Crombolo's code nor the fork's. The sweep lets them through by rule, place and, where one is named, screen
 (`KNOWN` in `tests/browser/accessibility.sweep.ts`):
 
 | Rule | Where | Why it is not fixed here | Fix to offer upstream |
 | --- | --- | --- | --- |
 | `color-contrast` | `uui-input-lock`, a locked alias | drawn at 55% opacity by UUI's own input, from npm, not the fork: 4.48:1 in Light | to UUI |
 | `color-contrast` | `umb-code-editor`, High contrast only | the code editor's own colours for markup, 3.99:1 | to Umbraco |
+| `color-contrast` | *Choose* in `umb-input-entity-data`, a picker that is read only | it is disabled, and what can't be pressed needs no contrast; UUI draws a disabled button that has an address as a link without one, which nothing says is inactive: 1.63:1 in Light. Let through on the recycle bin's screens alone | `aria-disabled` on it, to UUI |
 
 ## Boot sequence the server must satisfy
 

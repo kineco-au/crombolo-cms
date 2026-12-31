@@ -51,10 +51,12 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     writeFileSync(file, ours)
     const other = await connect()
     closing.push(() => other.close())
-    /** The lock goes, and another server has it and writes the template. */
-    const lost = async () => {
+    /** The lock goes, and another server has it, and writes the template unless told not to. */
+    const lost = async (writes = true) => {
       expect(await closeLock(other, Locks.Schema)).toBe(1)
-      await other.locks.withLock(Locks.Schema, async () => writeFileSync(file, 'another server’s'))
+      await other.locks.withLock(Locks.Schema, async () => {
+        if (writes) writeFileSync(file, 'another server’s')
+      })
     }
     return {
       db: h.server.db as Db,
@@ -72,7 +74,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     'an import whose content is in takes the lock again, puts them in and is done',
     async () => {
       const { db, text, theirs, image, lost, brings } = await ready()
-      const done = await meanwhile('import:committed', lost, brings)
+      const done = await meanwhile('import:committed', () => lost(), brings)
       expect(done.runId).toBeString()
       expect([text(), image()]).toEqual([theirs, true])
       expect(await importsToFinish(db)).toEqual([])
@@ -130,16 +132,18 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
   onPostgres(
     'an undo of an import puts none back, says its content is, and is finished later',
     async () => {
-      const { db, config, text, ours, lost, brings } = await ready()
+      const { db, config, text, theirs, ours, lost, brings } = await ready()
       const { runId } = await brings()
       await expect(
-        meanwhile('revert:committed', lost, () =>
-          revertImport(db, config, runId as string, { nodeId: 'test', force: true }),
+        meanwhile(
+          'revert:committed',
+          () => lost(false),
+          () => revertImport(db, config, runId as string, { nodeId: 'test', force: true }),
         ),
       ).rejects.toThrow(
         /^Undoing the import \S+ was cut short: its content is back, and not all of its files\. The site finishes it/,
       )
-      expect(text()).toBe('another server’s')
+      expect(text()).toBe(theirs)
       expect(await revertsToFinish(db)).toHaveLength(1)
       expect(await finishReverts(db, config)).toHaveLength(1)
       expect(text()).toBe(ours)
@@ -181,40 +185,50 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
 })
 
 describe(`two publishes of one page (${dialectUnderTest}, story 1290)`, () => {
-  for (const lost of [false, true])
-    test.skipIf(lost && dialectUnderTest !== 'postgres')(
-      lost
-        ? 'the first loses its lock: it is refused, and the second is published'
-        : 'the first is slow: the second waits, and is refused with the conflict',
-      async () => {
-        const s = await site({ sqliteFile: 'site.sqlite' })
-        const beside = await another(s.root, join(s.root, 'site.sqlite'))
-        const memo = await s.page('note', 'Memo')
-        const spring = await s.workspace('Spring', [[memo, 'Spring']])
-        const summer = await s.workspace('Summer', [[memo, 'Summer']])
-        const db = s.admin.server.db as Db
-        const ended = Promise.withResolvers<void>()
-        let first = true
-        closing.push(
-          atStopPoints(async (at) => {
-            if (at !== 'publish:all-written' || !first) return
-            first = false
-            await ended.promise
-          }),
-        )
-        const publishing = s.merge(s.admin, spring)
-        while (first) await Bun.sleep(20)
-        if (lost) expect(await closeLock(db, Locks.MediaTree)).toBe(1)
-        const second = s.merge(beside, summer)
-        await Bun.sleep(1500)
-        ended.resolve()
-        const answers = [await publishing, await second]
-        const said = await Promise.all(answers.map((answer) => answer.text()))
-        expect(answers.map(({ status }) => status)).toEqual(lost ? [503, 200] : [200, 409])
-        expect(said[lost ? 0 : 1]).toContain(
-          lost ? 'This took too long, so nothing was changed' : 'Memo',
-        )
-      },
-      60_000,
+  /** Publishes one page from two workspaces, the first still writing when the second begins. */
+  const both = async (lost: boolean) => {
+    const s = await site({ sqliteFile: 'site.sqlite' })
+    // SQLite's wait stops the whole process, and here that is the first one's too.
+    const beside =
+      dialectUnderTest === 'postgres' ? await another(s.root, join(s.root, 'site.sqlite')) : s.admin
+    const memo = await s.page('note', 'Memo')
+    const spring = await s.workspace('Spring', [[memo, 'Spring']])
+    const summer = await s.workspace('Summer', [[memo, 'Summer']])
+    const ended = Promise.withResolvers<void>()
+    let first = true
+    closing.push(
+      atStopPoints(async (at) => {
+        if (at !== 'publish:all-written' || !first) return
+        first = false
+        await ended.promise
+      }),
     )
+    const publishing = s.merge(s.admin, spring)
+    while (first) await Bun.sleep(20)
+    if (lost) expect(await closeLock(s.admin.server.db as Db, Locks.MediaTree)).toBe(1)
+    const second = s.merge(beside, summer)
+    await Bun.sleep(1500)
+    ended.resolve()
+    const answers = [await publishing, await second]
+    return {
+      statuses: answers.map(({ status }) => status),
+      said: await Promise.all(answers.map((answer) => answer.text())),
+    }
+  }
+
+  test('the first is slow: the second waits, and is refused with the conflict', async () => {
+    const { statuses, said } = await both(false)
+    expect(statuses).toEqual([200, 409])
+    expect(said[1]).toContain('Memo')
+  }, 60_000)
+
+  onPostgres(
+    'the first loses its lock: it is refused, and the second is published',
+    async () => {
+      const { statuses, said } = await both(true)
+      expect(statuses).toEqual([503, 200])
+      expect(said[0]).toContain('This took too long, so nothing was changed')
+    },
+    60_000,
+  )
 })

@@ -19,9 +19,7 @@ afterEach(() => s?.close())
 
 /** Somebody with every right but to open: pages by a rule on each, the rest by their group. */
 async function closedTo(pages: readonly string[], ...without: string[]): Promise<Harness> {
-  const groups = new UserGroupRepository(s.db)
-  const { id: _, ...admins } = (await groups.byAlias('admin')) as { id: number }
-  const all = (await groups.byAlias('admin'))?.permissions ?? []
+  const all = (await new UserGroupRepository(s.db).byAlias('admin'))?.permissions ?? []
   const granular = pages.flatMap((key) =>
     all.flatMap((permission) =>
       permission.startsWith('Umb.Document.') && permission !== D.Read
@@ -29,6 +27,17 @@ async function closedTo(pages: readonly string[], ...without: string[]): Promise
         : [],
     ),
   )
+  return personWith(granular, without)
+}
+
+/** Somebody with every right but these, and rights of their own on the pages named. */
+async function personWith(
+  granular: ReadonlyArray<{ key: string; permission: string; context: string }>,
+  without: readonly string[] = [],
+): Promise<Harness> {
+  const groups = new UserGroupRepository(s.db)
+  const { id: _, ...admins } = (await groups.byAlias('admin')) as { id: number }
+  const all = (await groups.byAlias('admin'))?.permissions ?? []
   const some = {
     ...admins,
     key: crypto.randomUUID(),
@@ -39,6 +48,18 @@ async function closedTo(pages: readonly string[], ...without: string[]): Promise
   }
   expect(await groups.save(some as never)).toBe('saved')
   return signInAsGroup(s.h, 'some')
+}
+
+const REMOTE = {
+  config: {
+    remote: {
+      enabled: true,
+      environment: 'production',
+      protected: false,
+      approvals: false,
+      maxUploadBytes: 1024 ** 3,
+    },
+  },
 }
 
 const inBin = async (key: string) => (await new NodeRepository(s.db).byKey(key))?.trashed
@@ -243,18 +264,48 @@ describe(`the recycle bin, for somebody who may not open what is in it (${dialec
       expect((await tree(some, siblings)).status).toBe(404)
     })
 
+  for (const kind of Object.keys(KINDS) as Array<keyof typeof KINDS>)
+    test(`${kind}: a place they may not open is refused as one that isn’t there (story 1292)`, async () => {
+      s = await operationsSite(REMOTE as never)
+      const key = await KINDS[kind]()
+      const closed = {
+        page: await s.make('document', 'Closed'),
+        ...(kind === 'media' ? {} : { media: await s.make('media', 'Closed') }),
+        ...(kind.startsWith('element') ? {} : { item: await s.make('element', 'Closed') }),
+      }
+      await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, {})
+      const some = await personWith(
+        [{ key: closed.page, permission: D.Permissions, context: 'Document' }],
+        [...(closed.media ? [M.Read] : []), ...(closed.item ? [E.Read] : [])],
+      )
+      const remote = await remoteAs(some)
+      const ways = {
+        'the back office': (id: string) =>
+          some.put(`${V1}/recycle-bin/${kind}/${key}/restore`, { target: { id } }),
+        'the command line': (target: string) =>
+          remote(`recycle-bin/${key}/restore`, 'POST', { target }),
+      }
+      for (const [way, restore] of Object.entries(ways)) {
+        const told = async (id: string) => {
+          const answer = await restore(id)
+          return { status: answer.status, text: await answer.text() }
+        }
+        const none = await told(crypto.randomUUID())
+        expect(none.status).toBeGreaterThanOrEqual(400)
+        for (const [what, id] of Object.entries(closed))
+          expect({ way, what, ...(await told(id)) }).toEqual({ way, what, ...none })
+        expect(await inBin(key)).toBe(true)
+      }
+    })
+
+  test('document: who may open every page is told that a place isn’t there (story 1292)', async () => {
+    const { key, restore } = await binned('document')
+    const told = await restore(s.h, key, { target: { id: crypto.randomUUID() } })
+    expect([told.status, told.text.includes('does not exist')]).toEqual([400, true])
+  })
+
   test('emptied from the command line, what they may not open is counted, unnamed, and stays', async () => {
-    s = await operationsSite({
-      config: {
-        remote: {
-          enabled: true,
-          environment: 'production',
-          protected: false,
-          approvals: false,
-          maxUploadBytes: 1024 ** 3,
-        },
-      },
-    } as never)
+    s = await operationsSite(REMOTE as never)
     const shut = {
       content: await KINDS.document(),
       media: await KINDS.media(),
