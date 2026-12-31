@@ -622,8 +622,13 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
     const offers = await s.page('Offers', 'Offers', sale.key)
     const shoes = await s.page('Shoes', 'Shoes', sale.key, s.typeKey, offers)
     await put(s, about, offers, sale.key)
-    const moved = await s.copy(sale.key, { to: summer.key, page: shoes, move: true })
-    expect(moved.status).toBe(200)
+    const moved = await s.copy(sale.key, {
+      to: summer.key,
+      page: shoes,
+      move: true,
+      confirm: true,
+    })
+    expect(moved.status, await moved.clone().text()).toBe(200)
     expect((await s.answer(moved)).kept).toEqual(['Offers'])
     expect(await parentOf(s, about, sale)).toBe(offers)
     expect(await parentOf(s, shoes, summer)).toBe(offers)

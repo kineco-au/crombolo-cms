@@ -41,9 +41,30 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 
 ## Acceptance criteria
 
-- [ ] A test shows each first.
-- [ ] An item the workspace and Main both moved to one place keeps the place among its siblings that Main gave it.
-- [ ] Moving a made page to another workspace takes with it the moves of other items into it, or refuses and says which items are in the way.
-- [ ] A workspace that sorted items of which Main has binned one since is published, the rest in the workspace's order and the binned one still in the bin. Where the workspace changed that item too, it is asked about as before.
-- [ ] Main’s and the workspace’s same move, and the order with a binned item, join the pairs and sequences of `938`; *Move* to another workspace is no operation there, and has a test of its own. No new `crombolo` command.
-- [ ] Release notes.
+- [x] A test shows each first.
+- [x] An item the workspace and Main both moved to one place keeps the place among its siblings that Main gave it.
+- [x] Moving a made page to another workspace takes with it the moves of other items into it, or refuses and says which items are in the way.
+- [x] A workspace that sorted items of which Main has binned one since is published, the rest in the workspace's order and the binned one still in the bin. Where the workspace changed that item too, it is asked about as before.
+- [x] Main’s and the workspace’s same move, and the order with a binned item, join the pairs and sequences of `938`; *Move* to another workspace is no operation there, and has a test of its own. No new `crombolo` command.
+- [x] Release notes.
+
+## Implementation
+
+**What failed first,** on SQLite, `tests/workspace-same-move.test.ts` and `tests/workspace-copy.test.ts`:
+
+1. An item both moved came last below its new parent, pages and media, also where the workspace had put it in order there: orders are done before moves, so the move undid the order. In the Library, which has no order, the publish said that it had moved.
+2. *Move* of a page that others were moved into was done, and a page that only came along was taken from the first workspace too. Both dropped the moves.
+3. The publish was refused, by the name of the item in the bin; with what they were all in binned, by the name of each.
+
+**What is built**
+
+- `workspace-merge-run.ts`: a waiting move to where Main has the item already is no move, so it has no event, isn't in the publish's `done` and isn't in the change. Its name and whether its type may be there are still looked at. Where it takes a free name because the workspace made another of its name there, the change has the item for that.
+- `planFor` counts only a move as `binned`, and `reorder` passes over what is in the bin.
+- `workspace-copy.ts`: `directlyBelow` gives what is below an item in a workspace, what is moved there with it. *Move* and what comes along both ask it.
+
+**Choices**
+
+- *Move* is refused, not widened to take the moves along: the smaller of the two the criterion allows. The sentence is as the one beside it for types, without quotation marks: *Offers has pages below it, so it can only be copied: About.* One the person may not open is counted, not named.
+- The note on two orders (`1027`) already left out what is in the bin.
+
+**Pairs and sequences (`938`):** three kept sequences, and the rules now hold an item both moved to the place Main gave it. *Move* to another workspace is no operation there; it has its own tests. One that waited for `1079`, *two moved into one, one of them in Main too*, no longer shows its fault and is kept as one that passes. No new command: `workspace publish` and `workspace copy --move` do as said.

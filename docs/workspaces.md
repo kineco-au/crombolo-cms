@@ -192,6 +192,8 @@ wrote it.
   One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
   orders, then moves, outermost first, then what is binned, then what is deleted.
 - **An order is of what was below one parent when it was given** (story `1071`). An item Main has since moved elsewhere stays where Main put it, in its place there, and the rest are put in the order given. Moved back since, it is in the order again.
+  One Main has put in the recycle bin since, by itself or with what it is in, stays there and is left out of the order too (story `1141`): nothing is asked, unless the workspace changed it in another way.
+- **What both moved to one place keeps the place Main gave it** (story `1141`), as nothing is moved: the publish says of no move, and its change has none. Where the workspace also gave it a place in the order, it takes that one.
 - **What was made there and undone, and is in Main since, is Main's** (story `1071`): a package imported in a workspace, undone, and then imported in Main has the same items. Binned in the workspace after that, they are shown until the publish and go to the recycle bin with it, as any of Main's do.
 - **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
   out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
@@ -1160,6 +1162,8 @@ workspace, or needed in two, is not made again by hand.
     where the first workspace published it as it stands; one edited since arrives as a draft;
     one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
     or delete is recorded again there. A new order alone is not copied, nor a schedule.
+    One with pages below it, made there or moved there, is not moved but only copied, and the refusal names them (story `1141`).
+    One that would only come along stays where others are moved into it.
   - **Where it was moved to** arrives too (story `970`), the top level included. A page only the first workspace holds comes along to be moved beneath. Where the second can't put it there, as that is
     deleted or in the recycle bin there, the copy is refused with both names. The pages are written together or not at all, and a move out of the first comes after, so neither workspace changes.
   - **A file** takes the first workspace's text, keeping the second's base, so its publish still
