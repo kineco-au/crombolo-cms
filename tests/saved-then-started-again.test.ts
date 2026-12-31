@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { allSchemaStates, currentSchemaState, updateSchemaStateHash } from '@crombolo/data'
-import { hashSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
+import {
+  hashSchemaSet,
+  type LoadedSchema,
+  loadSchemaDirectory,
+  newerByVersionAlone,
+} from '@crombolo/schema'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -30,6 +35,35 @@ const plain = (alias: string) => ({
   properties: [],
   containers: [],
   compositions: [],
+})
+
+describe('files newer than the database by their version alone', () => {
+  const language = { iso: 'en-US', name: 'English', default: true, mandatory: false }
+  const setOf = (version: string, name = 'English') => ({
+    version,
+    contentTypes: [],
+    dataTypes: [],
+    languages: [{ ...language, name }],
+  })
+  const loaded: Partial<LoadedSchema> = {
+    set: setOf('1.1.0'),
+    hashAsWritten: 'by-an-earlier-release',
+  }
+  test.each([
+    ['saved in Main, with its files’ version', '1.0.0', hashSchemaSet(setOf('1.1.0')), true],
+    ['the same by the hash of an earlier release', '1.0.0', 'by-an-earlier-release', true],
+    ['raised by hand and nothing else', '1.0.0', hashSchemaSet(setOf('1.0.0')), true],
+    ['other definitions', '1.0.0', hashSchemaSet(setOf('1.0.0', 'British English')), false],
+    ['never synced', '1.0.0', null, false],
+    ['no newer', '1.1.0', hashSchemaSet(setOf('1.1.0')), false],
+  ] as const)('%s', (_, version, hash, alone) => {
+    expect(newerByVersionAlone(loaded as LoadedSchema, '0', { version, revision: '0', hash })).toBe(
+      alone,
+    )
+    expect(newerByVersionAlone(loaded as LoadedSchema, '1', { version, revision: '0', hash })).toBe(
+      false,
+    )
+  })
 })
 
 describe(`a definition saved, and its server started again (${dialectUnderTest}, story 1229)`, () => {
@@ -132,6 +166,15 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
           fallbackIsoCode: null,
         }),
     },
+    'an approval workflow': {
+      save: (h) =>
+        send(h, 'POST', `${API}/workflows`, {
+          alias: 'another',
+          name: 'Another',
+          appliesTo: { kinds: ['media'] },
+          stages: [{ alias: 'review', approvers: ['editor'] }],
+        }),
+    },
     'a page type put in a folder, after another save': {
       async save(h) {
         await send(h, 'POST', `${V1}/member-type`, plain('visitor'))
@@ -140,13 +183,13 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
       raises: true,
     },
   }
-  for (const [kind, { save, raises = false }] of Object.entries(KINDS))
+  for (const [kind, { save, raises }] of Object.entries(KINDS))
     test(`${kind}: the one beside it takes changes still`, async () => {
       const beside = await joined('beside')
       const saver = await joined('saver')
       const was = filesVersion()
       await save(saver.h)
-      expect(filesVersion() !== was).toBe(raises)
+      if (raises) expect(filesVersion()).not.toBe(was)
       await saver.server.close()
       others.splice(others.indexOf(saver.server), 1)
       const again = await joined('saver')

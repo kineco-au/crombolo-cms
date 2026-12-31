@@ -1602,7 +1602,8 @@ shown by all of them within seconds. A deployment is the opposite case, as its v
 - **A server that raises it as it runs** says so beside the `schema_state` row, in the same transaction, with its own release (`Crombolo.SchemaRaised:<id>` in `key_value`).
   It does for a publish, a save in Main, an import, its undo, and files uploaded or taken in from Settings.
 - **A deployment says nothing:** a start whose files are newer, `crombolo types sync` and `crombolo upgrade`. A start whose files differ from the database in their version alone is the exception, as they
-  bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start.
+  bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start. Such a save keeps the hash of the files, their new version in it, beside the
+  database's older one, and `newerByVersionAlone` (`packages/schema/src/version-alone.ts`) knows it by that (story 1229).
 - **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
   behind, until it is deployed again. `whyBehind`, beside it, tells the two apart for whatever says so (story 1109). It stops as well at one raised by a release later than its own, which may hold what it can't read.
 

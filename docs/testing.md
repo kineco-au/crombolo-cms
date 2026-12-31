@@ -1564,8 +1564,7 @@ those files. What the site is afterwards is the work done, or not begun.
 **Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
-night for ten minutes on each database, after the sequences. A site where a definition was made is not used for the next stop, as the server beside the one
-killed has to be restarted by then (`1097`, “Found by the random stops”).
+night for ten minutes on each database, after the sequences.
 
 ## When a test may read source
 

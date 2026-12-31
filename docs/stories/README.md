@@ -419,6 +419,7 @@ it.
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | backlog | 1098, 1120 |
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
+| `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
