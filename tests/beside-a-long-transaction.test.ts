@@ -18,6 +18,7 @@ import {
   migrate,
 } from '@crombolo/data'
 import { createJobRunner, type JobOwner } from '@crombolo/server'
+import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { operationsSite } from './support/workspace-operations.ts'
 
@@ -166,7 +167,7 @@ describe('beside a long transaction on SQLite (story 1263)', () => {
     await expect(stalled).rejects.toMatchObject({ contention: 'heldTooLong' })
   })
 
-  test('what a person saves waits and is saved, also where they gave up; again, it is refused as older', async () => {
+  test('what a person saves is saved, on SQLite once that has ended, also where they gave up; again, it is refused as older', async () => {
     const s = await operationsSite({ config: { sqliteFile: inFolder() } })
     ends.push(() => s.close())
     const server = Bun.serve({ ...s.h.server.serveOptions, port: 0 })
@@ -199,8 +200,11 @@ describe('beside a long transaction on SQLite (story 1263)', () => {
     const long = await longWork(s.h.server.db)
     const saved = await save(first, 'Deals')
     expect(`${saved.status} ${await saved.text()}`).toMatch(/^20[04] /)
-    expect(long.isOver()).toBe(true)
+    // Postgres gives the long one a connection of its own, so there nothing waits for it.
+    const waits = dialectUnderTest === 'sqlite'
+    expect(long.isOver()).toBe(waits)
     expect(await nameNow()).toBe('Deals')
+    if (!waits) return long.over
 
     const second = await read()
     const again = await longWork(s.h.server.db)

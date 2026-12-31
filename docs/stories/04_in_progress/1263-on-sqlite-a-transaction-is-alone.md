@@ -49,7 +49,7 @@ No `crombolo` command is added, as nobody has anything to do. `content check` an
 - [x] Files left by a workspace that is gone are named by `content check` and `upgrade check`, and go as a workspace is opened under its number.
 - [x] A test refuses a query builder that would keep an order of its own.
 - [x] Postgres is as it was, and the same tests pass there.
-- [ ] The whole SQLite suite passes, with no request that waited for a transaction which ran nothing.
+- [ ] The whole SQLite suite passes, with no request that waited for a transaction which ran nothing. *Every file finished with the queue in, in several runs; the whole at once is the release’s own run.*
 - [x] The pairs, the sequences and the stops of `938` pass on SQLite: 4,114 tests, and 388 stops in five minutes.
 - [x] The cost of a publish with 30 and with 50,000 pages is measured before and after.
 
