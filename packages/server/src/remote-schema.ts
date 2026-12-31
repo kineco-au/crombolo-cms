@@ -179,11 +179,11 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
       }
       return refusal(outcome)
     }),
-    any('definitions', 'allowed', ({ request, principal }) => {
+    any('definitions', 'allowed', async ({ request, principal }) => {
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       if (!atLeast('read')) return notAtLevel('read', 'reading the definitions')
       if (!mayChangeGroups(principal)) return problem(403, NEEDS_ADMINISTRATOR)
-      return Response.json(options.transfer().definitions(), {
+      return Response.json(await options.transfer().definitions(), {
         headers: { 'cache-control': 'private, no-store' },
       })
     }),
