@@ -351,7 +351,7 @@ before.
   work in, which is not sent again ([content transfer](content-transfer.md#an-import-into-the-same-workspace-again-story-877)).
 - **The request** goes at once, its note "Imported from <the import>", to the Inbox as any other.
   Where sending is refused (a stage nobody can approve), the workspace waits and the refusal is
-  said (`notSent`).
+  said (`notSent`). It is then sent as any workspace is, and not published before it is approved.
 - **`start --bundle`** with covered items needs `--owner <user>`, who owns and sends the
   workspace; without it the start refuses, naming `--owner`. So does any bundle on a site with content (story 1120). A bundle
   staged and waiting, or staged and published, is not staged again at the next start. A site's
@@ -377,7 +377,9 @@ is sent for approval, and the deploy exits with an error naming the change. It a
 code asks with `publishes: true` to `importStager`. Until 0.118.0 it was `toMain`, which the server refuses now.
 
 - **The import's rights.** The publish needs what staging needed (decision 4 above): "Apply
-  changes", and "Install code on this site" where it carries code; no administrator. It is
+  changes", and "Install code on this site" where it carries code; no administrator. A CI job whose rule may
+  deploy (push, push-protected on a protected site, apply-types and install-code) needs no "Apply changes" for the
+  change its own deploy makes (`mayDeploy` in `server.ts`, story 1120). It is
   `WorkspaceRequests.mergeImported`, made while the workspace is locked, so `checkedMerge` asks
   `mayStage` (`importRights`) in place of each change's own permission. Refused, or blocked by
   Main, the change is left, and `notSent` says why ("You may not make every change it holds.", with the refusal in `items`).
@@ -560,8 +562,8 @@ being sent on its own at its publish.
   makes records each workflow and who approved it (`content_transfer_run.approvals`).
 - **Only so:** a workspace a workflow covers is not published directly; its publish is refused,
   *A workflow covers this workspace: send it for approval.* An administrator may publish it
-  without approval, with a reason (story 672, below). A staged change applied as it came is
-  not asked.
+  without approval, with a reason (story 672, below). A change staged from another site and applied as
+  it came is not asked. An import's is, as a workspace is.
 - **In the Inbox** (story 666) as one item, and marked item by item: below.
 - **Its people see where it stands** (story 697): each part's stages as its graph, who
   approved each and when, and its items by stage with each mark

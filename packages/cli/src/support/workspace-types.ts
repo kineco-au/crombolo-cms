@@ -10,9 +10,10 @@ import type { Workspace } from '@crombolo/data'
 import { bootstrapDatabase, type CromboloConfig, workspaceChangedOverMain } from '@crombolo/server'
 import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
+import { gate } from './gate.ts'
 import { refuseApprovalGone } from './gone-flags.ts'
 import { workspaceHere, workspaceUnopened } from './in-workspace.ts'
-import { siteConfig } from './site.ts'
+import { cwd, siteConfig } from './site.ts'
 import { loadTypes } from './types.ts'
 import {
   WORKSPACE_VARIABLE,
@@ -27,11 +28,21 @@ export interface TypesConfig extends CromboloConfig {
   workspace?: Workspace
 }
 
+const FOLDERS = ['schemaDir', 'componentsDir', 'stylesheetsDir', 'scriptsDir'] as const
+
+/** The folder each area of a workspace's files is in. */
+const AREAS: Record<string, (typeof FOLDERS)[number]> = {
+  schema: 'schemaDir',
+  components: 'componentsDir',
+  stylesheets: 'stylesheetsDir',
+  scripts: 'scriptsDir',
+}
+
 /** Where a file of the workspace's is in the site. */
 export function inMain(config: TypesConfig, file: string): string {
   const { main } = config
   if (!main) return file
-  for (const dir of ['schemaDir', 'componentsDir'] as const) {
+  for (const dir of FOLDERS) {
     const inside = relative(config[dir], file)
     if (!inside.startsWith('..') && !isAbsolute(inside)) return join(main[dir], inside)
   }
@@ -50,13 +61,17 @@ function laidOut(main: CromboloConfig, changed: ReadonlyMap<string, string | nul
       ...main,
       schemaDir: placed(main.schemaDir),
       componentsDir: placed(main.componentsDir),
+      stylesheetsDir: placed(main.stylesheetsDir),
+      scriptsDir: placed(main.scriptsDir),
       main,
     }
-    for (const dir of ['schemaDir', 'componentsDir'] as const)
+    for (const dir of FOLDERS)
       if (existsSync(main[dir])) cpSync(main[dir], config[dir], { recursive: true })
     for (const [key, text] of changed) {
       const [area = '', ...path] = key.split('/')
-      const file = join(area === 'schema' ? config.schemaDir : config.componentsDir, ...path)
+      const dir = AREAS[area]
+      if (!dir) continue
+      const file = join(config[dir], ...path)
       if (text === null) rmSync(file, { force: true })
       else {
         mkdirSync(dirname(file), { recursive: true })
@@ -91,6 +106,9 @@ export abstract class TypesCommand extends BaseCommand {
   ): Promise<TypesConfig> {
     const main = await siteConfig()
     if (named === undefined) return main
+    // A command that reads only the folder asks nobody to sign in; a workspace is its members' own.
+    if ((this.constructor as typeof BaseCommand).access === 'none')
+      await gate(this, [cwd()], 'site')
     const { db } = await bootstrapDatabase(main)
     try {
       const workspace: Workspace | undefined = options.reading

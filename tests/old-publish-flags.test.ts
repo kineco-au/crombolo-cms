@@ -3,7 +3,7 @@
  * names a flag that did, and each command it gives names the workspace its change is made in.
  */
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../scripts/packages.ts'
 import { commandLines } from './support/doc-commands.ts'
@@ -21,11 +21,23 @@ const TO_REWORD = 'Rolling back makes a draft and publishes nothing unless you s
 /** A line of a command to publish, by itself or at the end of a page's code. */
 const TYPED_PUBLISH = /^[ \t]*(bunx )?crombolo (workspace|changes) publish [^`<\n]*(?=<\/code>|$)/gm
 
-const files = Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: ROOT })
-  .stdout.toString()
-  .split('\0')
+/** What `.gitignore` leaves out, and git's own; by name wherever it is, or by where it is. */
+const NOT_KEPT_NAMED =
+  /^(node_modules|dist|output|backups|logs|\.git|\.crombolo|\.scaffolds|\.next|\.env.*|settings\.local\.json)$/
+const NOT_KEPT_AT =
+  /^(vendor|docs\/internal|docker\/image\/local|apps\/site\/media|packages\/contracts\/generated|sites\/[^/]+\/media|packages\/cli\/templates\/(?!(basic|next)$)[^/]+|packages\/cli\/oclif\.manifest\.json)$/
+
+/** Walked, not asked of git, which can't be asked in a worktree's container. */
+const filesIn = (dir: string): string[] =>
+  readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const file = dir ? `${dir}/${entry.name}` : entry.name
+    if (NOT_KEPT_NAMED.test(entry.name) || NOT_KEPT_AT.test(file)) return []
+    return entry.isDirectory() ? filesIn(file) : entry.isFile() ? [file] : []
+  })
+
+const files = filesIn('')
   .filter((file) => /\.(md|ts|tsx|js|json|ya?ml|sh)$|(^|\/)Dockerfile/.test(file))
-  .filter((file) => !LEFT_OUT.test(file) && existsSync(join(ROOT, file)))
+  .filter((file) => !LEFT_OUT.test(file))
 
 const textOf = (file: string): string => {
   const text = readFileSync(join(ROOT, file), 'utf8')

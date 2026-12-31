@@ -192,6 +192,8 @@ crombolo content find --under /Products --where "price gte 10" --sort updateDate
 - **With `--profile <name>`** naming a hosted site, it answers the same through the remote protocol's
   `content-query` capability (`remote-protocol.md`), and `--under`/`--parent`
   take a page's uuid.
+- **With `--workspace <name>`**, or `CROMBOLO_WORKSPACE`, it finds pages as that workspace has them ([`workspaces.md`](workspaces.md),
+  "Which workspace a command works in").
 - **`--under` and `--parent`** a page or Library folder you may not open are *not found*, in both.
 
 ## Keeping it current: the queue

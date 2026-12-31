@@ -993,9 +993,9 @@ store in the pipeline.
    with nobody approving it. Leave it out to keep that for people.
    `apply-types` is what a whole-site push needs on top; a job that only
    applies bundles of content can do without it.
-   A job that runs `site deploy` needs `apply-types`, `install-code` and
-   `apply-changes`: the deploy makes a change and publishes it. Without
-   `apply-changes` the change waits, and the job ends with an error.
+   A job that runs `site deploy` needs `apply-types` and `install-code`
+   too: the deploy makes a change and publishes it. It needs
+   `apply-changes` only to publish any other change.
 2. **GitHub Actions:** give the job `permissions: id-token: write`, name the
    site with `CROMBOLO_PROFILE_URL`, then run the CLI as usual:
 
@@ -1566,8 +1566,8 @@ permissions are checked, and each is audited as theirs.
 
 | Command | Does |
 | --- | --- |
-| `crombolo media list [--under <folder>] [--type <alias>] [--culture <code>]` | the items in a folder, or at the top: type, size, place and the languages each is in, by name; with `--culture`, their names and sizes in that language |
-| `crombolo media find --name <text> [--under <folder>] [--type <alias>] [--culture <code>]` | items whose names, in the default language or `--culture`'s, hold the text, anywhere below `--under` |
+| `crombolo media list [--under <folder>] [--type <alias>] [--culture <code>] [--workspace <name>]` | the items in a folder, or at the top: type, size, place and the languages each is in, by name; with `--culture`, their names and sizes in that language |
+| `crombolo media find --name <text> [--under <folder>] [--type <alias>] [--culture <code>] [--workspace <name>]` | items whose names, in the default language or `--culture`'s, hold the text, anywhere below `--under` |
 | `crombolo media show <item> [--references] [--culture <code>]` | its type, folder, file and address, size, dimensions, alternative text, focal point and who can see it; with `--references` the pages, Library items and media that use it, those you may not open counted and not named |
 | `crombolo media update <item> [--name] [--alt] [--focal <x,y>] [--file <path>] [--set <property>=<value>] [--culture <code>] [--remove] [--dry-run]` | changes what is named, in `--culture`'s language or the default, a language the item is not in being added; `--culture <code> --remove` takes one away with its file. A new file goes into the same item, so what uses it keeps working; the old file stays with its version |
 | `crombolo media history <item> [--culture <code>] [--workspace <name>]` | its versions, newest first: when, who, what each changed, and its file, marked where it is no longer kept |

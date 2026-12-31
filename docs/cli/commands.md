@@ -2356,7 +2356,7 @@ crombolo components intercept account.rename name="Ada L" --scratch visit.json -
 What is in components/, and which type declares each. Changes nothing.
 
 ```
-crombolo components list [--actions] [--routes] [--middleware]
+crombolo components list [--actions] [--routes] [--middleware] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -2364,6 +2364,7 @@ crombolo components list [--actions] [--routes] [--middleware]
 | `--actions` | boolean | Each server action: what uses it, and what it has intercepted off the live site. |
 | `--routes` | boolean | Every address the site answers: its own routes, and its extensions’. |
 | `--middleware` | boolean | Every middleware in the order it runs: the site’s files’, and the config’s. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 
 For example:
 
@@ -2517,8 +2518,12 @@ crombolo components new commerceCart/temporaryOrder
 The stylesheets and scripts this site has. Changes nothing.
 
 ```
-crombolo assets list
+crombolo assets list [--workspace <workspace>]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3529,7 +3534,7 @@ crombolo content export --all
 Find pages by their type, place, dates, state, name, text and values. Changes nothing.
 
 ```
-crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>] [--text <text>] [--under <under>] [--parent <parent>] [--max-depth <max-depth>] [--created-from <created-from>] [--created-to <created-to>] [--updated-from <updated-from>] [--updated-to <updated-to>] [--state <state>] [--culture <culture>] [--where <where>] [--sort <sort>] [--desc] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>] [--text <text>] [--under <under>] [--parent <parent>] [--max-depth <max-depth>] [--created-from <created-from>] [--created-to <created-to>] [--updated-from <updated-from>] [--updated-to <updated-to>] [--state <state>] [--culture <culture>] [--where <where>] [--sort <sort>] [--desc] [--skip <skip>] [--take <take>] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3552,6 +3557,7 @@ crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>
 | `--desc` | boolean | Newest, last or Z first. |
 | `--skip` | integer | How many to skip. Default `0`. |
 | `--take` | integer | How many to return. Default `25`. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Search the site this profile names; a hosted one as you, signed in. |
 | `--env` | string | A hosted site's environment. |
 
@@ -5233,7 +5239,7 @@ crombolo media fetch
 Find media items whose names hold some text, a page at a time. Changes nothing.
 
 ```
-crombolo media find --name <name> [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media find --name <name> [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -5246,6 +5252,7 @@ crombolo media find --name <name> [--under <under>] [--type <type>] [--culture <
 | `--take` | integer | How many to show. Default `25`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 
 For example:
 
@@ -5480,7 +5487,7 @@ crombolo media import ./photos --under /Gallery --profile production
 The items in a media folder, or at the top of the library, by name. Changes nothing.
 
 ```
-crombolo media list [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+crombolo media list [--under <under>] [--type <type>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>] [--workspace <workspace>]
 ```
 
 | Argument | Type | What it is |
@@ -5492,6 +5499,7 @@ crombolo media list [--under <under>] [--type <type>] [--culture <culture>] [--s
 | `--take` | integer | How many to show. Default `25`. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
+| `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 
 For example:
 

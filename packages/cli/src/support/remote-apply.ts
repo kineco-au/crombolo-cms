@@ -164,7 +164,7 @@ export async function applyToRemote(
     throw new CliError(
       'refused',
       `${site.name} needs a newer crombolo to take a package into a workspace, or has workspaces turned off, so nothing was sent.`,
-      { hint: 'Upgrade it first: `crombolo site deploy`.' },
+      { hint: 'Upgrade it first.' },
     )
   const deleteFiles = flags.deleteFiles ?? []
   if (deleteFiles.length > 0 && !discovery.capabilities.includes('import-deletes-files'))

@@ -157,8 +157,11 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
       }
     }
 
-  async function listed({ request, url }: RemoteContext, actor: Actor): Promise<Response> {
+  async function listed(context: RemoteContext, actor: Actor): Promise<Response> {
+    const { request, url, principal } = context
     if (request.method !== 'GET') return notAllowed()
+    const named = await options.inWorkspace?.(request, principal)
+    if (named instanceof Response) return named
     const query = {
       under: url.searchParams.get('under') || undefined,
       type: url.searchParams.get('type') || undefined,
@@ -168,8 +171,8 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     const name = url.searchParams.get('name')
     return Response.json(
       name !== null
-        ? await findMedia(db, actor, { ...query, name })
-        : await listMedia(db, actor, query),
+        ? await findMedia(db, actor, { ...query, name }, named?.id)
+        : await listMedia(db, actor, query, named?.id),
     )
   }
 

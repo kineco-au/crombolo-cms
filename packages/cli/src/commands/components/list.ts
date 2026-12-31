@@ -4,7 +4,6 @@ import {
   type ActionModule,
   actionModules,
   actionUseNamer,
-  type CromboloConfig,
   interceptedWords,
   listComponents,
   loadMiddleware,
@@ -19,10 +18,10 @@ import {
   siteRoutesNow,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
-import { BaseCommand } from '../../base.ts'
 import { declaredTypes, typeTemplates } from '../../support/components.ts'
-import { here } from '../../support/describe.ts'
-import { siteConfig } from '../../support/site.ts'
+import { here as shown } from '../../support/describe.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
+import { inMain, TypesCommand, type TypesConfig } from '../../support/workspace-types.ts'
 
 interface Item {
   alias: string
@@ -35,7 +34,7 @@ interface Item {
   decisions?: Array<{ id: string; on: string }>
 }
 
-export default class ComponentsList extends BaseCommand {
+export default class ComponentsList extends TypesCommand {
   static override summary = 'what is in components/, and which type declares each'
   static override examples = [
     '<%= config.bin %> components list',
@@ -55,6 +54,7 @@ export default class ComponentsList extends BaseCommand {
       summary: 'every middleware in the order it runs: the site’s files’, and the config’s',
       exclusive: ['actions', 'routes'],
     }),
+    workspace: workspaceFlag,
   }
   static override access = 'none' as const
   static override spec = {
@@ -177,7 +177,8 @@ export default class ComponentsList extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(ComponentsList)
-    const config = await siteConfig()
+    const config = await this.typesIn(flags.workspace, { reading: true })
+    const here = (path: string) => shown(inMain(config, path))
     if (flags.actions) return { items: this.#actions(config) }
     if (flags.routes) return { items: await this.#routes(config) }
     if (flags.middleware) return { items: await this.#middleware(config) }
@@ -264,7 +265,8 @@ export default class ComponentsList extends BaseCommand {
   }
 
   /** Story 770: every middleware in the order it runs, as the back office's Middleware lists them. */
-  async #middleware(config: CromboloConfig) {
+  async #middleware(config: TypesConfig) {
+    const here = (path: string) => shown(inMain(config, path))
     const { middleware, problems, allOff, offKnown } = await middlewareOffline(config)
     for (const problem of problems) this.say(`  [error]  ${problem}`)
     if (!offKnown)
@@ -306,7 +308,8 @@ export default class ComponentsList extends BaseCommand {
   }
 
   /** Story 767: every address the site answers, as the back office's Routes lists them. */
-  async #routes(config: CromboloConfig) {
+  async #routes(config: TypesConfig) {
+    const here = (path: string) => shown(inMain(config, path))
     const { routes, problems, unknown } = await routesOffline(config)
     for (const problem of problems) this.say(`  [error]  ${problem}`)
     for (const { name, why } of unknown)
@@ -363,7 +366,8 @@ export default class ComponentsList extends BaseCommand {
   }
 
   /** Story 728: each action, as the back office's Actions lists them. */
-  #actions(config: CromboloConfig) {
+  #actions(config: TypesConfig) {
+    const here = (path: string) => shown(inMain(config, path))
     const { modules } = actionModules(config.componentsDir)
     const types = new Map(declaredTypes(config).map((type) => [type.alias, type]))
     const named = actionUseNamer(config.componentsDir, types)

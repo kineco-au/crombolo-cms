@@ -50,7 +50,7 @@ export default class SiteApply extends BaseCommand {
     'bring a site package into a workspace, here or on another site: checked, then published as any change is'
   static override description = [
     "The site package is a package directory or a .tgz. This site's own directory, the default, means its content files: content/pages, content/library and content/media, built first. An extension is installed with `crombolo extension install`, not applied.",
-    'It goes into the workspace --workspace or CROMBOLO_WORKSPACE names, or with none makes a change with no workspace. Nothing on the site changes until that is published, with the line it ends with. What no workspace holds, such as crombolo.config.ts, is named and left out: `site deploy` brings it.',
+    'It goes into the workspace --workspace or CROMBOLO_WORKSPACE names, or with none makes a change with no workspace. Nothing on the site changes until that is published, with the line it ends with. Files the import leaves out, such as crombolo.config.ts, are named.',
     'Applying again is three-way: a change only the package made is taken, one made only here is kept, and one made in both needs --resolve. An unchanged package changes nothing.',
     '--dry-run says what it would do and changes nothing; with --save it writes the answers given into the package. --profile applies it to another site instead; a hosted one checks and applies it there.',
   ].join('\n\n')

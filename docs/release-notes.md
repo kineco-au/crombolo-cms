@@ -179,6 +179,7 @@ point at `docs/stories/`.
 
 - **From the command line a change names its workspace, and only publishing publishes (1120).** Every command that changes what a workspace can hold takes `--workspace <name>`, else the workspace in `CROMBOLO_WORKSPACE`, and is refused with neither. It says which it wrote to. `--new` makes the workspace first; a name no open workspace has is refused without it.
   - A command that reads goes by the same rule, and reads Main where neither names a workspace. `--workspace main` reads Main whatever the environment says.
+  - `content find`, `media list`, `media find`, `components list` and `assets list` take `--workspace` too, and find what the workspace has.
   - `crombolo workspace publish` and the other `workspace` commands of one name take the one in the environment where none is written. `workspace discard` always wants it written.
   - `crombolo content publish` brings a page back that is down, as `content bring-back` does, when its workspace is published. `content unpublish` takes one down then.
   - `types new`, `components new`, `assets new` and `forms new` make their files in the workspace, and publishing it writes them into the site's folder.
@@ -208,10 +209,10 @@ point at `docs/stories/`.
   | `types new product` | `types new product --workspace Shop --new`, then `workspace publish Shop --yes` |
 
   - **Look in start scripts and containers for `--publish`.** `crombolo start --bundle . --publish` doesn't start the site.
-  - **A CI job that runs `site deploy` needs *Apply changes* too.** Give its rule `--may apply-changes`, in *Settings → CI access*. Without it the change waits, nothing is live and the job ends with an error.
+  - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
-  - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code. `crombolo site deploy` does.
+  - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code, or public files: they name what they leave out. That is so only until `1220` and `1221`, which put them in the change.
   - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
   - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.

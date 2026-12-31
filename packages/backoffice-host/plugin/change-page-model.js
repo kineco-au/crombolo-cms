@@ -63,7 +63,7 @@ export function changeButtons(change, view) {
   if (view?.sent) return [{ action: 'request', label: VIEW_REQUEST }]
   if (!view?.member) return []
   const work = { action: 'work', label: SCHEDULING_WORDS.workIn }
-  if (view.staged) return view.mayPublish ? [work] : []
+  if (view.staged) return view.mayPublish || view.covered ? [work] : []
   return [
     ...(change.state === 'scheduled' ? [] : [work]),
     { action: 'discard', label: PAGE_WORDS.discard },

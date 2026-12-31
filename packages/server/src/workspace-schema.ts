@@ -297,6 +297,12 @@ const AREA_EXTENSIONS = {
   'site/': [],
 } as const satisfies Record<string, readonly string[]>
 
+/** What a workspace's files are laid over Main's in, for a command that reads them there. */
+const laidOverMain = (path: string): boolean =>
+  [WORKSPACE_SCHEMA_PREFIX, 'components/', 'stylesheets/', 'scripts/'].some((area) =>
+    path.startsWith(area),
+  )
+
 /** The areas, as this site has them. */
 export function fileAreasOf(config: CromboloConfig): FileArea[] {
   const area = (prefix: keyof typeof AREA_EXTENSIONS, dir: string): FileArea => ({
@@ -2622,8 +2628,7 @@ export function createWorkspaceSchema(
       const files = await sharedFiles()
       try {
         for (const c of await new WorkspaceFileRepository(db).changes(workspaceId)) {
-          if (!c.path.startsWith(WORKSPACE_SCHEMA_PREFIX) && !c.path.startsWith('components/'))
-            continue
+          if (!laidOverMain(c.path)) continue
           const main = sharedText(c.path, files)
           const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
           const mine = mergeOf(c.path, c.base, c.now, main, 'update', tree)

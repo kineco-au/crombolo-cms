@@ -1612,8 +1612,8 @@ tree's lock:
   from the back office, the remote protocol or `crombolo workspace publish`, is refused, *A
   workflow covers this workspace: send it for approval.*, and the view's `mayPublish` is
   `false` and `covered` `true`. It reaches Main by being [sent for
-  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
-  for its workspace's approval, but one that publishes or takes down a covered page no
+  approval](#sent-for-approval-story-664). An import's change is asked for the same approval. One from
+  another site applied as it came is not asked for its workspace's approval, but one that publishes or takes down a covered page no
   workflow let through where it was made is refused, naming the workflow (stories 669, 676);
   one opened to work in is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it
@@ -2531,8 +2531,13 @@ A command that changes something a workspace can hold makes the change in a work
 - **An import** with no workspace named is a change with no workspace ([content transfer](content-transfer.md#what-a-workflow-covers-story-695)).
 - **What takes no workspace** changes what no workspace holds, or was left as it was: the dictionary (story `918`), languages, domains,
   members, users, workflows, member types, extensions, `types sync`, the recycle bin (story `1151`), `push` and `pull` (story `1119`).
-- **Lists and searches** (`content find`, `media list`, `media find`, `components list`, `assets list`) take no `--workspace` and read Main,
-  whatever `CROMBOLO_WORKSPACE` says. `types list` and `synonyms list` take one.
+- **Lists and searches** (`content find`, `media list`, `media find`, `components list`, `assets list`, `types list`, `synonyms list`) go
+  by the rule for a read. Each finds what it would find in Main once the workspace was published, in the same order, and `content find`
+  gives a page's state as the workspace has it. `heldIn` (`packages/data/src/workspace-held.ts`) reads what the workspace has otherwise
+  than Main: what it changed, made, moved, sorted or deleted, and what is below what it moved. The statement leaves those out of Main's
+  and the filters are asked of them apart, in the same words, then `pageTogether` puts both in the database's own order. The search
+  index holds Main's words alone, so a workspace's own are read from their values.
+- **`components list` and `assets list`** ask for no sign-in, but with a workspace named they need the one the site's other commands do.
 - **`content comment` and `content history keep`** act in the workspace named, or in Main with none, as each acts on
   what is in Main already.
 - **On a hosted site** each needs the capability `workspace-new` for `--new` and for what works in a workspace since 0.118.0. An older
