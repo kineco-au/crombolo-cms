@@ -1753,7 +1753,8 @@ const AREA_REFUSALS: Record<ReturnType<typeof areaOfFile>, string> = {
   webhook: 'You may not change the site’s webhooks.',
   settings: 'You may not change the site’s settings.',
   mediaAccess: 'You may not change who may see media.',
-  admin: 'Only an administrator publishes a change to the site’s own code or settings.',
+  siteCode: 'Publishing a change to the site’s own code needs "Install code on this site".',
+  admin: 'Only an administrator publishes a change to the site’s settings file or user groups.',
   tableRows: 'Only an administrator publishes a change to the site’s own tables.',
 }
 
@@ -5522,8 +5523,8 @@ export function createWorkspacesApi(
       inOne(async ({ principal, body }, { found }) => {
         const schema = options.schema?.()
         if (!schema) return undefined
-        if (!principal.isAdmin)
-          return refused('Only an administrator changes the site’s own code.', 403)
+        if (!mayChangeArea(principal, 'siteCode'))
+          return refused('Changing the site’s own code needs "Install code on this site".', 403)
         if (options.codeFromHost?.())
           return refused(
             'This site’s code is installed elsewhere, so a workspace can’t change it.',
