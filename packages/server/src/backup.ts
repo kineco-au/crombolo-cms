@@ -33,7 +33,7 @@ import {
 import type { BunFile } from 'bun'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { type PgTools, PgToolsMissingError, pgTools, postgresUrl } from './pg-tools.ts'
-import { beginRestore } from './restoring.ts'
+import { beginRestore, restoreCutShort } from './restoring.ts'
 import { setting } from './settings.ts'
 import { extractTarball, TarballWriter } from './tar.ts'
 import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
@@ -401,7 +401,10 @@ export async function writeBackup(
     const name = nameFor(dir, options.label ?? note, now)
     const path = join(dir, name)
     renameSync(writing, path)
-    const pruned = await prune(dir, keep, [name, ...(options.spare ?? [])])
+    // Those a stopped restore says to put back are kept too.
+    const stopped = restoreCutShort(config)
+    const spare = [stopped?.backup, stopped?.before].filter((each) => each !== undefined)
+    const pruned = await prune(dir, keep, [name, ...(options.spare ?? []), ...spare])
     return { name, path, manifest, pruned, files, media, ignored: ignoreInGit(config) }
   } catch (error) {
     await tar.abort()

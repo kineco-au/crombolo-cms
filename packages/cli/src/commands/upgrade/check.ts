@@ -15,7 +15,7 @@ import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
-import { cwd, type Io } from '../../support/site.ts'
+import { cwd, type Io, refusePartlyRestored } from '../../support/site.ts'
 import {
   loadTypes,
   parseSet,
@@ -490,6 +490,7 @@ export default class UpgradeCheck extends BaseCommand {
         refusedSettings.push(...refused)
       },
     })
+    await refusePartlyRestored(config)
     for (const setting of removedSettings) this.say(`  setting  ${removedSettingWords(setting)}`)
     for (const setting of renamedSettings)
       this.say(

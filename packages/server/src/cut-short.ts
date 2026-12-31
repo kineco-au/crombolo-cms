@@ -17,10 +17,11 @@ const todo = (here: boolean, id: string) =>
 
 export async function cutShort(db: Db, config: CromboloConfig): Promise<string[]> {
   const restoring = await restoreSaid(db, config)
+  // What else was stopped is of a site that the restore replaces.
+  if (restoring) return [restoring]
   const imports = await importsCutShort(db, config)
   const reverts = await revertsCutShort(db, config)
   return [
-    ...(restoring ? [restoring] : []),
     ...(await unfinishedSaid(db, KINDS, placeOf(config.siteDir))),
     ...imports.map(
       ({ run, here }) =>

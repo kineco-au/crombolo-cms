@@ -37,6 +37,7 @@ export default class Restore extends BaseCommand {
   }
   static override audit = { category: 'system', action: 'Restore' } as const
   static override access = 'none' as const
+  static override partlyRestored = true
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -73,7 +74,7 @@ export default class Restore extends BaseCommand {
         'Which backup? Name one, or pass --last for the newest.',
         '`crombolo backup list` lists them.',
       )
-    const config = await siteConfig()
+    const config = await siteConfig({ partlyRestored: true })
     let backup: BackupEntry
     if (flags.last) {
       const [newest] = await listBackups(config.backupsDir)

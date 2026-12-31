@@ -2,7 +2,7 @@ import { BACKUPS_KEPT, writeBackup } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeBytes, here } from '../../support/describe.ts'
-import { siteConfig } from '../../support/site.ts'
+import { restoreSays, siteConfig } from '../../support/site.ts'
 
 export default class Backup extends BaseCommand {
   static override summary = 'back up this site: its database, users and settings, files and media'
@@ -26,6 +26,7 @@ export default class Backup extends BaseCommand {
     }),
   }
   static override access = 'none' as const
+  static override partlyRestored = true
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -45,8 +46,13 @@ export default class Backup extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(Backup)
-    const config = await siteConfig()
-    const written = await writeBackup(config, { note: flags.note, keep: flags.keep })
+    const config = await siteConfig({ partlyRestored: true })
+    const restoring = await restoreSays(config)
+    if (restoring) this.warning(`  ${restoring}`)
+    const written = await writeBackup(config, {
+      note: restoring ? `partly restored, ${flags.note?.trim() || 'backup'}` : flags.note,
+      keep: flags.keep,
+    })
     const bytes = Bun.file(written.path).size
     const { manifest } = written
     this.say(`  wrote    ${here(written.path)}  (${describeBytes(bytes)})`)

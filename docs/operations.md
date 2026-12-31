@@ -1792,6 +1792,10 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
   the same restore again, or one of the backup it took first, to have the site as it was. `crombolo health` says so too, under “Work cut short”.
+  - **So is every other command** (story 1230), one that only reads too, in the same words and before it does anything. What it read could be of two sites, and what it wrote would be gone once the restore is run again.
+    `restore`, `backup`, `backup list`, `health` and `status` go on, change nothing in the site, and say that the restore was cut short. A backup taken then is listed as “partly restored, …”, and never deletes the one the restore took first.
+    A command that acts on a hosted site with `--profile` isn't affected.
+  - **Where the site asks for a sign-in,** `health` and `status` still ask for one. It is checked without being renewed, so one that ran out is refused, with what to run. `restore` and `backup` need none.
   A server that was running all along goes on, and serves what the database holds by then.
 - **No server starts while a restore runs, and no second restore does** (stories 1136 and 1144), from before it takes its backup until it is done. Each is refused with the backup's name and when its restore began, wherever it runs:
   on Postgres the restore holds a lock in the database, and on SQLite a lock file beside it. `crombolo health` says so too, under “Work cut short”. A restore waits up to 15 seconds for a server that is starting.
