@@ -8,6 +8,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SITE_SETTINGS_FILE } from '@crombolo/core'
 import {
+  copyOfState,
   currentSchemaState,
   type Db,
   fileHash,
@@ -198,7 +199,7 @@ export function createSchemaFollower(options: {
   }
 
   const follow = async (reader: Db) => {
-    const next = { ...nodeState }
+    const next = copyOfState(nodeState)
     if (!(await followRaised(reader, next, VERSION))) return
     // Both at once, so that nothing finds the new version with the old files taken for its own.
     Object.assign(nodeState, next)
