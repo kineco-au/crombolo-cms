@@ -1,8 +1,10 @@
 /** Story 1151: what is restored from the recycle bin comes back through a change with no workspace. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { systemActor } from '@crombolo/content'
+import { createMediaOperations, MEDIA_JOBS, mediaJobHandlers, systemActor } from '@crombolo/content'
 import { atStopPoints } from '@crombolo/core'
 import { DocumentRepository, NodeRepository, WorkspaceRepository } from '@crombolo/data'
+import { createMediaEventSink } from '../packages/server/src/content-events.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { CHANGES, changesOf, reverted } from './support/operation-site.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
@@ -280,11 +282,12 @@ describe(`restored through a change of its own (${dialectUnderTest}, story 1151)
       expect(await waiting(s)).toEqual([])
     })
 
-    test(`${WORDS[kind]}: stopped halfway, nothing is left of it, and it can be restored after`, async () => {
+    test(`stopped halfway, nothing is left of it, and it can be restored after: ${WORDS[kind]}`, async () => {
       const { s, one } = await branch(kind)
       await bin(s, kind, one)
       const deleted = await wholeSite(s)
       const changes = await changesOf(s)
+      expectServerError('Stopped.')
       const over = atStopPoints((point) => {
         if (point === 'publish:all-written') throw new Error('Stopped.')
       })
@@ -325,6 +328,12 @@ describe(`restored through a change of its own (${dialectUnderTest}, story 1151)
       expect(await waiting(s)).toEqual([])
     }
     await s.ok('DELETE', `/recycle-bin/document/${place}`)
+    const gone = await s.send('PUT', `/recycle-bin/document/${one}/restore`, {})
+    expect(`${gone.status} ${await gone.text()}`).toContain('400')
+    // The back office offers the top level then, and names it.
+    await s.ok('PUT', `/recycle-bin/document/${one}/restore`, { target: null })
+    expect(await under(s, 'document', null)).toContain(one)
+    await bin(s, 'document', one)
     await restored(s, 'document', one, other)
   })
 
@@ -345,6 +354,36 @@ describe(`restored through a change of its own (${dialectUnderTest}, story 1151)
     const answer = await restore(s, 'document', key)
     expect(`${answer.status} ${await answer.text()}`).toContain('has been deleted')
     expect(await waiting(s)).toEqual([])
+  })
+
+  test('a large media folder is restored by a job, which makes the change', async () => {
+    const { s, one, place, within } = await branch('media')
+    await bin(s, 'media', one)
+    const queued: Array<{ name: string; payload: unknown }> = []
+    const { server } = s.h
+    const media = createMediaOperations({
+      db: s.db,
+      repository: { nodeState: server.schema.nodeState },
+      events: createMediaEventSink({}),
+      files: { remove: async () => {} },
+      largeBranch: 1,
+      background: () => ({
+        enqueue: async (name, payload) => {
+          queued.push({ name, payload })
+          return 'job'
+        },
+      }),
+      restoring: server.restoring,
+    })
+    const asked = await media.restore(systemActor('test'), one, undefined)
+    expect(asked).toEqual({ ok: true, queued: 'job' })
+    expect((await nodeOf(s, one))?.trashed).toBe(true)
+    const [job] = queued
+    expect(job?.name).toBe(MEDIA_JOBS.restore)
+    await mediaJobHandlers(media).get(MEDIA_JOBS.restore)?.(job?.payload as never, {} as never)
+    expect(await under(s, 'media', place)).toContain(one)
+    for (const key of within) expect((await nodeOf(s, key))?.trashed).toBe(false)
+    expect((await newest(s))?.name).toBe('Restore One')
   })
 
   test('put live again by itself, with the text it had', async () => {

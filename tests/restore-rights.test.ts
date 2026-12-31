@@ -51,7 +51,14 @@ const WAYS = {
 }
 const trashed = async (s: Site, key: string) => (await new NodeRepository(s.db).byKey(key))?.trashed
 /** Moving pages is what restoring one asks. */
-const ONLY = [D.Read, D.Create, D.Update, D.Move]
+const ONLY = [
+  D.Read,
+  D.Create,
+  D.Update,
+  D.Move,
+  'Umb.Document.PropertyValue.Read',
+  D.PropertyValueWrite,
+]
 const on = (key: string, sub: string) => `${WORKSPACES}/${key}/${sub}`
 
 const made = async (s: Site, who: Harness, key: string) => {
@@ -67,9 +74,9 @@ describe(`who may restore (${dialectUnderTest}, story 1151)`, () => {
       const s = await site()
       const who = await person(s, 'restorers', ONLY)
       for (const type of ['note', 'policy']) {
-        const key = await deleted(s, type)
+        const key = await deleted(s, type, `A ${type}`)
         const answer = await s.ok(await restore(s, who, key))
-        expect(await answer.json()).toMatchObject({ change: { name: 'Restore Note' } })
+        expect(await answer.json()).toMatchObject({ change: { name: `Restore A ${type}` } })
         expect(await trashed(s, key)).toBe(false)
         expect((await s.inMain(key)).state).not.toBe('Published')
       }
