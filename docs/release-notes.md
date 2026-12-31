@@ -466,6 +466,11 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.
+  **Affected:** only a site set up so, on every release up to 0.117.1. One with `CROMBOLO_DB=postgres` in its environment, as the documents have it, was right throughout.
+
+  *Upgrading:* on such a site, delete the `crombolo.sqlite` that was made in its folder, once you have made sure that the site is on Postgres. Then run `crombolo upgrade` and look at what it applies.
+- **`crombolo workspace publish` ends once it has published an extension's setting, on Postgres too (1287).** It published, and then went on for five minutes, or for as long as it was left where the extension has routes of its own, so a script waited. Since 0.112.0, on Postgres only. No setting was lost by stopping it.
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
   **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
 
