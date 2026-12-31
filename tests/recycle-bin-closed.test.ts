@@ -6,6 +6,7 @@ import {
   MediaPermissions as M,
 } from '@crombolo/core'
 import { NodeRepository, UserGroupRepository } from '@crombolo/data'
+import { windowOf } from '../packages/server/src/adapters/bin-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { remoteAs } from './support/remote-as.ts'
@@ -72,6 +73,22 @@ async function binned(kind: keyof typeof KINDS) {
     some,
   }
 }
+
+describe('a window of what is in the bin', () => {
+  const rows = [1, 2, 3, 4].map((id) => ({ id }))
+  for (const [id, before, after, items, totalBefore, totalAfter] of [
+    [1, 5, 1, [1, 2], 0, 2],
+    [3, 1, 0, [2, 3], 1, 1],
+    [4, 0, 9, [4], 3, 0],
+  ] as const)
+    test(`${before} before ${id} and ${after} after it`, () =>
+      expect(windowOf(rows, id, before, after)).toEqual({
+        items: items.map((each) => ({ id: each })),
+        totalBefore,
+        totalAfter,
+      }))
+  test('round one that isn’t there', () => expect(windowOf(rows, 9, 1, 1)).toBeUndefined())
+})
 
 describe(`the recycle bin, for somebody who may not open what is in it (${dialectUnderTest})`, () => {
   for (const kind of Object.keys(KINDS) as Array<keyof typeof KINDS>) {

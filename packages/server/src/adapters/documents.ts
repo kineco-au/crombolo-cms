@@ -44,6 +44,7 @@ import type {
 } from '@crombolo/render'
 import { readKeyedLines } from '../keyed-lines.ts'
 import { redirectOf } from '../settings-files.ts'
+import { createBinTree } from './bin-tree.ts'
 import { workspaceDictionary } from './workspace-dictionary-read.ts'
 import { workspaceLanguages } from './workspace-languages-read.ts'
 
@@ -93,6 +94,11 @@ export function createDocumentPort(
   notificationsAvailable: boolean | (() => boolean) = true,
 ): DocumentPort {
   const repo = new DocumentRepository(db, options)
+  const bin = createBinTree(
+    db,
+    (...asked) => repo.trashed(...asked),
+    (...asked) => repo.siblings(...asked),
+  )
   const domains = new DomainRepository(db)
   const notifications = new NotificationRepository(db)
 
@@ -141,13 +147,14 @@ export function createDocumentPort(
       const page = await repo.search(query, options)
       return { total: page.total, items: await repo.treeItems(page.items) }
     },
-    async recycleBin(parentKey: string | null, paging: SkipTake) {
-      const page = await repo.trashed(parentKey, paging.skip, paging.take)
+    async recycleBin(parentKey: string | null, paging: SkipTake, person?: Principal) {
+      const page = await bin.page(parentKey, paging, person)
       return { total: page.total, items: await repo.treeItems(page.items) }
     },
-    originalParent: (key) => repo.originalParent(key),
-    async recycleBinSiblings(target: string, before: number, after: number) {
-      const window = await repo.siblings(target, before, after)
+    originalParent: async (key, person) =>
+      (await bin.tells(key, person)) ? repo.originalParent(key) : undefined,
+    async recycleBinSiblings(target: string, before: number, after: number, person?: Principal) {
+      const window = await bin.siblings(target, before, after, person)
       if (!window) return undefined
       return { ...window, items: await repo.treeItems(window.items) }
     },
