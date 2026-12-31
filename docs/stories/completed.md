@@ -369,6 +369,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
 | `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
+| `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
 
 ### Epic J — Forms
 
