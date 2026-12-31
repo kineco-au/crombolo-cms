@@ -30,6 +30,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `480` | Crombolo under the Apache licence | should | S | done | — |
 | `636` | Servers on an older release step aside during an upgrade | must | M | done | 618 |
 | `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | done | — |
+| `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | done | — |
 
 ### Epic C — The backoffice, end to end
 

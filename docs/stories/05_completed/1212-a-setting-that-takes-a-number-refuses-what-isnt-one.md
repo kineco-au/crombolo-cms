@@ -24,6 +24,8 @@ Switches are read two ways as well: `envFlag` is on for anything but `false`, so
 
 No command is added.
 
+**Decided by the maintainer, 2026-12-31:** a number out of range stops the start as one that is no number does, as built. Before this story both were read as the default without a word, so `CROMBOLO_AUDIT_RETENTION_DAYS=-1` meant 365 days. `crombolo upgrade check` names each before an upgrade and is blocked by it.
+
 ## Acceptance criteria
 
 - [x] Every number setting refuses text that is no number, at the start, by name: a test goes through the list.
