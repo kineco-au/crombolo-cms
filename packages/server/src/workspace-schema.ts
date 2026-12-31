@@ -176,7 +176,7 @@ import { type MiddlewareChange, middlewareChanges } from './middleware-changes.t
 import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
 import { preparedId } from './prepared-names.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
-import { publishedCode } from './published-code.ts'
+import { foldersInstalled, publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -192,6 +192,7 @@ import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mediaPoliciesIn, mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
+import { notePackages } from './site-packages.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
@@ -2003,18 +2004,21 @@ export function createWorkspaceSchema(
     const restart = settings
       .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
       .filter((id) => importedBySite(config, id))
-    const { restarts: code } = publishedCode(plan.writes, plan.befores)
+    const { restarts: code, installs } = publishedCode(plan.writes, plan.befores)
+    const packages = foldersInstalled(installs)
     const following: MainFiles = {
       files: readied(undo, await databaseId(tx), writing),
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
       ...(code.length > 0 ? { code } : {}),
+      ...(packages.length > 0 ? { packages } : {}),
       ...(views ? { views } : {}),
       ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
     }
     const noted =
       Object.keys(plan.writes).length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
+    if (packages.length > 0) await notePackages(tx, config.siteDir, packages)
     const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,

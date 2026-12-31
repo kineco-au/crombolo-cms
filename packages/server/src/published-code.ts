@@ -26,6 +26,23 @@ const NOT_INSTALLED_FROM = new Set([
 
 const SITE = 'site/'
 
+const listed = new Intl.ListFormat('en-GB')
+
+/** An extension's own folder, which has packages of its own. */
+const EXTENSION_PACKAGES = /^(extensions\/[^/]+)\/(package\.json|bun\.lockb?)$/
+
+/** The folder a package file is installed in, by path in the site: '' for the site's own. */
+const folderOf = (path: string): string | undefined =>
+  isPackageFile(path) ? '' : EXTENSION_PACKAGES.exec(path)?.[1]
+
+/** The folders whose packages these files change. */
+export const foldersInstalled = (installs: readonly string[]): string[] =>
+  [...new Set(installs.flatMap((path) => folderOf(path) ?? []))].sort()
+
+/** Those folders, as a person is told of them. */
+export const foldersSaid = (folders: readonly string[]): string =>
+  listed.format(folders.map((folder) => folder || 'the site’s own'))
+
 /** What a publish of these writes needs: each list by path in the site, in order. */
 export interface PublishedCode {
   /** The files the site reads only as it starts. */
@@ -103,8 +120,6 @@ export function packagesAfter(
   }
   return texts
 }
-
-const listed = new Intl.ListFormat('en-GB')
 
 /** What the site takes of its own code while it runs. */
 export interface TakesCode {

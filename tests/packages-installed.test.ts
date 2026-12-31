@@ -8,10 +8,17 @@ import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
 import { restartPending, siteStatus } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
+import { installBeforeStart } from '../packages/server/src/folder-install.ts'
+import { packagesWait, waitingWith } from '../packages/server/src/packages-wait.ts'
+import { foldersInstalled } from '../packages/server/src/published-code.ts'
+import { pendingSince } from '../packages/server/src/restart-pending.ts'
+import { installPackages } from '../packages/server/src/site-packages.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite } from './support/deploying-site.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import type { Cleanup } from './support/one-language-sites.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
+import { stoppable } from './support/stops.ts'
 
 const WAITS = 'Its code takes effect once the site restarts.'
 
@@ -51,7 +58,7 @@ const undo = async (id: string) => {
 }
 const installed = ({ name }: Word) =>
   existsSync(join(site.root, 'node_modules', name, 'package.json'))
-const unfinished = () => cutShort(site.h.db, site.h.server.config)
+const unfinished = () => cutShort(site.h.server.db, site.h.server.config)
 
 describe(`the packages of a change (${dialectUnderTest})`, () => {
   test('are installed by its publish, and those before it by its undo', async () => {
@@ -64,7 +71,9 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(said.some((line) => line.includes('bun.lock and package.json published'))).toBe(true)
 
     const two = await publish(second)
-    expect([installed(first), installed(second)]).toEqual([false, true])
+    expect(installed(second)).toBe(true)
+    // An install leaves what nothing asks for any more.
+    rmSync(join(site.root, 'node_modules'), { recursive: true })
     expect((await undo(two.changeId)).warnings).toEqual([WAITS])
     expect([installed(first), installed(second)]).toEqual([true, false])
     expect(await unfinished()).toEqual([])
@@ -89,4 +98,140 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(installed(before)).toBe(true)
     expect(await unfinished()).toEqual([])
   }, 60_000)
+
+  test('left to install are installed by the site itself, or before it is next started', async () => {
+    const { db, config } = site.h.server
+    const failing = async () => {
+      const word = registry.package()
+      watching = atStopPoints((point) => {
+        if (point === 'publish:committed') registry.gone(word.name)
+      })
+      await publish(word)
+      watching()
+      return word
+    }
+    const first = await failing()
+    expect((await installPackages(db, config.siteDir)).end).toBe('failed')
+    const stopping = AbortSignal.abort()
+    expect(await installPackages(db, config.siteDir, { signal: stopping })).toEqual({
+      end: 'not yet',
+    })
+    expect(await unfinished()).toHaveLength(1)
+    registry.gone(first.name, false)
+    expect(await installPackages(db, config.siteDir)).toEqual({ end: 'done' })
+    expect(installed(first)).toBe(true)
+    expect(await unfinished()).toEqual([])
+    expect(packagesWait(config.siteDir)).toBeUndefined()
+
+    const second = await failing()
+    expect(await installBeforeStart(config.siteDir)).toContain(second.name)
+    registry.gone(second.name, false)
+    expect(await installBeforeStart(config.siteDir)).toBeUndefined()
+    expect(installed(second)).toBe(true)
+    const asked = registry.asked(second.name)
+    expect(await installPackages(db, config.siteDir)).toEqual({ end: 'done' })
+    expect(registry.asked(second.name)).toBe(asked)
+    expect(await unfinished()).toEqual([])
+  }, 60_000)
+})
+
+describe(`a server killed as it installs packages (${dialectUnderTest})`, () => {
+  const cleanup: Cleanup = []
+  afterEach(async () => {
+    while (cleanup.length > 0) await cleanup.pop()?.()
+  })
+
+  test('has them installed by the next, for a publish and an undo', async () => {
+    const [first, second] = [registry.package(), registry.package()]
+    const s = await stoppable(
+      cleanup,
+      false,
+      { 'package.json': first.json, 'bun.lock': first.lock, 'bunfig.toml': registry.bunfig },
+      { schemaWritable: true },
+    )
+    const there = ({ name }: Word) => existsSync(join(s.root, 'node_modules', name, 'package.json'))
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const made = await s.h.post(workspaces, { name: 'Packages' })
+    const { key } = (await made.json()) as { key: string }
+    for (const [path, text] of [
+      ['package.json', second.json],
+      ['bun.lock', second.lock],
+    ])
+      expect((await s.h.put(`${workspaces}/${key}/site-files`, { path, text })).status).toBe(200)
+    const next = () =>
+      s.started(async ({ server }) => {
+        const waiting = await cutShort(server.db, server.config)
+        const { end } = await installPackages(server.db, server.config.siteDir)
+        const left = await cutShort(server.db, server.config)
+        return { waiting: waiting.length, end, left: left.length }
+      })
+    const DONE = { waiting: 1, end: 'done', left: 0 }
+
+    expect(
+      await s.killed({
+        point: 'publish:to-place',
+        requests: [{ method: 'POST', path: `${workspaces}/${key}/publish`, body: {} }],
+      }),
+      s.answered(),
+    ).toBe(true)
+    expect(there(second)).toBe(false)
+    expect(await next()).toEqual(DONE)
+    expect(there(second)).toBe(true)
+    // The server that put the files in place had read its config before them.
+    expect(restartPending(s.root)?.reasons.join()).toContain('package.json')
+
+    rmSync(join(s.root, 'node_modules'), { recursive: true })
+    const change = await s.started(async (h) => {
+      const { items } = await h.json<{ items: Array<{ id: string }> }>(
+        `${BACKOFFICE}/crombolo/api/changes`,
+      )
+      return items[0]?.id
+    })
+    expect(
+      await s.killed({
+        point: 'packages:install',
+        requests: [
+          { method: 'POST', path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`, body: {} },
+        ],
+      }),
+      s.answered(),
+    ).toBe(true)
+    expect(there(first)).toBe(false)
+    expect(await next()).toEqual(DONE)
+    expect([there(first), there(second)]).toEqual([true, false])
+  }, 120_000)
+})
+
+describe('what a change to packages decides', () => {
+  test('the folders to install in', () => {
+    for (const [paths, folders] of [
+      [[], []],
+      [['bun.lock', 'package.json'], ['']],
+      [
+        ['extensions/shop/package.json', 'package.json'],
+        ['', 'extensions/shop'],
+      ],
+      [['extensions/shop/src/package.json', 'routes/a.ts'], []],
+    ] as const)
+      expect(foldersInstalled(paths)).toEqual([...folders])
+  })
+
+  test('what waits once more does', () => {
+    expect(waitingWith(undefined, [''])).toEqual({ folders: [''] })
+    expect(waitingWith({ folders: ['extensions/a'] }, [''])).toEqual({
+      folders: ['', 'extensions/a'],
+    })
+    expect(waitingWith({ folders: ['extensions/a'], installed: true }, [''])).toEqual({
+      folders: [''],
+    })
+  })
+
+  test('what still waits for a restart once a server has started', () => {
+    const waits = (...reasons: string[]) => ({ since: '', reasons })
+    expect(pendingSince(undefined, waits('a'))).toEqual([])
+    expect(pendingSince(waits('a'), waits('a'))).toEqual([])
+    expect(pendingSince(waits('a', 'b'), waits('a'))).toEqual(['b'])
+    expect(pendingSince(waits('b'), undefined)).toEqual(['b'])
+    expect(pendingSince(waits('b'), waits('a'))).toEqual(['b'])
+  })
 })

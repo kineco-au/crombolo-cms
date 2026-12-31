@@ -24,6 +24,7 @@ import { removeEmptied } from './file-moves.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
+import { markPackagesWait } from './packages-wait.ts'
 import { restartReason } from './published-code.ts'
 import type { SchemaStore } from './schema-store.ts'
 import type { ConflictWatch } from './workspace-conflicts.ts'
@@ -51,6 +52,8 @@ export interface MainFiles {
   restart?: string[]
   /** The site's own code, by path in the site, which is read only as it starts. */
   code?: string[]
+  /** Folders whose packages its files change, by path in the site. */
+  packages?: string[]
   /** Templates or definitions changed, so each server looks at them again. */
   views?: true
   /** Files the open workspaces are told of. */
@@ -240,7 +243,10 @@ export interface MainFilesHost {
 /** What any server, or a command, can do: the files, the folders and the store. */
 export const filesHands = ({ dirs, store, sendAll }: MainFilesHost): WorkHands<MainFiles> => ({
   steps: {
-    files: (work) => putFiles(dirs(), work),
+    async files(work) {
+      if (work.packages?.length) markPackagesWait(siteOf(dirs()), work.packages)
+      await putFiles(dirs(), work)
+    },
     async emptied(work) {
       for (const key of work.emptied ?? []) {
         const folder = fileAt(dirs(), key)

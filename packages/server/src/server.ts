@@ -3716,13 +3716,28 @@ export async function createServer(
       })
     }
   }
+  /** Story 1220: one at a time, and nothing else waits for it: an install takes minutes. */
+  let installing: Promise<unknown> | undefined
+  const installWaiting = () => {
+    if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
+    installing ??= core
+      .installPackages()
+      .catch((error: unknown) =>
+        logger('packages').error('The packages could not be looked at: {error}', {
+          error: String(error),
+        }),
+      )
+      .finally(() => {
+        installing = undefined
+      })
+  }
   const goLiveTimer =
     (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
       ? setInterval(() => {
           goingLive = publishScheduled().catch((error: unknown) =>
             logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
           )
-          void finishCutShort()
+          void finishCutShort().then(installWaiting)
         }, 60_000)
       : undefined
   // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.
@@ -4026,6 +4041,7 @@ export async function createServer(
   })
   const changesApi = createChangesApi(db, {
     codeNotTaken: (code) => codeNotTaken(db, code, config),
+    packagesSaid: () => core.packagesSaid(),
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,
@@ -11330,7 +11346,7 @@ export async function createServer(
       stopHeldWarnings()
       clearInterval(goLiveTimer)
       core.stopTrials()
-      await goingLive
+      await Promise.all([goingLive, installing])
       await workspacesApi.goLive.trialsSettled()
       picturesStopped.abort()
       await Promise.all(takingPictures)

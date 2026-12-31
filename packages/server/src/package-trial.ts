@@ -146,7 +146,12 @@ function sweep(trials: string): void {
   }
 }
 
-async function installIn(dir: string, trial: PackageTrial): Promise<string | undefined> {
+/** `bun install` from a folder's lockfile, running no package's scripts: why it failed, or undefined. */
+export async function installFrozen(
+  dir: string,
+  trial: Pick<PackageTrial, 'signal' | 'limitMs'>,
+): Promise<string | undefined> {
+  if (trial.signal?.aborted) return TRIAL_STOPPED
   const limit = AbortSignal.timeout(trial.limitMs ?? TRIAL_LIMIT_MS)
   const run = Bun.spawn([process.execPath, 'install', '--frozen-lockfile', '--ignore-scripts'], {
     cwd: dir,
@@ -168,7 +173,6 @@ async function installIn(dir: string, trial: PackageTrial): Promise<string | und
 
 /** Why these packages can't be installed, or undefined; nothing of the site is written. */
 export async function tryPackages(trial: PackageTrial): Promise<string | undefined> {
-  if (trial.signal?.aborted) return TRIAL_STOPPED
   const { siteDir, texts } = trial
   const json = texts['package.json']
   // With no package.json there is nothing to install.
@@ -190,7 +194,7 @@ export async function tryPackages(trial: PackageTrial): Promise<string | undefin
       else if (text !== null) writeFileSync(join(dir, file), text)
     }
     putBeside(siteDir, dir, json, named)
-    return await installIn(dir, trial)
+    return await installFrozen(dir, trial)
   } finally {
     rmSync(own, { recursive: true, force: true })
   }

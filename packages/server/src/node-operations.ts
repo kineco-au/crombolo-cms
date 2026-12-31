@@ -100,6 +100,7 @@ import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } fro
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { mediaToldSince } from './schema.ts'
+import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
   putHeldFilesLive,
@@ -1034,8 +1035,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
-      return late
-        ? { ...outcome, warnings: [...(outcome.warnings ?? []), PUBLISHED_NOT_FINISHED] }
+      const more = [
+        ...(late ? [PUBLISHED_NOT_FINISHED] : []),
+        ...(tried?.changes ? await packagesSaid(db, options.config.siteDir, options.stopping) : []),
+      ]
+      return more.length > 0
+        ? { ...outcome, warnings: [...(outcome.warnings ?? []), ...more] }
         : outcome
     },
     async takeDown(tx, workspace, pages, by) {
