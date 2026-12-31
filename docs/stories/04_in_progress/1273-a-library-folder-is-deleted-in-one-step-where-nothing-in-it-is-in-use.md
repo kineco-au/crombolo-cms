@@ -53,3 +53,17 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 - [ ] The refusal's sentence, the guides and the release note are approved by the maintainer
 
 **Words, for approval:** *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* With more: *… as items in it are in use: "Opening hours" by "Contact us" and 2 more, "Address" by "Footer".*
+
+## Implementation
+
+- **How the change holds the folder.** The plan gave it the shape `foldersBinned` has, in `stagedChanges`. A change with those asks its publisher for the right to apply another site's changes, which an editor has not. So it holds a `trash` row in `workspace_pending` for each item and each folder, as `1151` holds a `move` row for a
+  folder it restores, and the publish hands the folders to the same `takeFolders` and `binFolders`.
+- **`folderInUse`** (`packages/content/src/folder-in-use.ts`) makes the sentence from what is in use and what its reader may open, tried with a table of cases. `ReferenceRepository.referencedFromOutside` reads the uses many items at a time.
+- **Asked again** as a finding of the publish's plan that can't be accepted, `folder-in-use`, which is made in its transaction.
+- **Every folder with items in it that Main deletes goes this way,** a site under no workflow included. In a workspace it is refused.
+- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is.
+- **A waiting deletion sent to another site** names its folders in `foldersBinned` of its bundle.
+- **The pairs:** `bin` in `tests/support/operations.ts` said already that a folder goes with all in it, and its pairs and sequences now go through the change. The folder in use is in a file of its own, `tests/library-folder-in-use.test.ts`, held to the same rules: another item in the tree every pair starts from
+  would change what each kept seed does. A deletion that waits for a workflow is neither refused nor done, which the pairs have no word for, and is in `tests/library-folder-deleted.test.ts`.
+
+**The first test,** before the change: both cases were refused with *This folder has items in it. Delete them first, in a workspace.*
