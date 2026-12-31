@@ -14,6 +14,8 @@ import {
   DocumentRepository,
   seedContent,
   seedIdentity,
+  UserRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, runFix, runUpgrade, syncSchema } from '@crombolo/schema'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
@@ -35,6 +37,7 @@ const TEXT = 'Umbraco.TextBox'
 const NUMBER = 'Umbraco.Integer'
 const LONG_TEXT = 'Umbraco.TextArea'
 const DATE = 'Umbraco.DateTime'
+const FORMATTED = 'Umbraco.RichText'
 const S = "from '@crombolo/crombolo/schema'"
 
 const KINDS = ['page', 'composition', 'block', 'media', 'member'] as const
@@ -142,32 +145,33 @@ async function site(kind: Kind) {
   }
   const state = () => ({ version: `1.${release}.0`, revision: '1' })
   const node = () => ({ nodeId: 'node-a', ...state() })
-  const docs = () => new DocumentRepository(db, { kind: ITEMS[kind], nodeState: state() })
+  const docs = (workspace?: number) =>
+    new DocumentRepository(db, { kind: ITEMS[kind], nodeState: state() }).inWorkspace(workspace)
   const typeKey = async (alias: string) =>
     (
       await new ContentTypeRepository(db, {
         kind: kind === 'media' || kind === 'member' ? kind : 'document',
       }).byAlias(alias)
     )?.key as string
-  const written = async (editor: string, value: unknown) => {
+  /** `value` in the field, or in a block, with a block for each of `beside`. */
+  const written = async (editor: string, value: unknown, beside: readonly unknown[] = []) => {
     if (kind !== 'block') return [{ alias: 'held', culture: null, segment: null, value }]
-    const id = crypto.randomUUID()
+    const blocks = [value, ...beside].map((value) => ({ id: crypto.randomUUID(), value }))
+    const quote = await typeKey('quote')
     return [
       {
         alias: 'quotes',
         culture: null,
         segment: null,
         value: {
-          contentData: [
-            {
-              key: id,
-              contentTypeKey: await typeKey('quote'),
-              values: [{ alias: 'held', culture: null, segment: null, editorAlias: editor, value }],
-            },
-          ],
+          contentData: blocks.map(({ id, value }) => ({
+            key: id,
+            contentTypeKey: quote,
+            values: [{ alias: 'held', culture: null, segment: null, editorAlias: editor, value }],
+          })),
           settingsData: [],
-          expose: [{ contentKey: id, culture: null, segment: null }],
-          layout: { 'Umbraco.BlockList': [{ contentKey: id }] },
+          expose: blocks.map(({ id }) => ({ contentKey: id, culture: null, segment: null })),
+          layout: { 'Umbraco.BlockList': blocks.map(({ id }) => ({ contentKey: id })) },
         },
       },
     ]
@@ -177,8 +181,18 @@ async function site(kind: Kind) {
     const list = values.find((v) => v.alias === 'quotes')?.value as
       | { contentData: Array<{ values: Array<{ editorAlias: string; value: unknown }> }> }
       | undefined
-    const { editorAlias, value } = list?.contentData[0]?.values[0] ?? {}
-    return editorAlias === undefined ? undefined : `${editorAlias} ${JSON.stringify(value)}`
+    return list?.contentData
+      .map(({ values: [held] }) => `${held?.editorAlias} ${JSON.stringify(held?.value)}`)
+      .join()
+  }
+  /** Opens a workspace. */
+  const there = async () => {
+    const [owner] = await new UserRepository(db).all()
+    const { id } = await new WorkspaceRepository(db).open({
+      name: 'Draft',
+      ownerKey: owner?.key as string,
+    })
+    return id
   }
   const options = { mode: 'production' as const, by: 'cli' }
   return {
@@ -212,7 +226,8 @@ async function site(kind: Kind) {
           ),
       }
     },
-    make: async (editor: string, value: unknown, name = 'One') =>
+    there,
+    make: async (editor: string, value: unknown, name = 'One', beside: readonly unknown[] = []) =>
       (
         await docs().create({
           key: crypto.randomUUID(),
@@ -220,12 +235,12 @@ async function site(kind: Kind) {
           parentKey: null,
           componentKey: null,
           variants: [{ culture: null, segment: null, name }],
-          values: await written(editor, value),
+          values: await written(editor, value, beside),
           userId: 1,
         })
       ).key,
-    save: async (key: string, editor: string, value: unknown) =>
-      docs().update({
+    save: async (key: string, editor: string, value: unknown, workspace?: number) =>
+      docs(workspace).update({
         key,
         contentTypeKey: await typeKey('thing'),
         parentKey: null,
@@ -233,9 +248,11 @@ async function site(kind: Kind) {
         values: await written(editor, value),
         userId: 1,
       }),
-    read: async (key: string) => heldBy((await docs().byKey(key))?.values),
+    read: async (key: string, workspace?: number) =>
+      heldBy((await docs(workspace).byKey(key))?.values),
     live: async (key: string) => heldBy((await docs().byKeyPublished(key))?.values),
     publish: (key: string) => docs().publish(key, null),
+    unpublish: (key: string) => docs().unpublish(key, null),
   }
 }
 
@@ -414,6 +431,50 @@ describe(`what a field given another editor holds next (${dialectUnderTest}, sto
     expect((await next.upgrade(undefined, 'pending-allowed')).action).toBe('refused')
     expect((await next.upgrade('agreed')).action).toBe('upgraded')
     expect([await s.read(five), await s.read(word)]).toEqual([5, undefined])
+  })
+
+  const bold = { markup: '<p><strong>Bold</strong></p>', blocks: null }
+  const plain = { markup: 'plain', blocks: null }
+  test('forced where both are kept alike, it reads empty (story 1142)', async () => {
+    const s = await site('page')
+    await s.sync({ editor: FORMATTED })
+    const [draft, live, behind, down, fits, there] = [
+      await s.make(FORMATTED, bold),
+      await s.make(FORMATTED, bold, 'Live'),
+      await s.make(FORMATTED, bold, 'Behind'),
+      await s.make(FORMATTED, bold, 'Down'),
+      await s.make(FORMATTED, plain, 'Fits'),
+      await s.make(FORMATTED, plain, 'There'),
+    ]
+    for (const key of [live, behind, down, fits]) await s.publish(key)
+    await s.unpublish(down)
+    await s.save(behind, FORMATTED, plain)
+    const workspace = await s.there()
+    await s.save(there, FORMATTED, bold, workspace)
+    const next = s.release({ editor: LONG_TEXT })
+    await next.fix()
+    expect((await next.upgrade()).action).toBe('refused')
+    expect((await next.upgrade('agreed')).action).toBe('upgraded')
+    const read = async (key: string) => [await s.read(key), await s.live(key)]
+    expect(await read(draft)).toEqual([undefined, undefined])
+    expect(await read(live)).toEqual([undefined, undefined])
+    expect(await read(behind)).toEqual(['plain', undefined])
+    expect(await read(down)).toEqual([undefined, undefined])
+    expect(await read(fits)).toEqual(['plain', 'plain'])
+    expect([await s.read(there), await s.read(there, workspace)]).toEqual(['plain', undefined])
+  })
+
+  test('and in a block, the others with it as they were (story 1142)', async () => {
+    const s = await site('block')
+    await s.sync({ editor: FORMATTED })
+    const key = await s.make(FORMATTED, bold, 'One', [plain])
+    await s.publish(key)
+    const next = s.release({ editor: LONG_TEXT })
+    await next.fix()
+    expect((await next.upgrade()).action).toBe('refused')
+    expect((await next.upgrade('agreed')).action).toBe('upgraded')
+    const both = `${LONG_TEXT} null,${LONG_TEXT} "plain"`
+    expect([await s.read(key), await s.live(key)]).toEqual([both, both])
   })
 })
 
