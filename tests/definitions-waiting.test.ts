@@ -20,6 +20,7 @@ import {
 } from '@crombolo/data'
 import { hashSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
+import { upgradeFix, upgradeRun } from '../packages/cli/src/operations/commands.ts'
 import { writeLanguagesFile } from '../packages/server/src/adapters/workspace-languages.ts'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { copyDefinitions } from '../packages/server/src/definition-copy.ts'
@@ -177,7 +178,9 @@ for (const beside of [false, true])
       await s.stopped('PUT', `${V1}/document-type/${s.type}`, await s.headline())
       const taken = await s.sync()
       expect(await s.started(s.seen)).toEqual({ ...DONE, danish: true, danishInFile: true })
-      expect(missed > 0, 'No page is missed as story 1268 says: take the wait out').toBe(beside)
+      // On Postgres the server beside may have taken it up by then.
+      if (dialectUnderTest === 'sqlite' || !beside)
+        expect(missed > 0, 'No page is missed as story 1268 says: take the wait out').toBe(beside)
       missed = 0
       await s.stopped('DELETE', `${V1}/language/da-DK`)
       expect([taken.action, (await s.sync()).action]).toEqual(['applied', 'skipped-same'])
@@ -315,6 +318,28 @@ for (const beside of [false, true])
         expect(await s.started(s.seen)).toEqual(GONE)
         expect(missed).toBe(0)
       })
+
+    test('nor does either take in files that change while it reads them, and says so', async () => {
+      const s = await site()
+      const over = atStopPoints((point) => {
+        if (point === 'sync:read') appendFileSync(join(s.root, TYPE), '// Mine\n')
+      })
+      const why = 'the site’s files were being changed while they were read'
+      const mine = () =>
+        writeFileSync(join(s.root, TYPE), s.text(TYPE).replace("name: 'Title'", "name: 'Heading'"))
+      mine()
+      try {
+        await expect(upgradeFix(s.config, { backupTaken: true })).rejects.toThrow(
+          `The schema was not applied: ${why}. Try again in a moment.`,
+        )
+        expect(await upgradeRun(s.config, { backupTaken: true })).toMatchObject({
+          action: 'refused',
+          reasons: [{ message: why }],
+        })
+      } finally {
+        over()
+      }
+    })
 
     test('a start that can’t write them goes on with what the database has, and says so', async () => {
       const s = await site()

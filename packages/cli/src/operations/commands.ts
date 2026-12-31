@@ -17,6 +17,7 @@ import {
   MOVE_ROUTES,
   permissionName,
   RemotePermissions,
+  reached,
 } from '@crombolo/core'
 import {
   type AuditCategory,
@@ -813,11 +814,17 @@ export async function upgradeFix(
     const waits = await definitionsNotReady(db, config)
     if (waits) throw new CommandError(waits)
     const overtaken = definitionsOvertaken(config)
-    const fix = await runFix(db, loadWithFormsBefore(config), syncNode(), {
+    const definitions = loadWithFormsBefore(config)
+    await reached('sync:read')
+    const fix = await runFix(db, definitions, syncNode(), {
       ...(await checkOptions()),
       overtaken,
       by: config.nodeId,
     })
+    if (fix.sync.overtaken)
+      throw new CommandError(
+        `The schema was not applied: ${fix.sync.reason}. Try again in a moment.`,
+      )
     return {
       backup,
       sync: { action: fix.sync.action, deferred: fix.sync.deferred },
@@ -1007,7 +1014,9 @@ export async function upgradeRun(
         reasons: [{ kind: 'blocking', message: waits, link: null }],
       }
     const overtaken = definitionsOvertaken(config)
-    const result = await runUpgrade(db, loaded(), syncNode(), {
+    const definitions = loaded()
+    await reached('sync:read')
+    const result = await runUpgrade(db, definitions, syncNode(), {
       ...(await checkOptions()),
       overtaken,
       by: config.nodeId,

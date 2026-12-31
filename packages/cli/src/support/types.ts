@@ -32,7 +32,7 @@ import {
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
-import { describeSync, printFindings, printProblems, problemsOf } from './describe.ts'
+import { describeSync, notApplied, printFindings, printProblems, problemsOf } from './describe.ts'
 import { setupFileEdit } from './setup-edit.ts'
 import type { Io } from './site.ts'
 import { withExisting } from './site-definitions.ts'
@@ -131,7 +131,7 @@ export async function applySchema(
     if (problems.length > 0) printProblems(io, problems)
     io.say(`  schema   ${describeSync(report)}`)
     if (report.action === 'refused')
-      throw new CliError('refused', `The schema was not applied: ${describeSync(report)}.`, {
+      throw new CliError('refused', notApplied(report), {
         details: problems,
       })
     if (report.action !== 'skipped-older') await recordFiles(io, db, config)
