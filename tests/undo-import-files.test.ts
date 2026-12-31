@@ -3,7 +3,15 @@
  * since, and leaves every other file alone. Types made or used since are not retired.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
@@ -12,19 +20,22 @@ import {
   installBundleContent,
   revertImport,
   syncSchemaDirectory,
+  VERSION,
 } from '@crombolo/server'
 import {
   type BundleFile,
+  type BundlePackageInfo,
   type ContentSet,
   exportBundle,
   type RevertOptions,
   writeBundle,
+  writeBundlePackage,
 } from '@crombolo/transfer'
 import { KEEPING_WORDS } from '../packages/server/src/bundle-install.ts'
 import { RUN_BACKUP_DIR } from '../packages/server/src/bundle-sections.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
-import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(120_000)
 
@@ -51,6 +62,7 @@ export const longText = dataType({ name: 'Long text', editor: 'Umbraco.TextArea'
 `
 const EVENT = 'components/content-types/event.type.ts'
 const LONG = 'components/data-types/longText.type.ts'
+const SETTINGS = 'schema/schema.ts'
 const NEWS = 'components/content-types/news.type.ts'
 
 const BEFORE = {
@@ -67,6 +79,17 @@ const IMPORTED: BundleFile[] = [
   { path: 'styles/site.css', text: 'body { color: blue }\n' },
   { path: 'public/logo.txt', text: 'imported' },
 ]
+
+const hashOf = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+const SOURCE: BundlePackageInfo = {
+  name: 'source-site',
+  version: '1.0.0',
+  id: 'source-site',
+  label: 'Source',
+  peerRange: `^${VERSION}`,
+  bundleType: 'site',
+  private: true,
+}
 
 async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -101,7 +124,11 @@ async function site() {
     expect(report.problems).toEqual([])
     expect(report.action).toBe('applied')
   }
-  const take = async (files: BundleFile[]) => {
+  const take = async (given: BundleFile[]) => {
+    // Types come with a version of their own, as a site's file has.
+    const files = given.some(({ path }) => path.endsWith('.type.ts'))
+      ? [...given, { path: SETTINGS, text: schemaTs('1.1.0') }]
+      : given
     const { set } = await exportBundle(db, {
       roots: [],
       asGiven: [],
@@ -114,16 +141,28 @@ async function site() {
     })
     const dir = mkdtempSync(join(process.cwd(), 'output', 'undo-import-bundle-'))
     closing.push(() => rmSync(dir, { recursive: true, force: true }))
-    for (const one of writeBundle(set as ContentSet, undefined, files, { bundleType: 'site' })) {
-      mkdirSync(join(dir, one.path, '..'), { recursive: true })
-      writeFileSync(join(dir, one.path), one.bytes ?? (one.text as string))
-    }
-    const done = await installBundleContent(db, config, {
-      bundle: dir,
-      installCode: true,
-      replaceFiles: true,
-      backupTaken: true,
+    const [shared, sections] = [
+      files.filter(({ path }) => path.startsWith('public/')),
+      files.filter(({ path }) => !path.startsWith('public/')),
+    ]
+    const publicFiles = shared.map(({ path, text = '' }) => {
+      const source = join(dir, `${path.replaceAll('/', '-')}.source`)
+      writeFileSync(source, text)
+      return { path, source, size: text.length, sha256: hashOf(text) }
     })
+    const written = writeBundle(set as ContentSet, undefined, sections, { public: publicFiles })
+    for (const one of writeBundlePackage(written, SOURCE)) {
+      mkdirSync(join(dir, one.path, '..'), { recursive: true })
+      if (one.source) copyFileSync(one.source, join(dir, one.path))
+      else writeFileSync(join(dir, one.path), one.bytes ?? (one.text as string))
+    }
+    for (const { source } of publicFiles) rmSync(source)
+    const done = await installBundleContent(
+      db,
+      config,
+      { bundle: dir, installCode: true, replaceFiles: true, backupTaken: true },
+      { vouchedBy: 'site' },
+    )
     expect(done.problems).toEqual([])
     return done.runId as string
   }
@@ -266,10 +305,11 @@ describe(`an undo of an import and the site’s files (${dialectUnderTest}, stor
     const s = await site()
     const run = await s.take([{ path: EVENT, text: type('event') }])
     expect(await s.types()).toContain('event')
-    await s.saveTypes({ [NEWS]: type('news') })
+    // Saving a type raises the version, which nobody is asked about.
+    await s.saveTypes({ [NEWS]: type('news'), [SETTINGS]: schemaTs('1.2.0') })
     await s.page('news')
     const done = await s.undo(run)
-    expect(done.asked).toEqual([])
+    expect([done.asked, done.kept, s.read(SETTINGS)]).toEqual([[], undefined, schemaTs('1.2.0')])
     expect([s.read(NEWS), s.read(EVENT)]).toEqual([type('news'), null])
     expect(await s.types()).toContain('news')
     expect(await s.types()).not.toContain('event')
