@@ -1,6 +1,6 @@
 /**
- * A site whose own earlier file is given back to it, written straight to Main or staged and
- * published at once, so that the two can be held to one answer (stories 978, 981).
+ * A site whose own earlier file is given back to it, written straight to Main, as a new site's first
+ * content is, or staged and published at once, so that the two can be held to one answer (stories 978, 981).
  */
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -308,7 +308,7 @@ export async function importingSite(way: Way) {
         publish: true,
         ...(options.replace ? {} : { resolveAll: 'take-bundle' as const }),
         backupTaken: true,
-        stage: stager.stage,
+        ...(staged ? { stage: stager.stage } : { firstContent: true }),
         server: h.server,
         ...options,
       })
@@ -334,6 +334,7 @@ export async function importingSite(way: Way) {
       bundle,
       publish: true,
       backupTaken: true,
+      firstContent: true,
       server: h.server,
     })
     expect(runId).toBeUndefined()

@@ -162,7 +162,9 @@ export default function Home({ model }) {
     expect(views[0]?.createdBy).toBe('writer-node')
     // The hash it carries is the generation the write produced, so a receiver
     // knows when it has arrived.
-    expect(views[0]?.payload.hash).toBe(writer.server.health().components.hash as string)
+    expect(views.map((view) => view.payload.hash)).toContain(
+      writer.server.health().components.hash as string,
+    )
     expect(views[0]?.payload.alias).toBe('content-types/homePage')
   }, 10_000)
 

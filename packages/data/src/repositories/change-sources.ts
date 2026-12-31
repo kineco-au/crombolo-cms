@@ -15,6 +15,9 @@ import type { PageAccess } from './public-access.ts'
 /** Story 980: what the source of a workspace an undo is held in begins with; the rest is the change's id. */
 export const UNDO_SOURCE = 'undo:'
 
+/** What the source of a workspace an import opened begins with; the rest is the bundle's id. */
+export const IMPORT_SOURCE = 'import:'
+
 /** The hostnames a page an undo makes again had. */
 export interface HostsBack {
   key: string
@@ -105,6 +108,12 @@ export class ChangeSourceRepository {
       .where('workspace_id', '=', workspaceId)
       .executeTakeFirst()
     return row ? { source: String(row.source), snapshot: String(row.snapshot) } : undefined
+  }
+
+  /** The bundle a workspace was last staged from, by its id; undefined where it was no import. */
+  async bundleOf(workspaceId: number): Promise<string | undefined> {
+    const source = (await this.stagedIn(workspaceId))?.source
+    return source?.startsWith(IMPORT_SOURCE) ? source.slice(IMPORT_SOURCE.length) : undefined
   }
 
   /** Story 980: what publishing a workspace has the next import remember. */

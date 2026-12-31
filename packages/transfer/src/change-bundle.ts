@@ -43,6 +43,9 @@ export const CHANGE_PUBLIC_DIR = 'public'
 /** What a site that takes a change with public files says of itself in discovery. */
 export const CHANGE_PUBLIC_FILES = 'change-public-files'
 
+/** What a site says when a change it takes waits to be published, unless asked to publish it too. */
+export const CHANGES_PUBLISHED = 'changes-published'
+
 /** A value as a page holds it: one property, language and segment. */
 export interface ChangeValue {
   alias: string

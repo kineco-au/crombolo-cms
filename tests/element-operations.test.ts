@@ -154,7 +154,11 @@ describe('the audit entries', () => {
     )
 
     const entries = await audit(key)
-    expect(entries.map((e) => e.action)).toEqual(['Create', 'Publish', 'Move'])
+    // Each is made in a workspace, and is live as that is published.
+    const there = entries.filter((e) => e.detail?.startsWith('In the workspace "'))
+    expect(there.map((e) => e.action)).toEqual(['Create', 'Move'])
+    const live = entries.filter((e) => !there.includes(e))
+    expect(live.map((e) => e.action)).toEqual(['Create', 'Publish', 'Move'])
     for (const entry of entries)
       expect(entry).toMatchObject({ category: 'content', source: 'request', entityKey: key })
     expect(entries[0]?.userName).toBeTruthy()

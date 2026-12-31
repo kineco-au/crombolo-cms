@@ -5,11 +5,12 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type ContentSet, loadBundle, revertRun } from '@crombolo/transfer'
+import { type ContentSet, loadBundle } from '@crombolo/transfer'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
+import { publishedAs, undone } from './support/undone.ts'
 
 const open: MovingSite[] = []
 afterEach(async () => {
@@ -213,8 +214,8 @@ describe(`media in languages in a bundle (${dialectUnderTest})`, () => {
     ])
     const run = await to.bring(from.written(await from.mediaBundle([key])))
     expect(await to.whole(key)).toEqual(await from.whole(key))
-    const undone = await revertRun(to.db, run.runId as string, {})
-    expect(undone.check.outstanding).toEqual([])
+    const taken = await publishedAs(to.h, run.staged?.workspace?.key as string)
+    expect((await undone(to.h, taken)).left).toEqual([])
     expect(await to.whole(key)).toEqual(was)
   })
 })

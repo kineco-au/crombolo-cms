@@ -52,6 +52,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { inMain, publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { formFiles } from './support/site-forms.ts'
 
@@ -688,9 +689,12 @@ describe(`two sites: the live site's received files on its working copy (${diale
     )
     expect(there.items[0]?.actor?.name).toBe('Administrator')
 
-    // Added before, it says so; a second Add makes another copy, in Main this time.
-    const second = await add(copy.h, null)
+    // Added before, it says so; a second Add makes another copy.
+    const next = await copy.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Again' })
+    const other = ((await next.json()) as { key: string }).key
+    const second = await add(copy.h, null, other)
     expect(second.status, await second.clone().text()).toBe(201)
+    await publishedAsMade(copy.h, other)
     const again = (await second.json()) as { key: string; folder: { key: null; name: string } }
     expect(again.folder).toEqual({ key: null, name: 'Media' })
     expect((await new NodeRepository(copy.h.server.db).byKey(again.key))?.workspaceId).toBeNull()
@@ -714,7 +718,7 @@ describe(`two sites: the live site's received files on its working copy (${diale
         body: JSON.stringify({ folder: null }),
       })
     expect((await post(reader, `m-${photo}`)).status).toBe(403)
-    const added = await post(copy.h, `m-${photo}`)
+    const added = await inMain(copy.h, (main) => post(main, `m-${photo}`))
     expect(added.status, await added.clone().text()).toBe(201)
     const { key } = (await added.json()) as { key: string }
     const node = await new NodeRepository(copy.h.server.db).byKey(key)

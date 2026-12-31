@@ -57,7 +57,9 @@ import {
   RedirectRepository,
   readWorkflows,
   type ScheduledAnswer,
+  SETTINGS_EXTENSIONS_PREFIX,
   type Workspace,
+  WorkspaceFileRepository,
   type WorkspaceUntil,
   WorkspaceUntilRepository,
 } from '@crombolo/data'
@@ -82,6 +84,11 @@ import {
   protectedPageReason,
   sweepExtensionTypes,
 } from './extension-root.ts'
+import {
+  type ExtensionSettingsPublished,
+  settingsSaid,
+  settingsWritten,
+} from './extension-settings-tried.ts'
 import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
@@ -97,10 +104,12 @@ import { createPageComments, type PageComments } from './page-comments.ts'
 import type { ReadyPublicFiles } from './public-ready.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { codeWaits, publishedCode } from './published-code.ts'
+import { toldOfPublish } from './published-needs.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { mediaToldSince } from './schema.ts'
+import { bundlesOf, importPublishedAs } from './site-files.ts'
 import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
@@ -277,6 +286,8 @@ export interface NodeOperationsOptions {
   /** Who a redirect's cache instruction says it is from; the node, unless said otherwise. */
   instructedBy?: string
   mediaFiles: MediaFileStore
+  /** How extensions start with the settings a publish writes; absent where no server runs. */
+  extensionSettings?: ExtensionSettingsPublished
   /** Story 943: media deleted for good is recorded, where nothing else is. */
   deletionsRecorded?: 'deletions'
   email?: EmailPort
@@ -429,8 +440,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
-    coveredBy: async (writes) =>
-      options.mainWritten?.() ? undefined : onlyFromWorkspace(db, writes),
+    coveredBy: async (writes, siteCode) => {
+      if (options.mainWritten?.()) return undefined
+      return siteCode ? coveredInMain(db, writes) : onlyFromWorkspace(db, writes)
+    },
   }
   // Story 1151: what restores something in Main makes a change of its own.
   const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)
@@ -808,11 +821,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       : {}),
   })
-  /** Story 945: the addresses publishing these workspaces could change, as they are now. */
+  /**
+   * Story 945: the addresses publishing these workspaces could change, as they are now, and
+   * whether it leaves every page at the one it had.
+   */
   const addressesBefore = async (workspaces: readonly Workspace[]) => {
-    if (tracker === NO_REDIRECT_TRACKING) return []
+    if (tracker === NO_REDIRECT_TRACKING) return { before: [], kept: false }
     const moves = new Set<string>()
     let topLevel = false
+    let opens = false
     for (const { id } of workspaces) {
       const found = await new DocumentRepository(db, {
         ...repository,
@@ -820,9 +837,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }).workspaceAddresses()
       for (const key of found.moves) moves.add(key)
       topLevel ||= found.topLevel
+      opens ||= found.opens
     }
-    if (topLevel) return tracker.captureChildren(null)
-    return moves.size > 0 ? tracker.capture([...moves]) : []
+    if (topLevel) return { before: await tracker.captureChildren(null), kept: false }
+    if (moves.size > 0) return { before: await tracker.capture([...moves]), kept: false }
+    return { before: [], kept: !opens }
+  }
+  /** The extensions whose settings publishing these workspaces writes. */
+  const extensionSettingsIn = async (workspaces: readonly Workspace[]) => {
+    const files = new WorkspaceFileRepository(db)
+    const all = []
+    for (const { id } of workspaces)
+      all.push(...(await files.changes(id, SETTINGS_EXTENSIONS_PREFIX)))
+    return settingsWritten(all.map(({ path, now }) => ({ path, after: now ?? null })))
   }
   // Story 1151: what a restore is told as, its change being the publish's own.
   const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
@@ -929,7 +956,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
-      const before = run.rehearse ? [] : await addressesBefore(list)
+      const { before, kept: addressesKept } = run.rehearse
+        ? { before: [], kept: false }
+        : await addressesBefore(list)
+      const bundles = await bundlesOf(
+        db,
+        list.map((w) => w.id),
+      )
+      const settings = await extensionSettingsIn(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false
       let nudge = false
@@ -981,6 +1015,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
                 )
             }
             await run.closing?.(tx, made)
+            await importPublishedAs(tx, bundles, made.id)
             // Story 676: who let its staged changes through where they were made, unless approved here.
             const carried = list
               .flatMap((w) => w.stagedChanges ?? [])
@@ -993,6 +1028,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             )
               await changes.setApprovals(made.id, carried)
           },
+          toldOf: toldOfPublish,
           ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
           ...(run.answers ? { answers: run.answers } : {}),
           ...(run.release ? { release: run.release } : {}),
@@ -1051,17 +1087,25 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         if (back.length > 0 && !outcome?.ok) await deleted.putAway(back)
       }
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
-      if (outcome.rehearsed) return outcome
+      const { extensionSettings } = options
+      if (outcome.rehearsed)
+        return extensionSettings
+          ? warned(outcome, await settingsSaid(settings, extensionSettings.tried))
+          : outcome
       if (nudge) options.nudgeEvents?.()
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
       await after(media.finishDeleting)
       await sweepStaged(db, options.mediaFiles.store)
+      noteChange(addressesKept)
       cache?.invalidate()
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
-      const made = warned(outcome, late ? [PUBLISHED_NOT_FINISHED] : [])
+      const made = warned(outcome, [
+        ...(late ? [PUBLISHED_NOT_FINISHED] : []),
+        ...(extensionSettings ? await settingsSaid(settings, extensionSettings.settled) : []),
+      ])
       await run.made?.(made)
       if (!tried?.changes) return made
       return warned(made, await packagesSaid(db, options.config.siteDir, options.stopping))
@@ -1111,7 +1155,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     merge: () => merge,
     snapshot: async (id) => workspaceSchema?.snapshot(id),
-    webhooks: options.webhooks,
   })
   return {
     valueIntake: repository.valueIntake,

@@ -13,6 +13,7 @@ import {
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { secondServer } from './support/second-server.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -219,6 +220,7 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
 
   test('newer files deployed after a save still need a restart', async () => {
     const beside = await joined('beside')
+    const late = await s.opened('Late')
     await withField(s.h)
     const disk = copied()
     const type = readFileSync(join(disk, TYPE_FILE), 'utf8')
@@ -238,7 +240,8 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
     expect(report.action).toBe('applied')
     await beside.server.poll()
     expect(await healthOf(beside.server)).toMatchObject({ restart: true })
-    const save = await beside.h.post(`${V1}/document`, s.body('document', 'Late'))
+    const there = inWorkspace(beside.h, late)
+    const save = await there.post(`${V1}/document`, s.body('document', 'Late'))
     expect(save.status).toBe(409)
     expect(existsSync(join(s.root, TYPE_FILE))).toBe(true)
   })

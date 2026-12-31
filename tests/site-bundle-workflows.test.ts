@@ -87,6 +87,7 @@ const install = (to: Awaited<ReturnType<typeof site>>, dir: string, replace?: 'r
   installBundleContent(to.db, to.config, {
     bundle: dir,
     backupTaken: true,
+    firstContent: true,
     ...(replace ? { replace } : {}),
   })
 

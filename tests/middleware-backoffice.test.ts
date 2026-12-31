@@ -28,6 +28,7 @@ import {
   BACKOFFICE,
   bootServer,
   type Harness,
+  type HarnessOptions,
   ORIGIN,
   signedInServer,
   signInAsGroup,
@@ -123,10 +124,11 @@ async function site(
     'components/middleware/oldShop.ts': marks('Old shop', "matcher: '/shop/:path*', order: 10"),
     'components/middleware/region.ts': marks('Region', 'order: 20'),
   },
+  taken: Pick<HarnessOptions, 'eachPublished' | 'asksMain'> = { eachPublished: true },
 ) {
   const root = folder(files)
   const h = await signedInServer({
-    eachPublished: true,
+    ...taken,
     config: { ...configOf(root), schemaWritable: true, workspaces: true, ...config },
   })
   open.push(h)
@@ -389,8 +391,8 @@ describe('changing one in the back office', () => {
     expect(await s.ran()).toBe('Old shop')
   })
 
-  test('nor in a Main that takes changes only from a workspace, though one is still turned off', async () => {
-    const s = await site({ mainWorkspaceOnly: true })
+  test('nor in Main itself, though one is still turned off', async () => {
+    const s = await site({}, undefined, { asksMain: true })
     const before = s.text('region.ts')
     for (const response of [
       await s.make('x.ts', marks('X')),

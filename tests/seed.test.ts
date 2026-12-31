@@ -266,6 +266,7 @@ async function site(
       withoutSchema: true,
       withoutFiles: true,
       backupTaken: true,
+      firstContent: true,
       ...options,
     })
   }

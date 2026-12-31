@@ -32,7 +32,7 @@ import { publishSchema } from './schema-store.ts'
 import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { cancelExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
+import { endOtherExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
 import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 const log = logger('transfer')
@@ -152,7 +152,7 @@ export async function swapImport(
   // Story 685: so are those that land with the restart, the code it brings.
   await markRunPending(db, run)
   // Story 690: an import expected for another bundle waits no longer.
-  await cancelExpected(db, config.nodeId)
+  await endOtherExpected(db)
   return { kept, plan, progress }
 }
 

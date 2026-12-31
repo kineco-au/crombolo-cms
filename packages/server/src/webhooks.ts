@@ -309,26 +309,28 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   goLive?: { at: string; reason?: string }
 }
 
+type ChangeFacts = NonNullable<WebhookFacts['change']>
+
+const needsOf = (needs: NonNullable<ChangeFacts['needs']>) =>
+  needs.map((n) => ({
+    Key: n.key,
+    Name: n.name,
+    Items: n.items.map((i) => ({ Kind: i.kind, Alias: i.alias })),
+  }))
+
+const approverIn = ({ approvedBy }: ChangeFacts) =>
+  approvedBy ? { ApprovedBy: { Key: approvedBy.key, Name: approvedBy.name } } : {}
+
 /** The change as a payload names it (story 395). Pure. */
-const changeOf = (change: NonNullable<WebhookFacts['change']>) => ({
+const changeOf = (change: ChangeFacts) => ({
   Key: change.key,
   Name: change.name,
   By: change.by ?? 'person',
   ...(change.tool ? { Tool: { Id: change.tool.id, Name: change.tool.name } } : {}),
-  ...(change.needs
-    ? {
-        Needs: change.needs.map((n) => ({
-          Key: n.key,
-          Name: n.name,
-          Items: n.items.map((i) => ({ Kind: i.kind, Alias: i.alias })),
-        })),
-      }
-    : {}),
+  ...(change.needs ? { Needs: needsOf(change.needs) } : {}),
   ...(change.kind ? { Kind: change.kind } : {}),
   ...(change.page ? { Page: { Key: change.page.key, Name: change.page.name } } : {}),
-  ...(change.approvedBy
-    ? { ApprovedBy: { Key: change.approvedBy.key, Name: change.approvedBy.name } }
-    : {}),
+  ...approverIn(change),
   ...(change.workflow ? { Workflow: change.workflow } : {}),
 })
 
@@ -356,7 +358,12 @@ const workspaceOf = (facts: WebhookFacts) => {
     ...(facts.tool ? { Tool: { Id: facts.tool.id, Name: facts.tool.name } } : {}),
     ...(facts.change
       ? {
-          Change: { Key: facts.change.key, Name: facts.change.name },
+          Change: {
+            Key: facts.change.key,
+            Name: facts.change.name,
+            ...(facts.change.needs ? { Needs: needsOf(facts.change.needs) } : {}),
+            ...approverIn(facts.change),
+          },
         }
       : {}),
     ...(facts.goLive

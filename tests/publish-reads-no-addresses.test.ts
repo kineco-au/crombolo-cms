@@ -7,9 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { systemActor } from '@crombolo/content'
 import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
-import { siteDocumentOperations } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -64,7 +62,6 @@ const variantsOf = (names: Names) =>
     segment: null,
     name,
   }))
-const culturesOf = (names: Names) => Object.keys(names).map((culture) => culture || null)
 
 /** `plain` varies by nothing, `shared` has one address field for every language, `own` one in each. */
 async function site() {
@@ -121,34 +118,24 @@ async function site() {
     fallbackIsoCode: null,
   })
   const types = new ContentTypeRepository(db)
-  const publish = (key: string, cultures: Array<string | null>) =>
-    send('PUT', `${V1}/document/${key}/publish`, {
-      publishSchedules: cultures.map((culture) => ({ culture })),
-    })
   const page = async (
     alias: 'plain' | 'shared' | 'own',
     names: Names,
     parent: string | null = null,
     values: Value[] = [],
+    workspace?: string,
   ) => {
-    const created = await send('POST', `${V1}/document`, {
+    const document = {
       documentType: { id: (await types.byAlias(alias))?.key },
       parent: parent ? { id: parent } : null,
       values,
       variants: variantsOf(names),
-    })
-    const key = created.headers.get('umb-generated-resource') as string
-    await publish(key, culturesOf(names))
-    return key
+    }
+    const created = await send('POST', `${V1}/document`, document, workspace)
+    return created.headers.get('umb-generated-resource') as string
   }
   const save = (key: string, names: Names, values: Value[] = [], workspace?: string) =>
     send('PUT', `${V1}/document/${key}`, { values, variants: variantsOf(names) }, workspace)
-  const saveAndPublish = (key: string, names: Names, values: Value[] = []) =>
-    send('PUT', `${V1}/document/${key}/update-and-publish`, {
-      values,
-      variants: variantsOf(names),
-      culturesToPublish: culturesOf(names),
-    })
   /** How many times addresses were read from the cache while `run` ran. */
   const read = async (run: () => Promise<unknown>) => {
     let times = 0
@@ -185,59 +172,57 @@ async function site() {
   const workspace = async (name: string) =>
     ((await (await send('POST', WORKSPACES, { name })).json()) as { key: string }).key
   const goLive = (key: string) => send('POST', `${WORKSPACES}/${key}/publish`, {})
+  /** Several saves in one workspace, whose publish is what this answers with. */
+  const saved = async (...saves: Array<[key: string, names: Names, values?: Value[]]>) => {
+    const key = await workspace('Changes')
+    for (const [page, names, values] of saves) await save(page, names, values, key)
+    return () => goLive(key)
+  }
   return {
     h,
     db,
     send,
-    publish,
     page,
     save,
-    saveAndPublish,
     read,
     redirected,
     moved,
     danish,
     workspace,
     goLive,
+    saved,
   }
 }
 
 const EN_DA = { 'en-US': 'Home', 'da-DK': 'Hjem' }
 
 describe(`a publish that changes no address (${dialectUnderTest})`, () => {
-  test('reads none, for one page, a save with it, its first publish and those below it', async () => {
+  test('reads none, for one page, its first publish and those below it', async () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home, [field('who-we-are')])
     const same = { '': 'About' }
-    await s.save(about, same, [field('who-we-are'), titled('A draft')])
-    expect(await s.read(() => s.publish(about, [null]))).toBe(0)
-    expect(
-      await s.read(() => s.saveAndPublish(about, same, [field('who-we-are'), titled('Saved')])),
-    ).toBe(0)
+    const one = await s.saved([about, same, [field('who-we-are'), titled('Saved')]])
+    expect(await s.read(one)).toBe(0)
     expect(await s.read(() => s.page('plain', { '': 'New' }, home))).toBe(0)
-    expect(
-      await s.read(() =>
-        s.send('PUT', `${V1}/document/${home}/publish-with-descendants`, {
-          includeUnpublishedDescendants: false,
-          cultures: [],
-        }),
-      ),
-    ).toBe(0)
+    const both = await s.saved(
+      [home, { '': 'Home' }, [titled('Again')]],
+      [about, same, [field('who-we-are'), titled('Again')]],
+    )
+    expect(await s.read(both)).toBe(0)
     expect(await s.redirected()).toEqual([])
   })
 
-  test('reads none in each language, though another language waits with a new name', async () => {
+  test('reads none for a language’s words, and reads them for a new name in one', async () => {
     const s = await site()
     const home = await s.page('own', EN_DA)
     const names = { 'en-US': 'About', 'da-DK': 'Om os' }
     const about = await s.page('own', names, home, [field('om', 'da-DK')])
-    await s.save(about, { ...names, 'da-DK': 'Kontakt' }, [
-      field('kontakt', 'da-DK'),
-      titled('Draft', 'en-US'),
-    ])
-    expect(await s.read(() => s.publish(about, ['en-US']))).toBe(0)
-    expect(await s.read(() => s.publish(about, ['en-US', 'da-DK']))).toBeGreaterThan(0)
+    const words = [field('om', 'da-DK'), titled('Saved', 'en-US')]
+    expect(await s.read(await s.saved([about, names, words]))).toBe(0)
+    const renamed = { ...names, 'da-DK': 'Kontakt' }
+    const moves = await s.saved([about, renamed, [field('kontakt', 'da-DK')]])
+    expect(await s.read(moves)).toBeGreaterThan(0)
   })
 
   test('reads none for a workspace’s', async () => {
@@ -253,11 +238,12 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
+    const goLive = await s.saved([about, { '': 'About' }, [titled('Quick')]])
     const { cache } = s.h.server
     const fresh = cache.fresh.bind(cache)
     cache.fresh = () => new Promise(() => {})
     try {
-      await s.saveAndPublish(about, { '': 'About' }, [titled('Quick')])
+      await goLive()
     } finally {
       cache.fresh = fresh
     }
@@ -271,10 +257,10 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
     await s.danish(home)
     const about = await s.page('own', { 'en-US': 'About', 'da-DK': 'Om os' }, home)
     await s.page('own', { 'en-US': 'Team', 'da-DK': 'Hold' }, about)
-    await s.save(about, { 'en-US': 'Contact', 'da-DK': 'Om os' }, [field('kontakt', 'da-DK')])
-    await s.publish(about, ['da-DK'])
+    const danish = [field('kontakt', 'da-DK')]
+    await s.save(about, { 'en-US': 'About', 'da-DK': 'Om os' }, danish)
     expect(await s.redirected()).toEqual(['da-DK /om-os', 'da-DK /om-os/hold'])
-    await s.publish(about, ['en-US'])
+    await s.save(about, { 'en-US': 'Contact', 'da-DK': 'Om os' }, danish)
     expect(await s.redirected()).toEqual([
       'da-DK /om-os',
       'da-DK /om-os/hold',
@@ -283,26 +269,27 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
     ])
   })
 
-  test('redirects a language that was not published, moved by the address field they share', async () => {
+  test('redirects every language moved by the address field they share', async () => {
     const s = await site()
     const home = await s.page('shared', EN_DA)
     await s.danish(home)
     const names = { 'en-US': 'About', 'da-DK': 'Om os' }
     const about = await s.page('shared', names, home)
     await s.save(about, names, [field('who')])
-    await s.publish(about, ['en-US'])
     expect(await s.redirected()).toEqual(['da-DK /om-os', 'en-US /about'])
   })
 
-  test('redirects a page whose name another took, saved again under it', async () => {
+  test('redirects a page whose name another took in the same workspace, saved again under it', async () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
-    await s.save(about, { '': 'Info' })
-    // Free, since the page above is called something else in its draft.
-    await s.page('plain', { '': 'About' }, home)
+    const swap = await s.workspace('Swap')
+    await s.save(about, { '': 'Info' }, [], swap)
+    // Free there, since the page above is called something else in it.
+    await s.page('plain', { '': 'About' }, home, [], swap)
     // Live as About, and sent as About, which is taken: it becomes About (1).
-    await s.saveAndPublish(about, { '': 'About' })
+    await s.save(about, { '': 'About' }, [], swap)
+    await s.goLive(swap)
     expect(await s.moved()).toEqual(['/about'])
   })
 
@@ -310,21 +297,17 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home, [field('who')])
-    await s.saveAndPublish(about, { '': 'About' }, [field('')])
+    await s.save(about, { '': 'About' }, [field('')])
     expect(await s.moved()).toEqual(['/who'])
   })
 
-  test('redirects a page renamed below the one published with its descendants', async () => {
+  test('redirects a page renamed, and those below it', async () => {
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
     const team = await s.page('plain', { '': 'Team' }, about)
     await s.page('plain', { '': 'Ann' }, team)
     await s.save(team, { '': 'People' })
-    await s.send('PUT', `${V1}/document/${home}/publish-with-descendants`, {
-      includeUnpublishedDescendants: false,
-      cultures: [],
-    })
     expect(await s.moved()).toEqual(['/about/team', '/about/team/ann'])
   })
 
@@ -334,16 +317,12 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
     const about = await s.page('plain', { '': 'About' }, home)
     const team = await s.page('plain', { '': 'Team' }, about)
     const news = await s.page('plain', { '': 'News' }, home)
-    await s.save(about, { '': 'Contact' })
-    await s.save(team, { '': 'People' })
-    const { operations } = await siteDocumentOperations(s.db, s.h.server.config)
-    const done = await operations.publishMany(
-      systemActor('test'),
-      [about, team, news],
-      null,
-      'publish',
+    const goLive = await s.saved(
+      [about, { '': 'Contact' }],
+      [team, { '': 'People' }],
+      [news, { '': 'News' }, [titled('Today')]],
     )
-    expect(done.ok).toBe(true)
+    await goLive()
     expect(await s.moved()).toEqual(['/about', '/about/team'])
   })
 

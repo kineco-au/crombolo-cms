@@ -14,7 +14,6 @@ import {
   mediaWebhookFor,
   operatorActor,
   systemActor,
-  userActor,
 } from '@crombolo/content'
 import {
   DocumentPermissions as D,
@@ -31,6 +30,7 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
+import { codeActor, codeAs } from './support/code-actor.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -126,7 +126,7 @@ const editor = (
   media: StartNodes = ROOT_ACCESS,
   verbs: string[] = [...Object.values(D), M.Update],
 ) =>
-  userActor({
+  codeActor({
     id: crypto.randomUUID(),
     name: 'Ed',
     isAdmin: false,
@@ -147,7 +147,7 @@ describe('an item goes only where its parent allows it', () => {
     const atTop = await operations.create(editor(), await input('Loose', null, 'post'))
     expect(atTop).toMatchObject({ ok: false, kind: 'invalid', status: 400 })
     if (!atTop.ok) expect(atTop.reason).toBe(`"Post" isn't allowed at the top level.`)
-    const underPost = await operations.create(operatorActor('ci'), await input('Child', post))
+    const underPost = await operations.create(codeAs('ci'), await input('Child', post))
     expect(underPost.ok).toBe(false)
     if (!underPost.ok) expect(underPost.reason).toBe(`"Page" isn't allowed under "Hello".`)
 
@@ -191,7 +191,7 @@ describe('a selection is checked whole, then written in one go', () => {
     const blog = await page('Blog', home)
     const about = await page('About', home)
     const post = await page('Hello', blog, 'post')
-    const result = await operations.moveMany(operatorActor('ci'), [about, post], null)
+    const result = await operations.moveMany(codeAs('ci'), [about, post], null)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe('1 of 2 page(s) cannot be moved there, so nothing was moved.')
@@ -210,13 +210,13 @@ describe('a selection is checked whole, then written in one go', () => {
     const older = await page('Older', home)
     const kept = await page('Kept', archive)
 
-    const dry = await operations.moveMany(operatorActor('ci'), [older, old, kept], archive, {
+    const dry = await operations.moveMany(codeAs('ci'), [older, old, kept], archive, {
       dryRun: true,
     })
     expect(dry).toEqual({ ok: true, changed: [older, old], unchanged: [kept] })
     expect(await parentOf(old)).toBe(home)
 
-    const done = await operations.moveMany(operatorActor('ci'), [older, old, kept], archive)
+    const done = await operations.moveMany(codeAs('ci'), [older, old, kept], archive)
     expect(done).toEqual({ ok: true, changed: [older, old], unchanged: [kept] })
     const children = await new NodeRepository(db).children(
       (await new NodeRepository(db).byKey(archive))?.id as number,
@@ -229,7 +229,7 @@ describe('a selection is checked whole, then written in one go', () => {
     const redirects = await new RedirectRepository(db).byDocument(old, { take: 10 })
     expect(redirects.items.map((r) => r.pattern)).toContain('/old')
     expect((await audit(old)).find((e) => e.action === 'Move')).toMatchObject({
-      source: 'cli',
+      source: 'request',
       userName: 'ci',
     })
     expect((await audit(kept)).some((e) => e.action === 'Move')).toBe(false)
@@ -241,15 +241,15 @@ describe('a selection is checked whole, then written in one go', () => {
     const blog = await page('Blog', home)
     const first = await page('First', blog, 'post')
     const gone = await page('Gone', home)
-    await operations.trash(operatorActor('ci'), gone)
+    await operations.trash(codeAs('ci'), gone)
 
-    const dry = await operations.trashMany(operatorActor('ci'), [blog, first, gone], {
+    const dry = await operations.trashMany(codeAs('ci'), [blog, first, gone], {
       dryRun: true,
     })
     expect(dry).toEqual({ ok: true, changed: [blog, first], unchanged: [gone] })
     expect((await new NodeRepository(db).byKey(blog))?.trashed).toBe(false)
 
-    const done = await operations.trashMany(operatorActor('ci'), [blog, first, gone])
+    const done = await operations.trashMany(codeAs('ci'), [blog, first, gone])
     expect(done).toEqual({ ok: true, changed: [blog, first], unchanged: [gone] })
     const nodes = new NodeRepository(db)
     expect((await nodes.byKey(blog))?.trashed).toBe(true)
@@ -275,14 +275,14 @@ describe('a selection is checked whole, then written in one go', () => {
     const b = await page('B', home)
     const before = (await new NodeRepository(db).byKey(a))?.sortOrder
     expect(
-      await operations.copy(operatorActor('ci'), a, home, {
+      await operations.copy(codeAs('ci'), a, home, {
         includeDescendants: true,
         dryRun: true,
       }),
     ).toEqual({ ok: true, key: null })
     expect(
       await operations.sort(
-        operatorActor('ci'),
+        codeAs('ci'),
         home,
         [
           { key: b, sortOrder: 0 },
@@ -388,12 +388,12 @@ describe('media goes through its own operations', () => {
     )
   })
 
-  test('through the backoffice, a media write is recorded once', async () => {
+  test('through the backoffice, a media write is recorded in the workspace and as it is published', async () => {
     const { h, create, folderType, imageType, audit } = await media()
     const brand = await create('Brand', null, folderType)
     const logo = await create('Logo', null, imageType)
     expect((await h.put(`${V1}/media/${logo}/move`, { target: { id: brand } })).status).toBe(200)
-    expect((await audit(logo)).filter((e) => e.action === 'Move')).toHaveLength(1)
+    expect((await audit(logo)).filter((e) => e.action === 'Move')).toHaveLength(2)
     const refused = await h.put(`${V1}/media/${brand}/move`, { target: { id: logo } })
     expect(refused.status).toBe(400)
   })

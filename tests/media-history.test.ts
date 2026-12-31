@@ -418,6 +418,11 @@ describe(`media history (${dialectUnderTest})`, () => {
       .set({ prevent_cleanup: s.db.dialect.boolValue(true) as never })
       .where('id', '=', Number(kept[1]))
       .execute()
+    // What a change recorded stays, to be compared and undone (story 592).
+    expect((await s.h.server.jobs.runVersionCleanup(new Date())).versionsDeleted).toBe(0)
+    expect(s.stored(old)).toBe(true)
+    // Versions from before changes were recorded.
+    await s.db.q.deleteFrom('content_transfer_change').where('node_key', '=', key).execute()
     const done = await s.h.server.jobs.runVersionCleanup(new Date())
     expect(done.versionsDeleted).toBe(1)
     expect([s.stored(old), s.stored(now), s.stored(await s.src(key))]).toEqual([false, true, true])

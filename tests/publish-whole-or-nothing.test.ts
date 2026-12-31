@@ -26,6 +26,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { meanwhile } from './support/stopped-at.ts'
+import { undo, undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -269,7 +270,8 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     const { changeId } = await s.published(sale)
     rmSync(join(s.root, 'css', 'zz'), { recursive: true, force: true })
     writeFiles(s.root, { 'css/zz': 'in the way' })
-    const answer = await s.undo(changeId)
+    const { change } = await undo(s.h, changeId)
+    const answer = await s.publish(change?.key as string)
     expect(s.text(HEADING)).toBe(heading('Sale'))
     expect(s.notes()).toEqual([])
     expect(answer.status).toBe(409)
@@ -313,7 +315,7 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     await s.save('/parts/heading.tsx', heading('Sale'), sale)
     if (s.held) s.held.state.down = true
     const { changeId } = await s.published(sale)
-    await s.ok(await s.undo(changeId))
+    await undone(s.h, changeId)
     if (s.held) s.held.state.down = false
     await s.h.server.runScheduledWorkspaces()
     expect(s.text(HEADING)).toBe(heading('Welcome'))
@@ -332,8 +334,9 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     expect(await s.state(sale)).toBe('published')
     expect(s.notes()).toEqual([])
 
+    const { change } = await undo(s.h, changeId)
     const again = loseTheAnswer(s.db)
-    await s.ok(await s.undo(changeId))
+    await s.published(change?.key as string)
     expect(again()).toBe(true)
     expect(s.text(HEADING)).toBe(heading('Welcome'))
     expect(s.notes()).toEqual([])

@@ -4911,11 +4911,12 @@ export class DocumentRepository {
 
   /**
    * Of the pages live in Main, those this workspace's publish could give another address (story
-   * 945), and whether it reorders the top level, which decides the home page.
+   * 945), whether it reorders the top level, which decides the home page, and whether it `opens`
+   * or closes any: a page or a language it makes live, takes down or deletes.
    */
-  async workspaceAddresses(): Promise<{ moves: string[]; topLevel: boolean }> {
+  async workspaceAddresses(): Promise<{ moves: string[]; topLevel: boolean; opens: boolean }> {
     const workspace = this.#workspace
-    if (workspace === undefined) return { moves: [], topLevel: false }
+    if (workspace === undefined) return { moves: [], topLevel: false, opens: false }
     const moves = new Set<string>()
     let topLevel = false
     const pending = await this.#db.q
@@ -4923,11 +4924,12 @@ export class DocumentRepository {
       .innerJoin('node as n', 'n.id', 'p.node_id')
       .select(['n.unique_id', 'n.parent_id', 'p.kind'])
       .where('p.workspace_id', '=', workspace)
-      .where('p.kind', 'in', ['move', 'sort'])
       .where('n.node_object_type', '=', this.objectType)
       .execute()
+    let opens = false
     for (const row of pending)
       if (row.kind === 'move') moves.add(normaliseUuid(String(row.unique_id)))
+      else if (row.kind !== 'sort') opens = true
       else if (Number(row.parent_id) === SystemNodes.Root) topLevel = true
     const touched = (
       await this.#db.q
@@ -4958,10 +4960,15 @@ export class DocumentRepository {
         slice.map(({ key }) => key),
       )) {
         const wd = await reader.#workspaceDocument(node.id)
-        if (!served || moves.has(key) || !wd || !(await reader.#liveHere(node.id, wd))) continue
-        const row = await reader.#workspacePublishedRow(node, wd)
-        if (!row) continue
+        if (moves.has(key) || !wd) continue
+        const live = served && (await reader.#liveHere(node.id, wd))
+        const row = live ? await reader.#workspacePublishedRow(node, wd) : null
+        if (!served || !row) {
+          opens = true
+          continue
+        }
         const names = new Map(row.cultures.map((c) => [c.toLowerCase(), row.names[c]]))
+        opens ||= [...names.keys()].some((c) => !served.names.has(c))
         const stays = (value: DocumentValue) =>
           !value.culture || names.has(value.culture.toLowerCase())
         const same =
@@ -4980,7 +4987,7 @@ export class DocumentRepository {
         if (!same) moves.add(key)
       }
     }
-    return { moves: [...moves], topLevel }
+    return { moves: [...moves], topLevel, opens }
   }
 
   /**

@@ -399,17 +399,25 @@ describe(`story 490: a bundle's media lands only once it is checked (${dialectUn
     expect(held(root, key)).toEqual(CARRIED)
     return { h, root, dir, key }
   }
-  const install = (h: Harness, dir: string) =>
+  const install = (
+    h: Harness,
+    dir: string,
+    how: { replace: 'replace' } | { firstContent: true } = { replace: 'replace' },
+  ) =>
     installBundleContent(h.server.db, h.server.config, {
       bundle: dir,
       installTemplates: true,
       replaceFiles: true,
       backupTaken: true,
+      ...how,
     })
 
   test('the same bytes are no replacement, and nothing is kept for them', async () => {
     const { h, dir } = await carried()
-    const plan = await checkBundleContent(h.server.db, h.server.config, { bundle: dir })
+    const plan = await checkBundleContent(h.server.db, h.server.config, {
+      bundle: dir,
+      replace: 'replace',
+    })
     expect(plan.media).toEqual({ replaced: [], refused: [] })
     const result = await install(h, dir)
     expect(result.runId).toBeDefined()
@@ -419,7 +427,10 @@ describe(`story 490: a bundle's media lands only once it is checked (${dialectUn
   test("the item's own file is replaced, listed by the plan, and put back by a revert", async () => {
     const { h, root, dir, key } = await carried()
     writeFileSync(onDisk(root, key), OTHER)
-    const plan = await checkBundleContent(h.server.db, h.server.config, { bundle: dir })
+    const plan = await checkBundleContent(h.server.db, h.server.config, {
+      bundle: dir,
+      replace: 'replace',
+    })
     expect(plan.media).toEqual({ replaced: [key], refused: [] })
     expect(held(root, key)).toEqual(OTHER)
 
@@ -441,6 +452,7 @@ describe(`story 490: a bundle's media lands only once it is checked (${dialectUn
 
     const plan = await checkBundleContent(other.h.server.db, other.h.server.config, {
       bundle: dir,
+      replace: 'replace',
     })
     expect(plan.media).toEqual({ replaced: [], refused: [key] })
     expect(plan.clean).toBe(false)
@@ -461,7 +473,8 @@ describe(`story 490: a bundle's media lands only once it is checked (${dialectUn
       nodeId: h.server.config.nodeId,
       revision: h.server.config.schemaRevision,
     })
-    const result = await install(h, dir)
+    // A replace takes an older schema, and any other import is a workspace's: first content is neither.
+    const result = await install(h, dir, { firstContent: true })
     expect(result.runId).toBeUndefined()
     expect(held(root, key)).toEqual(OTHER)
   })

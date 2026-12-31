@@ -331,6 +331,10 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
+- **Dictionary words published in a workspace are shown by every server (1286).** Where a site runs on more than one server and a workspace changed only dictionary words, the server that published it showed the new words and the others kept the old ones until another page was published. All of them now show the new words within moments, and so does an undo. It was so in 0.117.1 and before. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **What an undo deletes stays together in the recycle bin (1275).** Undoing a change in a workspace put each page that the change had made in the recycle bin by itself, and media the same. Restoring a page then brought it back without the pages below it. They now go as they stood, and restoring the top one brings back the rest.
 
   **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.

@@ -124,7 +124,11 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
   }
   const check = (input: TransferInput) => checkBundleContent(h.server.db, h.server.config, input)
   const install = (input: Parameters<typeof installBundleContent>[2]) =>
-    installBundleContent(h.server.db, h.server.config, { backupTaken: true, ...input })
+    installBundleContent(h.server.db, h.server.config, {
+      backupTaken: true,
+      firstContent: true,
+      ...input,
+    })
   const said = (result: { check: { outstanding: Array<{ code: string; message: string }> } }) =>
     result.check.outstanding.map((f) => [f.code, f.message])
 

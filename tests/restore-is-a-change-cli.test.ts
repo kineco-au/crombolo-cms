@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(300_000)
 
@@ -46,7 +47,7 @@ for (const [where, place] of [
         expect(change).toEqual({ id: expect.any(String), key: expect.any(String), name })
         const { items } = await ok('changes')
         expect(items[0]).toMatchObject({ id: change.id, name })
-        await ok('revert', change.id, '--yes')
+        await undoneByCommand((args) => at.run('admin', ...args), change.id, ['page-deleted'])
         expect(await trashed(key)).toBe(true)
       }
     })

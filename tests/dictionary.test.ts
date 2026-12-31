@@ -13,6 +13,9 @@ import {
   writeUdt,
 } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
+
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -80,7 +83,18 @@ describe('dictionary items', () => {
     expect((await duplicate.json()).operationStatus).toBe('DuplicateItemKey')
     // A parent must exist, and translations name real languages
     expect((await create('Orphan', crypto.randomUUID(), {})).status).toBe(404)
-    expect((await create('Klingon', null, { 'tlh-QO': 'x' })).status).toBe(400)
+    const { key: spring } = (await (await h.post(WORKSPACES, { name: 'Spring' })).json()) as {
+      key: string
+    }
+    const klingon = await inWorkspace(h, spring).post(`${V1}/dictionary`, {
+      name: 'Klingon',
+      parent: null,
+      translations: [{ isoCode: 'tlh-QO', translation: 'x' }],
+    })
+    expect(klingon.status).toBe(201)
+    const unpublished = await h.post(`${WORKSPACES}/${spring}/publish`, {})
+    expect(unpublished.status).toBe(409)
+    expect(await unpublished.text()).toContain('words in a language the site does not have')
 
     const list = await h.json<{ total: number; items: Array<Record<string, unknown>> }>(
       `${V1}/dictionary?skip=0&take=10`,

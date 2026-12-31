@@ -31,7 +31,6 @@ import {
 import {
   CommandError,
   checkBundleContent,
-  handleTransferAction,
   installBundleContent,
   readBundle,
   syncSchemaDirectory,
@@ -47,7 +46,14 @@ import {
   writeBundlePackage,
 } from '@crombolo/transfer'
 import { stylesheetCodeChanges } from '../packages/server/src/bundle-sections.ts'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const media = (db: Db) => new ContentTypeRepository(db, { kind: 'media' })
@@ -529,7 +535,11 @@ describe('a bundle is found as a package', () => {
     const { h, root, config, db } = await site()
     const dir = await packageAt(h, outputDir('kit-'), EXTENSION_SECTIONS())
     const before = readFileSync(join(root, 'package.json'), 'utf8')
-    const result = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const result = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      expects: 'extension',
+    })
     expect(result.problems).toEqual([])
     expect(result.runId).toBeDefined()
     expect(existsSync(join(root, 'css', 'brochure.css'))).toBe(true)
@@ -540,7 +550,11 @@ describe('a bundle is found as a package', () => {
   test('the run records the package and version that brought the content', async () => {
     const { h, config, db } = await site()
     const dir = await packageAt(h, outputDir('kit-'), [])
-    const result = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const result = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      expects: 'extension',
+    })
     const run = await new TransferRunRepository(db).byId(result.runId as string)
     expect([run?.packageName, run?.packageVersion]).toEqual(['@acme/kit', '1.4.0'])
     expect((await new TransferRunRepository(db).appliedForPackage('@acme/kit'))?.id).toBe(
@@ -554,6 +568,7 @@ describe('a bundle is found as a package', () => {
     const result = await installBundleContent(db, config, {
       bundle: '@acme/kit',
       backupTaken: true,
+      expects: 'extension',
     })
     expect(result.runId).toBeDefined()
     expect(existsSync(join(root, 'css', 'brochure.css'))).toBe(true)
@@ -673,6 +688,7 @@ describe('an environment’s export', () => {
       bundle: out,
       withoutFiles: true,
       backupTaken: true,
+      firstContent: true,
     })
     expect(installed.problems).toEqual([])
     expect(installed.runId).toBeDefined()
@@ -714,7 +730,11 @@ export default {
     const dir = await packageAt(h, outputDir('kit-'), [...SECTIONS(), stamping(marker)], SITE_KIT)
     const migration = join(root, 'schema', 'migrations', 'stamp.ts')
 
-    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const unasked = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(unasked.runId).toBeUndefined()
     expect(unasked.problems.join('\n')).toContain('schema migrations, which are code')
     expect(unasked.problems).toContain('schema/migrations/stamp.ts')
@@ -722,7 +742,7 @@ export default {
     const elsewhere = await installBundleContent(
       db,
       { ...config, runtimeInstalls: false },
-      { bundle: dir, backupTaken: true, installCode: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installCode: true },
     )
     expect(elsewhere.problems.join('\n')).toContain(
       'installing code while the site runs is turned off',
@@ -732,7 +752,7 @@ export default {
     const installed = await installBundleContent(
       db,
       { ...config, runtimeInstalls: true },
-      { bundle: dir, backupTaken: true, installCode: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installCode: true },
     )
     expect(installed.problems).toEqual([])
     expect(existsSync(migration)).toBe(true)
@@ -745,7 +765,7 @@ export default {
     const vouched = await installBundleContent(
       db,
       config,
-      { bundle: dir, backupTaken: true },
+      { bundle: dir, backupTaken: true, firstContent: true },
       { vouchedBy: 'host' },
     )
     expect(vouched.runId).toBeUndefined()
@@ -759,7 +779,7 @@ export default {
     const local = await installBundleContent(
       db,
       config,
-      { bundle: dir, backupTaken: true },
+      { bundle: dir, backupTaken: true, firstContent: true },
       { vouchedBy: 'site' },
     )
     expect(local.problems).toEqual([])
@@ -775,7 +795,11 @@ describe("a site package's templates are code (story 336)", () => {
     const dir = await packageAt(h, outputDir('kit-'), SECTIONS(), SITE_KIT)
     const view = join(root, 'components', 'brochure.tsx')
 
-    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const unasked = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(unasked.runId).toBeUndefined()
     expect(unasked.problems.join('\n')).toContain('templates, which are code')
     expect(unasked.problems).toContain('components/brochure.tsx')
@@ -785,7 +809,7 @@ describe("a site package's templates are code (story 336)", () => {
     const off = await installBundleContent(
       db,
       { ...config, runtimeInstalls: false },
-      { bundle: dir, backupTaken: true, installTemplates: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installTemplates: true },
     )
     expect(off.problems.join('\n')).toContain('installing code while the site runs is turned off')
     expect(existsSync(view)).toBe(false)
@@ -793,13 +817,17 @@ describe("a site package's templates are code (story 336)", () => {
     const allowed = await installBundleContent(
       db,
       { ...config, runtimeInstalls: true },
-      { bundle: dir, backupTaken: true, installTemplates: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installTemplates: true },
     )
     expect(allowed.problems).toEqual([])
     expect(existsSync(view)).toBe(true)
 
     // Brought again unchanged, they are not code being installed
-    const again = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const again = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(again.problems).toEqual([])
   })
 
@@ -808,23 +836,20 @@ describe("a site package's templates are code (story 336)", () => {
     const dir = await packageAt(h, outputDir('kit-'), SECTIONS(), SITE_KIT)
     await checkBundleContent(db, config, { bundle: dir })
     const bundleId = readBundle(dir, config.siteDir).set.manifest.id
-    const importAs = async (mayInstallCode: boolean) =>
+    const importIt = async () =>
       (
-        (await handleTransferAction(
-          new Request('http://x/', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ backupTaken: true }),
-          }),
-          `${bundleId}/import`,
-          { db, config, user: 'someone@example.com', mayInstallCode, onApplied: () => {} },
-        )) as Response
-      ).json() as Promise<{ ok: boolean; message?: string; problems?: string[] }>
-    const refused = await importAs(false)
+        await h.post(`${BACKOFFICE}/crombolo/api/transfers/${bundleId}/import`, {
+          backupTaken: true,
+        })
+      ).json() as Promise<{ ok: boolean; workspace?: { key: string } }>
+    const refused = await importIt()
     expect(refused.ok).toBe(false)
-    expect(JSON.stringify(refused)).toContain('components/brochure.tsx')
+    expect(JSON.stringify(refused)).toContain('Install code on this site')
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(false)
-    expect((await importAs(true)).ok).toBe(true)
+    await giveAdminsInstallCode(h)
+    const staged = await importIt()
+    expect(staged.ok, JSON.stringify(staged)).toBe(true)
+    await publishedAsMade(h, staged.workspace?.key as string)
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(true)
   })
 
@@ -832,7 +857,11 @@ describe("a site package's templates are code (story 336)", () => {
     const { h, root, config, db } = await site()
     const files = SECTIONS().filter((file) => !file.path.startsWith('components/'))
     const dir = await packageAt(h, outputDir('kit-'), files, SITE_KIT)
-    const result = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const result = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(result.problems).toEqual([])
     expect(existsSync(join(root, 'css', 'brochure.css'))).toBe(true)
   })
@@ -843,13 +872,14 @@ describe("a site package's templates are code (story 336)", () => {
     const skipped = await installBundleContent(db, config, {
       bundle: dir,
       backupTaken: true,
+      firstContent: true,
       withoutFiles: true,
     })
     expect(skipped.problems).toEqual([])
     const local = await installBundleContent(
       db,
       config,
-      { bundle: dir, backupTaken: true },
+      { bundle: dir, backupTaken: true, firstContent: true },
       { vouchedBy: 'site' },
     )
     expect(local.problems).toEqual([])
@@ -878,7 +908,7 @@ describe("story 483: a bundle's paths are read one way", () => {
         'nothing was read from it',
       )
       await expect(
-        installBundleContent(db, config, { bundle: dir, backupTaken: true }),
+        installBundleContent(db, config, { bundle: dir, backupTaken: true, firstContent: true }),
       ).rejects.toThrow('nothing was read from it')
     }
     expect(existsSync(join(root, 'schema', 'migrations'))).toBe(false)
@@ -890,7 +920,11 @@ describe("story 483: a bundle's paths are read one way", () => {
     const dir = await packageAt(h, outputDir('kit-'), [...PLAIN(), migration(path)], SITE_KIT)
     const checked = await checkBundleContent(db, config, { bundle: dir })
     expect(checked.sections?.migrations).toEqual([path])
-    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const unasked = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(unasked.runId).toBeUndefined()
     expect(unasked.problems.join('\n')).toContain('schema migrations, which are code')
     expect(existsSync(join(root, 'schema', 'Migrations'))).toBe(false)
@@ -911,7 +945,11 @@ describe("story 483: a bundle's paths are read one way", () => {
     ).toEqual(['styles/site.css', 'scripts/plug.js'])
 
     const dir = await packageAt(h, outputDir('kit-'), [...PLAIN(), ...loading], SITE_KIT)
-    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    const unasked = await installBundleContent(db, config, {
+      bundle: dir,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(unasked.runId).toBeUndefined()
     expect(unasked.problems.join('\n')).toContain('a stylesheet that loads a module')
     expect(unasked.problems).toContain('styles/site.css')
@@ -921,14 +959,14 @@ describe("story 483: a bundle's paths are read one way", () => {
     const elsewhere = await installBundleContent(
       db,
       { ...config, runtimeInstalls: false },
-      { bundle: dir, backupTaken: true, installCode: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installCode: true },
     )
     expect(elsewhere.runId).toBeUndefined()
 
     const installed = await installBundleContent(
       db,
       { ...config, runtimeInstalls: true },
-      { bundle: dir, backupTaken: true, installCode: true },
+      { bundle: dir, backupTaken: true, firstContent: true, installCode: true },
     )
     expect(installed.problems).toEqual([])
     expect(existsSync(join(root, 'scripts', 'plug.js'))).toBe(true)

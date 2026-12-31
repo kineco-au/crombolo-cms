@@ -140,7 +140,9 @@ import {
   rememberedStores,
   rememberStores,
 } from './extension-fields.ts'
+import { quiet } from './extension-offers.ts'
 import type { ExtensionProcess } from './extension-process.ts'
+import { createSettingsTrials, type NotStarted } from './extension-settings-tried.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
@@ -196,6 +198,7 @@ import { scratchPorts } from './scratch-own.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
+import { settingsWith } from './settings-files.ts'
 import { formSigningSecret } from './signing.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import {
@@ -1043,6 +1046,14 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     takeViews: () => snapshots.refresh(),
     publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
+    extensionSettings: {
+      tried: (id, text) => settingsTried(id, text),
+      settled: async (id) => {
+        const { running, reason } = await settle(id)
+        if (running || !reason) return undefined
+        return { name: installed(id)?.name ?? id, reason }
+      },
+    },
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
     ...(config.translation
@@ -1462,6 +1473,26 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       })
     settling.set(id, next)
     return next
+  }
+  const installed = (id: string) =>
+    extensions.bundles().bundles.find((candidate) => candidate.id === id)
+  const settingsTrial = createSettingsTrials()
+  const settingsTried = async (
+    id: string,
+    text: string | null,
+  ): Promise<NotStarted | undefined> => {
+    const pkg = installed(id)
+    if (wiredByImport.has(id) || !pkg?.carries.server) return undefined
+    const stored = settingsWith(await new ExtensionSettingRepository(db).of(id), text)
+    const settings = settingsNow(pkg, stored)
+    const current = extensionProcesses.find((process) => process.id === id)
+    if (current && Bun.deepEquals(current.settings, settings)) return undefined
+    return settingsTrial(pkg, settings, async (home) => {
+      const { grant } = bundleGrants.state(pkg)
+      const started = await startExtension(config, pkg, { grant, settings: stored, home }, quiet)
+      if (started.status === 'started') await started.process.stop()
+      return started.status === 'failed' ? started.reason : undefined
+    })
   }
   /** Settings saved where no instruction told this node: as it started, or while it was away. */
   const settingsMissed = async () => {

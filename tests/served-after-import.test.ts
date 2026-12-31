@@ -7,11 +7,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { contentImport } from '@crombolo/cli'
-import { ChangeRepository, ContentTypeRepository } from '@crombolo/data'
+import { contentImport, importStager } from '@crombolo/cli'
+import { ChangeRepository, ContentTypeRepository, WORKSPACE_MERGED_KIND } from '@crombolo/data'
 import { exportSite, OUTSIDE_CHANGE_NAME } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000685'
@@ -108,16 +114,20 @@ const report = async (h: Harness, key: string) => {
   expect(response.status, await response.clone().text()).toBe(200)
 }
 
-/** What the `Crombolo.ChangePublished` a publish raised said it needs. */
+/** What the `Crombolo.WorkspacePublished` a publish raised said it needs. */
 async function publishNeeds(h: Harness, page: string) {
   const events = () =>
     h.server.db.q
       .selectFrom('content_event')
       .select(['id', 'facts'])
-      .where('kind', '=', 'change-published')
+      .where('kind', '=', WORKSPACE_MERGED_KIND)
       .execute()
   const before = new Set((await events()).map((e) => e.id))
-  const published = await h.put(`${V1}/document/${page}/publish`, { publishSchedules: [] })
+  const read = await h.json<{ values: unknown[] }>(`${V1}/document/${page}`)
+  const published = await h.put(`${V1}/document/${page}`, {
+    values: read.values,
+    variants: [{ culture: null, segment: null, name: `Home ${crypto.randomUUID()}` }],
+  })
   expect(published.status, await published.clone().text()).toBe(200)
   const fresh = (await events()).filter((e) => !before.has(e.id))
   expect(fresh).toHaveLength(1)
@@ -139,10 +149,13 @@ describe(`files an import deploys are its change's (story 685, ${dialectUnderTes
     await close(making.h)
 
     const editing = await site('editing', TITLE)
+    await giveAdminsInstallCode(editing.h)
     await publishNeeds(editing.h, editing.key)
     const before = (await new ChangeRepository(editing.h.server.db).list(0, 1)).items[0]
     await report(editing.h, before?.key as string)
     const imported = await contentImport(editing.h.server.config, {
+      stage: importStager(editing.h.server.config, { server: editing.h.server, publishes: true })
+        .stage,
       bundle: out,
       withoutSchema: true,
       withoutFiles: true,
@@ -156,7 +169,7 @@ describe(`files an import deploys are its change's (story 685, ${dialectUnderTes
     const restarted = await boot(editing.root)
     const changes = new ChangeRepository(restarted.server.db)
     expect((await changes.list(0, 50)).items.map((c) => c.kind)).not.toContain('outside')
-    const run = await changes.byId(imported.runId as string)
+    const run = await changes.byId(imported.staged?.publishedToMain?.changeId as string)
     expect((await changes.itemsOf(run?.id as string)).map((i) => i.path)).toContain(TYPE_FILE)
     expect((await publishNeeds(restarted, editing.key)).map((n) => n.key)).toEqual([
       run?.key as string,
@@ -190,6 +203,8 @@ describe(`files an import deploys are its change's (story 685, ${dialectUnderTes
 
     const editing = await site('editing', TITLE)
     const imported = await contentImport(editing.h.server.config, {
+      stage: importStager(editing.h.server.config, { server: editing.h.server, publishes: true })
+        .stage,
       bundle: out,
       withoutSchema: true,
       withoutFiles: true,

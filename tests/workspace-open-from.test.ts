@@ -345,7 +345,10 @@ describe('the last step failing (story 732)', () => {
       typeof bringChanges
     >[0]
     const missing = { id: crypto.randomUUID(), key: 'k', kind: 'merge', name: 'Two' }
-    const brought = await bringChanges(io, here.as(), there.as(), [missing])
+    const brought = await bringChanges(io, here.as(), there.as(), {
+      changes: [missing],
+      waiting: new Map(),
+    })
     expect(brought).toMatchObject({ applied: [], stopped: true, workspace: null })
     expect(String(brought.error)).toContain('There is no such change here')
   }, 60_000)

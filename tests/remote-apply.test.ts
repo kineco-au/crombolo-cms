@@ -37,7 +37,9 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { publishedAs, undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -166,6 +168,27 @@ async function remote(
   return { h, api, apply, root }
 }
 
+/** The workspace an apply left waiting. */
+const waiting = async (applied: Response) => {
+  expect(applied.status, await applied.clone().text()).toBe(200)
+  return ((await applied.json()) as { workspace: { key: string } }).workspace.key
+}
+
+/** The change it is published as, by whoever applied it. */
+const publishedChange = async (who: Harness, applied: Response) => {
+  const key = await waiting(applied)
+  await publishedAsMade(who, key)
+  return publishedAs(who, key)
+}
+
+/** What a publish of one that can't be is told. */
+const notPublished = async (who: Harness, applied: Response) => {
+  const key = await waiting(applied)
+  const answer = await who.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/publish`, {})
+  expect(answer.status).toBe(409)
+  return answer.text()
+}
+
 /** A group holding what a structural apply needs, and InstallCode when asked. */
 async function deployers(h: Harness, installCode: boolean) {
   const created = await h.post(`${V1}/user-group`, {
@@ -194,7 +217,7 @@ async function deployers(h: Harness, installCode: boolean) {
 
 describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
   test('content: checked first, applied, applied again unchanged, listed and reverted', async () => {
-    const { h, api, apply } = await remote({ access: 'content' })
+    const { h, apply } = await remote({ access: 'content' })
     const bytes = await packed(siteDirectory('From the bundle'))
 
     const dry = await apply(h, bytes, { dryRun: true })
@@ -207,10 +230,10 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(checked).toMatchObject({ dryRun: true, structural: false })
     expect(checked.counts.create).toBe(1)
 
-    const applied = await apply(h, bytes, { publish: true })
+    const applied = await apply(h, bytes)
     expect(applied.status).toBe(200)
-    const run = (await applied.json()) as { runId: string; published: number }
-    expect(run.runId).toBeTruthy()
+    const change = await publishedChange(h, applied)
+    expect(change).toBeTruthy()
     const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
       `${V1}/tree/document/root?take=10`,
     )
@@ -221,18 +244,7 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     }
     expect(again.counts.create).toBe(0)
 
-    const runs = (await (await api(h, 'environments/production/runs')).json()) as {
-      items: Array<{ id: string }>
-    }
-    expect(runs.items.map((r) => r.id)).toContain(run.runId)
-
-    const reverted = await api(h, `environments/production/runs/${run.runId}/revert`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ force: true }),
-    })
-    expect(reverted.status).toBe(200)
-    expect(((await reverted.json()) as { reverted: string }).reverted).toBe(run.runId)
+    await undone(h, change)
   })
 
   test('a bundle that changes structure needs the all level and ApplyStructure', async () => {
@@ -494,15 +506,11 @@ describe(`installing the code a bundle carries (story 241, ${dialectUnderTest})`
     ])
     expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(false)
 
-    const applied = await apply(installer, bytes, {})
+    const applied = await apply(installer, bytes)
     expect(applied.status).toBe(200)
-    const run = (await applied.json()) as {
-      runId: string
-      code: { written: number; live: boolean }
-    }
-    expect(run.code).toMatchObject({ written: 1, live: false })
+    expect(await publishedChange(installer, applied)).toBeTruthy()
     expect(readFileSync(join(root, 'src', 'hello.ts'), 'utf8')).toContain('from the bundle')
-    expect(restartPending(root)?.reasons.join(' ')).toContain('1 code file(s) installed')
+    expect(restartPending(root)?.reasons.join(' ')).toContain('src/hello.ts')
   })
 
   test('code the site already runs needs nothing more than its structure', async () => {
@@ -516,29 +524,20 @@ describe(`installing the code a bundle carries (story 241, ${dialectUnderTest})`
   test('a site that installs nothing while it runs refuses it, saying how to deploy', async () => {
     const { h, apply } = await remote({ access: 'all' }, false)
     const installer = await deployers(h, true)
-    const refused = await apply(installer, await packed(siteDirectory('Hello', CODE), true), {
-      dryRun: true,
-    })
-    expect(refused.status).toBe(409)
-    expect(((await refused.json()) as { code: string }).code).toBe('installs-elsewhere')
+    const refused = await apply(installer, await packed(siteDirectory('Hello', CODE), true))
+    expect(await notPublished(installer, refused)).toContain('turned off on this site')
   })
 
-  test('reverting a run that installed code puts it back, and needs InstallCode too', async () => {
-    const { h, api, apply, root } = await remote({ access: 'all' })
+  test('undoing a change that installed code puts it back, and needs InstallCode too', async () => {
+    const { h, apply, root } = await remote({ access: 'all' })
     const installer = await deployers(h, true)
-    const run = (await (
-      await apply(installer, await packed(siteDirectory('Hello', CODE), true), {})
-    ).json()) as { runId: string }
-    const revert = (client: Harness) =>
-      api(client, `environments/production/runs/${run.runId}/revert`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ force: true }),
-      })
-    const byAdmin = await revert(h)
-    expect(byAdmin.status).toBe(403)
-    expect(((await byAdmin.json()) as { code: string }).code).toBe('forbidden-code')
-    expect((await revert(installer)).status).toBe(200)
+    const change = await publishedChange(
+      installer,
+      await apply(installer, await packed(siteDirectory('Hello', CODE), true)),
+    )
+    await expect(undone(h, change)).rejects.toThrow('403')
+    expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(true)
+    await undone(installer, change)
     expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(false)
   })
 })
@@ -546,8 +545,8 @@ describe(`installing the code a bundle carries (story 241, ${dialectUnderTest})`
 describe(`templates are code (story 336, ${dialectUnderTest})`, () => {
   const PROMO = { 'components/promo.tsx': 'export default () => <aside />\n' }
 
-  test('a bundle that adds a template needs InstallCode, and so does reverting it', async () => {
-    const { h, api, apply, root } = await remote({ access: 'all' })
+  test('a bundle that adds a template needs InstallCode, and so does undoing it', async () => {
+    const { h, apply, root } = await remote({ access: 'all' })
     const bytes = await packed(siteDirectory('Hello', PROMO), true)
     const deployer = await deployers(h, false)
     const refused = await apply(deployer, bytes, { dryRun: true })
@@ -557,36 +556,19 @@ describe(`templates are code (story 336, ${dialectUnderTest})`, () => {
     expect(refusal.items).toEqual(['components/promo.tsx'])
 
     const installer = await deployers(h, true)
-    const applied = await apply(installer, bytes, {})
-    expect(applied.status).toBe(200)
+    const change = await publishedChange(installer, await apply(installer, bytes))
     expect(existsSync(join(root, 'components', 'promo.tsx'))).toBe(true)
 
-    const { runId } = (await applied.json()) as { runId: string }
-    const revert = (client: Harness) =>
-      api(client, `environments/production/runs/${runId}/revert`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ force: true }),
-      })
-    const byDeployer = await revert(deployer)
-    expect(byDeployer.status).toBe(403)
-    expect(((await byDeployer.json()) as { code: string }).code).toBe('forbidden-code')
-    expect((await revert(installer)).status).toBe(200)
+    await expect(undone(deployer, change)).rejects.toThrow('403')
+    await undone(installer, change)
+    expect(existsSync(join(root, 'components', 'promo.tsx'))).toBe(false)
   })
 
   test('a site that installs nothing while it runs refuses one, in plain words', async () => {
     const { h, apply } = await remote({ access: 'all' }, false)
-    const refused = await apply(
-      await deployers(h, true),
-      await packed(siteDirectory('Hello', PROMO), true),
-      {
-        dryRun: true,
-      },
-    )
-    expect(refused.status).toBe(409)
-    expect(((await refused.json()) as { detail: string }).detail).toBe(
-      'Installing code while the site runs is turned off on this site.',
-    )
+    const installer = await deployers(h, true)
+    const refused = await apply(installer, await packed(siteDirectory('Hello', PROMO), true))
+    expect(await notPublished(installer, refused)).toContain('turned off on this site')
   })
 
   test('a whole-site push needs InstallCode', async () => {
@@ -666,7 +648,7 @@ describe(`a bundle in the way of a scheduled workspace (${dialectUnderTest}, sto
           body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
         }),
       )
-    expect((await apply(h, await packed(siteDirectory()), { publish: true })).status).toBe(200)
+    await publishedChange(h, await apply(h, await packed(siteDirectory())))
     const { items } = await h.json<{ items: Array<{ id: string }> }>(
       `${V1}/tree/document/root?take=10`,
     )

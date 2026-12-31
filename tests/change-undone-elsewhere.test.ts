@@ -107,7 +107,7 @@ const named = (lacked: Lacked) => lacked.changes.map((c) => c.name)
 const brings = async (here: Site, there: Site) => {
   const lacked = await changesLacked(here.as, there.as)
   const io = { say: () => {} } as never
-  const done = await bringChanges(io, here.as, there.as, lacked.changes)
+  const done = await bringChanges(io, here.as, there.as, lacked, { publish: true })
   expect(done).toMatchObject({ conflicts: [], stopped: false })
   return done.applied
 }
@@ -211,9 +211,9 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     expect(further.older).toBe(true)
     expect(lines(further)).toContain(`newest ${LISTED} changes`)
     expect((await changesLacked(here.as, there.as)).older).toBe(false)
-    expect(lines({ changes: [], undoneThere: [], undoneHere: [], older: true })).not.toContain(
-      'holds every',
-    )
+    expect(
+      lines({ changes: [], undoneThere: [], undoneHere: [], waiting: new Map(), older: true }),
+    ).not.toContain('holds every')
     await there.published('New')
     await brings(here, there)
     expect((await changesLacked(here.as, listing(LISTED + 1))).older).toBe(false)

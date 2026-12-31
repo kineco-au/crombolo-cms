@@ -209,18 +209,28 @@ and restarts onto them before importing it declares the import first: `crombolo 
 <bundle>`, or `PUT …/changes/expected` on the remote protocol. It records a run for the import
 to come, status `expected`, named by the bundle's id (its `bundle_id`, the key the changes list
 and the served view know it by). Each start-up until the import, and the deploy step's sync,
-files what it finds into that run, which stays expected; the import of that bundle fills the
-same run (`importBundle` takes its id, `TransferRunRepository.start` fills the row) and leaves
-it pending for the next restart as any import does. So reporting the import's change served
-covers the files the restart found. The changes list shows the run with its status, and
-`crombolo changes` as `expected <bundle id>`; it cannot be reverted until it is imported.
+files what it finds into that run, which stays expected. The import of that bundle goes into a
+workspace (story `1119`), and publishing it takes the files into the publish's change, which is
+left pending for the next restart as any import's is. So reporting the import's change served
+covers the files the restart found, and that change is the one the import's answer names. The
+changes list shows the run with its status, and `crombolo changes` as `expected <bundle id>`; it
+cannot be reverted until it is imported.
 
 - **One run is expected at a time.** Declaring another bundle ends the one expected before, and
   declaring the same bundle again answers the run it has.
-- **It ends with the next import** of another bundle, or with `crombolo changes expect --cancel`
-  (`DELETE …/changes/expected`). What start-ups filed into it becomes a change made outside the
-  back office, as it would have been with nothing expected, and held back as one; a run holding
-  nothing is removed.
+- **Imported, with nothing left to stage,** as where the files were all of it, it is a finished
+  change of the import's, which the import's answer names (`runId`).
+- **While its workspace waits,** for approval or a person, it stays expected. It isn't shown as a
+  change made outside and holds up no other. Discarding the workspace finishes it.
+- **It ends with another bundle** declared or imported (story `1119` changed this end of `690`). What
+  start-ups filed into it becomes a finished change of the import that never came: `kind` `bundle`,
+  its key the bundle's id, named as the import's workspace would have been, made by whoever declared
+  it. Declaring one also ends the wait of an import published before it: what the next restart finds
+  is filed under the one declared. An import that fails leaves the run declared, so another try fills it.
+- **Somebody can say it isn't coming:** `crombolo changes expect --cancel` (`DELETE …/changes/expected`)
+  makes what start-ups filed a change made outside the back office, held back as one, since nobody
+  vouches for it.
+- A run holding nothing is removed, however it ends.
 - **On the site's own machine** the command writes to the database without starting the site,
   so files already placed are not recorded before the run exists.
 
@@ -1556,7 +1566,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
   what the served copy does not have at all is left out; a type changed since is
   offered as it is now. A named workspace is offered everything.
 - **A page using anything not served** still saves and publishes, and its
-  `Crombolo.ChangePublished` lists the changes it `Needs` and what for
+  `Crombolo.WorkspacePublished` lists the changes it `Needs` and what for, but for media types and
+  data types, which it doesn't look at
   ([`webhooks.md`](webhooks.md)), so a host can hold it for the release.
 - **A workspace sent for approval passes on one change,** the one its publish makes at the
   last approval (story `664`), which a workspace's publish does not raise: it waits for a release

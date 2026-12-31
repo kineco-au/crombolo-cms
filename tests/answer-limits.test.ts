@@ -7,7 +7,7 @@ import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { LEGACY_V1, ORIGIN, V1 } from './support/harness.ts'
-import { API, closeSites, site } from './support/waiting-workspaces.ts'
+import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 const REMOTE = `${REMOTE_API_PATH}/environments/production`
 const ID = '6b2f1f0e-3c1d-4a8e-9f00-000000000001'
@@ -114,8 +114,15 @@ describe(`how long an answer is waited for (${dialectUnderTest}, story 1237)`, (
       expect((await limits('GET', path, { cookie: s.admin.cookie() })).given, path).toEqual([])
   })
 
-  test('a page deleted slowly, over a connection, is answered', async () => {
+  test('a workspace published slowly, over a connection, is answered', async () => {
     const page = await s.page('note', 'Slow')
+    const workspace = await s.admin.post(WORKSPACES, { name: 'Slowly' })
+    const { key } = (await workspace.json()) as { key: string }
+    const deleted = await s.admin.call(`${V1}/document/${page}/move-to-recycle-bin`, {
+      method: 'PUT',
+      headers: { 'crombolo-workspace': key },
+    })
+    expect(deleted.status).toBe(200)
     const db = s.db as unknown as { transaction: (...args: unknown[]) => Promise<unknown> }
     const real = db.transaction.bind(db)
     let slow = true
@@ -139,10 +146,15 @@ describe(`how long an answer is waited for (${dialectUnderTest}, story 1237)`, (
       },
     })
     try {
-      const answered = await fetch(
-        new URL(`${V1}/document/${page}/move-to-recycle-bin`, served.url),
-        { method: 'PUT', headers: { cookie: s.admin.cookie(), origin: ORIGIN } },
-      ).then(
+      const answered = await fetch(new URL(`${WORKSPACES}/${key}/publish`, served.url), {
+        method: 'POST',
+        headers: {
+          cookie: s.admin.cookie(),
+          origin: ORIGIN,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ accept: ['page-deleted'] }),
+      }).then(
         ({ status }) => status,
         (error: { code?: string }) => error.code,
       )

@@ -397,10 +397,14 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
       ...EXISTING,
       pages: [...(EXISTING.pages ?? []), { name: 'Clash', title: 'Another type', id: HOME }],
     })
-    await inMain(s.h, async (main) => {
-      const binned = await main.put(`${V1}/document/${HOME}/move-to-recycle-bin`, {})
-      expect(binned.status).toBe(200)
-    })
+    await inMain(
+      s.h,
+      async (main) => {
+        const binned = await main.put(`${V1}/document/${HOME}/move-to-recycle-bin`, {})
+        expect(binned.status).toBe(200)
+      },
+      { accept: ['page-deleted'] },
+    )
     const before = await s.whole()
     const result = await imports(s, { bundle: file, ...REPLACE })
     expect(result.runId).toBeUndefined()

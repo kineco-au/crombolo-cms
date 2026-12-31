@@ -9910,7 +9910,7 @@ crombolo workspace list --page /Home/Visit
 Open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main. Each run acts again.
 
 ```
-crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
+crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--publish] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -9921,6 +9921,7 @@ crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-pr
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--from` | string | The site to start from, by its profile: its published changes are brought first, and the two workspaces are linked. |
 | `--from-env` | string | Its environment. |
+| `--publish` | boolean | With --from: publish the changes it takes here, rather than leaving them to wait. |
 | `--yes` | boolean | With --from: bring them and open it, rather than only saying what would come. |
 
 For example:
@@ -9928,7 +9929,7 @@ For example:
 ```
 crombolo workspace open "Spring sale"
 crombolo workspace open "Spring sale" --profile riverside --env production
-crombolo workspace open "Spring sale" --from riverside --from-env production --yes
+crombolo workspace open "Spring sale" --from riverside --from-env production --publish --yes
 ```
 
 **Output** (single, with `-o json`):
@@ -9939,6 +9940,8 @@ crombolo workspace open "Spring sale" --from riverside --from-env production --y
 - `from` (string)
 - `changes` (array of object)
 - `applied` (array of string)
+- `waiting` (array of object)
+- `behind` (array of object)
 - `workspace` (string)
 - `conflicts` (array of object)
 - `linked` (boolean)
@@ -10131,7 +10134,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
 Bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here. Each run acts again.
 
 ```
-crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
+crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes] [--publish]
 ```
 
 | Argument | Type | What it is |
@@ -10143,11 +10146,12 @@ crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--inc
 | `--from` | string | The site it comes from, by its profile; not needed for a workspace linked to one. |
 | `--from-env` | string | Its environment. |
 | `--yes` | boolean | Bring it, rather than only saying what would come. |
+| `--publish` | boolean | With no workspace named: publish each change here too, rather than leaving it to wait. |
 
 For example:
 
 ```
-crombolo workspace pull --from riverside --from-env production --yes
+crombolo workspace pull --from riverside --from-env production --publish --yes
 crombolo workspace pull "Spring sale" --from riverside --from-env production --yes
 crombolo workspace pull "Spring sale" --yes
 ```
@@ -10157,6 +10161,8 @@ crombolo workspace pull "Spring sale" --yes
 - `where` (string)
 - `from` (string)
 - `applied` (array of string)
+- `waiting` (array of object)
+- `behind` (array of object)
 - `workspace` (string)
 - `conflicts` (array of object)
 - `linked` (boolean)
@@ -14649,6 +14655,9 @@ crombolo upgrade check --set article.subtitle=None
 - `recycleBin` (object)
   - `items` (integer)
   - `from` (string)
+- `refusedPublishing` (array of object)
+  - `file` (string)
+  - `calls` (array of string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

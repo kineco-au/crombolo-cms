@@ -216,15 +216,6 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     // Opened to work in once it was left, as asked.
     expect(workspace?.stagedAsCame).toBe(false)
   }, 90_000)
-
-  test('without merge-only it changes nothing: written to Main as always', async () => {
-    const out = await bundle()
-    const h = await site('import-merge-off')
-    const result = await imported(h, out, { server: h.server, publishes: true })
-    expect(result.staged).toBeUndefined()
-    expect(result.runId).toBeTruthy()
-    expect(await roots(h)).toContain('Home')
-  }, 90_000)
 })
 
 /** The most databases `work` holds open at once, counting each one it opens. */
@@ -253,17 +244,12 @@ async function databasesHeldBy<T>(work: () => Promise<T>): Promise<{ result: T; 
 }
 
 describe(`a staged import's one database pool (story 707, ${dialectUnderTest})`, () => {
-  test('a staged import holds no more databases at once than an unstaged one', async () => {
+  test('a staged import holds one database at once', async () => {
     const out = await bundle()
-    const plain = await site('import-pool-plain')
-    const unstaged = await databasesHeldBy(() => imported(plain, out, { publishes: true }))
-    expect(unstaged.result.staged).toBeUndefined()
-    expect(unstaged.most).toBe(1)
-
     const h = await site('import-pool-staged', { mainWorkspaceOnly: true })
     const staged = await databasesHeldBy(() => imported(h, out, { publishes: true }))
     expect(staged.result.staged?.publishedToMain?.changeId).toBeTruthy()
-    expect(staged.most).toBeLessThanOrEqual(unstaged.most)
+    expect(staged.most).toBe(1)
   }, 120_000)
 
   test('a host sharing its server with the import and its stager opens no other, and it stays open', async () => {

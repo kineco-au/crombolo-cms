@@ -82,6 +82,7 @@ describe('a change and what it announces commit together', () => {
   test('a change that rolls back leaves neither the change nor its event', async () => {
     const { s, db } = await site()
     const page = await createPage(s, 'Home')
+    await treeOps(s).unpublish(page)
     const before = (await events(s)).length
     const failing = createDocumentOperations({
       db,

@@ -25,6 +25,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { type FormField, formFiles } from './support/site-forms.ts'
 
@@ -139,6 +140,13 @@ describe('no Forms section (story 542)', () => {
   })
 })
 
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+const opened = async (by: Harness) => {
+  const answer = await by.post(WORKSPACES, { name: 'Forms' })
+  expect(answer.status, await answer.clone().text()).toBe(201)
+  return { workspace: ((await answer.json()) as { key: string }).key }
+}
+
 describe('who may make forms and who may read entries', () => {
   test('an entry reviewer may act on entries but not make a form', async () => {
     const { h, entries } = await site()
@@ -163,8 +171,9 @@ describe('who may make forms and who may read entries', () => {
     expect(
       (await reader.post(`${ENTRIES}/entries/${id}/state`, { state: 'approved' })).status,
     ).toBe(200)
-    // Making a form is Code's, which this group does not hold.
-    expect((await reader.post(NEW_FORM, SECOND)).status).toBe(403)
+    // Making a form is Code's, in a workspace, which this group may not open.
+    expect((await reader.post(WORKSPACES, { name: 'Forms' })).status).toBe(403)
+    expect((await reader.post(NEW_FORM, SECOND)).status).toBeOneOf([403, 409])
   })
 
   test('a group with Structure and Code may make a form but not read what people submitted', async () => {
@@ -181,7 +190,8 @@ describe('who may make forms and who may read entries', () => {
     const designer = await asGroup(h, 'formDesigner', [], DESIGNERS)
     expect((await designer.call(ENTRIES)).status).toBe(403)
     expect((await designer.call(`${ENTRIES}/forms/${FORM_KEY}`)).status).toBe(403)
-    const made = await designer.post(NEW_FORM, SECOND)
+    const { workspace } = await opened(designer)
+    const made = await inWorkspace(designer, workspace).post(NEW_FORM, SECOND)
     expect(made.status, await made.clone().text()).toBe(201)
   })
 

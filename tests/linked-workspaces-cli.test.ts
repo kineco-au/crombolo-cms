@@ -391,7 +391,15 @@ describe('a linked workspace from the command line (story 730)', () => {
     expect(linkOf('a', 'Spring')).toBeUndefined()
     expect(valueIn('a', 'Spring', 'intro')).toBe('More since')
 
-    const brought = json<{ applied: string[] }>('a', 'workspace', 'pull', '--from', 'b', '--yes')
+    const brought = json<{ applied: string[] }>(
+      'a',
+      'workspace',
+      'pull',
+      '--from',
+      'b',
+      '--publish',
+      '--yes',
+    )
     expect(brought.applied).toHaveLength(1)
     ok('a', 'workspace', 'update', 'Spring', '/Home', '--keep', 'mine')
     // Pushed again it is a new workspace there, never skipped as held.

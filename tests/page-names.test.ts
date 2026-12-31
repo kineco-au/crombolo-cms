@@ -23,6 +23,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const PAGE_TS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -452,7 +453,7 @@ describe(`a page beside one of its name (${dialectUnderTest})`, () => {
     await here.rename(page.id, 'Staff', workspace)
     const { changeId } = await here.merge(workspace)
     await here.make('Team')
-    await here.send('POST', `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`, {})
+    await undone(here.h, changeId)
     expect((await here.read(page.id)).variants[0]).toMatchObject({
       name: 'Team (1)',
       state: 'Published',
