@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Release workspaces together in the back office',
     'es-ES': 'Publicar varios espacios de trabajo juntos en el panel',
   },
-  order: 14,
+  order: 15,
   values: {
     umbracoUrlName: 'release-workspaces-together-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/release-workspaces-together-in-the-back-office.md`,

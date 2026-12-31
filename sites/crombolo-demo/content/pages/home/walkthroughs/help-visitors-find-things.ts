@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Help visitors find things',
     'es-ES': 'Ayudar a los visitantes a encontrar lo que buscan',
   },
-  order: 45,
+  order: 46,
   values: {
     umbracoUrlName: 'help-visitors-find-things',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/help-visitors-find-things.md`,

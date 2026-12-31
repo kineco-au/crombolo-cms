@@ -73,6 +73,8 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 **All the code a package carries** (decision 1) comes with the install, since extensions' `package.json` files are among it.
 
+**The sentences are approved by the maintainer, 2026-12-31:** those of `published-code.ts`, of an import and a deploy that leave code out, and of a trial that refuses a publish. The one for servers that share no folder now ends “Put it on each server, as you do the rest of the site’s code.”
+
 ## Acceptance criteria
 
 - [ ] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out.
@@ -105,7 +107,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 **What a publish asked before,** tested before anything was changed: an administrator in a workspace, *Apply changes* and *Install code* for an import left as it came, and a CI rule published its own deploy with the config in it. An undo asked for an administrator.
 
-**Part two, so far.** The trial and the install are still to come.
+**Part two, so far.** The install is still to come.
 
 - **Migration `187`,** `server.place`: the id of the folder each server runs in. `serverPlaces` reads it apart from `liveNodes`, which `crombolo upgrade` calls before the column is there.
 - **Servers that share no folder.** `folderShared` in `published-code.ts` says `shared`, `apart` or `unsaid` of the servers seen in the last minute. One of this release that names no folder counts as another folder; one of an earlier release makes it `unsaid`. A publish, its rehearsal and an undo that hold the site's own code are refused in the last two (`codeNotTaken`), each in its own words.
@@ -115,3 +117,9 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - **`crombolo workspace push` to a linked workspace, without `--yes`,** says what is held elsewhere: user groups and the site's own code (`heldElsewhere`). The check answered 200 before, where the push was then refused.
 
 *What the tests written first showed:* publishes beside a server in another folder answered 200 and wrote the file; the linked check answered 200; a deploy there made a change that could not be published, its pages with it. A deploy whose code is already on the server that takes it was published before too (`servers-without-a-shared-folder`).
+- **The trial.** `tryPackages` in `package-trial.ts` installs the package files as they would be after the publish in `.crombolo/trying/<id>/`, beside links to what an install reads of the site: `.npmrc`, `bunfig.toml`, folders named by `file:`, patches, and copies of its workspaces' `package.json`. `package-trials.ts` says which packages some workspaces change together, and in the publish's transaction that they are still those tried (`since`). A publish rehearses itself first, so that what else refuses it is said without the wait.
+- **At its time.** The trial is beside the timer's loop (`trials-beside.ts`): who passes, who waits and who was missed are functions of their own, with tables. How late it was is worked out after the trial. One that passes and is refused waits for those before it, as what stops it may be that they aren't live yet.
+- **A request that waits for a trial** isn't cut off after thirty seconds without an answer: its limit is lifted for as long as the trial runs, which has its own.
+- **An undo isn't tried** before it is made; the install will answer for it.
+
+*What the tests written first showed:* a package the registry hasn't, and a lockfile that doesn't match, were published and written; a time was given to one that could never be installed; at its time it went live.

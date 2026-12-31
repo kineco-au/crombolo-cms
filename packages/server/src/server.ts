@@ -310,7 +310,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
-import { CHANGE_REQUEST_IDLE_SECONDS, movesChange } from './change-requests.ts'
+import { CHANGE_REQUEST_IDLE_SECONDS, mayWait, movesChange } from './change-requests.ts'
 import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
@@ -3700,7 +3700,7 @@ export async function createServer(
   /** Story 927: left to the newer server where this one is behind it, even before its poll says so. */
   const goLive = async (now?: Date): Promise<GoLiveRun> =>
     compareStates(schema.nodeState, await currentSchemaState(db)) < 0
-      ? { published: [], failed: [], checked: [] }
+      ? { published: [], trying: [], failed: [], checked: [] }
       : workspacesApi.goLive.run(now)
   const publishScheduled = tracedJob('scheduled-workspaces', async () => {
     if (schema.compatibilityMode) return
@@ -11325,6 +11325,15 @@ export async function createServer(
           const hub = hubAt === hubPath ? events : previewHub
           return hub.upgrade(request, bunServer, principal?.id)
         }
+        // Story 1220: a publish that tries packages first is quiet for minutes.
+        if (
+          request.method === 'POST' &&
+          changeRoots.some((root) => pathname.startsWith(`${root}/`))
+        )
+          return mayWait(
+            (seconds) => bunServer.timeout(request, seconds),
+            () => fetch(request),
+          )
         return fetch(request)
       }),
       websocket: combineHubs([events, previewHub]),
@@ -11332,7 +11341,9 @@ export async function createServer(
     async close() {
       stopHeldWarnings()
       clearInterval(goLiveTimer)
+      core.stopTrials()
       await goingLive
+      await workspacesApi.goLive.trialsSettled()
       picturesStopped.abort()
       await Promise.all(takingPictures)
       await bundleAdmin.hostJobs?.close()

@@ -1405,7 +1405,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       },
       by: {
         // What Claude Code does with the prompt: Crombolo's tools, through `crombolo mcp`. It makes
-        // the page in a workspace, which the reader publishes: the tools it has by default do not.
+        // the page in a workspace, which the next step publishes: the tools it has by default do not.
         'Ask for it': async (at) => {
           const claude = new Client({ name: 'claude-code', version: '2.0.0' })
           await claude.connect(
@@ -1448,7 +1448,6 @@ describe('a site built from the command line, and shipped as a bundle', () => {
           } finally {
             await claude.close()
           }
-          await ok(at, 'workspace', 'publish', 'Opening hours', '--yes')
         },
       },
     })

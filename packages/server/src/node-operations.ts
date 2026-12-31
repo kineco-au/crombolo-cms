@@ -92,6 +92,7 @@ import { logger } from './logging.ts'
 import { publishHands } from './main-files.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
+import { createPackageTrials, type PackageTrials, type TriedPackages } from './package-trials.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { codeWaits, publishedCode } from './published-code.ts'
@@ -223,6 +224,8 @@ export interface WorkspaceMerging {
       told?: Principal | null
     },
   ): Promise<WorkspaceMergeOutcome>
+  /** Story 1220: the packages these change, tried before they are published. */
+  packages?: PackageTrials
   /** Story 788: what follows a merge's commit, for one whose server stopped before it. */
   settle?(workspace: Workspace): Promise<void>
   /**
@@ -284,6 +287,8 @@ export interface NodeOperationsOptions {
   takeViews?: () => Promise<string | undefined>
   /** Told once settings were published, for what this server keeps of them. */
   settingsPublished?: () => void
+  /** The server stops: packages being tried before a publish are given up. */
+  stopping?: AbortSignal
   /** The site's translation service (story 600), bounded, and where its tries are queued. */
   translationService?: TranslationServiceOptions
 }
@@ -606,8 +611,20 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     : undefined
   // Story 789: every write to Main is held to what is scheduled.
   watchScheduled(db, { repository, ...(workspaceSchema ? { schema: workspaceSchema } : {}) })
+  const packages =
+    workspaceSchema &&
+    createPackageTrials({
+      db,
+      schema: workspaceSchema,
+      siteDir: options.config.siteDir,
+      ...(options.stopping ? { signal: options.stopping } : {}),
+    })
   // Story 920: its refusals are said to `told`, whoever publishes it.
-  const filesFor = (told: Principal | null): WorkspaceFileMerging | undefined =>
+  const filesFor = (
+    told: Principal | null,
+    /** Story 1220: why it isn't what was tried, asked as each is planned. */
+    asTried?: TriedPackages['since'],
+  ): WorkspaceFileMerging | undefined =>
     workspaceSchema && {
       async plan(workspaceId, tx, before = []) {
         const planned = await workspaceSchema.plan(workspaceId, tx, before as FileMergePlan[])
@@ -615,7 +632,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
         )
         const code = publishedCode(planned.writes, planned.befores)
-        const refused = await codeNotTaken(tx, code, options.config)
+        const refused =
+          (await codeNotTaken(tx, code, options.config)) ??
+          (await asTried?.(tx, workspaceId, [...(before as FileMergePlan[]), planned]))
         return {
           conflicts: [
             ...planned.conflicts.map((c) =>
@@ -812,6 +831,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
   const libraryTold = createElementEventSink({ webhooks: options.webhooks })
   const merge: WorkspaceMerging = {
+    ...(packages ? { packages } : {}),
     async stateRefusals(workspaces, _plan, principal) {
       const list: readonly Workspace[] = Array.isArray(workspaces)
         ? workspaces
@@ -846,6 +866,25 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     },
     async run(chosen, principal, run) {
       const list: readonly Workspace[] = Array.isArray(chosen) ? chosen : [chosen as Workspace]
+      const tried = run.rehearse ? undefined : await packages?.before(list)
+      if (tried?.changes) {
+        // Whatever else is in its way is said without the wait; one at its time was just tried out.
+        if (!run.scheduledFor) {
+          const { still: _still, closing: _closing, ...asked } = run
+          const rehearsed = await merge.run(chosen, principal, { ...asked, rehearse: true })
+          if (!rehearsed.ok) return rehearsed
+        }
+        const refused = await tried.refused()
+        if (refused)
+          return {
+            ok: false,
+            blockers: [refused],
+            plan: await saidTo(
+              await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+              principal,
+            ),
+          }
+      }
       const names = list.map((w) => `"${w.name}"`).join(', ')
       // Story 462: a staged change waits until this site runs the extension versions it names.
       const naming = list.some((w) => w.stagedChanges?.some((c) => c.extensions?.length))
@@ -893,7 +932,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
-      const files = filesFor(run.told === undefined ? principal : run.told)
+      const files = filesFor(run.told === undefined ? principal : run.told, tried?.since)
       const before = run.rehearse ? [] : await addressesBefore(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false

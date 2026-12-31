@@ -44,9 +44,11 @@ export function settingsPlace(db: Db, path: string): SettingsPlace {
       const refused = tooLarge(text)
       if (refused) return refused
       if (workspace) {
-        const own = await store.held(workspace.id, path)
-        if (own) await store.write(workspace.id, path, text, 'none')
-        else await store.rebase(workspace.id, path, await shared(), text)
+        await oneAtATime(db, async () => {
+          const own = await store.held(workspace.id, path)
+          if (own) await store.write(workspace.id, path, text, 'none')
+          else await store.rebase(workspace.id, path, await shared(), text)
+        })
         return undefined
       }
       const wrote = await oneAtATime(db, async () => {

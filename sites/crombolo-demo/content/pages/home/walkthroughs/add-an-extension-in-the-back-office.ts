@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Add an extension in the back office',
     'es-ES': 'Añadir una extensión en el panel',
   },
-  order: 44,
+  order: 45,
   values: {
     umbracoUrlName: 'add-an-extension-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/add-an-extension-in-the-back-office.md`,

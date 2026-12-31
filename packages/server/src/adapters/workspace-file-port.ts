@@ -5,7 +5,7 @@
  * Folders are the paths' own, with Main's empty ones; making or removing one is done in Main.
  */
 import type { FileEntry, FileResult, FileSystemPort } from '@crombolo/api-management/domain'
-import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
+import { type Db, isPlainKey, Locks, WorkspaceFileRepository } from '@crombolo/data'
 
 /** The most a workspace keeps of one file. */
 export const WORKSPACE_FILE_LIMIT = 1024 * 1024
@@ -238,6 +238,11 @@ export function createWorkspaceFilePort(
         a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
     )
   }
+  /** Under the schema's lock, as Main's are (`recordingFilePort`): it asks whether editing is paused. */
+  const inTurn =
+    <A extends unknown[]>(change: (...asked: A) => Promise<FileResult>) =>
+    (...asked: A) =>
+      db.locks.withLock(Locks.Schema, () => change(...asked))
   return {
     async children(parentPath) {
       return entriesUnder(parentPath)
@@ -252,7 +257,7 @@ export function createWorkspaceFilePort(
       const at = `/${path.replace(/^\/+/, '')}`
       return { path: at, name: at.split('/').pop() as string, parentPath: folderOf(at), content }
     },
-    async create(parentPath, name, content) {
+    create: inTurn(async (parentPath, name, content) => {
       if (options.readOnly) return refusedRead
       const mainOnlyHere = refusedMainOnly(`${parentPath ?? ''}/${name}`)
       if (mainOnlyHere) return mainOnlyHere
@@ -267,8 +272,8 @@ export function createWorkspaceFilePort(
       if (refused) return refused
       await store.write(workspaceId, keyOf(path), content, 'additive')
       return { ok: true, path }
-    },
-    async update(path, content) {
+    }),
+    update: inTurn(async (path, content) => {
       if (options.readOnly) return refusedRead
       const mainOnlyHere = refusedMainOnly(path)
       if (mainOnlyHere) return mainOnlyHere
@@ -278,8 +283,8 @@ export function createWorkspaceFilePort(
       if (refused) return refused
       await store.write(workspaceId, keyOf(path), content, 'none')
       return { ok: true, path: `/${path.replace(/^\/+/, '')}` }
-    },
-    async rename(path, name) {
+    }),
+    rename: inTurn(async (path, name) => {
       if (options.readOnly) return refusedRead
       const mainOnlyHere =
         refusedMainOnly(path) ??
@@ -298,15 +303,15 @@ export function createWorkspaceFilePort(
       await store.write(workspaceId, keyOf(target), content, 'breaking')
       await store.write(workspaceId, keyOf(path), null, 'breaking')
       return { ok: true, path: target }
-    },
-    async delete(path) {
+    }),
+    delete: inTurn(async (path) => {
       if (options.readOnly) return refusedRead
       const mainOnlyHere = refusedMainOnly(path)
       if (mainOnlyHere) return mainOnlyHere
       if (!(await files()).has(keyOf(path))) return { ok: false, status: 'NotFound' }
       await store.write(workspaceId, keyOf(path), null, 'breaking')
       return { ok: true, path: `/${path.replace(/^\/+/, '')}` }
-    },
+    }),
     async createFolder() {
       return { ok: false, status: 'ReadOnly' }
     },

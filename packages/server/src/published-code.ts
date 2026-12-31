@@ -4,6 +4,10 @@
 const PACKAGE_FILE = 'package.json'
 const LOCKFILES = new Set(['bun.lock', 'bun.lockb'])
 
+export const PACKAGE_FILES = ['package.json', 'bun.lock', 'bun.lockb'] as const
+/** The text of each file packages are installed from; null for one the site hasn't. */
+export type PackageTexts = Record<(typeof PACKAGE_FILES)[number], string | null>
+
 /** What of `package.json` no install reads; any other field may change what is installed. */
 const NOT_INSTALLED_FROM = new Set([
   'name',
@@ -77,6 +81,29 @@ export function publishedCode(
   }
 }
 
+type Written = Readonly<Record<string, string | null>>
+
+/** What packages would be installed from after these, one after another; undefined where none change. */
+export function packagesAfter(
+  plans: ReadonlyArray<{ writes: Written; befores: Written }>,
+  here: () => PackageTexts,
+): PackageTexts | undefined {
+  const writes: Record<string, string | null> = {}
+  const befores: Record<string, string | null> = {}
+  for (const plan of plans)
+    for (const [key, text] of Object.entries(plan.writes)) {
+      if (!(key in writes)) befores[key] = plan.befores[key] ?? null
+      writes[key] = text
+    }
+  if (publishedCode(writes, befores).installs.length === 0) return undefined
+  const texts = here()
+  for (const file of PACKAGE_FILES) {
+    const text = writes[`${SITE}${file}`]
+    if (text !== undefined) texts[file] = text
+  }
+  return texts
+}
+
 const listed = new Intl.ListFormat('en-GB')
 
 /** What the site takes of its own code while it runs. */
@@ -134,7 +161,7 @@ export function foldersRefused(
   if (shared === 'unsaid')
     return `A server of this site still runs an earlier release, ${what} yet. Upgrade or stop that server, then publish a minute later.`
   return shared === 'apart'
-    ? `This site’s servers don’t share a folder, ${what}. Put it on each server with the site’s code.`
+    ? `This site’s servers don’t share a folder, ${what}. Put it on each server, as you do the rest of the site’s code.`
     : undefined
 }
 

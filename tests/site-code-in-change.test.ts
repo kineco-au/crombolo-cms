@@ -3,7 +3,7 @@
  * undone with it, and say the site waits for a restart; packages it can't install are refused.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
@@ -11,8 +11,12 @@ import { restartPending, siteStatus } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment } from './support/deploying-site.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const CONFIG = (name: string) => `export default { siteName: '${name}' }\n`
+const NEEDS_WORDS = '{ "name": "site", "dependencies": { "words": "file:words" } }\n'
+const LOCK = (more = '') =>
+  `{ "lockfileVersion": 1, "workspaces": { "": ${NEEDS_WORDS.trim()} }, "packages": { "words": ["words@file:words", {}] } }${more}\n`
 const ROUTE = `export default { path: '/api/hello', GET: () => new Response('hello') }\n`
 const WAITS = 'Its code takes effect once the site restarts.'
 
@@ -119,8 +123,12 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
   })
 
   test('undoing one is refused where they can’t be installed again', async () => {
-    const lock = join(site.root, 'bun.lock')
-    writeFileSync(lock, 'first\n')
+    const before = site.text('package.json')
+    writeFiles(site.root, {
+      'words/package.json': '{ "name": "words", "version": "1.0.0" }\n',
+      'package.json': NEEDS_WORDS,
+      'bun.lock': LOCK(),
+    })
     const made = await site.ok(await site.send('POST', site.workspaces, { name: 'Lock' }))
     const { key } = (await made.json()) as { key: string }
     await site.ok(
@@ -132,7 +140,7 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     await site.ok(
       await site.send('PUT', `${site.workspaces}/${key}/site-files`, {
         path: 'bun.lock',
-        text: 'second\n',
+        text: LOCK('\n'),
       }),
     )
     const published = await site.send('POST', `${site.workspaces}/${key}/publish`, {})
@@ -146,8 +154,9 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     )
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('a change to bun.lock can’t be published here')
-    expect(site.text('bun.lock')).toBe('second\n')
+    expect(site.text('bun.lock')).toBe(LOCK('\n'))
     expect(site.text('crombolo.config.ts')).toContain('With a lock')
+    writeFiles(site.root, { 'package.json': before })
   })
 })
 

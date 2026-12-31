@@ -10,6 +10,7 @@ import { reached, type StopPoint } from '@crombolo/core'
 import { type Db, deleteKeyValue, writeKeyValue } from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
 import type { WorkMark } from './work-mark.ts'
+import type { FilesTold } from './written-files.ts'
 
 const NOTE = 'Crombolo.RevertToFinish:'
 const PROGRESS_FILE = 'reverting.json'
@@ -57,6 +58,9 @@ interface Progress {
   words?: { put: string; kept: string[] }
   /** The media files to put back, and those that stay. */
   media?: { put: string[]; kept: string[] }
+  /** The site's files and code to put back, and those that stay (story 1139). */
+  files?: FilesTold & { unfiled: string[] }
+  code?: FilesTold
 }
 
 export class RevertProgress {
@@ -90,7 +94,7 @@ export class RevertProgress {
   }
 
   /** What `ask` said the first time: it is asked of what the steps after it change. */
-  async once<K extends 'stand' | 'words' | 'media'>(
+  async once<K extends 'stand' | 'words' | 'media' | 'files' | 'code'>(
     name: K,
     ask: () => Promise<Progress[K]>,
   ): Promise<Progress[K]> {

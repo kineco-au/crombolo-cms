@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Go back, and plan ahead', 'es-ES': 'Volver atrás y planificar' },
-  order: 47,
+  order: 48,
   values: {
     umbracoUrlName: 'go-back-and-plan-ahead-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/go-back-and-plan-ahead-in-the-back-office.md`,

@@ -243,6 +243,7 @@ describe('a walkthrough', () => {
       ['a-contact-form', 'your-first-site'],
       ['work-in-a-workspace-in-the-back-office', 'your-first-site'],
       ['work-in-a-workspace', 'your-first-site'],
+      ['request-to-publish-in-the-back-office', 'work-in-a-workspace-in-the-back-office'],
       ['set-up-approvals-in-the-back-office', 'your-first-site'],
       ['set-up-approvals', 'your-first-site'],
       ['send-for-approval-in-the-back-office', 'set-up-approvals-in-the-back-office'],

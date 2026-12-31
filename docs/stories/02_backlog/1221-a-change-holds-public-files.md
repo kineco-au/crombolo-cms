@@ -13,11 +13,11 @@ As someone who moves a site's work between sites, I want its public files to tra
 
 Read in the code 2026-12-31, nothing run: staged media is kept in the media store under the workspace's own key, and never overwrites, since new bytes get a new address. A public file's address is fixed, so the bytes it replaces must be kept for the undo. Servers are already told when `public/` changes (`public-files`).
 
-**To be decided by the maintainer:**
+**Decided by the maintainer:**
 
-1. **Who may publish a public file.** Proposed: whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
-2. **The largest file.** Proposed: the site's limit for an uploaded media file.
-3. **Whether the back office can add or replace one in a workspace,** or only an import, a push and the command line bring them in 0.118.0. Proposed: the command line and imports only; a screen is a later story with a design board.
+1. **Who may publish a public file. Decided 2026-12-31:** whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
+2. **The largest file. Decided 2026-12-31:** the limit of what is transferred (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`), for a file and for a whole change, and not the 32 MB of an ordinary request (`CROMBOLO_MAX_REQUEST_BODY_MB`), which would refuse deploys that work today. Its default goes from 50 to 8: 50 GB is far more than anyone needs. It is one setting, so a push, a media file and a change are held to 8 GB too unless a site sets more. The release's upgrade notes say so, with what to set.
+3. **Whether the back office can add or replace one in a workspace. Decided 2026-12-31:** not in 0.118.0, where the command line, an import and a push bring them; the screen is `1241`, for 0.119.0. The back office shows one among a workspace's changes.
 
 **From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
 
@@ -50,6 +50,7 @@ An outline; the builder brings a plan before building.
 - [ ] Bytes the receiving site has already are not sent again.
 - [ ] A crombolo command adds, replaces and removes a public file in a workspace.
 - [ ] Who may publish one, and the largest file, are as decided, each with a test.
+- [ ] `CROMBOLO_REMOTE_MAX_UPLOAD_GB` is 8 unless set, in the docs and the upgrade notes too, and what is over it is refused in words that name the setting.
 - [ ] Bytes no longer named by anything are removed, and a test shows those still named are kept.
 - [ ] The migration is undone in every test that rewinds.
 - [ ] The pairs and sequences of `938` publish and undo a change with a public file in it.

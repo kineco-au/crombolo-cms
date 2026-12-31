@@ -31,6 +31,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `636` | Servers on an older release step aside during an upgrade | must | M | done | 618 |
 | `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | done | — |
 | `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | done | — |
+| `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | done | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -364,6 +365,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 | `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
+| `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -448,6 +450,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | done | — |
 | `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | done | — |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
+| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | done | — |
 
 ### Epic L — Routing
 
@@ -974,6 +977,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | done | 1138 |
 | `1208` | The random sequences know a later name in Main is kept (0.118.0) | must | S | done | — |
 | `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | done | — |
+| `1228` | A workflow saved on a site running older files keeps the others (0.118.0) | must | S | done | 1224 |
 | `1218` | A workspace sent for approval doesn’t offer Undo change (0.118.0) | should | S | done | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | done | — |
@@ -981,6 +985,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1203` | A page made and then taken down stays down on the other site (0.117.1) | must | S | done | — |
 | `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
+| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | done | 1116, 1117, 1148, 1149 |
 
 
 ### Epic T — Types and templates

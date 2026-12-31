@@ -115,6 +115,14 @@ async function editor(node: Node) {
   }
 }
 
+/** The servers `crombolo status` names as of an earlier release, each by its role and release. */
+export const serversNamed = (json: string): string[] =>
+  (
+    JSON.parse(json) as { servers: Array<{ role: string; release: string; older: boolean }> }
+  ).servers
+    .map(({ role, release, older }) => `${role} ${release}${older ? '' : ', not as older'}`)
+    .sort()
+
 /** The whole trial. Each step is named, so a failure says which. */
 async function tryBeside(candidate: string, older: string, server: string): Promise<void> {
   const work = mkdtempSync(join(tmpdir(), 'crombolo-beside-'))
@@ -186,6 +194,21 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
     )
     await step(`${candidate}'s copy of the site is brought up to it`, () =>
       after.crombolo('upgrade', 'check', '--fix'),
+    )
+
+    await step(
+      `${candidate} names the two of ${older} as still running, and nothing else`,
+      async () => {
+        // In production a command needs somebody signed in, and nobody is on this site.
+        const env = { ...database.env, CROMBOLO_CLI_ACCESS: 'open' }
+        const asked = new Release(work, candidate, (packed as { url: string }).url, env)
+        // It exits with a problem where there is one, as these are.
+        const { code, out, err } = await asked.tried('status', '-o', 'json')
+        const said = `crombolo status exited with ${code}:\n${out}${err}`
+        const named = out.startsWith('{') ? serversNamed(out) : []
+        if (named.join() !== [`api ${older}`, `web ${older}`].join())
+          throw new Error(`It names ${named.join(', ') || 'none'}. ${said}`)
+      },
     )
 
     const published: Array<[string, string]> = [

@@ -50,6 +50,7 @@ import {
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { readHeld } from './change-does.ts'
 import { logger } from './logging.ts'
+import { triedAgain } from './package-trial.ts'
 import { ASKED_SAID } from './publish-requests.ts'
 import { createReleasesList } from './releases-list.ts'
 import {
@@ -84,10 +85,9 @@ import {
   type GoLiveTold,
   isBusy,
   keepingClaim,
-  LATE_AT_MOST_MS,
-  lateBy,
   type ReleaseTimer,
   saidOf,
+  scheduledSaid,
   TRIED_BEFORE_MS,
   type WorkspaceGoLiveService,
 } from './workspace-go-live.ts'
@@ -1210,6 +1210,28 @@ export function createReleases(options: ReleasesOptions) {
     const whole =
       goLive.at.getTime() - now.getTime() <= TRIED_BEFORE_MS && goLive.trial !== 'passed'
     const { reason, about } = await wrongWith(release, members, whole)
+    if (whole && reason === null && (await parts().packages.changed(members))) {
+      parts().beside(`check:${release.key}`, 'Trying', release.name, async () => {
+        const why = await parts().packages.refused(members)
+        if (!why || !triedAgain([why]))
+          await keepFound({ ...release, goLive }, members, await packagesReason(why, members), true)
+      })
+      return
+    }
+    await keepFound({ ...release, goLive }, members, { reason, about }, whole)
+  }
+
+  const packagesReason = async (why: string | undefined, members: readonly Workspace[]) =>
+    why ? reasonOf(why, members) : { reason: null, about: null }
+
+  /** Keeps what a look at one found, and tells its scheduler what is new. */
+  const keepFound = async (
+    release: WorkspaceRelease & { goLive: NonNullable<WorkspaceRelease['goLive']> },
+    members: readonly Workspace[],
+    { reason, about }: { reason: string | null; about: ReleaseReason | null },
+    whole: boolean,
+  ): Promise<void> => {
+    const { id, goLive } = release
     const trial = !whole ? undefined : reason === null ? 'passed' : 'failed'
     const news = await db.transaction(async (tx) => {
       const fresh = await releases(tx).found(id, goLive.token, reason, trial, about)
@@ -1264,24 +1286,34 @@ export function createReleases(options: ReleasesOptions) {
     return { key: release.key, reason }
   }
 
-  const publishDue = async (
-    id: number,
-    now: Date,
-  ): Promise<{ key: string; reason?: string } | undefined> => {
+  const publishDue = async (id: number, now: Date): ReturnType<ReleaseTimer['publish']> => {
     const release = await releases().byId(id)
     const goLive = release?.goLive
     if (release?.state !== 'open' || goLive?.state !== 'scheduled') return undefined
+    const { trials } = parts()
+    const trying = `publish:${release.key}`
+    if (trials.has(trying)) return undefined
     if (goLive.at.getTime() > now.getTime()) return undefined
     const members = await membersOf(release)
     const [first] = members
-    if (first && (await parts().othersOf(first, goLive.at, goLive.setAt)).before.length > 0)
+    const before = first
+      ? (await parts().othersOf(first, goLive.at, goLive.setAt)).before
+      : ([] as Workspace[])
+    const { turn, heldUp } = await parts().turnFor(members, before)
+    if (turn === 'waits') {
+      if (heldUp) trials.heldUp(release.key, goLive.at, now)
       return undefined
+    }
     const claim = await releases().claim(id, goLive.token, new Date(Date.now() - CLAIM_STALE_MS))
     if (!claim) return undefined
-    return keepingClaim(
-      () => releases().renew(id, claim),
-      () => publishClaimed({ ...release, goLive }, claim, members, now),
-    )
+    const work = () =>
+      keepingClaim(
+        () => releases().renew(id, claim),
+        () => publishClaimed({ ...release, goLive }, claim, members, now, turn === 'passes'),
+      )
+    if (!(await parts().packages.changed(members))) return work()
+    parts().beside(trying, 'Publishing', release.name, async () => void (await work()))
+    return { key: release.key, trying: true }
   }
 
   const publishClaimed = async (
@@ -1289,17 +1321,24 @@ export function createReleases(options: ReleasesOptions) {
     claim: string,
     members: Awaited<ReturnType<typeof membersOf>>,
     now: Date,
+    /** Ahead of those due before it: what stops it may be that they aren't live yet, so it waits. */
+    passes: boolean,
   ): Promise<{ key: string; reason?: string } | undefined> => {
     const { id, goLive } = release
-    const failed = (reason: string, about: ReleaseReason | null = null) =>
-      notPublished(release, claim, reason, about)
+    const { trials } = parts()
+    const started = Date.now()
+    const failed = async (reason: string, about: ReleaseReason | null = null) => {
+      if (!passes) return notPublished(release, claim, reason, about)
+      trials.heldUp(release.key, goLive.at, now)
+      await releases().release(id, claim)
+      return undefined
+    }
     try {
-      if (now.getTime() - goLive.at.getTime() > LATE_AT_MOST_MS)
-        return await failed(GO_LIVE_REASONS.siteDown)
+      if (trials.missed(release.key, goLive.at, now))
+        return await notPublished(release, claim, GO_LIVE_REASONS.siteDown, null)
       const workflows = await workflowsNow(db)
       const { reason, about, ready, setter } = await wrongWith(release, members, true)
       if (reason !== null || !setter) return await failed(reason ?? GO_LIVE_REASONS.failed, about)
-      const late = lateBy(goLive.at, now)
       const holds = new Map(members.map((w) => [w.id, w.goLive?.holds ?? '']))
       const closing = await closingOf(release, ready, setter, true)
       const met = await options.publish(members, setter, {
@@ -1325,7 +1364,7 @@ export function createReleases(options: ReleasesOptions) {
       })
       const refusal = met.refusals[0]
       const blocker = met.blockers[0]
-      if (blocker === AGAIN) {
+      if (blocker === AGAIN || triedAgain(met.blockers)) {
         await releases().release(id, claim)
         return undefined
       }
@@ -1342,9 +1381,10 @@ export function createReleases(options: ReleasesOptions) {
         release,
         ready,
         met.outcome,
-        `scheduled for ${describeTime(goLive.at)}${late ? `, ${late}` : ''}`,
+        scheduledSaid(goLive.at, new Date(now.getTime() + Date.now() - started)),
       )
       options.nudge()
+      trials.over(release.key)
       await releases().settled(id)
       return { key: release.key }
     } catch (error) {
@@ -1964,6 +2004,13 @@ export function createReleases(options: ReleasesOptions) {
         options.nudge()
         return { outcome, reopened: again.map((r) => r.workspace.name) }
       }
+      const unpacked = await parts().packages.refused(members)
+      if (unpacked)
+        throw new RequestRefused(
+          RELEASE_SAID.cannot,
+          409,
+          await blockerWords([unpacked], members, principal),
+        )
       await db.transaction(async (tx) => {
         const open = await releases(tx).locked(release.id)
         if (!sameMembers(open, ready) || open?.goLive?.token !== release.goLive?.token)

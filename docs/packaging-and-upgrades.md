@@ -1111,6 +1111,8 @@ message says:
   the database under them. Its copy is then brought up to it with `crombolo upgrade check --fix`,
   as the new nodes of a rolling deploy carry the site's files as that release wants them (from
   0.104.0, server actions in `components/actions/`); the old release's site is left as it was.
+  `crombolo status` of the candidate then names the two older nodes as still running, and no
+  command (story `1111`).
   The old server then publishes a new page and a change to an earlier one, the
   candidate's server publishes another beside it, and the old renderer serves all three.
   Both old nodes are then restarted on the upgraded database. Only the renderer is for

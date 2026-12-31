@@ -147,7 +147,8 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
   not writable, it says so as before.
 - **The routes** (`<backoffice>/crombolo/api/approvals/workflows…`) need Settings, and ignore
   the `Crombolo-Workspace` header. Saving needs Settings and Code, the code not locked and the
-  site writable. A save in Main is not recorded as a person's change: a workflow is not a
+  site writable. A workflow sent without a part it needs is refused with a 400 that names
+  the part (`workflowPartProblems`, story 1236). A save in Main is not recorded as a person's change: a workflow is not a
   change, and a change never carries one ([workspaces](workspaces.md#workflows-are-set-in-main-story-674)).
 - **A site in production starts again after a save** (story 1224): the hash of the site's
   definitions, which its workflows are part of, is recorded as one is saved, turned on or off

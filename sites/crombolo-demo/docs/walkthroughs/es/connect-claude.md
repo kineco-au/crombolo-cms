@@ -1,6 +1,6 @@
 ---
 title: Crear una página con Claude
-summary: Conecta Claude Code a tu sitio y haz que escriba y publique una página.
+summary: Conecta Claude Code a tu sitio, haz que escriba una página y publícala.
 ---
 
 Claude puede trabajar en tu sitio en tu nombre: lee y cambia páginas con los mismos comandos que ejecutas tú, con tus permisos, y pregunta antes de hacer algo que no puede deshacer.
@@ -61,10 +61,20 @@ claude
 Después escribe:
 
 ```text
-Make a page called "Opening hours" under Home and publish it.
+Make a page called "Opening hours" under Home, in a new workspace called "Opening hours".
 ```
 
-> Verás que Claude pide usar las herramientas de Crombolo para crear la página y publicarla. Permite cada una, y dirá cuándo está publicada la página.
+> Verás que Claude pide usar las herramientas de Crombolo para crear la página. Permite cada una, y dirá cuándo está lista en el espacio de trabajo.
+
+### Publícala
+
+Nada está publicado hasta que lo publiques.
+
+```sh
+bunx crombolo workspace publish "Opening hours" --yes
+```
+
+> Verás `published`.
 
 ### Mírala
 
