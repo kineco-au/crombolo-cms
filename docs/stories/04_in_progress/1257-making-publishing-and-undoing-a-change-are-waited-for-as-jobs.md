@@ -159,12 +159,8 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **The back office** (`change-jobs.js`). *Publish* of a workspace, a change and a release, *Publish without approval* and *Undo* wait in the same way. What was begun is remembered in the tab until it ends, by the workspace or the change, so its page finds it again after a reload.
 
-**Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). Read in the code, not run:
+**Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). The approval is committed before the publish begins, so a job that said "Nothing was changed. Try again." of a server stopped in between would be wrong. Both are `1262`, with the mend.
 
-- Taking the header is little: both publish in `mergeApproved` of `workspace-requests.ts`, where the work would be said to begin, and their paths go in `changeJobKind`.
-- What a job says of them isn't. The request, or the approval, is committed first, and the publish is another transaction. A server stopped between the two leaves the workspace approved and not published, and nothing finishes it: `finishLeft` takes only those with a time or in a release. So "Nothing was changed. Try again." would be wrong, and trying again is refused, as it was sent or decided already.
-- **What it needs:** the next server finishes such a publish, as the sender, or the request goes back to what it was; words of its own for a job that stopped there; then the header, and a test with a killed server and one with a connection cut off, for each. The back office's *Send* and *Approve* wait for it as *Publish* does.
-
-*Publish without approval* is a job, and is much the same where a request was waiting: its approvals are set aside before the publish. Stopped between, trying again publishes it.
+***Publish without approval* is a job,** and had the same fault where a request was waiting: its approvals were set aside in a transaction of their own, before the publish. Stopped in between, nobody could approve the request or withdraw it, and trying again published it without a record of who had gone past whom. All of that is now written in the publish's own transaction, under the request's lock. Shown failing first by `change-jobs-stopped`.
 
 **Tests:** `change-jobs`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.

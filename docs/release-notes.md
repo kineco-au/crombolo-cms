@@ -44,11 +44,12 @@ point at `docs/stories/`.
   - In the back office a line says that it goes on, after ten seconds, and the page may be left. Coming back to it shows how it stands.
   - `crombolo workspace publish`, `workspace push`, `changes stage`, `release publish` and `revert` ask on through a lost connection and a restart, for 30 minutes. All but `workspace push` take `--timeout`. `crombolo jobs list` and `jobs show <id>` show yours on a hosted site.
   - A server that stops first finishes the changes it has in hand.
-  - On SQLite, the site answers while a publish or an undo that is a job runs. Before, it answered nobody until it was done.
+  - On SQLite, pages already drawn are still served while a publish or an undo that is a job runs. Anything that needs the database waits until it is done, as before.
   - Other clients ask with `Prefer: respond-async`. Without it nothing changes.
 
   Put right with it:
   - **A staging or an undo whose server stopped part of the way left an open workspace that held only a part.** Nothing said so, and it could have been published. It is now taken away within a minute of a server running.
+  - **A *Publish without approval* whose server stopped before it was made left a request that nobody could approve or withdraw.** It now waits for approval as it did.
   - A push with one step longer than ten minutes was shown as failed while it ran.
   - An undo of a site before this release that is cut off says that it may still be going on.
 
