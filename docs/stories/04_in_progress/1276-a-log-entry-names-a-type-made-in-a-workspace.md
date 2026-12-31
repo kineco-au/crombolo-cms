@@ -46,4 +46,6 @@ Nothing is migrated: entries already written stay as they are, unless the mainta
 
 - **`itemNames`** (`packages/server/src/adapters/audit-names.ts`) asks the site's own ports for the name of a page, media, member or data type, a template, a language or a dictionary item. In a workspace they answer with what it holds.
 - **The router** names an entry where the request was answered: in its workspace, before a delete and after anything else. Where the workspace can't be asked again after the change, the entry is named from Main's tables as before, so a change that was made is never answered as failed.
+- **A blueprint** was logged as if it were a page (`Document`), its events being a page's. It is `DocumentBlueprint` now, in Main and in a workspace (`loggedAs`, `packages/content/src/events.ts`).
+- **A Library folder** was logged as an item (`Element`). It is `ElementFolder` now (`packages/data/src/audit.ts`).
 - **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`), and those pages, media and Library items write for themselves.
