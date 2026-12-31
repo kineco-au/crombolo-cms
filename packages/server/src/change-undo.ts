@@ -1749,7 +1749,7 @@ export async function undoInWorkspace(
       await store.write(opened.id, path, text, 'none')
     const own = new DocumentRepository(db, { nodeState: undo.nodeState }).inWorkspace(opened.id)
     const going = undo.pages.filter((p) => goesAway(p) && !p.staysDraft)
-    for (const page of going) {
+    for (const page of takenAway(going, undo.places)) {
       if (!page.node || (page.node.trashed && !page.forGood)) continue
       const repo = own.ofKind(page.kind)
       if (page.kind === 'blueprint' || page.forGood)
@@ -1815,6 +1815,30 @@ export async function undoInWorkspace(
       throw new UndoRefused(error.message)
     throw error
   }
+}
+
+/**
+ * What an undo deletes, in the order it does: what was in the recycle bin by itself first, as it
+ * goes back there so, then the rest, each but what goes with something above it. Pure.
+ */
+export function takenAway<P extends Pick<UndoPage, 'key' | 'kind' | 'forGood' | 'node'>>(
+  pages: readonly P[],
+  places: ReadonlyArray<Pick<ChangeItem, 'path' | 'before'>>,
+): P[] {
+  const alone = new Set(
+    places.flatMap(({ path, before }) => {
+      const place = parsed<PagePlace>(before)
+      return place?.trashed && place.parentKey === null ? [path.slice(PLACE_PREFIX.length)] : []
+    }),
+  )
+  const wasAlone = ({ key, forGood }: P) => !forGood && alone.has(key)
+  const byId = new Map(pages.flatMap((page) => (page.node ? [[page.node.id, page] as const] : [])))
+  const goesAlong = (page: P) =>
+    page.node?.path.split(',').some((id) => {
+      const above = byId.get(Number(id))
+      return above !== undefined && above !== page && (!page.forGood || above.forGood === true)
+    }) === true
+  return [...pages.filter(wasAlone), ...pages.filter((p) => !wasAlone(p) && !goesAlong(p))]
 }
 
 /** The user groups' files that name a language it takes out, without it (story 900). */
