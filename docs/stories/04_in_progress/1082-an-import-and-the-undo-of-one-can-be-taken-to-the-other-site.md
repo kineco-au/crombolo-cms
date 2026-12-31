@@ -44,11 +44,11 @@ An import made before the files of changes were kept can't be carried whole; it 
 
 **Size:** S, not M, if the third is as small as it looks.
 
-**Three more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same, so they were there. They are on the waiting list and not traced:
+**Three more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same, so they were there. The first two pass here and are kept; the third doesn't:
 
 - **Seed 341259493,** media: `Main: import Before`, `Main: bin Before`, `Main: the days pass`, `Main: import Within`. What is imported again isn't on the second site.
 - **Seed 341265676,** media: `one workspace: delete Below`, `Main: import Below`, `one workspace: go live`, `Main: import Above`. It stays in the second's bin.
-- **Seed 341260014,** pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. It is out of the bin on the second site alone. It may be `1078`'s: whoever traces it says which.
+- **Seed 341260014,** pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. It is `1078`'s, and on its list: Main's undo puts back *Deep* alone, as a workspace has the imported pages by then, and on the second site they were binned with *Deep* and come out with it.
 
 ## Acceptance criteria
 

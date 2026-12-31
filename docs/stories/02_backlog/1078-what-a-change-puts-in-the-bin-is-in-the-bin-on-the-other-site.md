@@ -92,7 +92,7 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 - **Seed 341277088,** media: `another: bin Item`, `one workspace: change Below`, `one workspace: bin Below`. The second's bin has the old name.
 - **Seed 341271761,** media: `one workspace: delete Below`, `Main: bin Item`, `one workspace: go live`, `Main: restoreTo Item`. *Below* and *Deep* come out with it on the second site.
 
-`1082` has a third, seed 341260014, that may belong here.
+**A third, from the same runs, traced in `1082`.** Seed 341260014, pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. Main's undo puts back *Deep* alone, as a workspace has the imported pages by then. On the second site they were binned with *Deep*, and come out of the bin with it. It is on this story's list.
 
 ## Acceptance criteria
 

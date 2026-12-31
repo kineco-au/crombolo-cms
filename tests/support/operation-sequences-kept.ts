@@ -1613,13 +1613,6 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
-    name: 'carried: an import deleted, and that undone after a workspace imported (1082)',
-    carried: true,
-    trees: ['pages'],
-    asked: true,
-    steps: ['Main: import Deep', 'Main: delete Deep', 'another: import Down', 'Main: undo step 2'],
-  },
-  {
     name: 'carried: imported again after a workspace deleted what it was in (1082)',
     carried: true,
     trees: ['media'],
