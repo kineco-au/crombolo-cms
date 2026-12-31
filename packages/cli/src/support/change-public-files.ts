@@ -5,6 +5,7 @@
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isPublicFileKey } from '@crombolo/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import type { Io } from './site.ts'
@@ -53,7 +54,7 @@ export async function sendPublicFiles(
   try {
     for (const sha256 of lacking) {
       const { path, size } = files.find((one) => one.sha256 === sha256) ?? { path: sha256, size: 0 }
-      io.say(`  public file  ${path}  ${sizeWords(size)}`)
+      io.say(`  ${isPublicFileKey(path) ? 'public file' : 'file'}  ${path}  ${sizeWords(size)}`)
       const at = join(dir, sha256)
       const given = await from.site.call('GET', `changes/files/${sha256}?${named}`)
       if (!given.ok) throw await refusal(given, `${path} could not be taken`)

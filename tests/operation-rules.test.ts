@@ -9,6 +9,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { publish, type Run, step, visited } from './support/operation-pairs.ts'
 import { closedText, RULES, type Rule, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
+import { broughtBack } from './support/operations.ts'
 import { expectUndamaged } from './support/undamaged.ts'
 
 let s: SequenceSite
@@ -249,7 +250,7 @@ describe(`the rules of what is done one after another (${dialectUnderTest}, stor
   }
 })
 
-describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stories 1054 and 1056)`, () => {
+describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stories 1054, 1056 and 1246)`, () => {
   const on = { kind: 'document', inWorkspace: true } as const
   const said = () => run.faults.map(({ rule, says }) => `${rule}: ${says}`)
 
@@ -282,4 +283,89 @@ describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stor
     await step(run, { ...on, operation: 'undo', key: below })
     expect(said()).toContain('undone: Deep is in the bin')
   })
+
+  describe('a conflict answered at a publish that was refused, the page being in the bin (1248)', () => {
+    const item = () => s.keys.item
+    const inMain = (operation: 'bin' | 'restore' | 'change') =>
+      step(run, { ...on, operation, key: item(), inWorkspace: false })
+    const lastPublish = () => run.steps.findLast((did) => did.startsWith('publish: '))
+    beforeEach(async () => {
+      run.workspace = await s.opened()
+      await step(run, { ...on, operation: 'move', key: item() })
+      await step(run, { ...on, operation: 'change', key: item() })
+      await inMain('change')
+      await inMain('bin')
+      await publish(run, false)
+      expect(lastPublish()).toMatch(/^publish: refused: .*recycle bin.*@name/)
+    })
+
+    test('restored, it is published without being asked about again', async () => {
+      await inMain('restore')
+      await publish(run, false)
+      expect([lastPublish(), said()]).toEqual(['publish: done', []])
+    })
+
+    test('restored and named again in Main, it is asked about again', async () => {
+      await inMain('restore')
+      await inMain('change')
+      await publish(run, false)
+      expect(lastPublish()).toMatch(/^publish: done \(asked: .*@name/)
+      expect(said()).toEqual([])
+    })
+
+    test('named again in Main and nobody asked is a fault', async () => {
+      await inMain('restore')
+      await inMain('change')
+      const at = `${s.workspaces}/${run.workspace}`
+      const asks = await (await s.ok('GET', `${at}/publish`)).json()
+      for (const { field } of (asks as { conflicts: Array<{ field: string }> }).conflicts)
+        await s.ok('POST', `${at}/conflicts`, { page: item(), answers: { [field]: 'mine' } })
+      await publish(run, false)
+      expect(said()).toEqual([expect.stringMatching(/^unasked: .* nothing was asked$/)])
+    })
+  })
+
+  for (const { of, first, removed, publishes, fault } of [
+    {
+      of: 'in one taken down and moved',
+      first: [
+        ['unpublish', 'below'],
+        ['move', 'below'],
+      ],
+      removed: 'deep',
+      publishes: false,
+      fault: 'undone: Deep serves nothing, not “Deep: Deep”',
+    },
+    {
+      of: 'taken down in one that is',
+      first: [['unpublish', 'deep']],
+      removed: 'below',
+      publishes: true,
+      fault: 'undone: Deep serves “Deep: Deep”, not nothing',
+    },
+  ] as const)
+    for (const wrongly of [false, true])
+      test(`a page ${of} deleted is as it was once that is undone${wrongly ? ', and otherwise is a fault' : ''}`, async () => {
+        run.workspace = await s.opened()
+        const { deep } = s.keys
+        for (const [operation, name] of first)
+          await step(run, { ...on, operation, key: s.keys[name] })
+        const before = await stateOf(s, run.workspace)
+        await step(run, { ...on, operation: 'delete', key: s.keys[removed] })
+        if (wrongly)
+          harmed(
+            (method, path) => method === 'DELETE' && path.endsWith('/changes'),
+            async () => {
+              const { workspace } = run
+              if (!publishes)
+                await s.ok('PUT', `/document/${deep}/unpublish`, { cultures: null }, workspace)
+              else expect((await broughtBack(s, deep, workspace as string)).status).toBe(200)
+              return undefined
+            },
+          )
+        await step(run, { ...on, operation: 'undo', key: s.keys[removed] })
+        expect(said()).toEqual(wrongly ? [fault] : [])
+        if (!wrongly)
+          expect((await stateOf(s, run.workspace)).get(deep)?.live).toEqual(before.get(deep)?.live)
+      })
 })

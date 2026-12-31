@@ -38,6 +38,12 @@ const CASES: Case[] = [
     ['package.json'],
   ],
   [
+    'an extension’s own folder',
+    { 'site/extensions/shop/bun.lock': [null, '{}'], 'site/extensions/shop/src/a.ts': ['a', 'b'] },
+    ['extensions/shop/bun.lock', 'extensions/shop/src/a.ts'],
+    ['extensions/shop/bun.lock'],
+  ],
+  [
     'a field no install reads',
     { 'site/package.json': [pkg(), pkg({ scripts: { dev: 'crombolo start' }, private: true })] },
     ['package.json'],
@@ -154,9 +160,11 @@ describe('what a publish of the site’s own code asks', () => {
     const here = () => ({ 'package.json': 'json', 'bun.lock': 'lock', 'bun.lockb': null })
     expect(packagesAfter(plans, here)).toEqual(
       after && {
-        'package.json': after[0] as string | null,
-        'bun.lock': after[1] as string | null,
-        'bun.lockb': null,
+        '': {
+          'package.json': after[0] as string | null,
+          'bun.lock': after[1] as string | null,
+          'bun.lockb': null,
+        },
       },
     )
   })

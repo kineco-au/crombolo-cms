@@ -68,7 +68,7 @@ export const databaseFileOf = (path: string): DatabaseFileKind | undefined =>
 
 /** Whether a workspace holds the file only once it changes it, and is Main's until then. */
 export const heldOnceChanged = (path: string): boolean =>
-  isDatabaseFile(path) || isPublicFileKey(path)
+  isDatabaseFile(path) || isPublicFileKey(path) || path.startsWith('site/')
 
 /** Main's text of a database file, or null when it holds none or no kind writes it. */
 export async function databaseFileText(db: Db, path: string): Promise<string | null> {

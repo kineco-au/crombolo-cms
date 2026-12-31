@@ -131,13 +131,11 @@ describe(`renamed where the files state no key (${dialectUnderTest})`, () => {
       const was = await types.byAlias(alias)
       await s.change(`${kind.path}/${was?.key}`, () => ({ alias: 'later' }))
       expect(await s.told()).toEqual([`type-renamed:${alias}`])
-      const another = await s.make(kind, alias, {}, s.w)
-      expect(another.status, await another.clone().text()).toBe(201)
+      const another = madeKey(await s.make(kind, alias, {}, s.w))
       expect(await s.told()).toEqual([`type-added:${alias}`, `type-renamed:${alias}`])
-      await s.said(await s.send('DELETE', `${kind.path}/${madeKey(another)}`, undefined, s.w))
-      expect(await s.told()).toEqual([`type-renamed:${alias}`])
       await s.publish()
       expect((await types.byKey(was?.key as string))?.alias).toBe('later')
+      expect((await types.byAlias(alias))?.key).toBe(another)
     })
   }
 
@@ -149,6 +147,9 @@ describe(`renamed where the files state no key (${dialectUnderTest})`, () => {
     expect(gone.status, await gone.clone().text()).toBe(200)
     await s.change(`${PAGE.path}/${quote?.key}`, () => ({ alias: 'article' }))
     expect(await s.told()).toEqual(['type-renamed:quote', 'type-retired:article'])
+    await s.publish()
+    expect((await types.byAlias('article'))?.key).toBe(quote?.key as string)
+    expect(await types.byKey(article?.key as string)).toBeUndefined()
   })
 
   test('a data type, alone and with another of its name made', async () => {

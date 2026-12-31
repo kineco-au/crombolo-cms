@@ -366,6 +366,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 | `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
+| `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
+| `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
 
 ### Epic J — Forms
 
@@ -453,6 +455,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | done | — |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | done | — |
+| `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | done | — |
 
 ### Epic L — Routing
 
@@ -684,6 +687,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | done | — |
 | `1096` | What writes the database and files together is listed (0.118.0) | must | S | done | — |
 | `1237` | A long undo, delete or import isn’t cut off before it is answered (0.118.0) | should | S | done | — |
+| `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | done | 1136 |
+| `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
+| `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -989,11 +995,17 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | done | 1116, 1117, 1148, 1149 |
+| `1252` | A definition changed in a workspace from the command line is in the audit log (0.118.0) | should | S | done | 1227 |
+| `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | done | — |
 | `1238` | A push that would be refused says only that (0.118.0) | should | S | done | — |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | done | — |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | done | 1133 |
 | `1221` | A change holds public files (0.118.0) | must | L | done | 1098 |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | done | — |
+| `1248` | A conflict is asked about when the item was restored in Main since (0.118.0) | should | S | done | — |
+| `1246` | A deletion undone in a workspace leaves what is shown there as it was (0.118.0) | should | S | done | — |
+| `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | done | 1098, 1120 |
+| `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | done | 1220, 1221 |
 
 
 ### Epic T — Types and templates
@@ -1048,6 +1060,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | done | 1130, 1131 |
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
+| `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
+| `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

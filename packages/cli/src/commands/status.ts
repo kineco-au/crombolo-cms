@@ -1,6 +1,6 @@
 import { siteStatus } from '@crombolo/server'
 import { BaseCommand } from '../base.ts'
-import { siteConfig } from '../support/site.ts'
+import { restoreSays, siteConfig } from '../support/site.ts'
 
 /**
  * What this environment resolved to, and what is wrong with it, without
@@ -13,6 +13,7 @@ export default class Status extends BaseCommand {
   static override description =
     'Exits 20 when something would stop the site working; the problems are in the output. `crombolo site show` says what the site is.'
   static override access = 'site' as const
+  static override partlyRestored = true
   static override section = 'settings' as const
   static override spec = {
     effects: 'read_only',
@@ -112,7 +113,10 @@ export default class Status extends BaseCommand {
 
   async run() {
     await this.parse(Status)
-    const report = await siteStatus(await siteConfig())
+    const config = await siteConfig({ partlyRestored: true })
+    const report = await siteStatus(config)
+    const restoring = await restoreSays(config)
+    if (restoring) report.problems.unshift(restoring)
     if (report.problems.length > 0) this.outcome = 'problems_found'
 
     const line = (label: string, value: string) => this.say(`  ${label.padEnd(10)} ${value}`)

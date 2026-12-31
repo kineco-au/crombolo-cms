@@ -35,7 +35,6 @@ const NONE = [
   'agents:refresh',
   'agents:unlink',
   'assets:list',
-  'assets:new',
   'backup',
   'backup:list',
   'bundle:digest',
@@ -44,7 +43,6 @@ const NONE = [
   'components:check',
   'components:gaps',
   'components:list',
-  'components:new',
   'extension:build',
   'extension:check',
   'extension:migrate',
@@ -111,6 +109,17 @@ describe('what each command declares', () => {
   test('the commands that need no sign-in are these, and only these', () => {
     const none = commands.filter((c) => c.declared.access === 'none' && !c.hidden)
     expect(none.map((c) => c.id).sort()).toEqual(NONE)
+  })
+
+  test('one that changes something in a workspace needs a sign-in (story 1227)', () => {
+    const changing = commands.filter(
+      ({ declared }) =>
+        'workspace' in (declared.flags ?? {}) && declared.spec.effects !== 'read_only',
+    )
+    expect(changing.length).toBeGreaterThan(20)
+    const open = changing.filter((c) => c.declared.access === 'none').map((c) => c.id)
+    // `start` serves the site, and `site check` is only ever a dry run.
+    expect(open).toEqual(['site:check', 'start'])
   })
 
   test('a section is one the back office has, and only a command that needs a sign-in names one', () => {

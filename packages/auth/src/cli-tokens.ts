@@ -288,7 +288,10 @@ export class CliTokens {
     if (user.isLockedOut) return refused('locked')
     if (!(await this.mayCreate(user.id))) return refused('not-allowed')
     const firstUse = found.lastUsedAt === null
-    if (firstUse || now.getTime() - (found.lastUsedAt?.getTime() ?? 0) >= HOUR_MS)
+    if (
+      !this.#db.readOnly &&
+      (firstUse || now.getTime() - (found.lastUsedAt?.getTime() ?? 0) >= HOUR_MS)
+    )
       await this.#db.q
         .updateTable('cli_token')
         .set({ last_used_at: DbDate.toDb(now) })

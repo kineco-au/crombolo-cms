@@ -50,7 +50,19 @@ export function markRestartPending(siteDir: string, reason: string): RestartPend
   return next
 }
 
-/** A server that booted runs the site's code as it is now. */
-export function clearRestartPending(siteDir: string): void {
+/** Of what waits now, what came after `read`, which a server saw before it read the site's code. */
+export function pendingSince(
+  now: RestartPending | undefined,
+  read: RestartPending | undefined,
+): string[] {
+  const known = read?.reasons ?? []
+  const reasons = now?.reasons ?? []
+  return known.every((reason, i) => reasons[i] === reason) ? reasons.slice(known.length) : reasons
+}
+
+/** A server that booted runs the site's code as it was when it had read `read`. */
+export function clearRestartPending(siteDir: string, read?: RestartPending): void {
+  const reasons = pendingSince(restartPending(siteDir), read)
   rmSync(join(siteDir, FILE), { force: true })
+  for (const reason of reasons) markRestartPending(siteDir, reason)
 }

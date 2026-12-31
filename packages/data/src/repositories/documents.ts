@@ -69,7 +69,7 @@ import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
-import { type NodePlace, pagesBelow } from '../node-places.ts'
+import { type NodePlace, nodePlaces, pagesBelow } from '../node-places.ts'
 import {
   type Arrival,
   freeNames,
@@ -6589,6 +6589,36 @@ export class DocumentRepository {
       ({ chain, trashed }) =>
         trashed === inBin && !chain.slice(chain.indexOf(top) + 1).some((one) => gone.has(one)),
     )
+  }
+
+  /**
+   * The pages that go with one, each with where Main has it and, in a workspace, where that does.
+   * `from` is what is between the two, by key, and itself.
+   */
+  async placesBelow(key: string): Promise<Array<{ from: string[]; places: NodePlace[] }>> {
+    const top = normaliseUuid(key)
+    const below = await this.placesToCopy(top)
+    const rows =
+      this.#workspace === undefined ? [] : await this.#nodes.byKeys(below.map((page) => page.key))
+    const ids = new Map(rows.map((row) => [normaliseUuid(row.key), row.id]))
+    const main = await nodePlaces(this.#db, rows)
+    return below.map(({ key: page, ...here }) => {
+      const there = main.get(ids.get(page) ?? 0)
+      return {
+        from: here.chain.slice(here.chain.indexOf(top) + 1),
+        places: there ? [here, there] : [here],
+      }
+    })
+  }
+
+  /** Every page in the recycle bin, with its place; `above` is what it is in there, by key. */
+  async placesInBin(): Promise<Array<{ above: string[]; places: NodePlace[] }>> {
+    const rows = await this.#nodes.binned([ObjectTypes.Document])
+    const places = await nodePlaces(this.#db, rows)
+    return rows.flatMap((row) => {
+      const place = places.get(row.id)
+      return place ? [{ above: place.chain.slice(0, -1), places: [place] }] : []
+    })
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */

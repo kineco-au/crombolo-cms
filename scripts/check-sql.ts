@@ -22,6 +22,7 @@ function allowed(file: string): boolean {
     file === 'packages/data/src/dialect.ts' ||
     file === 'packages/data/src/database.ts' ||
     file === 'packages/data/src/locks.ts' ||
+    file === 'packages/data/src/restore-hold.ts' ||
     file === 'packages/data/src/table-types.ts' ||
     RELEASED_SCHEMA.has(file)
   )

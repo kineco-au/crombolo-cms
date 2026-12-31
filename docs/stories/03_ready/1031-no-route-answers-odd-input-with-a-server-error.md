@@ -13,6 +13,10 @@ Asked for by the maintainer, 2026-12-29, after the stability release 0.117.0: mo
 
 Suggestion 12 of the plan for 0.117.0. Several faults of that release were a 500 for something that should have been refused: `1004`, `1005`, `1013`.
 
+**Known already:**
+
+- `POST /crombolo/management/api/v1/dictionary/import` with no body, from somebody signed in, is a server error: `Unexpected end of JSON input`, at `PostDictionaryImport` in `packages/api-management/src/handlers/dictionary.ts` (line 195), which reads the body as JSON and takes it to be there. Found 2026-12-31 while `1237` was built.
+
 ## Acceptance criteria
 
 - [ ] Every route of the Management API, the Delivery API, the back office’s own routes and the remote protocol is sent input made from its own description: values missing, of the wrong kind, too long, ids that don’t exist, are of another kind or are in the bin.

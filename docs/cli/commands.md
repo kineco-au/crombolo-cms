@@ -9513,6 +9513,69 @@ crombolo workspace check "Spring sale" --all
 
 **Outcomes:** `problems_found`.
 
+### `crombolo workspace code remove`
+
+Remove a file of the site’s own code in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace code remove <workspace> <path> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `path` | string | Its path in the site’s folder. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace public remove "Spring sale" bundles/crm-1.1.0.tgz
+crombolo workspace public remove "Spring sale" jobs/old.ts --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
+### `crombolo workspace code set`
+
+Add a file of the site’s own code to a workspace, or replace one. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace code set <workspace> <file> [--profile <profile>] [--env <env>] [--include-private] [--as <as>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `file` | string | The file on this machine. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--as` | string | Its path in the site’s folder. |
+
+For example:
+
+```
+crombolo workspace public set "Spring sale" ../crm-1.2.0.tgz --as bundles/crm-1.2.0.tgz
+crombolo workspace public set "Spring sale" package.json --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+- `size` (integer)
+- `replaced` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
 ### `crombolo workspace comment`
 
 Comment on an item an approver rejected in a workspace. Each run acts again.

@@ -77,7 +77,12 @@ export function deployedFolder(more: Record<string, string> = {}, given?: string
 /** This site's own bundle as its repository has it, after `change`. */
 export async function deployment(
   h: Harness,
-  change: (files: Map<string, string>, set: ContentSet) => void = () => {},
+  change: (
+    files: Map<string, string>,
+    set: ContentSet,
+    /** What isn't text, or is to be exactly these bytes. */
+    bytes: Map<string, Uint8Array>,
+  ) => void = () => {},
 ): Promise<Uint8Array> {
   const dir = mkdtempSync(join(process.cwd(), 'output', 'deployment-'))
   try {
@@ -88,11 +93,15 @@ export async function deployment(
     if (!loaded.set) throw new Error(JSON.stringify(loaded.problems))
     const texts = new Map<string, string>()
     for (const [path, onDisk] of loaded.files) texts.set(path, readFileSync(onDisk, 'utf8'))
-    change(texts, loaded.set)
+    const bytes = new Map<string, Uint8Array>()
+    change(texts, loaded.set, bytes)
     const payload = writeBundle(
       { ...loaded.set, manifest: { ...loaded.set.manifest, id: crypto.randomUUID() } },
       new Map(),
-      [...texts].map(([path, text]): BundleFile => ({ path, text })),
+      [
+        ...[...texts].map(([path, text]): BundleFile => ({ path, text })),
+        ...[...bytes].map(([path, held]): BundleFile => ({ path, bytes: held })),
+      ],
       { bundleType: 'site' },
     )
     const encoder = new TextEncoder()

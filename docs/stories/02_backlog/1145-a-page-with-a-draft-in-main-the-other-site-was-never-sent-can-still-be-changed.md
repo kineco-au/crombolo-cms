@@ -37,6 +37,10 @@ With Main read only (`1119`) there are no drafts in Main to begin from, so both 
 
 **One more, found 2026-12-31** by four minutes of random sequences on the code of `1159`: seed 652160050, pages, taken while open: `Main: change Below`, `one workspace: change Below`, `Main: unpublish Below`. The other site has a conflict. It passes here, or is given a story.
 
+**Seven more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same. Each is kept as a sequence on the waiting list, and begins with a draft in Main that was never sent, or has one saved over what a workspace changed.
+On SQLite, seeds 341257279, 341265818, 341267584, 341274053 and 341274499; on Postgres, between the two databases, 212516689 and 212517452. Each passes here, or is given a story.
+Seed 341274499 fails in two ways. With the page renamed as well, the other site asks for no earlier change and has a conflict over the title alone. Both are kept.
+
 ## Acceptance criteria
 
 - [ ] Once `1123` is in, each seed's steps are tried again as they can then be made, in a workspace, and this doc says what they give.

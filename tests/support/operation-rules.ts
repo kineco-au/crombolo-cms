@@ -445,6 +445,33 @@ const side = (item: Item | undefined, field: (typeof FIELDS)[number]) =>
       ? JSON.stringify(item.title)
       : JSON.stringify(item[field])
 
+type Field = (typeof FIELDS)[number]
+/** What was asked about and answered, by item and field, with what Main had there. */
+export type Answered = ReadonlyMap<string, ReadonlyMap<Field, string>>
+
+const ASKED: Record<string, Field> = { '@name': 'name', '@access': 'rule', 'title||': 'text' }
+
+/** The answers that still count, Main having what was chosen over, with those to be given now. */
+export function answersNow(
+  before: Answered,
+  conflicts: ReadonlyArray<{ key: string; field: string }>,
+  main: State,
+): { still: Answered; all: Answered } {
+  const still = new Map(
+    [...before].map(([key, fields]) => [
+      key,
+      new Map([...fields].filter(([field, was]) => was === side(main.get(key), field))),
+    ]),
+  )
+  const all = new Map([...still].map(([key, fields]) => [key, new Map(fields)]))
+  for (const { key, field: asked } of conflicts) {
+    const field = ASKED[asked] ?? 'file'
+    const fields = all.get(key) ?? new Map<Field, string>()
+    all.set(key, fields.set(field, side(main.get(key), field)))
+  }
+  return { still, all }
+}
+
 /**
  * Once published, Main reads as the workspace did, but for what Main changed since and was asked
  * about: `began` is Main as the workspace opened, `here` the workspace and `main` Main as it was
@@ -456,7 +483,7 @@ export function asPublished(
   after: State,
   asked: boolean,
   /** Those asked about, and answered, at a publish that was refused. */
-  answered: ReadonlySet<string> = new Set(),
+  answered: Answered = new Map(),
 ): Fault[] {
   const faults: Fault[] = []
   const [mineNamed, mainNamed] = [renamedBeside(here, after), renamedBeside(main, after)]
@@ -491,12 +518,12 @@ export function asPublished(
       if (place && base?.binned && theirs?.binned && n === m) continue
       if (m !== t && m !== b && t !== b) {
         // One taken down in either stays down, and nothing is asked (793).
-        if (field !== 'live') both = true
+        if (field !== 'live' && !answered.get(key)?.has(field)) both = true
         if (n === m || n === t) continue
       }
       faults.push({ rule: 'published', says: `${name}: ${field} is ${n}, not ${m === b ? t : m}` })
     }
-    if (both && !asked && !answered.has(key))
+    if (both && !asked)
       faults.push({ rule: 'unasked', says: `${name} was changed in both, and nothing was asked` })
   }
   const same = differs(labels, here, after).filter((says) => says.startsWith('in '))

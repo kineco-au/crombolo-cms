@@ -954,6 +954,13 @@ export class ContentTypeRepository {
     return taken
   }
 
+  /** Whether a type here is the workspace's own and `by` Main's, which its pages take as that is saved. */
+  async givesWayTo(key: string, by: string): Promise<boolean> {
+    if (!this.#workspace) return false
+    const shared = this.#shared()
+    return (await shared.byKey(by)) !== undefined && (await shared.byKey(key)) === undefined
+  }
+
   /**
    * A type the workspace made, whose alias its definitions now give Main's type of
    * another key (the same type made in two workspaces, the other merged first): its
@@ -2333,6 +2340,23 @@ export class ContentTypeRepository {
       if (type) out.push({ key, alias: String(row.alias), kind: type.kind })
     }
     return out
+  }
+
+  /** Lets another type have this one's alias, until this one is saved with its new one (story 1251). */
+  async letGoOfAlias(key: string): Promise<void> {
+    const node = await this.#nodes.byKey(this.#workspace ? this.#stored(key) : key)
+    if (!node) return
+    const row = await this.#db.q
+      .selectFrom('content_type')
+      .select('alias')
+      .where('node_id', '=', node.id)
+      .executeTakeFirst()
+    if (!row) return
+    await this.#db.q
+      .updateTable('content_type')
+      .set({ alias: heldAlias(String(row.alias), node.id) })
+      .where('node_id', '=', node.id)
+      .execute()
   }
 
   /** Several aggregates at once, in the order asked, read in as many statements as one. */

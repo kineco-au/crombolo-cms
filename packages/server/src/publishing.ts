@@ -21,7 +21,7 @@ import {
   type Refusal,
   userActor,
 } from '@crombolo/content'
-import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, ObjectTypes, storedUuid } from '@crombolo/core'
 import {
   asServer,
   type Db,
@@ -153,6 +153,8 @@ export function publishingAsked(
     return 'Name the page, or give a new one its values.'
   if (!page && values && action !== 'workspace' && !values.documentType)
     return 'A new page needs its type.'
+  const blueprint = ref(values?.blueprint)
+  if (blueprint && !storedUuid(blueprint)) return 'Name the blueprint by its key.'
   const publishAt = timeOf(body.publishAt)
   if (action === 'workspace' && body.unpublishAt)
     return 'A workspace is not taken down at a time: leave out unpublishAt.'
@@ -215,7 +217,7 @@ export function inputOf(key: string, values: Record<string, unknown>): DocumentI
     contentTypeKey: ref(values.documentType) ?? '',
     componentKey: ref(values.template),
     parentKey: ref(values.parent),
-    ...(blueprint ? { copyOf: blueprint } : {}),
+    ...(blueprint ? { copyOf: storedUuid(blueprint) ?? blueprint } : {}),
     values: list.map(
       (v): DocumentValue => ({
         alias: String(v.alias ?? ''),
@@ -617,6 +619,17 @@ export function createPublishing(deps: PublishingDeps) {
     return refused && languageAnswer(refused, dry)
   }
 
+  /** A new page tried out whose blueprint is gone is refused as its save would be (story 1144). */
+  async function startless(
+    ops: DocumentOperations | undefined,
+    asked: PublishingAsked,
+    key: string,
+  ): Promise<PublishingAnswer | undefined> {
+    if (!ops || !asked.dryRun || !asked.values || asked.page !== null) return undefined
+    const gone = await ops.blueprintGone(inputOf(key, asked.values))
+    return gone && refusedAnswer(reasonsOf(gone).reasons, 'work', { dryRun: true, kind: gone.kind })
+  }
+
   /** The workflow covering the work in Main, if one does. */
   const coveredBy = async (writes: CoveredWrite[]) => coveredInMain(db, writes)
 
@@ -710,6 +723,8 @@ export function createPublishing(deps: PublishingDeps) {
       dry,
     )
     if (barred) return barred
+    const gone = await startless(deps.documents(), asked, key)
+    if (gone) return gone
     const writes: CoveredWrite[] = exists
       ? pages.map((p) => ({
           key: p.key,
@@ -1081,6 +1096,8 @@ export function createPublishing(deps: PublishingDeps) {
       dry,
     )
     if (barred) return barred
+    const gone = await startless(ops, asked, key)
+    if (gone) return gone
     const name =
       pages?.[0]?.name ??
       (inputOf(key, asked.values ?? {}).variants.find((v) => v.name)?.name || 'New page')

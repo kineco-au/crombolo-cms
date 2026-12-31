@@ -129,7 +129,7 @@ describe(`the recycle bin, for somebody who may not open what is in it (${dialec
     expect(emptied.status).toBe(200)
     expect(await inBin(seen)).toBeUndefined()
     for (const key of shut) expect(await inBin(key)).toBe(true)
-    expect(told(emptied)).toEqual(['2 items you may not open stay'])
+    expect(told(emptied)).toEqual(['2 items you may not open or delete stay'])
     // Nothing is left that is theirs to delete.
     const left = await some.json<Left>(`${BACKOFFICE}/crombolo/api/recycle-bin/content`)
     expect(left).toMatchObject({ total: 0, hidden: 2, may: { empty: false } })
@@ -151,7 +151,7 @@ describe(`the recycle bin, for somebody who may not open what is in it (${dialec
       const emptied = await some.del(`${V1}/recycle-bin/${kind}`)
       expect(emptied.status).toBe(200)
       expect(await inBin(key)).toBe(true)
-      expect(told(emptied)).toEqual(['1 item you may not open stays'])
+      expect(told(emptied)).toEqual(['1 item you may not open or delete stays'])
       const left = await some.json<Left>(`${BACKOFFICE}/crombolo/api/recycle-bin/${section}`)
       expect(left).toMatchObject({ total: 0, hidden: 1, may: { empty: false } })
       expect((await s.h.del(`${V1}/recycle-bin/${kind}`)).status).toBe(200)

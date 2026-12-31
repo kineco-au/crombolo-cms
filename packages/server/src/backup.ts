@@ -31,9 +31,9 @@ import {
   putBackSqlite,
 } from '@crombolo/data'
 import type { BunFile } from 'bun'
-import { writeFileAtomic } from './atomic-write.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { type PgTools, PgToolsMissingError, pgTools, postgresUrl } from './pg-tools.ts'
+import { beginRestore, restoreCutShort } from './restoring.ts'
 import { setting } from './settings.ts'
 import { extractTarball, TarballWriter } from './tar.ts'
 import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
@@ -401,7 +401,10 @@ export async function writeBackup(
     const name = nameFor(dir, options.label ?? note, now)
     const path = join(dir, name)
     renameSync(writing, path)
-    const pruned = await prune(dir, keep, [name, ...(options.spare ?? [])])
+    // Those a stopped restore says to put back are kept too.
+    const stopped = restoreCutShort(config)
+    const spare = [stopped?.backup, stopped?.before].filter((each) => each !== undefined)
+    const pruned = await prune(dir, keep, [name, ...(options.spare ?? []), ...spare])
     return { name, path, manifest, pruned, files, media, ignored: ignoreInGit(config) }
   } catch (error) {
     await tar.abort()
@@ -485,6 +488,8 @@ function mirror(
 export interface RestoreResult {
   /** The backup put back. */
   restored: string
+  /** The servers still running once no other could start. */
+  servers: RunningServer[]
   /** The backup taken of the site as it was, so the restore can itself be undone. */
   before: WrittenBackup
   /**
@@ -513,6 +518,11 @@ export function restoreProblem(
 /** A server seen this long ago may be one still running: whether it is, is watched for. */
 const MAY_RUN_MS = 5 * 60_000
 
+export interface RunningServer {
+  nodeId: string
+  role: string | null
+}
+
 /**
  * Story 1001: the servers still running on this site's database, by their role: each says it is
  * there every few seconds, so one that says so again as it is watched is. A database that can't
@@ -521,13 +531,13 @@ const MAY_RUN_MS = 5 * 60_000
 export async function serversRunning(
   config: CromboloConfig,
   options: { watchMs?: number } = {},
-): Promise<Array<{ nodeId: string; role: string | null }>> {
+): Promise<RunningServer[]> {
   if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile)) return []
   try {
     const db = await connect({ file: config.sqliteFile })
     try {
       const before = await liveNodes(db, { seenWithinMs: MAY_RUN_MS })
-      const running = new Map<string, { nodeId: string; role: string | null }>()
+      const running = new Map<string, RunningServer>()
       const until = Date.now() + (options.watchMs ?? 7_000)
       while (running.size < before.length && Date.now() < until) {
         await Bun.sleep(500)
@@ -560,11 +570,16 @@ export async function restoreBackup(
   if (problem) throw new BackupRefusedError(problem)
   const tools = config.dialect === 'postgres' ? (options.tools ?? (await pgTools())) : undefined
   mkdirSync(config.backupsDir, { recursive: true, mode: 0o700 })
-  const work = workFolder(config.backupsDir, '.restoring-')
-  const note = join(config.backupsDir, RESTORING)
-  const cutShort = restoreCutShort(config)
+  const begun = await beginRestore(config, backup.name)
+  if (begun.refused !== undefined) throw new BackupRefusedError(begun.refused)
+  const { cutShort } = begun
   let wrote = cutShort !== undefined
+  let whole = false
+  let work: string | undefined
   try {
+    // One that began just before is seen now, and none can begin from here on.
+    const servers = await serversRunning(config)
+    work = workFolder(config.backupsDir, '.restoring-')
     await extractTarball(backup.path, work)
     // Run again, what is there now is a mix; the site as it was is in the first's (story 952).
     const first = cutShort && (await writtenBefore(config, cutShort.before))
@@ -580,8 +595,7 @@ export async function restoreBackup(
       throw error
     })
     const before = first ?? (now as WrittenBackup)
-    const noted: RestoreUnderWay = { backup: backup.name, before: before.name, by: workMark() }
-    writeFileAtomic(note, JSON.stringify(noted), 0o600)
+    begun.backedUp(before.name)
     await reached('restore:step')
 
     if (config.dialect === 'sqlite') {
@@ -607,7 +621,7 @@ export async function restoreBackup(
         }
       for (const [name, target] of targets) {
         // A command at work in it is on no list of servers, and mustn't lose the file beneath it.
-        if (existsSync(target) && (options.inUse || openElsewhere(target))) {
+        if (existsSync(target) && (options.inUse || servers.length > 0 || openElsewhere(target))) {
           putBackSqlite(join(work, 'database', name), target)
           wrote = true
           continue
@@ -674,9 +688,10 @@ export async function restoreBackup(
       mediaFiles = held.length
     }
     await reached('restore:step')
-    rmSync(note, { force: true })
+    whole = true
     return {
       restored: backup.name,
+      servers,
       before,
       ...(first ? { partly: now } : {}),
       files,
@@ -685,55 +700,23 @@ export async function restoreBackup(
       secretKeyChanged:
         manifest.secretKey !== null && manifest.secretKey !== fingerprint(config.secretKey),
     }
-  } catch (error) {
-    // Failed and not stopped: it is as far from whole once it has written, and nobody is at it.
-    if (!wrote) rmSync(note, { force: true })
-    else if (existsSync(note)) {
-      const { by: _, ...left } = JSON.parse(readFileSync(note, 'utf8')) as RestoreUnderWay
-      writeFileAtomic(note, JSON.stringify(left), 0o600)
-    }
-    throw error
   } finally {
-    rmSync(work, { recursive: true, force: true })
+    // Failed and not stopped: it is as far from whole once it has written, and nobody is at it.
+    await begun.end({ partly: wrote && !whole })
+    if (work) rmSync(work, { recursive: true, force: true })
   }
 }
 
 const LOCKED =
   'The database is locked: a server is still writing to it. Nothing was restored. Stop it, or wait until it is done, then restore again.'
 
-/** Beside the backups while one is put back. */
-const RESTORING = '.restoring.json'
 const WORK_MARK = 'by.json'
-
-interface RestoreUnderWay {
-  backup: string
-  /** The backup taken of the site as it was. */
-  before: string
-  by?: WorkMark
-}
 
 /** A copy stopped halfway leaves a SQLite file that nothing can be read from. */
 const isDamaged = (error: unknown): boolean =>
   ['SQLITE_CORRUPT', 'SQLITE_NOTADB'].some((code) =>
     String((error as { code?: unknown } | null)?.code).startsWith(code),
   )
-
-/** A restore that began and hasn't ended: the site may be part one and part the other. */
-export function restoreCutShort(config: CromboloConfig): RestoreUnderWay | undefined {
-  try {
-    return JSON.parse(readFileSync(join(config.backupsDir, RESTORING), 'utf8'))
-  } catch {
-    return undefined
-  }
-}
-
-/** What to do about one, for whoever starts the site or asks after its health. */
-export function restoreCutShortSaid({ backup, before, by }: RestoreUnderWay): string {
-  const again = `\`crombolo restore ${backup}\` again, or \`crombolo restore ${before}\` to have the site as it was.`
-  return by && stillAtWork(by)
-    ? `Restoring ${backup} began at ${new Date(by.at).toISOString()} and may still be running. The site can start once it is done. If it was stopped, run ${again}`
-    : `Restoring ${backup} was cut short, so this site is only partly restored. Run ${again}`
-}
 
 async function writtenBefore(
   config: CromboloConfig,

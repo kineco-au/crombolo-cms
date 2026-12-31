@@ -61,7 +61,13 @@ export const oneAtATime = <T>(db: Db, work: () => Promise<T>): Promise<T> =>
   db.locks.withLock(Locks.Schema, work)
 
 /** A file area's port, each direct write recorded as its author's change. */
-export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort): FileSystemPort {
+export function recordingFilePort(
+  db: Db,
+  prefix: string,
+  port: FileSystemPort,
+  /** Told of each file written, for the note of what the folder has had (story 1245). */
+  noted: (files: ReadonlyArray<readonly [path: string, text: string | null]>) => void = () => {},
+): FileSystemPort {
   const textOf = async (path: string) => (await port.read(path))?.content ?? null
   const keyOf = (path: string) => `${prefix}${path.replace(/^\/+/, '')}`
   const recorded = async (
@@ -72,8 +78,10 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
     after: (result: FileResult & { ok: true }) => Promise<[string, string | null][]>,
   ) => {
     const result = await run()
-    if (!result.ok || !by) return result
-    for (const [at, text] of await after(result))
+    if (!result.ok) return result
+    const written = await after(result)
+    noted(written.map(([at, text]) => [keyOf(at), text]))
+    for (const [at, text] of written)
       await recordEdit(db, by, keyOf(at), at === path ? before : null, text)
     return result
   }
@@ -104,9 +112,14 @@ export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort):
       const before = await textOf(path)
       await filesInTheWay(db, [{ path: keyOf(path), before, after: null }])
       const result = await port.rename(path, name, by)
-      if (result.ok && by && result.path !== path) {
+      if (result.ok && result.path !== path) {
+        const text = await textOf(result.path)
+        noted([
+          [keyOf(path), null],
+          [keyOf(result.path), text],
+        ])
         await recordEdit(db, by, keyOf(path), before, null)
-        await recordEdit(db, by, keyOf(result.path), null, await textOf(result.path))
+        await recordEdit(db, by, keyOf(result.path), null, text)
       }
       return result
     },

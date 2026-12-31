@@ -374,6 +374,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 1120: an import made a change of its own.
         'import-into-change',
         'import-keeps-edits',
+        // Story 1221: a change that holds public files.
+        'change-public-files',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',

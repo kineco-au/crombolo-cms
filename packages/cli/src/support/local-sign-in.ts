@@ -44,8 +44,17 @@ export const saveSiteSignIn = (config: CromboloConfig, signIn: SiteSignIn) =>
 
 export const forgetSiteSignIn = (config: CromboloConfig) => keychain().delete(signInName(config))
 
-async function withSiteDb<T>(config: CromboloConfig, use: (db: Db) => Promise<T>): Promise<T> {
-  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+/** `readOnly` for a site that is only partly restored, which nothing may write to. */
+interface Reading {
+  readOnly?: boolean
+}
+
+async function withSiteDb<T>(
+  config: CromboloConfig,
+  use: (db: Db) => Promise<T>,
+  { readOnly = false }: Reading = {},
+): Promise<T> {
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile, readOnly })
   try {
     return await use(db)
   } finally {
@@ -67,28 +76,34 @@ export type Resolved = { person: Principal } | 'ended'
 export async function resolveSiteSignIn(
   config: CromboloConfig,
   stored: SiteSignIn,
+  reading: Reading = {},
 ): Promise<Resolved> {
   if (noDatabase(config)) return 'ended'
-  return withSiteDb(config, async (db) => {
-    const auth = new AuthService(new AuthStore(db))
-    let identity =
-      stored.expiresAt - Date.now() > 60_000
-        ? await auth.resolveAccessToken(stored.accessToken)
-        : undefined
-    if (!identity) {
-      const renewed = await auth.refresh(stored.refreshToken, stored.clientId)
-      if (!renewed.ok) return 'ended'
-      identity = await auth.resolveAccessToken(renewed.grant.accessToken)
-      if (!identity) return 'ended'
-      await saveSiteSignIn(config, {
-        ...stored,
-        accessToken: renewed.grant.accessToken,
-        refreshToken: renewed.grant.refreshToken,
-        expiresAt: Date.now() + renewed.grant.expiresIn * 1000,
-      })
-    }
-    return { person: await principalOf(db, identity) }
-  })
+  return withSiteDb(
+    config,
+    async (db) => {
+      const auth = new AuthService(new AuthStore(db))
+      let identity =
+        stored.expiresAt - Date.now() > 60_000
+          ? await auth.resolveAccessToken(stored.accessToken)
+          : undefined
+      if (!identity) {
+        if (reading.readOnly) return 'ended'
+        const renewed = await auth.refresh(stored.refreshToken, stored.clientId)
+        if (!renewed.ok) return 'ended'
+        identity = await auth.resolveAccessToken(renewed.grant.accessToken)
+        if (!identity) return 'ended'
+        await saveSiteSignIn(config, {
+          ...stored,
+          accessToken: renewed.grant.accessToken,
+          refreshToken: renewed.grant.refreshToken,
+          expiresAt: Date.now() + renewed.grant.expiresIn * 1000,
+        })
+      }
+      return { person: await principalOf(db, identity) }
+    },
+    reading,
+  )
 }
 
 /** The site's command-line tokens, as its settings have them. */
@@ -105,40 +120,49 @@ export const withSiteDatabase = withSiteDb
 export async function resolveSiteToken(
   config: CromboloConfig,
   token: string,
+  reading: Reading = {},
 ): Promise<{ person: Principal; agent?: string } | { refused: CliTokenRefusal }> {
   if (noDatabase(config)) return { refused: 'unknown' }
   // Story 643: the site's MCP endpoint runs a call with the agent's own token.
   if (!isCliToken(token))
-    return withSiteDb(config, async (db) => {
-      const identity = await new AuthService(new AuthStore(db)).resolveAgentToken(token)
-      if (!identity) return { refused: 'unknown' as const }
-      return { person: await principalOf(db, identity), agent: identity.agent.name }
-    })
-  return withSiteDb(config, async (db) => {
-    const tokens = siteCliTokens(config, db)
-    const resolved = await tokens.resolve(token)
-    if (!resolved.ok) return { refused: resolved.reason }
-    const identity = await new AuthService(new AuthStore(db)).identityOf(resolved.user.id)
-    if (!identity) return { refused: resolved.user.isLockedOut ? 'locked' : 'disabled' }
-    if (resolved.firstUse)
-      await recordAudit(db, {
-        category: 'user',
-        action: 'FirstUseOfToken',
-        source: 'cli',
-        userKey: resolved.user.key,
-        userName: resolved.user.userName,
-        entityType: 'User',
-        entityKey: resolved.user.key,
-        entityName: resolved.user.userName,
-        detail: `"${resolved.token.name}"`,
-      })
-    return {
-      person: await principalOf(db, identity, {
-        key: resolved.token.key,
-        name: resolved.token.name,
-      }),
-    }
-  })
+    return withSiteDb(
+      config,
+      async (db) => {
+        const identity = await new AuthService(new AuthStore(db)).resolveAgentToken(token)
+        if (!identity) return { refused: 'unknown' as const }
+        return { person: await principalOf(db, identity), agent: identity.agent.name }
+      },
+      reading,
+    )
+  return withSiteDb(
+    config,
+    async (db) => {
+      const tokens = siteCliTokens(config, db)
+      const resolved = await tokens.resolve(token)
+      if (!resolved.ok) return { refused: resolved.reason }
+      const identity = await new AuthService(new AuthStore(db)).identityOf(resolved.user.id)
+      if (!identity) return { refused: resolved.user.isLockedOut ? 'locked' : 'disabled' }
+      if (resolved.firstUse && !reading.readOnly)
+        await recordAudit(db, {
+          category: 'user',
+          action: 'FirstUseOfToken',
+          source: 'cli',
+          userKey: resolved.user.key,
+          userName: resolved.user.userName,
+          entityType: 'User',
+          entityKey: resolved.user.key,
+          entityName: resolved.user.userName,
+          detail: `"${resolved.token.name}"`,
+        })
+      return {
+        person: await principalOf(db, identity, {
+          key: resolved.token.key,
+          name: resolved.token.name,
+        }),
+      }
+    },
+    reading,
+  )
 }
 
 /** Ends the stored session in the database, as a revoked device's is, and forgets it. */

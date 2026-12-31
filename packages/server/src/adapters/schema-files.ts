@@ -86,7 +86,7 @@ import { settingsAt } from '../mains-version.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { FilesHeldBackError, filesHeldBack, mayWriteDefinitions } from '../schema-follow.ts'
 import { publishSchema, type SchemaStore } from '../schema-store.ts'
-import { templateRenameEdits } from '../type-template-rename.ts'
+import { TemplateRenameClash, templateRenameEdits } from '../type-template-rename.ts'
 import { unfiledPlace, unfiledText, unfiledTypes } from '../unfiled-types.ts'
 import { recordEdit } from './change-recording.ts'
 
@@ -422,6 +422,8 @@ const refusedWhole = (error: unknown): PortFailure => {
   if (error instanceof NotKept) return error.failure
   if (error instanceof DefinitionWriteError)
     return { ok: false, status: 400, reason: error.message }
+  if (error instanceof TemplateRenameClash)
+    return { ok: false, status: 409, reason: `Nothing was changed: ${error.message}.` }
   const failure = filesNotSaved(error)
   if (failure) return failure
   throw error

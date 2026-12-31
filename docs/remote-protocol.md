@@ -504,7 +504,11 @@ it is sending.
   (an administrator's, or a CI deploy's), `workspace` and `editable`;
   story 1120's `aside`, `new` and `deploys`, where `import-into-change` is offered; story 837's `deleteFiles`, `[{ path, text?, hash? }]`, the files to
   delete with it, where `import-deletes-files` is offered; story 877's `keepEdits`, with `workspace`, where
-  `import-keeps-edits` is offered.
+  `import-keeps-edits` is offered. Options that aren't a JSON object are refused with 400 `bad-options`, and
+  nothing is written: a check is never carried out as an import (story 1210). So is one of these whose value is of
+  the wrong kind, the title naming it, as `"dryRun": "true"` or `null` (story 1253); `keepEdits` and `deleteFiles` keep
+  their own codes, `bad-keep-edits` and `files-to-delete`. An option the site doesn't know is ignored, so a newer client goes on working
+  with an older site: what must not be lost has a capability to look for first.
 
 A bundle of content alone needs the `content` level and the push permission. One
 that carries content types, views, styles or code needs the `all` level (403
@@ -1366,6 +1370,8 @@ only where said below.
   otherwise), since it can create administrators; *Import members* does not reach it. The
   administrator importing is never changed by it, and its result has `signedOut` in place
   of `resets`.
+- **`Crombolo-Options`** that aren't a JSON object, or hold one of these of the wrong kind, are refused as a bundle's are (stories 1210,
+  1253); one the site doesn't know is ignored. `resolveAll` is `skip` or `take-bundle`.
 - **Only a person imports.** A CI or API-client token is refused (403 `person-required`),
   so a pipeline's token cannot plant people; *Import members* cannot be given to a CI trust
   rule. Administrators hold it, as they hold every remote verb not given by name.
@@ -1971,6 +1977,8 @@ site of 0.117 goes on taking those.
 | `PUT <api>/environments/{id}/changes/files/{sha256}` | the bytes, streamed. 400 `hash-mismatch` where they are others, keeping nothing; 413 `too-large` |
 | `GET <api>/environments/{id}/changes/files/{sha256}` `?change=<id>` or `?workspace=<key>` | the bytes of a file that change or workspace holds; 400 `change-required` with neither, 404 where it holds none |
 
+- **Files of the site's code that aren't text** (story `1259`) go the same way: a change with one is format 4, `lacking` and `files-missing` name them by `site/<path>`, and its text in `change.json` is the line that
+  names its bytes. One the site has only in its folder, in no change yet, is sent.
 - **Who:** sending asks what `PUT changes?stage=true` does (level `content`, `Crombolo.Remote.ApplyChanges`), before any of the body is read. Fetching asks what taking that change or workspace does,
   so a hash alone gives nobody a file.
 - **The same three are at the Management API,** under `<backoffice>/crombolo/api/changes/files/…`, with a sign-in token.

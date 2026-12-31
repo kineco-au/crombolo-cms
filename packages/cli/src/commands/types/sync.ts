@@ -4,7 +4,7 @@ import { BaseCommand } from '../../base.ts'
 import { needsType } from '../../support/acting.ts'
 import { describeSync, printProblems, problemsOf } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
-import { needSchemaDir, sayToRestart, serversField } from '../../support/types.ts'
+import { needSchemaDir, recordFiles, sayToRestart, serversField } from '../../support/types.ts'
 
 export default class TypesSync extends BaseCommand {
   static override summary = "apply the site's definitions to its database"
@@ -61,6 +61,7 @@ export default class TypesSync extends BaseCommand {
           problems,
         )
       this.say(summary)
+      if (report.action !== 'skipped-older') await recordFiles(this, db, config)
       return {
         action: report.action,
         changed: report.action === 'applied',
