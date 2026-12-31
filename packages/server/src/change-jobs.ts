@@ -121,13 +121,17 @@ export function createChangeJobs(options: {
     return (await jobs.byId(job.id)) ?? job
   }
 
-  const finishing = async () =>
-    (await new UnfinishedWorkRepository(db).all([MAIN_FILES.kind])).length > 0
+  /** Whether something noted by the time this one was committed is still to be done. */
+  const finishing = async ({ markedAt }: ChangeJob) =>
+    markedAt !== undefined &&
+    (await new UnfinishedWorkRepository(db).all([MAIN_FILES.kind])).some(
+      ({ notedAt }) => notedAt <= markedAt,
+    )
 
   const view = async (job: ChangeJob, withAnswer: boolean): Promise<ChangeJobShown> => {
     const running = job.state === 'running'
     // What follows its commit is another server's to finish.
-    const left = job.state === 'done' && !job.answer && (await finishing())
+    const left = job.state === 'done' && !job.answer && (await finishing(job))
     const failed = job.state === 'failed' ? (job.answer ? FAILED : STOPPED) : undefined
     return {
       id: job.id,
