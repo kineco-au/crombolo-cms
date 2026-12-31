@@ -14720,6 +14720,7 @@ crombolo upgrade check --set article.subtitle=None
   - `kind` (string)
   - `name` (string)
   - `mend` (string)
+- `filesLeft` (array of integer)
 - `recycleBin` (object)
   - `items` (integer)
   - `from` (string)

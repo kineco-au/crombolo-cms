@@ -370,6 +370,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
 | `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
+| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
 
 ### Epic J — Forms
 

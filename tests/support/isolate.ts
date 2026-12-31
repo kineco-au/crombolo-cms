@@ -15,7 +15,8 @@
  *   trample each other. What a killed run left behind is dropped by a later run once
  *   it is six hours old.
  *
- * It also settles what the servers answered after each test (story 948, `answers.ts`).
+ * It also settles what the servers answered after each test (story 948, `answers.ts`), and what
+ * waited for a SQLite transaction that waited for it (story 1263, `stalled-waits.ts`).
  */
 import { afterAll, afterEach } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -31,6 +32,7 @@ import {
   RUN_GIVEN,
   testServer,
 } from './run-databases.ts'
+import { stalledWaits } from './stalled-waits.ts'
 
 const given = Bun.env[RUN_GIVEN]
 // A `bun test` that a test starts is a run of its own.
@@ -61,7 +63,10 @@ process.on('exit', () => rmSync(root, { recursive: true, force: true }))
 
 async function settle(): Promise<void> {
   settleAboutMain()
+  const stalled = stalledWaits()
   const problems = await settleAnswers()
+  if (stalled.length > 0)
+    throw new Error(`\n${stalled.join('\n\n')}\n(docs/testing.md, "A connection waited for")`)
   if (problems.length > 0)
     throw new Error(`\n${problems.join('\n\n')}\n(docs/testing.md, "Refusals and server errors")`)
 }

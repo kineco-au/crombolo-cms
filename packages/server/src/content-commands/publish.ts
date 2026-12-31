@@ -109,10 +109,13 @@ export async function publishContent(
     const { workspace } = place
     const page = await pageNamed(db, asked.person, input.ref, workspace?.id)
     const operations = await place.documents()
-    // Parents before children, which is the order publishing has to happen in.
+    // One still to be opened holds nothing, so is read as a workspace with no row of its own.
+    const held =
+      place.name === null ? undefined : operations.repository.inWorkspace(workspace?.id ?? 0)
     const { nodes } = operations.repository
+    // Parents before children, which is the order publishing has to happen in.
     const below = input.descendants
-      ? await nodes.descendants(page, [ObjectTypes.Document], workspace?.id)
+      ? await (held ?? operations.repository).branchHere(page.key)
       : []
     const targets = [page, ...(await nodes.namedIn(below, workspace?.id))]
     const pages: Published['pages'] = []
@@ -142,17 +145,23 @@ export async function publishContent(
     }
     const languages = cultures.length > 0 ? [...cultures] : null
     const tried = input.dryRun ? (await place.tried()).documents : operations
-    // One still to be opened holds nothing, so is read as a workspace with no row of its own.
-    const held =
-      place.name === null ? undefined : operations.repository.inWorkspace(workspace?.id ?? 0)
     if (held && publishing) {
       const lacking = await held.cultureLacking(cultures)
       if (lacking) throw new CommandRefusal('refused', lacking.message)
+      // Those that stay as they are too, as the answer names them.
+      const barred = await tried.bringBackRefusal(
+        actor,
+        targets.map((node) => node.key),
+        languages,
+      )
+      if (barred) throw refused(barred)
+      const stands = new Map<string, Standing | undefined>()
+      for (const node of targets) stands.set(node.key, await standingOf(held, node.key, languages))
+      const down = targets.filter((node) => !stands.get(node.key)).map((node) => node.key)
+      const back = down.length > 0 ? await tried.bringBackMany(actor, down, languages) : undefined
+      if (back && !back.ok) throw refused(back)
       for (const node of targets) {
-        const standing = await standingOf(held, node.key, languages)
-        const back = standing ? undefined : await tried.bringBack(actor, node.key, languages)
-        // Tried beneath one that is down, it is refused only because that one was not brought back.
-        if (back && !back.ok && !(input.dryRun && node !== page)) throw refused(back)
+        const standing = stands.get(node.key)
         pages.push({
           key: node.key,
           name: nameOf(node),

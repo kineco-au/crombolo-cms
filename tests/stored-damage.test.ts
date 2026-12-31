@@ -14,6 +14,7 @@ import {
   namedInValue,
   planRepair,
   storedDamage,
+  WorkspaceFileRepository,
   writeRepair,
 } from '@crombolo/data'
 import {
@@ -203,6 +204,19 @@ describe(`damage is found (${dialectUnderTest})`, () => {
       `UPDATE node SET workspace_id = 999999 WHERE id = ${await id(s.keys.draft)}`,
     )
     expect(await said()).toContain('workspace-change-gone Draft')
+  })
+
+  test('the files of a workspace that is gone, which the next of its number clears', async () => {
+    const file = (id: string) =>
+      `INSERT INTO workspace_file (workspace_id, path, base_hash, hash) VALUES (${id}, 'schema/lost.type.ts', 'x', 'x')`
+    await damage(s.db, file('999999'))
+    expect(await said()).toEqual(['workspace-change-gone number 999999'])
+    const told = async (person: Principal) => (await checkContent(askedOf(s, person))).findings
+    expect(await told(someone({ sections: ['pages'] }))).toEqual([])
+    await new WorkspaceFileRepository(s.db).snapshot(999999, new Map([['schema/a.ts', 'a']]))
+    expect([...(await new WorkspaceFileRepository(s.db).hashes(999999)).keys()]).toEqual([
+      'schema/a.ts',
+    ])
   })
 })
 

@@ -279,6 +279,13 @@ export async function run(module: Record<string, unknown>, exportName: string): 
     }
   }
 
+  /** Whose turn it is is the site's to say, not each builder's (story 1263). */
+  class ChannelSqliteAdapter extends SqliteAdapter {
+    override get supportsMultipleConnections(): boolean {
+      return true
+    }
+  }
+
   class ChannelDriver implements Driver {
     constructor(readonly db: string) {}
     async init() {}
@@ -308,7 +315,7 @@ export async function run(module: Record<string, unknown>, exportName: string): 
     const pg = dialect === 'postgres'
     found = new Kysely<never>({
       dialect: {
-        createAdapter: () => (pg ? new PostgresAdapter() : new SqliteAdapter()),
+        createAdapter: () => (pg ? new PostgresAdapter() : new ChannelSqliteAdapter()),
         createDriver: () => new ChannelDriver(db),
         createIntrospector: (k) => (pg ? new PostgresIntrospector(k) : new SqliteIntrospector(k)),
         createQueryCompiler: () => (pg ? new PostgresQueryCompiler() : new SqliteQueryCompiler()),

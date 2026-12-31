@@ -228,23 +228,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What one change moves into one place arrives in another order.
-    story: 1079,
-    fault: /^carried: in .* the order is /,
-    after: [/ in a workspace: (move|make|copy)/],
-    kept: [
-      {
-        name: 'carried: two moved into one, one of them taken down',
-        trees: ['pages'],
-        steps: [
-          'one workspace: unpublish Below',
-          'one workspace: move Deep',
-          'one workspace: move Below',
-        ],
-      },
-    ],
-  },
-  {
     // A page with a draft in Main that the other site was never sent asks for that draft.
     story: 1145,
     fault: /^carried: it has a conflict, .* needs ".*", which this site does not have/,
