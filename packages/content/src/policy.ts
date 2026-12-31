@@ -18,6 +18,7 @@ import {
   permissionsForPath,
   propertyValuePermissions,
   ROOT_ACCESS,
+  type StartNodes,
   sectionKey,
 } from '@crombolo/core'
 import type { ContentPrincipal } from './actor.ts'
@@ -123,6 +124,22 @@ export function mayAt(
   const granted = permissionsForPath(principal.groups, place)
   return verbs.every((verb) => granted.has(verb))
 }
+
+/**
+ * Whether someone is given the whole of a tree, so that an item whose place can't be found is told
+ * of as not there; to anyone else it is refused (stories 988, 1292). For pages, by a group that
+ * holds the verbs and sets none on a page of its own. Pure.
+ */
+export const givenWhole = (
+  start: StartNodes,
+  { groups }: Pick<ContentPrincipal, 'groups'>,
+  verbs?: readonly string[],
+): boolean =>
+  start.root &&
+  (verbs === undefined ||
+    verbs.every((verb) =>
+      groups.some((group) => group.granular.size === 0 && group.defaults.includes(verb)),
+    ))
 
 /**
  * Whether the user may change media at `place` (an item's media ancestors' keys,

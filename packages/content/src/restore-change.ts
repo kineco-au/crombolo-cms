@@ -50,6 +50,8 @@ export type RestoreAsChange = (
  */
 export const restoringAsks = (_back: boolean): WriteKind => 'intoTarget'
 
+export const NO_PLACE = 'The restore target does not exist or is in the recycle bin.'
+
 /** Whether a person may restore something to `to`, the keys down to it. Pure. */
 export function mayRestore(
   principal: ContentPrincipal,
