@@ -2,7 +2,7 @@
  * Story 1300: a switch pressed again before its first press is answered ends as it was pressed
  * last, says one thing to the eye and to a screen reader meanwhile, and goes back where refused.
  */
-import type { Locator, Page, Route } from '@playwright/test'
+import type { Locator, Page, Request, Route } from '@playwright/test'
 import { expect, inMain, settle, signIn, test } from './fixtures.ts'
 
 const APPROVALS = '/crombolo/crombolo/api/approvals'
@@ -54,9 +54,26 @@ const pressed = (page: Page, input: Locator) =>
 const says = (input: Locator) =>
   input.evaluate((el: HTMLInputElement) => [el.checked, el.getAttribute('aria-checked') === 'true'])
 
+/** Waits until all the screen asks of the address from here on is answered, and it asks nothing more. */
+function answered(page: Page, address: RegExp) {
+  const asked = new Set<Request>()
+  let last = Date.now()
+  const over = (request: Request) => {
+    if (asked.delete(request)) last = Date.now()
+  }
+  page.on('request', (request) => {
+    if (address.test(request.url())) asked.add(request)
+  })
+  page.on('requestfinished', over)
+  page.on('requestfailed', over)
+  return () =>
+    expect.poll(() => asked.size === 0 && Date.now() - last > 700, { timeout: 20_000 }).toBe(true)
+}
+
 async function pressedTwice(page: Page, input: Locator, address: RegExp) {
   await expect(input).toBeAttached({ timeout: 30_000 })
   const [was] = await says(input)
+  const quiet = answered(page, address)
   const answers = await held(page, address)
   await pressed(page, input)
   await answers.asked()
@@ -64,7 +81,7 @@ async function pressedTwice(page: Page, input: Locator, address: RegExp) {
   await pressed(page, input)
   await expect.poll(() => says(input)).toEqual([was, was])
   await answers.letGo()
-  await page.waitForLoadState('networkidle')
+  await quiet()
   await expect.poll(() => says(input)).toEqual([was, was])
 }
 
