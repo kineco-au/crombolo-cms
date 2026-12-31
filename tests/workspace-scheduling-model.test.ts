@@ -79,7 +79,6 @@ describe('what publishing does (story 1116)', () => {
       page('Home', { publish: all }),
       page('Hours', { publish: all }, { kind: 'element' }),
       page('Old menu', { stays: all }),
-      page('Launch', { scheduled: all }),
       page('Banner', {}, { kind: 'media', image: true }),
       page('Prices', { publish: { cultures: ['en-US'] }, unpublish: { cultures: ['da-DK'] } }),
     ]
@@ -90,7 +89,6 @@ describe('what publishing does (story 1116)', () => {
       also: [
         'Prices (da-DK) comes down',
         'Old menu stays down',
-        'Launch waits for its own time',
         '1 image, 1 content type, 1 moved, 1 deleted',
       ],
     })

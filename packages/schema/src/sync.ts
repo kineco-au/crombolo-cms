@@ -751,10 +751,15 @@ async function syncOnce(
               [...keys].map(([alias, key]) => ({ alias, key })),
             ),
           )
-          for (const { kind, ...type } of going) {
+          for (const { type: leaving, by, joins } of going) {
+            const { kind, ...type } = leaving
+            if (joins && workspace && (await kind.repo.givesWayTo(type.key, by))) continue
+            const alike = [...(settledTypeKeys.get(kind.name)?.values() ?? [])].some(
+              (key) => key.toLowerCase() === by,
+            )
             if (status === 'prepared')
               throw new SchemaSyncRefused(
-                `"${type.alias}" is a ${kind.noun} on the site and another type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
+                `"${type.alias}" is a ${kind.noun} on the site and another ${alike ? '' : 'kind of '}type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
               )
             if (workspace) await retireThere(kind, type)
             else await retireInMain(kind, type.key, type.alias)
