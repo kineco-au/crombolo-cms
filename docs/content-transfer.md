@@ -1427,7 +1427,9 @@ as differing.
 - **In use** means that it has a member, or a page. A site's first content, on one with no member,
   still brings the file's, and keeps the workflows here that the file lacks.
 - **Where one of them needs what the file lacks,** a workflow a page type say, or a member type a
-  data type, the replace is refused, naming the file that is missing, and nothing is changed.
+  data type, the replace is refused and nothing is changed. The check says it first, in its `problems`,
+  and is not `clean`. Each is named by its own name, with the name and path of what it uses
+  (`neededHere`, `sites-own.ts`).
 - An import laid over the site still brings them. A workflow it changes is synced into Main as it
   applies, so its `onChange` reaches the requests waiting under it, a workspace's included (`674`).
 

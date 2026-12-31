@@ -44,13 +44,14 @@ import {
   type CarriedSections,
   FOLDER_KEEPER,
   keepSiteWorkflows,
+  neededByKept,
   stagedConfig,
   stageSections,
   withSitesOwn,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { syncOptionsFor } from './schema.ts'
-import { type LeftHere, sitesOwnKind } from './sites-own.ts'
+import { type LeftHere, type NeededHere, sitesOwnKind } from './sites-own.ts'
 
 export type ReplaceMode = 'replace' | 'replace-all'
 
@@ -352,18 +353,24 @@ export async function replacingWith(
   config: CromboloConfig,
   carried: CarriedSections,
   firstContent = false,
-): Promise<{ carried: CarriedSections; left: LeftHere[] }> {
-  return (await siteUsed(db, firstContent))
+): Promise<{ carried: CarriedSections; left: LeftHere[]; needed: NeededHere[] }> {
+  const taken = (await siteUsed(db, firstContent))
     ? withSitesOwn(config, carried)
     : { carried: keepSiteWorkflows(config, carried), left: [] }
+  return { ...taken, needed: neededByKept(config, carried, taken.carried) }
 }
 
-/** Read-only: the file's schema staged apart and synced as a replace would, then undone. */
+/**
+ * Read-only: the file's schema staged apart and synced as a replace would, then undone. None where
+ * something kept here uses what the file lacks, which the check says.
+ */
 export async function replaceSchema(
   db: Db,
   config: CromboloConfig,
   carried: CarriedSections,
-): Promise<ReplaceSchema> {
+): Promise<ReplaceSchema | undefined> {
+  const replacing = await replacingWith(db, config, carried)
+  if (replacing.needed.length > 0) return undefined
   const from = (await currentSchemaState(db)).version
   // One with no schema is held to the version rules, or it would retire every type.
   const carriesSchema = (carried.carries.schema ?? []).length > 0
@@ -371,12 +378,7 @@ export async function replaceSchema(
   try {
     const staged = stagedConfig(
       config,
-      stageSections(
-        config,
-        (await replacingWith(db, config, carried)).carried,
-        { replace: true },
-        dir,
-      ),
+      stageSections(config, replacing.carried, { replace: true }, dir),
     )
     const loaded = loadSchemaDirectory(staged.schemaDir, {
       componentsDir: staged.componentsDir,

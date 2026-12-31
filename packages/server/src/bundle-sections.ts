@@ -45,7 +45,7 @@ import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
-import { type LeftHere, leftHere, sitesOwnKind } from './sites-own.ts'
+import { type LeftHere, leftHere, type NeededHere, neededHere, sitesOwnKind } from './sites-own.ts'
 import {
   type FileBack,
   type FilePlace,
@@ -413,6 +413,29 @@ export function withSitesOwn(
     },
     left: leftHere(sitesOwnTexts(here), sitesOwnTexts(theirs)),
   }
+}
+
+/**
+ * What the site keeps in a replace that uses something the file lacks: `carried` is the file with
+ * the site's own in it. None for a file with no schema, which is refused for that.
+ */
+export function neededByKept(
+  config: CromboloConfig,
+  file: CarriedSections,
+  carried: CarriedSections,
+): NeededHere[] {
+  if (!carriesSchema(carried.carries.schema)) return []
+  const kept = new Map([...carried.files].filter(([path, at]) => file.files.get(path) !== at))
+  return neededHere(
+    sitesOwnTexts(kept),
+    (path) => carried.files.has(path),
+    (path) => {
+      const section = path.startsWith('schema/') ? 'schema' : 'components'
+      const dir = section === 'schema' ? config.schemaDir : config.componentsDir
+      const at = join(dir, withinSection(path, section))
+      return existsSync(at) ? readFileSync(at, 'utf8') : undefined
+    },
+  )
 }
 
 /** The file on disk holding a carried path. */
