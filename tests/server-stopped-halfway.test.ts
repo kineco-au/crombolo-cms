@@ -3,7 +3,15 @@
  * killed, and started again; with one server, and with a second that runs throughout.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { MEDIA_JOBS } from '@crombolo/content'
 import type { StopPoint } from '@crombolo/core'
@@ -13,10 +21,12 @@ import {
   NodeRepository,
   TransferRunRepository,
   UnfinishedWorkRepository,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { createDiagnosticsPort, extractTarball, mediaStoreFor } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { mediaMaker } from './support/media-commands.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
@@ -596,12 +606,215 @@ for (const beside of [false, true])
           .execute()
       expect(
         await s.killed({
-          point: 'publish:committed',
+          point: 'publish:to-place',
           requests: [{ method: 'POST', path: `${WORKSPACES}/${first}/publish`, body: {} }],
         }),
         s.answered(),
       ).toBe(true)
       const seen = await s.started(raised)
       expect(seen.map(({ key }) => String(key).toLowerCase())).toEqual([second])
+    })
+  })
+
+/** What a publish writes in the site's folder, which its server is killed in the middle of. */
+for (const beside of [false, true])
+  describe(`the files of a publish as its server is killed (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1098)`, () => {
+    const HEADING = 'components/parts/heading.tsx'
+    const NEW = 'css/new/print.css'
+    const OLD = 'css/old/screen.css'
+    const TYPE = 'components/content-types/contentPage.type.ts'
+    const heading = (word: string) => `export const Heading = () => <h1>${word}</h1>\n`
+    const site = async () => {
+      const s = await stoppable(
+        cleanup,
+        beside,
+        { [HEADING]: heading('Welcome'), [OLD]: 'p { color: red; }' },
+        { schemaWritable: true },
+      )
+      const at = (root: string) => {
+        const text = (path: string) =>
+          existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : ''
+        return {
+          heading: text(HEADING),
+          added: text(NEW) !== '',
+          old: text(OLD) !== '',
+          type: text(TYPE).includes('extra'),
+          folder: existsSync(join(root, 'css/new')),
+        }
+      }
+      const prepared = (root: string) =>
+        filesUnder(root).filter((path) => /\.(new|gone)$/.test(path))
+      const open = async (name: string, files: Record<string, string | null>) => {
+        const { key } = (await (await s.h.post(WORKSPACES, { name })).json()) as { key: string }
+        const id = (await new WorkspaceRepository(s.h.server.db).byKey(key))?.id as number
+        for (const [path, text] of Object.entries(files))
+          await new WorkspaceFileRepository(s.h.server.db).write(id, path, text, 'none')
+        return key
+      }
+      /** The page type given a property in a workspace. */
+      const typed = async (workspace: string) => {
+        const key = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
+        const model = await s.h.json<{ properties: Array<Record<string, unknown>> }>(
+          `${V1}/document-type/${key}`,
+        )
+        const extra = { id: crypto.randomUUID(), alias: 'extra', name: 'Extra', sortOrder: 9 }
+        const saved = await s.h.call(`${V1}/document-type/${key}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', 'crombolo-workspace': workspace },
+          body: JSON.stringify({
+            ...model,
+            properties: [...model.properties, { ...model.properties[0], ...extra }],
+          }),
+        })
+        expect(saved.status, await saved.clone().text()).toBe(200)
+      }
+      const publish = (workspace: string, point: StopPoint, nth = 1) =>
+        s.killed({
+          point,
+          nth,
+          requests: [
+            {
+              method: 'POST',
+              path: `${WORKSPACES}/${workspace}/publish`,
+              body: { accept: ['file-removed'] },
+            },
+          ],
+        })
+      const newest = () =>
+        s.started(async (h) => {
+          const { items } = await h.json<{ items: Array<{ id: string; kind: string }> }>(
+            `${BACKOFFICE}/crombolo/api/changes`,
+          )
+          return items[0] as { id: string; kind: string }
+        })
+      const undo = (change: string, point: StopPoint, nth = 1) =>
+        s.killed({
+          point,
+          nth,
+          requests: [
+            {
+              method: 'POST',
+              path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`,
+              body: { accept: [] },
+            },
+          ],
+        })
+      /** What a server started after it finds: the files, and what is left of the stopped one. */
+      const after = async () => ({
+        ...(await s.started(async (h) => ({
+          extra: (
+            await new ContentTypeRepository(h.server.db).byAlias('contentPage')
+          )?.properties.some((p) => p.alias === 'extra'),
+          noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
+        }))),
+        ...at(s.root),
+        prepared: prepared(s.root),
+      })
+      const all = {
+        [HEADING]: heading('Sale'),
+        'stylesheets/new/print.css': 'p { color: blue; }',
+        'stylesheets/old/screen.css': null,
+      }
+      return { ...s, at, prepared, open, typed, publish, newest, undo, after, all }
+    }
+    const left = { noted: 0, prepared: [] as string[] }
+    const WAS = {
+      heading: heading('Welcome'),
+      added: false,
+      old: true,
+      type: false,
+      folder: false,
+    }
+    const IS = { heading: heading('Sale'), added: true, old: false, type: true, folder: true }
+
+    test('before its commit nothing of it is left; after, all its files are in place', async () => {
+      const s = await site()
+      const sale = await s.open('Sale', s.all)
+      await s.typed(sale)
+      expect(await s.publish(sale, 'publish:all-written'), s.answered()).toBe(true)
+      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      expect(s.prepared(s.root).length).toBeGreaterThan(0)
+      expect(await s.after()).toEqual({ ...WAS, ...left, extra: false })
+      expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
+      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
+      expect((await s.newest()).kind).toBe('published-workspace')
+    })
+
+    test('so it is with one of its files in place, and with its undo', async () => {
+      const s = await site()
+      const sale = await s.open('Sale', s.all)
+      await s.typed(sale)
+      expect(await s.publish(sale, 'publish:file-renamed', 2), s.answered()).toBe(true)
+      expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
+      const change = (await s.newest()).id
+      expect(await s.undo(change, 'publish:all-written'), s.answered()).toBe(true)
+      expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
+      expect(await s.undo(change, 'publish:file-renamed'), s.answered()).toBe(true)
+      expect({ ...(await s.after()), folder: false }).toEqual({ ...WAS, ...left, extra: false })
+      expect((await s.newest()).kind).toBe('revert')
+    })
+
+    test('several published together are all in place, the last of them on top', async () => {
+      const s = await site()
+      const [one, two] = [
+        await s.open('One', { [HEADING]: heading('One'), 'stylesheets/new/print.css': 'a {}' }),
+        await s.open('Two', { 'stylesheets/old/screen.css': null }),
+      ]
+      await s.typed(two)
+      const made = await s.h.post(`${BACKOFFICE}/crombolo/api/releases`, {
+        name: 'Both',
+        workspaces: [one, two],
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const { key } = (await made.json()) as { key: string }
+      const publish = (point: StopPoint, nth = 1) =>
+        s.killed({
+          point,
+          nth,
+          requests: [
+            {
+              method: 'POST',
+              path: `${BACKOFFICE}/crombolo/api/releases/${key}/publish`,
+              body: { accept: ['file-removed'] },
+            },
+          ],
+        })
+      expect(await publish('publish:all-written'), s.answered()).toBe(true)
+      expect(await s.after()).toEqual({ ...WAS, ...left, extra: false })
+      expect(await publish('publish:file-renamed'), s.answered()).toBe(true)
+      expect(await s.after()).toEqual({ ...IS, ...left, heading: heading('One'), extra: true })
+    })
+
+    test('one undone beside it before it is started again stays undone', async () => {
+      const s = await site()
+      const sale = await s.open('Sale', s.all)
+      expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
+      const change = (await s.newest()).id
+      expect(await s.undo(change, 'publish:to-place'), s.answered()).toBe(true)
+      expect({ ...(await s.after()), folder: false }).toEqual({ ...WAS, ...left, extra: false })
+    })
+
+    test('a server whose publish another finished in its own folder has the files too', async () => {
+      const s = await site()
+      const elsewhere = join(s.folder, 'elsewhere')
+      cpSync(s.root, elsewhere, { recursive: true })
+      rmSync(join(elsewhere, '.crombolo'), { recursive: true, force: true })
+      const sale = await s.open('Sale', s.all)
+      await s.typed(sale)
+      expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
+      const there = JSON.parse(
+        JSON.stringify({ ...s.config, nodeId: 'elsewhere' }).replaceAll(
+          JSON.stringify(s.root).slice(1, -1),
+          JSON.stringify(elsewhere).slice(1, -1),
+        ),
+      )
+      const h = await signedInServer({ keepDatabase: true, config: there })
+      expect(await new UnfinishedWorkRepository(h.server.db).all()).toEqual([])
+      await h.db.close()
+      expect(s.at(elsewhere)).toEqual(IS)
+      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
+      expect((await s.newest()).kind).toBe('published-workspace')
     })
   })

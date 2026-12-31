@@ -371,8 +371,7 @@ class NotKept extends Error {
 const NOT_SAVED =
   "Nothing was changed, because the site's files couldn't be saved. The disk or the store they are kept in may be full, or closed to changes."
 
-export const isFolder = (path: string): boolean =>
-  statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
+export const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory()
 
 /** Why a file can't be written where a folder is, `shown` as the site has it (story 1166). */
 export const folderInTheWay = (shown: string): string =>

@@ -3,6 +3,7 @@
  * answered as made whatever fails after it, and what couldn't be done then is done later.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
@@ -24,7 +25,7 @@ import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-import { meanwhile, stoppedAt } from './support/stopped-at.ts'
+import { meanwhile } from './support/stopped-at.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -177,9 +178,18 @@ async function site(options: { store?: boolean; files?: Record<string, string> }
   }
   const text = (path: string) =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null
+  /** What is left of a publish: a note on disk, which none writes any more, or a file under another name. */
   const notes = () => {
     const folder = join(root, '.crombolo', 'publishing')
-    return existsSync(folder) ? readdirSync(folder) : []
+    const prepared = ['css', 'components', 'schema'].flatMap((dir) =>
+      existsSync(join(root, dir))
+        ? readdirSync(join(root, dir), { recursive: true }).map(String)
+        : [],
+    )
+    return [
+      ...(existsSync(folder) ? readdirSync(folder) : []),
+      ...prepared.filter((name) => /\.(new|gone)$/.test(name)),
+    ]
   }
   const state = async (key: string) =>
     (await h.json<{ state: string }>(`${API}/workspaces/${key}`)).state
@@ -307,21 +317,6 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     expect(s.notes()).toEqual([])
   }, 60_000)
 
-  test('undone by another server before the stopped one’s publish was finished', async () => {
-    const s = await site()
-    const beside = await s.server(true)
-    const sale = await s.opened('Sale')
-    await s.save('/parts/heading.tsx', heading('Sale'), sale)
-    await stoppedAt('publish:committed', () => s.publish(sale))
-    expect(s.notes()).toHaveLength(1)
-    const [made] = (await beside.json<{ items: Array<{ id: string }> }>(`${API}/changes`)).items
-    await s.ok(await s.undo(made?.id as string, beside))
-    expect(s.text(HEADING)).toBe(heading('Welcome'))
-    await beside.server.runScheduledWorkspaces()
-    expect(s.text(HEADING)).toBe(heading('Welcome'))
-    expect(s.notes()).toEqual([])
-  }, 60_000)
-
   test('a commit whose answer is lost was made: nothing is put back, for a publish and an undo', async () => {
     const s = await site()
     const sale = await s.opened('Sale')
@@ -362,5 +357,82 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     expect(await looked).toEqual({ taken: false, differences: [] })
     expect(await s.changes()).toEqual([])
     expect(s.text(HEADING)).toBe(heading('Welcome'))
+  }, 60_000)
+
+  test('one whose file can’t be put in place stands, and has it once it can', async () => {
+    const s = await site()
+    const sale = await s.opened('Sale')
+    await s.save('/parts/heading.tsx', heading('Sale'), sale)
+    await s.write(sale, 'stylesheets/zz/new.css', 'p { color: red; }')
+    const answer = await meanwhile(
+      'publish:to-place',
+      async () => {
+        rmSync(join(s.root, 'css', 'zz'), { recursive: true, force: true })
+        writeFiles(s.root, { 'css/zz': 'in the way' })
+      },
+      () => s.publish(sale),
+    )
+    const { warnings } = (await (await s.ok(answer)).json()) as { warnings?: string[] }
+    expect(warnings?.join(' ')).toContain('tries again every minute')
+    expect(await s.state(sale)).toBe('published')
+    const next = await s.opened('Next')
+    await s.write(next, 'stylesheets/other.css', 'a { color: red; }')
+    const refused = await s.ok(await s.publish(next), 409)
+    expect(await refused.text()).toContain('still being put in place')
+    expect((await s.changes()).map(({ kind }) => kind)).toEqual(['published-workspace'])
+
+    rmSync(join(s.root, 'css', 'zz'))
+    await s.h.server.runScheduledWorkspaces()
+    expect(s.text('css/zz/new.css')).toBe('p { color: red; }')
+    expect(s.text(HEADING)).toBe(heading('Sale'))
+    expect(s.notes()).toEqual([])
+    await s.published(next)
+    expect((await s.changes()).map(({ kind }) => kind)).toEqual([
+      'published-workspace',
+      'published-workspace',
+    ])
+  }, 60_000)
+
+  test('between its commit and its files, the site is drawn as the database has it', async () => {
+    const s = await site({
+      files: {
+        'components/content-types/contentPage.tsx':
+          "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+      },
+    })
+    await s.page('Home')
+    const sale = await s.opened('Sale')
+    await s.addProperty(sale)
+    await s.save('/parts/heading.tsx', heading('Sale'), sale)
+    const drawn = async () => {
+      const page = await s.h.server.fetch(new Request('http://localhost/'))
+      const type = await new ContentTypeRepository(s.db).byAlias('contentPage')
+      return [
+        page.status,
+        (await page.text()).match(/<h1>(\w+)</)?.[1],
+        type?.properties.some((p) => p.alias === 'extra'),
+        s.text('components/content-types/contentPage.type.ts')?.includes('extra'),
+        await s.state(sale),
+      ]
+    }
+    const seen: Record<string, unknown> = {}
+    const outside = AsyncLocalStorage.snapshot()
+    const over = atStopPoints(async (point) => {
+      if (point.startsWith('publish:') && !(point in seen)) {
+        seen[point] = null
+        if (point === 'publish:all-written') seen[point] = s.text(HEADING)
+        else seen[point] = await outside(drawn)
+      }
+    })
+    try {
+      await s.published(sale)
+    } finally {
+      over()
+    }
+    expect(seen['publish:all-written']).toBe(heading('Welcome'))
+    // Another connection has the commit while the locks are held: it is the publish's own.
+    expect(seen['publish:to-place']).toEqual([200, 'Welcome', true, false, 'published'])
+    expect((seen['publish:file-renamed'] as unknown[])[0]).toBe(200)
+    expect(await drawn()).toEqual([200, 'Sale', true, true, 'published'])
   }, 60_000)
 })

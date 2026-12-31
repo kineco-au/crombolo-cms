@@ -179,6 +179,7 @@ import {
 } from './owner-jobs.ts'
 import { createPersonPictures } from './person-pictures.ts'
 import { removeUnsavedMedia } from './placed-media.ts'
+import { endPrepared } from './prepared-files.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
@@ -633,6 +634,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // One that is starting reads the settings its code imports as they are now.
     journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
     await finishWork()
+    await endPrepared(db, config).catch((error: unknown) =>
+      logger('publish').error('Files of a stopped publish could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
   }
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
