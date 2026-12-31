@@ -345,7 +345,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
       const sale = await opened('Spring sale')
       const type = `${V1}/document-type/${answers?.key}`
       const model = (await (await send('GET', type, undefined, sale.key)).json()) as {
-        properties: Array<{ alias: string }>
+        properties: Array<{ alias: string; id: string }>
       }
       const properties = model.properties.map((property) =>
         property.alias === 'note' ? { ...property, alias: 'message' } : property,
@@ -356,11 +356,16 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
       const published = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
       expect(published.status, await published.clone().text()).toBe(status)
       if (status === 409) {
-        expect(await blockers(published)).toContain('property-renamed:contactUsAnswers.message')
-        const accepted = { accept: ['property-renamed'] }
+        // Its file gives the field no key, so the rename is said as a removal.
+        expect(await blockers(published)).toContain('property-retired:contactUsAnswers.note')
+        const accepted = { accept: ['property-retired'] }
         const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, accepted)
         expect(merged.status).toBe(200)
       }
+      const now = (await (await send('GET', type)).json()) as typeof model
+      expect(now.properties.find(({ alias }) => alias === 'message')?.id).toBe(
+        model.properties.find(({ alias }) => alias === 'note')?.id as string,
+      )
       if (kept)
         expect((await entries.byId(kept.id))?.values).toMatchObject([
           { fieldAlias: 'note', values: ['Call me'] },
