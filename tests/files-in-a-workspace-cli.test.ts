@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { fileAudit } from '../packages/cli/src/support/file-audit.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
@@ -47,8 +48,16 @@ const changed = () => {
 }
 const entries = () =>
   withSiteDb(site, (db) =>
-    db.q.selectFrom('audit_entry').selectAll().orderBy('id', 'desc').limit(3).execute(),
+    db.q.selectFrom('audit_entry').selectAll().orderBy('id', 'desc').limit(2).execute(),
   )
+
+test.each([
+  ['components/shared/card.tsx', null, 'a', 'Create', 'PartialView', '/shared/card.tsx'],
+  ['stylesheets/site.css', 'a', 'b', 'Save', 'Stylesheet', '/site.css'],
+  ['scripts/a/b.js', 'a', null, 'Delete', 'Script', '/a/b.js'],
+] as const)('%s in the audit log', (key, was, next, action, entityType, entityKey) => {
+  expect(fileAudit(key, was, next, 'Shop')).toMatchObject({ action, entityType, entityKey })
+})
 
 describe('a file made in a workspace from the command line (story 1227)', () => {
   for (const [way, args, env] of WAYS)
@@ -77,8 +86,13 @@ describe('a file made in a workspace from the command line (story 1227)', () => 
     for (const make of MAKES) {
       const run = cli(site, [...make, '--workspace', 'Shop'], SIGN_IN)
       expect(run.code, run.out + run.err).toBe(0)
-      console.log(make.join(' '), run.code, run.err, JSON.stringify(await entries()))
     }
+    const administrator = { user_name: 'Administrator', source: 'cli', category: 'schema' }
+    const made = { ...administrator, action: 'Create', detail: 'In the workspace "Shop"' }
+    const [asset, component] = await entries()
+    expect(asset).toMatchObject({ ...made, entity_type: 'Stylesheet', entity_key: '/more.css' })
+    expect(component).toMatchObject({ ...made, entity_key: '/shared/card.tsx' })
+    expect(asset?.user_key).toBe(component?.user_key as string)
     expect(changed()).toContain('shared/card')
     expect(changed()).toContain('more.css')
     expect(existsSync(join(site.config.componentsDir, 'shared', 'card.tsx'))).toBe(false)
