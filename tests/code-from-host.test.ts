@@ -120,64 +120,6 @@ describe(`a site whose code its host delivers (${dialectUnderTest})`, () => {
     expect(site.text('crombolo.config.ts')).toContain('As it was')
   })
 
-  test('a workspace pushed here, or a change sent, that holds some is refused with nothing staged', async () => {
-    const source = await deployingSite({
-      files: { 'crombolo.config.ts': CONFIG('As it was'), 'package.json': PACKAGES },
-    })
-    try {
-      const made = await source.ok(await source.send('POST', source.workspaces, { name: 'Away' }))
-      const { key } = (await made.json()) as { key: string }
-      await source.ok(
-        await source.send('PUT', `${source.workspaces}/${key}/site-files`, {
-          path: 'crombolo.config.ts',
-          text: CONFIG('Away'),
-        }),
-      )
-      const remote = `${ORIGIN}${REMOTE_API_PATH}/environments/production`
-      const take = async (path: string) => {
-        const taken = await source.h.server.fetch(
-          new Request(`${remote}/${path}`, { headers: { cookie: source.h.cookie() } }),
-        )
-        expect(taken.status, await taken.clone().text()).toBe(200)
-        return new Uint8Array(await taken.arrayBuffer())
-      }
-      const pushed = await take(`workspaces/${key}/change?linked=true`)
-      const link = encodeURIComponent(
-        JSON.stringify({ workspace: key, name: 'Away', site: { name: 'Riverside' } }),
-      )
-      const published = await source.send('POST', `${source.workspaces}/${key}/publish`, {})
-      const { changeId } = (await published.json()) as { changeId: string }
-      const change = await take(`changes/${changeId}/bundle`)
-      const before = await (await site.send('GET', site.workspaces)).json()
-      const sends: Array<[Uint8Array, string]> = [
-        [pushed, `?stage=true&link=${link}`],
-        [change, '?stage=true'],
-        [change, '?check=true'],
-        [change, ''],
-      ]
-      for (const [bytes, asked] of sends) {
-        const refused = await site.h.server.fetch(
-          new Request(`${remote}/changes${asked}`, {
-            method: 'PUT',
-            body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
-            headers: {
-              cookie: site.h.cookie(),
-              'content-type': 'application/gzip',
-              'crombolo-sha256': sha256(bytes),
-            },
-          }),
-        )
-        const said = await refused.text()
-        expect(refused.status, said).toBe(409)
-        expect(said).toContain('this site’s code is installed elsewhere')
-        expect(said).toContain('crombolo.config.ts')
-      }
-      expect(await (await site.send('GET', site.workspaces)).json()).toEqual(before)
-    } finally {
-      await source.close()
-    }
-  }, 60_000)
-
   test('undoing a change published before that holds some is refused', async () => {
     config().codeFromHost = false
     const key = await opened('Published before')
@@ -232,4 +174,63 @@ describe('a site that installs no packages while it runs', () => {
     expect(body.code).toBe('installs-elsewhere')
     expect(body.items).toEqual(['code/package.json'])
   })
+})
+
+// Last: on Postgres the site opened here takes the place of the one above.
+describe('a change with a site’s own code in it, sent to a site whose host delivers it', () => {
+  test('a workspace pushed there, or a change, is refused with nothing staged', async () => {
+    config().codeFromHost = false
+    const remote = `${ORIGIN}${REMOTE_API_PATH}/environments/production`
+    const take = async (path: string) => {
+      const taken = await site.h.server.fetch(
+        new Request(`${remote}/${path}`, { headers: { cookie: site.h.cookie() } }),
+      )
+      expect(taken.status, await taken.clone().text()).toBe(200)
+      return new Uint8Array(await taken.arrayBuffer())
+    }
+    const key = await opened('Away')
+    await site.ok(await put(key, 'crombolo.config.ts', CONFIG('Away')))
+    const pushed = await take(`workspaces/${key}/change?linked=true`)
+    const link = encodeURIComponent(
+      JSON.stringify({ workspace: key, name: 'Away', site: { name: 'Riverside' } }),
+    )
+    const published = await site.send('POST', `${site.workspaces}/${key}/publish`, {})
+    const { changeId } = (await published.json()) as { changeId: string }
+    const change = await take(`changes/${changeId}/bundle`)
+
+    const hosted = await deployingSite({
+      files: { 'crombolo.config.ts': CONFIG('As it was'), 'package.json': PACKAGES },
+      config: { codeFromHost: true },
+    })
+    try {
+      const listed = async () => (await hosted.send('GET', hosted.workspaces)).json()
+      const before = await listed()
+      const sends: Array<[Uint8Array, string]> = [
+        [pushed, `?stage=true&link=${link}`],
+        [change, '?stage=true'],
+        [change, '?check=true'],
+        [change, ''],
+      ]
+      for (const [bytes, asked] of sends) {
+        const refused = await hosted.h.server.fetch(
+          new Request(`${remote}/changes${asked}`, {
+            method: 'PUT',
+            body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
+            headers: {
+              cookie: hosted.h.cookie(),
+              'content-type': 'application/gzip',
+              'crombolo-sha256': sha256(bytes),
+            },
+          }),
+        )
+        const said = await refused.text()
+        expect(refused.status, said).toBe(409)
+        expect(said).toContain('this site’s code is installed elsewhere')
+        expect(said).toContain('crombolo.config.ts')
+      }
+      expect(await listed()).toEqual(before)
+    } finally {
+      await hosted.close()
+    }
+  }, 60_000)
 })
