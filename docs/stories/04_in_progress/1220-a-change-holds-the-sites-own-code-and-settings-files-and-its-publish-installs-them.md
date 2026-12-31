@@ -20,10 +20,10 @@ Read in the code 2026-12-31, nothing run:
 - Only the server that publishes writes these files, unless the servers share a folder.
 - Installing and undoing an install exist for imports (`installCode`, `revertCode`), on a run's folder.
 
-**To be decided by the maintainer:**
+**Decisions:**
 
 1. **Which server code a change holds beside the four folders. Decided by the maintainer, 2026-12-31: all that a package of the site carries, as proposed, and never what `isNeverCode` bars.** Binary files among them wait for `1221`. A package carries what the site's `package.json` declares as code (`crombolo.code`, story `192`). Proposed: a change holds the same list, so nothing a package carries is outside a change.
-2. **Several servers that don't share a folder.** Proposed for 0.118.0: the publish is refused there for these files, with why, as an import of code is today; `1157` (0.119.0) brings them to every server.
+2. **Several servers that don't share a folder. Decided by the maintainer, 2026-12-31: refused there, for any of these files, until `1157`.** Each server's row records which folder it uses, with `1097`'s folder id, which needs a column. Proposed for 0.118.0: the publish is refused there for these files, with why, as an import of code is today; `1157` (0.119.0) brings them to every server.
 
 3. **A site whose host installs its code. Decided by the maintainer, 2026-12-31: yes, as proposed.** From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run) they build and install config, packages and server code themselves, and their servers don't share the site's own root. Staged and not installed would be wrong for them: the files written would disagree with the build the servers run. Proposed: a setting of the site, in code, says its code is installed elsewhere; there these files stay out of every change and are named (`notStaged`), for a person's own import or push too, and an import isn't refused for `runtimeInstalls` being off. It is the one place a change still leaves files out. They tried it on 0.117.0 with `runtimeInstalls` off: an administrator's `PUT workspaces/{key}/site-files` with `crombolo.config.ts` and with a route was taken, and each publish wrote the file. So the setting covers that route too, refusing the file in words, and a change sent from elsewhere that holds one: left out and named, or refused before staging.
 
