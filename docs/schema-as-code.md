@@ -1257,6 +1257,8 @@ still lists each. A change that only adds needs nothing accepted.
 
 Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). The same holds for the type or a field of it renamed or removed, and for the type's template going with it: nothing is accepted. Pages and blocks that only an open workspace has count as well: no figure is given for them, so what is asked says “Used in an open workspace”. A file in `content-types/` that names no type is asked about, as what it is for isn't known. A template or component that still uses the old name isn't warned of at the publish.
 
+Entries count as made of the type their form is over (story `1240`, `types-with-entries.ts`): the type, or a field of it, renamed or removed is accepted by name while the form has any. The answers are kept under the name the field had. An entry of a form since deleted no longer says its type, so it counts for none.
+
 ### A field given another editor
 
 A field is given another editor by changing its data type's, by giving it another data type, or by

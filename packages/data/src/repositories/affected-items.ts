@@ -172,6 +172,16 @@ async function definitionsOf(db: Db) {
   return { types, properties, dataTypes, carrying }
 }
 
+/** A type of Main's by its alias, with those composed of it at any depth; none for no such type. */
+export async function typesCarrying(
+  db: Db,
+  alias: string,
+): Promise<Array<{ alias: string; key: string }>> {
+  const { types, carrying } = await definitionsOf(db)
+  const type = types.find((t) => same(t.alias, alias))
+  return type ? carrying(type.id) : []
+}
+
 /** How many items each change affects; undefined where it cannot be counted. */
 export async function countAffected(
   db: Db,
