@@ -4,7 +4,7 @@
  * name first. Stories 832 and 842: each item that takes something from pages says how many, what
  * they lose, and what else the workspace does to them. Story 837: a template removed is one of them.
  */
-import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core'
+import { CHANGE_CLASSES, type ChangeKind, needsAcceptance, type SiteForm } from '@crombolo/core'
 import {
   type AffectedItem,
   type AffectedItems,
@@ -17,6 +17,7 @@ import {
   type TakenAway,
   type WorkspaceDoing,
 } from '@crombolo/data'
+import { typesWithEntries } from './types-with-entries.ts'
 
 interface Item {
   id: string
@@ -230,6 +231,8 @@ export async function withLosses<T extends Item>(
   db: Db,
   items: readonly T[],
   workspaceId?: number,
+  /** The site's forms as Main has them: whose entries are over a type. */
+  forms: () => Promise<readonly SiteForm[]> = async () => [],
 ): Promise<Array<Costed<T>>> {
   const taken = takenAway(items)
   const asked = taken.filter((one) => one !== undefined)
@@ -243,8 +246,13 @@ export async function withLosses<T extends Item>(
   for (const type of new Set(touched))
     if (type) made.set(type, await madeOfType(db, type, workspaceId))
   const madeAt = (at: number) => made.get(touched[at] ?? '')
+  // Story 1240: an entry keeps its answers whatever its field becomes, under the name it had.
+  const unmade = [...made].flatMap(([type, by]) => (by === 'nothing' ? [type] : []))
+  const answered = await typesWithEntries(db, unmade, forms)
+  const named = ({ kind }: Costed<T>, at: number) =>
+    answered.has(touched[at] ?? '') && /^(type|property)-(renamed|retired)$/.test(kind)
   const freed = <C extends Costed<T>>(item: C, at: number): C =>
-    madeAt(at) === 'nothing'
+    madeAt(at) === 'nothing' && !named(item, at)
       ? { ...item, accept: false, ...(item.class === 'breaking' ? { class: 'additive' } : {}) }
       : item
   const out: Array<Costed<T>> = []

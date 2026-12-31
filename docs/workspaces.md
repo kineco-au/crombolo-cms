@@ -1573,7 +1573,7 @@ tree's lock:
   `files.items` with its class and the pages a lossy one touches
   ([schema-as-code](schema-as-code.md)). Nothing is asked for a type nothing is made of, one with none in the
   bin or in blocks either: it, its fields and its template can be renamed or removed, and nothing warns of a
-  component that still uses the old name (story `1166`). A value the workspace gave a property Main has
+  component that still uses the old name (story `1166`). A form's entries count, so a field visitors have answered is asked about (story `1240`). A value the workspace gave a property Main has
   removed since is a finding too (`value-on-removed-property`): accepted, the value is
   kept on the retired property, and comes back if the property is restored. It is asked whatever the
   workspace did in between, for a property of a composition too, or one that went as the composition was taken off, and

@@ -93,6 +93,7 @@ import {
   type SchemaLanguage,
   type SyncReport,
   siteFiles,
+  siteFormsIn,
   syncSchema,
   validateSchemaSet,
 } from '@crombolo/schema'
@@ -1592,6 +1593,11 @@ export function createWorkspaceSchema(
         return { ...item, ...(template ? { template } : {}), ...(draws ? { draws } : {}) }
       }),
       workspaceId,
+      async () =>
+        inTree(
+          await sharedDefinitions(handle),
+          ({ loaded }) => siteFormsIn(config.componentsDir, loaded.set).forms,
+        ),
     )
     for (const { path, count } of overwritten)
       costed.push({
