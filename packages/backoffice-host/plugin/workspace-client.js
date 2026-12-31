@@ -949,8 +949,8 @@ export const workspacesApi = {
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */
-  publishWithoutApproval: (key, reason, accept = []) =>
-    call(`/${key}/without-approval`, { method: 'POST', body: { reason, accept } }),
+  publishWithoutApproval: (key, reason, accept = [], headers = {}) =>
+    call(`/${key}/without-approval`, { method: 'POST', headers, body: { reason, accept } }),
   /** Story 842: the same, only asked. */
   askWithoutApproval: (key) =>
     call(`/${key}/without-approval`, { method: 'POST', body: { reason: '-', rehearse: true } }),
