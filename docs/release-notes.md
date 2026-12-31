@@ -143,6 +143,10 @@ point at `docs/stories/`.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
+- **A workspace that waits has no *Undo change* on its page (1218).** Sent for approval, approved or scheduled, it still offered it, and pressing it was refused.
+
+  No migration and no new command. *Upgrading:* nothing to do.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.
