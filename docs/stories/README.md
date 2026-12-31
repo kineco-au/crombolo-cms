@@ -452,6 +452,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
+| `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | in progress | 1242 |
 
 ### Epic U — The Components tab
 
