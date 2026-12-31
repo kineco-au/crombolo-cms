@@ -84,6 +84,7 @@ import {
   type SchemaProperty,
   typeFileKey,
 } from './model.ts'
+import { startsOnOlderFiles, type WorkflowAhead } from './older-files.ts'
 import { validateSchemaSet } from './validate.ts'
 import { convertValue } from './value-migrations.ts'
 import { newerByVersionAlone } from './version-alone.ts'
@@ -187,6 +188,8 @@ export interface SyncReport {
   urls?: { before: UrlOptions; after: UrlOptions }
   /** Set when a workflow changed, with what that did to requests in flight. */
   workflows?: WorkflowSyncReport
+  /** Story 1224: the workflows Settings has otherwise than these files, which are from before. */
+  workflowsAhead?: readonly WorkflowAhead[]
   /** The declared user groups this sync created or changed (story 228). */
   userGroups?: { created: string[]; updated: string[] }
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
@@ -341,6 +344,23 @@ async function syncOnce(
               reason: `files are at ${fileState.version}+${fileState.revision}, database at ${current.version}+${current.revision}; running in compatibility mode`,
             })
           if (cmp === 0 && !neverSynced && !cutOver) {
+            if (options.mode === 'production' && !options.takeFiles) {
+              const ahead = await startsOnOlderFiles(
+                tx,
+                loaded,
+                hash,
+                current,
+                options.dryRun === true,
+              )
+              if (ahead) {
+                if (!options.dryRun) await bringInStep(tx, set)
+                return emptySyncReport('skipped-same', {
+                  reason:
+                    'the files are from before a workflow was changed in Settings, which is kept',
+                  workflowsAhead: ahead,
+                })
+              }
+            }
             if (hash === current.hash) {
               if (!options.dryRun) await bringInStep(tx, set)
               return emptySyncReport('skipped-same')
@@ -372,7 +392,7 @@ async function syncOnce(
             }
             if (options.mode === 'production' && !options.takeFiles)
               return emptySyncReport('refused', {
-                reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision`,
+                reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision. If one was changed on the site itself, such as a type, a language or a workflow in Settings, bring its file into the site's code first, or it is undone`,
               })
           }
 

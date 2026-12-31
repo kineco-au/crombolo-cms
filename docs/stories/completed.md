@@ -363,6 +363,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 | `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
+| `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 
 ### Epic J — Forms
 
@@ -977,6 +978,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | done | 1115 |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | done | — |
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | done | — |
+| `1203` | A page made and then taken down stays down on the other site (0.117.1) | must | S | done | — |
+| `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 
 
 ### Epic T — Types and templates

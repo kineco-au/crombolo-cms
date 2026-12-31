@@ -426,6 +426,31 @@ point at `docs/stories/`.
   use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
   because a renamed one took its name is now reported.
 
+## v0.117.1 — 2026-12-31
+
+Tried beside 0.117.0 and 0.116.0.
+
+Migrations: none.
+
+- **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
+  It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+- **A draft saved in Main isn’t made live on the other site (1207).** Where one change made a page and a later one was a draft of it that nobody had published, and both were staged into one workspace on another site, the draft was live there once that was published.
+  The draft is now left where it was written, and the answer says so, as it does where the changes are published one at a time. 0.116.0 had the same fault. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+  *Upgrading, for 1203 and 1207:* if you staged several changes into one workspace on 0.117.0 or before, look on the other site for a page or Library item that is live there and is down, or a draft, on the first. Unpublish it there, or publish there the text that is live on the first.
+
+- **A site in production starts again after a workflow is changed in Settings (1224).** Where a site in production lets its definitions be changed on it, saving, turning on or off, or deleting a workflow was taken, and the next start was refused: *the definitions changed without a new version*. By the code, every release since 0.13.0 did so.
+  The site now starts. A type changed by hand without a new version is still refused. No migration and no new command. `docs/workflows.md`, “Where workflows are set”.
+
+  *Upgrading, for 1224:* a site whose start is refused this way already is still refused after the upgrade, as it can’t tell a workflow from another change. Check that nothing but workflows was changed in its files, raise `version` in the site’s `schema/schema.ts`, from `1.0.0` to `1.0.1` say, and start it. A deployment with a newer `CROMBOLO_SCHEMA_REVISION` does the same. If a workflow was changed on a site that hasn’t been started since, do this as you upgrade it, as that is its next start. A deployment of files from before a workflow was changed in Settings still starts, at the same version and revision, and the workflow in Settings still applies: the log warns and names the file to bring in. Bring it into the site’s code before you change another workflow there or deploy a new version, as either removes it without the file. Once the site has started on files that have it, the older files are refused.
+
+### Known faults, not fixed in this release
+
+- **A language or a Library item unpublished in Main can stay live on another site (1216).** This touches a site that takes from another what was done there since a time, rather than its changes one by one: `changes/since` in the remote protocol, which no command uses. Meant for 0.118.0.
+  What stays live there: a page’s language unpublished while another stayed live, and a Library item unpublished in one language or in all, edited as well or not. A page unpublished whole comes down. By the code, 0.116.0 had this too, and for a page unpublished whole as well.
+  After taking changes this way, look on the receiving site at each language and Library item that was unpublished in Main on the first, and unpublish by hand what should be down.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

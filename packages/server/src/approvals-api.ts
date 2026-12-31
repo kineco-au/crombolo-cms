@@ -13,20 +13,28 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { CHANGE_CLASSES, needsAcceptance, type SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalRepository,
+  currentSchemaState,
   type Db,
+  keepOlderFiles,
+  Locks,
   readAllWorkflows,
+  readOlderFiles,
   readWorkflowsSwitch,
+  type SchemaStateRow,
   syncWorkflows,
   UserGroupRepository,
+  updateSchemaStateHash,
   type Workspace,
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
 import {
   DefinitionWriteError,
+  hashSchemaSet,
   isExportName,
   loadSchemaDirectory,
   readSetupText,
+  type SchemaSet,
   setupModel,
   setupPlacesOf,
   setupText,
@@ -79,12 +87,37 @@ const inProgressOf = async (ctx: ApprovalsApiContext): Promise<InProgress[]> =>
 
 /** The workflows in `components/workflows/`, synced into the database: what the gate reads. */
 export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir?: string) {
-  const workflows = loadSchemaDirectory(schemaDir, { componentsDir }).set.workflows ?? []
-  return syncWorkflows(
+  const load = () => loadSchemaDirectory(schemaDir, { componentsDir }).set
+  const before = (await readAllWorkflows(db)).map((stored) => stored.workflow)
+  const report = await syncWorkflows(
     db,
-    workflows.map((workflow) => ({ workflow, version: workflowVersion(workflow) })),
+    (load().workflows ?? []).map((workflow) => ({ workflow, version: workflowVersion(workflow) })),
   )
+  await db.locks.withLock(Locks.Schema, async () => {
+    const [set, state] = [load(), await currentSchemaState(db)]
+    if (onlyWorkflowsChanged(set, before, state.hash))
+      await recordWorkflows(db, state, hashSchemaSet(set))
+  })
+  return report
 }
+
+/** The files' hash recorded, and the files the site was last synced from kept beside it. */
+async function recordWorkflows(db: Db, state: SchemaStateRow, now: string) {
+  const kept = await readOlderFiles(db)
+  const from = kept?.state === state.id && kept.now === state.hash ? kept.from : state.hash
+  await updateSchemaStateHash(db, state.id, now)
+  await keepOlderFiles(db, from && from !== now ? { state: state.id, from, now } : undefined)
+}
+
+/**
+ * Story 1224: whether the files are those the database was synced from but for their workflows.
+ * Another change in them is left for the next start to find.
+ */
+export const onlyWorkflowsChanged = (
+  set: SchemaSet,
+  before: readonly SchemaWorkflow[],
+  stored: string | null,
+): boolean => stored !== null && hashSchemaSet({ ...set, workflows: [...before] }) === stored
 
 /** Story 687: turning workflows off and on, over Main's files and requests. */
 export function workflowsSwitchFor(place: {

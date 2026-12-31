@@ -702,7 +702,12 @@ const cultureOf = (field: string) =>
  * Story 793: what a change does to whether a page here is live, each language by itself. A
  * page or language it carries that was not live there never changes one that is live here.
  */
-export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
+export function liveOn(
+  page: ChangeBundlePage,
+  now: DocumentAggregate,
+  /** Stories 1203 and 1207: how one made in the same workspace is to go live with it. */
+  made?: Awaited<ReturnType<DocumentRepository['workspaceLiveness']>>,
+) {
   const after = page.after as ChangePageState
   const none = {
     kept: false,
@@ -715,12 +720,16 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   const goes = after.published && !page.draft
   const was = page.before?.published === true
   const here = stateOf(now)
+  const isLive = made?.live ?? here.published
+  const goesLive = made
+    ? new Set(made.cultures.flatMap((c) => (c.live ? [c.culture.toLowerCase()] : [])))
+    : liveIn(here)
   if (!goes) {
     // Taken down by the change, it comes down with what the change leaves.
-    if (here.published && was && !page.draft) return { ...none, off: null }
-    if (!here.published) return none
+    if (isLive && was && !page.draft) return { ...none, off: null }
+    if (!isLive) return none
     // Story 1044: what isn't live in either is the change's; the rest stays as it is here.
-    const [there, before, live] = [liveIn(after), liveIn(page.before), liveIn(here)]
+    const [there, before, live] = [liveIn(after), liveIn(page.before), goesLive]
     const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
     const languages = Object.keys(after.names ?? {})
     const off = languages.filter((culture) => {
@@ -754,7 +763,7 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
       if (!liveThere.has(c)) arrives.push(culture)
     } else if (liveThere.has(c)) {
       if (!liveHere.has(c) && !wasThere.has(c)) back.push(culture)
-    } else if (liveHere.has(c)) {
+    } else if (goesLive.has(c)) {
       if (wasThere.has(c)) off.push(culture)
       else keep.add(c)
     }
@@ -2945,7 +2954,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
-      const job = stagingJob(workspace, change, madeHere, principal)
+      const job = stagingJob(workspace, change, madeHere, principal, linked)
       const ordered =
         change.kind === 'site'
           ? [
@@ -3497,6 +3506,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     change: ChangeBundle,
     madeHere: Set<string>,
     person: Principal,
+    /** What it takes was weighed against this workspace, so nothing of it is left behind. */
+    linked: boolean,
   ) {
     const settled = new ReadAhead()
     const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
@@ -3535,6 +3546,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const keptBack = new Set<string>()
     const job = {
       person,
+      linked,
       settled,
       keptBack,
       notLive,
@@ -3990,7 +4002,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const fields of [nowFields, beforeFields]) fields.delete('@name')
     const drafted = fieldsOf(page.draftAfter ?? null)
     const taken = new Map<string, unknown>()
-    const live = liveOn(page, now)
+    const madeHere = own?.workspaceId === workspace.id
+    const live = liveOn(
+      page,
+      now,
+      madeHere && !job.linked && isPublished(page.kind)
+        ? await here.workspaceLiveness(page.key)
+        : undefined,
+    )
     let kept = 0
     const goesUp = after.published && !page.draft
     const published = page.publishes?.cultures
@@ -4101,7 +4120,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     if (!isPublished(page.kind)) return
-    const madeHere = own?.workspaceId === workspace.id
     // Story 593: published by the change and nothing else, as an approval publishes: what
     // is here is published, when it is what the change published.
     const goes = after.published && !page.draft
@@ -4137,8 +4155,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 411: unpublished by the change, and published here, it is unpublished here too.
     if (live.off !== undefined)
       await doing('unpublish', async () => {
+        // Brought back by a change before this one, it is published in the workspace too.
+        if (!madeHere || now.published) await here.unpublish(page.key, live.off ?? null)
         if (madeHere) await here.arrivesDown(page.key, live.off)
-        else await here.unpublish(page.key, live.off ?? null)
       })
     if (live.arrives.length > 0) await here.arrivesDown(page.key, live.arrives)
     if (!now.published && (await here.workspaceLiveness(page.key))?.live === false) job.down(page)
