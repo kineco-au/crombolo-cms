@@ -72,7 +72,7 @@ point at `docs/stories/`.
 
 - **A workspace's *Publish* is beside its name, on every screen (1115).** Under Pages, Components, Media, Library and Translation, the workspace's name is followed by how many changes it holds and *Publish*, with *Publish…* and *Schedule…* beneath it, or *Send for approval* where a workflow covers it.
   Each opens the workspace's *Scheduling*. The buttons at the bottom of a page are about that page alone.
-  - After a save in a workspace, of a page, media, a type or anything else it holds, one message says *Saved to* and its name, with *Publish…*.
+  - After a save in a workspace, of a page, media, a type or anything else it holds, one message says *Saved to* and its name, with *Publish…*, or *Send for approval* where a workflow covers the workspace.
   - A scheduled workspace shows its time beside its name. *Change times*, *Unschedule* and *Settle* are in *Scheduling*, and no longer icons beside the name.
 
   No migration and no new command. `docs/workspaces.md`, "In the back office".
@@ -138,6 +138,10 @@ point at `docs/stories/`.
   Migration 185, `AddPublishRequests`, adds columns to `workspace_request`, a table of the groups each person left out, and rewrites nothing. `docs/workspaces.md`, "Request to publish", and `docs/permissions.md`.
 
   *Upgrading:* a server of 0.117.0 beside this one shows a request as waiting for approval with nobody asked. It neither publishes nor ends it.
+
+- **A writer's Inbox and pages ask only for what they may see (1217).** Opening them asked for form entries and for a type's files too, and the browser's console showed each refused. Nothing on the screens changes.
+
+  No migration and no new command. *Upgrading:* nothing to do.
 
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.

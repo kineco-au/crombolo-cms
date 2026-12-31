@@ -2740,7 +2740,8 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     and there is no button. Its time is changed or taken away in *Scheduling*. One not published at
     its time has *Publish* again.
 - **The message after a save** in a workspace, of any kind, is one: "Saved to <workspace>", with
-  *Publish…*, which leads to its *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
+  *Publish…*, or *Send for approval* where a workflow covers the workspace, which leads to its
+  *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
   else.
 - **Workspaces, the last place in the menu** (`section/content/workspaces`): the
   sidebar lists Main and every workspace the person can see, the one the tab is in marked

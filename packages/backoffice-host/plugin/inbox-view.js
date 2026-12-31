@@ -5,6 +5,7 @@
  */
 import { base as root } from './api.js'
 import './callout.js'
+import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { CREATE_WORKFLOW, designerHref, EDIT_WORKFLOWS, NO_WORKFLOWS } from './approvals-words.js'
@@ -30,12 +31,14 @@ import {
 } from './inbox-model.js'
 import { tellProblem } from './live-reads.js'
 import { liveSiteState } from './live-site.js'
-import { currentSide } from './sides.js'
+import { currentSide, holds } from './sides.js'
 import { approvalsActive } from './workflow-client.js'
 import './inbox-entries-table.js'
 import './inbox-item.js'
 import './received-files-view.js'
 import { personOf } from './person.js'
+
+const READ_ENTRIES = 'Crombolo.FormEntry.Read'
 
 const STATES = [
   ['', 'Any state'],
@@ -67,6 +70,19 @@ export default class CromboloInboxElement extends UmbLitElement {
 
   #side = currentSide()
   #reads = 0
+  #mayReadEntries = false
+
+  constructor() {
+    super()
+    this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
+      this.observe(user?.currentUser, (person) => {
+        const may = holds(person)(READ_ENTRIES)
+        if (may === this.#mayReadEntries) return
+        this.#mayReadEntries = may
+        void this.#aboutEntries()
+      })
+    })
+  }
 
   connectedCallback() {
     super.connectedCallback()
@@ -84,14 +100,19 @@ export default class CromboloInboxElement extends UmbLitElement {
     window.removeEventListener('popstate', this.#follow)
   }
 
-  /** What the filters offer and whether workflows are set up: a read that fails leaves it out. */
-  async #about() {
-    const [overview, active] = await Promise.all([
-      entriesOverview(this.#side).catch(() => undefined),
-      this.#side === 'live' ? undefined : approvalsActive().catch(() => undefined),
-    ])
+  /** What the entries' filters offer, asked only for whoever may read them: a read that fails leaves it out. */
+  async #aboutEntries() {
+    const overview = this.#mayReadEntries
+      ? await entriesOverview(this.#side).catch(() => undefined)
+      : undefined
     this._forms = overview?.forms ?? []
     this._manage = overview?.access?.manage === true
+  }
+
+  /** Whether workflows are set up: a read that fails leaves it out. */
+  async #about() {
+    const active =
+      this.#side === 'live' ? undefined : await approvalsActive().catch(() => undefined)
     this._workflows = active?.ok ? active : undefined
   }
 

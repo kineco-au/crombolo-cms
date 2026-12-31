@@ -333,6 +333,8 @@ export function applyTypeTabs(extensionRegistry) {
   })
 }
 
+const COMPONENTS = 'Crombolo.Section.Types'
+
 /** Where a page's "Edit template" opens its type's template. */
 export const templateHref = (typeKey) =>
   `section/content/structure/workspace/document-type/edit/${typeKey}/view/template`
@@ -350,11 +352,12 @@ export const settingsKind = (files) => KIND_SHOWN[files?.kind]
 
 /**
  * The fork's seams: "Edit template" on a page's Info, for those who may change the
- * template, and the kind a type's Settings shows it as.
+ * template, asked of nobody who may not open the types (story 1217), and the kind a type's
+ * Settings shows it as.
  */
-export const TYPE_TEMPLATE_HOOKS = {
+export const typeTemplateHooks = (mayOpenTypes) => ({
   async typeTemplateHref(typeKey) {
-    if (!typeKey) return undefined
+    if (!typeKey || !(await mayOpenTypes())) return undefined
     const { typeFiles } = await import('./types-client.js')
     const files = await typeFiles(typeKey)
     return files?.editable?.template ? templateHref(typeKey) : undefined
@@ -367,10 +370,27 @@ export const TYPE_TEMPLATE_HOOKS = {
     const { typeFiles } = await import('./types-client.js')
     return settingsKind(await typeFiles(typeKey))
   },
-}
+})
 
-export const onInit = async (_host, extensionRegistry) => {
+export const onInit = async (host, extensionRegistry) => {
   applyTypeTabs(extensionRegistry)
-  const { umbCromboloHooks } = await import('@umbraco-cms/backoffice/extension-registry')
-  Object.assign(umbCromboloHooks, TYPE_TEMPLATE_HOOKS)
+  const [{ umbCromboloHooks }, { UMB_CURRENT_USER_CONTEXT }] = await Promise.all([
+    import('@umbraco-cms/backoffice/extension-registry'),
+    import('@umbraco-cms/backoffice/current-user'),
+  ])
+  const person = new Promise((resolve) => {
+    host.consumeContext(UMB_CURRENT_USER_CONTEXT, (context) => {
+      host.observe(
+        context?.currentUser,
+        (user) => {
+          if (user) resolve(user)
+        },
+        'cromboloTypeTemplates',
+      )
+    })
+  })
+  Object.assign(
+    umbCromboloHooks,
+    typeTemplateHooks(async () => (await person).allowedSections?.includes(COMPONENTS) === true),
+  )
 }

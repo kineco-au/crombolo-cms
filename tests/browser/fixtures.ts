@@ -549,3 +549,23 @@ export const workspaceControl = (page: Page, name: string) =>
 /** A tree row by its name: one that holds things is named with their count after it (story 275). */
 export const treeRow = (name: string): string =>
   `uui-menu-item:is([label="${name}"], [label^="${name} "])`
+
+/** Someone in the built-in group with this alias. */
+export async function someoneIn(page: Page, alias: string, name: string) {
+  const { items } = (await (
+    await page.request.get(`/crombolo/management/api/v1/user-group?take=100`)
+  ).json()) as {
+    items: Array<{ id: string; alias: string }>
+  }
+  const group = items.find((g) => g.alias === alias) as { id: string }
+  const email = `${Math.random().toString(36).slice(2, 9)}@example.com`
+  const created = await page.request.post(`/crombolo/management/api/v1/user`, {
+    data: { kind: 'Default', email, userName: email, name, userGroupIds: [group] },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+  const key = created.headers()['umb-generated-resource'] as string
+  const { resetPassword } = (await (
+    await page.request.post(`/crombolo/management/api/v1/user/${key}/reset-password`)
+  ).json()) as { resetPassword: string }
+  return { login: email, password: resetPassword }
+}

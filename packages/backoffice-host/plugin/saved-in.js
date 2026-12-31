@@ -1,8 +1,9 @@
 /**
  * Story 792: the back office's own toast, "Saved to <workspace>", in place of "Document saved"
- * and its like. *Publish…*, or *Request to publish…* (story 1211), leads to the workspace's
- * *Scheduling* (story 1115); where the change was made in Main and this tab stays there, *Open* opens the item in the workspace, in a tab of
- * its own (`saved-in-model.js`). Installed by `workspaces.js`.
+ * and its like. *Publish…*, *Request to publish…* (story 1211) or *Send for approval* leads to the
+ * workspace's *Scheduling* (story 1115); where the change was made in Main and this tab stays
+ * there, *Open* opens the item in the workspace, in a tab of its own (`saved-in-model.js`).
+ * Installed by `workspaces.js`.
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
@@ -18,7 +19,7 @@ import {
 import { currentSide } from './sides.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { currentWorkspace, readAlone, tabWorkspace } from './workspace-client.js'
-import { showScheduling } from './workspaces-state.js'
+import { showWorkspace } from './workspaces-state.js'
 
 export class CromboloSavedInElement extends LitElement {
   static properties = { data: { attribute: false }, _publish: { state: true } }
@@ -42,8 +43,8 @@ export class CromboloSavedInElement extends LitElement {
           ? html`<a href=${this.data.href} target="_blank" rel="noopener">${SAVED_IN_WORDS.open}</a>`
           : this._publish
             ? html`<uui-button
-                label=${this._publish}
-                @click=${() => showScheduling(this.data.key)}
+                label=${this._publish.label}
+                @click=${() => showWorkspace(this.data.key, this._publish.view)}
               ></uui-button>`
             : nothing
       }

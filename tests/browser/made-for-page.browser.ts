@@ -11,6 +11,7 @@ import {
   settle,
   showInTree,
   signIn,
+  someoneIn,
   test,
   workspaceSwitch,
 } from './fixtures.ts'
@@ -157,29 +158,6 @@ test('the page’s menu in the tree has the same, and a workspace that changes i
   await expect(inWorkspaces(page)).toHaveCount(0)
 })
 
-/** Someone in the built-in group with this alias. */
-async function someoneIn(page: Page, alias: string) {
-  const { items } = (await (await page.request.get(`${API}/user-group?take=100`)).json()) as {
-    items: Array<{ id: string; alias: string }>
-  }
-  const email = `${word()}@example.com`
-  const created = await page.request.post(`${API}/user`, {
-    data: {
-      kind: 'Default',
-      email,
-      userName: email,
-      name: `Maya ${word()}`,
-      userGroupIds: [{ id: items.find((group) => group.alias === alias)?.id }],
-    },
-  })
-  expect(created.status(), await created.text()).toBe(201)
-  const key = created.headers()['umb-generated-resource'] as string
-  const { resetPassword } = (await (
-    await page.request.post(`${API}/user/${key}/reset-password`)
-  ).json()) as { resetPassword: string }
-  return { login: email, password: resetPassword }
-}
-
 test('someone who may not publish a page requests it, and someone who may has the buttons as they were', async ({
   page,
   browser,
@@ -190,7 +168,7 @@ test('someone who may not publish a page requests it, and someone who may has th
   await signIn(page)
   const name = `Autumn offer ${word()}`
   const key = await publishedPage(page, name)
-  const writer = await someoneIn(page, 'writer')
+  const writer = await someoneIn(page, 'writer', `Maya ${word()}`)
   const maya = await (await browser.newContext()).newPage()
   diagnostics.attach(maya)
   await signIn(maya, writer)
