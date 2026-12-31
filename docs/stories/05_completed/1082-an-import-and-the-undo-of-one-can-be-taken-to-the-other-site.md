@@ -44,19 +44,36 @@ An import made before the files of changes were kept can't be carried whole; it 
 
 **Size:** S, not M, if the third is as small as it looks.
 
-**Three more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same, so they were there. They are on the waiting list and not traced:
+**Three more, found 2026-12-31** from twenty minutes of random sequences on each database, on the code of `1098`. The code before `1098` does the same, so they were there. The first two pass here and are kept; the third doesn't:
 
 - **Seed 341259493,** media: `Main: import Before`, `Main: bin Before`, `Main: the days pass`, `Main: import Within`. What is imported again isn't on the second site.
 - **Seed 341265676,** media: `one workspace: delete Below`, `Main: import Below`, `one workspace: go live`, `Main: import Above`. It stays in the second's bin.
-- **Seed 341260014,** pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. It is out of the bin on the second site alone. It may be `1078`'s: whoever traces it says which.
+- **Seed 341260014,** pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. It is `1078`'s, and on its list: Main's undo puts back *Deep* alone, as a workspace has the imported pages by then, and on the second site they were binned with *Deep* and come out with it.
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] The undo of an import is taken as any change is. What can't go with it is named, and the rest goes.
-- [ ] What an import makes again comes out of the other site's bin.
-- [ ] Each sequence kept for these passes and is off the list, and stays as a test.
-- [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
-- [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
-- [ ] The pairs and sequences undo the files of an import too, and a file saved between an import and its undo joins them (from `1139`).
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing. The refusal of an undo still being finished has a test written with it.
+- [x] The undo of an import is taken as any change is. What can't go with it is named, and the rest goes.
+- [x] What an import makes again comes out of the other site's bin.
+- [x] Each sequence kept for these passes and is off the list, and stays as a test.
+- [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
+- [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [x] The pairs and sequences undo the files of an import too, and a file saved between an import and its undo joins them (from `1139`).
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What failed first,** on SQLite and Postgres: the kept sequences, once the harness undid an import as `crombolo site revert` does. The other site answered that it held the undo, and the second import, already. The refusal, and a file saved in between, have tests written with the change.
+
+**The cause of the first and the third was one.** The undo of an import, and another import of the same bundle, were recorded with the bundle's id and no key of their own, so all three were one change to the other site.
+
+- `TransferRunRepository.start` gives such a run its own key: an undo of a `bundle` or `replace` run, and an import of a bundle that was imported here before. A run that is expected, or of members and users alone, is as it was.
+- `travellingKey` (`packages/data/src/repositories/changes.ts`) reads an undo that has none by its own id, so one recorded by an earlier release can be sent too, with no migration. A second import that an earlier release recorded can't be told from the first, and is still held as it.
+- `asNeeded` names the bundle, not the second import, in what a later change depends on: the other site may have imported it itself.
+- Reporting the bundle's id as served covers every import of it (`served-changes.ts`, `served-schema.ts`), as before.
+- An undo still being finished is refused with `409 undo-not-finished`; the conformance check takes the new code.
+- **The Library folder** went with step 5 of `1078`, built on this branch as commits of its own.
+
+**Pairs and sequences.** The random sequences have three more things to do, on the mixed site: import a file with files in it, save a file it wrote, and save another. The import and each save, in Main and from a workspace, with the import undone after, are four kept sequences. The table of pairs is of pages, media and the Library, and has no file; its undo of an import is the command's now. These are no operations of the product: none is added, and no command.
+
+Tests: `tests/import-undone-carried.test.ts`, the kept sequences, and three rows of `tests/second-site.test.ts`.

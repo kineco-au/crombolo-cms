@@ -44,6 +44,7 @@ const THIRD: Bytes = new Uint8Array([...PNG, 3])
 const LOGO = 'images/logo.png'
 const NEW = 'files/new.pdf'
 const OLD = 'fonts/old.woff2'
+const KEPT = 'bundles/crm-1.0.0.tgz'
 const API = `${BACKOFFICE}/crombolo/api`
 
 const put = (site: DeployingSite, path: string, bytes: Uint8Array) => {
@@ -153,7 +154,27 @@ async function madeThere() {
   return { waiting, recorded, whole, asked }
 }
 
+/** A change of a file of the site's code that isn't text, alone and with its bytes in it (story 1259). */
+async function codeMadeThere() {
+  const site = await begun()
+  const made = await site.h.post(`${API}/workspaces`, { name: 'Code' })
+  const { key } = (await made.json()) as { key: string }
+  const at = `${API}/workspaces/${key}/site-files?path=${KEPT}`
+  await site.ok(await site.h.call(at, { method: 'PUT', body: SECOND }))
+  const taken = async (path: string) =>
+    new Uint8Array(await (await site.ok(await remote(site.h, 'GET', path))).arrayBuffer())
+  expect(await taken(`changes/files/${sha256(SECOND)}?workspace=${key}`)).toEqual(SECOND)
+  const out = {
+    alone: await taken(`workspaces/${key}/change`),
+    whole: await taken(`workspaces/${key}/change?files=true`),
+  }
+  cleanup.pop()
+  await site.close()
+  return out
+}
+
 const there = await madeThere()
+const code = await codeMadeThere()
 
 describe(`public files moved with their change (${dialectUnderTest})`, () => {
   test('a change names them, and has their bytes in it only where it is asked to', () => {
@@ -250,6 +271,16 @@ describe(`public files moved with their change (${dialectUnderTest})`, () => {
     expect((await said(changed)).detail).toContain('are not the ones it names')
     await site.ok(await change(site.h, there.whole))
     expect(await lacking(site.h, publicFilesOf(packedChange(there.whole)))).toEqual([])
+  })
+
+  test('a file of the site’s code that isn’t text goes the same way, and is asked for by its path', async () => {
+    const site = await begun()
+    const early = await change(site.h, code.alone)
+    expect(early.status).toBe(409)
+    expect(await said(early)).toMatchObject({ code: 'files-missing', items: [`site/${KEPT}`] })
+    await site.ok(await change(site.h, code.whole, 'accept=file-added'))
+    expect(new Uint8Array(readFileSync(join(site.root, KEPT)))).toEqual(SECOND)
+    expect(await lacking(site.h, publicFilesOf(packedChange(code.alone)))).toEqual([])
   })
 
   test('more than the site takes is refused before anything is staged, naming the setting', async () => {

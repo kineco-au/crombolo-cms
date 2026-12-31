@@ -86,7 +86,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - [x] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*. (`site-code-in-change`, `one-set-of-permissions`)
 - [x] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`. (`site-code-in-change`, `site-deploy-packages-cli`)
 - [x] An undo installs an extension's own folder again as well as the site's. (`all-site-code-in-change`)
-- [x] What decision 1 adds is held and published the same way. (`all-site-code-in-change`; files that aren't text wait for `1259`)
+- [x] What decision 1 adds is held and published the same way. (`all-site-code-in-change`; files that aren't text are `1259`'s)
 - [x] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file. (`code-from-host`: an import, a deploy, a workspace pushed, a change sent, a workspace's file, and one held from before)
 - [x] Several servers without a shared folder: as decision 2 says, with a test. (`servers-without-a-shared-folder`, `site-deploy-cli`)
 - [x] The pairs and sequences of `938` publish and undo a change with a start-up file in it. (`operation-pairs-types-workspace`, `operation-sequences`)
@@ -138,7 +138,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
   - *The same look before the files are compared with the site's list* is needed there, not only at a start: a second server in the folder would otherwise record the old files as changed by hand. It costs the same millisecond.
   - A server that ran this release's code from before the note leaves none. No release has that code, so an upgrade has no step for it.
 - **A change from another site that takes a start-up file away** took it as nothing to do: a workspace was thought to have no such file. It is read from Main now (`change-transfer.ts`).
-- **A package kept in the site** (`bundles/*.tgz`, named with `file:`) isn't text, so no change holds it yet. Where `package.json` names one the site doesn't have, the trial refuses the publish, a deploy's too, until `1259` holds such files. In 0.117.0 the deploy wrote it.
+- **A package kept in the site** (`bundles/*.tgz`, named with `file:`) isn't text, so `1259` holds it. Until then, where `package.json` names one the site doesn't have, the trial refuses the publish, a deploy's too, as nothing held the file. In 0.117.0 the deploy wrote it.
 - **`node_modules`** keeps what nothing asks for any more after an undo, as `bun install` leaves it.
 
 *What the tests written first showed:* a publish of new packages wrote the files and installed nothing, and its undo too; an import left `package.json` and `src/` out and named them; the undo of a route, taken to a second site, left the route there; a deploy went on to restart a site whose packages weren't installed.

@@ -4,7 +4,7 @@
  * clashes the update view asks about): a page by field, a file by block of lines. Pure.
  * docs/workspaces.md.
  */
-import { isPublicFileKey, readPublicLine, sameValue, threeWay } from '@crombolo/core'
+import { heldAsBytes, isPublicFileKey, readPublicLine, sameValue, threeWay } from '@crombolo/core'
 import { type MergeField, shownAs } from '@crombolo/data'
 import { diff3Merge, diffIndices } from 'node-diff3'
 import { inWords } from './upload-limit.ts'
@@ -107,12 +107,16 @@ export function fileCards(theirs: string | null, mine: string | null): UpdateCar
 
 const publicWords = (text: string): string => {
   const bytes = readPublicLine(`${text.trimEnd()}\n`)
-  return bytes ? `${inWords(bytes.size)} (${bytes.sha256.slice(0, 8)})` : 'No file'
+  if (bytes) return `${inWords(bytes.size)} (${bytes.sha256.slice(0, 8)})`
+  return text.trim() === '' ? 'No file' : 'A text file'
 }
 
 /** A file's cards as they are shown: a public file by its size, with enough to tell two apart. */
 export const shownCards = (path: string, cards: readonly UpdateCard[]): UpdateCard[] =>
-  isPublicFileKey(path)
+  isPublicFileKey(path) ||
+  cards.some(({ theirs, mine }) =>
+    [theirs, mine].some((text) => heldAsBytes(path, `${text.trimEnd()}\n`)),
+  )
     ? cards.map((card) => ({
         ...card,
         field: 'File',
@@ -123,9 +127,9 @@ export const shownCards = (path: string, cards: readonly UpdateCard[]): UpdateCa
 
 type Region = ReturnType<typeof diff3Merge<string>>[number]
 
-/** Whether a file is answered whole: a side is not there, or `whole` asks for it. */
+/** Whether a file is answered whole: a side is not there or is held as bytes, or `whole` asks for it. */
 const isWhole = (base: string | null, mine: string | null, theirs: string | null, whole: boolean) =>
-  whole || base === null || mine === null || theirs === null
+  whole || [base, mine, theirs].some((text) => text === null || readPublicLine(text) !== undefined)
 
 /**
  * Three ways by line. `whole` makes the file one clash: a side not there, or a file whose

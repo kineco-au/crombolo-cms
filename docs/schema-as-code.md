@@ -155,12 +155,17 @@ export const subEditors = userGroup({
   administrator fills. A language the site does not have stops the sync, naming the group.
 - **Removing a file leaves the group,** as one made in Users, so taking a file
   away never takes its members' access away unannounced.
+- **`crombolo users groups` changes the file and the database together** (stories 251 and
+  1255): `new`, `update`, `export` and `remove` in the site's folder, or with `--profile` on a
+  hosted site, at once, for an administrator signed in as themselves. `remove` takes the group
+  away too, moving its people with `--move-users-to`. A hosted site's change is in its own files
+  only: bring it into the site's code, or the next deploy of older files puts the group back.
 - Bundles and site files carry `schema/user-groups/` with the rest of `schema/`.
 - **Over the remote, a group's file is an administrator's to bring** (story 482). A
   change, a schema edit or a bundle carrying one that is new, or differs from the site's,
   is taken only from an administrator signed in as themselves, never from CI or an API
-  client: the file sets what the group's members may do. A pipeline moves groups with the
-  site's own files, as a deploy or a whole-site push does.
+  client: the file sets what the group's members may do. A whole-site push to a site in use
+  leaves its groups as they are (story 1222).
 
 ## Definitions in TypeScript
 
@@ -899,6 +904,13 @@ is the one comparison. A pending property's name arrives in the editor as
 `Title (goes live in 2.1)` with the rule in its description — no client code
 — and publish validation, the published model and the create menu all consult
 the same flag.
+
+**A site can go to a lower version** (story 1261): a replace takes the package's files whatever their version, and the undo
+of an import can put the older ones back. What the site keeps would then wait for a version it was already at. So as a sync at the
+site's current state ends, and as one with nothing new does, every type and field marked with a state the site has gone back from
+is marked with the state it is at (`moveOvertakenMarkers`, `overtaken-states.ts`). A state only prepared by `upgrade check --fix`
+is not one the site was at, so what it made still waits, and so does what a file's `since` holds back. An older server beside a
+newer one is not affected: the newer's state is the last, so nothing is overtaken.
 
 Framework-shipped schema (the built-in data types) uses the same key compared
 against the framework version. `until` is the symmetric marker for the contract

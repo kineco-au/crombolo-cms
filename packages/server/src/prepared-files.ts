@@ -5,6 +5,7 @@
  */
 import {
   accessSync,
+  chmodSync,
   constants,
   existsSync,
   mkdirSync,
@@ -18,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, posix, relative, sep } from 'node:path'
-import { isPublicFileKey } from '@crombolo/core'
+import { heldAsBytes, isPublicFileKey } from '@crombolo/core'
 import {
   type Db,
   fileHash,
@@ -121,9 +122,10 @@ export function prepareFiles(
       })
       written.push({ file: join(folder, prepared), made })
       const beside = join(folder, prepared)
-      if (isPublicFileKey(change.key) && change.after !== null) {
+      if (change.after !== null && heldAsBytes(change.key, change.after)) {
         if (!ready?.putAt(change.key, change.after, beside))
           throw new Error('It was not made ready.')
+        if (there && !isPublicFileKey(change.key)) chmodSync(beside, there.mode & 0o777)
       } else
         writeFileSync(beside, change.after ?? '', {
           flag: 'wx',
@@ -248,6 +250,7 @@ function preparedIn(dirs: FilesDirs): Found[] {
  */
 export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
   sweepPublicReady(dirs.publicDir)
+  sweepPublicReady(fileAt(dirs, 'site/.crombolo'))
   const site = publishedRoots(dirs).find(({ prefix }) => prefix === 'site/')?.dir
   const note = site && foldersFile(site)
   if (preparedIn(dirs).length === 0 && !(note && existsSync(note))) return
@@ -265,8 +268,8 @@ export async function endPrepared(db: Db, dirs: FilesDirs): Promise<void> {
     const put: string[] = []
     // The folders made for several are counted by the first of them, so it goes last.
     for (const each of preparedIn(dirs).sort((a, b) => a.made - b.made)) {
-      // The site keeps no list of its public files, and one may be large, so neither is read.
-      const unread = isPublicFileKey(each.key)
+      // The site keeps no list of its public files or its own code, and one may be large, so none is read.
+      const unread = isPublicFileKey(each.key) || each.key.startsWith('site/')
       const next = nextForPrepared(
         { ...each, hash: unread ? '' : fileHash(readFileSync(each.file, 'utf8')) },
         {

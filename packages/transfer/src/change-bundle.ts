@@ -9,7 +9,13 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { isPublicFileKey, type MediaPolicy, type PublicBytes, readPublicLine } from '@crombolo/core'
+import {
+  heldAsBytes,
+  isPublicFileKey,
+  type MediaPolicy,
+  type PublicBytes,
+  readPublicLine,
+} from '@crombolo/core'
 import type { BundleAccess } from './model.ts'
 import { writeBundlePackage } from './package.ts'
 import { isPlainFilePath } from './paths.ts'
@@ -226,6 +232,12 @@ export interface ChangeBundle {
    * lacks them. Absent when there are none, and before 0.102.0.
    */
   folders?: ChangeFolder[]
+  /**
+   * Story 1078: the Library folders it put in the recycle bin, and those it took out of it, outermost
+   * first. Absent when there are none, and before 0.118.0, which left them out unsaid.
+   */
+  foldersBinned?: ChangeFolder[]
+  foldersRestored?: ChangeFolder[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */
@@ -273,16 +285,18 @@ export interface ChangePublicFile extends PublicBytes {
   path: string
 }
 
-/** The public files a change puts in place, with their bytes' SHA-256 and size. Pure. */
+/** The files held as bytes that a change puts in place, with their SHA-256 and size: public ones, and the site's code that isn't text. Pure. */
 export const publicFilesOf = (change: Pick<ChangeBundle, 'files'>): ChangePublicFile[] =>
   change.files.flatMap(({ path, after }) => {
-    const bytes = isPublicFileKey(path) && after !== null ? readPublicLine(after) : undefined
+    const bytes = after !== null && heldAsBytes(path, after) ? readPublicLine(after) : undefined
     return bytes ? [{ path, ...bytes }] : []
   })
 
-/** Whether a change adds, replaces or removes a public file, which raises its format. Pure. */
+/** Whether a change adds, replaces or removes a file held as bytes, which raises its format. Pure. */
 export const holdsPublicFiles = (change: Pick<ChangeBundle, 'files'>): boolean =>
-  change.files.some(({ path }) => isPublicFileKey(path))
+  change.files.some(({ path, before, after }) =>
+    [before, after].some((text) => heldAsBytes(path, text)),
+  )
 
 const formatOf = (change: ChangeBundle): number =>
   holdsPublicFiles(change)

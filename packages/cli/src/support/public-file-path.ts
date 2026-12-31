@@ -8,3 +8,12 @@ export function publicPathOf(file: string, given: string | undefined, siteDir: s
     ? basename(file)
     : inside.join('/')
 }
+
+/** The path a file of the site's code is put at: the one given, its own from the site's folder, or its name. Pure. */
+export function codePathOf(file: string, given: string | undefined, siteDir: string): string {
+  if (given !== undefined) return given.replace(/^(\.?\/)+/, '')
+  const inside = relative(siteDir, resolve(siteDir, file)).split(sep)
+  return inside[0] === '..' || /^[A-Za-z]:$/.test(inside[0] ?? '')
+    ? basename(file)
+    : inside.join('/')
+}

@@ -1465,6 +1465,27 @@ the signed-in person through the same rules.
   "lastSignIn": "2026-11-15T09:12:00.000Z", "failedLoginAttempts": 0 }
 ```
 
+With `user-group-edits` (story 1255), a group's definition with its file in `schema/user-groups/`, at once:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/user-groups` | `{ items }`: `{ alias, name, source, users }`, `source` `site` for one with a file and `back office` for one without |
+| `GET <api>/environments/{id}/user-groups/{alias}` | the group: its file's fields, `source`, `users`, `startsAt`, and `ownersKeptIn` `file` or `database` |
+| `POST <api>/environments/{id}/user-groups` `{ alias, name, description?, icon?, sections?, permissions?, languages?, dryRun? }` and where it starts | a new group; 201 |
+| `PATCH <api>/environments/{id}/user-groups/{alias}` as above with any of `{ name, description, icon, addSections, removeSections, addPermissions, removePermissions, allLanguages, addLanguages, removeLanguages }` | a change to its file and to where it starts, together |
+| `POST <api>/environments/{id}/user-groups/{alias}/export` `{ dryRun? }` | a file for a group made in the back office |
+| `DELETE <api>/environments/{id}/user-groups/{alias}` `{ moveUsersTo?, newOwner?, dryRun? }` | removes the group and its file; refused while people are in it and `moveUsersTo` names no group |
+
+- Each write answers `{ alias, name, key, changed, findings, group }`: what differs, what the
+  site's check said, and where the group starts now. A removal adds `users` and `movedTo`.
+- **Only an administrator signed in as themselves** writes one: anybody else, an API client and an
+  exchanged sign-in get 403 `groups-need-administrator`, and CI 403 `ci-cannot-change-people`.
+- **Everything that can refuse is asked first:** the languages, pages, folders and groups it names,
+  the check a schema edit gets, and the open workspaces of its people (409 as for a user). Where
+  somebody else changed the definitions meanwhile, the change is made on what they left.
+- A group with no file is refused a change to its definition and its removal, naming `export`. A
+  site whose groups are defined outside it refuses each.
+
 With `users-picture` (story 868):
 
 | | |
@@ -1954,7 +1975,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | --- | --- |
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with, its `state`, and its `workspace` where the reader may open it. `&state=open`, `scheduled` or `not-published`, offered as `change-states`, lists those not published yet that the reader may open ([changes](changes.md#from-begun-to-undone-story-1147)) |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
-| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
+| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 409 `undo-not-finished` for an undo still being finished (story 1082); 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492). It may list `foldersBinned` and `foldersRestored`, the Library folders it put in the recycle bin or took out of it (`key`, `kind`, `name`, `parentKey`); one that stays, as something else is in it, is named in `notes` (story 1078) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its publish will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). 403 `forbidden` to a member who may not open all it holds, the names in `items` (story 902). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | everything edited, moved, deleted or restored since `at` (ISO), as one change. `places: true` in it says that it holds the moves and deletions, or names them in `leftOut` (story 986); a release before 0.117.0 sends neither, and a site that receives such a change says so in `notes`. `before` says the languages live at `at`, and `leftOut` names an item whose languages then can't be told (story 1216). 403 `forbidden` to someone who may not open all of them, where they are or where they were, the names in `items` (story 908) |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
@@ -1977,6 +1998,8 @@ site of 0.117 goes on taking those.
 | `PUT <api>/environments/{id}/changes/files/{sha256}` | the bytes, streamed. 400 `hash-mismatch` where they are others, keeping nothing; 413 `too-large` |
 | `GET <api>/environments/{id}/changes/files/{sha256}` `?change=<id>` or `?workspace=<key>` | the bytes of a file that change or workspace holds; 400 `change-required` with neither, 404 where it holds none |
 
+- **Files of the site's code that aren't text** (story `1259`) go the same way: a change with one is format 4, `lacking` and `files-missing` name them by `site/<path>`, and its text in `change.json` is the line that
+  names its bytes. One the site has only in its folder, in no change yet, is sent.
 - **Who:** sending asks what `PUT changes?stage=true` does (level `content`, `Crombolo.Remote.ApplyChanges`), before any of the body is read. Fetching asks what taking that change or workspace does,
   so a hash alone gives nobody a file.
 - **The same three are at the Management API,** under `<backoffice>/crombolo/api/changes/files/…`, with a sign-in token.
@@ -2176,11 +2199,14 @@ names it, administrators included, and no group has it until someone gives it.
   to production by forgetting where they are. With nothing chosen and no
   `default`, a hosted-only command is refused, listing the profiles there are.
 - **A folder profile** on a single-site command runs the command as it would
-  run in that folder. A hosted-only command refuses one.
+  run in that folder, with the settings in that folder's `.env` and none of this
+  folder's (story 1264). What the shell itself sets holds for both. A hosted-only
+  command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder
-  to folder is an export applied here, checked and backed up; folder and
+  to folder is an export applied here, checked and backed up, refused where the two
+  keep their content in one database; folder and
   hosted is a push or a pull as above; hosted to hosted is a pull into a
   temporary folder, then a push from it, everything passing through this
   machine. The receiving site's own rules hold either way.

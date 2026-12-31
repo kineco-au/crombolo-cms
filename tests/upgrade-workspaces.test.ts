@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isOldLayoutKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
   connect,
@@ -279,6 +280,11 @@ describe(`a site whose list 0.92 took, converted on a copy (story 541, ${dialect
     expect([...(await files.files(workspace.id)).keys()]).toContain(CONVERTED_TYPE)
     expect(toml((await new SiteFileRepository(db).list()).keys())).toEqual([])
     expect(await recordedToml()).toEqual([])
+    // Nor the templates by component name, which a folder converted elsewhere lacks (story 1245).
+    const old = (paths: Iterable<string>) => [...paths].filter(isOldLayoutKey)
+    expect(old((await new SiteFileRepository(db).list()).keys())).toEqual([])
+    expect(old((await files.files(workspace.id)).keys())).toEqual([])
+    expect(await files.leftBehind()).toEqual([])
     // Opening another records nothing more.
     const changes = async () =>
       (await db.q.selectFrom('content_transfer_run').select('id').execute()).length
