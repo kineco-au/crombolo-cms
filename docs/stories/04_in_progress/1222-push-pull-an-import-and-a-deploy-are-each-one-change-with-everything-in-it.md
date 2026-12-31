@@ -22,7 +22,11 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 
 **Workflows and member types. Decided by the maintainer, 2026-12-31, and revised the same day:** a push, a pull, a replace and a deploy leave them as they are and say which of them differ, with the commands that set them. No change holds them: `540` and `674` stand. No command brings them from another site: one that did was proposed (`crombolo site bring`) and refused, "no to that - have specific member group and workflow commands". "Member group" is read here as member type, which is what was asked about; that reading is being checked with the maintainer. They are set by their own commands, on a hosted site too (`1256`).
 
-**User groups. Decided by the maintainer, 2026-12-31:** a push, a pull, a replace and a deploy never bring them, whoever asks. They are left as they are and named where they differ, with the commands that set them: "they can be set via CLI commands". A deploy brings them today, so the release notes say under *Upgrading* that it no longer does. What an ordinary change does with `schema/user-groups/*.ts` stays as it is.
+**User groups. Decided by the maintainer, 2026-12-31:** a push, a pull, a replace and a deploy never bring them, whoever asks. They are left as they are and named where they differ, with the commands that set them: "they can be set via CLI commands". What an ordinary change does with `schema/user-groups/*.ts` stays as it is.
+
+**The same for every import of a site package. Decided by the maintainer, 2026-12-31:** `site import`, `site apply`, `site import --replace` and `site deploy` all leave user groups and name the ones that differ, with the commands that set them. Today an administrator's import and deploy put them in the change. A change made in a workspace that holds a group's file stays as it is, for an administrator alone.
+
+For the release notes, under *Upgrading*: "A site package no longer brings user groups. `site import`, `site apply`, `site import --replace`, `site deploy`, `push` and `pull` leave the site's own as they are, and name those that differ. Set them with `crombolo users groups`, with `--profile` for a hosted site."
 
 - **In a site's own folder** the commands set all of a group: `crombolo users groups new`, `update` (name, description, icon, sections, permissions, languages, start places, shared fields, owners), `access`, `export` and `remove`.
 - **On a hosted site they don't yet:** `1255`, which this decision rests on.
@@ -138,7 +142,7 @@ The second and third rows are to be decided by the maintainer. People who host f
 - [ ] The change is made again from the file the site has, and needs approval again.
 - [ ] A push, a pull, a replace and a deploy leave workflows and member types, and name those that differ and the commands that set them.
 - [ ] A replace leaves a member type and a workflow the file lacks, and every field of a member type the file holds differently, with the values members have in it. `contentImport` names each that differs. A test for each.
-- [ ] A push, a pull, a replace and a deploy leave user groups, and name those that differ and the commands that set them. The release notes say it under *Upgrading*.
+- [ ] `push`, `pull`, `site import`, `site apply`, `site import --replace` and `site deploy` each leave user groups, whoever runs them, and name those that differ and the commands that set them: a test for each command. A change made in a workspace that holds a group's file is still taken from an administrator alone, with a test. The line under *Upgrading* is in the release notes.
 - [ ] Carried to another site, it takes away only what it names and what is below that.
 - [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
