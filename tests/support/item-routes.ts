@@ -137,6 +137,12 @@ export const WAYS: Way[] = [
       path: (id) => `${API}/recycle-bin/items/${id}${what}`,
     }),
   ),
+  // Where one of their own in the bin, `:binned`, would be restored to.
+  {
+    route: `${API}/recycle-bin/items/:key/restore`,
+    kinds: ['page', 'media', 'element'],
+    path: (id) => `${API}/recycle-bin/items/:binned/restore?to=${id}`,
+  },
   // It takes no id: it lists what they may open, and `Theirs` isn't in it.
   ...(
     [
