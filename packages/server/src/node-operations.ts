@@ -182,6 +182,11 @@ export interface NodeOperations {
   fileWinners(winners: () => FileWinners | undefined): void
 }
 
+export type PublishMade = Extract<WorkspaceMergeOutcome, { ok: true }>
+
+const warned = (outcome: PublishMade, more: readonly string[]): PublishMade =>
+  more.length > 0 ? { ...outcome, warnings: [...(outcome.warnings ?? []), ...more] } : outcome
+
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
 export interface WorkspaceMerging {
   preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
@@ -223,6 +228,8 @@ export interface WorkspaceMerging {
       origin?: Partial<ActorOrigin>
       /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
       told?: Principal | null
+      /** Story 1220: what follows it at once, before its packages are installed, which can take minutes. */
+      made?: (outcome: PublishMade) => Promise<void>
     },
   ): Promise<WorkspaceMergeOutcome>
   /** Story 1220: the packages these change, tried before they are published. */
@@ -1035,13 +1042,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
-      const more = [
-        ...(late ? [PUBLISHED_NOT_FINISHED] : []),
-        ...(tried?.changes ? await packagesSaid(db, options.config.siteDir, options.stopping) : []),
-      ]
-      return more.length > 0
-        ? { ...outcome, warnings: [...(outcome.warnings ?? []), ...more] }
-        : outcome
+      const made = warned(outcome, late ? [PUBLISHED_NOT_FINISHED] : [])
+      await run.made?.(made)
+      if (!tried?.changes) return made
+      return warned(made, await packagesSaid(db, options.config.siteDir, options.stopping))
     },
     async takeDown(tx, workspace, pages, by) {
       const inIt = createWorkspaceOperations(

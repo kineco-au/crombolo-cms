@@ -171,7 +171,7 @@ describe(`a scheduled publish that changes packages (${dialectUnderTest})`, () =
     for (const minutes of [40, 70])
       expect(await run(s, after(at, minutes))).toMatchObject({ published: [], failed: [] })
     release()
-    await until(() => published(s, first))
+    await until(async () => (await audited(s, 'First')) !== undefined)
     expect(await audited(s, 'First')).toContain('5 minutes late')
     await run(s, after(at, 71))
     await until(() => published(s, second))

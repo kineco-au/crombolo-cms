@@ -555,18 +555,19 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
 - **It is undone** by `crombolo revert <change>`, once published. `site revert` and `site runs` have only the imports written straight
   into Main: a new site's first content, and those of a release before 0.118.0. So `site revert --last` never undoes one of these.
 - **What is named once it is published** is the running servers that wait for a restart, as for `workspace publish`.
-- **The site's own code goes in the change** (story `1220`): `crombolo.config.ts`, and what is in `routes/`, `jobs/`, `middleware/`
-  and `handlers/`. A file that is the same here is not in it. Publishing it asks for *Install code on this site*, or an
-  administrator, and the site then waits for a restart.
-- **What an import puts in no change** is named and left out: `package.json`, the lockfile, server code in other folders, public
-  files, member types and workflows. The files are left out only until the rest of `1220`, and `1221`.
+- **The site's own code goes in the change** (story `1220`), all that a package carries: `crombolo.config.ts`, `package.json` and the
+  lockfile, those of each extension's folder, what is in `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json`
+  names in `crombolo.code`. A file that is the same here is not in it. Publishing it asks for *Install code on this site*, or an
+  administrator, installs the packages it changes ([`workspaces.md`](workspaces.md)), and the site then waits for a restart.
+- **What an import puts in no change** is named and left out: public files, files of the site's code that aren't text (a package
+  kept in `bundles/`, say), member types and workflows. The files are left out only until `1221`.
 - **Where the site installs nothing while it runs** (`runtimeInstalls` off), an import that goes into a workspace or a change is
   taken, with the code in it, as it is published there. A deploy is refused for the code it would install beside its change,
   naming those files.
 - **Where the host delivers the site's code** (`codeFromHost`), an import and a deploy leave all of it out and name each file that
   differs here, and a change sent from another site that holds some is refused before it is staged
   ([`bundles.md`](bundles.md#where-the-host-delivers-the-code)).
-- **`site deploy`** publishes its change at once, as whoever deploys, then writes what an import puts in no change and restarts. Where a
+- **`site deploy`** publishes its change at once, as whoever deploys, then writes the files an import puts in no change and restarts. Where a
   workflow covers it, or the publish is refused, the change waits, nothing is live or restarted, and it exits with an error that
   names the change. With a workspace named it goes into that and stops.
 - **A site before 0.118.0** has no `import-into-change` in its discovery. `site apply` and `site import` to it are refused, and

@@ -41,7 +41,9 @@ point at `docs/stories/`.
   - **Finish the upgrade on every server before you publish templates, types or stylesheets.** A server of 0.117 that shares the site's folder can't finish a publish that one of 0.118 was stopped in, and as it starts it may record the old files as a change made outside the back office.
   - What a server of 0.117 was stopped in is finished after the upgrade.
 
-- **A site's config and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put `crombolo.config.ts` and what is in `routes/`, `jobs/`, `middleware/` and `handlers/` in the change, with the pages. Publishing it puts them in place, and undoing it takes them back. `package.json`, the lockfile and server code in other folders are still left out and named.
+- **A site's config, packages and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put all the code a package of the site carries in the change, with the pages: `crombolo.config.ts`, `package.json` and the lockfile, those of each extension's folder, `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json` names in `crombolo.code`. Publishing it puts them in place, and undoing it takes them back. Files that aren't text are still left out and named.
+  - **A publish and an undo install the packages they change,** from the lockfile, in the site's folder and in each extension's. Before, they wrote `package.json` and installed nothing. If an install fails, the change stays published and the site tries again every minute: `crombolo status` and `crombolo health` say not to restart until it has worked, and `crombolo revert` takes the change back. A server that stopped halfway installs them as it is next started with `crombolo start`.
+  - **A deploy whose packages can't be installed publishes nothing.** Its change waits, with the reason. If they can't be installed after it is live, the site isn't restarted and the command ends as `refused` (8).
   - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
   - **More people may change a site's own code.** It was an administrator's alone in a workspace. Now whoever has *Install code on this site* can also put such a file into a workspace, publish it with the rights the publish itself asks, and undo it. An administrator can as before, without that permission. `docs/permissions.md`.
   - On a site that installs nothing while it runs (`CROMBOLO_RUNTIME_INSTALLS=false`), publishing or undoing a change to its packages is refused, with nothing written. It wrote the files before, and installed nothing. An import that goes into a workspace or a change is no longer refused there for the code it brings.
@@ -57,6 +59,7 @@ point at `docs/stories/`.
 
   *Upgrading:*
   - Until every server is on this release, and for a minute after the last one of the earlier release has stopped, publishing the site's own code is refused, and so is a deploy that changes any of it.
+  - **Don't run `bun install` after publishing a change to the packages:** the publish has. Where a script does, it does no harm.
   - Look at which groups have *Install code on this site*: their people can now change the site's own code from a workspace.
   - With `codeFromHost` turned on, a workspace that already holds one of these files can't be published until its change to them is undone there; the refusal names them. A change sent from another site, or a workspace pushed from one, that holds one is refused before it is staged, naming them: undo them in the workspace it comes from, and send it again.
 
@@ -281,7 +284,7 @@ point at `docs/stories/`.
   - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
-  - **Packages and public files go with a deploy.** `site apply` and `site import` no longer write `package.json`, the lockfile, server code outside `routes/`, `jobs/`, `middleware/` and `handlers/`, or public files: they name what they leave out. The config and those four folders are in the change (1220, above).
+  - **Public files go with a deploy.** `site apply` and `site import` no longer write them, or files of the site's code that aren't text: they name what they leave out. The rest of the site's code is in the change (1220, above).
   - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
   - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.

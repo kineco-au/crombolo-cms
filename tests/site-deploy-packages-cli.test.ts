@@ -83,6 +83,19 @@ describe(`packages in a deploy (${dialectUnderTest}, story 1220)`, () => {
     expect(readFileSync(join(site.root, 'package.json'), 'utf8')).toBe('{ "name": "site" }\n')
   }, 60_000)
 
+  test('beside a file that isn’t text, which is written with it', async () => {
+    const word = registry.package()
+    const json = JSON.stringify({ ...JSON.parse(word.json), crombolo: { code: ['src/**'] } })
+    writeFiles(laptop, { 'src/said.ts': 'export const said = 1\n' })
+    await Bun.write(join(laptop, 'src', 'said.bin'), new Uint8Array([0, 255, 254, 1]))
+    const ran = await deploy('beside', { ...word, json }, ['--no-restart'])
+    expect(ran.code, ran.out + ran.err).toBe(0)
+    const { change, runId } = JSON.parse(ran.out) as { change: string; runId: string }
+    expect([change, runId]).toEqual([expect.any(String), expect.any(String)])
+    expect(readFileSync(join(site.root, 'src', 'said.ts'), 'utf8')).toContain('said = 1')
+    expect([...readFileSync(join(site.root, 'src', 'said.bin'))]).toEqual([0, 255, 254, 1])
+  }, 60_000)
+
   test('that can’t be had once it is live leave the site as it runs', async () => {
     const word = registry.package()
     watching = atStopPoints((point) => {

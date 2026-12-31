@@ -58,12 +58,27 @@ const undo = async (id: string) => {
 }
 const installed = ({ name }: Word) =>
   existsSync(join(site.root, 'node_modules', name, 'package.json'))
+const published = async () =>
+  (
+    await site.h.server.db.q
+      .selectFrom('audit_entry')
+      .select('id')
+      .where('action', '=', 'Publish')
+      .execute()
+  ).length
 const unfinished = () => cutShort(site.h.server.db, site.h.server.config)
 
 describe(`the packages of a change (${dialectUnderTest})`, () => {
   test('are installed by its publish, and those before it by its undo', async () => {
     const [first, second] = [registry.package(), registry.package()]
+    let recorded = 0
+    watching = atStopPoints(async (point) => {
+      if (point === 'packages:install') recorded = await published()
+    })
     const one = await publish(first)
+    watching()
+    // An install takes minutes: who published is on record before it, whatever stops the server.
+    expect(recorded).toBe(1)
     expect(one.warnings).toEqual([WAITS])
     expect(installed(first)).toBe(true)
     expect(restartPending(site.root)).toBeDefined()
