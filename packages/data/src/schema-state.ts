@@ -306,3 +306,28 @@ async function lockCurrentState(db: Db): Promise<void> {
     .$call(rowLock(db, 'update'))
     .execute()
 }
+
+/** Where the files a site was last synced from are kept, once a workflow is changed on it. */
+export const OLDER_FILES = 'Crombolo.SchemaOlderFiles'
+
+/** Story 1224: the hash of those files, and the state and hash the change left. */
+export interface OlderFiles {
+  state: number
+  from: string
+  now: string
+}
+
+export async function readOlderFiles(db: Db): Promise<OlderFiles | undefined> {
+  const row = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', '=', OLDER_FILES)
+    .executeTakeFirst()
+  return row?.value ? (JSON.parse(String(row.value)) as OlderFiles) : undefined
+}
+
+/** Keeps them, or with none forgets them. */
+export async function keepOlderFiles(db: Db, kept: OlderFiles | undefined): Promise<void> {
+  if (kept) await putKeyValue(db, OLDER_FILES, JSON.stringify(kept))
+  else await db.q.deleteFrom('key_value').where('key', '=', OLDER_FILES).execute()
+}

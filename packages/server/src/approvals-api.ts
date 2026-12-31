@@ -15,9 +15,12 @@ import {
   ApprovalRepository,
   currentSchemaState,
   type Db,
+  keepOlderFiles,
   Locks,
   readAllWorkflows,
+  readOlderFiles,
   readWorkflowsSwitch,
+  type SchemaStateRow,
   syncWorkflows,
   UserGroupRepository,
   updateSchemaStateHash,
@@ -93,9 +96,17 @@ export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir
   await db.locks.withLock(Locks.Schema, async () => {
     const [set, state] = [load(), await currentSchemaState(db)]
     if (onlyWorkflowsChanged(set, before, state.hash))
-      await updateSchemaStateHash(db, state.id, hashSchemaSet(set))
+      await recordWorkflows(db, state, hashSchemaSet(set))
   })
   return report
+}
+
+/** The files' hash recorded, and the files the site was last synced from kept beside it. */
+async function recordWorkflows(db: Db, state: SchemaStateRow, now: string) {
+  const kept = await readOlderFiles(db)
+  const from = kept?.state === state.id && kept.now === state.hash ? kept.from : state.hash
+  await updateSchemaStateHash(db, state.id, now)
+  await keepOlderFiles(db, from && from !== now ? { state: state.id, from, now } : undefined)
 }
 
 /**

@@ -152,10 +152,17 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **A site in production starts again after a save** (story 1224): the hash of the site's
   definitions, which its workflows are part of, is recorded as one is saved, turned on or off
   or deleted (`syncWorkflowFiles`), so the next start finds nothing changed. Not where another
-  definition was changed by hand since: the start still refuses that without a new version. Files
-  from before the save, deployed at the same version and revision, are refused too, as for a
-  type or a language, so bring the workflow's file into the site's code before the next deploy.
-  With a new version and without that file, the workflow is removed.
+  definition was changed by hand since: the start still refuses that without a new version.
+- **Files from before the save start the site too,** deployed at the same version and revision, as
+  from CI. The workflow in Settings stands, or its deletion does, and what waits under it still
+  waits. The log warns at each such start, naming the file to bring into the site's code: a
+  deployment with a new version and without it removes the workflow. Bring it in before another
+  workflow is changed in Settings too, as a save there reads them all from the files.
+  Only the files the site was last synced from are taken so (`Crombolo.SchemaOlderFiles` in
+  `key_value`, `startsOnOlderFiles` in `packages/schema/src/older-files.ts`); any other are
+  refused. A start on the newer files, a restart of the site in place among them, forgets the older
+  ones, which are then refused as they are for a type or a language. Servers started together
+  read this one at a time, under the definitions' lock, and older files change nothing in it.
 - **Deleting one with requests waiting** raises, as it is saved, the finding a publish raised
   while workflows were a workspace's: `workflow-requests-withdrawn`, a `409` naming how many
   are withdrawn, until the delete accepts it (`{ accept: ['workflow-requests-withdrawn'] }`;

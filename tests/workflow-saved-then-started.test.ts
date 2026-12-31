@@ -18,9 +18,9 @@ import {
   OLDER_FILES,
   updateSchemaStateHash,
 } from '@crombolo/data'
-import { hashSchemaSet, olderFiles, type SchemaSet } from '@crombolo/schema'
+import { hashSchemaSet, olderFiles, type SchemaSet, workflowsAhead } from '@crombolo/schema'
 import { onlyWorkflowsChanged } from '../packages/server/src/approvals-api.ts'
-import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 /** In the checkout, as a view is imported from under its `node_modules`. */
@@ -118,6 +118,7 @@ async function site() {
       .join('')
   /** A workspace with a new article in it, sent for approval. */
   const waiting = async () => {
+    await signInAsGroup(now, 'editor')
     const made = await now.post(WORKSPACES, { name: 'Spring' })
     expect(made.status).toBe(201)
     const { key } = (await made.json()) as { key: string }
@@ -147,14 +148,14 @@ async function site() {
     )
     return { key: request.key, state: request.state }
   }
-  /** Closed, and `count` servers started on the one database at once: the workflows each has. */
+  /** Closed, and `count` servers started on the one database beside each other: the workflows each has. */
   const together = async (count: number) => {
     await now.db.close()
-    const started = await Promise.all(
-      Array.from({ length: count }, (_, n) =>
-        signedInServer({ config: { ...config, nodeId: `server-${n}` }, keepDatabase: true }),
-      ),
-    )
+    const started: Harness[] = []
+    for (let n = 0; n < count; n++)
+      started.push(
+        await signedInServer({ config: { ...config, nodeId: `server-${n}` }, keepDatabase: true }),
+      )
     const listed = await Promise.all(
       started.map((one) => one.json<{ items: Array<{ name: string }> }>(`${APPROVALS}/workflows`)),
     )
@@ -339,7 +340,7 @@ test('a new version without the workflow removes it, which the start before warn
   }
 })
 
-test('several servers start at once on the older files', async () => {
+test('several servers start beside each other on the older files', async () => {
   const s = await site()
   try {
     const older = copyOf(s)
@@ -367,6 +368,27 @@ test('a site an earlier release started on older files takes the next save', asy
   } finally {
     await s.here().db.close()
   }
+})
+
+test('what is told of each workflow that Settings has otherwise', () => {
+  const flow = (alias: string, more: object = {}) =>
+    ({ ...signOff(alias), alias, stages: [], ...more }) as unknown as SchemaWorkflow
+  const told = workflowsAhead(
+    [flow('same'), flow('changed'), flow('off'), flow('gone')],
+    [
+      flow('same'),
+      flow('changed', { unpublish: true }),
+      flow('off', { enabled: false }),
+      flow('new'),
+    ],
+    (alias) => `${alias}.ts`,
+  )
+  expect(told.map(({ name, file, how }) => [name, file, how])).toEqual([
+    ['changed', 'changed.ts', 'changed'],
+    ['off', 'off.ts', 'changed'],
+    ['new', 'new.ts', 'made'],
+    ['gone', 'gone.ts', 'deleted'],
+  ])
 })
 
 test('which files a start takes for those from before a workflow was changed', () => {

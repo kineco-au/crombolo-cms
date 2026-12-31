@@ -251,6 +251,15 @@ export async function syncSchemaDirectory(
   })
 }
 
+/** Story 1224: what the log says of a workflow that the files a site starts on are older than. */
+const OLDER_THAN_SETTINGS = {
+  made: "The workflow \"{name}\" was made in Settings and the site's files don't have it. It still applies. Bring {file} into the site's code: a deployment with a new version and without it removes the workflow.",
+  changed:
+    'The workflow "{name}" was changed in Settings and the site\'s files have it as it was. The one in Settings still applies. Bring {file} into the site\'s code: a deployment with a new version and the older file undoes the change.',
+  deleted:
+    "The workflow \"{name}\" was deleted in Settings and the site's files still have it. It doesn't apply. Take {file} out of the site's code: a deployment with a new version and the file brings the workflow back.",
+} as const
+
 export async function bootSchema(db: Db, config: CromboloConfig): Promise<SchemaBoot> {
   const nodeId = config.nodeId
   startedHere(config)
@@ -283,6 +292,8 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   }
   const report = await syncSchemaDirectory(db, config, node, { redirects: true })
   if (report.action === 'refused') throw new SchemaBootError(report)
+  for (const ahead of report.workflowsAhead ?? [])
+    logger('schema').warning(OLDER_THAN_SETTINGS[ahead.how], { ...ahead })
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const older = report.action === 'skipped-older'
