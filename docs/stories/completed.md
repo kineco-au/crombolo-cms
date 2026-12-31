@@ -950,6 +950,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | done | 1114, 1147 |
 | `1163` | Taking back a move or a deletion in a workspace leaves everything in its place (0.118.0) | should | S | done | 1159 |
 | `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | done | — |
+| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | done | 1116, 1148 |
 
 
 ### Epic T — Types and templates
