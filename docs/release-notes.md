@@ -14,6 +14,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **Media a workspace publishes is for who its folder says (1225).** A media folder can say who may see and change new files in it. A file uploaded straight into the folder got that setting; a file made in a workspace and published into it did not, and was open to whoever the folder itself is open to, which can be more people, visitors among them. It gets the setting now, as it is published. Two things beside it: somebody with only a workspace's share link is no longer served a file not yet published that its folder would close to the public; and media in a change from another site has the setting it had there, where it took the receiving folder's.
+  **Affected:** sites with a media folder that has a setting for new files, where files were published into it from a workspace, in 0.117.0 and before. No migration and no new command. A change from a 0.117.x site says no setting for its media, which is taken as an upload here. Who made a file isn't carried between sites: "only who made it" means nobody there until someone is set. `docs/rendering.md`, "Protected media".
+
+  *Upgrading:* files published before the upgrade are not changed. For each folder with a setting for new files, `crombolo media access show <folder>` and the files' own *Permissions* say who may see them; `crombolo media access set <file> --back-office-only` closes one.
+
 - **The recycle bin names and restores only what its reader may open (1223).** `crombolo recycle-bin list`, and `GET recycle-bin` of the remote protocol, named every deleted item, where it was and the deleted items it uses, to somebody who may open only part of the content; and such a person, with the right to restore, could restore one of them by its key. What the reader may not open is now left out and counted ("1 item you may not open"), a name in a path they may not open is `…`, and restoring one answers as if it weren't in the bin.
   **Affected:** sites where some editors may open only part of the content. Somebody who could restore an item by its key without being able to open it no longer can. No migration. An older `crombolo` ignores the count, and can call a bin empty when all in it is hidden: use the command of this release.
 

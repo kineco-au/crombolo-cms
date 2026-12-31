@@ -360,6 +360,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 | `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
+| `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 
 ### Epic J — Forms
 
