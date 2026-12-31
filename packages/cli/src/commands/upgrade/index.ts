@@ -21,6 +21,7 @@ export default class Upgrade extends BaseCommand {
   static override description = [
     'Re-checks first, and refuses while a finding is outstanding; `upgrade check --fix` resolves what it can early.',
     '--plan prints the DDL each pending migration would run, and changes nothing.',
+    'Last, drafts in Main are moved into a workspace of whoever saved them. Nothing goes live. One that cannot be moved is named, and stays in Main until a later try.',
     'Servers still running an older release are named. Before a step they cannot follow, each is told and answers the holding page (`seo set holdingPage`) until it is replaced; the upgrade waits only until each has said so or stopped.',
   ].join('\n\n')
   static override flags = {

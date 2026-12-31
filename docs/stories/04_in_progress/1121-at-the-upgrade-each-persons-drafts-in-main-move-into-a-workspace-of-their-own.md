@@ -54,3 +54,27 @@ A draft here is a newer version saved over a live page, or over any other item t
 - [ ] The trial of an upgraded site (`954`) has drafts of two people and of one who left.
 - [ ] No new `crombolo` command: `crombolo upgrade` does it, and `crombolo workspace list` shows them. No operation added, so nothing joins the pairs and sequences of `938`.
 - [ ] Release notes, heading *Upgrading*, and the migration listed.
+
+## Implementation
+
+The failing test (`tests/main-settled.test.ts`) could not load, as there was nothing to move a draft. Its first run against the move showed that a repository made with no schema state reads no values at all, so the comparisons before the commit had been of nothing: the move and the test now read at the
+site's own state, and the test fails where an item has no values.
+
+- **Room:** migration 184, `AddMovedFromMain` (`packages/data/src/schema/moved-from-main.ts`), adds `workspace.moved_from_main`: `{ what, who, whose, told }`.
+- **The move:** `settleMain` (`packages/server/src/main-settled.ts`), over `packages/data/src/repositories/main-drafts.ts`, which reads a draft, writes what is live as Main's newest version, and saves the draft in a workspace. Each value live is written again for each state of the site's types it has a row for,
+  so a server on an earlier one doesn't begin to serve the draft.
+- **Held to what was:** before each item commits, what is live, the workspace's copy, each other workspace's conflicts and what one had agreed to publish are compared with what they were. One that differs undoes the item, which is left with its reason.
+- **Run** by `crombolo upgrade`, also where nothing else is pending; by the jobs timer (`mainSettler`), which waits while `olderServers` has any and stops once a run finds nothing; and for a site's first content (`installBundleContent`, `serve.ts`).
+- **Told:** `GET` and `POST workspaces/moved`, and `workspace-moved.js`. A workspace's changes have `draftOf`, shown beside where the item is.
+- **Counted:** `draftsToMove`, in `upgrade check`, `--plan` and their JSON.
+
+`docs/workspaces.md`, "Drafts moved at the upgrade".
+
+**Chosen while building:**
+
+- **A draft that says what is live** needs no workspace: Main is settled, and nobody is told.
+- **Whose it is** is asked of the last save, not of a later publish of another language.
+- **A second workspace** is opened for someone whose first already has the item, has been sent, scheduled or handed over, or has types of its own.
+- **An item with a time to be published in Main** is left, draft and all. Until `1122` moves the times, such an item still has a draft in Main after the upgrade.
+- **The site with no administrator yet** keeps the drafts of people who have left in Main until there is one: the timer goes on trying.
+- **The message counts *items*** where a workspace holds more than pages, and *pages* as drawn otherwise.

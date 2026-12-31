@@ -361,7 +361,23 @@ describe(`a workspace open over a draft in Main (${dialectUnderTest}, story 1121
     const db = s.db
     const page = await s.page('policy', 'Terms')
     await save(s, page, s.admin, { name: 'Terms', body: 'Terms first', more: 'draft' })
-    const key = await s.workspace('Legal terms', [[page, 'Terms sale']])
+    const key = await s.workspace('Legal terms', [])
+    await s.ok(
+      await s.call(
+        s.people.editor,
+        'PUT',
+        `${V1}/document/${page}`,
+        {
+          template: null,
+          values: [
+            { alias: 'body', culture: null, segment: null, value: 'Terms sale' },
+            { alias: 'more', culture: null, segment: null, value: 'draft' },
+          ],
+          variants: [{ culture: null, segment: null, name: 'Terms' }],
+        },
+        key,
+      ),
+    )
     await s.send(key)
     await s.approve(s.people.legal, key, { hold: true })
     const approved = async () => (await s.viewOf(key)).approvedAt

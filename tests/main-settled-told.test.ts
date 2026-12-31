@@ -111,11 +111,12 @@ describe(`drafts moved out of Main (${dialectUnderTest}, story 1121)`, () => {
     try {
       const bundle = join(dir, 'site.tgz')
       await exportSite(from.db, from.admin.server.config, { out: bundle, drafts: true })
-      const s = await site()
+      const s = await site({ sqliteFile: 'site.sqlite' })
       const { runId, problems } = await contentImport(s.admin.server.config, {
         bundle,
         replace: 'replace',
         firstContent: true,
+        publish: true,
         backupTaken: true,
       })
       expect(runId, problems.join()).toBeTruthy()
