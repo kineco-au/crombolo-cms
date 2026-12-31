@@ -430,6 +430,7 @@ point at `docs/stories/`.
 - **A field renamed in an upgrade keeps its old name for the servers still running** (story `1127`), also where the new files
   use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
   because a renamed one took its name is now reported.
+- **A page still used in Main isn’t staged for deletion (1213).** Where another site’s change deleted a page, media item or Library item, a use of it in Main was missed if a short value held its key without dashes, and on Postgres if the key was in upper case, in Main or in a workspace. The deletion was then staged as if nothing used it. Every form is now found, and the change says what still uses the item.
 
 ## v0.117.1 — 2026-12-31
 

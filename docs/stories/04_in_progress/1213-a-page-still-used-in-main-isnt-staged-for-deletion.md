@@ -23,7 +23,24 @@ No operation is added.
 
 ## Acceptance criteria
 
-- [ ] A page used in Main is found by its key in either form, in a short value and a long one, and the staging says what uses it.
-- [ ] The search is one function for Main and for a workspace, tried by a table.
-- [ ] Media and Library items are found the same way, or the doc says why they need not be.
-- [ ] The tests fail before the change, on SQLite and Postgres; the release notes have it.
+- [x] A page used in Main is found by its key in either form, in a short value and a long one, and the staging says what uses it.
+- [x] The search is one function for Main and for a workspace, tried by a table.
+- [x] Media and Library items are found the same way, or the doc says why they need not be.
+- [x] The tests fail before the change, on SQLite and Postgres; the release notes have it.
+
+## Implementation
+
+**One search.** `valuesNaming(db, key)` (`packages/data/src/repositories/references.ts`) finds the values that name an item by its key: with dashes or without, in upper or lower case, in a short value or a long one. `usersOf` uses it for Main and for other workspaces, and so do the two searches of `ReferenceRepository`, which had the same conditions written out. Each adds only where it looks.
+
+**What the test showed first** (`tests/change-transfer.test.ts`, "is found in use by its key in either form"). It tries four forms of the key, in a short field and a long one, in Main and in another workspace: 16 uses each for a page, a media item and a Library item.
+
+| Database | Missed of 16, the same for each kind |
+| --- | --- |
+| SQLite | 2: the key without dashes, in a short value in Main |
+| Postgres | 9: the same 2, and every other upper-case key, in Main and in a workspace |
+
+Postgres tells upper case from lower in a search and SQLite doesn't, so the second fault was seen only there. It was in the search of workspaces too.
+
+**Media and Library items** go through the same `usersOf`, so they had the same fault and have the same mend.
+
+No operation is added, so there is no new command and no new pair of operations.
