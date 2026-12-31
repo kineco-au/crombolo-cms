@@ -18,11 +18,12 @@ From `1222`: no push, pull, replace or deploy brings them and no change holds th
 ## Implementation (proposed)
 
 - **Workflows:** `list`, `show`, `check`, `new`, `update`, `remove` and `stage add|update|remove` take `--profile`. Removing one says how many requests wait on it and withdraws them, as in a folder. One that names a user group the site lacks is refused, naming it.
-- **Member types:** the same `types` commands take `--profile` for a member type alone, and change it there and not here. `--to` stays as it is. Any other kind is refused with `--profile`, naming `workspace push` and `--to`.
+- **Member types:** the same `types` commands take `--profile` for a member type alone, and change it there and not here. `--to` stays as it is. Any other kind is refused with `--profile`, naming `workspace push` and `--to`. `--profile` changes the hosted site only, `--to` both: settled 2026-12-31.
 - **A field with members' answers:** the check counts it, naming the type, the field and how many members have filled it in, in a folder too. Removing it is refused until `--accept <id>`, and the id holds the count, so where more would be lost by then it is refused again.
 - **At once,** for an administrator, in the audit log, with `--dry-run`.
 - **Older remotes:** capabilities `workflow-edits` and `member-type-edits`, and a sentence for a site without one.
 - **`types purge`** stays where the site runs.
+- **A site where `schemaWritable` is false,** which is what production is without a schema store unless set, refuses, as today. Such a site can be set only by its own code, as `crombolo site deploy` stops bringing these. The words today are "This site's schema changes only with a deploy", which would no longer be true. For the maintainer to approve: "This site takes its workflows and member types from its own code. Change them there and release it."
 
 ### For people who host Crombolo
 
@@ -41,10 +42,7 @@ They have no command line in their own process. Proposed: `setDefinitions(config
 - **A member type** raises the version. The other servers take it up as they run, within 5 seconds, where a running server or an import raised it, which says so beside it (`1066`). `crombolo types sync` says nothing, and they wait for a deploy. So this function has to say so, from a task beside the servers too.
 - **The files** are written in the folder of whoever makes the call. A server with a folder of its own goes on, and starts, on the files it has. A deploy with a newer version whose files lack the change puts it back, so the files a host builds from have to take it in.
 
-**To be decided by the maintainer:**
-
-1. **Whether the host's function is wanted,** as the command that brought both was refused. Proposed: yes, as it sets what it is given by name.
-2. **A site where `schemaWritable` is false,** which is what production is without a schema store. Every one of these is refused there: "This site's schema changes only with a deploy". That stays true of files put on the server with the site's code, which a start reads, and not of `crombolo site deploy`, which stops bringing them. Proposed: refused still, with the words changed to say the site's own code, built and put on the server.
+**To be decided by the maintainer: whether the host's function is wanted,** as the command that brought both was refused. Proposed: yes, as it sets what it is given by name.
 
 **The pairs of `938`:** a member type and a workflow aren't among the kinds tried there. Proposed: a workflow set while a request waits, and a member type's field removed while a member is saved, each as a race of its own.
 

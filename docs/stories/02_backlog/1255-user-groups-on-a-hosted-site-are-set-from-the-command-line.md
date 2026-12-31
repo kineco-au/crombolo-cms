@@ -30,7 +30,9 @@ The remote takes a group's file today, from an administrator signed in as themse
 - **Older remotes:** a capability, `user-group-edits`. Without it: "<site> needs a newer crombolo to change user groups from the command line." What works there today goes on working.
 - **`--dry-run`** says what would change. `--no-apply` is for a folder, and is refused with `--profile`.
 
-**To be decided:** what is said where `schemaWritable` is false, as in `1256`.
+**A site where `schemaWritable` is false** refuses, as today. For the maintainer to approve: "This site takes its user groups from its own code. Change them there and release it."
+
+**To be decided by the maintainer:** whether a pipeline may move groups. "Never CI" above stands unless that answer changes it.
 
 **The pairs of `938`:** none. No page, media item, Library item or type is changed by a group. Tried with two people changing one group at once instead.
 
