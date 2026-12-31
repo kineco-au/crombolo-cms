@@ -49,8 +49,27 @@ Sizes from this: `1097` L, `1098` M, `1099` L. This is the first commit of `1097
 
 ## Acceptance criteria
 
-- [ ] A table in `docs/` says of each piece of work that writes both: where its note is and what it holds, its steps and whether each bears being done twice, who finishes it and when, the lock it is finished under, what a server does that hasn't its files, and what `crombolo health` says of it.
-- [ ] Work that writes both and keeps no note, or one in memory alone, is listed with it. Each that isn't in `1097` to `1099` is added to one of them, or is a story of its own.
-- [ ] `1097`, `1098` and `1099` are given their sizes from the table, and their criteria are corrected to it.
-- [ ] Nothing in `packages/` changes in this story.
-- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it adds a doc.
+- [x] A table in `docs/` says of each piece of work that writes both: where its note is and what it holds, its steps and whether each bears being done twice, who finishes it and when, the lock it is finished under, what a server does that hasn't its files, and what `crombolo health` says of it.
+- [x] Work that writes both and keeps no note, or one in memory alone, is listed with it. Each that isn't in `1097` to `1099` is added to one of them, or is a story of its own.
+- [x] `1097`, `1098` and `1099` are given their sizes from the table, and their criteria are corrected to it.
+- [x] Nothing in `packages/` changes in this story.
+- [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it adds a doc.
+
+## Implementation
+
+Read from the code on 2026-12-31, nothing run. The tables are in [`docs/architecture.md`](../../architecture.md), “Work that writes the database and files”. What differs from the plan above:
+
+- **A note the plan missed:** an extension installed, upgraded or removed by its host has a row of `extension_job` (`host-installs.ts`), taken up by another server when its lease runs out.
+- **Writers the plan missed:** a type's search engine fields (`seo.ts`), an extension's types swept (`extension-root.ts`), a site file's definitions given to a folder (`site-schema.ts`) and a definition's own code saved (`type-files.ts`, `definition-source.ts`), all now in `1097`; an extension installed or removed on the site's own disk, now in `1099`; and what a deploy brings beside its change (`deployRest`), which `1222` does away with.
+- **Hostnames need no note.** Each start applies the whole file.
+- **The writers without a note are of two kinds.** Some write the database first. Others write the files first, because the sync reads them to say whether it takes them, so a note “in the transaction of its work” comes too late for those. `1097`'s plan and second criterion say what it does instead.
+- **Several hold no lock** around the two: address settings, search engine fields, workflows, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types. “A free lock means nobody is at it” holds only once they take it.
+
+Sizes: `1097` stays L and is a large one, `1098` M, `1099` L.
+
+| Criterion | Where |
+| --- | --- |
+| The table | `docs/architecture.md`, the first table |
+| Work with no note, each in a story | The second and third tables, the last column of each |
+| Sizes and criteria | `1097`, `1098` and `1099`, changed in this commit |
+| Nothing in `packages/`, no command, no operation | Docs alone |
