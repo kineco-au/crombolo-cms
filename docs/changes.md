@@ -84,6 +84,23 @@ all that was deleted with it. What else the same change deleted stays in the bin
 `restoreOf` (`@crombolo/data`) says what comes back and where to, `createRestoring` (`packages/server/src/restore-one.ts`) makes the change, and the publish takes it out of the bin (`workspace-merge-run.ts`). A Library folder is taken out before what is in it is placed.
 A change is known for a restore by what it holds, so nothing more is stored. A server keeps one to be published later with `restoring(…, { wait: true })`, which nothing in the back office asks yet.
 
+### Deleting a Library folder is a change (story 1273)
+
+*Delete* on a Library folder with items in it, `PUT element/folder/{id}/move-to-recycle-bin` and `crombolo content delete library:/<folder>` make such a change, named *Delete* and the folder's name, and publish it at once. The folder and all that is in it are in the recycle bin as they stood in the
+Library, and restoring the folder brings all of it back. An empty folder is deleted in Main as it was, with no such change. In a workspace a folder with items in it is still refused.
+
+- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows: the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
+  and neither is what only another workspace uses. What the reader may not open is counted and not named.
+- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between refuses the publish in the same words.
+- **It asks for the right to delete** the folder and each item in it. The change of somebody who lacks one is refused and nothing is left of it.
+- **It waits where a workflow covers the Library.** The answer has `waits: true` beside `change`, nothing in Main differs, and the change is sent, published without approval or discarded as any other. A second deletion of the folder is refused meanwhile, naming the first to somebody who may open it.
+- **The folder stays, and is named,** where something else was put in it before the publish. What the change deletes goes to the bin by itself.
+- **An item of it that Main changed or moved since** is a conflict, as it is for any item a change deletes. An open workspace that has changed one has the conflict its own publish has with a deleted item.
+- **Its undo** is below, under [a Library folder deleted](#a-library-folder-deleted-story-930).
+
+`folderInUse` (`@crombolo/content`) makes the sentence from what is in use, `createDeletingFolder` (`packages/server/src/delete-folder.ts`) makes the change, and `takeFolders` (`workspace-merge-run.ts`) bins the folders once their items are there and puts each item back in its own. The change holds a `trash` row in
+`workspace_pending` for each item and each folder. It doesn't use `stagedChanges`, which would ask for the right to apply another site's changes.
+
 ### Down again at a time
 
 A workspace published with a time to unpublish leaves such a change, scheduled to take down the pages it put up
@@ -209,18 +226,28 @@ and restarts onto them before importing it declares the import first: `crombolo 
 <bundle>`, or `PUT …/changes/expected` on the remote protocol. It records a run for the import
 to come, status `expected`, named by the bundle's id (its `bundle_id`, the key the changes list
 and the served view know it by). Each start-up until the import, and the deploy step's sync,
-files what it finds into that run, which stays expected; the import of that bundle fills the
-same run (`importBundle` takes its id, `TransferRunRepository.start` fills the row) and leaves
-it pending for the next restart as any import does. So reporting the import's change served
-covers the files the restart found. The changes list shows the run with its status, and
-`crombolo changes` as `expected <bundle id>`; it cannot be reverted until it is imported.
+files what it finds into that run, which stays expected. The import of that bundle goes into a
+workspace (story `1119`), and publishing it takes the files into the publish's change, which is
+left pending for the next restart as any import's is. So reporting the import's change served
+covers the files the restart found, and that change is the one the import's answer names. The
+changes list shows the run with its status, and `crombolo changes` as `expected <bundle id>`; it
+cannot be reverted until it is imported.
 
 - **One run is expected at a time.** Declaring another bundle ends the one expected before, and
   declaring the same bundle again answers the run it has.
-- **It ends with the next import** of another bundle, or with `crombolo changes expect --cancel`
-  (`DELETE …/changes/expected`). What start-ups filed into it becomes a change made outside the
-  back office, as it would have been with nothing expected, and held back as one; a run holding
-  nothing is removed.
+- **Imported, with nothing left to stage,** as where the files were all of it, it is a finished
+  change of the import's, which the import's answer names (`runId`).
+- **While its workspace waits,** for approval or a person, it stays expected. It isn't shown as a
+  change made outside and holds up no other. Discarding the workspace finishes it.
+- **It ends with another bundle** declared or imported (story `1119` changed this end of `690`). What
+  start-ups filed into it becomes a finished change of the import that never came: `kind` `bundle`,
+  its key the bundle's id, named as the import's workspace would have been, made by whoever declared
+  it. Declaring one also ends the wait of an import published before it: what the next restart finds
+  is filed under the one declared. An import that fails leaves the run declared, so another try fills it.
+- **Somebody can say it isn't coming:** `crombolo changes expect --cancel` (`DELETE …/changes/expected`)
+  makes what start-ups filed a change made outside the back office, held back as one, since nobody
+  vouches for it.
+- A run holding nothing is removed, however it ends.
 - **On the site's own machine** the command writes to the database without starting the site,
   so files already placed are not recorded before the run exists.
 
@@ -844,7 +871,9 @@ without it. The preview's `items` say it becomes `removed`.
 
 A revert brings the folder back where it was, with all that went with it, and what was live in it live. One deleted for good is made again
 under its own key, before the items in it. It asks for the rights to delete and move the folder where it goes back. A folder restored since, or whose place
-is gone, is in the way. The folder is Main's, so such a change is reverted in Main and not in a workspace.
+is gone, is in the way.
+
+While the folder is still in the recycle bin the undo is a change to publish, as any other is (story 1273): the folder comes out first, and then what was in it. Once it has been deleted for good it has to be made again, which no change does, so an administrator undoes that in Main at once.
 
 ### Library folders
 
@@ -1558,7 +1587,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
   what the served copy does not have at all is left out; a type changed since is
   offered as it is now. A named workspace is offered everything.
 - **A page using anything not served** still saves and publishes, and its
-  `Crombolo.ChangePublished` lists the changes it `Needs` and what for
+  `Crombolo.WorkspacePublished` lists the changes it `Needs` and what for, but for media types and
+  data types, which it doesn't look at
   ([`webhooks.md`](webhooks.md)), so a host can hold it for the release.
 - **A workspace sent for approval passes on one change,** the one its publish makes at the
   last approval (story `664`), which a workspace's publish does not raise: it waits for a release

@@ -346,9 +346,9 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/changes?take=5`),
     )
     expect(listed.items.map((i) => [i.kind, i.name, i.by?.name, i.comments])).toEqual([
-      ['saved', null, 'Administrator', 0],
+      ['published-workspace', 'Set up', 'Administrator', 0],
       ['published-workspace', 'Autumn', 'editor@example.com', 1],
-      ['saved', null, 'Administrator', 0],
+      ['published-workspace', 'Set up', 'Administrator', 0],
     ])
     expect(listed.total).toBe(3)
     const paged = await s.ok<Listed>(
@@ -369,9 +369,10 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
       same: false,
     })
     // Story 714: the History tab says who merged it apart from who sent it.
-    const { workspaces: merges } = await s.ok<{
-      workspaces: Array<{ id: string; by: unknown; sentBy: unknown }>
+    const { workspaces } = await s.ok<{
+      workspaces: Array<{ id: string; name: string; by: unknown; sentBy: unknown }>
     }>(s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`))
+    const merges = workspaces.filter((one) => one.name === 'Autumn')
     expect(merges).toMatchObject([
       {
         name: 'Autumn',
@@ -401,9 +402,9 @@ describe(`approvers in a workspace's comments (${dialectUnderTest}, story 675)`,
     const request = await s.send(key, at)
     await s.ok(s.decide(s.people.legal, request, 'approve'))
     await s.ok(s.decide(s.people.final, request, 'approve'))
-    const { workspaces: merges } = await s.ok<{ workspaces: unknown[] }>(
+    const { workspaces } = await s.ok<{ workspaces: Array<{ name: string }> }>(
       s.call(s.people.editor, 'GET', `${HISTORY}/content/${privacy}/history`),
     )
-    expect(merges).toEqual([])
+    expect(workspaces.map((one) => one.name)).not.toContain('Winter')
   }, 120_000)
 })

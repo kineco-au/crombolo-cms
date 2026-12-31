@@ -708,7 +708,7 @@ export class ChangeRepository {
    * Story 690: a run for a bundle's import to come, which a start-up files what it finds
    * into until the import fills it. One already expected for the bundle is kept.
    */
-  async expect(bundleId: string, by: string | null): Promise<string> {
+  async expect(bundleId: string, by: string | null, label?: string): Promise<string> {
     const held = await this.expected()
     if (held?.bundleId === bundleId) return held.id
     const id = normaliseUuid(crypto.randomUUID())
@@ -718,7 +718,7 @@ export class ChangeRepository {
       .values({
         id,
         bundle_id: bundleId,
-        bundle_label: null,
+        bundle_label: label ?? null,
         direction: 'import',
         reverts_run_id: null,
         schema_state_id: state.id,
@@ -765,6 +765,65 @@ export class ChangeRepository {
         .where('id', '=', held.id)
         .execute()
     return held.id
+  }
+
+  /**
+   * Story 1119: ends the wait of a run whose import is published nowhere else: what start-ups filed
+   * into it is a finished change of the import's, called `name`; one holding nothing is removed.
+   * Answers the change, by its id.
+   */
+  async finishExpected(name: string | null): Promise<string | undefined> {
+    const held = await this.expected()
+    if (!held) return undefined
+    if ((await this.#itemPaths(held.id)).length === 0) {
+      await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+      return undefined
+    }
+    const now = DbDate.toDb(new Date())
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ status: 'applied', name, finished_at: now, closed_at: now })
+      .where('id', '=', held.id)
+      .execute()
+    return held.id
+  }
+
+  /** Story 1119: puts what start-ups filed into the expected run in the change its import was published as. */
+  async takeExpected(changeId: string): Promise<void> {
+    const held = await this.expected()
+    if (!held) return
+    const already = new Set(await this.#itemPaths(changeId))
+    const items = await this.#db.q
+      .selectFrom('change_item')
+      .select(['id', 'path', 'before_hash'])
+      .where('run_id', '=', held.id)
+      .execute()
+    for (const { id, path, before_hash } of items)
+      if (already.has(String(path))) {
+        // Changed by both, it was before either what the start-up found.
+        await this.#db.q
+          .updateTable('change_item')
+          .set({ before_hash })
+          .where('run_id', '=', changeId)
+          .where('path', '=', String(path))
+          .execute()
+        await this.#db.q.deleteFrom('change_item').where('id', '=', id).execute()
+      } else
+        await this.#db.q
+          .updateTable('change_item')
+          .set({ run_id: changeId })
+          .where('id', '=', id)
+          .execute()
+    await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+  }
+
+  async #itemPaths(runId: string): Promise<string[]> {
+    const rows = await this.#db.q
+      .selectFrom('change_item')
+      .select('path')
+      .where('run_id', '=', runId)
+      .execute()
+    return rows.map((row) => String(row.path))
   }
 
   /** Marks an applied whole site as replacing everything the site held (story 383). */

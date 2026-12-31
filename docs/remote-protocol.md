@@ -127,7 +127,8 @@ down notices (story 365).
     `content-blueprints`, `media-changes`, `dictionary`, `content-check` and
     `recycle-bin-empty` mean content can be changed as the commands of those names change it
     (story 831, see "Changing content" below); `content-repair` that `content-check` answers `findings` and can repair (story 940); `content-one-language` that `publish` with `culture`
-    publishes that language alone (story 862).
+    publishes that language alone (story 862); `library-folder-delete` that `content-changes/delete` with
+    `foldersOnly` deletes Library folders in no workspace, and refuses anything else (story 1273).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).

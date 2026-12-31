@@ -27,7 +27,7 @@ describe(`what may not be opened (${dialectUnderTest})`, () => {
   afterAll(() => site?.close())
 
   const page = async (path: string) => {
-    const made = await site.done<{ key: string }>('content-changes/new', {
+    const made = await site.live<{ key: string }>('content-changes/new', {
       path,
       type: 'contentPage',
       sets: [],

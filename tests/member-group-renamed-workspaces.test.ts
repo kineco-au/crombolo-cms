@@ -8,6 +8,7 @@ import { MediaAccessRepository, PublicAccessRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
+import { undone } from './support/undone.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 afterEach(closeSites)
@@ -243,7 +244,7 @@ describe(`a member group renamed while workspaces are open (${dialectUnderTest},
       .select('id')
       .where('name', '=', 'Gold only')
       .execute()
-    await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${change?.id}/revert`, {}))
+    await undone(s.admin, String(change?.id))
     expect(await main()).toEqual(['Readers'])
   })
 })

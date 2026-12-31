@@ -331,9 +331,22 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
+- **Dictionary words published in a workspace are shown by every server (1286).** Where a site runs on more than one server and a workspace changed only dictionary words, the server that published it showed the new words and the others kept the old ones until another page was published. All of them now show the new words within moments, and so does an undo. It was so in 0.117.1 and before. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **What an undo deletes stays together in the recycle bin (1275).** Undoing a change in a workspace put each page that the change had made in the recycle bin by itself, and media the same. Restoring a page then brought it back without the pages below it. They now go as they stood, and restoring the top one brings back the rest.
 
   **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.
+
+- **A Library folder is deleted in one step where nothing in it is in use (1273).** *Delete* on a folder with items in it moves the folder and all in it to the recycle bin together, as one change, *Delete* and the folder's name. Undoing it puts everything back.
+  - It is refused where something outside the folder uses an item in it: *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* Items that only use one another are not in the way.
+  - Where a workflow covers the Library, the change waits for approval and nothing is deleted until then.
+  - It needs the right to delete, for the folder and each item in it. Deleting a single item that is in use is still allowed.
+  - `crombolo content delete library:/<folder>` does the same, and `--dry-run` says whether the folder is in use. With `--workspace` a folder with items in it is refused, as no workspace holds a Library folder. The Management API answers with the change.
+  - The undo of a deleted folder is a change to publish while the folder is in the recycle bin. Before, only an administrator could undo it, at once.
+
+  No migration and no new command. `docs/changes.md`, "Deleting a Library folder is a change".
 
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
@@ -1898,8 +1911,8 @@ Tried beside 0.115.0.
   and code, some changes were refused in both places. No migration. `docs/workspaces.md`, "Which place takes what", lists them all.
   - A workspace takes a Library item copied, a page, media or data type copied, a type imported, a page type's template however it is
     made, and a type made another kind.
-  - Main takes folders made, renamed, moved and deleted, and a type moved in its tree. A Library folder with items in it isn't
-    deleted there: *This folder has items in it. Delete them first, in a workspace.* Renaming a folder with actions or forms in it is still a change to them.
+  - Main takes folders made, renamed, moved and deleted, and a type moved in its tree. A Library folder with items in it is
+    deleted by a change of its own (1273). Renaming a folder with actions or forms in it is still a change to them.
   - Member types are Main's, as no workspace holds them. A workflow covering types still covers them: an administrator goes ahead with a reason,
     for deleting and importing too.
   - An import in *Settings → Schema* is Main's: it brings only the settings file, languages, member types and user groups. One bringing a member

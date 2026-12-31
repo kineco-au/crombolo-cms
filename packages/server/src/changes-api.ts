@@ -578,8 +578,9 @@ export function createChangesApi(
     )
     const says = [...way.says]
     const held = atOnce === undefined
-    if (atOnce && !principal.isAdmin) says.push(atOnce)
-    if (!held) says.push(...(plan?.refusals ?? []))
+    const never = held ? [] : (plan?.refusals ?? [])
+    if (atOnce && !principal.isAdmin && !never.includes(atOnce)) says.push(atOnce)
+    says.push(...never)
     if (nothingBack(undo)) says.push(...leftSaid(undo.left, held))
     const emptied = await emptiedBy(undo)
     const languages = await new LanguageRepository(db).all()
@@ -704,7 +705,6 @@ export function createChangesApi(
         findings: way.edited.map((row) => row.name),
       })
     if (way.says.length > 0) return refused(way.says.join(' '), 409, { findings: way.says })
-    if (!atOnce) return hold(reading, principal, client)
     const items = reading.files
     const code = publishedCode(
       Object.fromEntries(items.map((item) => [item.path, item.before])),
@@ -712,6 +712,7 @@ export function createChangesApi(
     )
     const notTaken = await options.codeNotTaken(code)
     if (notTaken) return refused(notTaken, 409)
+    if (!atOnce) return hold(reading, principal, client)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 

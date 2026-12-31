@@ -96,10 +96,9 @@ export async function closeSites() {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 }
 
-/** A site on content files; `workspaceOnly`, one whose Main is changed by workspaces alone. */
-export const contentFilesSite = (options: { workspaceOnly?: boolean } = {}) =>
-  beside(() => started(options), open.length)
-async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
+/** A site on content files. */
+export const contentFilesSite = () => beside(started, open.length)
+async function started() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const temp = () => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'content-files-'))
@@ -117,7 +116,6 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
       sqliteFile: join(root, 'site.sqlite'),
-      ...(workspaceOnly ? { workspaces: true, mainWorkspaceOnly: true } : {}),
     } as Partial<CromboloConfig>,
   })
   open.push(h)
@@ -144,7 +142,7 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
       ),
     })
   }
-  /** Applies the content files as `site apply` does, staged and published where Main takes no other. */
+  /** Applies the content files as `site apply` does, staged and published. */
   const applying = async (options: Partial<ContentImportInput> = {}) => {
     const build = await compileSeed(db, h.server.config)
     expect(build.findings).toEqual([])
@@ -158,7 +156,7 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
         withoutFiles: true,
         backupTaken: true,
         publish: true,
-        ...(workspaceOnly ? { stage: stager.stage } : {}),
+        stage: stager.stage,
         ...options,
       })
     } finally {

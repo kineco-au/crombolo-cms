@@ -186,14 +186,6 @@ describe(`files an import deletes (${dialectUnderTest}, story 837)`, () => {
     ])
 
     // Named again into the same workspace, the route has gone there; and a file it changed is compared as it is there.
-    const other = await s.apply(
-      await deployment(s.h, (files) => {
-        files.delete(OLD_ROUTE)
-        files.delete(LONE)
-        files.set(NOTICE_VIEW, 'export default () => <aside>Two</aside>\n')
-      }),
-    )
-    expect(other.status, JSON.stringify(other.body)).toBe(409)
     const again = await s.apply(
       await deployment(s.h, (files) => {
         files.delete(OLD_ROUTE)

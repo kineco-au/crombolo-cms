@@ -29,9 +29,7 @@ import {
   whyNotOutOfBin,
 } from '@crombolo/data'
 import { inOneStep } from './change-only.ts'
-import { announceRestored } from './content-events.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import type { WebhookService } from './webhooks.ts'
 
 const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal => ({
   ok: false,
@@ -53,7 +51,6 @@ export interface RestoringOptions {
   merge(): WorkspaceMerging
   /** The copy of the site's files a change is compared with. */
   snapshot(workspaceId: number, db: Db): Promise<void>
-  webhooks?: Pick<WebhookService, 'factsFor'> | undefined
 }
 
 /** Nobody signed in: the command line, or the site itself, which acts on what was decided. */
@@ -82,7 +79,8 @@ const everyRight = (name: string): Principal =>
     languages: [],
   }) as unknown as Principal
 
-const principalOf = (actor: MediaActor): Principal =>
+/** Whoever asked, as what publishes for them takes them. */
+export const principalOf = (actor: MediaActor): Principal =>
   actor.kind === 'user' ? (actor.principal as unknown as Principal) : everyRight(actorName(actor))
 
 /** Why one that an open change or workspace restores already can't be restored by another. */
@@ -173,14 +171,6 @@ export function createRestoring(options: RestoringOptions): RestoreAsChange {
         accepted: [],
         changeKey: change.key,
         origin: actor.origin,
-        closing: (tx, { key }) =>
-          announceRestored(
-            tx,
-            { kind, key: node.key },
-            { key, name: change.name },
-            options.webhooks,
-            actor,
-          ),
         ...(await userIdOf(db, owner.key)),
       })
       if (!outcome.ok) return refuse('conflict', 409, outcome.blockers.join(' '))
@@ -202,7 +192,7 @@ export function createRestoring(options: RestoringOptions): RestoreAsChange {
   }
 }
 
-async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
+export async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
   const row = await db.q
     .selectFrom('user_account')
     .select('id')

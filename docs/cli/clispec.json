@@ -7640,6 +7640,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -9760,6 +9765,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -14804,6 +14814,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -15726,6 +15741,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -29503,6 +29523,27 @@
           ]
         },
         {
+          "name": "refusedPublishing",
+          "type": "array",
+          "description": "each of the site's files that publishes or schedules a page by itself, refused now (story 1119)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "file",
+                "type": "string"
+              },
+              {
+                "name": "calls",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -34736,6 +34777,22 @@
           }
         },
         {
+          "name": "waiting",
+          "type": "array",
+          "description": "the changes taken that are not published here yet",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "behind",
+          "type": "array",
+          "description": "those not taken, as they follow what waits",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true
@@ -34788,6 +34845,11 @@
           "name": "--from-env",
           "type": "string",
           "description": "its environment"
+        },
+        {
+          "name": "--publish",
+          "type": "boolean",
+          "description": "with --from: publish the changes it takes here, rather than leaving them to wait"
         },
         {
           "name": "--yes",
@@ -35304,6 +35366,22 @@
           }
         },
         {
+          "name": "waiting",
+          "type": "array",
+          "description": "the changes taken that are not published here yet",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "behind",
+          "type": "array",
+          "description": "those not taken, as they follow what waits",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true
@@ -35366,6 +35444,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "bring it, rather than only saying what would come"
+        },
+        {
+          "name": "--publish",
+          "type": "boolean",
+          "description": "with no workspace named: publish each change here too, rather than leaving it to wait"
         }
       ],
       "errors": [

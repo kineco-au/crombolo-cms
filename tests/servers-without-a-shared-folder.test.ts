@@ -98,13 +98,16 @@ describe(`the site's own code on several servers (${dialectUnderTest})`, () => {
 
     await running('other', { place: crypto.randomUUID() })
     const undo = `${BACKOFFICE}/crombolo/api/changes/${done.changeId}/revert`
-    const refused = await site.send('POST', undo, {})
+    const asked = await site.ok(await site.send('POST', undo, {}))
+    const { change } = (await asked.json()) as { change: { key: string } }
+    const refused = await publish(change.key)
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain(APART)
+    expect(JSON.stringify(refused)).toContain(APART)
     expect(written()).toBe(true)
 
     await lastSeen('other', 120_000)
-    await site.ok(await site.send('POST', undo, {}))
+    const undone = await publish(change.key)
+    expect(undone.status, JSON.stringify(undone)).toBe(200)
     expect(written()).toBe(false)
   })
 

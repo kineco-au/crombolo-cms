@@ -69,6 +69,7 @@ import {
   SystemNodes,
   settleTwins,
   siblingsPath,
+  type ToldOfChange,
   TransferRunRepository,
   type Workspace,
   type WorkspaceFileChange,
@@ -90,6 +91,7 @@ import {
 } from './access-pages.ts'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
+import { folderUseFindings, folderUsesTold, type MayOpen } from './folder-in-use.ts'
 import { binFolders, folderStaysWords } from './folders-binned.ts'
 import { mergedPages, type PageOutcome } from './merged-pages.ts'
 import { outOfTheBin, restoreHeld } from './restore-change.ts'
@@ -127,6 +129,14 @@ import {
 } from './workspace-merge-taken.ts'
 
 export { REMOVED_PAGE_PREFIX }
+
+/** A change a publish made, with the items it wrote and the files. */
+export interface PublishedChange {
+  id: string
+  key: string
+  items: ReadonlyArray<Pick<PageChange, 'key' | 'kind' | 'action'>>
+  files: readonly ChangeItemInput[]
+}
 
 export interface WorkspaceMergeOptions {
   db: Db
@@ -172,10 +182,14 @@ export interface WorkspaceMergeOptions {
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
   /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
+  /** Story 1273: which of these nodes whoever is told of a refusal may open; none by default. */
+  mayOpen?(tx: Db, ids: readonly number[]): ReturnType<MayOpen>
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
   closing?(tx: Db, change: { id: string; key: string; pages: WorkspacePagesDone }): Promise<void>
+  /** Story 1119: what the publish's event says of its change besides its name, once it is written. */
+  toldOf?(tx: Db, change: PublishedChange): Promise<ToldOfChange>
   /**
    * Story 1000: runs what follows the commit, and answers whether it could. What it couldn't do is
    * its own to say and to do later: the publish was made.
@@ -600,6 +614,7 @@ async function planFor(
   plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
+  plan.findings.push(...(await folderUseFindings(db, workspace.id, pending)))
   const orders = await ordersReplaced(reader, given)
   if (orders.length > 0) plan.notes = orders
   const linked = await linkedConflicts(shared, db, workspace, plan)
@@ -1090,14 +1105,14 @@ export async function runWorkspaceMerge(
         const workspaces = new WorkspaceRepository(tx)
         const brought: BroughtItems = {}
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
+        const opens: MayOpen = async (ids) => (await options.mayOpen?.(tx, ids)) ?? new Set()
+        const planned = async (workspace: Workspace): Promise<MergePlan> => {
+          const answers = options.answers?.get(workspace.id)
+          const plan = await planFor(shared, workspaces, workspace, tx, answers)
+          return { ...plan, findings: await folderUsesTold(plan.findings, opens) }
+        }
         for (const workspace of list) {
-          const plan = await planFor(
-            shared,
-            workspaces,
-            workspace,
-            tx,
-            options.answers?.get(workspace.id),
-          )
+          const plan = await planned(workspace)
           const more = options.findings?.get(workspace.id) ?? []
           first.push({
             workspace,
@@ -1257,10 +1272,7 @@ export async function runWorkspaceMerge(
             mediaSaid = applied.mediaSaid
           }
           // Each after the first is planned again against Main as the ones before left it.
-          const plan =
-            n === 0
-              ? (first[0] as { plan: MergePlan }).plan
-              : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
+          const plan = n === 0 ? (first[0] as { plan: MergePlan }).plan : await planned(workspace)
           for (const { says } of await notesTold(
             plan.notes ?? [],
             mayOpenParent(tx, options.actor),
@@ -1340,9 +1352,10 @@ export async function runWorkspaceMerge(
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
-          for (const name of await takeFolders(shared, tx, workspace, applying, options, {
+          for (const name of await takeFolders(shared, tx, { workspace, applying, plan }, options, {
             pages,
             items,
+            done,
           }))
             noted.push(inIts({ says: folderStaysWords(name), key: null }))
           // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
@@ -1448,17 +1461,19 @@ export async function runWorkspaceMerge(
         )
         const made = await new ChangeRepository(tx).byId(changeId)
         if (made) {
+          if (!options.rehearse)
+            await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
+          const written = { id: changeId, key: made.key, items: pages, files: items }
+          const told = options.rehearse ? undefined : await options.toldOf?.(tx, written)
           // Story 400: each workspace the merge closed, announced with the change it made.
           for (const [n, workspace] of list.entries())
             await workspaces.announceMerged(
               workspace.id,
-              { key: made.key, name: made.name },
+              { key: made.key, name: made.name, ...told },
               options.userKey ?? null,
               mergedPages(said[n] ?? []),
               options.scheduledFor,
             )
-          if (!options.rehearse)
-            await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
         }
         for (const each of written) await each.atEnd?.()
         if (!options.rehearse) await reached('publish:all-written')
@@ -1498,22 +1513,33 @@ export async function runWorkspaceMerge(
   return outcome as WorkspaceMergeOutcome
 }
 
-/** Story 1078: bins the Library folders its staged changes did, kept with the change. Answers those that stay. */
+/**
+ * Bins the Library folders it deletes, kept with the change: those its staged changes did (story
+ * 1078), and those that wait in it (story 1273). Answers those that stay.
+ */
 async function takeFolders(
   shared: DocumentRepository,
   tx: Db,
-  workspace: Workspace,
-  applying: ReadonlySet<string>,
+  {
+    workspace,
+    applying,
+    plan,
+  }: { workspace: Workspace; applying: ReadonlySet<string>; plan: MergePlan },
   options: Pick<WorkspaceMergeOptions, 'folderBinned'>,
-  out: { pages: PageChange[]; items: ChangeItemInput[] },
+  out: { pages: PageChange[]; items: ChangeItemInput[]; done: Done['done'] },
 ): Promise<string[]> {
-  const keys = (workspace.stagedChanges ?? []).flatMap((change) =>
+  const waiting = plan.pending.flatMap(({ pending: p }) =>
+    p.folder && p.kind === 'trash' && p.key !== null ? [p.key] : [],
+  )
+  const staged = (workspace.stagedChanges ?? []).flatMap((change) =>
     applying.has(change.key) ? (change.foldersBinned ?? []).map(({ key }) => key) : [],
   )
+  const keys = [...staged, ...waiting]
   if (keys.length === 0) return []
   const { binned, items, stays } = await binFolders(shared, tx, keys, out)
   out.items.push(...items)
-  for (const { key } of binned) {
+  for (const { key, name } of binned) {
+    if (waiting.includes(key)) out.done.push({ key, name, kind: 'trash' })
     out.pages.push({
       key,
       kind: 'element-folder',
@@ -1976,6 +2002,7 @@ async function apply(
           takenDown.set(normaliseUuid(page.key), cultures ?? [])
         }
       }
+      if (takenAccess(pagePlan) !== undefined) say('changed', null)
       out.merged.push({
         key: page.key,
         name: called,
@@ -2189,10 +2216,15 @@ async function apply(
       if (pending.key !== null && pending.sortOrder !== null) sorts.push(pending)
     }
     if (sorts.length > 0) await reorder(sorts)
+    for (const { key, name, objectKind } of sorts)
+      if (key !== null && (objectKind ?? 'document') === 'document')
+        out.said.push({ key, name, did: 'sorted', culture: null })
     const pending = plan.pending[n]?.pending
     if (!pending) break
     const key = pending.key
     if (pending.kind === 'gone' || key === null) continue
+    // Story 1273: a folder goes once what is in it has (`takeFolders`).
+    if (pending.folder && pending.kind === 'trash') continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
     const left = pending.kind === 'move' ? outOfBin.get(pending.nodeId) : undefined
     const before = left ? left.before : await shared.eventMarkers(key)
@@ -2298,8 +2330,12 @@ async function apply(
     }
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
-    for (const one of left?.with ?? [])
-      if (!out.pages.some((p) => normaliseUuid(p.key) === one.key)) out.pages.push(one)
+    for (const one of left?.with ?? []) {
+      const had = out.pages.find((p) => normaliseUuid(p.key) === one.key)
+      if (!had) out.pages.push(one)
+      // Changed here too, it goes back in with its folder all the same.
+      else if (pending.folder && had.action === 'update') had.action = 'unrecycle'
+    }
     if (recorded?.action === 'create' && gone) {
       // Left in the bin by the merge that made it: taken out of its change below (story 606).
       madeAndBinned = true

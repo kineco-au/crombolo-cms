@@ -286,8 +286,6 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
 
   test.each([
     ['saved as a new workspace', 'save-draft', { into: { name: 'New' } }, false],
-    ['saved in Main', 'save-draft', {}, false],
-    ['published in Main', 'publish', {}, false],
     ['saved in the tab’s workspace', 'save-draft', {}, true],
   ] as const)(
     'a page made from a blueprint of one, %s (story 1135)',
@@ -301,8 +299,7 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
         )
         expect(answer.outcome, JSON.stringify(answer)).toBe('done')
         const made = answer.pages[0]?.key as string
-        if (answer.workspace) await publishes(answer.workspace.key)
-        else if (action === 'save-draft') await publish(made)
+        await publishes(answer.workspace?.key as string)
         expect(await served(made)).toBe(401)
         expect(await rule(made)).toEqual(FRIENDS)
       }
@@ -323,8 +320,6 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
 
   test.each([
     ['into a new workspace', 'save-draft', { into: { name: 'New' } }, false],
-    ['into Main', 'save-draft', {}, false],
-    ['published in Main', 'publish', {}, false],
     ['into the tab’s workspace', 'save-draft', {}, true],
   ] as const)(
     'a dry run says that its blueprint is gone, as the save does: %s (story 1144)',

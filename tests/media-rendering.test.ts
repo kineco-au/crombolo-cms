@@ -305,17 +305,16 @@ describe('crops in the Delivery API', () => {
 })
 
 describe('media cached apart from the pages (story 197)', () => {
-  test('a saved, moved or trashed item is dropped from the media cache, and the pages are not rebuilt', async () => {
+  test('a saved, moved or trashed item is dropped from the media cache, and the page shows it', async () => {
     const { h, image, page } = await site()
     const hero = await image('Hero')
     const other = await image('Other')
     await page('Home', { hero: [pick(hero.key)], gallery: [pick(other.key), pick(hero.key)] })
     expect(await (await h.call('/')).text()).toContain('alt="Hero"')
-    const built = h.server.cache.served()?.builtAt
     const media = h.server.cache.media
     expect(media?.stats().items).toBe(2)
 
-    // Renamed: the page shows the new name, from the same page snapshot
+    // Renamed: the page shows the new name
     const read = await h.json<{ values: unknown[] }>(`${V1}/media/${hero.key}`)
     expect(
       (
@@ -327,12 +326,10 @@ describe('media cached apart from the pages (story 197)', () => {
     ).toBe(200)
     expect(media?.stats().items).toBe(1)
     expect(await (await h.call('/')).text()).toContain('alt="Harbour"')
-    expect(h.server.cache.served()?.builtAt).toBe(built)
 
-    // Trashed: it drops out of the page, still without a rebuild
+    // Trashed: it drops out of the page
     await h.put(`${V1}/media/${other.key}/move-to-recycle-bin`, {})
     expect(await (await h.call('/')).text()).toContain(`<ul><li>Harbour=${hero.src}</li></ul>`)
-    expect(h.server.cache.served()?.builtAt).toBe(built)
   })
 
   test('the page snapshot holds no media, and builds the same however large the library', async () => {

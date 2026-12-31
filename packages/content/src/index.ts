@@ -1,6 +1,7 @@
 export { accessFindings, findingsFor, mayOpenPage, mayOpenParent } from './access-pages.ts'
 export { branchKeys } from './bin-keys.ts'
 export * from './element-operations.ts'
+export * from './folder-in-use.ts'
 export * from './folders-binned.ts'
 export { InBinError, inBinRefusal } from './in-bin.ts'
 export * from './kind-gate.ts'

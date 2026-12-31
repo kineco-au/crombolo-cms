@@ -8,8 +8,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { contentImport } from '@crombolo/cli'
-import { ChangeRepository, ContentTypeRepository } from '@crombolo/data'
+import { contentImport, importStager } from '@crombolo/cli'
+import { ChangeRepository, ContentTypeRepository, WORKSPACE_MERGED_KIND } from '@crombolo/data'
 import {
   exportSite,
   extractTarball,
@@ -18,8 +18,17 @@ import {
   readBundle,
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { publishedAs } from './support/undone.ts'
 
 const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000690'
 const SERVED = `${BACKOFFICE}/crombolo/api/changes/served`
@@ -149,16 +158,20 @@ const report = async (h: Harness, key: string) => {
   expect(response.status, await response.clone().text()).toBe(200)
 }
 
-/** What the `Crombolo.ChangePublished` a publish raised said it needs. */
+/** What the `Crombolo.WorkspacePublished` a publish raised said it needs. */
 async function publishNeeds(h: Harness, page: string) {
   const events = () =>
     h.server.db.q
       .selectFrom('content_event')
       .select(['id', 'facts'])
-      .where('kind', '=', 'change-published')
+      .where('kind', '=', WORKSPACE_MERGED_KIND)
       .execute()
   const before = new Set((await events()).map((e) => e.id))
-  const published = await h.put(`${V1}/document/${page}/publish`, { publishSchedules: [] })
+  const read = await h.json<{ values: unknown[] }>(`${V1}/document/${page}`)
+  const published = await h.put(`${V1}/document/${page}`, {
+    values: read.values,
+    variants: [{ culture: null, segment: null, name: `Home ${crypto.randomUUID()}` }],
+  })
   expect(published.status, await published.clone().text()).toBe(200)
   const fresh = (await events()).filter((e) => !before.has(e.id))
   expect(fresh).toHaveLength(1)
@@ -173,6 +186,7 @@ const names = (needs: Array<{ name: string }>) => needs.map((n) => n.name)
 /** The editing copy, its page published and the change before reported served. */
 async function editingCopy() {
   const editing = await site('editing', TITLE)
+  await giveAdminsInstallCode(editing.h)
   await publishNeeds(editing.h, editing.key)
   const before = (await new ChangeRepository(editing.h.server.db).list(0, 1)).items[0]
   await report(editing.h, before?.key as string)
@@ -181,6 +195,7 @@ async function editingCopy() {
 
 const importInto = async (h: Harness, bundle: string) => {
   const imported = await contentImport(h.server.config, {
+    stage: importStager(h.server.config, { server: h.server, publishes: true }).stage,
     bundle,
     withoutSchema: true,
     withoutFiles: true,
@@ -212,13 +227,16 @@ describe(`an import declared before the restart (story 690, ${dialectUnderTest})
     expect((await changes.itemsOf(expected.id)).map((i) => i.path)).toContain(TYPE_FILE)
 
     const imported = await importInto(restarted, bundle.out)
-    expect(imported.runId).toBe(expected.id)
-    const run = await changes.byId(expected.id)
-    expect(run).toMatchObject({ kind: 'bundle', key: bundle.id, status: 'applied' })
+    const change = imported.staged?.publishedToMain?.changeId as string
+    const run = await changes.byId(change)
+    expect(run).toMatchObject({ kind: 'merge', status: 'applied' })
+    expect((await changes.itemsOf(change)).map((i) => i.path)).toContain(TYPE_FILE)
+    expect(await changes.byId(expected.id)).toBeUndefined()
+    const key = run?.key as string
     expect((await changes.list(0, 50)).items.filter((c) => c.status === 'expected')).toEqual([])
-    expect((await publishNeeds(restarted, editing.key)).map((n) => n.key)).toEqual([bundle.id])
+    expect((await publishNeeds(restarted, editing.key)).map((n) => n.key)).toEqual([key])
 
-    await report(restarted, bundle.id)
+    await report(restarted, key)
     const needs = await publishNeeds(restarted, editing.key)
     expect(names(needs)).not.toContain(OUTSIDE_CHANGE_NAME)
     expect(needs).toEqual([])
@@ -263,6 +281,112 @@ describe(`an import declared before the restart (story 690, ${dialectUnderTest})
     expect(imported.runId).not.toBe(second.id)
     expect(await changes.byId(second.id)).toBeUndefined()
     expect(await changes.expected()).toBeUndefined()
+  }, 90_000)
+
+  /** The copy restarted on the bundle's files, its import declared. */
+  const deployed = async (files: Record<string, string> = {}) => {
+    const bundle = await bundleFrom()
+    const editing = await editingCopy()
+    writeFiles(editing.root, { [TYPE_FILE]: bundle.code, ...files })
+    const expected = await expectImport(editing.h, bundle.id)
+    await close(editing.h)
+    const h = await boot(editing.root)
+    return { bundle, expected, h, page: editing.key, changes: new ChangeRepository(h.server.db) }
+  }
+  const covered = async (h: Harness) => {
+    const answer = await h.put(`${BACKOFFICE}/crombolo/api/approvals/workflows/signOff`, {
+      workflow: {
+        alias: 'signOff',
+        name: 'Sign off',
+        appliesTo: { branches: [HOME], contentTypes: [] },
+        onChange: 'restart',
+        stages: [
+          {
+            alias: 'edit',
+            name: 'Edit',
+            approvers: ['editor'],
+            next: [],
+            position: { x: 0, y: 0 },
+          },
+        ],
+      },
+    })
+    expect(answer.ok, await answer.clone().text()).toBe(true)
+  }
+
+  test('an import with nothing to stage: what the restart found is its change, named in the answer', async () => {
+    const extra = 'components/parts/extra.tsx'
+    const s = await deployed()
+    await importInto(s.h, s.bundle.out)
+    const again = await expectImport(s.h, s.bundle.id)
+    writeFiles(s.h.server.config.siteDir, { [extra]: 'export default () => <i />\n' })
+    await close(s.h)
+    const h = await boot(s.h.server.config.siteDir)
+    const changes = new ChangeRepository(h.server.db)
+    const imported = await importInto(h, s.bundle.out)
+    expect(imported.staged).toBeNull()
+    expect(imported.runId).toBe(again.id)
+    expect(await changes.byId(again.id)).toMatchObject({ kind: 'bundle', status: 'applied' })
+    expect((await changes.itemsOf(again.id)).map((i) => i.path)).toEqual([extra])
+    expect(await changes.expected()).toBeUndefined()
+
+    await expectImport(h, s.bundle.id)
+    expect((await importInto(h, s.bundle.out)).runId).toBeUndefined()
+    expect(await changes.expected()).toBeUndefined()
+  }, 90_000)
+
+  test('one that waits for approval holds nothing up, and takes the files in as it is published', async () => {
+    const s = await deployed()
+    await covered(s.h)
+    const imported = await importInto(s.h, s.bundle.out)
+    expect(imported.staged?.publishedToMain).toBeUndefined()
+    expect(await s.changes.expected()).toMatchObject({ id: s.expected.id })
+    const { items } = await s.changes.list(0, 50)
+    expect(items.map((c) => c.kind)).not.toContain('outside')
+    const workspace = imported.staged?.workspace?.key as string
+    await publishedAsMade(s.h, workspace, 'Tried')
+    const change = await publishedAs(s.h, workspace)
+    expect((await s.changes.itemsOf(change)).map((i) => i.path)).toContain(TYPE_FILE)
+    expect(await s.changes.byId(s.expected.id)).toBeUndefined()
+  }, 90_000)
+
+  test('one discarded leaves its files in a finished change of its own', async () => {
+    const s = await deployed()
+    await covered(s.h)
+    const imported = await importInto(s.h, s.bundle.out)
+    const { key, name } = (imported.staged?.workspace ?? {}) as { key: string; name: string }
+    const gone = await s.h.del(`${BACKOFFICE}/crombolo/api/workspaces/${key}`)
+    expect(gone.ok, await gone.clone().text()).toBe(true)
+    expect(await s.changes.byId(s.expected.id)).toMatchObject({
+      kind: 'bundle',
+      key: s.bundle.id,
+      name,
+      status: 'applied',
+    })
+    expect((await s.changes.itemsOf(s.expected.id)).map((i) => i.path)).toEqual([TYPE_FILE])
+  }, 90_000)
+
+  test('one that fails stays expected; another declared makes it a finished change', async () => {
+    const s = await deployed()
+    await expect(
+      contentImport(s.h.server.config, {
+        stage: async () => {
+          throw new Error('No room')
+        },
+        bundle: s.bundle.out,
+        withoutSchema: true,
+        withoutFiles: true,
+        backupTaken: true,
+      }),
+    ).rejects.toThrow('No room')
+    expect(await s.changes.expected()).toMatchObject({ id: s.expected.id })
+    await expectImport(s.h, 'another-bundle')
+    expect(await s.changes.byId(s.expected.id)).toMatchObject({
+      kind: 'bundle',
+      key: s.bundle.id,
+      name: s.bundle.id,
+      status: 'applied',
+    })
   }, 90_000)
 
   test('only one who may change the structure declares an import; a bundle is named', async () => {

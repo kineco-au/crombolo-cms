@@ -9,9 +9,10 @@ import { join } from 'node:path'
 import { ChangeRepository, type Db, DictionaryRepository } from '@crombolo/data'
 import { commandBeside, type Ran } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { ADMIN, V1 } from './support/harness.ts'
+import { ADMIN, ASKS_MAIN, V1 } from './support/harness.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { keepSignIn, localSite, sessionFor, withSiteDb } from './support/local-site.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(180_000)
 
@@ -59,7 +60,7 @@ async function follow({ dir, run, use }: Site) {
     )
   const revert = async (id: string) => {
     expect(await ok('revert', id)).toContain('goes back')
-    expect(await ok('revert', id, '--yes')).toContain('reverted')
+    await undoneByCommand((args) => run(...args), id, ['dictionary-item-removed'])
   }
 
   // The four that change one item gather in one change, as the back office's edits do.
@@ -123,9 +124,13 @@ describe('dictionary changes from the command line', () => {
     })
     // One made in the back office by the same person is in the same change.
     const id = await set('Greeting', 'Hello')
-    const made = await hosted.h.post(`${V1}/dictionary`, {
-      name: 'Bye',
-      translations: [{ isoCode: 'en-US', translation: 'Bye' }],
+    const made = await hosted.h.call(`${V1}/dictionary`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [ASKS_MAIN]: '1' },
+      body: JSON.stringify({
+        name: 'Bye',
+        translations: [{ isoCode: 'en-US', translation: 'Bye' }],
+      }),
     })
     expect(made.status).toBe(201)
     expect((await recorded()).filter((c) => c.after?.includes('"Bye"')).map((c) => c.id)).toEqual([

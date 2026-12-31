@@ -974,11 +974,13 @@ export interface ChangeTransferOptions {
   installed?: () => ReadonlyMap<string, InstalledExtension>
   /**
    * Sends a change applied as it came for approval where a workflow covers it here, or leaves it
-   * for its owner to publish; undefined where it is merged as it is, on a locked site.
+   * for its owner to publish; undefined where it is merged as it is, on a locked site or where
+   * nothing covers it and whoever applies it `publishes` it.
    */
   sendStaged?: (
     workspace: Workspace,
     principal: Principal,
+    publishes?: boolean,
   ) => Promise<
     { request: { key: string; workflows: string[] } | null; notSent?: ApplyNotSent } | undefined
   >
@@ -4758,7 +4760,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function apply(
     bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
     principal: Principal,
-    run: { userId?: number; accepted?: readonly string[] },
+    run: { userId?: number; accepted?: readonly string[]; publishes?: boolean },
   ): Promise<ApplyOutcome> {
     const staged = await stage(bundles, principal, undefined, false, true)
     if (staged.refused)
@@ -4799,7 +4801,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const nothing = bundles.every(({ change }) => holdsNothingElse(change))
     const sent = nothing
       ? undefined
-      : await orNothing(async () => options.sendStaged?.(workspace, principal))
+      : await orNothing(async () => options.sendStaged?.(workspace, principal, run.publishes))
     if (sent)
       return {
         ok: true,

@@ -54,6 +54,7 @@ const MAIN_TAKES: Record<string, string> = {
   DeleteMemberTypeById: 'no workspace holds a member type',
   PutDocumentTypeByIdMove: 'it only arranges the types',
   PutDataTypeByIdMove: 'it only arranges the types',
+  PutElementFolderByIdMoveToRecycleBin: 'it makes a change of its own (story 1273)',
 }
 
 /**

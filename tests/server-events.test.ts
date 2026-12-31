@@ -163,42 +163,36 @@ describe('server events from changes', () => {
     ws.send(`${JSON.stringify({ protocol: 'json', version: 1 })}${RS}`)
     await handshake
 
-    // A template is a page type's, so the type is made before anyone listens.
-    await h.post(`${V1}/document-type`, {
-      alias: 'article',
-      name: 'Article',
-      icon: 'icon-document',
-      description: null,
-      allowedAsRoot: true,
-      variesByCulture: false,
-      variesBySegment: false,
-      isElement: false,
-      properties: [],
-      containers: [],
-      compositions: [],
-      allowedDocumentTypes: [],
-      allowedTemplates: [],
-      defaultTemplate: null,
-      cleanup: {
-        preventCleanup: false,
-        keepAllVersionsNewerThanDays: null,
-        keepLatestVersionPerDayForDays: null,
-      },
-    })
     await Bun.sleep(50)
     const heard: unknown[] = []
     ws.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data).replace(RS, ''))
       if (message.type === 1) heard.push(message.arguments[0])
     })
-    const created = await h.post(`${V1}/template`, { name: 'Article', alias: 'article' })
+    const group = {
+      name: 'Writers',
+      alias: 'writers',
+      sections: [],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: true,
+      documentStartNode: null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: true,
+      elementStartNode: null,
+      fallbackPermissions: [],
+      permissions: [],
+    }
+    const created = await h.post(`${V1}/user-group`, group)
+    expect(created.status, await created.clone().text()).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    await h.put(`${V1}/template/${key}`, { name: 'Article', alias: 'article', content: 'x' })
-    await h.del(`${V1}/template/${key}`)
+    await h.put(`${V1}/user-group/${key}`, { ...group, name: 'Authors' })
+    await h.del(`${V1}/user-group/${key}`)
     await Bun.sleep(50)
     expect(heard).toEqual(
       ['Created', 'Updated', 'Deleted'].map((eventType) => ({
-        eventSource: 'Umbraco:CMS:Template',
+        eventSource: 'Umbraco:CMS:UserGroup',
         eventType,
         key,
       })),

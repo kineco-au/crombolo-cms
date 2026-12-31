@@ -177,6 +177,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     const editor = await signInAsGroup(h, 'editor', 'ed@example.test')
     open.push(editor)
     expect((await subscribe(editor, home, ['Umb.Document.Publish'])).status).toBe(200)
+    await h.put(`${V1}/document/${home}/unpublish`, { cultures: null })
     // The person publishing asked too, and is not told about their own change.
     await subscribe(h, home, ['Umb.Document.Publish'])
     await h.put(`${V1}/document/${home}/publish`, { publishSchedules: [{ culture: null }] })
@@ -249,7 +250,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     await subscribe(editor, home, [
       'Umb.Document.Delete',
       'Umb.DocumentRecycleBin.Restore',
-      'Umb.Document.Duplicate',
+      'Umb.Document.Create',
       'Umb.Document.Move',
     ])
     await h.post(`${V1}/document/${page}/copy`, {
@@ -261,7 +262,8 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     await h.put(`${V1}/recycle-bin/document/${page}/restore`, { target: { id: home } })
     const queued = await rows(3)
     expect(queued.map((r) => r.actionId)).toEqual([
-      'Umb.Document.Duplicate',
+      // A copy comes from its workspace as any new page does.
+      'Umb.Document.Create',
       'Umb.Document.Delete',
       'Umb.DocumentRecycleBin.Restore',
     ])

@@ -38,6 +38,7 @@ import {
 } from './support/local-site.ts'
 import { draftInMain } from './support/main-draft.ts'
 import { cliLive, commandBesideLive } from './support/published.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -352,7 +353,7 @@ describe('on a hosted site, with --profile', () => {
     await write('First')
     await write('Second')
     const { items } = json<{ items: Array<{ id: string }> }>(await run('changes', '-o', 'json'))
-    expect((await run('revert', items[0]?.id as string, '--yes')).code).toBe(0)
+    await undoneByCommand((args) => run(...args), items[0]?.id as string)
     const served = await docs.byKeyPublished(home)
     expect(served?.values.find((v) => v.alias === 'title')?.value).toBe('First')
   })

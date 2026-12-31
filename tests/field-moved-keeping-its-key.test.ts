@@ -159,7 +159,7 @@ const accepting = async (workspace: string, ...accept: string[]) => {
 
 describe(`a field moved with its key (${dialectUnderTest})`, () => {
   for (const [what, setting] of Object.entries(SETTINGS)) {
-    const places = what.includes('member') ? ['Main'] : ['Main', 'a workspace']
+    const places = what.includes('member') ? ['Main'] : ['a workspace']
     for (const place of places) {
       test(`from ${what}, in ${place}: removed, then added`, async () => {
         const at = await setting()
@@ -226,84 +226,82 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
     expect(into.properties.map((p) => p.id)).toContain(field.id)
   })
 
-  for (const place of ['Main', 'a workspace']) {
-    test(`in ${place}, to a type that had one of its name, whose values are kept`, async () => {
-      const at = await between(PAGE, 'two types')
-      const own = EXTRA()
-      const here = place === 'Main' ? undefined : await s.opened()
-      await add(at, own)
-      const there = { ...at, item: at.into }
-      const key = await made(there, undefined, 'Its own')
-      await remove(at, undefined, at.into)
-      if (here) await s.ok('POST', `${WORKSPACES}/${here}/update`, {})
-      const field = await move(at, here)
-      await isMoved(at, field, here)
-      if (here) await s.publish(here)
-      await isMoved(at, field)
-      expect(await writtenIn(there, key)).toBeUndefined()
-      await remove(at, undefined, at.into)
-      await add(at, own)
-      expect((await typeAt(PAGE, at.into)).properties.map((p) => p.id)).toContain(own.id)
-      expect(await writtenIn(there, key)).toBe('Its own')
+  test(`in a workspace, to a type that had one of its name, whose values are kept`, async () => {
+    const at = await between(PAGE, 'two types')
+    const own = EXTRA()
+    const here = await s.opened()
+    await add(at, own)
+    const there = { ...at, item: at.into }
+    const key = await made(there, undefined, 'Its own')
+    await remove(at, undefined, at.into)
+    await s.ok('POST', `${WORKSPACES}/${here}/update`, {})
+    const field = await move(at, here)
+    await isMoved(at, field, here)
+    await s.publish(here)
+    await isMoved(at, field)
+    expect(await writtenIn(there, key)).toBeUndefined()
+    await remove(at, undefined, at.into)
+    await add(at, own)
+    expect((await typeAt(PAGE, at.into)).properties.map((p) => p.id)).toContain(own.id)
+    expect(await writtenIn(there, key)).toBe('Its own')
+  })
+  test(`in a workspace, in the place of one of its name`, async () => {
+    const at = await between(PAGE, 'two types')
+    await add(at, EXTRA())
+    const here = await s.opened()
+    const field = await extraFrom(at, here)
+    await remove(at, here)
+    const now = await typeAt(PAGE, at.into, here)
+    const properties = [...now.properties.filter((p) => p.alias !== 'extra'), field]
+    await s.ok('PUT', `/document-type/${at.into}`, { ...now, properties }, here)
+    await isMoved(at, field, here)
+    await s.publish(here)
+    await isMoved(at, field)
+  })
+  test(`in a workspace, with the group it is in, which the first still has`, async () => {
+    const group = {
+      id: crypto.randomUUID(),
+      parent: null,
+      name: 'Details',
+      type: 'Group',
+      sortOrder: 0,
+    }
+    const held = { container: { id: group.id } }
+    const from = await makeType(s, PAGE, undefined, {
+      containers: [group],
+      properties: [
+        { ...property('words', 'Words'), ...held },
+        { ...EXTRA(), ...held },
+      ],
     })
-    test(`in ${place}, in the place of one of its name`, async () => {
-      const at = await between(PAGE, 'two types')
-      await add(at, EXTRA())
-      const here = place === 'Main' ? undefined : await s.opened()
-      const field = await extraFrom(at, here)
-      await remove(at, here)
-      const now = await typeAt(PAGE, at.into, here)
-      const properties = [...now.properties.filter((p) => p.alias !== 'extra'), field]
-      await s.ok('PUT', `/document-type/${at.into}`, { ...now, properties }, here)
-      await isMoved(at, field, here)
-      if (here) await s.publish(here)
-      await isMoved(at, field)
-    })
-    test(`in ${place}, with the group it is in, which the first still has`, async () => {
-      const group = {
-        id: crypto.randomUUID(),
-        parent: null,
-        name: 'Details',
-        type: 'Group',
-        sortOrder: 0,
-      }
-      const held = { container: { id: group.id } }
-      const from = await makeType(s, PAGE, undefined, {
-        containers: [group],
-        properties: [
-          { ...property('words', 'Words'), ...held },
-          { ...EXTRA(), ...held },
-        ],
-      })
-      const at = { of: PAGE, from, into: await makeType(s, PAGE), item: from, shared: false }
-      const here = place === 'Main' ? undefined : await s.opened()
-      const field = await extraFrom(at, here)
-      await remove(at, here)
-      const now = await typeAt(PAGE, at.into, here)
-      for (const _ of [1, 2])
-        await s.ok(
-          'PUT',
-          `/document-type/${at.into}`,
-          { ...now, containers: [group], properties: [...now.properties, field] },
-          here,
+    const at = { of: PAGE, from, into: await makeType(s, PAGE), item: from, shared: false }
+    const here = await s.opened()
+    const field = await extraFrom(at, here)
+    await remove(at, here)
+    const now = await typeAt(PAGE, at.into, here)
+    for (const _ of [1, 2])
+      await s.ok(
+        'PUT',
+        `/document-type/${at.into}`,
+        { ...now, containers: [group], properties: [...now.properties, field] },
+        here,
+      )
+    const grouped = async (workspace?: string) => {
+      for (const [type, alias] of [[at.from, 'words'] as const, [at.into, 'extra'] as const]) {
+        const { containers, properties } = await s.read<{
+          containers: Array<{ id: string; name: string }>
+          properties: Array<{ alias: string; container: { id: string } | null }>
+        }>(`/document-type/${type}`, workspace)
+        expect(containers.map((c) => c.name)).toEqual(['Details'])
+        expect(properties.find((p) => p.alias === alias)?.container?.id).toBe(
+          containers[0]?.id as string,
         )
-      const grouped = async (workspace?: string) => {
-        for (const [type, alias] of [[at.from, 'words'] as const, [at.into, 'extra'] as const]) {
-          const { containers, properties } = await s.read<{
-            containers: Array<{ id: string; name: string }>
-            properties: Array<{ alias: string; container: { id: string } | null }>
-          }>(`/document-type/${type}`, workspace)
-          expect(containers.map((c) => c.name)).toEqual(['Details'])
-          expect(properties.find((p) => p.alias === alias)?.container?.id).toBe(
-            containers[0]?.id as string,
-          )
-        }
       }
-      await grouped(here)
-      if (here) await s.publish(here)
-      await grouped()
-    })
-  }
+    }
+    await grouped(here)
+    await s.publish(here)
+    await grouped()
+  })
 
   test('where the site keeps it as it moves and becomes another data type', async () => {
     const at = await between(PAGE, 'to composition')

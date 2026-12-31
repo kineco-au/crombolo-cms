@@ -120,7 +120,8 @@ export const nodeNamed = (node: NodeRow | null): NodeNamed | null =>
 export interface Selected {
   /** Whether they were Library items. */
   library: boolean
-  items: Array<NodeNamed & { changed: boolean }>
+  /** `waits`: a folder whose deletion waits for approval (story 1273). */
+  items: Array<NodeNamed & { changed: boolean; waits?: true }>
   /** False for a dry run. */
   changed: boolean
   /** How many were changed, or would be. */
@@ -215,11 +216,15 @@ export async function moveContent(asked: ContentAsked, input: MoveInput): Promis
 export const moveMedia = (asked: ContentAsked, input: MoveInput): Promise<Moved> =>
   moveItems(asked, 'media', input)
 
+export interface DeleteContent {
+  refs: readonly string[]
+  dryRun: boolean
+  /** Refuses anything but Library folders, as where no workspace is named (story 1273). */
+  foldersOnly?: boolean
+}
+
 /** `content delete`: pages with those below them, or Library items, to the recycle bin. */
-export async function deleteContent(
-  asked: ContentAsked,
-  input: { refs: readonly string[]; dryRun: boolean },
-): Promise<Selected> {
+export async function deleteContent(asked: ContentAsked, input: DeleteContent): Promise<Selected> {
   if (await areLibrary(asked, input.refs)) return trashLibrary(asked, input)
   needSection(asked.person, false)
   return trashItems(asked, 'content', input)

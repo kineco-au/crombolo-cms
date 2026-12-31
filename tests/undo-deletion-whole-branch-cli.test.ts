@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -40,9 +41,7 @@ for (const [where, start] of WAYS)
       expect(said.code, said.err).toBe(0)
       expect(said.out).toContain(`${name}  goes back, with 2 below it`)
       expect(said.out).toContain(left)
-      const done = await way.run(['revert', change, '--yes', '-o', 'json'])
-      expect(done.code, done.err).toBe(0)
-      expect(JSON.parse(done.out)).toMatchObject({ reverted: true, left: [left] })
+      expect((await undoneByCommand(way.run, change)).left).toEqual([left])
       for (const [parent, child] of [
         [top, below],
         [below, deep],

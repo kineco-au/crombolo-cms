@@ -280,19 +280,16 @@ describe(`a large branch is written by a background job (${dialectUnderTest})`, 
     }
     const trash = await h.put(`${V1}/media/${big.folder.key}/move-to-recycle-bin`, {})
     expect(trash.status).toBe(200)
-    const trashJob = trash.headers.get('crombolo-job')
-    expect(trashJob).toBeTruthy()
-    // Open back offices hear the job's id, to follow its progress.
-    expect(sent).toContainEqual([
-      'notify',
-      { eventSource: 'Crombolo:MediaJob', eventType: 'Queued', key: trashJob },
-    ])
-    h.server.events.broadcast = broadcast
-    while ((await h.server.backgroundJobs.runDue()) > 0) {}
     const emptied = await h.del(`${V1}/recycle-bin/media`)
     expect(emptied.status).toBe(200)
     const job = emptied.headers.get('crombolo-job') as string
     expect(job).toBeTruthy()
+    // Open back offices hear the job's id, to follow its progress.
+    expect(sent).toContainEqual([
+      'notify',
+      { eventSource: 'Crombolo:MediaJob', eventType: 'Queued', key: job },
+    ])
+    h.server.events.broadcast = broadcast
     // The server's own runner may have claimed the job first: wait for it to finish either way.
     const jobStatus = () =>
       h.json<{ state: string; progress: { done: number } | null }>(

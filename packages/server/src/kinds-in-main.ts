@@ -12,6 +12,7 @@ import {
   coveredWords,
   type KindDoing,
   type KindGateAnswer,
+  MEDIA_NOT_CHANGED,
   type MediaActor,
   type Refusal,
 } from '@crombolo/content'
@@ -226,6 +227,26 @@ export async function recordKindPassed(
   })
 }
 
+/** Media that code writes in Main, naming no workspace: added and deleted, unless a workflow covers media. */
+async function mediaByCode(db: Db, item: KindItem): Promise<KindGateAnswer> {
+  if (item.does === 'change' || item.does === 'move')
+    return { refusal: { ok: false, kind: 'invalid', status: 400, reason: MEDIA_NOT_CHANGED } }
+  const [first] = workflowsNaming(
+    (await readWorkflows(db)).map((s) => s.workflow),
+    item,
+  )
+  if (!first) return undefined
+  const covered: CoveredBy = {
+    workflow: first.name,
+    page: await nameOf(db, item),
+    key: item.key,
+    kind: 'media',
+  }
+  return {
+    refusal: { ok: false, kind: 'covered', status: 409, reason: coveredWords(covered), covered },
+  }
+}
+
 /** Story 684: the gate the media and Library operations ask in Main, for one kind. */
 export function kindGate(
   db: Db,
@@ -236,6 +257,8 @@ export function kindGate(
     actor: MediaActor,
     write: { key: string | null; name?: string; does: KindDoing; mainOnly?: boolean },
   ): Promise<KindGateAnswer> => {
+    if (kind === 'media' && actor.kind === 'user' && actor.siteCode)
+      return mediaByCode(db, { kind, ...write })
     const verdict = await kindCoveredInMain(db, actor, [{ kind, ...write }], {
       on: options.on(),
     })

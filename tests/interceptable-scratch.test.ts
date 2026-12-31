@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACTION_PLACE_FIELD } from '@crombolo/common'
+import { LIVE_NOT_CHANGED } from '@crombolo/content'
 import { DocumentPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -321,15 +322,17 @@ describe(`an action wrapped whole, on the live site (story 726, ${dialectUnderTe
   test('is the action unchanged: its write is real, nothing is kept or listed', async () => {
     const s = await site()
     const visitor = browser(s.h)
-    const answer = await answered(
-      await act(visitor.fetch, ORIGIN, '/cottage', 'shop.change', {
-        key: s.cottage,
-        price: '120',
-      }),
-    )
-    expect(answer.value).toMatchObject({ by: 'main', key: s.cottage })
+    const post = async (action: string, fields: Record<string, string>) =>
+      answered(await act(visitor.fetch, ORIGIN, '/cottage', action, fields))
+    const answer = await post('shop.make', { parent: s.home, name: 'Barn', title: 'A barn' })
     expect(answer.intercepted).toBeUndefined()
-    expect(await s.livePrice(s.cottage)).toBe('120')
+    expect(await new DocumentRepository(s.db).byKey(answer.value.key as string)).toMatchObject({
+      published: true,
+    })
+    // A page that is live is changed in a workspace (story 1119).
+    const refused = await post('shop.change', { key: s.cottage, price: '120' })
+    expect(refused.value).toMatchObject({ by: 'main', message: LIVE_NOT_CHANGED })
+    expect(await s.livePrice(s.cottage)).toBe('100')
     expect(await s.rows()).toBe(0)
     expect(visitor.jar.has('crombolo-scratch')).toBe(false)
   })
@@ -502,10 +505,17 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
   test("from Main's preview, the store is the visit's, and Exit preview ends it", async () => {
     const s = await site()
     await s.enterPreview()
-    const answer = await answered(
-      await act(s.h.call, '', `/${s.cottage}`, 'shop.change', { key: s.cottage, price: '80' }),
-    )
-    expect(answer.intercepted).toEqual([{ does: 'Change a page', shows: 'Cottage' }])
+    const post = async (action: string, fields: Record<string, string>) =>
+      answered(await act(s.h.call, '', `/${s.cottage}`, action, fields))
+    // Refused as the live site would refuse it (story 1119).
+    const refused = await post('shop.change', { key: s.cottage, price: '80' })
+    expect(refused.value).toMatchObject({ message: LIVE_NOT_CHANGED })
+    expect(await s.livePrice(s.cottage)).toBe('100')
+    const down = await post('shop.takeDown', { key: s.cottage })
+    expect(down.intercepted).toEqual([{ does: 'Unpublish a page', shows: 'Cottage' }])
+    const changed = await post('shop.change', { key: s.cottage, price: '80' })
+    expect(changed.intercepted).toEqual([{ does: 'Change a page', shows: 'Cottage' }])
+    await post('shop.twice', { key: s.cottage })
     expect(await s.livePrice(s.cottage)).toBe('100')
     expect(await priceIn(await s.h.call(`/${s.cottage}`))).toBe('80')
     // Story 800: with Page tools on, what drew it is said of the page as the visit has it.
@@ -676,7 +686,7 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     expect(JSON.stringify(await inWorkspace.json())).toContain('"55"')
   })
 
-  test("nor from Main's preview: its write is Main's, and no visit begins (story 735)", async () => {
+  test("nor from Main's preview: its write is asked of Main, and no visit begins (story 735)", async () => {
     const s = await site()
     await s.enterPreview()
     const posted = await act(s.h.call, '', `/${s.cottage}`, 'shop.plain', {
@@ -684,8 +694,10 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
       price: '56',
     })
     expect(posted.headers.getSetCookie().join()).not.toContain('crombolo-scratch')
-    expect((await answered(posted)).intercepted).toBeUndefined()
-    expect(await s.livePrice(s.cottage)).toBe('56')
+    const said = await answered(posted)
+    expect(said.intercepted).toBeUndefined()
+    expect(said.value).toMatchObject({ message: LIVE_NOT_CHANGED })
+    expect(await s.livePrice(s.cottage)).toBe('100')
     expect(await s.rows()).toBe(0)
   })
 })

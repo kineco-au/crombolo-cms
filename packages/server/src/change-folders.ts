@@ -93,12 +93,27 @@ export async function foldersStaged(
       parentKey: target?.objectType === node.objectType ? normaliseUuid(target.key) : null,
     })
   }
-  const foldersBinned = (workspace.stagedChanges ?? []).flatMap(({ foldersBinned = [] }) =>
+  const waiting: ChangeFolder[] = []
+  for (const { kind, key, nodeId } of pendings) {
+    const node = kind === 'trash' && key !== null ? await nodes.byId(nodeId) : undefined
+    if (node?.objectType !== ObjectTypes.ElementContainer || node.trashed) continue
+    const above = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
+    waiting.push({
+      key: normaliseUuid(node.key),
+      kind: 'element',
+      name: node.text ?? '',
+      parentKey: above ? normaliseUuid(above.key) : null,
+    })
+  }
+  const staged = (workspace.stagedChanges ?? []).flatMap(({ foldersBinned = [] }) =>
     foldersBinned.map(
       ({ key, name, parentKey }): ChangeFolder => ({ key, kind: 'element', name, parentKey }),
     ),
   )
-  return { foldersBinned, foldersRestored: outermostFirst(foldersRestored) }
+  return {
+    foldersBinned: [...staged, ...outermostFirst(waiting)],
+    foldersRestored: outermostFirst(foldersRestored),
+  }
 }
 
 /** Where a folder that is taken out of the bin goes here, or what is in the way. Pure. */

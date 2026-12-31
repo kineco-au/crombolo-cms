@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { remoteAs } from './support/remote-as.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -30,6 +30,7 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
   let admin: Awaited<ReturnType<typeof remoteAs>>
   let desk: Awaited<ReturnType<typeof remoteAs>>
   let news: string
+  let workspace: string
   let other: string
   let binned: string
   const versionsOf = async (key: string) =>
@@ -95,7 +96,10 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
       }),
     ).toBe('saved')
     admin = await remoteAs(h)
-    desk = await remoteAs(await signInAsGroup(h, 'newsDesk'))
+    const newsDesk = await signInAsGroup(h, 'newsDesk')
+    desk = await remoteAs(newsDesk)
+    const opened = await newsDesk.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Desk' })
+    workspace = ((await opened.json()) as { key: string }).key
   }, 60_000)
 
   afterAll(async () => {
@@ -127,7 +131,9 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
     const first = versions.at(-1) as string
     expect((await desk(`content/versions/${first}`)).status).toBe(200)
     expect((await desk(`content/versions/${first}/keep`, 'PUT', { keep: true })).status).toBe(200)
-    expect((await desk(`content/versions/${first}/rollback`, 'POST', {})).status).toBe(200)
+    expect((await desk(`content/versions/${first}/rollback`, 'POST', {}, workspace)).status).toBe(
+      200,
+    )
   })
 
   test('the recycle bin is theirs only who starts at the root', async () => {

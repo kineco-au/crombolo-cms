@@ -1009,6 +1009,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
 | `1275` | A branch undone in a workspace goes to the recycle bin whole (0.118.0) | must | S | done | — |
+| `1286` | Words published in a workspace are shown by every server (0.118.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
