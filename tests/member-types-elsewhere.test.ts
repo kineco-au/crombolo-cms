@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { typeKeyFor } from '@crombolo/schema'
 import { REMOTE_API_PATH, siteMemberPorts } from '@crombolo/server'
+import { fieldsLackingOf } from '../packages/backoffice-host/plugin/members-source.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { REMOTE_DISCOVERY_PATH } from '../packages/server/src/site-public.ts'
 import { commandBeside } from './support/command.ts'
@@ -198,6 +199,14 @@ describe(`member types the site holding the members lacks (${dialectUnderTest})`
       `"Shelf club" isn't at ${source} yet, so nobody can be added with it.`,
       `The field "Shelf mark" of "Customer" isn't at ${source} yet, so it can't be filled in.`,
     ])
+
+    const answer = await content.json<Record<string, unknown>>(
+      `${BACKOFFICE}/crombolo/api/members-source`,
+    )
+    expect(fieldsLackingOf(answer, CUSTOMER.toUpperCase())).toBe(
+      `The field "Shelf mark" of "Customer" isn't at ${source} yet, so it can't be filled in.`,
+    )
+    expect(fieldsLackingOf(answer, CLUB)).toBeNull()
 
     const added = await holding.post(`${V1}/member-type`, typeBody(CLUB, 'shelfClub', 'Shelf club'))
     expect(added.status, await added.clone().text()).toBe(201)

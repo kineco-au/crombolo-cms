@@ -32,6 +32,7 @@ import {
   fieldsFilled,
   fieldsLackingAt,
   type HeldMemberType,
+  lackingFields,
   lackingFor,
   lackingLines,
   MEMBER_TYPES_HELD,
@@ -1121,12 +1122,16 @@ export function createMembersSourceApi(
       const there = answer.ok
         ? await heldMemberTypes(source.client).catch(() => undefined)
         : undefined
+      const here = there ? await memberTypesHere(db).all() : []
       return Response.json(
         {
           source: source.source,
           answering: answer.ok,
           ...(there
-            ? { lacking: lackingLines(source.source, await memberTypesHere(db).all(), there) }
+            ? {
+                lacking: lackingLines(source.source, here, there),
+                lackingFields: lackingFields(source.source, here, there),
+              }
             : {}),
           ...(answer.ok ? {} : { message: answer.message }),
         },

@@ -34,7 +34,12 @@ How a member type gets to B is not this story: it is set there by its own comman
 
 - **A site says what member types it has:** `members-held/member-types` on the remote protocol, offered as `member-types-held`, gives each type's key and its fields' aliases, its compositions' included. For an account with Members, like the rest of `members-held`.
 - **What is offered:** `member-type/allowed-at-root`, which the back office asks for a new member's types each time Members opens, leaves out a type the other site lacks. Nothing is kept, so one added there is offered without a restart. Settings still lists every type. A type from a file is offered only where it says `allowAtRoot`, as before.
-- **Why:** the Members section says under where its members are kept which types and fields aren't there yet (`lacking` of `members-source`). A field is still shown on the member's form, and a value for it is refused.
+- **Why:** the Members section says under where its members are kept which types and fields aren't there yet (`lacking` of `members-source`). On a member's form, a line at its foot says which of its type's fields aren't there (`members-lacking-line.js`), in the same words.
+
+**Two limits:**
+
+- **A field the other site lacks is still on the member's form,** and can be typed in: the line at the foot of the form says it can't be filled in, and a save with a value for it is refused by name. It stays on the form as it is part of the type here, and can be used once the other site has it. Not looked at in a browser.
+- **A site on 0.117.x holding the members** was tried as a site made to answer as one, not as that release itself.
 - **What is refused:** `remoteMembers` (`members-remote.ts`) asks before it sends a save, so the Management API, the remote protocol, `crombolo members` and `site().members` are refused in the same words. A field left empty isn't sent and refuses nothing. The decisions are in `member-types-held.ts`, pure.
 - **A site before 0.118.0 holding the members** can't be asked. Its 404 for a type is put in the same words. Its failure on a field is told from its being down by asking whether it answers, and names the fields that were filled in, as it doesn't say which.
 - **A site that holds its own members** answered a value for a field its type lacks with a 500 as well. It is a 400 that names the field now.

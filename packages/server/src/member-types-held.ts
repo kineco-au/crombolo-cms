@@ -117,28 +117,38 @@ export const maybeLackingAt = (
     .map((name) => `"${name}"`)
     .join(', ')}.`
 
+/** What is said of each type's fields that aren't there, by the type's key. Pure. */
+export function lackingFields(
+  source: string,
+  here: readonly MemberTypeHere[],
+  there: readonly HeldMemberType[],
+): Record<string, string> {
+  const byKey = new Map(there.map((type) => [normaliseUuid(type.key), new Set(type.properties)]))
+  return Object.fromEntries(
+    here.flatMap((type) => {
+      const has = byKey.get(type.key)
+      const fields = has ? [...type.fields.keys()].filter((alias) => !has.has(alias)) : []
+      if (fields.length === 0) return []
+      const [field, are, it] =
+        fields.length === 1 ? ['field', "isn't", 'it'] : ['fields', "aren't", 'they']
+      const line = `The ${field} ${listed(namesOf(type, fields))} of "${type.name}" ${are} at ${source} yet, so ${it} can't be filled in.`
+      return [[type.key, line]]
+    }),
+  )
+}
+
 /** What the Members section says of this site's types and fields that aren't there. Pure. */
 export function lackingLines(
   source: string,
   here: readonly MemberTypeHere[],
   there: readonly HeldMemberType[],
 ): string[] {
-  const byKey = new Map(there.map((type) => [normaliseUuid(type.key), new Set(type.properties)]))
   const sorted = [...here].sort((a, b) => a.name.localeCompare(b.name))
-  const types = sorted.filter((type) => !byKey.has(type.key))
+  const offered = new Set(offeredHere(sorted, there))
   return [
-    ...types.map(
-      (type) => `"${type.name}" isn't at ${source} yet, so nobody can be added with it.`,
-    ),
-    ...sorted.flatMap((type) => {
-      const has = byKey.get(type.key)
-      const fields = has ? [...type.fields.keys()].filter((alias) => !has.has(alias)) : []
-      if (fields.length === 0) return []
-      const [field, are, it] =
-        fields.length === 1 ? ['field', "isn't", 'it'] : ['fields', "aren't", 'they']
-      return [
-        `The ${field} ${listed(namesOf(type, fields))} of "${type.name}" ${are} at ${source} yet, so ${it} can't be filled in.`,
-      ]
-    }),
+    ...sorted
+      .filter((type) => !offered.has(type))
+      .map((type) => `"${type.name}" isn't at ${source} yet, so nobody can be added with it.`),
+    ...Object.values(lackingFields(source, sorted, there)),
   ]
 }
