@@ -6,6 +6,7 @@ import {
   type AcceptPlan,
   goesFields,
   goesOfPlan,
+  minute,
   onSite,
   type PlannedPage,
   sayGoes,
@@ -25,6 +26,7 @@ import {
   type ShownStanding,
   type ShownWorkspaceRequest,
   standingLines,
+  untilField,
 } from '../../support/workspace-requests.ts'
 
 export default class WorkspaceStatus extends BaseCommand {
@@ -55,6 +57,7 @@ export default class WorkspaceStatus extends BaseCommand {
           'its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published or undone',
       },
       goLiveField,
+      untilField,
       {
         name: 'release',
         type: 'object',
@@ -93,14 +96,16 @@ export default class WorkspaceStatus extends BaseCommand {
     const { args, flags } = await this.parse(WorkspaceStatus)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const key = chosen?.key as string
-      const { goLive, release, change } = await site.json<{
+      const { goLive, until, release, change } = await site.json<{
         goLive?: ShownGoLive
+        until?: string
         release?: { key: string; name: string }
         change?: ChangeSaid
       }>('GET', `workspaces/${key}`)
       if (change) this.say(`  change ${change.id}  ${stateWords(change)}`)
       if (release) this.say(`  in release ${release.name}`)
       if (goLive) this.say(`  ${goLiveWords(goLive)}`)
+      if (until) this.say(`  unpublished again ${minute(until)}`)
       const { items } = await site.json<{
         items: Array<{ key: string; name: string; kind: string; changedInMain?: boolean }>
       }>('GET', `workspaces/${key}/changes`)
@@ -171,6 +176,7 @@ export default class WorkspaceStatus extends BaseCommand {
         ...goes,
         change: change ?? null,
         goLive: goLive ?? null,
+        until: until ?? null,
         release: release ?? null,
         conflicts: plan.conflicts.length,
         findings: toAccept.length,

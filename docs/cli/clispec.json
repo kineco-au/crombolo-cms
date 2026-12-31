@@ -1589,6 +1589,12 @@
                 "nullable": true
               },
               {
+                "name": "until",
+                "type": "string",
+                "nullable": true,
+                "description": "when the pages it puts up are unpublished again (story 1117)"
+              },
+              {
                 "name": "outcome",
                 "type": "string",
                 "nullable": true
@@ -1692,6 +1698,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -1986,6 +1998,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -3178,6 +3196,12 @@
           "description": "with --at: when it goes live, or would (story 788)"
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "with --until: when the pages it puts up are unpublished, or would be"
+        },
+        {
           "name": "goesLive",
           "type": "array",
           "description": "the pages it makes live (story 793)",
@@ -3450,6 +3474,11 @@
           "description": "schedule it for this time instead, as an ISO date and time"
         },
         {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
+        },
+        {
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
@@ -3529,6 +3558,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -3675,6 +3710,11 @@
           "name": "--at",
           "type": "string",
           "description": "when it goes live once approved, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--hold",
@@ -4028,6 +4068,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -34607,6 +34653,12 @@
           "description": "with --at: when it goes live, or would (story 788)"
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "with --until: when the pages it puts up are unpublished, or would be"
+        },
+        {
           "name": "goesLive",
           "type": "array",
           "description": "the pages it makes live (story 793)",
@@ -34877,6 +34929,11 @@
           "name": "--at",
           "type": "string",
           "description": "schedule it for this time instead, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--accept-lossy",
@@ -35340,6 +35397,12 @@
           "nullable": true
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        },
+        {
           "name": "outcome",
           "type": "string",
           "nullable": true
@@ -35516,6 +35579,12 @@
           "nullable": true
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        },
+        {
           "name": "outcome",
           "type": "string",
           "nullable": true
@@ -35660,6 +35729,11 @@
           "name": "--at",
           "type": "string",
           "description": "when it goes live once approved, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--hold",
@@ -35862,6 +35936,12 @@
           "type": "object",
           "nullable": true,
           "description": "when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "release",
@@ -36341,6 +36421,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",

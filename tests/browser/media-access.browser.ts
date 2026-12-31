@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, SYSTEM_MEMBER_TYPE_KEY } from '@crombolo/core'
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const ACCESS = '/crombolo/crombolo/api/media-access'
@@ -23,6 +23,7 @@ test('Public Access inherits for child files and persists overrides for root fil
   page,
 }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   // Names of their own, so a retry against the same database can create them again.
   const run = crypto.randomUUID().slice(0, 8)
   const readers = `Media readers ${run}`
@@ -43,6 +44,7 @@ test('Public Access inherits for child files and persists overrides for root fil
   expect(member.status()).toBe(201)
   const memberKey = member.headers()['umb-generated-resource']
   const folder = await page.request.post(`${API}/media`, {
+    headers,
     data: {
       mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
       parent: null,
@@ -66,6 +68,7 @@ test('Public Access inherits for child files and persists overrides for root fil
     })
     expect(upload.status()).toBe(201)
     const created = await page.request.post(`${API}/media`, {
+      headers,
       data: {
         mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
         parent: at ? { id: at } : null,
@@ -117,7 +120,7 @@ test('Public Access inherits for child files and persists overrides for root fil
     await expect(writeSection.locator('umb-input-member')).toContainText(reader)
     await modal.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(modal).toHaveCount(0)
-    const custom = await (await page.request.get(`${ACCESS}/${key}`)).json()
+    const custom = await (await page.request.get(`${ACCESS}/${key}`, { headers })).json()
     expect(custom.hasParent).toBe(Boolean(at))
     expect(custom.item).toMatchObject({ readPolicy: 'inherit', writePolicy: 'inherit' })
     expect(custom.own.groups).toContainEqual({ name: readers, read: true, write: false })
@@ -133,14 +136,14 @@ test('Public Access inherits for child files and persists overrides for root fil
     await write.getByRole('radio', { name: 'No Public Access', exact: true }).click()
     await modal.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(modal).toHaveCount(0)
-    const privateAccess = await (await page.request.get(`${ACCESS}/${key}`)).json()
+    const privateAccess = await (await page.request.get(`${ACCESS}/${key}`, { headers })).json()
     expect(privateAccess.own).toMatchObject({ publicRead: false, groups: [] })
     if (at) {
       await openPermissions(page)
       await inherit.check()
       await modal.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(modal).toHaveCount(0)
-      const inherited = await (await page.request.get(`${ACCESS}/${key}`)).json()
+      const inherited = await (await page.request.get(`${ACCESS}/${key}`, { headers })).json()
       expect(inherited.own).toBeNull()
     }
   }
@@ -163,7 +166,7 @@ test('Public Access inherits for child files and persists overrides for root fil
   }
   await modal.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(modal).toHaveCount(0)
-  const folderAccess = await (await page.request.get(`${ACCESS}/${parent}`)).json()
+  const folderAccess = await (await page.request.get(`${ACCESS}/${parent}`, { headers })).json()
   expect(folderAccess.own).toMatchObject({
     publicRead: false,
     newRead: null,

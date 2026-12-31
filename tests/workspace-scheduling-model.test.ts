@@ -5,11 +5,14 @@
 import { describe, expect, test } from 'bun:test'
 import {
   formButton,
+  passedOverWords,
   publishingDoes,
   SCHEDULING_WORDS,
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  takesDownAgain,
+  untilWrong,
 } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
 
 const SYDNEY = 'Australia/Sydney'
@@ -299,5 +302,64 @@ describe('where it stands (story 1116)', () => {
       atTime: 'At a time',
       hold: 'Hold once approved',
     })
+  })
+})
+
+describe('a time to unpublish (story 1117)', () => {
+  const UNTIL = '2027-02-28T07:00:00.000Z'
+  const offer = page('Summer offer', { publish: all }, { key: 'o' })
+  const up = (key: string, name: string, cultures: string[] | null = null) => ({
+    key,
+    name,
+    cultures,
+  })
+  const again = (pages: object[], putUp: object[]) => takesDownAgain({ pages, putUp } as never)
+
+  test('names the pages it puts up where they are not all it does', () => {
+    const home = page('Home', { publish: all }, { key: 'h' })
+    expect(again([home], [])).toBe('')
+    expect(again([offer], [up('o', 'Summer offer')])).toBe('The same page')
+    expect(again([offer, home], [up('o', 'Summer offer')])).toBe('Summer offer')
+    const both = page('Offer', { publish: { cultures: ['en', 'da'] } }, { key: 'o' })
+    expect(again([both, home], [up('o', 'Offer', ['da'])])).toBe('Offer (da)')
+  })
+
+  test('is after now and after the time to publish', () => {
+    expect(untilWrong(null, undefined, NOW)).toBe('')
+    expect(untilWrong(UNTIL, AT, NOW)).toBe('')
+    expect(untilWrong('2026-12-01T00:00:00.000Z', undefined, NOW)).toBe(SCHEDULING_WORDS.untilPast)
+    expect(untilWrong(AT, UNTIL, NOW)).toBe(SCHEDULING_WORDS.untilBefore)
+  })
+
+  test('makes the button Schedule, or leaves it to send', () => {
+    const at = { part: 'Publish', when: 'now', until: true }
+    expect(formButton(at)).toBe('Schedule')
+    expect(formButton({ ...at, covered: true, asked: [{ skipped: false }] })).toBe(
+      'Send for approval',
+    )
+  })
+
+  test('is said beside when it is published, and once approved', () => {
+    const lines = (workspace: object, request?: object) =>
+      schedulingLines({ workspace: { until: UNTIL, ...workspace } }, {
+        request,
+        now: NOW,
+        timeZone: SYDNEY,
+      } as never)
+    expect(lines({ goLive: goLive('scheduled') })).toMatchObject({
+      says: '4 Jan, 08:00',
+      until: '28 Feb, 18:00',
+    })
+    expect(lines({ sent: true }, { publishAt: AT })).toMatchObject({
+      says: '4 Jan, 08:00, once approved',
+      until: '28 Feb, 18:00, once approved',
+    })
+    expect(lines({ approvedAt: AT })).toMatchObject({ says: 'Held', until: '28 Feb, 18:00' })
+  })
+
+  test('says which pages were passed over', () => {
+    expect(passedOverWords([])).toBe('')
+    expect(passedOverWords(['Offer'])).toBe('Offer was passed over')
+    expect(passedOverWords(['Offer', 'Terms'])).toBe('Offer, Terms were passed over')
   })
 })

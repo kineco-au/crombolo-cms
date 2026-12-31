@@ -6,10 +6,15 @@ import type { Page } from '@playwright/test'
 import {
   expect,
   expectEveryPropertyEditorRenders,
+  expectSavedIn,
   goToSection,
+  publishWorkspace,
+  saveInWorkspace,
   settle,
   signIn,
   test,
+  workInMain,
+  workInWorkspace,
 } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
@@ -63,17 +68,21 @@ test('the create action at the content root lists the allowed types and opens th
 }) => {
   // The types allowed at the root are offered, and one opens the editor
   await signIn(page)
+  await workInWorkspace(page)
+  await page.reload()
   await openContent(page)
   await createFromDialog(page, 'Home Page')
   // Every property renders its editor, none the missing-UI placeholder
   await expectEveryPropertyEditorRenders(page)
 })
 
-test('a new page saves and publishes, renders at its URL, and keeps its rich text', async ({
+test('a new page is saved and published with its workspace, renders at its URL, and keeps its rich text', async ({
   page,
 }) => {
   const NAME = `Home ${Math.random().toString(36).slice(2, 7)}`
   await signIn(page)
+  const workspace = await workInWorkspace(page)
+  await page.reload()
   await openContent(page)
   await createFromDialog(page, 'Home Page')
   await expectEveryPropertyEditorRenders(page)
@@ -84,17 +93,19 @@ test('a new page saves and publishes, renders at its URL, and keeps its rich tex
   const richText = page.locator('umb-property-editor-ui-tiptap .ProseMirror')
   await richText.click()
   await page.keyboard.type('Rich body copy')
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-
-  // The confirmation an editor needs: publishing is otherwise silent, and nothing
-  // else on the screen says it worked
-  await expect(
-    page.locator('uui-toast-notification').filter({ hasText: 'published' }),
-  ).toBeVisible()
-
-  // Published: the tree shows it and the site renders it at the URL it reports
+  // Saved, the page's bar asks the workspace how it stands, which it can't of one not saved yet.
+  const stands = page.waitForResponse((r) => /\/workspaces\/[^/]+\/live\//.test(r.url()))
+  await saveInWorkspace(page).click()
+  await expectSavedIn(page, workspace.name)
+  expect((await stands).status()).toBe(200)
   await expect(page.locator('umb-menu-item-tree-default').filter({ hasText: NAME })).toBeVisible()
   await expect(page).toHaveURL(/\/workspace\/document\/edit\//)
+
+  // Published: Main's tree shows it and the site renders it at the URL it reports
+  await publishWorkspace(page, workspace)
+  await workInMain(page)
+  await page.reload()
+  await expect(page.locator('umb-menu-item-tree-default').filter({ hasText: NAME })).toBeVisible()
   const key = /\/edit\/([0-9a-f-]{36})/.exec(page.url())?.[1] as string
   const url = async () =>
     (
@@ -108,7 +119,6 @@ test('a new page saves and publishes, renders at its URL, and keeps its rich tex
   expect(html).toContain('<p>Rich body copy</p>')
 
   // Reopened from the server, the editor shows the saved text
-  await page.reload()
   await expect(richText).toContainText('Rich body copy')
 
   // The Info tab loads its references and redirects, and History its versions, without an error

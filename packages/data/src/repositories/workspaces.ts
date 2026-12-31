@@ -38,6 +38,13 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
+import {
+  type TakesDown,
+  takesDownOf,
+  untilMadeOf,
+  untilOf,
+  type WorkspaceUntil,
+} from './workspace-until.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
 /** How lately a workspace changed a page for someone else opening it to be told. */
@@ -194,6 +201,12 @@ export interface Workspace {
   goLive?: WorkspaceGoLive
   /** Story 788: published at a time: the one it was scheduled for, and who set it. */
   wentLive?: { at: Date; by: string }
+  /** Story 1117: when the pages it puts up come down again. */
+  until?: WorkspaceUntil
+  /** Story 1117: what it takes down, which another put up until now. */
+  takesDown?: TakesDown
+  /** Story 1117: the key of the change made as this was published, to take down what it put up. */
+  untilMade?: string
   /** Story 790: the release it is in, open or published. */
   release?: {
     id: number
@@ -1186,19 +1199,23 @@ export class WorkspaceRepository {
   }
 
   /**
-   * All that waits for an item in the workspace goes, and one put in order there is where Main has it
-   * among the rest (story 1159).
+   * All that waits for an item in the workspace goes, or these kinds, and it is where Main has it
+   * among the rest (stories 1159, 1163).
    */
-  async takeOut(id: number, nodeId: number): Promise<void> {
-    const sorted = await this.#db.q
+  async takeOut(
+    id: number,
+    nodeId: number,
+    kinds?: ReadonlyArray<WorkspacePending['kind']>,
+  ): Promise<void> {
+    const placed = await this.#db.q
       .selectFrom('workspace_pending')
       .select('id')
       .where('workspace_id', '=', id)
       .where('node_id', '=', nodeId)
-      .where('kind', '=', 'sort')
+      .where('kind', 'in', [...(kinds ?? (['sort', 'move', 'trash', 'delete'] as const))])
       .executeTakeFirst()
-    await this.dropPending(id, nodeId)
-    if (sorted) await putBackInOrder(this.#db, id, nodeId)
+    await this.dropPending(id, nodeId, kinds)
+    if (placed) await putBackInOrder(this.#db, id, nodeId)
   }
 
   /** A page's rows in the workspace go: its versions, values and state there. */
@@ -1442,6 +1459,8 @@ export class WorkspaceRepository {
       colour?: string | null
       now_live?: string | null
       go_live_state?: string | null
+      go_live_token?: string | null
+      until_with?: string | null
       release_id?: number | null
       change_only?: unknown
     }>,
@@ -1487,7 +1506,11 @@ export class WorkspaceRepository {
         .filter((row) => !row.stands_in)
         .map((row) => [
           Number(row.workspace_id),
-          row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          {
+            key: String(row.key),
+            approved:
+              row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          },
         ]),
     )
     const inReleases = rows.flatMap((row) => (row.release_id ? [Number(row.release_id)] : []))
@@ -1526,7 +1549,8 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(row, sent.get(Number(row.id)), goLiveOf(row)),
+      ...readOnlyOf(row, sent.get(Number(row.id))?.approved, goLiveOf(row)),
+      ...untilAnd(row, sent.get(Number(row.id))?.key),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       ...(row.release_id && releases.has(Number(row.release_id))
         ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
@@ -1651,6 +1675,21 @@ const readOnlyOf = (
     ...(sent !== undefined || goLive ? { sent: true } : {}),
     ...(sent ? { approvedAt: sent } : {}),
     ...(goLive ? { goLive } : {}),
+  }
+}
+
+/** Story 1117: the time its pages come down, and what one made for such a time takes down. */
+const untilAnd = (
+  row: { state?: string | null },
+  request: string | undefined,
+): Pick<Workspace, 'until' | 'takesDown' | 'untilMade'> => {
+  const until = row.state === 'merged' ? undefined : untilOf(row, request)
+  const takesDown = takesDownOf(row)
+  const untilMade = untilMadeOf(row)
+  return {
+    ...(until ? { until } : {}),
+    ...(takesDown ? { takesDown } : {}),
+    ...(untilMade ? { untilMade } : {}),
   }
 }
 

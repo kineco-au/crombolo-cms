@@ -65,6 +65,8 @@ export async function liveAmong(db: Db, keys: readonly string[]): Promise<Set<st
 export interface WaitingChangesOptions {
   /** Whether someone looks round a workspace they are not in, as who decides its request does. */
   looksRound(principal: Principal, workspace: Workspace): Promise<boolean>
+  /** Story 1117: the pages a change that takes some down passes over. */
+  passedOver(workspace: Workspace): Promise<string[]>
   /** Story 1148: whether someone not in a change with no workspace may do all it does. */
   mayAct(principal: Principal, workspace: Workspace): Promise<boolean>
 }
@@ -150,6 +152,7 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
         ? { changeOnly: true as const }
         : { workspace: { key: workspace.key, name: workspace.name } }),
       ...(time ? { goLive: { at: time.at } } : {}),
+      ...(workspace.until ? { until: workspace.until.at } : {}),
     }
   }
 
@@ -255,6 +258,7 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
             (await ownersOf([workspace])).get(workspace.ownerKey),
             { ...(await askedOf(workspace)), ...(await fromOf(workspace)) },
           ),
+          ...(workspace.takesDown ? { passedOver: await options.passedOver(workspace) } : {}),
           publishedBy: null,
           files,
           actions: changedActions(files),

@@ -11,6 +11,7 @@ import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
 import { sideSaid } from './kept-texts.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
+import { NO_UNTIL, type WorkspaceUntil, WorkspaceUntilRepository } from './workspace-until.ts'
 
 /** `failed` is one not published at its time, which waits for a person. */
 export type GoLiveState = 'scheduled' | 'failed' | 'published'
@@ -225,6 +226,8 @@ const NONE = {
   go_live_claimed_at: null,
   go_live_main: null,
   go_live_about: null,
+  // Story 1117: the time its pages come down goes with it.
+  ...NO_UNTIL,
 } as const
 
 /**
@@ -309,6 +312,8 @@ export class WorkspaceGoLiveRepository {
       main?: MainThen
       /** Story 790: when its release was given the time, by which it is ordered among others. */
       setAt?: Date
+      /** Story 1117: when the pages it puts up come down again. */
+      until?: WorkspaceUntil | null | undefined
     },
   ): Promise<string> {
     const token = crypto.randomUUID()
@@ -331,6 +336,7 @@ export class WorkspaceGoLiveRepository {
       .where('id', '=', id)
       .where('state', '=', 'open')
       .execute()
+    if (time.until) await new WorkspaceUntilRepository(this.#db).set(id, time.until, token)
     await standIn(this.#db, id)
     return token
   }

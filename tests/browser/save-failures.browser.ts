@@ -1,20 +1,29 @@
 /** A page's save that fails says so, whatever the reason, and says it once. */
 import type { Page } from '@playwright/test'
-import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  goToSection,
+  saveInWorkspace,
+  settle,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const toasts = (page: Page) => page.locator('uui-toast-notification')
-const save = (page: Page) =>
-  page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+const save = (page: Page) => saveInWorkspace(page).click()
 
 /** A page of the test's own, open in its editor. */
 async function openPage(page: Page) {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
   const type = types.items.find((t) => t.name === 'Home Page') as { id: string }
   const made = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: type.id },
       template: null,
@@ -32,7 +41,7 @@ async function openPage(page: Page) {
   return key
 }
 
-test('with no name, saving and publishing each say to enter one', async ({ page, diagnostics }) => {
+test('with no name, saving says to enter one', async ({ page, diagnostics }) => {
   diagnostics.allowed.push('All variants must have a name')
   await openPage(page)
   for (const name of ['', '   ']) {
@@ -43,9 +52,6 @@ test('with no name, saving and publishing each say to enter one', async ({ page,
     await toasts(page).getByRole('button').first().click()
     await expect(toasts(page)).toHaveCount(0)
   }
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-  await expect(toasts(page)).toHaveCount(1)
-  await expect(toasts(page)).toContainText('Enter a name')
 })
 
 for (const [why, status, says] of [

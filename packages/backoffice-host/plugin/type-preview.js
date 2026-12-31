@@ -1,5 +1,5 @@
 /**
- * Preview for a page type (story 501): saves, then opens a page of the type in the
+ * Preview for a page type (story 501): saves in a workspace, then opens a page of the type in the
  * site's preview, the one last previewed from this type in this browser, else the one
  * edited last. Its menu lists the type's recent pages to pick another. Registered by
  * `type-tabs.js`.
@@ -10,8 +10,9 @@ import { UmbWorkspaceActionBase } from '@umbraco-cms/backoffice/workspace'
 import { CROMBOLO_TYPE_FILES_CONTEXT } from './type-files-context.js'
 import { saveType } from './type-save.js'
 import { previewedKey, previewPage } from './type-tabs.js'
+import { inAWorkspace } from './workspace-client.js'
 
-/** Saves the type, then previews `page`, or the one `previewPage` chooses. */
+/** Saves the type, but in Main, where nothing is typed; then previews `page`, or the one `previewPage` chooses. */
 export async function previewType(host, page) {
   const workspace = await host.getContext(UMB_CONTENT_TYPE_WORKSPACE_CONTEXT)
   const files = await host.getContext(CROMBOLO_TYPE_FILES_CONTEXT)
@@ -19,7 +20,7 @@ export async function previewType(host, page) {
   const pages = files?.getFiles()?.pages ?? []
   const chosen = page ?? previewPage(pages, localStorage.getItem(previewedKey(key)))
   if (!chosen) return
-  await saveType(workspace, files)
+  if (inAWorkspace()) await saveType(workspace, files)
   localStorage.setItem(previewedKey(key), chosen.key)
   await new UmbPreviewController(host).preview({
     unique: chosen.key,

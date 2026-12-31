@@ -9,7 +9,6 @@ import { join } from 'node:path'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changesOnlyMigration,
   compositionOrderMigration,
   connect,
   cromboloPlan,
@@ -38,6 +37,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -394,7 +394,7 @@ describe('content commands in a named workspace', () => {
           userHandlesMigration.to,
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
-          changesOnlyMigration.to,
+          workspaceUntilMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

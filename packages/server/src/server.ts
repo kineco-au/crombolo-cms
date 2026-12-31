@@ -3997,6 +3997,7 @@ export async function createServer(
   const waitingChanges = createWaitingChanges(db, {
     looksRound: workspacesApi.looksRound,
     mayAct: workspacesApi.mayAct,
+    passedOver: workspacesApi.passedOver,
   })
   const changesApi = createChangesApi(db, {
     personal,

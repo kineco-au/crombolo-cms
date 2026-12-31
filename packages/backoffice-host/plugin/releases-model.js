@@ -6,6 +6,7 @@
 import { valueWords } from './scheduled-prompt-model.js'
 import { forScreen } from './screen-words.js'
 import { dayMoment, GO_LIVE_TAGS, GO_LIVE_WORDS, longMoment } from './workspace-go-live-model.js'
+import { passedOverWords } from './workspace-scheduling-model.js'
 
 export const RELEASE_WORDS = {
   releases: 'Releases',
@@ -111,15 +112,19 @@ export function releaseAbout(row, timeZone, now = Date.now()) {
 }
 
 /**
- * What one with a time does: "1 page unpublished", or "Release of 3 workspaces"; and why it is stuck.
+ * What one with a time does: "1 page unpublished", or "Release of 3 workspaces"; until when, and
+ * why it is stuck.
  *
  * @param {any} row
+ * @param {string} [timeZone]
+ * @param {number} [now]
  */
-export const scheduledAbout = (row) =>
+export const scheduledAbout = (row, timeZone, now = Date.now()) =>
   joined([
     row.kind === 'release'
       ? `Release of ${counted(row.workspaces.length, 'workspace')}`
       : (row.does ?? counted(row.changes, 'change')),
+    row.until ? `until ${dayMoment(row.until, timeZone, now)}` : '',
     reasonOf(row),
   ])
 
@@ -157,6 +162,7 @@ export const publishedAbout = (row, timeZone) =>
     longMoment(row.publishedAt, timeZone),
     row.kind === 'release' ? counted(row.workspaces, 'workspace') : rowHolds(row),
     counted(row.changes, 'change'),
+    passedOverWords(row.passedOver),
   ])
 
 /**

@@ -77,6 +77,17 @@ point at `docs/stories/`.
 
   *Upgrading:* a tab open through the upgrade keeps the old list until it is loaded again. A script that reads the text of `crombolo release list` finds "1 page edited" where it said "1 change"; `-o json` keeps its count.
 
+- **A workspace that puts pages up can be given a time to take them down (1117).** *Scheduling* has *Unpublish* beneath *Publish*, at *No time* unless you pick one. The pages the workspace put up come down then, each in the languages it put up. What it changed on pages that were live already stays.
+  - Once the workspace is published, a change named after it, such as "Summer offer, until", is scheduled to take the pages down. It can be given another time, unscheduled or published early.
+  - A page deleted or taken down before then is passed over, and the change says so.
+  - Under a workflow both times are shown to its approvers, and one approval covers both.
+  - *Scheduled* says until when, and lists the second change once the first is published.
+  - `--until <time>` on `crombolo workspace publish`, `workspace send`, `changes publish` and `changes send` sets it, alone or with `--at`, and `--until none` takes it off. `crombolo workspace status` says both times.
+
+  Migration 183, `AddWorkspaceUntil`, adds columns to `workspace` and rewrites nothing. `docs/workspaces.md`, "Until a time".
+
+  *Upgrading:* set no time to unpublish until every server is on this release. A workspace that a server on an earlier release publishes keeps its pages up, and whoever set the time is told in their Inbox.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.
@@ -146,6 +157,17 @@ point at `docs/stories/`.
 
 - **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
   No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
+
+- **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
+  In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
+
+- **What one change deleted and a later one restored is in its place on the other site (1164).** Among A, B, C and D, B was deleted by one change and restored by another, which puts it last. Staged on a second site in one workspace, the two left B where it had been there: A, B, C, D and not A, C, D, B. Both sites have the same order now, for pages and media.
+  No migration and no new command. `docs/changes.md`.
+
+- **Media published from a workspace is on the site at once (1165).** The server that published went on with the old name or file for a few seconds. What had only been renamed, or given another file, could stay old for longer, on every server, and so could a file in a folder that was moved or deleted. Each is as published now as soon as the publish answers. Other servers have it at their next look for changes, as before.
+  The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
+
+  *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
 
 ## v0.117.0 — 2026-12-31
 

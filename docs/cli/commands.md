@@ -4596,6 +4596,7 @@ crombolo approvals list --history --profile riverside --env production
   - `sentBy` (object)
   - `sentAt` (string)
   - `publishAt` (string)
+  - `until` (string)
   - `outcome` (string)
   - `heldBy` (object)
   - `approvedAt` (string)
@@ -4640,6 +4641,7 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -4732,6 +4734,7 @@ crombolo approvals show "Spring campaign" -o json
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -9974,7 +9977,7 @@ crombolo workspace pages "Spring sale" --failing
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo workspace publish <workspaces> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+crombolo workspace publish <workspaces> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -9987,6 +9990,7 @@ crombolo workspace publish <workspaces> [--accept <accept>] [--profile <profile>
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
 | `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
 | `--without-approval` | boolean | An administrator publishes it without the approval it waits for; needs --reason. |
@@ -10000,6 +10004,7 @@ crombolo workspace publish "Spring sale" --yes --accept-lossy property-retired
 crombolo workspace publish "Spring sale" --yes --accept-lossy route-removed
 crombolo workspace publish "Spring sale,Footer" --yes
 crombolo workspace publish "Spring sale" --at 2027-03-01T09:00:00Z --yes
+crombolo workspace publish "Summer offer" --until 2027-08-31T17:00:00Z --yes
 crombolo workspace publish "New pricing" --at 2027-03-08T09:00:00Z --settle all=mine --yes
 crombolo workspace publish "Recall notice" --without-approval --reason "Product recall" --yes
 ```
@@ -10011,6 +10016,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
 - `blockers` (array of string)
 - `changeId` (string)
 - `goesLiveAt` (string)
+- `until` (string)
 - `goesLive` (array of object)
   - `key` (string)
   - `name` (string)
@@ -10270,6 +10276,7 @@ crombolo workspace reopen "Spring sale" --yes
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -10319,7 +10326,7 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo workspace send <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -10331,6 +10338,7 @@ crombolo workspace send <workspace> [--accept <accept>] [--profile <profile>] [-
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When it goes live once approved, as an ISO date and time. |
+| `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--hold` | boolean | Hold it once approved, rather than publish it. |
 | `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
@@ -10355,6 +10363,7 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -10450,6 +10459,7 @@ crombolo workspace status "Spring sale"
   - `cultures` (array of string)
 - `change` (object)
 - `goLive` (object)
+- `until` (string)
 - `release` (object)
 - `conflicts` (integer)
 - `findings` (integer)
@@ -10663,6 +10673,7 @@ crombolo workspace withdraw "Spring sale"
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -11211,7 +11222,7 @@ crombolo changes expect --cancel
 Publish a change with no workspace: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -11224,6 +11235,7 @@ crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--e
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
 | `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
 | `--without-approval` | boolean | An administrator publishes it without the approval it waits for; needs --reason. |
@@ -11248,6 +11260,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
 - `blockers` (array of string)
 - `changeId` (string)
 - `goesLiveAt` (string)
+- `until` (string)
 - `goesLive` (array of object)
   - `key` (string)
   - `name` (string)
@@ -11296,7 +11309,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
 Send a change with no workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -11308,6 +11321,7 @@ crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env 
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When it goes live once approved, as an ISO date and time. |
+| `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--hold` | boolean | Hold it once approved, rather than publish it. |
 | `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
 | `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
@@ -11333,6 +11347,7 @@ crombolo changes send "Spring offer" --dry-run
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)
@@ -11503,6 +11518,7 @@ crombolo changes withdraw "Spring offer"
 - `sentBy` (object)
 - `sentAt` (string)
 - `publishAt` (string)
+- `until` (string)
 - `outcome` (string)
 - `heldBy` (object)
 - `approvedAt` (string)

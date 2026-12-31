@@ -102,7 +102,7 @@ docker compose run --rm -v /tmp/timings:/timings \
 bun run ci:weights /tmp/timings/postgres.json
 ```
 
-**The compose `db` allows 400 connections** (story 231). Six shards side by side,
+**The compose `db` allows 400 connections** (story 231), and CI's test jobs set the same. Six shards side by side,
 each with its test sites' pools, their LISTEN connections and the jobs', reached
 Postgres's default of 100 and failed in waves with "too many clients". Raising
 the server's limit keeps the sites as they are in production and the shard count
@@ -999,25 +999,31 @@ npm registry, so `serve.ts` installs it before the session as the CLI does, from
 packed file. Another, ten ports on, installs through a host (story 824, `host-site.ts`), from a
 registry stub of its own; a journey posts what that host does next to its switch, one port further.
 
+What a workspace can hold is read only in Main, so a journey that changes any of it is in one (`fixtures.ts`):
+`workInWorkspace` makes it through the API and puts the tab in it, `inMain` puts what a test needs in Main, by a
+workspace that is published, and `publishWorkspace` publishes one without the screen. Each made that way is discarded
+after its test.
+
 In CI a failing test is tried three times, and the run goes on until 25 tests have failed, so one run
 shows every fault but a back office that can't start. The trace kept is the first try's.
 
 | Spec                          | What it drives                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content.browser.ts`          | the create dialog; create, save and publish; rich text kept across a reload; the Info tab; and the create dialog under a page offering that type's allowed children rather than the root set                                                                                                                                                            |
+| `content.browser.ts` | in a workspace, the create dialog, and a page made, saved, published with its workspace and rendered; rich text kept across a reload; the Info tab; and the create dialog under a page offering that type's allowed children rather than the root set |
 | `settings.browser.ts`         | a template added to a content type stays after save; a new template starts as a TSX view, a master template becomes its layout export, saves as TSX and reopens with its master; a new partial view starts from the TSX skeleton, and a stylesheet and a script save and are served; the log viewer's overview and search show the server's own events |
-| `document-actions.browser.ts` | every action in a page's menu through its dialog: blueprint, notifications, hostnames, duplicate, move, sort, publish, unpublish, rollback, public access, trash, restore, delete, empty bin; save and preview; publish with descendants                                                                                                                |
+| `document-actions.browser.ts` | every action in a page's menu through its dialog: notifications and hostnames in Main; blueprint, duplicate, move, sort, unpublish, public access and trash in a workspace; restore, delete and empty in Main's bin; save and preview |
 | `media.browser.ts`            | every property editor renders and an upload saves; an image dropped in Media, picked on a page and in its rich text, published, and its crop served                                                                                                                                                                                                     |
 | `blocks/untouched.browser.ts` | a page with every kind of block opened and left for another: nothing is asked and no version written; after a real edit it asks |
 | `edit-in-workspace.browser.ts` | story 1114: a live page is read only in Main and changed in a new workspace named after it, Main as it was; a delete from Main's tree asks where first |
+| `main-read-only.browser.ts` | story 1114: each kind of thing a workspace holds opened in Main, with nothing to type in; copying, moving, sorting and making in Main's tree each ask where first |
 | `workspace-publish-beside.browser.ts` | story 1115: a page saved in a workspace says so once, and *Publish…* there, *Publish* on a media screen and *Schedule…* on a type's lead to *Scheduling* |
 | `workspace-published-whole.browser.ts` | story 793: a page taken down and brought back from its bar in a workspace, then the workspace published: what *Scheduling* says it does, and what the summary says |
 | `umbraco-19.browser.ts` | story 277: Search indexes lists, searches and shows what is stored; a group's blueprint folder and shared fields set on its screen; blueprints in the Library, their old address forwarding |
 | `users.browser.ts`            | a user created in the Users section and put in a group restricted to one branch; the group opened and saved; signed in, that editor sees only the way to their branch and is offered Create but never Delete. A dictionary item opened from the Translation tree and its translation saved                                                              |
 | `approval-pages.browser.ts`   | the pages a command-line sign-in, an agent and a push are approved on: every control reached at every size, no circles in High contrast or forced colours, and a refused code's field marked |
 | `login.browser.ts`            | an invitation link followed on our login page, a password chosen, and a sign-in; then "Forgotten password?", the reset link, a new password and a sign-in                                                                                                                                                                                               |
-| `library.browser.ts`          | the Library section: Create offering the site's element types and not just Folder, then an element named, filled, published, and appearing in the tree; and the workspace hint that an element type is not in the Library until that flag is on, silent for one that is and for an ordinary content type                                               |
-| `variants.browser.ts`         | a page that varies by culture written and published in English, then switched to Danish and published through the publish dialog; each rendered under its path-prefix hostname, Danish falling back to English                                                                                                                                          |
+| `library.browser.ts` | the Library section: Create offering the site's element types and not just Folder, then an element Main asks a workspace for, named, filled, published, and appearing in the tree; and the workspace hint that an element type is not in the Library until that flag is on, silent for one that is and for an ordinary content type |
+| `variants.browser.ts` | a page that varies by culture made in English in a workspace, then given Danish and published; each rendered under its path-prefix hostname, Danish falling back to English |
 | `block-alias.browser.ts`      | a page's blocks opened in the block editor: an alias shown, one another block in the list has refused, and a page save keeps both (story 253)                                                                                                                                                                                                           |
 | `blocks/block-list.browser.ts` | story 456, against the block site `blocks/site.ts` writes: a block added from the catalogue, filled inline and in its workspace, saved, published and rendered; reordered by dragging with the mouse (Umbraco's sorter follows pointer moves), deleted, a delete taken back at its confirmation; its settings set; the editor's own mandatory and minimum messages, and the server's refusal of a draft saved before the rules (`blocks/seed.ts`, below a page of its own so Content does not open on it) marking that block alone; a block copied and pasted into another property |
 | `blocks/block-grid.browser.ts` | story 456: a block placed in an area that offers only what its allowance allows and no second once full; a block's column span resized by dragging its handle; saved, published and rendered with its areas |

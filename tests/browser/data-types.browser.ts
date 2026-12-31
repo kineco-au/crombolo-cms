@@ -2,7 +2,7 @@
  * Stories 630 and 277: a data type of each editor Umbraco 19 changed or added opens in the
  * back office with its settings, and saving it changes nothing.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
@@ -33,9 +33,11 @@ interface DataType {
 test('each data type Umbraco 19 changed opens and saves as it was', async ({ page }) => {
   test.setTimeout(240_000)
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   for (const [name, editor, ui, settings] of CASES) {
     const id = crypto.randomUUID()
     const made = await page.request.post(`${API}/data-type`, {
+      headers,
       data: {
         id,
         name: `630 ${name}`,
@@ -47,7 +49,9 @@ test('each data type Umbraco 19 changed opens and saves as it was', async ({ pag
     })
     expect(made.status(), `${name}: ${await made.text()}`).toBe(201)
     const read = async () => {
-      const type = (await (await page.request.get(`${API}/data-type/${id}`)).json()) as DataType
+      const type = (await (
+        await page.request.get(`${API}/data-type/${id}`, { headers })
+      ).json()) as DataType
       return {
         editor: type.editorAlias,
         ui: type.editorUiAlias,
@@ -81,6 +85,6 @@ test('each data type Umbraco 19 changed opens and saves as it was', async ({ pag
     expect(await read(), name).toEqual(before)
     // An open page asks again for a type that is deleted.
     await page.goto('about:blank')
-    expect((await page.request.delete(`${API}/data-type/${id}`)).status()).toBe(200)
+    expect((await page.request.delete(`${API}/data-type/${id}`, { headers })).status()).toBe(200)
   }
 })

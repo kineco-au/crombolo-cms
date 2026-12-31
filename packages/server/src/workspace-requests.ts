@@ -60,6 +60,7 @@ import {
   type WorkspaceRequest,
   WorkspaceRequestRepository,
   type WorkspaceRequestState,
+  type WorkspaceUntil,
   workflowsAreOn,
   workspaceHolds,
 } from '@crombolo/data'
@@ -769,6 +770,8 @@ export interface WorkspaceRequestView {
   note: string | null
   /** When what it publishes and takes down goes live; null for at the merge. */
   publishAt: string | null
+  /** Story 1117: when the pages it puts up come down again. */
+  until?: string
   /** How it ended, in words. */
   outcome: string | null
   /** The change its merge made. */
@@ -1016,11 +1019,15 @@ export interface WorkspaceRequestsOptions {
       closing?: (tx: Db, change: { id: string; key: string }) => Promise<void>
       /** Story 788: the time it was scheduled for, and what is said of it in the audit log. */
       scheduled?: { at: Date; said: string }
+      /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
+      until?: WorkspaceUntil | null | undefined
     },
   ): Promise<
     | { ok: true; changeId: string; warnings?: string[]; outcome?: WorkspaceMergeOutcome }
     | { ok: false; refusals: string[]; blockers: string[] }
   >
+  /** Story 1117: called once one is published and its request over. */
+  published?(): Promise<void>
   /** Story 672: whether this site lets an administrator publish without approval. */
   withoutApproval?(): boolean
   /** Story 672: the approvers of the workflows passed over, told. */
@@ -1159,6 +1166,8 @@ interface SendAsked {
   skip?: readonly string[]
   /** Story 787: held once approved, rather than merged at the last approval. */
   hold?: boolean
+  /** Story 1117: when what it puts up comes down again. */
+  until?: WorkspaceUntil | null | undefined
 }
 
 /** What sending found it may go ahead with. */
@@ -1400,6 +1409,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         : passed
           ? null
           : (request.publishAt?.toISOString() ?? null),
+      ...((waiting || approved) && found?.until ? { until: found.until.at.toISOString() } : {}),
       outcome: request.outcome,
       changeKey: request.changeKey,
       finishedAt: request.finishedAt?.toISOString() ?? null,
@@ -2135,7 +2145,10 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         ? request.publishAt
         : null
     const timed = request.heldBy || passed || release ? null : request.publishAt
-    if (!request.heldBy && !passed && !timed && !release)
+    const until = (await workspaces.byId(workspace.id))?.until
+    // Story 1117: asked for another, or none, by whoever publishes it.
+    const untilPassed = !release && until !== undefined && until.at.getTime() <= Date.now()
+    if (!request.heldBy && !passed && !timed && !release && !untilPassed)
       return mergeApproved(principal, request, workspace, about)
     const { publishAt, ...said } = about ?? (await aboutOf(principal, request, workspace))
     const done = await underLock(
@@ -2155,6 +2168,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             holds: (await records(tx).byId(request.id))?.approvedHolds ?? '',
             accepted: request.accepted,
             tried: false,
+            until,
           })
           await new WorkspaceRepository(tx).announceGoLive(
             workspace.id,
@@ -2193,7 +2207,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       principal,
       'Approved',
       workspace,
-      `"${workspace.name}" is approved through ${through} and waits to be published${release ? ` with the release "${release.name}"` : ''}${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}`,
+      `"${workspace.name}" is approved through ${through} and waits to be published${release ? ` with the release "${release.name}"` : ''}${holder ? `, held by ${holder.name}` : ''}${passed ? `; its time, ${describeTime(passed)}, had passed` : ''}${untilPassed ? `; its time to unpublish, ${describeTime(until.at)}, had passed` : ''}`,
     )
     await options.tellReady?.({
       workspace: { key: workspace.key, name: workspace.name },
@@ -2275,6 +2289,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       return
     }
     await mergeAudited(principal, workspace, sender, approvals)
+    await options.published?.()
   }
 
   /**
@@ -2477,6 +2492,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           publishAt: at,
           accepted,
           heldBy: asked.hold ? principal.id : null,
+          until: asked.until,
         })
         const complete = await engine().startWorkspace(
           principal,
@@ -2543,6 +2559,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         rehearse?: boolean
         /** Story 687: workflows being turned off, by an administrator already checked. */
         turningOff?: boolean
+        /** Story 1117: when what it puts up comes down again; as it was sent otherwise. */
+        until?: WorkspaceUntil | null | undefined
       },
     ): Promise<{
       workflows: string[]
@@ -2665,6 +2683,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           approvals: without,
           skipped: unapproved,
           withoutApproval: { reason },
+          until: asked.until,
         })
         .catch(async (error: unknown) => {
           await giveBack()
@@ -2751,6 +2770,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         reason,
         by,
       })
+      await options.published?.()
       return {
         workflows: passedOver.map((w) => w.name),
         request: await view(principal, (await records().byId(request.id)) as WorkspaceRequest),
@@ -3073,7 +3093,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     async mergeHeld(
       principal: Principal,
       workspace: Workspace,
-      asked: { rehearse?: boolean } = {},
+      asked: { rehearse?: boolean; until?: WorkspaceUntil | null | undefined } = {},
     ): Promise<WorkspaceMergeOutcome | undefined> {
       const request = await records().openFor(workspace.id)
       if (request?.state !== 'approved') throw new ApprovalRefused(SAID.notApproved, 409)
@@ -3115,9 +3135,11 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         approvedBy,
         still: (tx) => noLongerApproved(tx, request),
         closing: recordingIt(principal, request, workspace, approvals, about),
+        until: asked.until,
       })
       if (!merged.ok) throw refusedWith(merged)
       await mergeAudited(principal, workspace, sender, approvals)
+      await options.published?.()
       return merged.outcome
     },
 
