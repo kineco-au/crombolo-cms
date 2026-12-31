@@ -9,7 +9,7 @@ As an editor, I want to delete a page in my workspace whatever was deleted in Ma
 
 ## Context
 
-Found 2026-12-31 by twenty minutes of random sequences on SQLite, seed 341262817, on the code of `1098`. The code before `1098` does the same. It isn't traced.
+Found 2026-12-31 by twenty minutes of random sequences on SQLite, seed 341262817, on the code of `1098`. The code before `1098` does the same.
 
 One workspace moves *Below* into *Target*. Another deletes *Target* and is published. In the first, deleting *Deep*, which is in *Below*, is refused: “"Deep" was deleted with "Target". Restore "Target" first.”
 
@@ -17,17 +17,30 @@ One workspace moves *Below* into *Target*. Another deletes *Target* and is publi
 
 In Main *Deep* was never in *Target*, and isn't deleted. In the workspace what it is in was moved to a page that is gone.
 
-## Plan
+## What it is
 
-1. **See what it is,** for the page and for media. Say what the workspace shows for *Below* and *Deep* after *Target* is gone, what else is refused of them, and what its publish then does. The refusal is `inBinRefusal`, `packages/content/src/in-bin.ts`.
-2. **To decide, with that in hand:** whether *Deep* may be deleted there. If it isn't plainly a fault, it is the maintainer's decision, and nothing is changed before it.
-3. Then the mend, a test first, or the rule of the sequences, with why.
+A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. Once *Target* is in the recycle bin in Main:
+
+- **The workspace shows** *Below* and *Deep* where Main has them, out of the recycle bin, and opens them.
+- **It refused everything else** of both, for pages, media and Library items: changing, moving and deleting, each in the same words, “"Below" was deleted with "Target". Restore "Target" first.” That wasn't so.
+- **The publish was refused** with “"Below": where it was moved to is in the recycle bin in Main, or beneath it there. Move it somewhere else first.”, and moving it was refused. Only undoing the move under *Changes* helped.
+- **With *Target* deleted for good** instead, all of that was allowed. But *Below* deleted then still had its move, and the publish asked for it to be moved.
+
+**It is a fault, not a choice:** the publish asked for what the workspace refused, in words that weren't true. So nothing was put to the maintainer.
+
+## Implementation
+
+- `WorkspacePlaces.standing` (`packages/data/src/repositories/workspace-places.ts`) is where an item is for what may be done to it: as `of`, but a move into what Main has since binned or deleted counts for nothing. `DocumentRepository.standingOf` takes the place of `placesOf`, and the refusals of the recycle bin (`in-bin.ts`), a binning and a publish ask it.
+- Deleting such an item, or moving it to the recycle bin, ends its move (`#recordRemoval`), so the publish has nothing left to refuse.
+- The publish is refused as before while the move stands, and once *Target* is restored the item goes there as before.
+
+**Not changed:** nothing can be made in *Below*, or moved into it, meanwhile. What a workspace made in it before goes to the top of its tree (`1050`), and one made after would have no such place. The refusal still says that the parent is in the recycle bin.
 
 ## Acceptance criteria
 
-- [ ] What the workspace shows and refuses once *Target* is gone is said here, from a test.
-- [ ] The decision is written here, with who made it.
-- [ ] As decided: the page can be deleted in the workspace and the workspace published; or it is refused in words that are true of it and say what to do.
+- [x] What the workspace shows and refuses once *Target* is gone is said here, from a test.
+- [x] The decision is written here, with who made it: none was needed, as said above.
+- [x] The page can be deleted in the workspace and the workspace published: `tests/moved-into-what-main-deleted.test.ts`.
 - [ ] Both sequences pass and are off `tests/support/operation-pairs-waiting.ts`, and stay as tests, on SQLite and Postgres.
-- [ ] No operation is added, so nothing joins the pairs and sequences of `938`, and no new `crombolo` command.
-- [ ] Release notes, if the site changed.
+- [x] No operation is added, so nothing joins the pairs and sequences of `938`, and no new `crombolo` command.
+- [x] Release notes.

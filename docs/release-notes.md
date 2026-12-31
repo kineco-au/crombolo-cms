@@ -264,6 +264,10 @@ point at `docs/stories/`.
   - A webhook hears no `Kind: schedule` or `Schedule` in `ChangePublished`, and no `Did: scheduled` in the pages of `WorkspacePublished`.
   - A server of 0.117.0 still running can set a time on a page. It becomes a scheduled change within a minute or two of the last such server stopping, so replace them all soon.
 
+- **What a workspace moved can still be worked on after Main deletes what it was moved into (1247).** Where Main had since moved that page, media item or Library folder to the recycle bin, the workspace still showed the moved item, but refused to change, move or delete it or anything in it, as “deleted with” what it was moved into. The publish asked for it to be moved somewhere else, which was refused too. All of that is allowed now, and deleting the item ends its move, so the workspace can be published.
+
+  *Upgrading:* nothing to do. A workspace that is stuck so can be put right as soon as it is upgraded.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.

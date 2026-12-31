@@ -2,6 +2,7 @@
  * Story 1021: where a workspace has an item: what it moved, binned and deleted, over where Main has
  * things. The one place that says so. docs/workspaces.md, "Where a workspace has an item".
  */
+import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 
 export interface WorkspacePlace {
@@ -17,6 +18,10 @@ export interface WorkspacePlace {
 
 export interface WorkspacePlaces {
   of(node: { path: string }): WorkspacePlace
+  /** The same, but a move into what Main has since binned or deleted counts for nothing (story 1247). */
+  standing(node: { path: string }): WorkspacePlace
+  /** Whether the workspace moved it into what Main has since binned or deleted. */
+  lost(id: number): boolean
   /** Each item the workspace itself gave a place, by its node, with where Main has it. */
   given: ReadonlyMap<number, { path: string; to: 'bin' | 'gone' | number }>
 }
@@ -71,19 +76,30 @@ export async function placesIn(db: Db, workspace: number): Promise<WorkspacePlac
       moves.push({ id, node })
     }
   }
-  const place = (path: string, seen = new Set<number>()): WorkspacePlace & { goneAt?: number } => {
+  const lost = (own: Given | undefined): boolean => {
+    if (own === undefined || typeof own.to !== 'number') return false
+    const { into } = own as { into: string }
+    if (into === '') return own.to !== SystemNodes.Root
+    const { binned, binnedHere } = place(into)
+    return binned && !binnedHere
+  }
+  const place = (
+    path: string,
+    seen = new Set<number>(),
+    standing = false,
+  ): WorkspacePlace & { goneAt?: number } => {
     const ids = idsIn(path)
     for (let n = ids.length - 1; n >= 0; n--) {
       const id = ids[n] as number
       const own = given.get(id)
-      if (!own) continue
+      if (!own || (standing && lost(own))) continue
       const rest = ids.slice(n)
       if (own.to === 'gone')
         return { ids: rest, binned: false, binnedHere: false, gone: true, goneAt: own.at }
       if (own.to === 'bin') return { ids: rest, binned: true, binnedHere: true, gone: false }
       // Main moved one into the other since: as Main has them.
       if (seen.has(id)) return placeInMain({ path })
-      const above = place((own as { into: string }).into, seen.add(id))
+      const above = place((own as { into: string }).into, seen.add(id), standing)
       return { ...above, ids: [...above.ids, ...rest] }
     }
     return placeInMain({ path })
@@ -95,5 +111,10 @@ export async function placesIn(db: Db, workspace: number): Promise<WorkspacePlac
     const at = place(own.into).goneAt
     if (at !== undefined && at < id) given.delete(node)
   }
-  return { of: ({ path }) => place(path), given }
+  return {
+    of: ({ path }) => place(path),
+    lost: (id) => lost(given.get(id)),
+    standing: ({ path }) => place(path, new Set(), true),
+    given,
+  }
 }

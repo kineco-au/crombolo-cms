@@ -388,8 +388,8 @@ export function createPublishing(deps: PublishingDeps) {
   /** Whether an item is in the recycle bin, and not only waiting to go there with the workspace. */
   const takenAway = async (node: NodeRow, workspace?: number) => {
     const docs = new DocumentRepository(db, workspace === undefined ? {} : { workspace })
-    const { binned, binnedHere } = await docs.placeOf(node)
-    return binned && !binnedHere
+    const place = (await docs.standingOf([node])).get(node.id)
+    return place?.binned === true && !place.binnedHere
   }
 
   /** Whether they may open a page or Library item, where the place asked in has it. */

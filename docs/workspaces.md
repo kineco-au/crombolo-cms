@@ -222,6 +222,9 @@ wrote it.
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
   It holds as well for what was made in something the workspace has *moved into* what Main bins (story `1050`), and it goes back once Main restores that.
+- **What a workspace moved into something Main then bins or deletes** (story `1247`) is worked on where Main has it, which is where the workspace shows it: it can be changed, moved
+  and deleted there, and so can what is below it (`standing`, `workspace-places.ts`). The publish is refused until it is moved somewhere else or deleted, or what it was moved into is back.
+  Deleting it ends its move. Nothing can be made in it, or moved into it, until then.
 - **What a workspace of 0.117.0 took out of Main's bin, binned again, takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
   it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
   The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.

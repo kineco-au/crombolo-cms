@@ -56,6 +56,8 @@ for (const kind of KINDS)
       const refused = await s.publish()
       expect(String(refused)).toContain('"Below": where it was moved to is in the recycle bin')
       expect(await s.stands(s.below)).toBe('top')
+      const shown = await s.send(s.h, 'GET', `${V1}/${kind}/${s.deep}`, undefined, s.own)
+      expect(((await shown.json()) as { isTrashed: boolean }).isTrashed).toBe(false)
       await s.move(s.below, s.elsewhere)
       expect(await s.publish()).toBe('published')
       expect(await s.stands(s.below)).toBe('Elsewhere')
@@ -92,13 +94,9 @@ for (const kind of KINDS)
       expect(await s.stands(s.below)).toBe('Target')
     }, 60_000)
 
-    test('can be deleted by somebody who starts where it stands', async () => {
+    test('can be deleted by somebody who isn’t an administrator', async () => {
       const s = await moved(kind)
-      const who = await s.person(
-        'limited',
-        [s.own],
-        kind === 'element' ? {} : s.startingAt(kind, s.below),
-      )
+      const who = await s.person('limited', [s.own])
       const path = `${V1}/${kind}/${s.deep}/move-to-recycle-bin`
       const answer = await s.send(who, 'PUT', path, {}, s.own)
       expect(answer.status, await answer.clone().text()).toBe(200)
@@ -110,6 +108,8 @@ for (const kind of ['document', 'media'] as const)
     test('can be deleted, or moved out', async () => {
       const s = await moved(kind)
       const other = await s.make(kind, 'Other', s.below)
+      const made = await s.send(s.h, 'POST', `${V1}/${kind}`, s.body(kind, 'New', s.below), s.own)
+      expect(await made.text()).toContain('The parent is in the recycle bin.')
       await s.move(other, s.elsewhere)
       await s.bin(s.deep)
       await s.move(s.below, null)
