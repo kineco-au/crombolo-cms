@@ -231,6 +231,39 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect((await edit(h, { edits: {} })).status).toBe(200)
   }, 30_000)
 
+  test('story 1255: an edit the sync stops on leaves a new, a changed and a removed file as they were', async () => {
+    const { h, schemaDir } = await site()
+    const add = await edit(h, { edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) } })
+    expect(add.status).toBe(200)
+    const groups = await h.json<{ items: { id: string; alias: string }[] }>(
+      `${V1}/user-group?take=100`,
+    )
+    const writer = groups.items.find((group) => group.alias === 'writer')?.id
+    const gone = await h.call(`${V1}/user-group`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userGroupIds: [{ id: writer }] }),
+    })
+    expect(gone.status, await gone.clone().text()).toBe(200)
+    const files = async () => ((await (await read(h)).json()) as { files: unknown }).files
+    const before = await files()
+    const OWNED = 'user-groups/owned.ts'
+    const answer = await edit(h, {
+      edits: {
+        [OWNED]: `import { userGroup, writer } from '@crombolo/crombolo/schema'\n\nexport const owned = userGroup({\n  name: 'Owned',\n  sections: ['site'],\n  permissions: ['Umb.Document.Read'],\n  languages: 'all',\n  get owners() {\n    return [writer]\n  },\n})\n`,
+        [POSTER]: hook('poster', 'Changed partner'),
+        [DIAGRAM]: null,
+      },
+    })
+    const said = await answer.text()
+    expect(await files()).toEqual(before)
+    expect(existsSync(join(schemaDir, OWNED))).toBe(false)
+    expect(answer.status, said).toBe(409)
+    expect(said).toContain('names an owner the site does not have: writer')
+    expect(await hasHook(h, 'Changed partner')).toBe(false)
+    expect(await hasHook(h, DIAGRAM_URL)).toBe(true)
+  }, 30_000)
+
   test("story 482: a new or altered user group is an administrator's to bring, signed in", async () => {
     const { h, schemaDir } = await site({ remote: { access: 'content' } })
     const created = await h.post(`${V1}/user-group`, {
