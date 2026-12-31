@@ -18,8 +18,13 @@ const ACCEPTED = 'scheduled'
 /**
  * What is sent to publish, or give a time to, a workspace or a release: with each conflict's
  * answer, and `ahead` once the reader goes ahead of what is scheduled. Pure.
+ *
+ * @param {object} body
+ * @param {boolean} [ahead]
+ * @param {Record<string, string>} [headers] beside it
+ * @returns {{ body: object, headers?: Record<string, string> }}
  */
-export const aheadWith = (body, ahead = false, headers = undefined) => ({
+export const aheadWith = (body, ahead = false, headers) => ({
   body,
   ...(ahead || headers
     ? { headers: { ...headers, ...(ahead ? { [ACCEPT_HEADER]: ACCEPTED } : {}) } }
