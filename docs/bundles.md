@@ -1423,8 +1423,8 @@ any import. The files are not in that ledger — but they are not left to git
 either. The swap keeps what each staged folder replaced under
 `.crombolo/transfer/<runId>/previous/<section>`, with `swap.json` naming the
 sections, and the dictionary as it was in `dictionary-before.udt`. `bundle
-revert` swaps the folders back, re-syncs the schema and restores the dictionary
-(`revertImport`), asking first where words were changed since (`docs/content-transfer.md`, "Its own dry run").
+revert` puts back the files it changed (`written.json`), re-syncs the schema and restores the dictionary
+(`revertImport`), asking first where words or files were changed since (`docs/content-transfer.md`, "Its own dry run" and "Files changed since").
 One stopped halfway is finished at the next start ("Cut short", there).
 
 The run id does not exist until the content has imported, so the staging
