@@ -35,3 +35,20 @@ It is also why these two are the only publishes that `1257` doesn't make jobs: "
 - [ ] Both requests, asked with the header, are answered 202, and each job ends with what the request alone would have been answered. What it says of a server that stopped is true.
 - [ ] The back office and the command wait for both as they do for *Publish*.
 - [ ] The release notes name the fault, and what to do about such a workspace on 0.117.
+
+## Implementation
+
+**The next server publishes it.** `finishLeft` runs with the scheduled publishing, each minute, and takes every request whose last approval, or whose sending past every approval, was more than two minutes ago (`leftApproved`, `left-approved.ts`, pure). It publishes it as whoever sent it. Where that can't be done, the code an approval has for the same sends it back with its reason, so no sentence is new. One set aside for *Publish without approval* by an older server is left, as decided.
+
+**It isn't made twice.** The publish takes the locks a publish takes, and a request that is published is waiting no longer.
+
+**As jobs.** The approval, or the sending, marks the job in its own transaction with the request it was for. So of a server that stopped:
+
+- before that commit, the job is `failed` and nothing was changed, which is true.
+- after it, the job is `finishing` until the next server has published the workspace or sent it back. Then its answer is the request as it stands (`decided`, `workspace-requests.ts`).
+
+**Every send and approval asked for so has a job,** not only one that publishes. A client whose answer is lost sends the request again with its key. An approval without a job would have been taken for a new one, and have approved the next stage where the same person may, without their having looked at it. One that is over within a second is still answered directly, with its own status.
+
+**The back office** waits in *Send*, sent past every approval, and in *Approve*. An approval is remembered by its request, apart from a publish of its workspace, so that both can be come back to. **The command** waits in `workspace send`, `changes send` and `approvals approve`, each with `--timeout`.
+
+**Tests:** `left-approved`, `left-approved-decisions`, `approval-sent-again`, with cases in `change-jobs-cli` and `job-decisions`. `left-approved` failed first on both databases, for both ways.

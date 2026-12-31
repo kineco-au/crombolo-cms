@@ -161,7 +161,7 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **The back office** (`change-jobs.js`). *Publish* of a workspace, a change and a release, *Publish without approval* and *Undo* wait in the same way. What was begun is remembered in the tab until it ends, by the workspace or the change, so its page finds it again after a reload.
 
-**Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). The approval is committed before the publish begins, so a job that said "Nothing was changed. Try again." of a server stopped in between would be wrong. Both are `1262`, with the mend.
+**A workspace sent with every approval skipped, and the last approval of one,** publish it too. Both approve in one transaction and publish in the next, so they came with `1262`.
 
 ***Publish without approval* is a job,** and had the same fault where a request was waiting: its approvals were set aside in a transaction of their own, before the publish. Stopped in between, nobody could approve the request or withdraw it, and trying again published it without a record of who had gone past whom. All of that is now written in the publish's own transaction, under the request's lock. Shown failing first by `change-jobs-stopped`.
 
