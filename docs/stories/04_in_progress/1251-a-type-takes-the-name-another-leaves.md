@@ -56,3 +56,8 @@ A definition whose file states no key is now the one that has its derived key, w
 A page whose fields an earlier release left so by an undo isn’t mended: nothing says which was meant. Its versions from before the undo have the values where they were.
 
 No operation or command is new. An undo of a change to types now gives names back as above. It isn’t added to the pairs and sequences, which rename no two types or fields into each other’s names: `tests/names-taken-over.test.ts` tries it, on both databases.
+
+**Mended after it was merged.** Two tests this story hadn't run failed with it.
+
+- `tests/workspace-schema-api.test.ts`: the same type made in two workspaces couldn't be joined by *Update from Main*. The workspace's own type was taken for one the files had removed, and refused as in use, where its pages are to take Main's type as that is saved (`#yieldAlias`). It is left for that now: `namesTaken` says whether what takes the name is leaving another for it (`joins`), and `givesWayTo` whether it is Main's and the other the workspace's own.
+- `tests/type-made-again.test.ts`: a release that makes a type another kind of type says so again.
