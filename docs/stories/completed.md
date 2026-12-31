@@ -401,6 +401,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `780` | No form's name is read as a remote address, and the remote checks cover entries and jobs | should | M | done | 744, 751 |
 | `781` | The list of forms gives each form's key | should | S | done | 744 |
 | `1240` | A field of a form with entries is asked about before it goes (0.118.0) | must | S | done | 1166 |
+| `1244` | What is asked before a form’s field goes says how many entries answered it (0.118.0) | should | S | done | 1240 |
 
 ### Epic K — Moving content
 
