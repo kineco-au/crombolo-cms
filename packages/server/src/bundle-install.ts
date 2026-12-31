@@ -1559,7 +1559,7 @@ async function installBundleContentAs(
 
   // Story 493: what changed on disk before this is a change of its own, not this run's.
   const siteFiles = await siteFileSourceFor(db, config)
-  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
+  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId, whole: true })
 
   // ---- 1. Stage
   const runDir = stageBackups(config)
@@ -2178,7 +2178,9 @@ async function filesAndWordsBack(
 ): Promise<RevertedSections> {
   const { runId, revertRunId, installed, again, dir, progress, answer, asked } = revert
   const siteFiles = await siteFileSourceFor(db, config)
-  await progress.step('looked', () => reconcileSiteFiles(db, siteFiles, { by: config.nodeId }))
+  await progress.step('looked', () =>
+    reconcileSiteFiles(db, siteFiles, { by: config.nodeId, whole: true }),
+  )
   // Moved whole by the release that began it: which files those are is told no longer.
   const folders = foldersMoving(config, installed, progress)
   const stand = await progress.once('stand', () => definitionsStand(db, config, runId))
@@ -2241,6 +2243,7 @@ async function filesAndWordsBack(
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
+    whole: true,
   })
   await reached('revert:step')
   if (revertRunId) await markRunPending(db, revertRunId)

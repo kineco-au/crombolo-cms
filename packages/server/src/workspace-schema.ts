@@ -2103,7 +2103,7 @@ export function createWorkspaceSchema(
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
-      { heldBack, copiedNow: () => sharedCopied(), textNow: sharedTextNow },
+      { dirs: config, heldBack, copiedNow: () => sharedCopied(), textNow: sharedTextNow },
       { by: boot.nodeId },
     )
     return true
@@ -2128,6 +2128,7 @@ export function createWorkspaceSchema(
   }
 
   return {
+    dirs: config,
     heldBack,
     sharedFiles,
     shown,

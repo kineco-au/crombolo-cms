@@ -3,11 +3,18 @@
  * in the back office, with the same types: what its start records of the files it hasn't.
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { currentSchemaState, SiteFileRepository } from '@crombolo/data'
-import type { CromboloConfig, ServerHandle } from '@crombolo/server'
+import {
+  type CromboloConfig,
+  reconcileSiteFiles,
+  type ServerHandle,
+  siteFileSourceFor,
+} from '@crombolo/server'
+import { sayOnce } from '../packages/server/src/folder-note.ts'
+import { type NextForOutside, nextForOutside } from '../packages/server/src/outside-decisions.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { secondServer } from './support/second-server.ts'
@@ -22,6 +29,9 @@ setDefaultTimeout(180_000)
 
 const CHANGED = 'components/content-types/contentPage.tsx'
 const PART = 'components/parts/added.tsx'
+const STYLES = 'stylesheets/site.css'
+const SCRIPT = 'scripts/site.js'
+const NOTE = '.crombolo/files.json'
 const NEW = `export default ({ model }) => <main>Published {model.text('title')}</main>\n`
 
 describe(`a server started on older files (${dialectUnderTest}, story 1245)`, () => {
@@ -76,6 +86,8 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
       componentsDir: join(older, 'components'),
       componentsCacheDir: join(older, '.cache', 'components'),
       mediaDir: join(older, 'media'),
+      stylesheetsDir: join(older, 'css'),
+      scriptsDir: join(older, 'scripts'),
       development: false,
       schemaWritable: true,
       ...config,
@@ -189,5 +201,170 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
     await other.server.poll()
     await copied(other.h, 'From the other')
     expect([await outside(), await listed()]).toEqual([[], BOTH])
+  })
+
+  test('a stylesheet and a script published since, the same', async () => {
+    const workspace = await s.opened('Styles')
+    for (const [area, name, content] of [
+      ['stylesheet', 'site.css', 'body { color: navy; }\n'],
+      ['script', 'site.js', 'console.log(2)\n'],
+    ] as const) {
+      const path = `${V1}/${area}/${encodeURIComponent(`/${name}`)}`
+      await taken(await send(s.h, 'PUT', path, { content }, workspace))
+    }
+    await taken(await send(s.h, 'POST', `${WORKSPACES}/${workspace}/publish`, { accept: ACCEPT }))
+    const files = new SiteFileRepository(s.db)
+    const now = await files.list()
+    const other = await startedOnOlder({ nodeId: 'second' })
+    await copied(other.h, 'From the other')
+    expect(await outside()).toEqual([])
+    const after = await files.list()
+    for (const path of [STYLES, SCRIPT])
+      expect([path, after.get(path)]).toEqual([path, now.get(path)])
+  })
+
+  test('workspaces opened on each in turn record nothing', async () => {
+    await published()
+    const other = await startedOnOlder({ nodeId: 'second' })
+    for (const name of ['One', 'Two', 'Three']) {
+      expect(await copied(other.h, `${name} there`)).toEqual(BOTH)
+      expect(await copied(s.h, `${name} here`)).toEqual(BOTH)
+    }
+    expect([await outside(), await listed()]).toEqual([[], BOTH])
+  })
+
+  const noNote = () => rmSync(join(older, '.crombolo'), { recursive: true })
+  for (const [says, prepare] of [
+    [
+      'with the note of the machine it was built on',
+      () => expect(existsSync(join(older, NOTE))).toBe(true),
+    ],
+    ['with no note', noNote],
+    [
+      'that can’t be written to',
+      () => {
+        noNote()
+        writeFileSync(join(older, '.crombolo'), '')
+      },
+    ],
+  ] as const)
+    test(`an older folder ${says} is behind`, async () => {
+      prepare()
+      await published()
+      const other = await startedOnOlder({ nodeId: 'second' })
+      await copied(other.h, 'From the other')
+      expect([await outside(), await listed()]).toEqual([[], BOTH])
+    })
+
+  /** Another server started on the first one's folder, or the first one started again. */
+  const startedAgain = (nodeId = s.h.server.config.nodeId) =>
+    startedOnOlder({
+      nodeId,
+      siteDir: s.root,
+      schemaDir: join(s.root, 'schema'),
+      componentsDir: join(s.root, 'components'),
+      componentsCacheDir: join(s.root, '.cache', 'components'),
+      mediaDir: join(s.root, 'media'),
+      stylesheetsDir: join(s.root, 'css'),
+      scriptsDir: join(s.root, 'scripts'),
+    })
+  const changed = async () => (await outside()).map(([path, , after]) => [path, after])
+  const ADDED = 'export default () => <i />\n'
+
+  test('a file put back or taken away by hand is recorded, and one deleted and brought back', async () => {
+    const before = readFileSync(join(s.root, CHANGED), 'utf8')
+    await published()
+    writeFileSync(join(s.root, CHANGED), before)
+    rmSync(join(s.root, PART))
+    await startedAgain()
+    expect(await changed()).toEqual([
+      [CHANGED, before],
+      [PART, null],
+    ])
+    expect(await listed()).toEqual({ component: false, template: false })
+    writeFileSync(join(s.root, PART), ADDED)
+    await startedAgain()
+    expect(await changed()).toContainEqual([PART, ADDED])
+    expect((await listed()).component).toBe(true)
+  })
+
+  test('the first start with no note records what is new, leaves the rest, and writes it', async () => {
+    const before = readFileSync(join(s.root, CHANGED), 'utf8')
+    await published()
+    rmSync(join(s.root, NOTE))
+    writeFileSync(join(s.root, CHANGED), before)
+    rmSync(join(s.root, PART))
+    const css = join(s.root, 'css', 'site.css')
+    writeFileSync(css, 'body { color: teal; }\n')
+    await startedAgain()
+    expect(await changed()).toEqual([[STYLES, 'body { color: teal; }\n']])
+    expect(await listed()).toEqual(BOTH)
+    expect(existsSync(join(s.root, NOTE))).toBe(true)
+    writeFileSync(css, 'body { color: black; }\n')
+    await startedAgain()
+    expect(await changed()).toContainEqual([STYLES, 'body { color: black; }\n'])
+  })
+
+  test('two servers on one folder keep one note, and a file taken away is recorded once', async () => {
+    const other = await startedAgain('second')
+    await published()
+    await other.server.poll()
+    expect(await copied(other.h, 'There')).toEqual(BOTH)
+    expect(await outside()).toEqual([])
+    rmSync(join(s.root, PART))
+    await copied(other.h, 'There again')
+    await copied(s.h, 'Here')
+    expect(await changed()).toEqual([[PART, null]])
+  })
+
+  test('a deploy takes an older folder whole: a file taken away, and one put back', async () => {
+    await published()
+    const { server } = await startedOnOlder({ nodeId: 'second' })
+    expect(await listed()).toEqual(BOTH)
+    await reconcileSiteFiles(s.db, await siteFileSourceFor(s.db, server.config), {
+      by: 'deploy',
+      start: true,
+      whole: true,
+    })
+    expect((await changed()).map(([path]) => path)).toEqual([CHANGED, PART])
+    expect(await listed()).toEqual({ component: false, template: false })
+  })
+})
+
+describe('what is made of a file found otherwise than Main has it', () => {
+  type Case = [
+    says: string,
+    folder: string | null,
+    main: string | null,
+    wasMains: boolean,
+    had: string | null | undefined,
+    next: NextForOutside,
+  ]
+  const cases: Case[] = [
+    ['a text Main never had', 'other', 'now', false, undefined, 'record'],
+    ['the same, where the folder had Main’s', 'other', 'now', false, 'now', 'record'],
+    ['a new file', 'other', null, false, null, 'record'],
+    ['an earlier text, nothing known', 'earlier', 'now', true, undefined, 'behind'],
+    ['an earlier text, there all along', 'earlier', 'now', true, 'earlier', 'behind'],
+    ['an earlier text of a file never there', 'earlier', 'now', true, null, 'behind'],
+    ['an earlier text put back over Main’s', 'earlier', 'now', true, 'now', 'record'],
+    ['a file Main deleted, nothing known', 'earlier', null, true, undefined, 'behind'],
+    ['a file Main deleted, there all along', 'earlier', null, true, 'earlier', 'behind'],
+    ['a file Main deleted, brought back', 'earlier', null, true, null, 'record'],
+    ['a file missing, nothing known', null, 'now', false, undefined, 'missing'],
+    ['a file missing, never there', null, 'now', false, null, 'missing'],
+    ['a file taken away', null, 'now', false, 'now', 'record'],
+    ['a file taken away while behind', null, 'now', false, 'earlier', 'record'],
+  ]
+  test.each(cases)('%s', (_, folder, main, wasMains, had, next) => {
+    expect(nextForOutside({ folder, main, wasMains, had })).toBe(next)
+  })
+
+  test('is logged once for each site, however often it is found', () => {
+    const dirs = { siteDir: '/one', schemaDir: '/one/schema', componentsDir: '/one/components' }
+    const said = ['Older', { files: 'a' }] as const
+    expect([sayOnce(dirs, ...said), sayOnce(dirs, ...said)]).toEqual([true, false])
+    expect(sayOnce({ ...dirs, siteDir: '/two' }, ...said)).toBe(true)
+    expect(sayOnce(dirs, 'Older', { files: 'b' })).toBe(true)
   })
 })

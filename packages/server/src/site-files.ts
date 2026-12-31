@@ -11,6 +11,7 @@ import {
   type Db,
   deleteKeyValue,
   fileHash,
+  isDatabaseFile,
   isListedSiteFile,
   isSettingsFile,
   isTableRowsFile,
@@ -22,13 +23,17 @@ import {
 } from '@crombolo/data'
 import { fileClass } from './adapters/change-recording.ts'
 import { databaseFilesNow, databaseFileText } from './database-files.ts'
-import { isMainOnlyKey } from './definition-tree.ts'
+import { isDefinitionKey, isMainOnlyKey } from './definition-tree.ts'
+import { type FolderDirs, folderHad, noteFolder, sayOnce } from './folder-note.ts'
 import { filesWaiting } from './main-files.ts'
 import { versionAlone } from './mains-version.ts'
+import { type NextForOutside, nextForOutside } from './outside-decisions.ts'
 import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
 /** What reads Main's files as they are: the workspace schema does. */
 export interface SiteFileSource {
+  /** The folders its files are in, for what is known of them (story 1245). */
+  dirs?: FolderDirs
   /** Whether its files are older than Main's, and say nothing of a change (story 1066). */
   heldBack?(): boolean
   copiedNow(handle?: Db): Promise<Map<string, string>>
@@ -176,40 +181,103 @@ export const siteFileDifferences = async (db: Db, source: SiteFileSource) =>
  * Brings the list to the files as they are. `run` is the change that wrote them, which
  * takes the differences as its own and names the tree; with none, they are a change made
  * outside the back office, by `by`. At `start`, a start-up's sync, an import's pending run
- * takes them instead, and is pending no longer.
+ * takes them instead, and is pending no longer. `whole` is a deploy's or an import's: the folder is
+ * what the site is to be. Otherwise what it only lacks, or has as Main had it, stays (story 1245).
  */
 export async function reconcileSiteFiles(
   db: Db,
   source: SiteFileSource,
-  how: { run?: string; by: string; start?: boolean },
+  how: HowReconciled,
 ): Promise<Reconciled> {
   return db.locks.withLock(Locks.Schema, () => reconcileLocked(db, source, how))
+}
+
+interface HowReconciled {
+  run?: string
+  by: string
+  start?: boolean
+  whole?: boolean
 }
 
 async function reconcileLocked(
   db: Db,
   source: SiteFileSource,
-  how: { run?: string; by: string; start?: boolean },
+  how: HowReconciled,
 ): Promise<Reconciled> {
   if (source.heldBack?.() || (await filesWaiting(db))) return { taken: false, differences: [] }
   // Read before the transaction: the files and the dictionary are read on the site's own connection.
   const now = await siteFilesNow(source, db)
-  return db.transaction(async (tx) => {
+  const { dirs } = source
+  const reconciled = await db.transaction(async (tx) => {
     const pending = how.start && !how.run ? await pendingRun(tx) : undefined
     if (how.start) await clearPendingRun(tx)
     const reconciled = await reconcileIn(tx, now, {
       by: how.by,
       run: how.run ?? pending,
       pending: pending !== undefined,
+      ...(how.whole || how.run || pending ? {} : { had: dirs && folderHad(dirs), dirs }),
     })
     return pending && reconciled.changeId ? { ...reconciled, pendingRun: true } : reconciled
   })
+  if (dirs) noteFolder(dirs, now)
+  return reconciled
+}
+
+/** Of these, those somebody made in this folder; what it is only behind on is logged. */
+async function madeHere(
+  files: SiteFileRepository,
+  differences: readonly SiteFileDifference[],
+  { had, dirs }: { had?: ReadonlyMap<string, string> | undefined; dirs?: FolderDirs | undefined },
+): Promise<SiteFileDifference[]> {
+  // The sync has said already whether this folder's definitions are Main's.
+  const ofFolder = ({ path }: SiteFileDifference) => !isDatabaseFile(path) && !isDefinitionKey(path)
+  const wereMains = await files.everHeld(
+    differences
+      .filter(ofFolder)
+      .flatMap(({ path, after }) => (after === null ? [] : [[path, fileHash(after)] as const])),
+  )
+  const next = (one: SiteFileDifference): NextForOutside =>
+    ofFolder(one)
+      ? nextForOutside({
+          folder: one.after === null ? null : fileHash(one.after),
+          main: one.beforeLost ?? (one.before === null ? null : fileHash(one.before)),
+          wasMains: wereMains.has(one.path),
+          had: had && (had.get(one.path) ?? null),
+        })
+      : 'record'
+  const by = Map.groupBy(differences, next)
+  const named = (which: NextForOutside) =>
+    by
+      .get(which)
+      ?.map(({ path }) => path)
+      .join(', ')
+  const [behind, missing] = [named('behind'), named('missing')]
+  if (dirs && behind)
+    sayOnce(
+      dirs,
+      'These files are older here than the site has published, so nothing is recorded of them: {files}. Deploy the site’s files to this server, or run `crombolo types sync` where they are to be taken as they are.',
+      { files: behind },
+    )
+  if (dirs && missing)
+    sayOnce(
+      dirs,
+      'The site has these files and this server hasn’t, so nothing is recorded of them: {files}. Deploy the site’s files to this server, or run `crombolo types sync` where they are to be taken away.',
+      { files: missing },
+    )
+  return by.get('record') ?? []
 }
 
 async function reconcileIn(
   tx: Db,
   now: ReadonlyMap<string, string>,
-  how: { run?: string | undefined; by: string; pending: boolean },
+  how: {
+    run?: string | undefined
+    by: string
+    pending: boolean
+    /** Given where the folder may be behind, with what it is known to have had. */
+    dirs?: FolderDirs | undefined
+    had?: ReadonlyMap<string, string> | undefined
+  },
 ): Promise<Reconciled> {
   const files = new SiteFileRepository(tx)
   // Story 541: a path an earlier release listed and this one does not (0.92's definitions) leaves the list unrecorded.
@@ -235,6 +303,7 @@ async function reconcileIn(
     differences = differences.filter((d) => !isSettingsFile(d.path))
   }
   differences = await takeTableRowsQuietly(tx, differences)
+  if (how.dirs) differences = await madeHere(files, differences, how)
   // Story 927: the version a publish or a deploy raised is nobody's change.
   const raised = differences.filter(versionAlone)
   await files.set(raised.map((d) => [d.path, d.after] as const))

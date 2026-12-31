@@ -124,6 +124,7 @@ export async function applySchema(
       const recorded = await reconcileSiteFiles(db, await siteFileSourceFor(db, config), {
         by: config.nodeId,
         start: true,
+        whole: true,
       })
       if (recorded.differences.length > 0)
         io.say(
