@@ -393,7 +393,6 @@ it.
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
-| `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | in progress | 1116, 1117, 1121, 1148 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
@@ -408,7 +407,7 @@ it.
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
 | `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138, 1193 |
-| `1174` | A time belongs to a release alone (0.119.0) | should | L | backlog | 1122 |
+| `1174` | A time belongs to a release alone (0.119.0) | should | L | ready | 1122 |
 | `1175` | Whether two workspaces clash is asked one way (0.119.0) | should | L | backlog | 1088, 1174, 1191 |
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |

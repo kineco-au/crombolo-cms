@@ -25,6 +25,8 @@ Read in the code 2026-12-31, nothing run:
 1. **Which server code a change holds beside the four folders.** A package carries what the site's `package.json` declares as code (`crombolo.code`, story `192`). Proposed: a change holds the same list, so nothing a package carries is outside a change.
 2. **Several servers that don't share a folder.** Proposed for 0.118.0: the publish is refused there for these files, with why, as an import of code is today; `1157` (0.119.0) brings them to every server.
 
+3. **A site whose host installs its code.** From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run) they build and install config, packages and server code themselves, and their servers don't share the site's own root. Staged and not installed would be wrong for them: the files written would disagree with the build the servers run. Proposed: a setting of the site, in code, says its code is installed elsewhere; there these files stay out of every change and are named (`notStaged`), for a person's own import or push too, and an import isn't refused for `runtimeInstalls` being off. It is the one place a change still leaves files out.
+
 ## Plan
 
 An outline; the builder brings a plan before building.
@@ -46,6 +48,7 @@ An outline; the builder brings a plan before building.
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
 - [ ] Someone without *Install code* is refused, in words.
 - [ ] What decision 1 adds is held and published the same way.
+- [ ] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file.
 - [ ] Several servers without a shared folder: as decision 2 says, with a test.
 - [ ] The pairs and sequences of `938` publish and undo a change with a start-up file in it.
 - [ ] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.

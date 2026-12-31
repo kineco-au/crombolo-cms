@@ -22,6 +22,13 @@ Today `push` and `pull` replace one whole site with another at once (`copySite`,
 
 **People who host Crombolo** answer whole-site pushes to their sites themselves, through `contentImport()`; what they need of it is in `1119`'s plan and is not changed by this story. The design is shown to them before it is built.
 
+**From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
+
+- Their remote takes a whole-site push only into a site nobody has used yet, and passes `workspaces/*` and `changes/*` through to the site. So the client chooses by what discovery offers: a site with no content takes the whole-site push as today; any other takes a change into a named workspace, over routes that exist.
+- Anything new has a capability name, and the client says in words where a remote lacks it. An older client goes on working against a 0.118.0 remote, and a 0.118.0 client against a remote that is older.
+- A site may refuse a change with no workspace sent from elsewhere, and the client then offers a workspace.
+- A whole-site replace of a site that has content stays in `contentImport()`, made and published in one act, for a host that has compared the two, asked the person and taken a backup (`1119`). Only the commands lose it.
+
 ## Plan
 
 An outline; the builder brings a plan before building.
@@ -42,6 +49,7 @@ An outline; the builder brings a plan before building.
 - [ ] One `crombolo revert` undoes all that such a change published.
 - [ ] No command has a one-step replace of a site with content: a test lists the commands that write to Main and how.
 - [ ] A push to a 0.117.x site, and from one, does what the plan says, with a test.
+- [ ] The client chooses by discovery: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
 - [ ] An extension's content: as decided.
 - [ ] The pairs and sequences of `938` include a push published and undone.
 - [ ] The guides and walkthroughs that push, pull or deploy are corrected, their words approved by the maintainer first, and the upgrade notes say what a script that pushes must now do.
