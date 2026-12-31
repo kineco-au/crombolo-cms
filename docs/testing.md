@@ -1813,6 +1813,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/server-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/settings-shows-what-they-may-open.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/shared-page-preview.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
+| `tests/since-language-taken-down.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/site-access.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/site-files.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/site-search-filters.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |

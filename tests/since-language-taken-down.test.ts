@@ -3,6 +3,7 @@
  * since a time, staged and published by itself.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { type LiveEvidence, liveAt } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { DA, EN, startOn } from './support/operation-mixed.ts'
 import { CONFIG, closeChanges } from './support/operation-site.ts'
@@ -31,6 +32,8 @@ interface Case {
   before?: Step
   had?: boolean
   since: readonly Step[]
+  /** Its languages can't be told for a Library item changed by hand, so the note names it. */
+  named?: true
   /** The languages live on the second once it has taken what was done since. */
   live: readonly string[]
 }
@@ -52,14 +55,41 @@ const CASES: readonly Case[] = [
     since: [draft('Draft')],
     live: BOTH,
   },
+  {
+    name: 'a language taken down before then, and the other since',
+    before: down([DA]),
+    had: true,
+    since: [down([EN])],
+    live: [],
+  },
+  {
+    name: 'a language taken down, and an edit published in the other',
+    since: [down([DA]), draft('Draft'), publish([EN])],
+    live: [EN],
+  },
+  {
+    name: 'a language taken down before then, and the other since and published again',
+    before: down([DA]),
+    since: [down([EN]), publish([EN])],
+    named: true,
+    live: BOTH,
+  },
 ]
 
-for (const kind of ['document', 'element'] as const)
-  describe(`${kind}: what was done since a time (${dialectUnderTest}, story 1216)`, () => {
-    for (const { name, before, had, since, live } of CASES)
+const WAYS = (['document', 'element'] as const).flatMap((kind) =>
+  [true, false].map((byHand) => ({ kind, byHand })),
+)
+
+for (const { kind, byHand } of WAYS)
+  describe(`${kind}: done since a time, ${byHand ? 'by hand' : 'in a workspace'} (${dialectUnderTest}, story 1216)`, () => {
+    for (const { name, before, had, named, since, live } of CASES)
       test(name, async () => {
         const { saved, more } = await startOn()
-        const first = await operationsSite({ from: saved, config: CONFIG })
+        const first = await operationsSite({
+          from: saved,
+          config: CONFIG,
+          ...(byHand ? { writesMain: '1119' } : {}),
+        })
         sites.push(first)
         const second = await operationsSite({ from: saved, config: CONFIG })
         sites.push(second)
@@ -82,8 +112,14 @@ for (const kind of ['document', 'element'] as const)
             'content-type': 'application/gzip',
           },
         })
-        const staged = (await answer.json()) as { workspace?: string; conflicts?: unknown[] }
+        const staged = (await answer.json()) as {
+          workspace?: string
+          conflicts?: unknown[]
+          notes?: Array<{ says: string }>
+        }
         expect([answer.status, staged.conflicts ?? []]).toEqual([200, []])
+        const says = (staged.notes ?? []).filter(({ says }) => says.includes('unpublishing'))
+        expect(says.length > 0).toBe(named === true && byHand && kind === 'element')
         if (staged.workspace)
           await second.ok('POST', `${WORKSPACES}/${staged.workspace}/publish`, {
             accept: [`publishes-shared-draft:${key}`],
@@ -92,3 +128,80 @@ for (const kind of ['document', 'element'] as const)
         expect(BOTH.filter((culture) => now[culture] !== null)).toEqual([...live])
       }, 60_000)
   })
+
+describe('what an item had live at a time (story 1216)', () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 0, n))
+  const at = day(10)
+  const said = (more: Partial<LiveEvidence>): LiveEvidence => ({
+    taken: [],
+    unpublished: [],
+    known: [
+      { culture: EN, at: day(2) },
+      { culture: DA, at: day(2) },
+    ],
+    live: [EN],
+    logFrom: day(1),
+    ...more,
+  })
+  const cases: Array<[string, Partial<LiveEvidence>, ReturnType<typeof liveAt>]> = [
+    ['nothing says it was taken down', {}, undefined],
+    ['taken down before then alone', { unpublished: [day(5)] }, undefined],
+    ['a language taken down since', { taken: [day(12)], unpublished: [day(12)] }, [EN, DA]],
+    [
+      'another taken down before then too',
+      { taken: [day(12)], unpublished: [day(5), day(12)] },
+      'unsure',
+    ],
+    [
+      'taken down before then, and published again by then',
+      {
+        taken: [day(12)],
+        unpublished: [day(5), day(12)],
+        known: [
+          { culture: EN, at: day(2) },
+          { culture: DA, at: day(7) },
+        ],
+      },
+      [EN, DA],
+    ],
+    [
+      'a log that goes back less far',
+      { taken: [day(12)], unpublished: [day(12)], logFrom: day(6) },
+      'unsure',
+    ],
+    [
+      'nothing left live, then one published again',
+      { found: { at: day(13), live: [] }, taken: [day(12)], unpublished: [day(5), day(12)] },
+      'unsure',
+    ],
+    ['nothing left live', { taken: [day(12)], unpublished: [day(5), day(12)], live: [] }, [EN, DA]],
+    [
+      'one first published since',
+      { taken: [day(12)], unpublished: [day(12)], known: [{ culture: DA, at: day(11) }] },
+      [EN],
+    ],
+    [
+      'one in no language',
+      {
+        taken: [day(12)],
+        unpublished: [day(12)],
+        live: [],
+        known: [{ culture: null, at: day(2) }],
+      },
+      [null],
+    ],
+    ['a change that found it', { found: { at: day(11), live: [EN, DA] } }, [EN, DA]],
+    [
+      'a change that found it, and what the log has after it',
+      { found: { at: day(11), live: [DA] }, taken: [day(12)], unpublished: [day(5), day(12)] },
+      [DA],
+    ],
+    [
+      'taken down by hand before the first change',
+      { found: { at: day(13), live: [EN] }, taken: [day(12)], unpublished: [day(12)] },
+      [EN, DA],
+    ],
+  ]
+  for (const [name, more, was] of cases)
+    test(name, () => expect(liveAt(at, said(more))).toEqual(was as never))
+})
