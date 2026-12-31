@@ -11,7 +11,7 @@ point at `docs/stories/`.
 - **A command given another site's folder asks for that site's sign-in, and uses its secret key (1264).** With `--profile`, `--to` or `--from` naming a site folder, `crombolo` read the settings of the folder it was run in. So from a development folder it didn't ask for the sign-in that the other site asks for, and what it kept sealed there was sealed under the wrong `CROMBOLO_SECRET_KEY`. The first is a safeguard that was skipped without a word, for somebody who can already read and write that folder, and not a new power.
   **Affected:** people with more than one site folder on a machine, from 0.66.0 to 0.117.1. No migration and no new command.
 
-  *Upgrading:* such a command may now say that the site needs you signed in: `crombolo login` in that folder. A site whose `site export` says "unable to authenticate data" was left so by an earlier one (1267).
+  *Upgrading:* such a command may now say that the site needs you signed in: `crombolo login` in that folder. A site that such a command left with a signing key it can't open says so now, with what to run (1267, under *Hosting and upgrades*).
 
 - **A page is deleted only by somebody who may delete every page below it (1250).** Moving a page to the recycle bin, or deleting it, asked *Delete* of that page alone, and the pages below went with it. So an editor could delete pages that they may not delete, or not even open, by deleting the page they are in. *Empty*, a delete from the recycle bin and `crombolo recycle-bin empty` did the same with what was already there. It has been so since 0.3.0. Now:
   - Where a page below isn't theirs to delete, nothing goes, and the refusal says how many there are and names none. It is asked in Main and in a workspace, in the back office, both APIs and `crombolo`, and again when a workspace that deletes a page is published.
@@ -460,6 +460,15 @@ point at `docs/stories/`.
   - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
 
 ### Hosting and upgrades
+
+- **A site that can't open its own keys and secrets says so (1267).** What a site keeps secret is sealed with its `CROMBOLO_SECRET_KEY`. After that key was changed, or a command was run on the site with another site's key (1264), `site key` and `site export` said only "unable to authenticate data", and `status` and `health` said nothing.
+  - `status`, `health` and `upgrade check` name each thing that can't be opened, and what to do: the signing key, webhook headers, extensions' secret settings, the e-mail key, a sign-in provider's client secret, two-factor sign-ins and shop customers' sign-ins.
+  - **`crombolo site key --reseal`** seals the signing key again, given the secret it was sealed with. It is the same key, so the sites that trust it still do. **`crombolo site key --new`** makes another, and says which sites must be given it.
+  - `webhooks update --secret-header` replaces a header that can't be opened, where it was refused. A delivery no longer says that the secret key isn't set when it is.
+  - **An e-mail is no longer sent without its key.** Where the key kept in Settings couldn't be opened, a message to an address of your own went without it, and the command said that it was on its way. It isn't sent now, and the command or screen says why.
+  - `crombolo health` reads the e-mail set up in Settings, as the back office's health check does.
+
+  *Upgrading:* run `crombolo status`. `health` ends with 20 where something can't be opened, which a script may notice. No migration and no new setting.
 
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
   **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.

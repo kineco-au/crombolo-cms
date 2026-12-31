@@ -3,7 +3,7 @@ import {
   bootstrapDatabase,
   createDiagnosticsPort,
   mediaStoreFor,
-  resolveEmailPort,
+  siteEmail,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
@@ -66,7 +66,7 @@ export default class Health extends BaseCommand {
         config,
         db,
         media: await mediaStoreFor(config),
-        email: resolveEmailPort(config),
+        email: await siteEmail(db, config),
       })
       const groups = diagnostics.groups()
       const chosen = flags.group

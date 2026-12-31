@@ -34,6 +34,12 @@ beforeAll(async () => {
   expect(made.code, made.all).toBe(0)
   first = lineOf(made.all)
   await sites.ok('a', 'keys', 'trust', 'b', first, '--site')
+  // In production, where a file is refused unless somebody the site trusts signed it.
+  sites.env('a', {
+    CROMBOLO_SECRET_KEY: secret('a'),
+    NODE_ENV: 'production',
+    CROMBOLO_CLI_ACCESS: 'open',
+  })
 })
 afterAll(() => sites?.close())
 
@@ -41,6 +47,7 @@ describe('told what is wrong', () => {
   test.each([
     ['site key', ['site', 'key']],
     ['site export', ['site', 'export', '--out', 'never.tgz']],
+    ['site export --subtree', ['site', 'export', '--subtree', '/Page b', '--out', 'never.tgz']],
   ])('%s says it, with both ways out', async (_, args) => {
     const { code, all } = await inB(args)
     expect(all).toContain(KEY_LINE)

@@ -25,6 +25,16 @@ export function sealSecret(plain: string, key: string): string {
   return `${VERSION}:${Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')}`
 }
 
+/** Whether a value was sealed with this key. */
+export function opensWith(sealed: string, key: string): boolean {
+  try {
+    openSecret(sealed, key)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Throws when the value was sealed with another key, or has been altered. */
 export function openSecret(sealed: string, key: string): string {
   const [version, encoded] = sealed.split(':', 2)
