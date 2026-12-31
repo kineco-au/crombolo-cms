@@ -1063,6 +1063,27 @@ export class WorkspaceRepository {
     return out
   }
 
+  /**
+   * The open workspace each of these changes is staged in and waits in, by the change's key. One
+   * linked to a workspace on another site is somebody's own work, not that change.
+   */
+  async waitingWith(changes: readonly string[]): Promise<Map<string, Workspace>> {
+    const wanted = new Set(changes.map(normaliseUuid))
+    const out = new Map<string, Workspace>()
+    if (wanted.size === 0) return out
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .selectAll()
+      .where('state', '=', 'open')
+      .where('staged_changes', 'is not', null)
+      .orderBy('id')
+      .execute()
+    for (const workspace of await this.#withMembers(rows))
+      for (const { key, linked } of workspace.stagedChanges ?? [])
+        if (!linked && wanted.has(normaliseUuid(key))) out.set(normaliseUuid(key), workspace)
+    return out
+  }
+
   /** Story 439: a page's conflicts answered, its staged bases go. */
   async clearStagedBases(id: number, pageKey: string): Promise<void> {
     const row = await this.#db.q
@@ -1771,6 +1792,21 @@ const asksOf = (request: WorkspaceRequest | undefined): Pick<Workspace, 'asks'> 
 const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()
 
 /** Story 1148: a link to another site's belongs to a workspace, so one that has it is one. */
+/**
+ * Story 1119: a declared import whose workspace is discarded is not to come: the files a start-up
+ * found for it stay on the site, as a finished change of its own.
+ */
+async function notPublished(tx: Db, gone: Workspace): Promise<void> {
+  const sources = new ChangeSourceRepository(tx)
+  const bundle = await sources.bundleOf(gone.id)
+  const changes = new ChangeRepository(tx)
+  if (bundle === undefined || (await changes.expected())?.bundleId !== bundle) return
+  const others = (await sources.stagedAllFrom(`${IMPORT_SOURCE}${bundle}`)).some(
+    (id) => id !== gone.id,
+  )
+  if (!others) await changes.finishExpected(gone.name)
+}
+
 const changeOnlyOf = (
   row: { change_only?: unknown },
   { stagedChanges, stagedReadOnly }: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
@@ -1792,18 +1828,3 @@ export function stagedOf(
   const parsed = JSON.parse(String(text)) as { readOnly: boolean; changes: StagedChange[] }
   return { stagedChanges: parsed.changes, stagedReadOnly: parsed.readOnly }
 }
-/**
- * Story 1119: a declared import whose workspace is discarded is not to come: the files a start-up
- * found for it stay on the site, as a finished change of its own.
- */
-async function notPublished(tx: Db, gone: Workspace): Promise<void> {
-  const sources = new ChangeSourceRepository(tx)
-  const bundle = await sources.bundleOf(gone.id)
-  const changes = new ChangeRepository(tx)
-  if (bundle === undefined || (await changes.expected())?.bundleId !== bundle) return
-  const others = (await sources.stagedAllFrom(`${IMPORT_SOURCE}${bundle}`)).some(
-    (id) => id !== gone.id,
-  )
-  if (!others) await changes.finishExpected(gone.name)
-}
-

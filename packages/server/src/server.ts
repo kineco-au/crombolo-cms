@@ -3842,14 +3842,14 @@ export async function createServer(
     installed: () => installedExtensions(config.siteDir),
     maxUploadBytes: config.remote.maxUploadBytes,
     // Story 695: a change applied as it came that a workflow covers here is sent for approval.
-    sendStaged: async (workspace, principal) => {
+    sendStaged: async (workspace, principal, publishes = false) => {
       const staged = workspace.stagedChanges ?? []
       // Stories 598, 676: on a locked site, what a workflow let through where it was made.
       if (contentLocked(config) && staged.length > 0 && staged.every((c) => c.covered))
         return undefined
       const coverage = await workspacesApi.requests.coverage(workspace)
-      // On a locked site applying it is the publish; on any other it waits for its owner's.
-      if (coverage.workflows.length === 0 && contentLocked(config)) return undefined
+      // On a locked site applying it is the publish; on any other it waits, unless that was asked.
+      if (coverage.workflows.length === 0 && (publishes || contentLocked(config))) return undefined
       return importStaging.sendOrLeave(
         principal,
         workspace,
