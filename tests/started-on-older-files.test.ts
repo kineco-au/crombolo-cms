@@ -14,6 +14,8 @@ import {
   siteFileSourceFor,
 } from '@crombolo/server'
 import { selectCodeFiles } from '@crombolo/transfer'
+import type { Io } from '../packages/cli/src/support/site.ts'
+import { recordFiles } from '../packages/cli/src/support/types.ts'
 import { noteFiles, sayOnce } from '../packages/server/src/folder-note.ts'
 import { type NextForOutside, nextForOutside } from '../packages/server/src/outside-decisions.ts'
 import { command } from './support/command.ts'
@@ -338,6 +340,21 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
     await copied(other.h, 'There again')
     await copied(s.h, 'Here')
     expect(await changed()).toEqual([[PART, null]])
+  })
+
+  test('a deploy step in an older folder records what is new there, and loses nothing', async () => {
+    await published()
+    writeFileSync(join(older, 'css', 'site.css'), 'body { color: teal; }\n')
+    const { server } = await startedOnOlder({ nodeId: 'web', syncSchemaAtBoot: false })
+    expect(await outside()).toEqual([])
+    const lines: string[] = []
+    const io = { say: (line: string) => lines.push(line) } as unknown as Io
+    await recordFiles(io, s.db, server.config)
+    expect(lines).toEqual(['  recorded 1 file(s) changed outside the back office'])
+    expect(await changed()).toEqual([[STYLES, 'body { color: teal; }\n']])
+    expect(await listed()).toEqual(BOTH)
+    await recordFiles(io, s.db, server.config)
+    expect(lines).toHaveLength(1)
   })
 
   test('a folder taken whole, as an import takes it: a file taken away, and one put back', async () => {

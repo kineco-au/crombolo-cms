@@ -25,7 +25,8 @@ It can’t happen on one server that keeps its disk. It is for a second server, 
 - [x] A start and a workspace's opening record nothing a folder is only behind on, and what somebody changed in it as before, on SQLite and Postgres.
 - [x] The two servers no longer record the opposite of each other.
 - [x] `crombolo types sync` records the site's files, by the rule of a start.
-- [ ] `crombolo site deploy` takes a file away by leaving it out. *(It puts an earlier text back. It has never taken away a file it only lacks: `837` asks for `--delete-file`. Left so, as the change would take files away that stay today.)*
+- [x] A deploy step that runs `crombolo types sync` in a folder without a template published since records nothing and loses nothing, on SQLite and Postgres.
+- [x] The docs say how a file is taken away or put back on purpose.
 - [x] No new command. The docs and release notes have it, with what a deploy has to add.
 
 ## What the tests showed first
@@ -54,15 +55,17 @@ So it needs no start: `reconcile` in `workspace-schema.ts` does it each time a w
 
 A start and a workspace's opening take a folder that is behind as behind: an earlier text of Main's isn't recorded where the folder isn't known to have had Main's text as it is now, nor a missing file where it isn't known to have had it. What Main never had is recorded as before. A deploy number was not chosen; it is left to `1157`.
 
+**`crombolo types sync` judges a file as a start does** (the same day, once it was found to have recorded no files before). It has no flag to take the folder whole. A file is taken away by a change: deleted in a workspace, or `crombolo site import` or `site apply` with `--delete-file`. It is rolled back with `crombolo site deploy`, which puts an earlier text back, or by an edit in a workspace. `site deploy` has never taken a file away by leaving it out, and still doesn't. An import, an undo, and a start while an import is pending or expected take the folder whole, as they did.
+
 ## Implementation
 
 - **The decision** is `nextForOutside` (`packages/server/src/outside-decisions.ts`), a pure function of the folder's text, Main's, whether Main had the folder's before, and what the folder has had, tried by a table. `reconcileSiteFiles` asks it unless it is told the folder is `whole`.
 - **What a folder has had** is a note in it, `.crombolo/files.json` (`folder-note.ts`), so there is no migration. The id `1220` gives a folder didn't serve: it says where a server is now, and a copied folder has the same one. A note copied into an image is as old as the image's files, so the folder is still found behind.
 - **The note is written** each time the folder is compared, as a publish puts files there, and as a component, stylesheet or script is saved in Main. A move of a route or an action in Main is noted at the next comparing.
 - **Definitions** (`.type.ts` and `schema/`) are recorded as before: the sync has already said whether this folder's are Main's.
-- **`crombolo types sync` recorded no files at all,** though `docs/changes.md` said so: it had a copy of the sync without that part. It has it now, by the rule of a start-up, as `types new`, `languages add` and the like, which did record.
+- **`crombolo types sync` recorded no files at all,** though `docs/changes.md` said so: it had a copy of the sync without that part. It has it now, by the rule of a start-up, as `types new`, `languages add` and the like, which did record: so a deploy step and a start agree, and a site that leaves the sync to that step (`CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`) has its new files on the list.
 - **An import or an undo run on a server that is behind** still takes that folder whole, and so records what it lacks. So does its first start while an import is pending.
 
-**What a workspace opened on a server that is behind starts from:** the site's list, so the published files. That server's own disk is older until `1157`, so it draws the older template in Main, and a workspace that changes one of those files is told there that Main changed it too when it is published from that server.
+**What a workspace opened on a server that is behind starts from:** the site's list, so the published files. That server's own disk is older until `1157`, so it draws the older template in Main, and a workspace that changes one of those files is told, when it is published from that server, that it *was changed in both the workspace and Main*, though nobody else changed it. That wording stays until `1157`.
 
 No operation or command is added, so there is no new pair of operations. Public files are untried: `1221` puts them in a table of their own.
