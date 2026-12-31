@@ -276,6 +276,27 @@ describe(`a page with one below that isn’t theirs to delete (${dialectUnderTes
     expect(await inBin(last)).toBe(true)
   })
 
+  test('stays where undoing a restore would put it back in the recycle bin', async () => {
+    const { top, last, who, lacking } = await branch([])
+    await bin(top)
+    await s.ok('PUT', `/recycle-bin/document/${top}/restore`, { target: null })
+    expect(await inBin(last)).toBe(false)
+    const history = await sent(who, 'GET', `${BACKOFFICE}/crombolo/api/changes?take=1`)
+    const { items } = JSON.parse(history.text) as { items: Array<{ id: string }> }
+    const undo = () =>
+      sent(who, 'POST', `${BACKOFFICE}/crombolo/api/changes/${items[0]?.id}/revert`, {})
+    await lacking([D.Delete])
+    const refused = await undo()
+    expect(refused.status, refused.text).toBe(403)
+    expect(refused.text).toContain('You may not delete 1 page below')
+    expect(refused.text).not.toContain('Last')
+    expect(await inBin(last)).toBe(false)
+    await lacking([])
+    const undone = await undo()
+    expect(undone.status, undone.text).toBe(200)
+    expect(await inBin(last)).toBe(true)
+  })
+
   test('is theirs to leave behind: moved out first, the rest goes', async () => {
     const { top, last, who } = await branch([D.Delete])
     const workspace = keyOfAnswer(await sent(who, 'POST', WORKSPACES, { name: 'Theirs' }))

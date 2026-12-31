@@ -26,9 +26,9 @@ Not changed: a page somebody may delete but not open still goes with the one abo
 ## Acceptance criteria
 
 - [x] Moving a page to the recycle bin and deleting it are refused with a count where one below isn't theirs, in Main and in a workspace, from the back office's API and the remote protocol that `crombolo` uses: `tests/rights-below.test.ts`, failing first.
-- [x] So is publishing a workspace that deletes such a page: the same file, failing first.
+- [x] So is publishing a workspace that deletes such a page, and undoing a restore that would put one back in the recycle bin: the same file. These two were written with the check in place and then seen failing with it taken out: both were answered 200, and the page went.
 - [x] *Empty*, a delete from the recycle bin and `recycle-bin empty` leave a branch with a page they may not open or not delete, and count it: the same file, failing first, and `tests/recycle-bin-list-model.test.ts`.
-- [x] An administrator's undo brings such pages back: the same file.
+- [x] An administrator's undo brings such pages back: the same file. It worked before as well, and the test keeps it so.
 - [x] What is refused is a pure function with a table of cases, and a branch of 1,000 is read as one of 2: the same file.
 - [x] No new `crombolo` command. No operation is added, and the pairs of `938` are made by an administrator, who may delete everything, so none ends differently.
 - [x] `docs/permissions.md`, `docs/workspaces.md`, `docs/operations.md`, and the release notes under `### Security`.
