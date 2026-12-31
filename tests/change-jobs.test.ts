@@ -19,7 +19,6 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, resumed, signInAsGroup, V1 } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
 import { secondServer } from './support/second-server.ts'
-import { meanwhile } from './support/stopped-at.ts'
 
 setDefaultTimeout(120_000)
 
@@ -388,29 +387,25 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
   test('called failed while its server was only slow, it changes nothing', async () => {
     const s = await site()
     const spring = await s.workspace('Spring', 'Spring')
-    // On Postgres another server's own connection; SQLite has the one.
+    // On Postgres another server's own connection. SQLite has the one, so there it is written in
+    // the work's own transaction: from outside, it would wait for the commit that waits for it.
     const other =
       dialectUnderTest === 'postgres'
         ? await connect({ dialect: 'postgres', poolSize: 2 })
         : undefined
     if (other) closing.push(() => other.close())
-    let job: Job | undefined
-    const answer = await meanwhile(
-      'publish:all-written',
-      async () => {
-        const { items } = await s.h.json<{ items: Job[] }>(`${API}/changes/jobs`)
-        job = items[0]
-        const on = other ?? s.h.server.db
-        await on.exec("UPDATE remote_job SET state = 'failed' WHERE id = ?", [job?.id as string])
-      },
-      async () => {
-        const begun = await s.begun(await s.ask(`workspaces/${spring}/publish`))
-        await Bun.sleep(3000)
-        return begun
-      },
+    let called = 0
+    closing.push(
+      atStopPoints(async (at) => {
+        if (at !== 'publish:all-written') return
+        called += await (other ?? s.h.server.db).transaction((tx) =>
+          tx.run("UPDATE remote_job SET state = 'failed' WHERE state = 'running'"),
+        )
+      }),
     )
-    expect(answer.id).toBe(job?.id as string)
-    expect((await s.job(answer.id)).state).toBe('failed')
+    const job = await s.begun(await s.ask(`workspaces/${spring}/publish`))
+    expect((await s.over(job)).state).toBe('failed')
+    expect(called).toBe(1)
     expect(await s.title()).toBe('Home')
     expect(await changeNamed(s, 'Spring')).toBeUndefined()
   })

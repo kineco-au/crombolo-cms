@@ -37,6 +37,17 @@ const built = async (db: Db) =>
   )
 const look = (db: Db) =>
   onlyLooking(db, async () => [...(await lines(db)), ...(await built(db))], failed)
+/** Each other way a look's statement may go; none asks for the site's own connection first. */
+const otherWays = (db: Db) =>
+  onlyLooking(
+    db,
+    async () => {
+      await db.exec('SELECT 1')
+      await db.run('SELECT 1')
+      return [...(await db.transaction(lines)), ...(await db.readSnapshot(lines))]
+    },
+    failed,
+  )
 
 const hold = () => {
   const until = performance.now() + 220
@@ -74,6 +85,7 @@ describe('a look (sqlite, story 1257)', () => {
       // Another's statement that is held holds up no look.
       const other = lines(db)
       expect(await look(db)).toEqual(['before', 'before'])
+      expect(await otherWays(db)).toEqual(['before', 'before'])
       expect(write.state.over).toBe(false)
       await Promise.all([write.done, other])
       expect(await look(db)).toHaveLength(10)
