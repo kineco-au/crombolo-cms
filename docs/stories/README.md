@@ -298,6 +298,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | in progress | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | in progress | 1097 |
+| `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | in progress | 1098 |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
@@ -415,7 +416,7 @@ it.
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
-| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | in progress | 1098 |
+| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | in progress | 1098, 1260 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates

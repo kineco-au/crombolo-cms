@@ -1,7 +1,7 @@
 # 1257 — Making, publishing and undoing a change are waited for as jobs
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1098
+**Depends on:** 1098, 1260
 
 ## Story
 
