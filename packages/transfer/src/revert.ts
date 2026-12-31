@@ -123,6 +123,16 @@ export function revertResolutionsFor(code: string): readonly string[] {
         '--resolve dictionary=discard to put it back anyway, losing those words',
         '--resolve dictionary=skip to leave those items as they are now',
       ]
+    case 'file-changed-since':
+      return [
+        '--resolve <path>=discard to put back what was there before the import, losing the change',
+        '--resolve <path>=skip to leave the file as it is now',
+      ]
+    case 'types-not-taken':
+      return [
+        '--resolve <path>=skip for each file named that is to stay',
+        'change what needs it first',
+      ]
     case 'media-file-changed-since':
       return [
         '--resolve <key>=discard to put the earlier file back, losing the one there now',

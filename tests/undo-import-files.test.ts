@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, currentSchemaState } from '@crombolo/data'
 import {
   finishReverts,
   installBundleContent,
@@ -116,6 +116,11 @@ async function site() {
   const at = (path: string) => join(root, path)
   const read = (path: string) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : null)
   const save = (files: Record<string, string>) => writeFiles(root, files)
+  /** The server moves on to the types the database has. */
+  const follow = async () => {
+    const { version, revision } = await currentSchemaState(db)
+    Object.assign(h.server.schema.nodeState, { version, revision })
+  }
   /** Types saved since, taken in as a server that runs does. */
   const saveTypes = async (files: Record<string, string>) => {
     save(files)
@@ -123,6 +128,7 @@ async function site() {
     const report = await syncSchemaDirectory(db, config, node, { running: true, takeFiles: true })
     expect(report.problems).toEqual([])
     expect(report.action).toBe('applied')
+    await follow()
   }
   const take = async (given: BundleFile[]) => {
     // Types come with a version of their own, as a site's file has.
@@ -164,6 +170,7 @@ async function site() {
       { vouchedBy: 'site' },
     )
     expect(done.problems).toEqual([])
+    await follow()
     return done.runId as string
   }
   const undo = async (

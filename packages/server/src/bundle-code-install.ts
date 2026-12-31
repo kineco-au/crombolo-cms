@@ -10,11 +10,23 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname, join } from 'node:path'
 import { CODE_DIR, EXTENSION_ROOTS_DIR } from '@crombolo/transfer'
 import { writeFileAtomic } from './atomic-write.ts'
-import type { CarriedSections, FileAction, SectionFile } from './bundle-sections.ts'
+import type { CarriedSections, FileAction, FileSaid, SectionFile } from './bundle-sections.ts'
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { markRestartPending } from './restart-pending.ts'
 import type { RevertProgress } from './revert-progress.ts'
+import {
+  type FileBack,
+  type FilePlace,
+  type FilesTold,
+  fileHash,
+  filesTold,
+  notePutBack,
+  noteWritten,
+  putFilesBack,
+  textHash,
+  writtenBy,
+} from './written-files.ts'
 
 /** Where a run keeps the code it replaced, and what it did to each file. */
 const CODE_RUN_DIR = 'code'
@@ -89,7 +101,7 @@ async function installFromLockfile(dir: string): Promise<string | undefined> {
 }
 
 /** The extensions' own folders whose packages these files change (story 326). */
-const extensionFoldersOf = (files: readonly CodeFile[]): string[] => [
+const extensionFoldersOf = (files: ReadonlyArray<Pick<CodeFile, 'path'>>): string[] => [
   ...new Set(
     files
       .map(({ path }) => path.split('/'))
@@ -104,7 +116,7 @@ const extensionFoldersOf = (files: readonly CodeFile[]): string[] => [
 /** Installs the site's folder, where asked, and each extension's that changed, from its own lockfile. */
 async function installFolders(
   config: CromboloConfig,
-  files: readonly CodeFile[],
+  files: ReadonlyArray<Pick<CodeFile, 'path'>>,
   site: boolean,
   result: { installed: boolean; problems: string[] },
 ): Promise<void> {
@@ -158,6 +170,16 @@ export async function installCode(
   }
   const dependencies = files.some(({ path }) => DEPENDENCY_FILES.has(path))
   await progress.step('took code', () => {
+    noteWritten(
+      runDir,
+      'code',
+      Object.fromEntries(
+        files.map(({ path }) => [
+          path,
+          { before: fileHash(join(config.siteDir, path)), after: fileHash(join(next, path)) },
+        ]),
+      ),
+    )
     for (const { path } of files) {
       const target = join(config.siteDir, path)
       if (existsSync(target)) copy(target, join(runDir, CODE_RUN_DIR, path))
@@ -195,48 +217,63 @@ export interface CodeRevert {
   problems: string[]
 }
 
+/** Where undoing a run or, `again`, undoing that takes each file of the site's code from. */
+function codePlaces(config: CromboloConfig, runId: string, again: boolean) {
+  const run = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const [replaced, reverted] = [join(run, CODE_RUN_DIR), join(run, CODE_REVERTED_DIR)]
+  return (path: string): FilePlace => ({
+    target: join(config.siteDir, path),
+    from: join(again ? reverted : replaced, path),
+    to: join(again ? replaced : reverted, path),
+    root: config.siteDir,
+  })
+}
+
+/** The code undoing a run, or `again` undoing that, would put back; `said` for a run before 0.118.0. */
+export function codeFilesBack(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+  said: readonly FileSaid[] = [],
+): FileBack[] {
+  const placeOf = codePlaces(config, runId, again)
+  const written = writtenBy(join(config.siteDir, RUN_BACKUP_DIR, runId), 'code')
+  const left = new Map(said.map(({ path, after }) => [path, textHash(after)]))
+  const files = written
+    ? Object.entries(written).map(([path, { before, after }]) => ({ path, before, left: after }))
+    : (codeRecord(config, runId)?.files ?? []).map(({ path, action }) => ({
+        path,
+        before: again || action === 'overwrite' ? fileHash(placeOf(path).from) : null,
+        left: left.get(`site/${path}`),
+        // What an undo found gone, undoing that leaves gone.
+        ...(again || action === 'overwrite' ? { held: true } : {}),
+      }))
+  return files.flatMap(({ path, before, left, ...file }) => {
+    const { target, from } = placeOf(path)
+    if ((before !== null || 'held' in file) && !existsSync(from)) return []
+    return [{ path, before, left, now: fileHash(target) }]
+  })
+}
+
 /**
  * Puts back the code a run replaced, removes what it added, and installs again; or, `again`, puts
- * back what that took out.
+ * back what that took out. With nothing told, what was changed since stays (story 1139).
  */
 export async function revertCode(
   config: CromboloConfig,
   runId: string,
   again: boolean,
   progress: RevertProgress,
+  { put }: Pick<FilesTold, 'put'> = filesTold(codeFilesBack(config, runId, again), undefined),
 ): Promise<CodeRevert> {
   const result: CodeRevert = { restored: [], removed: [], installed: false, problems: [] }
-  const record = codeRecord(config, runId)
-  if (!record || record.files.length === 0) return result
+  if (put.length === 0) return result
   const run = join(config.siteDir, RUN_BACKUP_DIR, runId)
-  const files = record.files.map((file) => ({
-    ...file,
-    target: join(config.siteDir, file.path),
-    taken: join(run, CODE_REVERTED_DIR, file.path),
-  }))
-  const copy = (from: string, to: string) => {
-    mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(from, to)
-  }
-  if (!again)
-    await progress.step('taken code', () => {
-      for (const { target, taken } of files) if (existsSync(target)) copy(target, taken)
-    })
-  await progress.step('put code', () => {
-    for (const { path, action, target, taken } of files)
-      if (again || action === 'overwrite') {
-        const kept = again ? taken : join(run, CODE_RUN_DIR, path)
-        if (!existsSync(kept)) continue
-        copy(kept, target)
-        result.restored.push(target)
-      } else if (action === 'create' && existsSync(target)) {
-        rmSync(target, { force: true })
-        result.removed.push(target)
-      }
-  })
-  await progress.step('installed code', () =>
-    installFolders(config, record.files, record.installed, result),
-  )
+  const placeOf = codePlaces(config, runId, again)
+  Object.assign(result, await putFilesBack('code', put, placeOf, progress))
+  const site = put.some(({ path }) => DEPENDENCY_FILES.has(path))
+  await progress.step('installed code', () => installFolders(config, put, site, result))
+  await progress.step('noted code', () => notePutBack(run, 'code', put, placeOf))
   markRestartPending(
     config.siteDir,
     again ? `run ${runId} put back, and its code` : `run ${runId} reverted: its code put back`,

@@ -119,6 +119,8 @@ import {
   componentChanges,
   definitionsReverted,
   type FileAction,
+  fileSectionsOf,
+  foldersMoving,
   type KeptDictionary,
   keepCoveredFiles,
   keepDictionary,
@@ -132,11 +134,11 @@ import {
   replacementsNeedingPermission,
   restoreSectionFiles,
   revertWrites,
-  runFileSections,
   type SectionFile,
   type SectionOptions,
   type SectionPlan,
   type SectionResult,
+  sectionPlaces,
   stageBackups,
   stagedConfig,
   stagedWrites,
@@ -147,7 +149,7 @@ import {
 } from './bundle-sections.ts'
 import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
-import { isWorkflowKey } from './definition-tree.ts'
+import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
 import {
@@ -179,6 +181,13 @@ import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
 import type { AskedOfRevert } from './revert-asked.ts'
+import {
+  askedOfFiles,
+  filesInStep,
+  filesOfRevert,
+  keepingTypesInUse,
+  unfiledTypes,
+} from './revert-files.ts'
 import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
@@ -198,6 +207,14 @@ import {
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
 import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
+import {
+  type FileBack,
+  type FilesTold,
+  fileFindings,
+  filesAsked,
+  filesTold,
+  notePutBack,
+} from './written-files.ts'
 
 /** The trees a content selector or placement may name. */
 
@@ -1795,6 +1812,8 @@ export interface RevertedSections extends RestoredFiles {
   media?: string[]
   /** Story 1140: those it left as they are. */
   mediaKept?: string[]
+  /** Story 1139: the site's files and code changed since that it left as they are, by path. */
+  filesKept?: string[]
 }
 
 /** Puts the dictionary back as a run found it. */
@@ -1833,7 +1852,7 @@ async function dictionaryBack(db: Db, config: CromboloConfig, installed: string,
 export interface DictionaryAnswer {
   resolutions?: Readonly<Record<string, RevertResolution>>
   resolveAll?: RevertResolution | undefined
-  /** Of each media file changed since that nothing else answers for (story 1140). */
+  /** Of each file changed since that nothing else answers for (stories 1140, 1139). */
   changedFiles?: RevertResolution
 }
 /** Uninstalling asks nothing, so it keeps them. */
@@ -1855,8 +1874,10 @@ export async function askOfRevert(
   config: CromboloConfig,
   runId: string,
   answer: DictionaryAnswer = {},
+  /** Pages that go to the recycle bin with it, an extension's root. */
+  alongside: readonly string[] = [],
 ): Promise<Pick<RevertOptions, 'asks' | 'types'>> {
-  return (await revertAsks(db, config, runId, answer)).options
+  return (await revertAsks(db, config, runId, answer, alongside)).options
 }
 
 /** The same, with what the undo goes by once its content is back. */
@@ -1865,11 +1886,16 @@ export async function revertAsks(
   config: CromboloConfig,
   runId: string,
   answer: DictionaryAnswer = {},
+  alongside: readonly string[] = [],
 ): Promise<{ options: Pick<RevertOptions, 'asks' | 'types'>; asked: AskedOfRevert }> {
-  const { installed, again } = await sectionsOf(db, runId)
-  const writes = revertWrites(config, installed, again)
+  const run = await sectionsOf(db, runId)
+  const { installed, again } = run
+  const { files, code } = await askedOfFiles(db, config, runId, run, answer, alongside)
+  const going = [...files.put, ...files.asks]
+  const writes = revertWrites(config, installed, again, going)
   await sensitiveFieldsAsked(db, config, writes)
-  const types = await typesReverted(db, config, runId, installed, again)
+  const { types, refused } = await typesReverted(db, config, runId, run, going)
+  const changed = fileFindings([...files.asks, ...code.asks])
   const words = await dictionaryBack(db, config, installed, again)
   const asks =
     words &&
@@ -1877,10 +1903,25 @@ export async function revertAsks(
     (answer.resolutions?.[DICTIONARY_SUBJECT] ?? answer.resolveAll) === undefined
       ? [dictionaryFinding(words.changed, words.told)]
       : []
-  const files = await mediaAsked(db, config, runId, answer)
+  const media = await mediaAsked(db, config, runId, answer)
   const answered = {
-    options: { asks: [...asks, ...files.asks], ...(types ? { types } : {}) },
-    asked: { ...(words ? { dictionary: words.now } : {}), media: files.media },
+    options: {
+      // What is asked of the files can change what the types are.
+      asks: [
+        ...[...asks, ...media.asks, ...changed],
+        ...(refused !== undefined && files.asks.length === 0 ? [typesFinding(refused)] : []),
+      ],
+      ...(types ? { types } : {}),
+    },
+    asked: {
+      ...(words ? { dictionary: words.now } : {}),
+      media: media.media,
+      files: {
+        ...filesAsked(files),
+        ...(alongside.length > 0 ? { leaving: [...alongside] } : {}),
+      },
+      code: filesAsked(code),
+    },
   }
   if (!(await anythingScheduled(db))) return answered
   await filesInTheWay(db, writes)
@@ -1927,6 +1968,18 @@ const mediaFinding = (key: string, name: string): Finding => ({
   link: null,
 })
 
+const typesFinding = (why: string): Finding => ({
+  kind: 'blocking',
+  code: 'types-not-taken',
+  subjectType: 'file',
+  subjectKey: 'schema',
+  subjectName: 'The site’s types',
+  propertyAlias: null,
+  culture: null,
+  message: `the site can’t take the types as reverting leaves their files: ${why}`,
+  link: null,
+})
+
 /** What something done in the database gives, with the database left as it was. */
 async function tried<T>(db: Db, work: (tx: Db) => Promise<T>): Promise<T> {
   const undone = new Error('undone')
@@ -1958,8 +2011,8 @@ const holdingTypes = <T>(
 async function syncReverted(
   db: Db,
   config: CromboloConfig,
-  runId: string,
-  stand?: boolean,
+  /** Whether they go in whatever their version, and the types no file was of before. */
+  { stand, unfiled }: { stand: boolean; unfiled: readonly string[] },
 ): Promise<SyncReport> {
   return syncSchemaDirectory(
     db,
@@ -1970,16 +2023,25 @@ async function syncReverted(
     {
       running: true,
       forceRetireTypes: true,
-      takeFiles: stand ?? (await definitionsStand(db, runId)),
+      takeFiles: stand,
+      unfiled: new Set(unfiled),
     },
   )
 }
 
+/** Why a sync left the database with other types than the files; undefined where it didn't. */
+const notTaken = ({ action, reason, problems }: SyncReport): string | undefined =>
+  action !== 'refused' && action !== 'skipped-older'
+    ? undefined
+    : [reason ?? action, ...problems.map(({ file, message }) => `${file}: ${message}`)].join('; ')
+
 /**
- * Whether the definitions are still those a run left, so that reverting it puts back those from
- * before it whatever their version (stories 424, 1041). A revert's are read once it is recorded.
+ * Whether the definitions are the site's files as they are, or still those a run left, so that
+ * reverting it puts back those from before it whatever their version (stories 424, 1041, 1139). A
+ * revert's are read once it is recorded.
  */
-async function definitionsStand(db: Db, runId: string): Promise<boolean> {
+async function definitionsStand(db: Db, config: CromboloConfig, runId: string): Promise<boolean> {
+  if (await filesInStep(db, config)) return true
   const run = await new TransferRunRepository(db).byId(runId)
   if (!run) return false
   const states = (await allSchemaStates(db)).filter(({ status }) => status === 'current')
@@ -1988,24 +2050,26 @@ async function definitionsStand(db: Db, runId: string): Promise<boolean> {
   return left !== undefined && left.hash === (await currentSchemaState(db)).hash
 }
 
-/** Story 1041: the types there once a run's files are back, where it brings something out of the bin. */
+/** Story 1041: the types there once a run's files are back, or why the site can't take them (story 1139). */
 async function typesReverted(
   db: Db,
   config: CromboloConfig,
   runId: string,
-  installed: string,
-  again: boolean,
-): Promise<ReadonlySet<string> | undefined> {
-  if (!swappedSections(config, installed).includes('schema')) return undefined
-  const changes = await new TransferRunRepository(db).changes(runId)
-  if (!changes.some(({ action }) => action === 'recycle')) return undefined
-  const definitions = definitionsReverted(config, installed, again)
+  { installed, again }: { installed: string; again: boolean },
+  files: readonly FileBack[],
+): Promise<{ types?: ReadonlySet<string>; refused?: string }> {
+  if (!files.some(({ path }) => isDefinitionKey(path))) return {}
+  const taking = {
+    stand: await definitionsStand(db, config, runId),
+    unfiled: await unfiledTypes(db, config),
+  }
+  const definitions = definitionsReverted(config, installed, again, files)
   try {
     return await holdingTypes(db, definitions.config, () =>
       db.locks.withLock(Locks.ContentTree, () =>
         tried(db, async (tx) => {
-          await syncReverted(tx, definitions.config, runId)
-          return typesThere(tx)
+          const refused = notTaken(await syncReverted(tx, definitions.config, taking))
+          return refused === undefined ? { types: await typesThere(tx) } : { refused }
         }),
       ),
     )
@@ -2043,20 +2107,28 @@ export async function sectionsAfter(
     const progress = new RevertProgress(dir, revertRunId)
     const back = await filesAndWordsBack(db, config, {
       ...{ runId, revertRunId, installed, again, dir, progress },
-      keep: keepsWords(answer),
-      asked: asked?.dictionary,
+      answer,
+      asked,
     })
     return { revertRunId, dir, progress, back }
   }
   // Types put back write items again. On Postgres `begin` holds the pages to the end, so what
   // comes before them in the order is taken first (story 1069).
   const started = await db.locks.withLock(Locks.Schema, () =>
-    swappedSections(config, installed).includes('schema') ? holdingEveryItem(db, undone) : undone(),
+    swappedSections(config, installed).includes('schema') ||
+    Object.keys(asked?.files?.put ?? {}).some(isDefinitionKey)
+      ? holdingEveryItem(db, undone)
+      : undone(),
   )
   if (!started) return undefined
   // Not under the lock: installing the site's packages can take minutes.
   const { revertRunId, dir, progress, back } = started
-  const code = await revertCode(config, installed, again, progress)
+  const told = (await progress.once('code', async () => {
+    const { code } = await filesOfRevert(db, config, runId, { installed, again })
+    return filesTold(code, asked?.code, answer)
+  })) as FilesTold
+  const code = await revertCode(config, installed, again, progress, told)
+  const filesKept = [...(back.filesKept ?? []), ...told.kept]
   const media = await revertMedia(await mediaStoreFor(config), dir, again, progress, asked)
   if (revertRunId) await revertFinished(db, revertRunId)
   progress.over()
@@ -2064,6 +2136,7 @@ export async function sectionsAfter(
     ...back,
     ...(media.put.length > 0 ? { media: media.put } : {}),
     ...(media.kept.length > 0 ? { mediaKept: media.kept } : {}),
+    ...(filesKept.length > 0 ? { filesKept } : {}),
     ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
   }
 }
@@ -2091,37 +2164,63 @@ async function filesAndWordsBack(
     again: boolean
     dir: string
     progress: RevertProgress
-    keep: boolean
-    /** The dictionary as it was when the undo asked. */
-    asked?: string | undefined
+    answer: DictionaryAnswer
+    /** What was there when the undo asked. */
+    asked?: AskedOfRevert | undefined
   },
 ): Promise<RevertedSections> {
-  const { runId, revertRunId, installed, again, dir, progress } = revert
+  const { runId, revertRunId, installed, again, dir, progress, answer, asked } = revert
   const siteFiles = await siteFileSourceFor(db, config)
   await progress.step('looked', () => reconcileSiteFiles(db, siteFiles, { by: config.nodeId }))
-  const swapped = swappedSections(config, installed)
-  const touched = runFileSections(config, installed)
-  const stand = await progress.once('stand', () => definitionsStand(db, runId))
-  const files = await restoreSectionFiles(config, installed, again, progress)
-  await announceFiles(db, config, touched)
+  // Moved whole by the release that began it: which files those are is told no longer.
+  const folders = foldersMoving(config, installed, progress)
+  const stand = await progress.once('stand', () => definitionsStand(db, config, runId))
+  const told = (await progress.once('files', async () => {
+    if (folders.length > 0) return { put: [], kept: [], unfiled: [] }
+    const { files } = await filesOfRevert(db, config, runId, { installed, again })
+    return {
+      ...(await keepingTypesInUse(
+        db,
+        config,
+        filesTold(files, asked?.files, answer),
+        new Set(asked?.files?.leaving),
+      )),
+      unfiled: await unfiledTypes(db, config),
+    }
+  })) as FilesTold & { unfiled: string[] }
+  const going = told.put.map(({ path }) => path)
+  const files = await restoreSectionFiles(config, installed, again, progress, told)
+  await announceFiles(db, config, folders.length > 0 ? folders : fileSectionsOf(going))
   let schema: string | undefined
-  if (swapped.includes('schema')) {
-    schema = (await syncReverted(db, config, runId, stand)).action
+  if (folders.includes('schema') || going.some(isDefinitionKey)) {
+    const { unfiled } = told
+    const report = await syncReverted(db, config, { stand: stand === true, unfiled })
+    const refused = notTaken(report)
+    if (refused !== undefined)
+      throw new CommandError(
+        `The undo of ${runId} isn’t finished: its files are back, and the site can’t take the types they give. Once they can be taken it finishes when the site starts, or when it is run again.`,
+        [refused],
+      )
+    schema = report.action
     await reached('revert:step')
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
+  if (folders.length === 0 && existsSync(dir))
+    await progress.step('noted files', () =>
+      notePutBack(dir, 'files', told.put, sectionPlaces(config, installed, again)),
+    )
   const words = await progress.once('words', async () => {
     const found = await dictionaryBack(db, config, installed, again)
     if (!found) return undefined
     // Each way, what the next revert puts back is what this one found.
     keepDictionary(dir, found.now, again ? 'before' : 'reverted')
     const told =
-      revert.keep && found.changed.length > 0
+      keepsWords(answer) && found.changed.length > 0
         ? { put: found.keeping, kept: found.changed }
         : { put: found.back, kept: [] }
-    if (revert.asked === undefined) return told
+    if (asked?.dictionary === undefined) return told
     // Story 1140: nobody was asked of what came since, so it stays whatever was answered.
-    const since = dictionaryUndo(found.now, revert.asked, told.put)
+    const since = dictionaryUndo(found.now, asked.dictionary, told.put)
     return since.changed.length === 0
       ? told
       : { put: since.keeping, kept: [...new Set([...told.kept, ...since.changed])] }
@@ -2143,6 +2242,7 @@ async function filesAndWordsBack(
     ...files,
     schema,
     dictionary: words !== undefined,
+    ...(told.kept.length > 0 ? { filesKept: told.kept } : {}),
     ...(words && words.kept.length > 0 ? { wordsKept: words.kept } : {}),
   }
 }

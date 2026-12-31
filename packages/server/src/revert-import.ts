@@ -37,7 +37,7 @@ export async function revertImport(
   const { installed } = await sectionsOf(db, runId)
   const held = filesHeldBack(config)
   if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
-  const { options: asks, asked } = await revertAsks(db, config, runId, answer)
+  const { options: asks, asked } = await revertAsks(db, config, runId, answer, options.alongside)
   const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
   const kept = keepAsked(dir, asked)
   const note: Omit<RevertToFinish, 'run'> = {
@@ -73,6 +73,23 @@ export async function revertImport(
 /** Lets another take up a revert this process couldn't finish. */
 async function leaveRevert(db: Db, { by: _, ...note }: RevertToFinish): Promise<void> {
   if ((await revertsToFinish(db)).some(({ run }) => run === note.run)) await noteRevert(db, note)
+}
+
+/** What an undo left as it is, by name: words, media files and files of the site. */
+export const keptOf = ({
+  wordsKept = [],
+  mediaKept = [],
+  filesKept = [],
+}: Pick<RevertedSections, 'wordsKept' | 'mediaKept' | 'filesKept'>): string[] => [
+  ...wordsKept,
+  ...mediaKept,
+  ...filesKept,
+]
+
+/** What it says of that where it asked nothing. */
+export const keptLine = (files: RevertedSections | undefined): string => {
+  const kept = files ? keptOf(files) : []
+  return kept.length > 0 ? `Changed since, and left as they are: ${kept.join(', ')}.` : ''
 }
 
 export interface FinishedRevert {
@@ -120,7 +137,7 @@ export async function finishReverts(db: Db, config: CromboloConfig): Promise<Fin
     if (!files) continue
     forgetAsked(dir, note.asked)
     log.warning('The revert of {of}, which was cut short, is finished.', { of })
-    const stays = [...(files.wordsKept ?? []), ...(files.mediaKept ?? [])]
+    const stays = keptOf(files)
     if (stays.length > 0)
       log.warning('It left what was changed since as it is: {stays}.', { stays: stays.join(', ') })
     finished.push({ run, of, files })
