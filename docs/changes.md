@@ -428,12 +428,12 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)). Each says what it `does`, how it `stands`, its `owner`, the site it came `from` and the time `asked` for with a request. With a `state`, `&others=true` adds those the reader may not open, with no id or name ([above](#in-the-back-office-story-1149)) |
+| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. An undo has `undoes`, and a change that a published undo took back `undoneBy`, each `{ id, name }`. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)). Each says what it `does`, how it `stands`, its `owner`, the site it came `from` and the time `asked` for with a request. With a `state`, `&others=true` adds those the reader may not open, with no id or name ([above](#in-the-back-office-story-1149)) |
 | `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did (`did`), its `path`, `forGood` where it was deleted permanently, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
-| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, notBack, emptied, drafts, left, warnings? }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
+| `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `atOnce`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `atOnce` says why it is undone in Main at once |
+| `POST /{id}/revert` `{ accept? }` | makes the change that undoes it: `{ revertId: null, change: { key, name }, notBack, emptied, drafts, left }`. Undone at once: `{ revertId, notBack, emptied, drafts, left, warnings? }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -920,19 +920,25 @@ The rights and what is in the way are asked again under the locks, before anythi
 - **`notBack`** names what does not go back, before (`GET`) and after (`POST`) alike: in a workspace, a draft a page had on top of its live
   version. `POST` answers the pages that stayed as `drafts`. The back office's dialog and `crombolo revert` say both.
 
-### Reverted in a workspace (story 833)
+### An undo is a change to publish (stories 833 and 1119)
 
-Where a workflow covers anything in it, or Main takes changes only from a workspace
-(`mainWorkspaceOnly`), the revert of anyone but an administrator is put in a new workspace of theirs,
-*Undo <name>*, and nothing in Main changes until that is published. An administrator reverts at once
-unless they send `inWorkspace: true`, which anyone may. It holds each page at its earlier values, what
+Undoing a change makes a [change with no workspace](#a-change-with-no-workspace-story-1148), *Undo <name>*, by whoever asks, an administrator too. Nothing in Main changes until it
+is published, from its own page or with `crombolo changes publish`. A workflow that covers something in it is asked then. It holds each page at its earlier values, what
 the change made as moved to the recycle bin or unpublished, what it moved there as brought back, the earlier place
-and order, and each file and definition as it was. If any of it is refused, the workspace is discarded.
+and order, and each file and definition as it was. If any of it is refused, nothing is made. *Edit in workspace* makes it a workspace, to adjust it first.
 
-- **Not held, and named in `notBack`:** a draft a page had on top of its live version (it stays in
-  the page's history).
-- **A file no workspace holds** (a workflow, a member type) refuses it, 409, naming the file.
-- Publishing that workspace is a change of its own: the first one stays *Published* in the list.
+- **Named in `notBack`:** a draft a page had on top of its live version. What was live goes back, and the draft is an earlier version of the page below it: its publish neither makes the draft live nor asks about it.
+- **Its publish gives back what no workspace holds,** to what it makes again: hostnames no other page has since, a media item's earlier versions, and whose rule says who may see the page. A page with the rule it had, whole,
+  doesn't ask for the right to set one. What the change deleted from the recycle bin goes back there. Whatever can't be is named before the undo is made (`left`) and again as it is published (`warnings`).
+- **`POST` answers** the change as `change` `{ key, name }`, and again as `undoWorkspace`, which a client before 0.118.0 reads. `inWorkspace` from such a client changes nothing.
+- **Something no workspace holds** (a workflow, a member type, a Library folder deleted for good, a whole site brought over): the whole change is undone in Main at once, its pages too, and only by an administrator. The preview says why
+  in `atOnce`, and the dialog and `crombolo revert` list all of it first. Anyone else is refused, 409, naming what it is. So is a change that did nothing but delete from the recycle bin.
+- **Last first.** A change stands in the way of undoing one before it, until its own undo is published and left the same thing as it had found it.
+- **Each names the other.** The undo says *Undoes* and the first change's name, from when it is made; once it is published, the first says *Undone by* and the undo's name, for
+  as long as the undo stands: undoing the undo takes that away. They are links on a change's page, words in the list, and `undoes` and `undoneBy` `{ id, name }` in `GET /`, `GET /{id}` and
+  `crombolo changes`. Both stay as published: the tag *Undone* (`status` `reverted`) is for a change undone at once, and by `crombolo site revert`.
+- **How that is kept:** the workspace an undo is held in has a row in `change_source_staged` naming the change it undoes. Published, it becomes a row `undo:<change's id>` in `change_source` with the
+  workspace's key, which only this reads. An undo published before 0.118.0 has none, nor has one taken by another site, so neither says anything there.
 
 ## Between sites
 

@@ -86,16 +86,15 @@ export const review = workflow({
 })
 `
 
-/** What stands in Main's way: the setting, or a workflow covering every kind. */
-type Rule = 'setting' | 'workflow'
-const RULES: Rule[] = ['setting', 'workflow']
+/** What stands in Main's way: that it takes none, by itself or with a workflow covering every kind. */
+type Rule = 'no workflow' | 'workflow'
+const RULES: Rule[] = ['no workflow', 'workflow']
 
 /** The same, and story 1020: with a change reported served, whatever else the site asks. */
 const PLACES: Array<{ name: string; rule?: Rule; served: boolean }> = [
-  { name: 'the setting', rule: 'setting', served: false },
+  { name: 'no workflow', served: false },
   { name: 'the workflow', rule: 'workflow', served: false },
   { name: 'a change reported served', served: true },
-  { name: 'the setting and a change reported served', rule: 'setting', served: true },
   { name: 'the workflow and a change reported served', rule: 'workflow', served: true },
 ]
 
@@ -150,7 +149,6 @@ async function site(rule?: Rule, options: { withReason?: boolean; served?: boole
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: rule === 'setting',
       publishWithoutApproval: options.withReason !== false,
     },
   })
@@ -451,7 +449,7 @@ for (const { name, rule, served } of PLACES)
   })
 
 for (const rule of RULES)
-  describe(`every change has a place (${dialectUnderTest}, story 906), with the ${rule}`, () => {
+  describe(`every change has a place (${dialectUnderTest}, story 906), with ${rule === 'workflow' ? 'a workflow' : rule}`, () => {
     test('Main takes the Library’s folders, recorded, and one that takes an item with it by a change', async () => {
       const s = await site(rule)
       const folder = (name: string, parent: string | null = null) =>

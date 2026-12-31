@@ -517,7 +517,7 @@ export const board = pageType({
   }, 30_000)
 
   test('published at once it is not, until what it takes away is accepted', async () => {
-    const s = await site({ config: { mainWorkspaceOnly: true } })
+    const s = await site()
     const staged = await s.apply(await deployment(s.h, without(OLD_ROUTE)), {
       workspace: undefined,
       deploys: true,

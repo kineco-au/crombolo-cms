@@ -199,7 +199,7 @@ describe('media import on a hosted site', () => {
 
   test.each([
     ['a workflow covers media', { covered: true }],
-    ['Main takes changes only from a workspace', { config: { mainWorkspaceOnly: true } }],
+    ['nothing covers media', {}],
   ] as const)(
     '%s: made in a workspace, and refused in Main',
     async (_, options) => {

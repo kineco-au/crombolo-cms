@@ -106,7 +106,6 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: options.workspaceOnly === true,
       remote: {
         enabled: true,
         environment: 'production',

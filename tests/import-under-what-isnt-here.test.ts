@@ -66,7 +66,7 @@ describe(`an import under what isn’t here (${dialectUnderTest}, story 1052)`, 
     }
     const made = await s.make('document', 'Secret', below, await s.opened('Secret plans'))
     const { db } = s
-    const config = { ...s.h.server.config, mainWorkspaceOnly: true }
+    const { config } = s.h.server
     const { check } = await checkBundleContent(db, config, { bundle, under: made })
     expect(check.outstanding.map((f) => [f.code, f.message])).toEqual([
       ['place-not-here', NOT_HERE],

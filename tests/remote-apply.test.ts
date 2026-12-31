@@ -123,15 +123,10 @@ async function packed(root: string, structure = false) {
   return writeNpmTarball(entriesOf(out))
 }
 
-async function remote(
-  remoteSettings: Partial<RemoteSettings>,
-  runtimeInstalls = true,
-  config: { mainWorkspaceOnly?: boolean } = {},
-) {
+async function remote(remoteSettings: Partial<RemoteSettings>, runtimeInstalls = true) {
   const root = siteDirectory()
   const h = await signedInServer({
     config: {
-      ...config,
       runtimeInstalls,
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -381,8 +376,8 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
   }, 30_000)
 
-  test('under Main merge-only, a bundle nothing covers is left in a workspace for its owner (story 695)', async () => {
-    const { h, apply } = await remote({ access: 'content' }, true, { mainWorkspaceOnly: true })
+  test('a bundle nothing covers is left in a workspace for its owner (story 695)', async () => {
+    const { h, apply } = await remote({ access: 'content' })
     const bytes = await packed(siteDirectory('From the bundle'))
     const staged = await apply(h, bytes, { publish: true, skipWorkflows: true })
     expect(staged.status, await staged.clone().text()).toBe(200)
@@ -398,28 +393,21 @@ describe(`applying a bundle to a remote (${dialectUnderTest})`, () => {
     expect(roots.items.map((item) => item.variants[0]?.name)).not.toContain('Home')
   }, 30_000)
 
-  test.each([
-    ['a person', { mainWorkspaceOnly: true }],
-    ['a person, where Main takes changes of its own', {}],
-  ])(
-    'a deploy by %s publishes its change',
-    async (_, config) => {
-      const { h, apply } = await remote({ access: 'content' }, true, config)
-      const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
-        publish: true,
-        deploys: true,
-        aside: true,
-      })
-      expect(applied.status, await applied.clone().text()).toBe(200)
-      const body = (await applied.json()) as { publishedToMain: { changeId: string } | null }
-      expect(body.publishedToMain?.changeId).toBeTruthy()
-      const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
-        `${V1}/tree/document/root?take=10`,
-      )
-      expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
-    },
-    30_000,
-  )
+  test('a deploy publishes its change', async () => {
+    const { h, apply } = await remote({ access: 'content' })
+    const applied = await apply(h, await packed(siteDirectory('From the bundle')), {
+      publish: true,
+      deploys: true,
+      aside: true,
+    })
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    const body = (await applied.json()) as { publishedToMain: { changeId: string } | null }
+    expect(body.publishedToMain?.changeId).toBeTruthy()
+    const roots = await h.json<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+      `${V1}/tree/document/root?take=10`,
+    )
+    expect(roots.items.map((item) => item.variants[0]?.name)).toContain('Home')
+  }, 30_000)
 
   test('a deploy by somebody who may not publish leaves its change waiting, and says so', async () => {
     const { h, apply } = await remote({ access: 'content' })

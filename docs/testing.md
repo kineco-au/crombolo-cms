@@ -1684,6 +1684,22 @@ in a workspace of its own and publishes it, whoever asks. One that is refused is
 was, and nothing is published. Inside an `inMain` it joins that workspace. The tests there were
 before story 1126 are run this way; a new one uses `inMain`, which publishes once.
 
+**What Main refuses.** Main takes no change of what a workspace can hold (story 1119), so without
+`eachPublished` the test client stops such a request and names `inMain`. A test about the refusal
+makes its site with `asksMain: true`, or sends the header `ASKS_MAIN` with one request, and gets
+the site's answer.
+
+**An undo is a change to publish too.** `tests/support/undone.ts` has `undo`, which makes it and
+answers what the site said, `publishedAs`, which publishes a workspace and answers its change's id,
+and `undone`, which does both; `undoneByCommand` does both with `crombolo`. `undoesPublished: true`
+beside `eachPublished` publishes each undo for the test. None uses it now, and none should start.
+
+**From the command line** `commandLive` and `cliLive` (`tests/support/published.ts`) run a command in
+a workspace of its own and publish it; `command` and `cli` run it as it is.
+
+**Work with no request:** `codeActor(person)` is the site's own code acting as somebody, which Main
+lets write, and `codeAs(name)` the same as an administrator (`tests/support/code-actor.ts`).
+
 What a workspace does otherwise than Main shows in such a test:
 
 - a page made is live, and publishing it again does nothing; to have one that is not, take it down
@@ -1697,6 +1713,10 @@ in, languages, member types, users and groups.
 A test that writes to Main any other way is stopped by the harness, naming the request. The set-up
 is a change like any other, so a test that counts changes, versions, audit entries or events reads
 the count after it, or leaves out those named "Set up".
+
+**A site left by an earlier release,** with what Main no longer holds, is made with
+`leftByAnEarlierRelease`. At most three files may use it, and it goes when upgrades from before
+0.118.0 are no longer supported.
 
 ### Tests that write to Main
 

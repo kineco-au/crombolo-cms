@@ -461,10 +461,6 @@ export async function sequenceSite(
     brings: () => start.brought,
     async importInto(kind, key, workspace) {
       const { db, config } = s.h.server
-      // Staged in a workspace, as an import is where Main takes changes only from one.
-      const only = { mainWorkspaceOnly: workspace !== undefined }
-      const was = { mainWorkspaceOnly: config.mainWorkspaceOnly }
-      Object.assign(config, only)
       const result = await installBundleContent(db, config, {
         bundle: start.bundle,
         under: key,
@@ -474,13 +470,11 @@ export async function sequenceSite(
         ...(workspace
           ? { stage: s.h.server.importStaging.stager(await administrator(), { editable: true }) }
           : {}),
+      }).catch((error: Error) => {
+        // What it goes into is gone: the command says so and stops.
+        if (!/no node with that key here|isn’t here\./.test(error.message)) throw error
+        return error.message
       })
-        .catch((error: Error) => {
-          // What it goes into is gone: the command says so and stops.
-          if (!/no node with that key here|isn’t here\./.test(error.message)) throw error
-          return error.message
-        })
-        .finally(() => Object.assign(config, was))
       if (typeof result === 'string')
         return { answer: Response.json({ message: result }, { status: 409 }) }
       s.h.server.cache.invalidate()

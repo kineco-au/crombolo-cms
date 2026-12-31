@@ -29,7 +29,8 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | Folders of the Library, blueprints, types and files; a type moved in its tree | Stays: no workspace holds them |
 | Member types, by any act; *Settings → Schema*, *Import* | Stays, with a workflow's reason as now |
 | Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
-| Languages | Stays (`946`) |
+| Languages | Stays (`946`, 0.120.0) |
+| The dictionary | Stays (`918`, 0.120.0) |
 | Restoring from the recycle bin | Goes, since `1151`: a change with no workspace, published |
 | *Delete permanently* and *Empty* | Stay, at once (`1152`) |
 | What goes from the recycle bin by itself (`1152`) | Stays, as `systemActor` |
@@ -38,6 +39,9 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | A change applied on a site whose content is locked | Stays: applying it is the publish |
 | An extension installed, upgraded or removed | Stays |
 | The site acting by itself: jobs, a shop's pages, translations | Stays, as `systemActor` |
+| The site's own code, by `site().content` with no workspace | Stays, but for `update` of a live page, which is refused. `1280` lets it name a workspace |
+| An extension acting by itself, by `bundle.api` with no workspace: pages and media | Stays: it makes, publishes, takes down and deletes pages, and adds and deletes media. Moving a live page, and changing media that is there, are refused. One acting for a person is refused as they are |
+| A site replaced whole | Stays until `1222`'s remainder, for `crombolo push` |
 | `crombolo site revert` of an import | Stays |
 | An administrator's undo | Goes: a change with no workspace (`1148`) |
 | An administrator's undo of a change with something no workspace holds | Stays, at once |
@@ -97,3 +101,13 @@ Each of these is a test in `tests/host-import.test.ts` (or where the host API's 
 - [ ] Tested on SQLite and Postgres.
 - [ ] No new `crombolo` command: it refuses, and the commands are `1120`'s. No operation added: those that were done in Main are moved in `1124`.
 - [ ] Release notes, and `bun run generate`.
+
+**What follows from it:** each change recorded keeps the version it put in place, and none of those versions is cleaned up (`1158`). As every change is recorded now, a media file that is replaced stays on disk from 0.118.0 on.
+
+## Settled while it was built
+
+- **`crombolo workspace pull --from` and `workspace open --from`** (the maintainer, 2026-12-31: refuse when aimed at Main, otherwise the changes wait). What is taken waits here, and the command says which. `--publish` publishes each as it is taken. One that can't be taken cleanly while earlier ones wait isn't taken, and the command stops there. `PUT changes` with no `publish` is as it was.
+- **A declared import** (`690`) ends in one more way: another import declared, or run, ends the wait of the one before, whose files become a finished change of that import's. A failed import leaves the declaration, so a retry fills it.
+- **An extension's settings it can't start with** are named by the check before the publish and by the publish, which goes through.
+- **A restore** raises `WorkspacePublished` alone. It raised `ChangePublished` as well, for one change.
+- **Not here:** an import's Library folders with nothing in them (`1293`), a type broken in Main (`1285`), a publish stopped by a broken file it doesn't bring (`1283`), and words published on more than one server (`1286`), each a story of its own.

@@ -78,11 +78,10 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
 
 ## Which place takes what (story 906)
 
-Every change is taken by Main or by a workspace, also where Main takes changes only from a workspace
-(`CROMBOLO_MAIN_WORKSPACE_ONLY`), where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
+Every change is taken by Main or by a workspace, also where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
 reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
 
-| Change | In a workspace | In Main, with the setting or a workflow covering it |
+| Change | In a workspace | In Main |
 | --- | --- | --- |
 | Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
 | A Library item copied | yes | refused |
@@ -2371,7 +2370,7 @@ published or discarded as any other; an empty one is removed. Holding changes me
 media or Library item, a pending trash or schedule, a translation job or approval request,
 or a file changed from the copy it took. A site still setting `CROMBOLO_WORKSPACES_REQUIRED`
 (or `workspacesRequired` in `crombolo.config.ts`) starts, warns at start-up, and `crombolo
-upgrade check` names it, pointing at `CROMBOLO_MAIN_WORKSPACE_ONLY`. Comments written while
+upgrade check` names it. Comments written while
 working in one were Main's and stay so.
 
 ## Drafts moved at the upgrade (story 1121)
@@ -2414,28 +2413,43 @@ empty, for a server of 0.117.0 beside this one. What it writes there is moved on
 
 ### Main takes changes only from a workspace
 
-`CROMBOLO_MAIN_WORKSPACE_ONLY=true` (`mainWorkspaceOnly` in `crombolo.config.ts`, off by default)
-keeps the guarantee the retired setting gave, without the workspace of one's own: Main takes
-changes only from a workspace. Every direct write to Main of a page, media, a Library item, a file
-of types and code or a settings value is refused, administrators included, from the back
-office, the Management API, the plugin's routes, the remote protocol, API clients and the
-command line: *Main takes changes only from a workspace: make this change in a workspace.* In the
-back office nothing is saved in Main on any site ([Main in the back
-office](#main-in-the-back-office-story-1114)); the command line takes `--workspace <name>` and an API client
-the `Crombolo-Workspace` header. A workspace is published by whoever holds each change's
-permissions (story 650): directly where no workflow covers it, by approval where one does.
-Not affected: a site's first start,
-syncing files already on disk, pushes, the site's own code and workflow files, the recycle
-bin, a page's domains, and a staged change a workflow let through where it was made applied on
-a locked site. Every import is staged into a workspace (story 695), and one no workflow covers is
-left there for its owner to publish; `site deploy` publishes its own at once, on the import's rights
-(stories 700, 1120). How it is enforced
-is in [`workflows.md`](workflows.md#main-takes-changes-only-from-a-workspace).
+Main changes when a workspace, or a [change with no workspace](changes.md#a-change-with-no-workspace-story-1148), is published. Every direct write to
+Main of a page, a blueprint, media, a Library item, a file of types and code or a settings value is refused, administrators included, from the back
+office, the Management API, the plugin's routes, the remote protocol, API clients and the command line: *Main takes changes only from a workspace: make
+this change in one.* The command line takes `--workspace <name>` and an API client the `Crombolo-Workspace` header. A workspace is published by whoever
+holds each change's permissions (story 650): directly where no workflow covers it, by approval where one does. How it is enforced is in
+[`workflows.md`](workflows.md#main-takes-changes-only-from-a-workspace).
 
-#### Publishing to Main in one step (story 703)
+This was a setting, `CROMBOLO_MAIN_WORKSPACE_ONLY` (`mainWorkspaceOnly`), off by default, until 0.118.0 (story 1119). A site that still has it starts, and is told
+once that it is no longer read.
 
-The back office's *Publish to Main* did the same until story 1114. `GET /publish-to-main/{page}`,
-which it read, is answered for a tab opened before the upgrade, until story 1119.
+#### What may write to Main
+
+| What | | |
+| --- | --- | --- |
+| A workspace or a change published | Yes | The one way |
+| A page, media, a Library item, a type, a template, a stylesheet, a script, a settings value | No | By anyone, by any route |
+| A blueprint made, changed or deleted | No | |
+| The folders of the Library and of blueprints, of types and of files; a type moved in its tree | Yes | No workspace holds them. A Library folder deleted with items in it is a change (story `1273`) |
+| Member types, and *Settings → Schema*, *Import* | Yes | With a reason where a workflow covers them |
+| Languages | Yes | Until story `946`, 0.120.0 |
+| The dictionary | Yes | Until story `918`, 0.120.0 |
+| Hostnames, notifications, webhooks, workflows, users and groups | Yes | The site's own |
+| *Restore* in the recycle bin | No | A change with no workspace, published ([changes.md](changes.md#restoring-is-a-change-story-1151)) |
+| *Delete permanently* and *Empty* in the recycle bin | Yes | At once |
+| A new site's first content; the site's own files, read from disk or pushed as code | Yes | |
+| Everything on a site replaced: `crombolo push`, and an import or a deploy that replaces | Yes | Until story `1222` |
+| Any other import, `site apply`, `site deploy` and `start --bundle` on a site that has content | No | Staged as a change. A deploy publishes its own |
+| A change applied on a site whose content is locked | Yes | Applying it is the publish |
+| An extension installed, upgraded or removed | Yes | What it makes |
+| The site's own code, by `site().content` with no workspace | Yes | But for `update` of a live page, which is refused ([rendering.md](rendering.md)) |
+| An extension acting by itself, in a job, an event or a visitor's request | Yes | Pages it makes, publishes, takes down and deletes, and media it adds and deletes ([extensions.md](extensions.md)) |
+| The site by itself: jobs, a shop's pages, translations, what leaves the recycle bin after a time | Yes | Nobody asks |
+| `crombolo site revert` of an import | Yes | |
+| The undo of a change | No | A change with no workspace ([changes.md](changes.md#reverting)) |
+| The undo of a change with something no workspace holds, such as a member type | Yes | At once, all of it, by an administrator |
+
+`tests/writers-to-main.test.ts` holds each route to this. `writtenToMain` (`import-to-main.ts`) decides it for an import.
 
 ### One request for each publishing action (story 785)
 

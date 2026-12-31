@@ -301,7 +301,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
 ## Work that writes the database and files
 
 The database's part of a piece of work is one transaction, whole or not there. Its files are neither, so a server stopped between
-the two has to leave word of what is left. This lists each piece of work that writes both (story `1096`). New work goes on the
+the two has to leave word of what is left. This lists each piece of work that writes both (story `1096`). What a workspace can hold is written by its publish alone (story `1119`). New work goes on the
 journal below, as a publish is since `1098`; `1099` moves the older notes there.
 
 **The journal** (story `1097`) is a table, `unfinished_work`, and what finishes its rows, `journal.ts`. To put a kind of work on it:
@@ -339,7 +339,7 @@ at a start and each minute. A lock file in the folder, `.crombolo/installing.jso
 | The undo of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
-| A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
+| A definition Main still takes (`savedWhole`: a member type, a type moved, a folder of types), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
 | A publish 0.117.0 or before was stopped in (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk; nothing writes one any more | Each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: with the journal | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
 
 **No note at all.**
@@ -347,11 +347,11 @@ at a start and each minute. A lock file in the folder, `.crombolo/installing.jso
 | Work | Order, and lock | Stopped halfway | Goes in |
 | --- | --- | --- | --- |
 | A workflow saved, deleted, or turned off and on (`approvals-api.ts`, `workflows-switch.ts`) | One file or several, then the database; no lock | The files are ahead until the next sync | `1097` |
-| A definition's own code saved (`type-files.ts`), a type made another kind (`type-kind-change.ts`) | One file, or a type, its template and each file that imports it, then the sync; no lock around the two. Put back from memory where the sync refuses | The files are ahead, and may be ones the sync would have refused | `1097` |
+| A member type's own code saved (`type-files.ts`) | One file, then the sync; no lock around the two. Put back from memory where the sync refuses | The files are ahead, and may be ones the sync would have refused | `1097` |
 | *Settings → Schema*, *Import* (`schema-transfer.ts`) | Files, then the sync. `Schema` is let go between | The same | `1097` |
 | An extension's types swept once nothing uses them (`extension-root.ts`, `sweepExtensionTypes`) | Files, then the sync, then what the extension owns; no lock around them | The same | `1097` |
 | A site file's definitions given to a folder (`site-schema.ts`, `giveSchemaFiles`) | Files inside the transaction, `Schema`; new ones removed from memory where it fails | Files are there that the database hasn't taken | `1097` |
-| A template, component, form, action, route, middleware or stylesheet (`adapters/change-recording.ts`, `middleware-api.ts`) | The file or files, then the change recorded; `Schema`, but for a middleware moved | The files stand. The next comparison with the site's list records them as made outside the back office, by nobody | `1097` |
+| A folder of templates, components, forms, actions, routes or stylesheets (`adapters/change-recording.ts`) | The folder, with the files in it, then the change recorded; `Schema` | The files stand. The next comparison with the site's list records them as made outside the back office, by nobody | `1097` |
 | An extension installed or removed on the site's own disk (`bundle-admin.ts`, `marketplace.ts`) | Files, grant, settings, content and pages, one after another; no lock around them | Some of it is there, until a person does it again | `1099` |
 
 **Needs no note.**

@@ -159,7 +159,7 @@ export async function importingSite(way: Way) {
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
       sqliteFile: join(root, 'site.sqlite'),
-      ...(staged ? { workspaces: true, mainWorkspaceOnly: true } : {}),
+      ...(staged ? { workspaces: true } : {}),
     } as Partial<CromboloConfig>,
   })
   open.push(h)

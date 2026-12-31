@@ -209,7 +209,6 @@ for (const [where, start] of WAYS)
         const item = await s.make('element', 'Kept', holding)
         await s.make('element', `Uses ${item}`, null)
         const free = await s.make('element', 'Free', await folder('Loose'))
-        way.workspaceOnly()
         const ok = async (...args: string[]) => {
           const done = await way.run([...args, '--workspace', 'Folders', '--new'])
           expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)

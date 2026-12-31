@@ -94,7 +94,7 @@ interface SiteOptions {
   files?: Record<string, string>
   pages?: Array<{ name: string; title: string; id?: string }>
   version?: string
-  config?: { mainWorkspaceOnly?: boolean; workflows?: boolean }
+  config?: { workflows?: boolean }
 }
 
 /** A site as its host runs it: nothing installed while it runs. */
@@ -289,14 +289,13 @@ async function expectReplaced(s: Site) {
 }
 
 describe(`the three calls of people who host (story 1119, ${dialectUnderTest})`, () => {
-  for (const [how, installs, mainWorkspaceOnly] of [
-    ['with installs on', true, false],
-    ['with installs off', false, false],
-    ['where Main takes changes only from a workspace', true, true],
+  for (const [how, installs] of [
+    ['with installs on', true],
+    ['with installs off', false],
   ] as const)
     test(`a site with content and no workflows is replaced whole in one call ${how}, and nothing is left in a workspace`, async () => {
       const file = await bundle()
-      const s = await site({ ...EXISTING, config: { workflows: false, mainWorkspaceOnly } })
+      const s = await site({ ...EXISTING, config: { workflows: false } })
       const before = (await s.whole()).changes
       const result = await imports(s, { bundle: file, ...REPLACE }, { installs })
       expect(result.problems).toEqual([])
@@ -317,7 +316,7 @@ describe(`the three calls of people who host (story 1119, ${dialectUnderTest})`,
 
   test('the same with a stage of the host’s, which makes a workspace and publishes it', async () => {
     const file = await bundle()
-    const s = await site({ ...EXISTING, config: { workflows: false, mainWorkspaceOnly: true } })
+    const s = await site({ ...EXISTING, config: { workflows: false } })
     const result = await staged(s, { bundle: file, ...REPLACE })
     expect(result.problems).toEqual([])
     expect(result.staged?.notSent).toBeUndefined()
@@ -347,7 +346,6 @@ describe(`the three calls of people who host (story 1119, ${dialectUnderTest})`,
       const s = await site({
         ...COVERED,
         pages: has === 'content' ? COVERED.pages : [],
-        config: { mainWorkspaceOnly: true },
       })
       const result = await imports(s, { bundle: file, ...REPLACE, firstContent: true })
       expect(result.problems).toEqual([])
@@ -381,7 +379,7 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
     const file = await bundle()
     const s = await site({
       type: 'contentPage',
-      config: { mainWorkspaceOnly: true, workflows: false },
+      config: { workflows: false },
     })
     const result = await staged(s, { bundle: file, publish: true, resolveAll: 'take-bundle' })
     expect(result.staged?.publishedToMain?.changeId).toBeString()
@@ -547,7 +545,7 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
     await close(from.h)
     const s = await site({
       type: 'contentPage',
-      config: { workflows: false, mainWorkspaceOnly: true },
+      config: { workflows: false },
     })
     const result = await imports(s, { bundle: dir, expects: 'extension', publish: true })
     expect(result.problems).toEqual([])
