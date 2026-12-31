@@ -26,8 +26,12 @@ export const binApi = {
     read(
       `/items/${encodeURIComponent(key)}/restore${to === undefined ? '' : `?to=${encodeURIComponent(to ?? 'top')}`}`,
     ),
+  /** Back where it was, or `to` a place by its key, null for the top level. */
   restore: (item, to) =>
-    write(`${at(item)}/restore`, { method: 'PUT', body: { target: to ? { id: to } : null } }),
+    write(`${at(item)}/restore`, {
+      method: 'PUT',
+      body: to === undefined ? {} : to ? { target: { id: to } } : { target: null, top: true },
+    }),
   delete: (item) => write(at(item), { method: 'DELETE' }),
   empty: (kind) => write(`/${binOf(kind).entityType}`, { method: 'DELETE' }),
 }

@@ -218,10 +218,8 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
   await page.locator('uui-modal-dialog').last().getByRole('button', { name: /Trash/ }).click()
   expect((await trashed).ok()).toBe(true)
 
-  // In Main's bin, once published: restore it, trash it again, then delete it for good
-  await publishWorkspace(page, workspace)
-  expect((await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed).toBe(true)
-  await workInMain(page)
+  // In Main's bin, once published: restore it, trash it again, then delete it for good.
+  // The tab leaves the workspace first, as one that is published under it loads itself again.
   const list = page.locator('crombolo-recycle-bin-list')
   const bar = (name: string) =>
     page.locator('umb-workspace-footer').getByRole('button', { name, exact: true })
@@ -229,6 +227,10 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
     await page.goto('/crombolo/section/content/workspace/document-recycle-bin-root')
     await settle(page)
   }
+  await workInMain(page)
+  await openBin()
+  await publishWorkspace(page, workspace)
+  expect((await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed).toBe(true)
   await openBin()
   await list.getByRole('link', { name: HOME }).click()
   await bar('Restore').click({ timeout: 30_000 })

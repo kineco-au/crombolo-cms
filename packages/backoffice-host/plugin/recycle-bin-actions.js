@@ -25,10 +25,11 @@ export const RESTORE_MODAL = 'Crombolo.Modal.RestoreFromBin'
 
 const RESTORE = new UmbModalToken(RESTORE_MODAL, { modal: { type: 'dialog' } })
 
-const say = async (host, color, data) => {
-  const notifications = await host.getContext(UMB_NOTIFICATION_CONTEXT)
+const peek = (notifications, color, data) =>
   notifications?.peek(color, { elementName: 'crombolo-bin-toast', data })
-}
+
+const say = async (host, color, data) =>
+  peek(await host.getContext(UMB_NOTIFICATION_CONTEXT), color, data)
 
 /** Why something wasn't done; nothing for what the person stopped. */
 const sayWhy = (host, error) =>
@@ -36,10 +37,14 @@ const sayWhy = (host, error) =>
 
 /** Restores an item where the person says: `restore-from-bin-modal.js` asks and does it. */
 export async function restoreItem(host, item) {
+  // Asked for first: the button is gone from the screen once the item is restored.
+  const [notifications, events] = await Promise.all([
+    host.getContext(UMB_NOTIFICATION_CONTEXT),
+    host.getContext(UMB_ACTION_EVENT_CONTEXT),
+  ])
   const restored = await umbOpenModal(host, RESTORE, { data: { item } }).catch(() => undefined)
   if (!restored) return
   const { to, names, change } = restored
-  const events = await host.getContext(UMB_ACTION_EVENT_CONTEXT)
   const { entityType } = binOf(item.kind)
   const within = to
     ? item.kind === 'library'
@@ -53,7 +58,7 @@ export async function restoreItem(host, item) {
     events?.dispatchEvent(event)
   leftBin(item.key)
   tellWorkspacesChanged()
-  await say(host, 'positive', {
+  peek(notifications, 'positive', {
     message: restoredSays(names),
     ...(change ? { href: changeAddress(change), label: WORDS.change } : {}),
   })

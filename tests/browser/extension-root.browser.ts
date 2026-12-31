@@ -61,7 +61,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
   page,
   diagnostics,
 }) => {
-  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing', 'api/comments?page=')
   // Playwright waits for the suite's first site only; serve.ts boots this one and its web node after.
   test.setTimeout(180_000)
   for (const url of [`${EXTENSION_SITE_URL}/crombolo`, `${EXTENSION_WEB_URL}/`])

@@ -78,7 +78,10 @@ export default class CromboloRestoreFromBinModalElement extends UmbModalBaseElem
     this._busy = true
     this._says = ''
     try {
-      const { change } = await binApi.restore(this.data.item, going.to)
+      const { change } = await binApi.restore(
+        this.data.item,
+        this._elsewhere ? going.to : undefined,
+      )
       this.value = { ...going, change: change?.id }
       this._submitModal()
     } catch (error) {
