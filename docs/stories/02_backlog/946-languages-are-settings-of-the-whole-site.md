@@ -1,6 +1,6 @@
 # 946 — Languages are settings of the whole site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.120.0
 **Depends on:** 888, 897, 1119, 1120
 
 ## Story
@@ -53,9 +53,11 @@ folder and have no `--profile`; `remove` has one. None has `--workspace`, so a w
 
 Settled here: what every language shares comes in as it would. A language left out is not touched here: what this site has in it stays as it is, a replace included. The report lists the languages left out, and any page or Library item left out because it has none of those named. A language named that the file has nothing in, or that this site doesn't have, is refused. The refusal for a language the site lacks gives both ways on: add it, or name the others with `--languages`. An empty site still takes its languages from its first file, only those named where the flag is given, and `site deploy` changes them as now.
 
+**Since then, 2026-12-31,** the maintainer decided that no package brings what belongs to the whole site, an empty site being no exception. So a new site has its languages from its set-up (`1258`) and not from its first file, and `--languages` chooses among those the site has. Whether `site deploy` still changes them is a question in `1258`.
+
 **Decided by the maintainer, 2026-12-30:** a language not shown yet can be mandatory, and counts as mandatory only once it is shown. Until then nothing is refused for want of it. Showing it says first how many live pages have nothing published in it; they stay live in their other languages, and need it at their next publish. `crombolo languages update --shown` says the number too.
 
-**From people who host Crombolo, 2026-12-31** (from reading their code; nothing run). Languages reach their sites with content today in three ways: a move from another CMS by `contentImport()` with `firstContent: true`, which may go into a site that has content; a whole first site put over its live site by a replace, where the first site has gained a language; and an ordinary publish that adds one, carried as a change. They accept that each is refused by name before anything is written, and will add the language first, provided the way to add it is in the same release. **To be decided by the maintainer** whether a host gets these in its own process; they ask for:
+**From people who host Crombolo, 2026-12-31** (from reading their code; nothing run). Languages reach their sites with content today in three ways: a move from another CMS by `contentImport()` with `firstContent: true`, which may go into a site that has content; a whole first site put over its live site by a replace, where the first site has gained a language; and an ordinary publish that adds one, carried as a change. They accept that each is refused by name before anything is written, and will add the language first, provided the way to add it is in the same release. That a host gets these in its own process is decided, below. They asked for:
 
 - **What is missing, as data:** `contentImport` with a check, and staging a change, list the languages the site lacks with code, name, fallback, mandatory and default, not only in a sentence.
 - **Adding, changing and removing a language in process** on a site in use, `vouchedBy: 'host'`, with no restart, taken up by every server, and where content editing is locked. Adding one that is there does nothing. A removal counts first what it takes away.
@@ -75,6 +77,17 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 
 **Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 49 to 58, *Languages*, with *Not shown to visitors*. The board's files are its record: build from them.
 
+## For people who host Crombolo
+
+**Decided by the maintainer, 2026-12-31 (question 51, A):** people who host get calls in their own process for a language on a site in use, beside `1256`'s for member types.
+
+1. **A language added, changed or removed.** They bring one with content today, which this story ends.
+2. **Knowing what is missing before importing:** `contentCheck()` lists the languages the site lacks as data, and `contentImport()` takes the list of languages to bring, as `--languages` does.
+
+They call from a one-off process beside the site's running servers, on the same database. From the code, not tried: a language saved, dropped or deleted writes a line that every server reads at its next poll, 5 seconds apart, and sooner on Postgres, which tells them. Their order is the languages before the replace, and removals after it.
+
+**Built with `1256`:** `setLanguage`, `removeLanguage` and `missingLanguages` of `contentCheck()` ([api](../../api.md), "Setting member types and languages"), with `tests/host-definitions.test.ts`. A language saved now tells the running servers, which it didn't where only its name or fallback changed or it was new. **Still for this story:** `languages` as an option of `contentImport()`, which comes with `--languages`; `shown` in `setLanguage`; and which open workspaces hold something in a language that goes.
+
 ## Acceptance criteria
 
 - [ ] The list of `1096` in `docs/architecture.md` loses each writer this takes away.
@@ -89,4 +102,9 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 - [ ] A language change held in a workspace from before the upgrade is handled as decided, and never lost unsaid. `crombolo upgrade check` names those workspaces.
 - [ ] Undoing a publish made before the upgrade that added or removed a language still does what it says, or is refused with why.
 - [ ] `crombolo languages add` and `update` set the switch, and `list` shows it, here and with `--profile`, which `add`, `update` and `list` don’t have today. An older site says that it can’t.
+- [ ] A host adds, changes or removes a language on a site in use in its own process, whole or nothing, in the audit log as the host's, with content locked and `runtimeInstalls` off. Adding one that is there does nothing. A call that only adds needs no check and no `accept`.
+- [ ] Before a removal, the check names the language and what is in it, by kind with counts. The call made later takes what was shown, and is refused where more would go, with nothing written.
+- [ ] Called from a process beside a running server, on SQLite and on Postgres: that server serves and offers the language, and no longer a removed one, within its poll of 5 seconds and with no restart.
+- [ ] `contentCheck()` lists the languages the site lacks as data, and `contentImport()` takes the languages to bring, with the refusals `--languages` has.
+- [ ] The calls are supported API, in the API docs, and say that they are there: the export itself and a capability.
 - [ ] The docs and release notes say what a script does instead, with tests on SQLite and Postgres.

@@ -45,6 +45,7 @@ import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import { type LeftHere, leftHere, type NeededHere, neededHere, sitesOwnKind } from './sites-own.ts'
 import {
   type FileBack,
   type FilePlace,
@@ -353,6 +354,88 @@ export function keepSiteWorkflows(
     carries: { ...carried.carries, components: [...paths, ...kept.map(([path]) => path)].sort() },
     files,
   }
+}
+
+const carriesSchema = (paths: readonly string[] = []) => paths.length > 0
+
+/** The files of the site's member types, user groups and workflows, by the path a bundle has. */
+function sitesOwnHere(config: CromboloConfig, schema: boolean): Map<string, string> {
+  const here = new Map<string, string>()
+  for (const section of ['schema', 'components'] as const) {
+    const dir = section === 'schema' ? config.schemaDir : config.componentsDir
+    if (section === 'schema' && !schema) continue
+    for (const inside of filesUnder(dir)) {
+      const path = `${BUNDLE_SECTIONS[section]}/${inside}`
+      if (sitesOwnKind(path)) here.set(path, join(dir, inside))
+    }
+  }
+  return here
+}
+
+/** The text of each of those among `files`, which are paths by the path a bundle has. */
+export const sitesOwnTexts = (files: ReadonlyMap<string, string>): Map<string, string> =>
+  new Map(
+    [...files].flatMap(([path, file]) =>
+      sitesOwnKind(path) ? [[path, readFileSync(file, 'utf8')]] : [],
+    ),
+  )
+
+/** What a replace by a file with these texts leaves here; `schema` where it carries any. */
+export const leavesHere = (
+  config: CromboloConfig,
+  file: ReadonlyMap<string, string>,
+  schema: boolean,
+): LeftHere[] => leftHere(sitesOwnTexts(sitesOwnHere(config, schema)), file)
+
+/**
+ * Story 1222: for a replace, the site's member types, user groups and workflows in place of the
+ * file's, and which of them aren't the same. A file with no schema still has none.
+ */
+export function withSitesOwn(
+  config: CromboloConfig,
+  carried: CarriedSections,
+): { carried: CarriedSections; left: LeftHere[] } {
+  const here = sitesOwnHere(config, carriesSchema(carried.carries.schema))
+  const files = new Map([...carried.files].filter(([path]) => !sitesOwnKind(path)))
+  const theirs = new Map([...carried.files].filter(([path]) => sitesOwnKind(path)))
+  for (const [path, file] of here) files.set(path, file)
+  const carriedOf = (section: 'schema' | 'components') => {
+    const paths = [
+      ...(carried.carries[section] ?? []).filter((path) => !sitesOwnKind(path)),
+      ...[...here.keys()].filter((path) => path.startsWith(`${BUNDLE_SECTIONS[section]}/`)),
+    ]
+    return paths.length > 0 || carried.carries[section] ? { [section]: paths.sort() } : {}
+  }
+  return {
+    carried: {
+      carries: { ...carried.carries, ...carriedOf('schema'), ...carriedOf('components') },
+      files,
+    },
+    left: leftHere(sitesOwnTexts(here), sitesOwnTexts(theirs)),
+  }
+}
+
+/**
+ * What the site keeps in a replace that uses something the file lacks: `carried` is the file with
+ * the site's own in it. None for a file with no schema, which is refused for that.
+ */
+export function neededByKept(
+  config: CromboloConfig,
+  file: CarriedSections,
+  carried: CarriedSections,
+): NeededHere[] {
+  if (!carriesSchema(carried.carries.schema)) return []
+  const kept = new Map([...carried.files].filter(([path, at]) => file.files.get(path) !== at))
+  return neededHere(
+    sitesOwnTexts(kept),
+    (path) => carried.files.has(path),
+    (path) => {
+      const section = path.startsWith('schema/') ? 'schema' : 'components'
+      const dir = section === 'schema' ? config.schemaDir : config.componentsDir
+      const at = join(dir, withinSection(path, section))
+      return existsSync(at) ? readFileSync(at, 'utf8') : undefined
+    },
+  )
 }
 
 /** The file on disk holding a carried path. */

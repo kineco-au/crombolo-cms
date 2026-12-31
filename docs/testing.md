@@ -1495,6 +1495,7 @@ One seed in three of the sequences below has each of its workspaces requested, w
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
+and an import with files that is undone, with a file saved in between (story `1082`),
 judged by the second site alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
 
 ```
@@ -1716,7 +1717,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/approvals-cli.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/approvals-nobody.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
 | `tests/approvals-remote.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
-| `tests/approvals.test.ts` | `1123` | A draft in Main beside what is live, or never published (22 tests) |
+| `tests/approvals.test.ts` | `1123` | A draft in Main beside what is live, or never published (24 tests) |
 | `tests/approver-comments.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
@@ -1731,7 +1732,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/changes.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/commerce-pickers.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/composed-types.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
-| `tests/concurrency.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
+| `tests/concurrency.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/content-checkpoint.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/content-editing.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/content-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
@@ -1929,6 +1930,7 @@ harness's own calls, which is held to server errors but not to refusals.
 | --- | --- | --- |
 | `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
 | `tests/restore-is-a-change.test.ts` | stopped halfway, nothing is left of it, and it can be restored after: … | the publish is stopped on purpose, to see nothing left of the change |
+| `tests/version-once-committed.test.ts` | nobody else is told of it before the commit, nor after a publish that fails | the publish is stopped on purpose, to see what the server says of its types afterwards |
 | `tests/reopened-whole.test.ts` | is not undone where the workspace can’t be made | the workspace fails to open on purpose, to see nothing undone |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
 | `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |

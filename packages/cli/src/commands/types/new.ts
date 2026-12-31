@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   compositionType,
   DATA_TYPE_PRESETS,
@@ -30,6 +30,7 @@ import {
 import { changeFlags, heldIn } from '../../support/in-workspace.ts'
 import { inMainFlags, type KindFlags, placeForFiles } from '../../support/kinds.ts'
 import type { Io } from '../../support/site.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import {
   applySchema,
   loadTypes,
@@ -146,6 +147,7 @@ export default class TypesNew extends TypesCommand {
       '<setting>=<value>',
     ),
     ...toFlags,
+    ...thereFlags,
   }
   static override workspaceUse = 'asks' as const
   static override access = 'site' as const
@@ -161,7 +163,7 @@ export default class TypesNew extends TypesCommand {
         name: 'hosted',
         type: 'object',
         nullable: true,
-        description: 'with --to: what that site did',
+        description: 'with --to or --profile: what that site did',
       },
     ],
     errors: ['not_found', 'conflict', 'refused', 'usage', 'confirmation_required', 'unavailable'],
@@ -253,6 +255,22 @@ export default class TypesNew extends TypesCommand {
       kind === 'document' && !asksVisitors && !element && !flags['no-view']
         ? file.replace(/\.type\.ts$/, '.tsx')
         : undefined
+    if (config.there) {
+      const sent = await config.there.commit(
+        this,
+        { alias: args.alias, edits: [{ file, next: text }] },
+        [
+          `added    ${describeDefinition({ kind: 'member type', alias: args.alias, name: type.name })}`,
+        ],
+        {},
+      )
+      return {
+        created: [`schema/${TYPE_KIND_FILES[kind].dir}/${basename(file)}`],
+        schema: sent.schema ?? '',
+        servers: [],
+        hosted: sent.hosted,
+      }
+    }
     const place = await placeForFiles(
       config,
       [

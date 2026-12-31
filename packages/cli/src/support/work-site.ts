@@ -11,18 +11,20 @@ import { createServer, principalOf, REMOTE_API_PATH, type ServerHandle } from '@
 import { CliError } from '../errors.ts'
 import {
   chooseSite,
+  enterSite,
   type HostedSite,
   type ProfileFlagValues,
-  siteFolder,
 } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
 import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
+import { databaseNamed, refuseOneDatabase } from './database-named.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
 import { notStagedNow } from './not-staged-now.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
+import { useSettingsOf } from './site-env.ts'
 import { sayToRestart } from './types.ts'
 
 export interface WorkSite {
@@ -32,6 +34,8 @@ export interface WorkSite {
   environment: string
   /** The site as a workspace linked to one there names it (story 730). */
   link: { name: string; address: string; environment: string | null }
+  /** For a site folder: the database it keeps its content in. */
+  database?: string
   /** `riverside › production (main)`, or `… › workspace Spring sale`. */
   where(workspace?: string): string
   /** A request to the environment's routes, by their path under it; bytes and files are sent as they are. */
@@ -225,12 +229,13 @@ export async function workSite(
 ): Promise<WorkSite> {
   const chosen = chooseSite(flags, { mayDefault: false })
   if (chosen?.kind === 'hosted') return hostedWorkSite(chosen, flags)
-  if (chosen) process.chdir(siteFolder(chosen))
+  if (chosen) enterSite(chosen)
   if (flags.env !== undefined)
     throw new CliError('usage', '--env is for a hosted site.', { hint: 'Name one with --profile.' })
   if (options.needsPerson && !signedInPerson())
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
+  const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },
     { watchSiteFiles: false, besideSite: true },
@@ -244,8 +249,10 @@ export async function workSite(
     path: string,
     body?: unknown,
     headers: Record<string, string> = {},
-  ) =>
-    server.remoteAs(
+  ) => {
+    // Another site's may have been in force since.
+    useSettingsOf(folder)
+    return server.remoteAs(
       new Request(`${origin}${REMOTE_API_PATH}/environments/${env}/${path}`, {
         method,
         headers: {
@@ -261,11 +268,13 @@ export async function workSite(
       }),
       person,
     )
+  }
   return {
     kind: 'local',
     site: config.siteName,
     environment: env,
     link: { name: config.siteName, address: folder, environment: null },
+    database,
     where: whereOf(config.siteName, env),
     call,
     json: async (method, path, body) => jsonOf(await call(method, path, body)),
@@ -275,6 +284,10 @@ export async function workSite(
     close: () => server.close(),
   }
 }
+
+/** Refuses a workspace sent between two folders of one site (story 1264). */
+export const refuseOneSite = (here: WorkSite, there: WorkSite): void =>
+  refuseOneDatabase({ name: here.site, ...here }, { name: there.site, ...there })
 
 /** An open workspace, or a change with none, as `GET workspaces` lists it. */
 export interface OpenPlace {

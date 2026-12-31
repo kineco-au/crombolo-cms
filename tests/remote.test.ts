@@ -220,6 +220,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'media-fetch',
         // Story 581: a bundle with media in languages is read here.
         'media-languages',
+        // Story 1256: member types and languages set by the code that runs the site.
+        'host-definitions',
         'push-check',
         'audit',
         'content-query',
@@ -354,6 +356,9 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 374: the schema files, read and changed by the definition.
         'schema-files',
         'schema-edit',
+        // Story 1256: member types and workflows set by an administrator.
+        'member-type-edits',
+        'workflow-edits',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
         // Story 790: workspaces that go live together.
         // Story 1138: a workspace asked to be published by someone who may not.

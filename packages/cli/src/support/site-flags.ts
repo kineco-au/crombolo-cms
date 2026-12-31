@@ -18,6 +18,18 @@ export const siteFlags = {
   }),
 }
 
+/**
+ * For a command that changes a definition here or on a hosted site (story 1256). Only the flag
+ * names the site: CROMBOLO_PROFILE never moves a change that is otherwise made here.
+ */
+export const thereFlags = {
+  profile: Flags.string({
+    summary: 'on this hosted site alone, by its profile, and nothing here',
+    helpValue: '<name>',
+  }),
+  env: Flags.string({ summary: 'the environment of the hosted site named', helpValue: '<id>' }),
+}
+
 export const workspaceArg = Args.string({
   required: true,
   description: 'the workspace, by its name or key, or main for what the site holds',
@@ -36,3 +48,18 @@ export const workspaceOrEnvironmentArg = orEnvironment(
 
 /** The `where` every command's JSON carries. */
 export const whereField = { name: 'where', type: 'string' } as const
+
+/** What can't be opened with the site's secret key (story 1267). */
+export const unopenedField = {
+  name: 'unopened',
+  type: 'array' as const,
+  description: "what can't be opened with the site's secret key, and what a person does about it",
+  items: {
+    type: 'object' as const,
+    fields: [
+      { name: 'kind', type: 'string' as const },
+      { name: 'name', type: 'string' as const },
+      { name: 'mend', type: 'string' as const },
+    ],
+  },
+}

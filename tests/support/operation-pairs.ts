@@ -290,12 +290,15 @@ function undoneThere(
       if (moved && main.has(each) && !below(main, key).includes(each))
         next.set(each, { ...own, binned: false, live: after.get(each)?.live ?? null })
     }
-  // Back in Main's bin, it takes what the workspace moved into it (1084), as it did when Main binned it.
+  // Back in Main's bin, what the workspace moved into it stands where Main has it (1247).
   if (is && !is.binned && binned)
     for (const each of below(now, key)) {
       const moved = chain(now, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
-      if (moved && main.has(each) && !below(main, key).includes(each))
-        next.set(each, { ...(now.get(each) as Item), binned: true, live: null })
+      const mains = main.get(each)
+      if (moved && mains && !below(main, key).includes(each)) {
+        const { parent, at, binned, live } = mains
+        next.set(each, { ...(now.get(each) as Item), parent, at, binned, live })
+      }
     }
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {

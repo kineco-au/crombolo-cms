@@ -163,8 +163,8 @@ describe(`a type in use as an approval publishes it (${dialectUnderTest}, story 
         }),
       )
       await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${key}/send`, { hold: true }), 201)
-      const accept = ['type-retired', 'file-removed']
-      await s.ok(await decide(s, s.people.legal, key, 'approve', { accept }))
+      // Nothing is made of the type yet, so it asks for nothing to be accepted (story 1166).
+      await s.ok(await decide(s, s.people.legal, key, 'approve'))
       await s.page('note', 'Takeover')
       expect(await (await s.merge(s.admin, key)).text()).toContain('Takeover')
       for (const body of [{}, { rehearse: true }]) {

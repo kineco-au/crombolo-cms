@@ -234,3 +234,11 @@ test('a page drawn again gives Scheduling the same workspace, until what was rea
   expect(view({ ...listed }, { key: 'offer', mayAsk: true })).not.toBe(asked)
   expect(view(undefined, undefined)).toBeUndefined()
 })
+
+test('a page drawn first where nothing is listed, as at Main, gives Scheduling nothing and throws nothing', () => {
+  const view = keptAsk()
+  expect(view(undefined, undefined)).toBeUndefined()
+  expect(view(undefined, { key: 'offer', mayAsk: true })).toBeUndefined()
+  const listed = { key: 'offer', name: 'Offer', requested: false }
+  expect(view(listed, { key: 'offer', mayAsk: true })).toEqual({ ...listed, mayAsk: true })
+})

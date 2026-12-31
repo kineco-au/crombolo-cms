@@ -26,6 +26,7 @@ const MAINS: Reasons = [
   [/^GET api\/history\/content\/:key\/changes/, 'lists what changed the page in Main'],
   [/^GET api\/history\/content\/versions\/:id$/, 'is the command line’s: not found here'],
   [/^GET api\/page-sharing\//, LIVE],
+  [/^GET api\/recycle-bin\//, 'the recycle bin is Main’s'],
   [/^GET api\/analytics\//, LIVE],
   [/^GET api\/comments\/published$/, 'lists the comments of what was published'],
   [/^(GET|POST) api\/translation\//, 'a page is sent for translation from Main'],
