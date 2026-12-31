@@ -16,6 +16,7 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { cwd, type Io, refusePartlyRestored } from '../../support/site.ts'
+import { unopenedField } from '../../support/site-flags.ts'
 import {
   loadTypes,
   parseSet,
@@ -364,6 +365,7 @@ export default class UpgradeCheck extends BaseCommand {
           ],
         },
       },
+      unopenedField,
       {
         name: 'recycleBin',
         type: 'object',
@@ -578,6 +580,7 @@ export default class UpgradeCheck extends BaseCommand {
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,
+        unopened: report.unopened,
         recycleBin: report.recycleBin,
         unstatedSkip,
         retiredSettings: retired,

@@ -65,10 +65,14 @@ crombolo site import site.tgz --replace --workspace &quot;New site&quot; --new
 crombolo site import site.tgz --workspace &quot;Deploy&quot; --delete-file components/routes/old.ts
 crombolo site import site.tgz --workspace &quot;Deploy&quot; --new --keep-edits</code></pre>
 <h2 id="site-key"><code>crombolo site key</code></h2>
-<p>This site's public key, which signs the site bundles it makes. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo site key</code></pre>
+<p>This site's public key, which signs the site bundles it makes. Each run acts again.</p>
+<pre><code>crombolo site key [--reseal] [--from-env &lt;from-env&gt;] [--new] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--reseal</code></td><td>Seal the key with this site's secret key, given the one it was sealed with.</td></tr><tr><td><code>--from-env</code></td><td>With --reseal, the variable that holds the other secret key.</td></tr><tr><td><code>--new</code></td><td>Make a new key, which the sites that trust this one must be given.</td></tr><tr><td><code>-y, --yes</code></td><td>With --new, do not ask first.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo site key</code></pre>
+<pre><code>crombolo site key
+crombolo site key --reseal
+crombolo site key --reseal --from-env OLD_SECRET_KEY
+crombolo site key --new</code></pre>
 <h2 id="site-revert"><code>crombolo site revert</code></h2>
 <p>Put an import back, restoring what the site served. Each run acts again.</p>
 <pre><code>crombolo site revert [&lt;run&gt;] [--accept &lt;accept&gt;] [--last] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--force] [--backup-taken] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -420,10 +424,14 @@ crombolo site import site.tgz --replace --workspace &quot;New site&quot; --new
 crombolo site import site.tgz --workspace &quot;Deploy&quot; --delete-file components/routes/old.ts
 crombolo site import site.tgz --workspace &quot;Deploy&quot; --new --keep-edits</code></pre>
 <h2 id="site-key"><code>crombolo site key</code></h2>
-<p>This site's public key, which signs the site bundles it makes. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo site key</code></pre>
+<p>This site's public key, which signs the site bundles it makes. Each run acts again.</p>
+<pre><code>crombolo site key [--reseal] [--from-env &lt;from-env&gt;] [--new] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--reseal</code></td><td>Seal the key with this site's secret key, given the one it was sealed with.</td></tr><tr><td><code>--from-env</code></td><td>With --reseal, the variable that holds the other secret key.</td></tr><tr><td><code>--new</code></td><td>Make a new key, which the sites that trust this one must be given.</td></tr><tr><td><code>-y, --yes</code></td><td>With --new, do not ask first.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo site key</code></pre>
+<pre><code>crombolo site key
+crombolo site key --reseal
+crombolo site key --reseal --from-env OLD_SECRET_KEY
+crombolo site key --new</code></pre>
 <h2 id="site-revert"><code>crombolo site revert</code></h2>
 <p>Put an import back, restoring what the site served. Each run acts again.</p>
 <pre><code>crombolo site revert [&lt;run&gt;] [--accept &lt;accept&gt;] [--last] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--force] [--backup-taken] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

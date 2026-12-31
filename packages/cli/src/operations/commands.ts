@@ -75,6 +75,7 @@ import {
   breakingSteps,
   CONTENT_OBJECT_TYPES,
   CommandError,
+  CommandRefusal,
   type ContentCheckResult,
   type ContentImportInput,
   type ContentImportResult,
@@ -140,6 +141,7 @@ import {
   type UsersExportResult,
   type UsersImportOptions,
   type UsersImportResult,
+  unopenedHere,
   useSchemaStore,
   VERSION,
   type Vouch,
@@ -477,6 +479,7 @@ export async function siteExport(
   try {
     return await exportSite(db, config, input)
   } catch (error) {
+    if (error instanceof CommandRefusal) throw error
     if (error instanceof Error && !(error instanceof CommandError))
       throw new CommandError(error.message)
     throw error
@@ -732,6 +735,7 @@ export async function upgradeCheck(
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.
       sameNames: await pagesOfOneName(db).catch(() => []),
+      unopened: await unopenedHere(db, config),
       recycleBin: await binGoing(db, config.recycleBinDays).catch(() => null),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
