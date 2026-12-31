@@ -573,4 +573,20 @@ export class AuditLog {
       normaliseUuid(String(row.type)) === ObjectTypes.ElementContainer
     return named(row?.name ?? null, folder ? 'ElementFolder' : entityType, uuid)
   }
+
+  /** A page, media, Library item or blueprint by the name a workspace has for it (story 1276). */
+  async describeIn(workspace: number, entityType: string, key: string): Promise<AuditSubject> {
+    const subject = await this.describe(entityType, key)
+    if (!subject.entityKey || !UUID.test(subject.entityKey)) return subject
+    const own = await this.#db.q
+      .selectFrom('content_version as cv')
+      .innerJoin('node as n', 'n.id', 'cv.node_id')
+      .select('cv.text')
+      .where('n.unique_id', '=', subject.entityKey)
+      .where('cv.workspace_id', '=', workspace)
+      .orderBy('cv.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return own?.text ? { ...subject, entityName: own.text } : subject
+  }
 }

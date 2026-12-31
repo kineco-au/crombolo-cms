@@ -17,7 +17,7 @@ Found by the builder of `1119`, 2026-12-31. A data type made in a workspace is i
 - A workspace's languages and dictionary items are in its files, `schema/languages.ts` and `content/dictionary.jsonl`, and `describe` looks in Main's tables.
 - A template's key is made from its page type's, so it is in no table: a template has had no name in the log in Main either.
 - **Since 0.70.0** for types, data types, languages and dictionary items, the release in which a workspace first held them. Until 0.118.0 a type could be made in Main, and was named. From 0.118.0 every one is made in a workspace, so every such entry lacks its name.
-- Pages, media, Library items and blueprints made in a workspace keep their key in the table `describe` reads.
+- Pages, media, Library items and blueprints made in a workspace keep their key in the table `describe` reads, so they are named. One of Main's that is renamed in a workspace had Main's name until it was published.
 
 ## Plan
 
@@ -47,5 +47,7 @@ Nothing is migrated: entries already written stay as they are, unless the mainta
 - **`itemNames`** (`packages/server/src/adapters/audit-names.ts`) asks the site's own ports for the name of a page, media, member or data type, a template, a language or a dictionary item. In a workspace they answer with what it holds.
 - **The router** names an entry where the request was answered: in its workspace, before a delete and after anything else. Where the workspace can't be asked again after the change, the entry is named from Main's tables as before, so a change that was made is never answered as failed.
 - **A blueprint** was logged as if it were a page (`Document`), its events being a page's. It is `DocumentBlueprint` now, in Main and in a workspace (`loggedAs`, `packages/content/src/events.ts`).
-- **A Library folder** was logged as an item (`Element`). It is `ElementFolder` now (`packages/data/src/audit.ts`).
-- **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`), and those pages, media and Library items write for themselves.
+- **A Library folder** deleted for good from the bin was logged as an item (`Element`). It is `ElementFolder` now, as its other entries are.
+- **A page, media, Library item or blueprint renamed in a workspace** has its name there (`AuditLog.describeIn`, asked by the two workspace sinks; a blueprint's through `itemNames`).
+- **A language** made had no key and no name in the log, in Main as well: the answer to making one carries no key. It is known by its code now (`PostLanguage`, `packages/api-management/src/audit.ts`).
+- **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`).

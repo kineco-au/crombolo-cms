@@ -213,15 +213,13 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
       for (const entry of deleted) expect(entry.slice(1)).toEqual([entity, 'Summer one'])
     })
 
-  test('a Library folder deleted in a workspace is a folder once that is published', async () => {
-    const { h, ok, folder, said, workspace } = await site()
+  test('a Library folder is a folder in every entry, deleted for good too', async () => {
+    const { h, ok, folder, said } = await site()
     const key = await folder('element', 'Banners')
-    const before = (await said(key)).length
-    const where = await workspace('Spring')
-    await ok(h, 'PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`, {}, where)
-    await ok(h, 'POST', `${WORKSPACES}/${where}/publish`, {})
-    const entries = (await said(key)).slice(before)
-    expect(entries.length).toBeGreaterThan(1)
+    await ok(h, 'PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`, {})
+    await ok(h, 'DELETE', `${V1}/recycle-bin/element/folder/${key}`)
+    const entries = await said(key)
+    expect(entries.map(([action]) => action)).toEqual(['Create', 'Trash', 'Delete'])
     for (const entry of entries) expect(entry.slice(1)).toEqual(['ElementFolder', 'Banners'])
   })
 
@@ -232,7 +230,7 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
     const answer = await ok(h, 'POST', `${V1}/data-type`, each.body('Big text'), where)
     const key = answer.headers.get('umb-generated-resource') as string
     await ok(h, 'POST', `${WORKSPACES}/${where}/publish`, {})
-    expect(await names(where, 'Workspace')).toContainEqual(['Published', 'Spring'])
+    expect(await names(where, 'Workspace')).toContainEqual(['Publish', 'Spring'])
     expect(await names(key, 'DataType')).toEqual([['Create', 'Big text']])
     if (dialectUnderTest === 'sqlite') {
       const { config } = h.server

@@ -395,6 +395,8 @@ export type ElementEvent =
       key: string
       name?: string | null
       was?: readonly LibraryStood[] | undefined
+      /** A folder of the Library, deleted from the bin. */
+      folder?: boolean
     }
   /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
   | {
@@ -478,7 +480,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'copied':
       return element('Copy')
     case 'deleted':
-      return element('Delete')
+      return event.folder ? folder('Delete') : element('Delete')
     case 'restored':
       return element('Restore')
     case 'binEmptied':

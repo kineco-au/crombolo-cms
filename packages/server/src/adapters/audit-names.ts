@@ -4,7 +4,13 @@ import { currentWorkspace } from '../workspaces.ts'
 
 type NamingPorts = Pick<
   ManagementApiDeps,
-  'contentTypes' | 'mediaTypes' | 'memberTypes' | 'dataTypes' | 'templates' | 'dictionary'
+  | 'contentTypes'
+  | 'mediaTypes'
+  | 'memberTypes'
+  | 'dataTypes'
+  | 'templates'
+  | 'dictionary'
+  | 'blueprints'
 > & { localization: Pick<ManagementApiDeps['localization'], 'language'> }
 
 /** An item's name by its kind and key, or undefined where the log's own tables have it. */
@@ -23,6 +29,7 @@ export function itemNames(ports: NamingPorts): ItemNames {
       DataType: (key) => ports.dataTypes?.byKey(key),
       Template: (key) => ports.templates?.byKey(key),
       DictionaryItem: (key) => ports.dictionary?.get(key),
+      DocumentBlueprint: async (key) => (await ports.blueprints?.byKey(key))?.variants[0],
       Language: (isoCode) => ports.localization.language(isoCode),
     }
   return async (entityType, key) =>
