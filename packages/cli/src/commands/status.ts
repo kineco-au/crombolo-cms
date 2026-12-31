@@ -1,6 +1,7 @@
 import { siteStatus } from '@crombolo/server'
 import { BaseCommand } from '../base.ts'
 import { restoreSays, siteConfig } from '../support/site.ts'
+import { unopenedField } from '../support/site-flags.ts'
 
 /**
  * What this environment resolved to, and what is wrong with it, without
@@ -97,6 +98,7 @@ export default class Status extends BaseCommand {
         items: { type: 'string' },
         description: 'what is worth fixing but stops nothing, never counted as a problem',
       },
+      unopenedField,
       {
         name: 'interceptOnLive',
         type: 'object',
@@ -173,7 +175,7 @@ export default class Status extends BaseCommand {
         ? (report.email.description ?? 'configured')
         : report.email.provider === 'log'
           ? 'console only, nothing is sent'
-          : `none — ${report.email.affects.join(', ')} unavailable`,
+          : `${report.email.provider ? "not sent, its key can't be opened" : 'none'} — ${report.email.affects.join(', ')} unavailable`,
     )
     line(
       'findings',

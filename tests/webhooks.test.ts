@@ -521,6 +521,42 @@ describe("kept in the environment's database (story 708)", () => {
     expect((await new WebhookRepository(s.h.server.db).all())[0]).toEqual(row as WebhookRow)
   })
 
+  test('sealed with another secret, a delivery and an edit say so, and a header typed in replaces it (story 1267)', async () => {
+    const remote = receiver()
+    const s = await site()
+    const id = (
+      await create(s, { url: remote.url, headers: { Authorization: 'Bearer hunter2' } })
+    ).headers.get('umb-generated-resource') as string
+    const rows = new WebhookRepository(s.h.server.db)
+    const [row] = await rows.all()
+    const service = createWebhookService({
+      db: s.h.server.db,
+      secretKey: 'another-secret-key-than-it-was-sealed-with',
+      outbound: { allowPrivateAddresses: true },
+    })
+    const why =
+      "This webhook's secret headers can't be opened with this site's secret key. Type them again."
+    const held = (await service.get(id)) as WebhookDefinition
+    expect(await service.update(id, { ...held, enabled: false })).toEqual({
+      ok: false,
+      status: 400,
+      reason: why,
+    })
+    expect((await rows.all())[0]).toEqual(row as WebhookRow)
+
+    await service.raise({ alias: 'Crombolo.ContentPublish', at: new Date() } as never)
+    await service.runDue()
+    const [failed] = await s.h.server.db.query<{ last_error: string }>(
+      'SELECT last_error FROM webhook_delivery',
+    )
+    expect(failed?.last_error).toBe(why)
+    expect(remote.received).toHaveLength(0)
+
+    const typed = { ...held, headers: { Authorization: 'Bearer again' } }
+    expect(await service.update(id, typed)).toEqual({ ok: true, key: id })
+    expect((await service.get(id))?.headers).toEqual({ Authorization: 'Bearer again' })
+  })
+
   test('on a locked site any webhook is the site’s own: made, edited, given workflows and deleted (story 555)', async () => {
     const s = await site()
     Object.assign(s.h.server.config, {

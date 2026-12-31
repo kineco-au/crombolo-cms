@@ -559,10 +559,31 @@ export const SEALED_UNREAD = `This webhook's typed-in headers are sealed with ${
 
 const SEALED_UNSENT = `This webhook's typed-in headers are sealed with ${SECRET_KEY_VARIABLE}, which is not set on this server.`
 
+/** Story 1267: the key is set, and isn't the one they were sealed with. */
+export const SEALED_WITH_ANOTHER =
+  "This webhook's secret headers can't be opened with this site's secret key. Type them again."
+
+/**
+ * Why a webhook whose headers can't be opened isn't saved so, or undefined where it may be: with a
+ * key, a header typed in takes the place of those that can't be opened. Pure.
+ */
+export function unreadRefusal(
+  unread: Unread | undefined,
+  headers: Record<string, string>,
+): string | undefined {
+  if (!unread) return undefined
+  if (unread === 'no-key') return SEALED_UNREAD
+  const secrets = Object.values(headers).filter((value) => !envReference(value))
+  return secrets.length > 0 && !secrets.includes(MASKED) ? undefined : SEALED_WITH_ANOTHER
+}
+
+/** Why typed-in headers can't be opened here: no key to try, or not the one they were sealed with. */
+type Unread = 'no-key' | 'another-key'
+
 /** A webhook as stored: its headers whether or not they can be read. */
 interface Stored extends WebhookDefinition {
-  /** Typed-in headers this server cannot open, without the key. */
-  sealedUnread: boolean
+  /** Why its typed-in headers can't be opened here, where they can't. */
+  sealedUnread: Unread | undefined
 }
 
 export function createWebhookService(options: WebhookServiceOptions): WebhookService {
@@ -575,13 +596,13 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
   /** A row as a webhook: its `env:` headers always, its typed-in ones where the key opens them. */
   const fromRow = (row: WebhookRow): Stored => {
     let sealed: Record<string, string> = {}
-    let sealedUnread = false
+    let sealedUnread: Unread | undefined
     if (row.sealedHeaders)
       try {
         if (!secret) throw new Error('no key')
         sealed = JSON.parse(openSecret(row.sealedHeaders, secret)) as Record<string, string>
       } catch {
-        sealedUnread = true
+        sealedUnread = secret ? 'another-key' : 'no-key'
       }
     const { sealedHeaders: _, headerReferences, payload, workflows, ...rest } = row
     return {
@@ -897,7 +918,8 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     async update(key, definition) {
       const existing = await storedOne(key)
       if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
-      if (existing.sealedUnread) return { ok: false, status: 400, reason: SEALED_UNREAD }
+      const unread = unreadRefusal(existing.sealedUnread, definition.headers)
+      if (unread) return { ok: false, status: 400, reason: unread }
       const next = {
         ...definition,
         key: existing.key,
@@ -984,7 +1006,11 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
           result = !webhook
             ? { ok: false, error: 'The webhook no longer exists.', retry: false }
             : webhook.sealedUnread
-              ? { ok: false, error: SEALED_UNSENT, retry: false }
+              ? {
+                  ok: false,
+                  error: webhook.sealedUnread === 'no-key' ? SEALED_UNSENT : SEALED_WITH_ANOTHER,
+                  retry: false,
+                }
               : await deliverToWebhook(delivery, viewOf(webhook))
         }
         if (result.ok) {
