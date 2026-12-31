@@ -23,7 +23,13 @@ Migrations: none.
 - **A site in production starts again after a workflow is changed in Settings (1224).** Where a site in production lets its definitions be changed on it, saving, turning on or off, or deleting a workflow was taken, and the next start was refused: *the definitions changed without a new version*. By the code, every release since 0.13.0 did so.
   The site now starts. A type changed by hand without a new version is still refused. No migration and no new command. `docs/workflows.md`, “Where workflows are set”.
 
-  *Upgrading, for 1224:* a site whose start is refused this way already is still refused after the upgrade, as it can’t tell a workflow from another change. Check that nothing but workflows was changed in its files, raise `version` in the site’s `schema/schema.ts`, from `1.0.0` to `1.0.1` say, and start it. A deployment with a newer `CROMBOLO_SCHEMA_REVISION` does the same. If a workflow was changed on a site that hasn’t been started since, do this as you upgrade it, as that is its next start. Bring the workflows’ files into the site’s code as well, before it is next deployed from there.
+  *Upgrading, for 1224:* a site whose start is refused this way already is still refused after the upgrade, as it can’t tell a workflow from another change. Check that nothing but workflows was changed in its files, raise `version` in the site’s `schema/schema.ts`, from `1.0.0` to `1.0.1` say, and start it. A deployment with a newer `CROMBOLO_SCHEMA_REVISION` does the same. If a workflow was changed on a site that hasn’t been started since, do this as you upgrade it, as that is its next start. From now on, a deployment of files from before a workflow was changed in Settings, at the same version and revision, is refused at the start, as it is for a type or a language; 0.117.0 started, with the workflow in the database and not in the files. So bring a workflow changed in Settings into the site’s code, or a site deployed by CI stops at its next deployment.
+
+### Known faults, not fixed in this release
+
+- **A language or a Library item unpublished in Main can stay live on another site (1216).** This touches a site that takes from another what was done there since a time, rather than its changes one by one: `changes/since` in the remote protocol, which no command uses. Meant for 0.118.0.
+  What stays live there: a page’s language unpublished while another stayed live, and a Library item unpublished in one language or in all, edited as well or not. A page unpublished whole comes down. By the code, 0.116.0 had this too, and for a page unpublished whole as well.
+  After taking changes this way, look on the receiving site at each language and Library item that was unpublished in Main on the first, and unpublish by hand what should be down.
 
 ## v0.117.0 — 2026-12-31
 

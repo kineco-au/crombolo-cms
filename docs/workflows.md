@@ -152,9 +152,10 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **A site in production starts again after a save** (story 1224): the hash of the site's
   definitions, which its workflows are part of, is recorded as one is saved, turned on or off
   or deleted (`syncWorkflowFiles`), so the next start finds nothing changed. Not where another
-  definition was changed by hand since: the start still refuses that without a new version. The
-  files saved on the site are then the ones it starts with, so bring them into the site's code
-  before it is deployed from there, as for a type.
+  definition was changed by hand since: the start still refuses that without a new version. Files
+  from before the save, deployed at the same version and revision, are refused too, as for a
+  type or a language, so bring the workflow's file into the site's code before the next deploy.
+  With a new version and without that file, the workflow is removed.
 - **Deleting one with requests waiting** raises, as it is saved, the finding a publish raised
   while workflows were a workspace's: `workflow-requests-withdrawn`, a `409` naming how many
   are withdrawn, until the delete accepts it (`{ accept: ['workflow-requests-withdrawn'] }`;

@@ -53,6 +53,7 @@ async function site() {
     writeFileSync(join(root, path), text)
   }
   const read = (path: string) => readFileSync(join(root, path), 'utf8')
+  const remove = (path: string) => rmSync(join(root, path))
   write('schema/schema.ts', SCHEMA_TS)
   write(ARTICLE, article('Article'))
   const config = {
@@ -88,7 +89,7 @@ async function site() {
     const state = await currentSchemaState(db)
     return { value: state.hash, put: (value: string) => updateSchemaStateHash(db, state.id, value) }
   }
-  return { write, read, save, again, hash, ok, here: (): Harness => now }
+  return { write, read, remove, save, again, hash, ok, here: (): Harness => now }
 }
 
 const STUCK = 'the definitions changed without a new version'
@@ -154,6 +155,25 @@ for (const { says, first, does, left } of CASES)
       await s.here().db.close()
     }
   })
+
+test('files from before a workflow was saved are refused, saying to bring its file in', async () => {
+  const s = await site()
+  try {
+    await s.save()
+    const saved = s.read(SIGN_OFF)
+    s.remove(SIGN_OFF)
+    const said = await s.again()
+    expect(said).toContain(STUCK)
+    expect(said).toContain("such as a workflow in Settings, bring its file into the site's code")
+    s.write(SIGN_OFF, saved)
+    expect(await s.again()).toEqual(['Sign off'])
+    s.remove(SIGN_OFF)
+    s.write('schema/schema.ts', SCHEMA_TS.replace("'1.0.0'", "'1.0.1'"))
+    expect(await s.again()).toEqual([])
+  } finally {
+    await s.here().db.close()
+  }
+})
 
 test('only a change of the workflows is taken as one', () => {
   const [old, changed] = [signOff(), signOff('Second look')] as unknown as SchemaWorkflow[]

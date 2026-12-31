@@ -368,7 +368,7 @@ async function syncOnce(
             }
             if (options.mode === 'production' && !options.takeFiles)
               return emptySyncReport('refused', {
-                reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision`,
+                reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision. If one was changed on the site itself, such as a workflow in Settings, bring its file into the site's code first, or it is undone`,
               })
           }
 
