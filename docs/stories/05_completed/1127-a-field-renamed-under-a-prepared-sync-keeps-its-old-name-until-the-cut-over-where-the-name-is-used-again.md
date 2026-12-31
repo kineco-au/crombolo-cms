@@ -40,9 +40,24 @@ Of the two the criterion allows, the field keeps its old name. Nothing is refuse
 
 ## Acceptance criteria
 
-- [ ] A test shows each first, on SQLite and Postgres.
-- [ ] Under a prepared sync a renamed field keeps its old name and its values for servers on the old files until the cut-over, also where the new files use that name for another field; or the sync is refused, saying to do it in two steps.
-- [ ] What a sync reports as waiting is what waits.
-- [ ] A field retired because another took its name is reported as retired.
-- [ ] No new `crombolo` command: `crombolo upgrade` and `types sync` say it. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A test shows each first, on SQLite and Postgres.
+- [x] Under a prepared sync a renamed field keeps its old name and its values for servers on the old files until the cut-over, also where the new files use that name for another field; or the sync is refused, saying to do it in two steps.
+- [x] What a sync reports as waiting is what waits.
+- [x] A field retired because another took its name is reported as retired.
+- [x] No new `crombolo` command: `crombolo upgrade` and `types sync` say it. No operation added, so nothing joins the pairs and sequences of `938`.
+- [x] Release notes.
+
+## Implementation
+
+**What failed first** (`tests/prepared-renames.test.ts`, SQLite): all five cases. The renamed field was saved as `intro` at once with the values, and `summary` was new and empty. A chain of three and a swap took their new names at once too, though the report said they wait. A removed field whose name another takes wasn't reported at all.
+
+- **`fieldsSaved`** (`packages/schema/src/fields-saved.ts`) says which fields a sync saves, which wait, and which are renamed, retired or new, from the files' fields and the type's. It reads nothing, and `tests/fields-saved.test.ts` has its cases. `syncSchema` saves and reports what it says.
+- **Under a prepared sync** each field the type has is saved by the name it has, and once: a renamed one was saved twice, the last standing. A field of the files that needs such a name isn't saved, and is reported as `article.summary (new)`. It isn't counted as created, brought back or given a key until it is.
+- **A field with the same name and another key** goes on as it did: it is the same field.
+- **At the cut-over** a field whose name went to a renamed one is reported as retired.
+
+A new field with no key line, where the renamed one has the key that name gives, is refused as it was, naming the other: “key already used by "article.intro"”. It needs a key of its own.
+
+The tests are in a file of their own, not in `tests/types-rename.test.ts` as planned: that one is of the command.
+
+No migration, command, setting or operation, so nothing joins the pairs and sequences of `938`.
