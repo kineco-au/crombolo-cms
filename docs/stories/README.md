@@ -226,7 +226,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
 | `875` | The guides' smaller gaps (0.119.0) | could | L | backlog | 870, 918, 946, 1125 |
-| `1280` | A site's own code writes to a workspace it names (release to be decided) | should | — | backlog | 1119 |
+| `1280` | A site's own code writes to a workspace it names (0.118.0) | must | M | backlog | 1119 |
 
 ### Epic P — The command line
 

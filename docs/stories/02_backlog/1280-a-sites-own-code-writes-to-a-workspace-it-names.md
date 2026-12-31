@@ -1,6 +1,6 @@
 # 1280 — A site's own code writes to a workspace it names
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** to be sized · **Release:** to be decided
+**Epic:** O — Building a site · **Priority:** must · **Size:** M · **Release:** 0.118.0
 **Depends on:** 1119
 
 ## Story
@@ -20,14 +20,19 @@ What is so without it, after 1119:
 - A job that imports 500 listings makes 500 writes that are logged one by one, and are in no change.
 - On a workspace's own site a route's and an action's writes are already the workspace's changes (724), so the operations in a workspace are among what `site-content.ts` is given.
 
+**In 0.118.0, decided by the maintainer, 2027-01-01.** Without it a site's code has no way to change a live page once `1119` refuses that in Main, so it goes out with `1119`.
+
+**Read by `1119`'s builder:** `site-content.ts` already does each operation in a workspace through `at()` and `documentsIn`, with the checks for one sent, locked or published, so `at()` takes the named workspace beside the running action's own. New is finding the API user's open workspace of that name or opening one, which needs a lock: two requests at once naming a new workspace each got one of their own with the same name. Most of the size is in the code publishing the workspace, and its answers.
+
 ## Plan
 
-To be planned with the reading 1119's builder gives of what it costs. What the plan settles:
+`site().content.in('Spring offers')` answers the same operations, bound to that workspace. What the plan settles, each put to the maintainer where it is theirs:
 
 1. **How the code names a workspace.** One call that answers the same seven operations bound to it, so no existing call changes. The name is the workspace's, as a person sees it.
 2. **Whose it is.** Made when it isn't there, owned by the API user, and shared as the code asks or as a workspace of an API client is by default. One that is there is used only where the API user may work in it.
 3. **Publishing it.** The code may publish it, with the rights and the workflow of publishing it by hand; one a workflow covers is sent for approval and the code is told. Left unpublished, a person publishes it.
 4. **`update` of a live page** there is the workspace's change, with nothing refused.
+   Code on a workspace's own site that names another workspace is refused. A workspace somebody else owns is used only where it is shared with the API user, else refused with why.
 5. **What a route, an action, a job and an event handler may each do**, and what a page's render may not, as 298 has it.
 6. **The refusal of 1119** for `update` of a live page with no workspace named says both ways out: ask for the publish, or name a workspace.
 7. The log names the workspace beside the code, and a notification says the same.
