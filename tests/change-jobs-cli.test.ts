@@ -31,6 +31,7 @@ export const legal = workflow({
   name: 'Legal',
   appliesTo: { contentTypes: [contentPage] },
   publishersMaySkip: true,
+  selfApproval: 'allowed',
   stages: [{ alias: 'legal', name: 'Legal stage', approvers: ['admin'], sendBack: 'editor' }],
 })
 `,
