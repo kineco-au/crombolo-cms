@@ -96,6 +96,11 @@ Migrations: none.
 
 - **A change of a site’s definitions can be refused with “This site is being updated, so nothing was changed. Try again shortly.” when nothing else is updating it (1297).** A server looks every second or two for definitions another server has raised; where its own change goes in at the moment it looks, it takes that change for another server’s and refuses the next one. It is rare: it needs the database to be slow to answer at that moment, as when every connection is busy. Nothing is lost, and the same change sent again is taken. In 0.117.0 and 0.117.1. Meant for 0.118.0.
 
+- **On a site that says `dialect: 'postgres'` only in `crombolo.config.ts`, several commands act on an empty SQLite file (1289).** With `CROMBOLO_DB` unset the site itself runs on Postgres, and `crombolo upgrade` makes a `crombolo.sqlite` in the site’s folder, upgrades that and says each step was applied, leaving Postgres as it was. `status` then says “up to date” and “0 document(s)”, `maintenance pause` says editing is paused and pauses nothing, `audit list` says there is no audit log, and `upgrade check` and `upgrade ledger` read the same file. `content find` and `backup` are right. Since the first releases. Meant for 0.118.0.
+  Set `CROMBOLO_DB=postgres` in the site’s environment, delete the `crombolo.sqlite` that was made in the site’s folder, and run the command again.
+- **On Postgres, `crombolo workspace publish` of a workspace that holds an extension’s setting publishes and then doesn’t end (1287).** It says “published” and the setting is live; the prompt comes back after about five minutes for an extension with no routes of its own, and not at all for one with routes. Since 0.112.0. On SQLite it ends at once, and a publish of pages ends on both. Meant for 0.118.0.
+  Stop the command with Ctrl+C once it has said “published”: nothing is lost. In a script, give it a time limit.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
