@@ -27,8 +27,12 @@ export const releasesApi = {
   takeOut: (key, workspace) => call(`/${key}/workspaces/${workspace}`, { method: 'DELETE' }),
   settle: (key, settle) => post(`/${key}/settle`, { settle }),
   /** Published now, or given the time `at`, an ISO one. */
-  publish: (key, { at, accept = [], answers, ahead } = {}) =>
-    call(`/${key}/publish`, { method: 'POST', ...aheadWith({ at, accept, answers }, ahead) }),
+  publish: (key, { at, accept = [], answers, ahead } = {}, headers = {}) =>
+    call(`/${key}/publish`, {
+      method: 'POST',
+      headers,
+      ...aheadWith({ at, accept, answers }, ahead),
+    }),
   /** Publishing it tried out: `{ warnings }`, or `{ toAccept }` for what its workspaces do to each other. */
   tryOut: (key) => post(`/${key}/publish`, { rehearse: true }).catch((error) => error.body ?? {}),
   unschedule: (key) => post(`/${key}/unschedule`),

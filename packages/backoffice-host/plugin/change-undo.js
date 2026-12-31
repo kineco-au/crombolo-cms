@@ -3,6 +3,7 @@
  * covers it and what is in the way, then the undo itself. docs/changes.md, "Reverting".
  */
 import { callerOf } from './api.js'
+import { changeJobs } from './change-jobs.js'
 import { undoDialog } from './change-undo-model.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
@@ -26,7 +27,13 @@ const listOf = (rows) => {
   return list
 }
 
-/** Asks, and undoes it: the server's answer, or undefined where it was left as it is. */
+/** The name an undo of a change is come back to by. */
+export const undoOf = (id) => `undo:${id}`
+
+/**
+ * Asks, and undoes it: the server's answer, or undefined where it was left as it is or the dialog
+ * was closed on an undo that goes on.
+ */
 export async function undoPublished(id, name) {
   const path = `/${encodeURIComponent(id)}/revert`
   const preview = await changes(path)
@@ -40,6 +47,13 @@ export async function undoPublished(id, name) {
     const problem = document.createElement('p')
     problem.setAttribute('role', 'alert')
     problem.hidden = true
+    const waits = document.createElement('p')
+    waits.setAttribute('role', 'status')
+    waits.hidden = true
+    const tell = (line) => {
+      waits.textContent = line
+      waits.hidden = line === ''
+    }
     const buttons = model.actions.map((action) =>
       actionElement({
         kind: action.kind,
@@ -48,7 +62,12 @@ export async function undoPublished(id, name) {
           for (const button of buttons) button.setAttribute('disabled', '')
           problem.hidden = true
           try {
-            done = await changes(path, { method: 'POST', body: action.body })
+            done = await changeJobs.wait({
+              kind: 'undo',
+              place: undoOf(id),
+              send: (headers) => changes(path, { method: 'POST', body: action.body, headers }),
+              tell,
+            })
             box.close()
           } catch (error) {
             problem.textContent = [error.message, ...(error.body?.refusals ?? [])].join(' ')
@@ -65,6 +84,7 @@ export async function undoPublished(id, name) {
         ...(model.rows.length > 0 ? [listOf(model.rows)] : []),
         ...(model.notBack ? [textIn('p', model.notBack.line), listOf(model.notBack.rows)] : []),
         problem,
+        waits,
         ...buttons,
       ],
       'crombolo-undo-dialog',

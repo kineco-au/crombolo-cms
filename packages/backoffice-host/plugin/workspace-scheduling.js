@@ -10,6 +10,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import './callout.js'
+import { changeJobs } from './change-jobs.js'
 import { actionButton } from './dialog-actions.js'
 import { middlewareSection } from './middleware-changes.js'
 import { personOf } from './person.js'
@@ -119,6 +120,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
     _changing: { state: true },
     _met: { state: true },
     _says: { state: true },
+    /** What is said of a publish that takes long. */
+    _waits: { state: true },
     _busy: { state: true },
     _me: { state: true },
   }
@@ -155,6 +158,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     this._changing = false
     this._met = undefined
     this._says = ''
+    this._waits = ''
     this._busy = false
   }
 
@@ -176,6 +180,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       if (this.#decides) this.#asAsked()
     }
     this.#key = `${key} ${state}`
+    if (key && state !== 'published' && !this._busy) this.#returned(key)
     void this.#load()
   }
 
@@ -429,16 +434,24 @@ export class CromboloSchedulingElement extends UmbLitElement {
       const { key } = this.#one
       let answer
       try {
+        const asked = {
+          // Left out, one asked for goes at the time it was asked with.
+          at: this.#decides ? (at ?? null) : at,
+          ...(this.#decides ? { note: this.#note } : {}),
+          until,
+          accept,
+          ...more,
+        }
         answer = await (this.#sends
           ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
-          : (this.release ? releasesApi : workspacesApi).publish(key, {
-              // Left out, one asked for goes at the time it was asked with.
-              at: this.#decides ? (at ?? null) : at,
-              ...(this.#decides ? { note: this.#note } : {}),
-              until,
-              accept,
-              ...more,
-            }))
+          : at
+            ? this.#api.publish(key, asked)
+            : changeJobs.wait({
+                kind: 'publish',
+                place: key,
+                send: (headers) => this.#api.publish(key, asked, headers),
+                tell: this.#tells(key),
+              }))
       } catch (error) {
         const { conflicts, operationStatus, scheduled } = error.body ?? {}
         if (Array.isArray(conflicts) && conflicts[0]?.with) {
@@ -460,10 +473,33 @@ export class CromboloSchedulingElement extends UmbLitElement {
     })
   }
 
+  get #api() {
+    return this.release ? releasesApi : workspacesApi
+  }
+
+  /** Says a line of the one it is of, while that is the one shown. */
+  #tells(key) {
+    return (line) => {
+      if (this.#one?.key === key) this._waits = line
+    }
+  }
+
+  /** Come back to while it is still published, it waits on as if it had never been left. */
+  #returned(key) {
+    const ending = changeJobs.returned(key, this.#tells(key))
+    if (ending)
+      void this.#does(async () => {
+        const answer = await ending
+        if (this.#one?.key === key) await this.#finished('published', answer)
+      })
+  }
+
   async #finished(did, answer) {
     // Published, a workspace is closed: a tab that was in it is in Main from here.
     if (did === 'published') await this.#leave()
-    this.done?.({ did, changeId: answer?.changeId, forApproval: answer?.forApproval })
+    // Left while it was published, nobody is taken anywhere.
+    if (this.isConnected)
+      this.done?.({ did, changeId: answer?.changeId, forApproval: answer?.forApproval })
     this.#changed()
   }
 
@@ -1040,7 +1076,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing
+    return html`${this._waits ? html`<p class="quiet" role="status">${this._waits}</p>` : nothing}
+      ${this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing}`
   }
 
   /** One that is sent, held, or has a time. */
