@@ -526,10 +526,10 @@ describe(`a site's own member types, staged (story 680, ${dialectUnderTest})`, (
     expect(existsSync(join(s.root, 'schema', 'member-types'))).toBe(false)
   }, 60_000)
 
-  test('a packed change carrying one is still refused whole', async () => {
+  test('a packed change carrying one is taken without it, naming it (story 1204)', async () => {
     const s = await site()
     const path = 'schema/member-types/fan.type.ts'
-    const refused = await s.putChange(
+    const taken = await s.putChange(
       {
         key: crypto.randomUUID(),
         name: 'From elsewhere',
@@ -553,8 +553,16 @@ describe(`a site's own member types, staged (story 680, ${dialectUnderTest})`, (
       } as ChangeBundle,
       'stage=true',
     )
-    expect(refused.status).toBe(400)
-    expect(JSON.stringify(refused.body)).toContain(`${path}\\" is a member type`)
+    expect(taken.status, JSON.stringify(taken.body)).toBe(200)
+    expect(taken.body).toMatchObject({ workspace: null, nothingToDo: true, leftOut: [path] })
+    expect(JSON.stringify(taken.body)).toContain(`${path}\\" is a member type`)
+    expect(existsSync(join(s.root, path))).toBe(false)
+    const listed = (await (await s.h.call(WORKSPACES)).json()) as {
+      items: Array<{ name: string; state: string }>
+    }
+    expect(listed.items.filter((w) => w.state === 'open').map((w) => w.name)).not.toContain(
+      'From elsewhere',
+    )
   }, 60_000)
 })
 
