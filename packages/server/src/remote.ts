@@ -218,6 +218,7 @@ import {
   TRANSLATION_SERVICE,
 } from './translation-routes.ts'
 import { LIBRARY_RECYCLE_BIN } from './undo.ts'
+import { takesUpTo } from './upload-limit.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
@@ -1479,6 +1480,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The bundle is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)
@@ -2217,6 +2219,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The file is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)
@@ -2473,6 +2476,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The file is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)

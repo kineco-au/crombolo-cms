@@ -218,6 +218,9 @@
       },
       "workflows:stage": {
         "description": "an approval workflow's stages: add, change and remove them"
+      },
+      "workspace:public": {
+        "description": "a workspace's public files: add, replace and remove them"
       }
     },
     "optionalPlugins": [

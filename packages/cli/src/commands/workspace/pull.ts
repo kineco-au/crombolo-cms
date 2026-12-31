@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { bringChanges, changesLacked, sayLacked } from '../../support/bring-changes.ts'
+import { sendPublicFiles } from '../../support/change-public-files.ts'
 import {
   type Chosen,
   type Exchanged,
@@ -173,7 +174,11 @@ export default class WorkspacePull extends BaseCommand {
     // One there linked to a workspace elsewhere keeps that link: this is a copy of its own.
     const linking = !older && !theirs
     const { body } = linking
-      ? await exchange({ site: there, ...chosen }, { site: here }, { check: false, editable: true })
+      ? await exchange(
+          { site: there, ...chosen },
+          { site: here },
+          { check: false, editable: true, io: this },
+        )
       : { body: await this.#broughtUnlinked(here, chosen, there) }
     if (body.nameTaken)
       this.fail(
@@ -214,10 +219,14 @@ export default class WorkspacePull extends BaseCommand {
         `"${chosen.name}" could not be taken: ${said ?? taken.status}.`,
       )
     }
+    const bytes = new Uint8Array(await taken.arrayBuffer())
+    await sendPublicFiles(this, { site: there, workspace: chosen.key }, here, bytes, {
+      check: false,
+    })
     const staged = await here.call(
       'PUT',
       'changes?stage=true&editable=true',
-      new Uint8Array(await taken.arrayBuffer()),
+      bytes,
       gz(taken.headers.get('crombolo-sha256') ?? ''),
     )
     return (await staged.json()) as Exchanged
@@ -257,7 +266,7 @@ export default class WorkspacePull extends BaseCommand {
     const { body } = await exchange(
       { site: there, key: link.workspace, name: at.name, revision: at.theirs.revision },
       { site: here, key: chosen.key },
-      { check: !flags.yes, editable: false },
+      { check: !flags.yes, editable: false, io: this },
     )
     if (body.sentBy) throw waitingRefusal(body.sentBy, chosen.name, 'here', 'pull', flags)
     sayExchanged(this, body)

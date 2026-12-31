@@ -1480,6 +1480,10 @@ shows it fails, so the fix takes it off:
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
 The sequences below carry every change they make (story `1049`).
 
+**Public files** (story `1221`). `tests/operation-pairs-public.test.ts` does every two of adding, replacing and removing one file, in one workspace, in one after another and in two open side by side,
+publishes each and undoes it. One seed in five of the sequences below, but for those requested first and those that are only changes, has each workspace add, replace and remove one as it goes live (`filesIn`,
+`tests/support/operation-files.ts`), and holds both sites' folders to it after each publish and undo. It is kept with `files: true`, and isn't done on the `mixed` site.
+
 **In one step.** `tests/operation-one-step.test.ts` does each operation as a change with no workspace (story `1148`), publishes it as it is, or once it is made a workspace and changed again, has the second site take it, and undoes it.
 One seed in four of the sequences below publishes each of its workspaces as such a change (`onceOf`), and is kept with `once: true`.
 
@@ -1555,6 +1559,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
 - `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
   And to a publish's files, its undo's and a release's (story 1098). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
+- `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.

@@ -1628,7 +1628,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       environment: setting('CROMBOLO_REMOTE_ENVIRONMENT') || environmentName(),
       protected: setting('CROMBOLO_REMOTE_PROTECTED') !== 'false',
       approvals: setting('CROMBOLO_REMOTE_APPROVALS') === 'true',
-      maxUploadBytes: (numberSetting('CROMBOLO_REMOTE_MAX_UPLOAD_GB') ?? 50) * 1024 ** 3,
+      maxUploadBytes: (numberSetting('CROMBOLO_REMOTE_MAX_UPLOAD_GB') ?? 8) * 1024 ** 3,
       oidcIssuers: (setting('CROMBOLO_REMOTE_OIDC_ISSUERS') ?? '')
         .split(',')
         .map((issuer) => issuer.trim())

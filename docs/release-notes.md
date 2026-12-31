@@ -41,6 +41,23 @@ point at `docs/stories/`.
   - **Finish the upgrade on every server before you publish templates, types or stylesheets.** A server of 0.117 that shares the site's folder can't finish a publish that one of 0.118 was stopped in, and as it starts it may record the old files as a change made outside the back office.
   - What a server of 0.117 was stopped in is finished after the upgrade.
 
+- **A change holds public files (1221).** What is in a site's `public/` folder is added, replaced and removed in a workspace, goes live with its pages and comes out with them.
+  - `crombolo site import`, `site apply` and `site deploy` put a package's public files in the change. Before, an import left them out and a deploy wrote them beside its change, which an undo didn't put back.
+  - `crombolo workspace public set <workspace> <file>` adds or replaces one, and `crombolo workspace public remove <workspace> <path>` removes one. The back office shows them among a workspace's changes.
+  - `crombolo workspace push` and `pull` send only the files the other site hasn't got, each checked by its hash.
+  - Whoever may publish a stylesheet or a script may publish one, and a workflow that covers code covers them.
+  - **What a public file replaces is kept in the media store for good,** so that the undo can put it back. A site that replaces large files often needs room for them.
+  - A hidden file in a package made by hand (`public/.env`, say) is left out, by name. A deploy wrote it to the folder before, where the site never served it.
+  - An import that deletes files it names can name them in `public/` too.
+  - For those who move changes between sites themselves: three routes under `changes/files/`, `?files=true` for a file with the bytes in it, the capability `change-public-files`, and the codes `files-missing` and `change-format-newer`. `docs/remote-protocol.md`, "A change's public files".
+
+  Migration 188, `AddPublicBlobs`, adds a table and rewrites nothing. `docs/workspaces.md`, "Public files".
+
+  *Upgrading:*
+  - **`CROMBOLO_REMOTE_MAX_UPLOAD_GB` is 8 unless you set it. It was 50.** A push, a media file or a change over 8 GB is refused, naming the setting. A change's public files count together. Set it higher where you send more; it takes a fraction, such as `0.5`.
+  - **Finish the upgrade on every server before you publish a public file.** A server of 0.117 on the same database can't publish or undo such a change. It says that the text of `public/…` is lost and changes nothing. Nothing is lost: do it again from a server of this release.
+  - Upgrade both sites before you send a change with a public file from one to the other. Any other change goes between this release and 0.117 as before.
+
 - **A site's config and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put `crombolo.config.ts` and what is in `routes/`, `jobs/`, `middleware/` and `handlers/` in the change, with the pages. Publishing it puts them in place, and undoing it takes them back. `package.json`, the lockfile and server code in other folders are still left out and named.
   - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
   - **More people may change a site's own code.** It was an administrator's alone in a workspace. Now whoever has *Install code on this site* can also put such a file into a workspace, publish it with the rights the publish itself asks, and undo it. An administrator can as before, without that permission. `docs/permissions.md`.
@@ -65,6 +82,12 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
+  **Affected:** nothing to do. No migration and no new command.
+
+- **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
+  **Affected:** scripts that run either command with nobody signed in, where `CROMBOLO_CLI_ACCESS` is `sign-in`: sign in first with `crombolo login`. No migration and no new command.
+
 - **A first push that the other site would refuse says only that (1238).** `crombolo workspace push` without `--yes` printed why the site would refuse the workspace, then what it would open there and to add `--yes`, and ended with success. It now prints the reasons and that nothing was sent, and ends as `refused` (8), as a later push does. With `-o json` the reasons are in the error's `details.conflicts`.
   **Affected:** scripts that push without `--yes` first and go by its exit code. No migration and no new command.
 

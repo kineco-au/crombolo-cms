@@ -357,7 +357,9 @@ not carry it.
   the bundle by name instead.
 - **What is left out:** dotfiles, except under `.well-known/` and a `.gitkeep`,
   which travels so that git keeps the folder. It is never served.
-- **Installing it** follows the other file sections, as bytes: a file that
+- **An import puts its files in a change** (story 1221), published and undone with the pages
+  ([workspaces](workspaces.md#public-files-story-1221)).
+- **Installing it straight into Main,** as a new site's first content, follows the other file sections, as bytes: a file that
   differs is not replaced without being asked, a revert puts it back, and a
   whole-site replace removes what the file does not carry, after `push
   --dry-run` has said so.

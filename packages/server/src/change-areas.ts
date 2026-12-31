@@ -38,7 +38,7 @@ export function areaOfFile(key: string): FileArea {
   if (componentDefinitionKind(key) !== undefined) return 'type'
   if (isComponentSetupKey(key))
     return key.slice(COMPONENTS_PREFIX.length).startsWith(`${FORMS_DIR}/`) ? 'form' : 'workflow'
-  if (/^(components|stylesheets|scripts)\//.test(key)) return 'code'
+  if (/^(components|stylesheets|scripts|public)\//.test(key)) return 'code'
   if (key.startsWith('site/')) return 'siteCode'
   return 'admin'
 }

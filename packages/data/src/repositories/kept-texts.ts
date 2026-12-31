@@ -1,9 +1,11 @@
 /**
  * The texts kept once each by hash (`file_blob`), stored and collected in one way (story 924):
  * a text is held from when it is stored until what names it is committed, and only one that
- * nothing names or holds is collected. docs/changes.md, "Storing and collecting texts".
+ * nothing names or holds is collected. docs/changes.md, "Storing and collecting texts". The line
+ * that stands for a public file is `public_blob`'s (story 1221), and is read and held as a text is.
  */
 import { createHash } from 'node:crypto'
+import { type PublicBytes, publicLine, readPublicLine } from '@crombolo/core'
 import manifest from '../../package.json' with { type: 'json' }
 import { afterCommit } from '../after-commit.ts'
 import { insideTransaction } from '../ambient.ts'
@@ -73,16 +75,54 @@ export async function namingTexts<T>(
   name: (tx: Db) => Promise<T>,
 ): Promise<T> {
   const texts = new Map<string, string>()
-  for (const text of held.texts ?? []) if (text !== null) texts.set(fileHash(text), text)
+  const lines = new Map<string, PublicBytes>()
+  for (const text of held.texts ?? []) {
+    if (text === null) continue
+    const bytes = readPublicLine(text)
+    if (bytes) lines.set(fileHash(text), bytes)
+    else texts.set(fileHash(text), text)
+  }
   const hashes = new Set(texts.keys())
   for (const hash of held.hashes ?? []) if (hash !== null) hashes.add(hash)
   const run = () =>
     db.transaction(async (tx) => {
       // In one order, so two saves of the same texts never wait for each other.
       for (const some of inChunks([...hashes].sort())) await hold(tx, some, texts)
+      for (const some of inChunks([...lines.keys()].sort())) await holdLines(tx, some, lines)
       return name(tx)
     })
   return insideTransaction() ? run() : retryContention(run)
+}
+
+/** Holds the line of each public file, noting one that is not there; its bytes are the server's to keep. */
+async function holdLines(
+  tx: Db,
+  hashes: readonly string[],
+  lines: ReadonlyMap<string, PublicBytes>,
+): Promise<void> {
+  let left = hashes
+  for (let go = 0; left.length > 0; go++) {
+    if (go === 20) throw new Error('A public file could not be noted: it was removed each time.')
+    const there = await lockedLines(tx, left)
+    left = left.filter((hash) => !there.has(hash))
+    if (left.length === 0) return
+    const now = DbDate.toDb(new Date())
+    const noted = await tx.q
+      .insertInto('public_blob')
+      .values(
+        left.map((hash) => ({
+          hash,
+          ...(lines.get(hash) as PublicBytes),
+          stored_as: null,
+          stored_at: now,
+        })),
+      )
+      .onConflict((oc) => oc.column('hash').doNothing())
+      .returning('hash')
+      .execute()
+    const ours = new Set(noted.map((row) => row.hash))
+    left = left.filter((hash) => !ours.has(hash))
+  }
 }
 
 /** Holds each text, storing one that is not there. A hash with no text here or there is left. */
@@ -93,6 +133,9 @@ async function hold(tx: Db, hashes: readonly string[], texts: ReadonlyMap<string
   for (let go = 0; left.length > 0; go++) {
     if (go === 20) throw new Error('A text could not be kept: it was removed each time.')
     const there = older ? await storedAnew(tx, left) : await locked(tx, left)
+    // One with no text here may be a public file's.
+    const other = left.filter((hash) => !there.has(hash) && !texts.has(hash))
+    if (go === 0 && other.length > 0) await lockedLines(tx, other)
     left = left.filter((hash) => !there.has(hash) && texts.has(hash))
     if (left.length === 0) return
     const stored = await store(
@@ -113,16 +156,20 @@ async function store(tx: Db, texts: ReadonlyArray<readonly [string, string]>) {
   return new Set(rows.map((row) => String(row.hash)))
 }
 
-async function locked(tx: Db, hashes: readonly string[]) {
-  const rows = await tx.q
-    .selectFrom('file_blob')
-    .select('hash')
-    .where('hash', 'in', hashes)
-    .orderBy('hash')
-    .$call(rowLock(tx, 'key share'))
-    .execute()
-  return new Set(rows.map((row) => String(row.hash)))
-}
+const lockedIn =
+  (table: 'file_blob' | 'public_blob') => async (tx: Db, hashes: readonly string[]) => {
+    const rows = await tx.q
+      .selectFrom(table)
+      .select('hash')
+      .where('hash', 'in', hashes)
+      .orderBy('hash')
+      .$call(rowLock(tx, 'key share'))
+      .execute()
+    return new Set(rows.map((row) => String(row.hash)))
+  }
+
+const locked = lockedIn('file_blob')
+const lockedLines = lockedIn('public_blob')
 
 /**
  * Beside a server of an earlier release on Postgres: its delete, waiting for this transaction,
@@ -177,6 +224,13 @@ export async function textsOf(
       .where('hash', 'in', some)
       .execute())
       out.set(String(row.hash), String(row.text))
+  for (const some of inChunks([...wanted].filter((hash) => !out.has(hash))))
+    for (const row of await db.q
+      .selectFrom('public_blob')
+      .select(['hash', 'sha256', 'size'])
+      .where('hash', 'in', some)
+      .execute())
+      out.set(row.hash, publicLine({ sha256: row.sha256, size: Number(row.size) }))
   return out
 }
 
@@ -273,14 +327,21 @@ export interface LostText {
   path: string
 }
 
+/** The hash of every text and every public file's line that is kept. */
+const kept = (db: Db) =>
+  db.q
+    .selectFrom('file_blob')
+    .select('hash')
+    .unionAll(db.q.selectFrom('public_blob').select('hash'))
+
 /** Every file whose text is lost, once for each place that names it. */
 export async function lostTexts(db: Db): Promise<LostText[]> {
   const out: LostText[] = []
   for (const row of await db.q
     .selectFrom('workspace_file as f')
     .innerJoin('workspace as w', 'w.id', 'f.workspace_id')
-    .leftJoin('file_blob as now', 'now.hash', 'f.hash')
-    .leftJoin('file_blob as base', 'base.hash', 'f.base_hash')
+    .leftJoin(kept(db).as('now'), 'now.hash', 'f.hash')
+    .leftJoin(kept(db).as('base'), 'base.hash', 'f.base_hash')
     .select(['w.name', 'f.path'])
     .where('w.state', '=', 'open')
     .where((eb) =>
@@ -304,8 +365,8 @@ export async function lostTexts(db: Db): Promise<LostText[]> {
   for (const row of await db.q
     .selectFrom('change_item as i')
     .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
-    .leftJoin('file_blob as before', 'before.hash', 'i.before_hash')
-    .leftJoin('file_blob as after', 'after.hash', 'i.after_hash')
+    .leftJoin(kept(db).as('before'), 'before.hash', 'i.before_hash')
+    .leftJoin(kept(db).as('after'), 'after.hash', 'i.after_hash')
     .select(['r.name', 'r.bundle_label', 'i.path'])
     .where((eb) =>
       eb.or([

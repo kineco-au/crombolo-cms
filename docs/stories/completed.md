@@ -989,9 +989,12 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | done | 1116, 1117, 1148, 1149 |
+| `1252` | A definition changed in a workspace from the command line is in the audit log (0.118.0) | should | S | done | 1227 |
+| `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | done | — |
 | `1238` | A push that would be refused says only that (0.118.0) | should | S | done | — |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | done | — |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | done | 1133 |
+| `1221` | A change holds public files (0.118.0) | must | L | done | 1098 |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | done | — |
 
 
