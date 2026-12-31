@@ -119,7 +119,7 @@ export class WorkspaceFileRepository {
   /** The workspace's list as Main's files are at open: each file's base and its own. */
   async snapshot(workspaceId: number, files: ReadonlyMap<string, string>): Promise<void> {
     await namingTexts(this.#db, { texts: files.values() }, (tx) =>
-      this.#began(
+      this.#opened(
         tx,
         workspaceId,
         [...files].map(([path, text]) => [path, fileHash(text)] as const),
@@ -130,8 +130,18 @@ export class WorkspaceFileRepository {
   /** Story 493: the workspace's list from the site's own, by hash: nothing is read or kept again. */
   async snapshotListed(workspaceId: number, listed: ReadonlyMap<string, string>): Promise<void> {
     await namingTexts(this.#db, { hashes: listed.values() }, (tx) =>
-      this.#began(tx, workspaceId, [...listed]),
+      this.#opened(tx, workspaceId, [...listed]),
     )
+  }
+
+  /** At open: what a lost workspace left under this number, which SQLite gives again, goes first (story 1263). */
+  async #opened(
+    tx: Db,
+    workspaceId: number,
+    files: ReadonlyArray<readonly [string, string]>,
+  ): Promise<void> {
+    await tx.q.deleteFrom('workspace_file').where('workspace_id', '=', workspaceId).execute()
+    await this.#began(tx, workspaceId, files)
   }
 
   async #began(
@@ -139,8 +149,6 @@ export class WorkspaceFileRepository {
     workspaceId: number,
     files: ReadonlyArray<readonly [string, string]>,
   ): Promise<void> {
-    // A workspace lost as it was opened left its files under a number SQLite gives again (story 1263).
-    await tx.q.deleteFrom('workspace_file').where('workspace_id', '=', workspaceId).execute()
     for (const some of inChunks(files))
       await tx.q
         .insertInto('workspace_file')
