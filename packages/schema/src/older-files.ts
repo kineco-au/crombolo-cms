@@ -1,15 +1,21 @@
-/** A start on the files from before a workflow was changed in Settings (story 1224). docs/workflows.md. */
+/** The files from before a workflow was changed in Settings (stories 1224 and 1228). docs/workflows.md. */
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
+  currentSchemaState,
   type Db,
   keepOlderFiles,
+  Locks,
   type OlderFiles,
   readAllWorkflows,
   readOlderFiles,
   type SchemaStateRow,
   updateSchemaStateHash,
 } from '@crombolo/data'
-import { hashSchemaSet, type LoadedSchema } from './load.ts'
+import { hashSchemaSet, type LoadedSchema, loadSchemaDirectory } from './load.ts'
+import { setupPlacesOf, setupText } from './setup-write.ts'
+import { WORKFLOWS_DIR } from './type-kind.ts'
 import { workflowVersion } from './workflows.ts'
 
 /** A workflow that Settings has otherwise than the files. */
@@ -88,5 +94,67 @@ export async function startsOnOlderFiles(
   return workflowsAhead(set.workflows ?? [], inSettings, (alias) => {
     const file = loaded.files.get(`workflow:${alias}`)?.replaceAll('\\', '/')
     return file?.slice(file.lastIndexOf('/components/') + 1) ?? `components/workflows/${alias}.ts`
+  })
+}
+
+/** A workflow's file as Settings has it; `text` null where it was deleted there. */
+export interface WorkflowText {
+  alias: string
+  file: string
+  text: string | null
+}
+
+/**
+ * Story 1228: the workflow files that differ from Settings, as it has them; none unless the files
+ * are those the site was last synced from, so one changed by hand is never among them.
+ */
+export async function workflowTextsAhead(
+  db: Db,
+  loaded: LoadedSchema,
+  componentsDir: string,
+): Promise<WorkflowText[]> {
+  const { set, files } = loaded
+  const state = await currentSchemaState(db)
+  const inSettings = (await readAllWorkflows(db)).map((stored) => stored.workflow)
+  const found = olderFiles({
+    hash: hashSchemaSet(set),
+    ahead: hashSchemaSet({ ...set, workflows: inSettings }),
+    stored: state.hash,
+    state: state.id,
+    kept: await readOlderFiles(db),
+  })
+  if (found !== 'kept') return []
+  const fileOf = (alias: string) =>
+    files.get(`workflow:${alias}`) ?? join(componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
+  const places = setupPlacesOf(loaded)
+  return workflowsAhead(set.workflows ?? [], inSettings, (alias) => alias).map(
+    ({ file: alias }) => {
+      const file = fileOf(alias)
+      const workflow = inSettings.find((w) => w.alias === alias)
+      if (!workflow) return { alias, file, text: null }
+      const previous = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+      return {
+        alias,
+        file,
+        text: setupText(file, previous, { kind: 'workflow', workflow }, places),
+      }
+    },
+  )
+}
+
+/** Brings older workflow files level with Settings, before one of them is changed there. */
+export async function bringWorkflowsLevel(
+  db: Db,
+  schemaDir: string,
+  componentsDir: string,
+): Promise<void> {
+  await db.locks.withLock(Locks.Schema, async () => {
+    const loaded = loadSchemaDirectory(schemaDir, { componentsDir })
+    for (const { file, text } of await workflowTextsAhead(db, loaded, componentsDir))
+      if (text === null) rmSync(file, { force: true })
+      else {
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, text, 'utf8')
+      }
   })
 }
