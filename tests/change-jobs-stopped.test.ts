@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { StopPoint } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { stoppable } from './support/stops.ts'
 import { openOnes, twoChanged } from './support/two-changed.ts'
@@ -126,16 +126,17 @@ for (const beside of [false, true])
 
     test('a publish without approval leaves its request to be approved as it was', async () => {
       const s = await stoppable(cleanup, beside, LEGAL)
-      const send = (method: string, path: string, body: unknown, workspace?: string) =>
-        s.h.call(path, {
-          method,
+      const editor = await signInAsGroup(s.h, 'editor')
+      const send = (path: string, body: unknown, workspace?: string) =>
+        editor.call(path, {
+          method: 'POST',
           headers: {
             'content-type': 'application/json',
             ...(workspace ? { 'crombolo-workspace': workspace } : {}),
           },
           body: JSON.stringify(body),
         })
-      const opened = await send('POST', `${API}/workspaces`, { name: 'Spring' })
+      const opened = await send(`${API}/workspaces`, { name: 'Spring' })
       const { key } = (await opened.json()) as { key: string }
       const type = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
       const page = {
@@ -144,24 +145,39 @@ for (const beside of [false, true])
         values: [],
         variants: [{ culture: null, segment: null, name: 'Spring' }],
       }
-      expect((await send('POST', `${V1}/document`, page, key)).status).toBe(201)
-      const asked = await send('POST', `${API}/workspaces/${key}/send`, {})
+      expect((await send(`${V1}/document`, page, key)).status).toBe(201)
+      const asked = await send(`${API}/workspaces/${key}/send`, {})
       expect(asked.status, await asked.clone().text()).toBe(201)
-      const request = {
-        method: 'POST',
-        path: `${API}/workspaces/${key}/without-approval`,
-        body: { reason: 'A recall' },
-        job: 'without-approval-job',
+      // With a file, so that something follows the publish's commit.
+      const { db } = s.h.server
+      const { id } = (await new WorkspaceRepository(db).byKey(key)) as { id: number }
+      await new WorkspaceFileRepository(db).write(id, 'stylesheets/spring.css', 'p {}\n', 'none')
+      const killed = async (job: string, point: StopPoint) => {
+        const path = `${API}/workspaces/${key}/without-approval`
+        const requests = [{ method: 'POST', path, body: { reason: 'A recall' }, job }]
+        expect(await s.killed({ point, requests }), s.answered()).toBe(true)
+        return s.started(async (h) => {
+          const { state, problem } = await ended(h, job)
+          const said = await h.json<{
+            request: { state: string; workflows: Array<{ state: string }> } | null
+            past: Array<{ state: string; outcome: string | null }>
+          }>(`${API}/workspaces/${key}/request`)
+          return {
+            job: [state, problem?.title],
+            waiting: said.request && [said.request.state, said.request.workflows[0]?.state],
+            past: said.past.map((one) => [one.state, one.outcome]),
+          }
+        })
       }
-      const stands = async (h: Harness) => {
-        const { state, problem } = await ended(h, request.job)
-        const said = await h.json<{
-          request: { state: string; workflows: Array<{ state: string }> } | null
-        }>(`${API}/workspaces/${key}/request`)
-        return [state, problem?.title, said.request?.state, said.request?.workflows[0]?.state]
-      }
-      const killed = await s.killed({ point: 'publish:all-written', requests: [request] })
-      expect(killed, s.answered()).toBe(true)
-      expect(await s.started(stands)).toEqual(['failed', STOPPED, 'waiting', 'waiting'])
+      expect(await killed('without-approval-1', 'publish:all-written')).toEqual({
+        job: ['failed', STOPPED],
+        waiting: ['waiting', 'waiting'],
+        past: [],
+      })
+      expect(await killed('without-approval-2', 'publish:to-place')).toEqual({
+        job: ['done', undefined],
+        waiting: null,
+        past: [['published', 'Not approved: published by Administrator. Reason: A recall']],
+      })
     })
   })
