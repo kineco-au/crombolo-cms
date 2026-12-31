@@ -20,6 +20,11 @@ point at `docs/stories/`.
 
   **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
 
+- **A page copied in a workspace doesn't bring what the workspace had moved out of it (1265).** In a workspace, a page that was moved is open to those who may open it where it was moved to. Copying the page it had been moved out of, with the pages below it, still copied the moved page too, with those below it and their unpublished changes. So a member of the workspace could read in the copy what was closed to them where it is: somebody whose start page doesn't hold the place it was moved to, or whose group is refused *Read* there. It has been so since 0.116.0. The copy now takes the pages the workspace has below, in the workspace's order, and one moved in there comes too: until now it was left out.
+  **Affected:** sites that use workspaces and have editors with a start page, or permissions set on pages themselves that take *Read* away, in 0.116.0 to 0.117.1. No migration and no new command.
+
+  *Upgrading:* copies made before are not changed. If a workspace held pages that some of its members may not open, look at the copies those members made in it, and those published from it.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
