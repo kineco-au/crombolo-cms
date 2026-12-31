@@ -32,6 +32,13 @@ export const signOff = workflow({
 
 type Deployed = { change: string | null; workspace: string | null; restarted: boolean }
 
+/** The rights a rule that deploys is given, besides those `ci` gives each. */
+const DEPLOYS = [
+  RemotePermissions.PushProtected,
+  RemotePermissions.ApplyTypes,
+  RemotePermissions.InstallCode,
+]
+
 const KEY = seedKey('content/deployed')
 let site: Awaited<ReturnType<typeof hostedContent>>
 let laptop: string
@@ -86,14 +93,9 @@ afterAll(async () => {
 })
 
 describe('site deploy (story 1120)', () => {
-  test('a CI job publishes what it deploys, by the rights of its rule', async () => {
+  test('a CI job publishes what it deploys, by the rights that let it deploy', async () => {
     commit('From CI')
-    const token = await site.ci('deploys', {}, [
-      RemotePermissions.ApplyTypes,
-      RemotePermissions.InstallCode,
-      RemotePermissions.ApplyChanges,
-    ])
-    const ran = await deploy(token)
+    const ran = await deploy(await site.ci('deploys', {}, DEPLOYS))
     expect(ran.code, ran.out + ran.err).toBe(0)
     const { change, workspace } = JSON.parse(ran.out) as Deployed
     expect(change).toBeTruthy()
@@ -101,18 +103,60 @@ describe('site deploy (story 1120)', () => {
     expect(await live(), ran.out + ran.err).toBe('From CI')
   }, 60_000)
 
-  test('a CI job whose rule may not apply changes leaves it waiting, and says so', async () => {
+  test('a CI job whose rule lacks one of them publishes nothing', async () => {
     commit('Not published')
-    const token = await site.ci('sends', {}, [
-      RemotePermissions.ApplyTypes,
-      RemotePermissions.InstallCode,
+    const remote = site.h.server.config.remote as { protected: boolean }
+    remote.protected = true
+    try {
+      const without = (right: string) => DEPLOYS.filter((each) => each !== right)
+      const unprotected = await deploy(
+        await site.ci('people', {}, without(RemotePermissions.PushProtected)),
+      )
+      expect(unprotected.code, unprotected.out + unprotected.err).not.toBe(0)
+      expect(await live()).toBe('From CI')
+      for (const [name, right] of [
+        ['no-types', RemotePermissions.ApplyTypes],
+        ['no-code', RemotePermissions.InstallCode],
+      ] as const) {
+        const ran = await deploy(await site.ci(name, {}, without(right)))
+        expect(ran.code, ran.out + ran.err).toBe(ERROR_KINDS.refused.exitCode)
+        expect(ran.err).toContain('This needs "Apply changes from another copy of the site".')
+        expect(ran.err).toMatch(/The change [\w-]+ holds it\./)
+        expect(await live()).toBe('From CI')
+      }
+      const all = await deploy(await site.ci('all-four', {}, DEPLOYS))
+      expect(all.code, all.out + all.err).toBe(0)
+      expect(await live()).toBe('Not published')
+    } finally {
+      remote.protected = false
+    }
+  }, 120_000)
+
+  test('a change that is not its own deploy’s still takes Apply changes', async () => {
+    commit('Left waiting')
+    const token = await site.ci('publishes', {}, DEPLOYS)
+    const left = await run(token, [
+      'site',
+      'deploy',
+      '--yes',
+      '--no-restart',
+      '--workspace',
+      'Held',
+      '--new',
     ])
-    const ran = await deploy(token)
-    expect(ran.code, ran.out + ran.err).toBe(ERROR_KINDS.refused.exitCode)
-    expect(ran.err).toContain('This needs "Apply changes from another copy of the site".')
-    expect(ran.err).toMatch(/The change [\w-]+ holds it\./)
+    expect(left.code, left.out + left.err).toBe(0)
+    const held = (await new WorkspaceRepository(site.db).all()).find((w) => w.name === 'Held')
+    expect(held?.state).toBe('open')
+    const tried = await run(token, ['workspace', 'publish', 'Held', '--yes'])
+    expect(tried.code, tried.out + tried.err).not.toBe(0)
+    expect(await live()).toBe('Not published')
+    const discarded = await run(site.token, ['workspace', 'discard', 'Held', '--yes'])
+    expect(discarded.code, discarded.err).toBe(0)
+    commit('From CI')
+    const back = await deploy(token)
+    expect(back.code, back.out + back.err).toBe(0)
     expect(await live()).toBe('From CI')
-  }, 60_000)
+  }, 120_000)
 
   test('a person’s is published too, says its change, and is undone by it', async () => {
     commit('By hand')
