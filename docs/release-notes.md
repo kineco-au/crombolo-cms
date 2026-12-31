@@ -147,6 +147,10 @@ point at `docs/stories/`.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
+- **A change that holds a member type or a workflow reaches another site without it (1204).** Before, a page type moved in Main and a member type changed soon after went as one change, which the other site refused whole ("is a member type, which is the site's own setting…"), and later changes of the moved type with it. The member type or workflow is now left out and named, and the rest is taken. A site on this release takes such a change from one on 0.117.0 too. A change of nothing else is taken as done.
+
+  No migration and no new command. *Upgrading:* where a site refused such a change, upgrade the site that refused it and take the change again: `crombolo workspace pull --from <site> --yes` brings what is missing, oldest first.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.

@@ -9,11 +9,12 @@ import type { ChangeBundle } from '@crombolo/transfer'
 import { bringChanges, changesLacked } from '../packages/cli/src/support/bring-changes.ts'
 import type { Io } from '../packages/cli/src/support/site.ts'
 import { jsonOf, type WorkSite } from '../packages/cli/src/support/work-site.ts'
+import { holdsNothingElse, withoutSetInMain } from '../packages/server/src/change-left-out.ts'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN } from './support/harness.ts'
-import { changesOf, closeChanges } from './support/operation-site.ts'
+import { CONFIG, changesOf, closeChanges } from './support/operation-site.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import {
   ACCEPT,
@@ -79,7 +80,7 @@ async function opened(bytes: Uint8Array) {
 }
 
 /** The same change as a site on 0.117.0 sends it: with every file it recorded. */
-async function asBefore(bytes: Uint8Array, path: string, text: string) {
+async function asBefore(bytes: Uint8Array, path: string, { alone = false } = {}) {
   const { change, media } = await opened(bytes)
   const { leftOut: _, ...rest } = change
   const file = {
@@ -87,10 +88,13 @@ async function asBefore(bytes: Uint8Array, path: string, text: string) {
     kind: 'schema',
     class: 'schema',
     before: null,
-    after: text,
+    after: 'export const x = 1\n',
     lastChange: null,
   }
-  return packChange({ ...rest, files: [...rest.files, file] } as ChangeBundle, media)
+  return packChange(
+    { ...rest, files: alone ? [file] : [...rest.files, file] } as ChangeBundle,
+    media,
+  )
 }
 
 async function put(s: OperationsSite, bytes: Uint8Array, query: string): Promise<Answer> {
@@ -136,9 +140,9 @@ const asWorkSite = (s: OperationsSite): WorkSite => {
 
 /** Two sites with a page type `kept`, made in the first and taken by the second. */
 async function pair() {
-  const from = await operationsSite({ writesMain: '1119' })
+  const from = await operationsSite({ writesMain: '1119', config: CONFIG })
   sites.push(from)
-  const to = await beside(() => operationsSite({ writesMain: '1119' }))
+  const to = await beside(() => operationsSite({ writesMain: '1119', config: CONFIG }))
   sites.push(to)
   for (const s of [from, to]) {
     await giveAdminsInstallCode(s.h)
@@ -160,99 +164,114 @@ async function pair() {
 
 const MOVED = 'components/content-types/Shop/kept.type.ts'
 const setMemberType = (s: OperationsSite) => s.ok('POST', '/member-type', memberType('Customer'))
-const setWorkflow = (s: OperationsSite) =>
-  s.ok('PUT', '/crombolo/crombolo/api/approvals/workflows/legal', {
-    workflow: {
-      alias: 'legal',
-      name: 'Legal review',
-      appliesTo: { branches: [], contentTypes: ['kept'] },
-      publishersMaySkip: false,
-      selfApproval: 'allowed',
-      comments: 'optional',
-      unpublish: true,
-      onChange: 'keep',
-      stages: [
-        {
-          alias: 'review',
-          name: 'Review',
-          approvers: ['admin'],
-          required: 'one',
-          next: [],
-          sendBack: 'editor',
-          position: { x: 0, y: 0 },
-        },
-      ],
-    },
+/** Taken once, with no workspace left for it, and held from then. */
+async function takenAsDone(to: OperationsSite, bytes: Uint8Array, path: string) {
+  const { key } = (await opened(bytes)).change
+  const workspaces = async () =>
+    (await to.read<{ items: Array<{ state: string }> }>(WORKSPACES)).items.filter(
+      ({ state }) => state === 'open',
+    ).length
+  const before = await workspaces()
+  const checked = await put(to, bytes, '?check=true')
+  expect(checked).toMatchObject({ status: 200, body: { nothingToDo: true, conflicts: [] } })
+  const staged = await put(to, bytes, '?stage=true')
+  expect(staged, JSON.stringify(staged.body)).toMatchObject({
+    status: 200,
+    body: { workspace: null, nothingToDo: true, conflicts: [], notes: [{ item: path }] },
   })
+  expect(await workspaces()).toBe(before)
+  expect(await new ChangeRepository(to.db).held([key])).toEqual(new Set([key]))
+}
 
+/** Each kind of file set in Main alone, and why it stays there. */
 const BOTH = [
-  ['member type', MEMBER, setMemberType, /is a member type, which is the site's own setting/],
-  ['workflow', WORKFLOW, setWorkflow, /is a workflow, and workflows are set in Main/],
+  ['member type', MEMBER, /is a member type, which is the site's own setting/],
+  ['workflow', WORKFLOW, /is a workflow, and workflows are set in Main/],
 ] as const
 
+test('what is set in Main alone is taken out of a change and named, and nothing else is', () => {
+  const file = (path: string) => ({ path })
+  const change = (files: string[], leftOut?: string[]) =>
+    ({ files: files.map(file), pages: [], ...(leftOut ? { leftOut } : {}) }) as never
+  const PLAIN = 'components/content-types/kept.type.ts'
+  const cases: Array<
+    [files: string[], leftOut: string[] | undefined, stay: string[], said: unknown]
+  > = [
+    [[PLAIN], undefined, [PLAIN], undefined],
+    [[PLAIN], ['routes/a.ts'], [PLAIN], ['routes/a.ts']],
+    [[PLAIN, MEMBER, WORKFLOW], undefined, [PLAIN], [MEMBER, WORKFLOW]],
+    [[MEMBER], [MEMBER, 'routes/a.ts'], [], [MEMBER, 'routes/a.ts']],
+    [['../out.ts'], undefined, ['../out.ts'], undefined],
+  ]
+  for (const [files, leftOut, stay, said] of cases) {
+    const done = withoutSetInMain<{ files: Array<{ path: string }>; leftOut?: string[] }>(
+      change(files, leftOut),
+    )
+    expect(done.files).toEqual(stay.map(file))
+    expect(done.leftOut).toEqual(said as string[])
+  }
+  expect(holdsNothingElse(withoutSetInMain(change([MEMBER])))).toBe(true)
+  expect(holdsNothingElse(withoutSetInMain(change([MEMBER, PLAIN])))).toBe(false)
+  expect(holdsNothingElse(change([], ['routes/a.ts']))).toBe(false)
+})
+
 describe(`a change without what is set in Main alone (${dialectUnderTest}, story 1204)`, () => {
-  for (const [what, path, set, why] of BOTH) {
-    test(`a type moved beside a ${what} arrives, and the ${what} is named as left out`, async () => {
-      const { from, to, type, move, last, has } = await pair()
-      await move()
-      await set(from)
-      const change = await last()
-      const bytes = await given(from, change)
-      const { change: sent } = await opened(bytes)
-      expect(sent.files.map((f) => f.path)).toContain(MOVED)
-      expect(sent.files.map((f) => f.path)).not.toContain(path)
-      expect(sent.leftOut).toEqual([path])
+  test('a type moved beside a member type arrives, the member type is named, and a later change of the type is taken', async () => {
+    const { from, to, type, move, last, has } = await pair()
+    await move()
+    await setMemberType(from)
+    const bytes = await given(from, await last())
+    const { change: sent } = await opened(bytes)
+    const paths = sent.files.map((f) => f.path)
+    expect(paths).toContain(MOVED)
+    expect(paths.filter((path) => path.startsWith('schema/member-types/'))).toEqual([])
+    expect(sent.leftOut).toContain(MEMBER)
 
-      const staged = await put(to, bytes, '?stage=true')
-      expect(staged, JSON.stringify(staged.body)).toMatchObject({
-        status: 200,
-        body: { conflicts: [] },
-      })
-      const note = staged.body.notes?.find((n) => n.item === path)
-      expect(note?.says).toMatch(why)
-      await to.ok('POST', `${WORKSPACES}/${staged.body.workspace}/publish`, { accept: ACCEPT })
-      await closeChanges(to)
-      expect(has(MOVED)).toBe(true)
-      expect(has(path)).toBe(false)
-
-      const now = await from.read<{ properties: unknown[] }>(`/document-type/${type}`)
-      await from.ok('PUT', `/document-type/${type}`, {
-        ...now,
-        properties: [...now.properties, { ...property('later', 'Later'), sortOrder: 9 }],
-      })
-      await applied(to, await given(from, await last()))
-      const there = await to.read<{ properties: Array<{ alias: string }> }>(
-        `/document-type/${type}`,
-      )
-      expect(there.properties.map((p) => p.alias)).toContain('later')
+    const staged = await put(to, bytes, '?stage=true')
+    expect(staged, JSON.stringify(staged.body)).toMatchObject({
+      status: 200,
+      body: { conflicts: [] },
     })
+    expect(staged.body.notes?.find((n) => n.item === MEMBER)?.says).toMatch(BOTH[0][2])
+    await to.ok('POST', `${WORKSPACES}/${staged.body.workspace}/publish`, { accept: ACCEPT })
+    await closeChanges(to)
+    expect(has(MOVED)).toBe(true)
+    expect(has(MEMBER)).toBe(false)
 
-    test(`a change of a ${what} alone is taken as done, with nothing in it`, async () => {
-      const { from, to, last, has } = await pair()
-      await set(from)
-      const change = await last()
-      const bytes = await given(from, change)
-      const { key } = (await opened(bytes)).change
-      const before = (await to.read<{ items: unknown[] }>(WORKSPACES)).items.length
-      const checked = await put(to, bytes, '?check=true')
-      expect(checked).toMatchObject({ status: 200, body: { nothingToDo: true, conflicts: [] } })
-      const staged = await put(to, bytes, '?stage=true')
-      expect(staged, JSON.stringify(staged.body)).toMatchObject({
-        status: 200,
-        body: { workspace: null, nothingToDo: true, conflicts: [], notes: [{ item: path }] },
-      })
-      expect((await to.read<{ items: unknown[] }>(WORKSPACES)).items).toHaveLength(before)
-      expect(await new ChangeRepository(to.db).held([key])).toEqual(new Set([key]))
-      expect(has(path)).toBe(false)
+    const now = await from.read<{ properties: unknown[] }>(`/document-type/${type}`)
+    await from.ok('PUT', `/document-type/${type}`, {
+      ...now,
+      properties: [...now.properties, { ...property('later', 'Later'), sortOrder: 9 }],
     })
+    await applied(to, await given(from, await last()))
+    const there = await to.read<{ properties: Array<{ alias: string }> }>(`/document-type/${type}`)
+    expect(there.properties.map((p) => p.alias)).toContain('later')
+  })
 
+  test('a change of a member type alone is taken as done, with nothing in it', async () => {
+    const { from, to, last, has } = await pair()
+    await setMemberType(from)
+    const bytes = await given(from, await last())
+    expect((await opened(bytes)).change.files).toEqual([])
+    await takenAsDone(to, bytes, MEMBER)
+    expect(has(MEMBER)).toBe(false)
+  })
+
+  for (const [what, path, why] of BOTH) {
     test(`one from 0.117.0 that carries a ${what} is taken without it`, async () => {
       const { from, to, move, last, has } = await pair()
       await move()
-      const bytes = await asBefore(await given(from, await last()), path, 'export const x = 1\n')
-      const done = await applied(to, bytes)
-      expect(done.notes?.map((n) => n.item)).toContain(path)
+      const done = await applied(to, await asBefore(await given(from, await last()), path))
+      expect(done.notes?.find((n) => n.item === path)?.says).toMatch(why)
       expect(has(MOVED)).toBe(true)
+      expect(has(path)).toBe(false)
+    })
+
+    test(`one from 0.117.0 of a ${what} alone is taken as done`, async () => {
+      const { from, to, move, last, has } = await pair()
+      await move()
+      const bytes = await asBefore(await given(from, await last()), path, { alone: true })
+      await takenAsDone(to, bytes, path)
       expect(has(path)).toBe(false)
     })
   }
@@ -262,8 +281,6 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
     await move()
     await setMemberType(from)
     await last()
-    await setWorkflow(from)
-    await last()
     const [here, there] = [asWorkSite(to), asWorkSite(from)]
     const said: string[] = []
     const io = { say: (line: string) => void said.push(line) } as unknown as Io
@@ -272,7 +289,7 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
       conflicts: [],
       stopped: false,
     })
-    for (const path of [MEMBER, WORKFLOW]) expect(said.join('\n')).toContain(`"${path}" is a`)
+    expect(said.join('\n')).toContain(`"${MEMBER}" is a member type`)
     expect(has(MOVED)).toBe(true)
     expect((await changesLacked(here, there)).changes).toEqual([])
   })
@@ -280,7 +297,7 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
   test('a change of another kind no change may carry is still refused whole', async () => {
     const { from, to, move, last, has } = await pair()
     await move()
-    const bytes = await asBefore(await given(from, await last()), '../out.ts', 'x')
+    const bytes = await asBefore(await given(from, await last()), '../out.ts')
     expect(await put(to, bytes, '?stage=true')).toMatchObject({
       status: 400,
       body: { code: 'not-a-change' },

@@ -30,11 +30,25 @@ No operation is added: sending and taking a change are in the pairs and sequence
 
 ## Acceptance criteria
 
-- [ ] A change holding a moved type and a member type is taken by the other site: the move arrives, the member type doesn't, and the answer names it as left out.
-- [ ] The same for a workflow's file.
-- [ ] A change holding only a member type is taken as a change with nothing in it, not refused, and what is answered can be told from a failure.
-- [ ] A bundle from a site on 0.117.0 that carries a member type is taken without it.
-- [ ] A later change to the moved type is taken, where today it is refused.
-- [ ] The commands that bring a change say what was left out.
-- [ ] The tests fail before the change, on SQLite and Postgres; the second site's sequences can change a member type in Main.
-- [ ] The release notes have it, with what a site that was refused such a change should do: take the change again.
+- [x] A change holding a moved type and a member type is taken by the other site: the move arrives, the member type doesn't, and the answer names it as left out.
+- [x] The same for a workflow's file.
+- [x] A change holding only a member type is taken as a change with nothing in it, not refused, and what is answered can be told from a failure.
+- [x] A bundle from a site on 0.117.0 that carries a member type is taken without it.
+- [x] A later change to the moved type is taken, where today it is refused.
+- [x] The commands that bring a change say what was left out.
+- [x] The tests fail before the change, on SQLite and Postgres; the second site's sequences can change a member type in Main.
+- [x] The release notes have it, with what a site that was refused such a change should do: take the change again.
+
+## Implementation
+
+**What the tests showed before the change:** the other site answered 400 `not-a-change`, and nothing arrived. `Member`, the member type every site begins with, was enough: the first move of a type wrote its file into the same change.
+
+- **One rule, both sides:** `withoutSetInMain` (`packages/server/src/change-left-out.ts`) takes out what `changeFileProblem` calls a member type or a workflow, and names each path in the change's `leftOut`. `bundleOf` uses it for every change that is sent, sent back ones included; `unpackChange` for every one received, so one from 0.117.0 is taken too. The receiver says of each why it stays, in `notes`. A dependency on an earlier change that only the left-out file had is not sent.
+- **Nothing else in it:** `?stage=true` takes it as `PUT changes` does: recorded as held, so it is not offered again, with no workspace left behind. It answers 200, `workspace: null`, `nothingToDo: true` and the notes; a failure is 400 or 409 without `nothingToDo`. Staged `into` a workspace that is there already, it joins it as any other change does.
+- **A workflow's file** gets into no change made in the back office, as saving one records nothing. The tests put one in a bundle, as an older site might send it.
+- **`674`'s refusal** of a change that carries a workflow gives way to this: its test in `tests/staged-definitions-refused.test.ts` now has it taken without the workflow.
+- **The commands** needed no change: `workspace pull --from` and `workspace open --from` already print `notes`. There is no `changes pull`: `workspace pull --from` with no workspace named is what brings changes.
+
+No operation is added. The second site's sequences gain `addFieldBesideMemberType`, a member type and a field changed in one change of Main, a kept sequence with it, and the rule in `MAY_DIFFER` that a member type's file may differ where the answer named it.
+
+**Tests:** `tests/change-without-member-types.test.ts`, `tests/second-site.test.ts` (1204), `tests/staged-definitions-refused.test.ts` and the kept sequence, on SQLite and Postgres.
