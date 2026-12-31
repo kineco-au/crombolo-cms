@@ -167,24 +167,23 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
         }),
     },
     'a workflow': {
-      save: (h) =>
-        send(h, 'PUT', `${API}/approvals/workflows/signOff`, {
+      async save(h) {
+        const page = await send(h, 'POST', `${V1}/document`, s.body('document', 'Covered'))
+        const stage = { alias: 'edit', name: 'Edit', approvers: ['editor'], next: [] }
+        await send(h, 'PUT', `${API}/approvals/workflows/signOff`, {
           workflow: {
             alias: 'signOff',
             name: 'Sign off',
-            appliesTo: { branches: [], contentTypes: ['contentPage'] },
+            // One page alone, as those made after it are not to be covered.
+            appliesTo: {
+              branches: [page.headers.get('umb-generated-resource')],
+              contentTypes: [],
+            },
             onChange: 'restart',
-            stages: [
-              {
-                alias: 'edit',
-                name: 'Edit',
-                approvers: ['editor'],
-                next: [],
-                position: { x: 0, y: 0 },
-              },
-            ],
+            stages: [{ ...stage, position: { x: 0, y: 0 } }],
           },
-        }),
+        })
+      },
     },
     'a page type put in a folder, after another save': {
       async save(h) {
