@@ -247,6 +247,23 @@ describe(`a draft in Main at the upgrade (${dialectUnderTest}, story 1121)`, () 
     expect(await moved(db)).toEqual([])
   })
 
+  test('that a time in Main waits on is left with its time', async () => {
+    const { s, page, db } = await drafted()
+    const [before, draft] = [await live(db, page), await says(db, page)]
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/document/${page}/publish`, {
+        publishSchedules: [
+          { culture: null, schedule: { publishTime: new Date(Date.now() + 30 * HOUR) } },
+        ],
+      }),
+    )
+    expect(await draftsToMove(db)).toEqual({ drafts: 0, workspaces: 0 })
+    expect(await settle(s.admin)).toEqual({ moved: 0, same: 0, workspaces: [], left: [] })
+    expect(await says(db, page)).toBe(draft as string)
+    expect(await live(db, page)).toEqual(before)
+    expect(await moved(db)).toEqual([])
+  })
+
   test('of someone no longer there goes to an administrator, saying whose it was', async () => {
     const { s, page, db } = await drafted()
     const about = await s.page('note', 'About')

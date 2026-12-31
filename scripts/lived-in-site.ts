@@ -262,16 +262,15 @@ export async function leaveDrafts(release: Release, server: Node): Promise<void>
       key: string
     }
     const call = await administrator(server.url, PASSWORD, email)
-    const { values, variants, template } = (await (
-      await answered(await call(`${api}/document/${key}`), 200)
-    ).json()) as {
+    const read = await answered(await call(`${api}/document/${key}`), 200)
+    const { values, variants, template } = (await read.json()) as {
       values: Array<{ alias: string }>
       variants: Array<{ culture: string | null; segment: string | null; name: string }>
       template: unknown
     }
     const saved = await call(`${api}/document/${key}`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'if-match': read.headers.get('etag') ?? '' },
       body: JSON.stringify({
         template,
         values: values.map((one) =>
@@ -281,7 +280,7 @@ export async function leaveDrafts(release: Release, server: Node): Promise<void>
       }),
     })
     await answered(saved, 200)
-    if (leaves) await release.crombolo('users', 'remove', email)
+    if (leaves) await release.crombolo('users', 'disable', email)
   }
 }
 
