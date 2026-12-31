@@ -16,7 +16,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, posix, relative, sep } from 'node:path'
 import { isPublicFileKey } from '@crombolo/core'
 import {
   type Db,
@@ -27,6 +27,7 @@ import {
   UnfinishedWorkRepository,
 } from '@crombolo/data'
 import { isNeverCode } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import {
@@ -133,6 +134,7 @@ export function prepareFiles(
     }
   }
   try {
+    noteFolders(dirs, files)
     return { files: files.map(prepare), remove }
   } catch (error) {
     remove()
@@ -149,6 +151,43 @@ interface Found extends PreparedName {
   target: string
 }
 
+/** Folders every site's code is in; what else one holds may be large, so none of it is looked through. */
+const CODE_FOLDERS = ['routes', 'jobs', 'middleware', 'handlers']
+
+const foldersFile = (site: string) => join(site, '.crombolo', 'prepared-in.json')
+
+/** The other folders of the site's code a publish has prepared files in, by path in the site. */
+export function foldersPrepared(site: string): string[] {
+  try {
+    const said: unknown = JSON.parse(readFileSync(foldersFile(site), 'utf8'))
+    return Array.isArray(said) ? said.filter((one): one is string => typeof one === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Notes where these go before the first is written, so that a start looks there and nowhere else. */
+function noteFolders(dirs: FilesDirs, files: readonly FileChange[]): void {
+  const site = publishedRoots(dirs).find(({ prefix }) => prefix === 'site/')?.dir
+  if (!site) return
+  const known = foldersPrepared(site)
+  const more = files.flatMap(({ key, before, after }) => {
+    const folder = key.startsWith('site/') ? posix.dirname(key.slice('site/'.length)) : '.'
+    return before === after || folder === '.' || CODE_FOLDERS.includes(folder.split('/')[0] ?? '')
+      ? []
+      : [folder]
+  })
+  const all = [...new Set([...known, ...more])].sort()
+  if (all.length === known.length) return
+  const file = foldersFile(site)
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileAtomic(file, JSON.stringify(all))
+  } catch (error) {
+    throw new NotPrepared(file, error)
+  }
+}
+
 /** Every prepared file in the folders a publish writes in. */
 function preparedIn(dirs: FilesDirs): Found[] {
   const out: Found[] = []
@@ -158,10 +197,11 @@ function preparedIn(dirs: FilesDirs): Found[] {
   const passed = (at: string) =>
     roots.some(({ dir }) => dir === at) ||
     (site !== undefined && at.startsWith(site) && isNeverCode(relative(site, at)))
-  const walk = (at: string, prefix: string) => {
+  const walk = (at: string, prefix: string, deep = true) => {
     if (!existsSync(at)) return
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       if (entry.isDirectory()) {
+        if (!deep) continue
         const folder = join(at, entry.name)
         const key = `${prefix}${entry.name}/`
         if ((entry.name.startsWith('.') && key !== WELL_KNOWN) || entry.name === 'node_modules')
@@ -179,7 +219,15 @@ function preparedIn(dirs: FilesDirs): Found[] {
         })
     }
   }
-  for (const { prefix, dir } of roots) walk(dir, prefix)
+  for (const { prefix, dir } of roots) walk(dir, prefix, prefix !== 'site/')
+  if (site) {
+    for (const name of CODE_FOLDERS) walk(join(site, name), `site/${name}/`)
+    for (const folder of foldersPrepared(site)) {
+      const at = join(site, folder)
+      if (folder.split('/').includes('..') || passed(at)) continue
+      walk(at, `site/${folder}/`, false)
+    }
+  }
   return out
 }
 

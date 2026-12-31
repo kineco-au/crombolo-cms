@@ -7,7 +7,12 @@ import { join } from 'node:path'
 import { type Db, fileHash, SiteFileRepository } from '@crombolo/data'
 import { noteWork } from '../packages/server/src/journal.ts'
 import { type FileChange, MAIN_FILES, putFiles } from '../packages/server/src/main-files.ts'
-import { endPrepared, NotPrepared, prepareFiles } from '../packages/server/src/prepared-files.ts'
+import {
+  endPrepared,
+  foldersPrepared,
+  NotPrepared,
+  prepareFiles,
+} from '../packages/server/src/prepared-files.ts'
 import {
   hashStart,
   isPreparedPath,
@@ -160,10 +165,13 @@ describe(`a start ends what no note names (${dialectUnderTest})`, () => {
     const s = site({ ...SITE, 'src/words/a.ts': 'was' })
     const change = { before: 'was', after: 'is' }
     prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...change }], id)
-    writeFiles(s.root, { 'node_modules/one/.x.new': 'kept' })
-    expect(s.all().filter(isPreparedPath)).toHaveLength(1)
+    // Looked for only where a publish said it would write: a site's folder can hold a great many files.
+    const elsewhere = preparedName({ name: 'b.ts', id, made: 0, before: 'none', as: 'new' })
+    writeFiles(s.root, { 'node_modules/one/.x.new': 'kept', [`large/${elsewhere}`]: 'kept' })
+    expect(foldersPrepared(s.root)).toEqual(['src/words'])
+    expect(s.all().filter(isPreparedPath)).toHaveLength(2)
     await endPrepared(db, s.dirs)
-    expect(s.all()).toEqual(['.x.new', 'a.css', 'a.ts', 'c.css', 'domains.ts'])
+    expect(s.all()).toEqual([elsewhere, '.x.new', 'a.css', 'a.ts', 'c.css', 'domains.ts'])
     expect(s.text('src/words/a.ts')).toBe('was')
   })
 

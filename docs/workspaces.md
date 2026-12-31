@@ -2029,6 +2029,7 @@ several together, and a change undone:
 
 1. **Before the commit** each file that changes is written beside its place, as `.<name>.<id>….new`, and one that is to go gets an empty `.<name>.<id>….gone`
    (`prepared-files.ts`). The site, its list of files and `crombolo dev` leave such names out.
+   Where one goes in another folder of the site's code than `routes/`, `jobs/`, `middleware/` and `handlers/`, `.crombolo/prepared-in.json` says which first: a start looks there and not through the whole of the site's folder.
 2. **In the transaction** goes a note in the journal (`unfinished_work`): each file with its text before and after
    ([architecture.md](architecture.md), "Work that writes the database and files").
 3. **After the commit,** still under the schema lock, each file is renamed into place, and then what follows is done: the schema store, the other servers told, open workspaces told of a conflict.

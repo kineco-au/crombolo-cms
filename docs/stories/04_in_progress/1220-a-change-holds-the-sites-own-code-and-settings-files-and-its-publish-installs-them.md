@@ -132,6 +132,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - **A deploy** is told by the site that its packages aren't installed (`notInstalled`), and ends without restarting it.
 - **All the code a package carries** is decided in `held-code.ts`: whatever isn't barred by `isNeverCode`, for what comes in a package; the site's fixed names and what its `crombolo.code` names, for one put in by hand.
 - **Files edited on disk** are still listed nowhere, as planned.
+- **What a start looks through.** For a stopped publish's files, the four folders and those `.crombolo/prepared-in.json` names. As first built it looked through all of the site's folder, which took a start two to four seconds in this repository.
 - **A change from another site that takes a start-up file away** took it as nothing to do: a workspace was thought to have no such file. It is read from Main now (`change-transfer.ts`).
 - **A package kept in the site** (`bundles/*.tgz`, named with `file:`) isn't text, so no change holds it yet. Where `package.json` names one the site doesn't have, the trial refuses the publish, a deploy's too, until `1259` holds such files. In 0.117.0 the deploy wrote it.
 - **`node_modules`** keeps what nothing asks for any more after an undo, as `bun install` leaves it.
