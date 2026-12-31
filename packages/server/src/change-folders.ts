@@ -94,7 +94,9 @@ export async function foldersStaged(
     })
   }
   const foldersBinned = (workspace.stagedChanges ?? []).flatMap(({ foldersBinned = [] }) =>
-    foldersBinned.map((folder): ChangeFolder => ({ ...folder, kind: 'element' })),
+    foldersBinned.map(
+      ({ key, name, parentKey }): ChangeFolder => ({ key, kind: 'element', name, parentKey }),
+    ),
   )
   return { foldersBinned, foldersRestored: outermostFirst(foldersRestored) }
 }
@@ -119,11 +121,17 @@ interface Saying {
   note: (item: string, says: string) => void
 }
 
-/** Stages those it took out of the bin, before what was in them. */
+type Binned = NonNullable<StagedChange['foldersBinned']>
+
+/**
+ * Stages those it took out of the bin, before what was in them. `earlier` are those that changes
+ * staged before it put there: what went with one stays with it.
+ */
 export async function stageFoldersOut(
   db: Db,
   workspace: Workspace,
   change: ChangeBundle,
+  earlier: Readonly<Binned>,
   { conflict, note }: Saying,
 ): Promise<void> {
   const nodes = new NodeRepository(db)
@@ -135,6 +143,10 @@ export async function stageFoldersOut(
     )
   }
   for (const { key, name, parentKey } of change.foldersRestored ?? []) {
+    for (const item of earlier.flatMap((one) => (one.key === key ? (one.items ?? []) : []))) {
+      const held = await nodes.byKey(item)
+      if (held) await workspaces.takeOut(workspace.id, held.id, ['trash'])
+    }
     const node = await nodes.byKey(key)
     if (node?.objectType !== ObjectTypes.ElementContainer || !node.trashed) continue
     if (await out(node.path)) continue
@@ -165,7 +177,7 @@ export async function stageFoldersIn(
   workspace: Workspace,
   change: ChangeBundle,
   { note, filed }: Pick<Saying, 'note'> & { filed: NonNullable<StagedChange['filed']> },
-): Promise<NonNullable<StagedChange['foldersBinned']>> {
+): Promise<Binned> {
   const nodes = new NodeRepository(db)
   const remade = new Set(filed.flatMap(({ folders }) => folders.map(({ key }) => key)))
   for (const { key, name } of change.foldersRestored ?? [])
@@ -174,12 +186,18 @@ export async function stageFoldersIn(
   const binned = change.foldersBinned ?? []
   if (binned.length === 0) return []
   const workspaces = new WorkspaceRepository(db)
-  const keep: NonNullable<StagedChange['foldersBinned']> = []
+  const keep: Binned = []
+  const itemsOf = (key: string) =>
+    change.pages.flatMap((page) =>
+      page.action === 'delete' && page.parentKey && normaliseUuid(page.parentKey) === key
+        ? [normaliseUuid(page.key)]
+        : [],
+    )
   for (const { key, name, parentKey } of binned) {
     const node = await nodes.byKey(key)
     if (node?.objectType !== ObjectTypes.ElementContainer) continue
     if (node.trashed) await workspaces.takeOut(workspace.id, node.id, ['move'])
-    else keep.push({ key, name, parentKey })
+    else keep.push({ key, name, parentKey, items: itemsOf(normaliseUuid(key)) })
   }
   const leaving = (await workspaces.pending(workspace.id)).flatMap((p) =>
     p.key && ['trash', 'delete', 'move'].includes(p.kind) ? [normaliseUuid(p.key)] : [],

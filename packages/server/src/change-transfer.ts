@@ -3013,7 +3013,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const noteOf = (item: string, says: string) =>
         void liveNotes.push({ change: change.key, item, says: `"${named}": ${says}` })
-      await stageFoldersOut(db, workspace, change, { conflict, note: noteOf })
+      const binnedBefore = [
+        ...(workspace.stagedChanges ?? []).flatMap((c) => c.foldersBinned ?? []),
+        ...[...foldersOf.values()].flat(),
+      ]
+      await stageFoldersOut(db, workspace, change, binnedBefore, { conflict, note: noteOf })
       const job = stagingJob(workspace, change, madeHere, principal, linked)
       const ordered =
         change.kind === 'site'

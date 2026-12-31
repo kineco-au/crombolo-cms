@@ -844,7 +844,7 @@ is gone, is in the way. The folder is Main's, so such a change is reverted in Ma
 - **With something else in it there,** a folder stays, and is named: in `notes` as the change is staged, and in `warnings` by the publish.
 - **Taken out:** the folder comes out of the bin with the workspace, with what is in it there. One whose parent isn't there goes at the top, and one whose parent is in the bin is a conflict. One that isn't there at all is made again only for the items the change says are in it (`folders`),
   and is otherwise named in `notes`.
-- **Several staged together:** a folder that one bins and a later one takes out stays where it is.
+- **Several staged together:** a folder that one bins and a later one takes out stays where it is, with what went with it.
 - A change from a release before 0.118.0 is read as it is now from what it recorded. A site of an earlier release ignores both fields: it bins the items and leaves the folder.
 
 ### Who may revert (story 833)

@@ -144,7 +144,13 @@ export interface StagedChange {
     folders: Array<{ key: string; name: string; here?: true }>
   }>
   /** Story 1078: the Library folders it puts in the recycle bin, once what it bins of them is there. */
-  foldersBinned?: Array<{ key: string; name: string; parentKey: string | null }>
+  foldersBinned?: Array<{
+    key: string
+    name: string
+    parentKey: string | null
+    /** What the same change binned out of it, which stays with it where a later one takes it out. */
+    items?: string[]
+  }>
   /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
   drafts?: StagedDraft[]
   schedules?: Array<{
