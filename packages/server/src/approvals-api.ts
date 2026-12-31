@@ -24,6 +24,7 @@ import {
   syncWorkflows,
   UserGroupRepository,
   updateSchemaStateHash,
+  type WorkflowSyncReport,
   type Workspace,
   WorkspaceRepository,
   WorkspaceRequestRepository,
@@ -47,11 +48,14 @@ import {
   workflowTextsAhead,
   workflowVersion,
 } from '@crombolo/schema'
+import { oneAtATime } from './adapters/change-recording.ts'
+import { componentsDirOf, type SchemaFiles, savedWhole } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderOf, foldersIn, foldersOnDisk, nameFolder } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
-import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
+import { type DefinitionDirs, inCopy } from './synced-save.ts'
+import { type ChangeWorkflows, createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
 import { losingAsked } from './workspace-loss-pages.ts'
 import { withLosses } from './workspace-losses.ts'
 import {
@@ -65,16 +69,12 @@ export interface ApprovalsApiContext {
   db: Db
   approvals: Approvals
   principal: Principal
-  schemaDir: string
-  /** Where workflows are kept, in `workflows/` (story 527). */
-  componentsDir: string
+  /** Main's definitions, with its workflows in `components/workflows/` (stories 527 and 674). */
+  files: SchemaFiles
   /** The site's code is locked, so no workflow is changed, in Main or a workspace (story 527). */
   codeLocked?: boolean
   /** False on a deployed node with no schema store: a save would not last. */
   writable: boolean
-  onChanged?: () => Promise<void>
-  /** Story 392: `schemaDir` is a workspace's copy, so nothing is synced from it. */
-  inWorkspace?: boolean
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
   /** Story 666: workspaces sent for approval, where workspaces are on. */
@@ -89,8 +89,28 @@ const json = (body: unknown, status = 200) => Response.json(body, { status })
 const inProgressOf = async (ctx: ApprovalsApiContext): Promise<InProgress[]> =>
   ctx.workspaceRequests ? ctx.workspaceRequests.inProgress(ctx.principal) : []
 
-/** The workflows in `components/workflows/`, synced into the database: what the gate reads. */
-export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir?: string) {
+/**
+ * Main's workflows changed in a copy of its files, level with Settings (story 1228), and synced
+ * into the database, which is what the gate reads: all of it or none (story 1097).
+ */
+export const changeWorkflows =
+  (db: Db, files: SchemaFiles): ChangeWorkflows =>
+  async (edit, kept) => {
+    let report: WorkflowSyncReport | undefined
+    const done = await savedWhole(db, files, async (tx, on) => {
+      const { schemaDir, componentsDir = '' } = on ?? files
+      await bringWorkflowsLevel(tx, schemaDir, componentsDir)
+      await edit({ schemaDir, componentsDir })
+      report = await syncWorkflowFiles(tx, schemaDir, componentsDir)
+      await kept?.(tx)
+      return { ok: true as const }
+    })
+    if (!done.ok) throw new ApprovalRefused(done.reason, 409)
+    return report as WorkflowSyncReport
+  }
+
+/** The workflows in `components/workflows/`, synced into the database. */
+async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir: string) {
   const load = () => loadSchemaDirectory(schemaDir, { componentsDir }).set
   const before = (await readAllWorkflows(db)).map((stored) => stored.workflow)
   const report = await syncWorkflows(
@@ -126,17 +146,13 @@ export const onlyWorkflowsChanged = (
 /** Story 687: turning workflows off and on, over Main's files and requests. */
 export function workflowsSwitchFor(place: {
   db: Db
-  schemaDir: string
-  componentsDir: string
+  files: SchemaFiles
   codeLocked?: boolean
   writable: boolean
   requests?: () => WorkspaceRequests | undefined
-  onChanged?: () => Promise<void>
 }) {
   return createWorkflowsSwitch({
     db: place.db,
-    schemaDir: place.schemaDir,
-    componentsDir: place.componentsDir,
     readOnly: () =>
       place.codeLocked
         ? READ_ONLY_WORDS.locked
@@ -144,21 +160,17 @@ export function workflowsSwitchFor(place: {
           ? READ_ONLY_WORDS.site
           : undefined,
     requests: place.requests,
-    level: () => bringWorkflowsLevel(place.db, place.schemaDir, place.componentsDir),
-    sync: () => syncWorkflowFiles(place.db, place.schemaDir, place.componentsDir),
-    onChanged: place.onChanged,
+    change: changeWorkflows(place.db, place.files),
   })
 }
 
 const switchOf = (ctx: ApprovalsApiContext) =>
   workflowsSwitchFor({
     db: ctx.db,
-    schemaDir: ctx.schemaDir,
-    componentsDir: ctx.componentsDir,
+    files: ctx.files,
     codeLocked: ctx.codeLocked,
     writable: ctx.writable,
     requests: () => ctx.workspaceRequests,
-    onChanged: ctx.onChanged,
   })
 
 /** Story 687: what turning off asks, from a request's body. */
@@ -204,20 +216,26 @@ async function onSwitch(request: Request, ctx: ApprovalsApiContext, alias?: stri
   }
 }
 
-/** The site's definitions as the context has them. */
-const loadedOf = (ctx: ApprovalsApiContext) =>
-  loadSchemaDirectory(ctx.schemaDir, { componentsDir: ctx.componentsDir })
-
-/** Main's workflows synced from its files; a workspace's wait for its merge. */
-const syncedFrom = (ctx: ApprovalsApiContext) =>
-  ctx.inWorkspace
-    ? Promise.resolve(null)
-    : syncWorkflowFiles(ctx.db, ctx.schemaDir, ctx.componentsDir)
+/** The site's definitions, and where they are. */
+const placeOf = ({ files }: ApprovalsApiContext): DefinitionDirs => ({
+  schemaDir: files.schemaDir,
+  componentsDir: componentsDirOf(files),
+})
+const loadedOf = (ctx: ApprovalsApiContext) => {
+  const { schemaDir, componentsDir } = placeOf(ctx)
+  return loadSchemaDirectory(schemaDir, { componentsDir })
+}
 
 /** Story 1228: the other workflows' files as Settings has them, before one is changed. */
 const levelFor = async (ctx: ApprovalsApiContext) => {
-  if (!ctx.inWorkspace && !readOnlyBecause(ctx))
-    await bringWorkflowsLevel(ctx.db, ctx.schemaDir, ctx.componentsDir)
+  if (readOnlyBecause(ctx)) return
+  const { componentsDir } = placeOf(ctx)
+  if ((await workflowTextsAhead(ctx.db, loadedOf(ctx), componentsDir)).length === 0) return
+  const done = await savedWhole(ctx.db, ctx.files, async (tx, on = ctx.files) => {
+    await bringWorkflowsLevel(tx, on.schemaDir, componentsDirOf(on))
+    return { ok: true as const }
+  })
+  if (!done.ok) throw new ApprovalRefused(done.reason, 409)
 }
 
 /** Reading workflows, in Settings (story 674). Deciding on a page is separate. */
@@ -414,21 +432,18 @@ export const approvalsRoutes = routeTable<Call>([
     if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
     const loaded = loadedOf(ctx)
     const folderIn = (file: string | undefined) =>
-      file ? folderOf(ctx.componentsDir, 'workflows', file) : ''
+      file ? folderOf(placeOf(ctx).componentsDir, 'workflows', file) : ''
     // Story 693: how many workspaces each holds, for administrators only.
     const held = ctx.principal.isAdmin ? await inProgressOf(ctx) : undefined
     const count = (alias: string) =>
       held ? { inProgress: held.filter((w) => w.workflow.alias === alias).length } : {}
     return json({
-      items: (ctx.inWorkspace
-        ? (loaded.set.workflows ?? [])
-        : (await readAllWorkflows(ctx.db)).map((s) => s.workflow)
-      ).map((workflow) => ({
+      items: (await readAllWorkflows(ctx.db)).map(({ workflow }) => ({
         ...workflow,
         folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
         ...count(workflow.alias),
       })),
-      folders: foldersIn(ctx.componentsDir, 'workflows'),
+      folders: foldersIn(placeOf(ctx).componentsDir, 'workflows'),
       readOnlyBecause: readOnlyBecause(ctx),
       editable: readOnlyBecause(ctx) === null,
       // Story 687: the switch for the whole site, and whether this person may turn it.
@@ -497,26 +512,38 @@ async function designWorkflow(
   alias: string,
   preview: boolean,
 ): Promise<Response | undefined> {
-  const { principal } = ctx
-  if (!mayReadWorkflows(principal)) return mayNotRead()
-  if (!preview && request.method !== 'GET') await levelFor(ctx)
+  if (!mayReadWorkflows(ctx.principal)) return mayNotRead()
+  if (!['DELETE', 'PUT', 'POST'].includes(request.method)) return undefined
+  const asked = (await bodyOf(request)) ?? {}
+  const design = () => designed(ctx, request.method, alias, asked, preview)
+  return preview ? design() : oneAtATime(ctx.db, design)
+}
+
+async function designed(
+  ctx: ApprovalsApiContext,
+  method: string,
+  alias: string,
+  b: Record<string, unknown>,
+  preview: boolean,
+): Promise<Response> {
+  if (!preview) await levelFor(ctx)
+  const { componentsDir } = placeOf(ctx)
   const here = loadedOf(ctx).files.get(`workflow:${alias}`)
-  const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
-  if (request.method === 'DELETE') {
+  const file = here ?? join(componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
+  if (method === 'DELETE') {
     if (preview) return json({ ok: true, affected: await removalPreview(ctx, alias) })
     if (readOnlyBecause(ctx)) return readOnly(ctx)
     if (!existsSync(file)) return json({ ok: false, message: 'There is no such workflow.' }, 404)
-    const asked = await bodyOf(request)
-    const accepted = Array.isArray(asked.accept) ? asked.accept.map(String) : []
+    const accepted = Array.isArray(b.accept) ? b.accept.map(String) : []
     const findings = await removalFindings(ctx, alias, accepted)
     if (findings.length > 0)
       return json({ ok: false, message: findings.map((f) => f.says).join(' '), findings }, 409)
-    rmSync(file)
-    await ctx.onChanged?.()
-    return json({ ok: true, report: await syncedFrom(ctx) })
+    const report = await changeWorkflows(
+      ctx.db,
+      ctx.files,
+    )((copy) => rmSync(inCopy(placeOf(ctx), copy, file), { force: true }))
+    return json({ ok: true, report })
   }
-  if (request.method !== 'PUT' && request.method !== 'POST') return undefined
-  const b = (await bodyOf(request)) ?? {}
   const given = b.workflow as SchemaWorkflow
   if (typeof given?.alias !== 'string' || !isExportName(given.alias))
     return json(
@@ -528,12 +555,12 @@ async function designWorkflow(
     )
   const loaded = loadedOf(ctx)
   // It stays in its folder (story 289); a new one goes in the folder it was made in.
-  const root = join(ctx.componentsDir, WORKFLOWS_DIR)
+  const root = join(componentsDir, WORKFLOWS_DIR)
   const named = nameFolder(here ? '' : (b.folder ?? ''), foldersOnDisk(root))
   if (!named.ok) return json({ ok: false, message: named.message }, 400)
   const dir = here ? dirname(here) : join(root, named.path)
   const target = join(dir, `${given.alias}.ts`)
-  const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
+  const shown = `components/${relative(componentsDir, target).split(sep).join('/')}`
   const lacks = workflowPartProblems(given, shown)
   if (lacks.length > 0)
     return json({ ok: false, message: problemsSaid(lacks), problems: lacks }, 400)
@@ -576,23 +603,28 @@ async function designWorkflow(
   const affected = await changePreview(ctx, workflow)
   if (preview) return json({ ok: true, affected })
   if (readOnlyBecause(ctx)) return readOnly(ctx)
-  mkdirSync(dir, { recursive: true })
-  // A renamed workflow leaves its old file behind otherwise.
-  if (existsSync(file) && file !== target) rmSync(file)
-  writeFileSync(target, text, 'utf8')
-  await ctx.onChanged?.()
-  return json({ ok: true, affected, report: await syncedFrom(ctx) })
+  const report = await changeWorkflows(
+    ctx.db,
+    ctx.files,
+  )((copy) => {
+    const at = (path: string) => inCopy(placeOf(ctx), copy, path)
+    mkdirSync(at(dir), { recursive: true })
+    // A renamed workflow leaves its old file behind otherwise.
+    if (file !== target) rmSync(at(file), { force: true })
+    writeFileSync(at(target), text, 'utf8')
+  })
+  return json({ ok: true, affected, report })
 }
 
 /** A workflow's file, as Settings has it where the site runs on older ones (story 1228). */
 async function sourceInSettings(ctx: ApprovalsApiContext, alias: string) {
   const loaded = loadedOf(ctx)
-  const found = ctx.inWorkspace
-    ? undefined
-    : (await workflowTextsAhead(ctx.db, loaded, ctx.componentsDir)).find((w) => w.alias === alias)
-  if (!found) return definitionSource(ctx.schemaDir, loaded, `workflow:${alias}`)
+  const { schemaDir, componentsDir } = placeOf(ctx)
+  const ahead = await workflowTextsAhead(ctx.db, loaded, componentsDir)
+  const found = ahead.find((w) => w.alias === alias)
+  if (!found) return definitionSource(schemaDir, loaded, `workflow:${alias}`)
   if (found.text === null) return undefined
-  const path = relative(dirname(ctx.schemaDir), found.file).replaceAll('\\', '/')
+  const path = relative(dirname(schemaDir), found.file).replaceAll('\\', '/')
   return { path, language: 'typescript' as const, content: found.text }
 }
 
@@ -603,29 +635,23 @@ async function workflowSource(
   request: Request,
 ): Promise<Response | undefined> {
   const key = `workflow:${alias}`
-  if (request.method === 'PUT') await levelFor(ctx)
   const source = await sourceInSettings(ctx, alias)
   if (!source) return json({ ok: false, message: 'There is no such workflow.' }, 404)
-  const editable = readOnlyBecause(ctx) === null && !ctx.inWorkspace
+  const editable = readOnlyBecause(ctx) === null
   if (request.method === 'GET') return json({ ok: true, source, editable })
   if (request.method !== 'PUT') return undefined
   if (!editable) return json({ ok: false, message: 'This workflow cannot be changed here.' }, 403)
   const { content } = (await request.json().catch(() => ({}))) as { content?: unknown }
   const saved = await saveDefinitionSource({
-    schemaDir: ctx.schemaDir,
     key,
     content,
-    load: () => loadedOf(ctx),
     check: async (loaded) => {
       const workflow = (loaded.set.workflows ?? []).find((w) => w.alias === alias)
       const groups = new Set((await new UserGroupRepository(ctx.db).all()).map((g) => g.alias))
       const unknown = workflow?.stages.flatMap((s) => s.approvers).find((a) => !groups.has(a))
       return unknown ? `There is no user group "${unknown}".` : undefined
     },
-    apply: async () => {
-      await ctx.onChanged?.()
-      await syncedFrom(ctx)
-    },
+    change: changeWorkflows(ctx.db, ctx.files),
     db: ctx.db,
   })
   return saved.ok

@@ -530,6 +530,7 @@ import {
   restartField,
   StagingUnavailable,
 } from './staging-unavailable.ts'
+import { savedSynced, wasTaken } from './synced-save.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -6876,15 +6877,18 @@ export async function createServer(
                 : 'code',
           inWorkspace: Boolean(named),
           workspaceOnly: config.mainWorkspaceOnly === true,
-          apply: async () => {
-            const result = await importSchema(db, config, schema, { materialise: false })
-            const report = result.report
-            if (report) await afterSync(report)
-            return {
-              applied: report?.action === 'applied' || report?.action === 'skipped-same',
-              reason: report?.reason,
-              problems: report?.problems ?? [],
-            }
+          apply: async (change) => {
+            const saved = await savedSynced(
+              db,
+              config,
+              { nodeId: schema.nodeId, state: schema.nodeState },
+              { ...change, redirects: true },
+            )
+            if ('failure' in saved)
+              return { applied: false, reason: saved.failure.reason, problems: [] }
+            const { report } = saved
+            await afterSync(report)
+            return { applied: wasTaken(report), reason: report.reason, problems: report.problems }
           },
           by: principal.id,
         })
@@ -8527,7 +8531,7 @@ export async function createServer(
                   changed: () => workspaceMiddleware.follow(workspace),
                 }
               : {
-                  files: mainMiddlewareFiles(db, config.componentsDir, principal.id),
+                  files: mainMiddlewareFiles(db, config, principal.id),
                   tried: core.tryMiddleware,
                   changed: middlewareTrial.changed,
                 }),
@@ -8974,15 +8978,14 @@ export async function createServer(
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined
       if (!approvals) return new Response('Not Found', { status: 404 })
-      const approvalsIn = async (place: SchemaPlace) =>
+      // Story 674: workflows are set in Main whatever workspace the request names.
+      const response =
         (await handleApprovalsApi(request, rest, {
           db,
           approvals,
           principal,
-          schemaDir: place.schemaDir,
-          componentsDir: place.componentsDir,
-          writable: place.writable,
-          inWorkspace: place.inWorkspace,
+          files: schemaFiles(config),
+          writable: mayWriteDefinitions(config),
           codeLocked: contentFilesLocked(config),
           gate: pluginGate,
           workspaceRequests: workspacesApi.requests,
@@ -8990,20 +8993,7 @@ export async function createServer(
             contentLocked(config) && !workspace.stagedChanges
               ? lockedRefusal(config.contentEditedAt ?? null)
               : undefined,
-          onChanged:
-            config.schemaStore && !place.inWorkspace
-              ? async () => {
-                  await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-                }
-              : undefined,
         })) ?? new Response('Not Found', { status: 404 })
-      // Story 674: workflows are set in Main whatever workspace the request names.
-      const response = await approvalsIn({
-        schemaDir: config.schemaDir,
-        componentsDir: config.componentsDir,
-        writable: mayWriteDefinitions(config),
-        inWorkspace: false,
-      })
       if (response.status !== 404) {
         if (request.method !== 'GET')
           log.info('{user} {verb} on approvals: {status}', {

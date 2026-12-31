@@ -29,6 +29,7 @@ import type { TypeTemplateFiles } from './adapters/type-templates.ts'
 import { compileFailure } from './adapters/workspace-file-port.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
+import { type DefinitionDirs, inCopy, NotTaken } from './synced-save.ts'
 
 export interface TypeFilesOptions {
   db: Db
@@ -45,8 +46,11 @@ export interface TypeFilesOptions {
   workspace?: WorkspaceScope | undefined
   /** Story 906: whether Main takes changes only from a workspace, so a source is read-only here too. */
   workspaceOnly?: boolean
-  /** Applies the files to the database; a refusal is answered with what stopped it. */
-  apply: () => Promise<{ applied: boolean; reason?: string; problems: SchemaProblem[] }>
+  /** Changes the files in a copy, which the database takes or refuses; `kept` runs as it does. */
+  apply: (change: {
+    edit(copy: DefinitionDirs): Promise<void>
+    kept(tx: Db): Promise<unknown>
+  }) => Promise<{ applied: boolean; reason?: string; problems: SchemaProblem[] }>
   by?: string
 }
 
@@ -69,7 +73,7 @@ const refused = (status: FileRefusal['status'], message: string, line?: number):
 
 const posix = (path: string) => path.split(sep).join('/')
 
-function loaded(options: TypeFilesOptions): LoadedSchema {
+function loaded(options: DefinitionDirs): LoadedSchema {
   return loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
 }
 
@@ -324,7 +328,7 @@ export async function saveTypeTemplate(
 
 /**
  * Saves the file a type is defined in. It must still read, still define this type,
- * and the database must take it; otherwise the file is put back as it was and the
+ * and the database must take it; otherwise nothing is changed and the
  * save is refused, with the line where there is one.
  */
 export async function saveTypeSource(
@@ -340,42 +344,47 @@ export async function saveTypeSource(
   if (!type) return refused(404, 'There is no such type.')
   const file = loaded(options).files.get(type.fileKey)
   if (!file || !existsSync(file)) return refused(404, 'This type is not kept in a file.')
-  const before = readFileSync(file, 'utf8')
-  if (before === content) return { ok: true }
-  const said = (p: SchemaProblem) => `${p.file}|${p.path}|${p.message}`
-  const already = new Set(loaded(options).problems.map(said))
+  if (readFileSync(file, 'utf8') === content) return { ok: true }
   const shown = shownPath(options, file)
-  const putBack = (refusal: FileRefusal) => {
-    writeFileSync(file, before)
-    return refusal
-  }
-  const writes = [{ path: shown, before, after: content }]
-  await sensitiveFieldsAsked(
-    options.db,
-    { siteDir: dirname(options.schemaDir), ...options },
-    writes,
-  )
-  await filesInTheWay(options.db, writes)
-  writeFileSync(file, content)
-  const after = loaded(options)
-  const fresh = after.problems.filter((p) => !already.has(said(p)))
-  const problem = fresh.find((p) => p.file === shown || shown.startsWith(`${p.file}.`)) ?? fresh[0]
-  if (problem) return putBack(refused(400, problem.message, problem.line))
-  if (after.files.get(type.fileKey) !== file)
-    return putBack(
-      refused(400, `This file no longer defines "${type.alias}": an alias is changed in Design.`),
+  const said = (p: SchemaProblem) => `${p.file}|${p.path}|${p.message}`
+  let before = ''
+  const edit = async (copy: DefinitionDirs) => {
+    const at = inCopy(options, copy, file)
+    if (!existsSync(at)) throw new NotTaken(refused(404, 'This type is not kept in a file.'))
+    before = readFileSync(at, 'utf8')
+    const already = new Set(loaded(copy).problems.map(said))
+    const writes = [{ path: shown, before, after: content }]
+    await sensitiveFieldsAsked(
+      options.db,
+      { siteDir: dirname(options.schemaDir), ...options },
+      writes,
     )
-  const applied = await options.apply()
-  if (!applied.applied) {
+    await filesInTheWay(options.db, writes)
+    writeFileSync(at, content)
+    const after = loaded(copy)
+    const fresh = after.problems.filter((p) => !already.has(said(p)))
+    const problem =
+      fresh.find((p) => p.file === shown || shown.startsWith(`${p.file}.`)) ?? fresh[0]
+    if (problem) throw new NotTaken(refused(400, problem.message, problem.line))
+    if (after.files.get(type.fileKey) !== at)
+      throw new NotTaken(
+        refused(400, `This file no longer defines "${type.alias}": an alias is changed in Design.`),
+      )
+  }
+  try {
+    const applied = await options.apply({
+      edit,
+      kept: (tx) => recordEdit(tx, options.by, shown, before, content),
+    })
+    if (applied.applied) return { ok: true }
     const first = applied.problems[0]
-    return putBack(
-      refused(
-        409,
-        first?.message ?? applied.reason ?? 'The site did not take this change.',
-        first?.line,
-      ),
+    return refused(
+      409,
+      first?.message ?? applied.reason ?? 'The site did not take this change.',
+      first?.line,
     )
+  } catch (error) {
+    if (error instanceof NotTaken) return error.refusal as FileRefusal
+    throw error
   }
-  await recordEdit(options.db, options.by, shown, before, content)
-  return { ok: true }
 }

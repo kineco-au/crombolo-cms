@@ -491,6 +491,8 @@ point at `docs/stories/`.
 
 - **A change of Main's definitions is finished when a server stops in the middle of it (1097).** Saving, moving or deleting a type, adding or deleting a language, the address setting and a type's search engine fields each write the database and files. A server killed between the two left one ahead of the other,
   and the next start could take the change back or keep half of it. Now it is noted in the database until its files are in place, and any server of the site finishes it as it starts or within a minute.
+  - So is a workflow saved, deleted or turned off, a definition's own code, a type made another kind, an import in *Settings → Schema*, the types of an extension that was removed, and a component, template or stylesheet saved in the back office.
+  - A change the site refuses no longer touches the files at all. They were written and then put back.
   - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
   - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
   - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.

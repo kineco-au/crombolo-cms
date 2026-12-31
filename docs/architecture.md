@@ -321,6 +321,9 @@ The one kind so far, `main-files` (`main-files.ts`), is the files of a change of
 `savedWhole` runs a change against a copy of the site's definitions (`definition-copy.ts`), notes what it changed there, and touches the site's own files only once the rows are in. A disk that can't be written, or a store that doesn't answer, still refuses the
 change beforehand. One that fails after it leaves the change saved and its note waiting.
 
+What a sync has to read first is read from that copy too (`savedSynced`), in the transaction that keeps the note, so a sync that refuses leaves the site's files untouched and nothing is put back. `savedFiles` is for files no sync reads: it needs no copy.
+Nothing in this release writes its files first, so `noteWorkFirst`, `madeWork` and `takeBack` wait for `1099`.
+
 **With a note that outlasts the server.** Each step of these bears being done twice.
 
 | Work | Its note, and what that holds | Steps after the database | Finished by, and when | Under | A server without its files | `crombolo health` |
@@ -335,19 +338,15 @@ change beforehand. One that fails after it leaves the change saved and its note 
 | The undo of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
-| A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
+| A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a workflow saved, deleted, or turned off and on, a site file's definitions given to a folder, a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
+| A definition's own code saved, a type made another kind, the import in *Settings → Schema*, an extension's types swept (`savedSynced`, `synced-save.ts`) | The same, in the sync's transaction | Files, the schema store | The same | `Schema`, then what holds the items | The same | The same |
+| A template, component, form, action, route, middleware, stylesheet or script saved, renamed, deleted or moved (`savedFiles`, `main-files.ts`) | The same, in the transaction that records the change as its author's | Files | The same | `Schema` | The same | The same |
 | A publish 0.117.0 or before was stopped in (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk; nothing writes one any more | Each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: with the journal | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
 
 **No note at all.**
 
 | Work | Order, and lock | Stopped halfway | Goes in |
 | --- | --- | --- | --- |
-| A workflow saved, deleted, or turned off and on (`approvals-api.ts`, `workflows-switch.ts`) | One file or several, then the database; no lock | The files are ahead until the next sync | `1097` |
-| A definition's own code saved (`type-files.ts`), a type made another kind (`type-kind-change.ts`) | One file, or a type, its template and each file that imports it, then the sync; no lock around the two. Put back from memory where the sync refuses | The files are ahead, and may be ones the sync would have refused | `1097` |
-| *Settings → Schema*, *Import* (`schema-transfer.ts`) | Files, then the sync. `Schema` is let go between | The same | `1097` |
-| An extension's types swept once nothing uses them (`extension-root.ts`, `sweepExtensionTypes`) | Files, then the sync, then what the extension owns; no lock around them | The same | `1097` |
-| A site file's definitions given to a folder (`site-schema.ts`, `giveSchemaFiles`) | Files inside the transaction, `Schema`; new ones removed from memory where it fails | Files are there that the database hasn't taken | `1097` |
-| A template, component, form, action, route, middleware or stylesheet (`adapters/change-recording.ts`, `middleware-api.ts`) | The file or files, then the change recorded; `Schema`, but for a middleware moved | The files stand. The next comparison with the site's list records them as made outside the back office, by nobody | `1097` |
 | What a deploy brings that no change holds (`remote.ts`, `deployRest`) | The change published, then an install of its own | The content is live and the code isn't, until it is deployed again | `1222`, which does away with it |
 | An extension installed or removed on the site's own disk (`bundle-admin.ts`, `marketplace.ts`) | Files, grant, settings, content and pages, one after another; no lock around them | Some of it is there, until a person does it again | `1099` |
 
@@ -363,7 +362,7 @@ change beforehand. One that fails after it leaves the change saved and its note 
 **What the tables ask of a journal.** Three shapes, not one:
 
 1. **The database, then files.** The note goes in the work's own transaction and holds the texts, or names bytes kept elsewhere. It is always finished, never taken back. Definitions, languages, address settings, search engine fields, what follows a publish, and, once turned round, a publish.
-2. **Files, then the database,** because the sync reads the files to say whether it takes them. The note has to be committed before the first file, by itself, and marked as made in the sync's transaction. Unmarked, it is taken back.
+2. **Files, then the database,** where the files can't be read from a copy. The note has to be committed before the first file, by itself, and marked as made in the database's transaction. Unmarked, it is taken back.
 3. **Work outside any lock,** for minutes, such as installing packages. A free lock says nothing of it, so it needs a work mark, and a way back where it can't be finished.
 
 ## Toolchain

@@ -34,6 +34,7 @@ import {
   definitionFileOf,
   exportSchemaSet,
   hashSchemaSet,
+  holdingWhatChanges,
   type LoadedSchema,
   loadSchemaDirectory,
   MEDIA_TYPES_DIR,
@@ -331,7 +332,7 @@ function definitionChanges(set: SchemaSet): DefinitionChange[] {
   ]
 }
 
-const componentsDirOf = (files: Pick<SchemaFiles, 'schemaDir' | 'componentsDir'>) =>
+export const componentsDirOf = (files: Pick<SchemaFiles, 'schemaDir' | 'componentsDir'>) =>
   files.componentsDir ?? join(dirname(files.schemaDir), 'components')
 
 /**
@@ -453,6 +454,8 @@ export async function savedWhole<T extends { ok: true }>(
   work: (tx: Db, files: SchemaFiles | undefined) => Promise<T | PortFailure>,
   how: {
     inRows?: boolean
+    /** Changes the copy before the transaction begins, answering what a sync will take from it. */
+    first?: (on: SchemaFiles) => Promise<SchemaSet>
     also?: () => Partial<MainFiles>
     hands?: WorkHands<MainFiles>
   } = {},
@@ -489,7 +492,11 @@ export async function savedWhole<T extends { ok: true }>(
           sends = true
         },
       }
-      done = await db.transaction(async (tx) => {
+      const taking = await how.first?.(on)
+      // Whoever holds more than one lock takes them in one order, and none in a transaction (story 1069).
+      const holding = <R>(run: () => Promise<R>) =>
+        taking ? holdingWhatChanges(db, taking, run) : run()
+      const save = async (tx: Db) => {
         const done = await kept(tx, on)
         const { made, gone, files: written } = changed()
         const also = how.also?.() ?? {}
@@ -501,7 +508,8 @@ export async function savedWhole<T extends { ok: true }>(
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
         return done
-      })
+      }
+      done = await holding(() => db.transaction(save))
     } catch (error) {
       return refusedWhole(error)
     } finally {

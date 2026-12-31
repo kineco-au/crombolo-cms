@@ -311,7 +311,7 @@ content tree and its header, where the kind is written beside its name
   - **The file is rewritten in place:** the call (`pageType`, `blockType`,
     `composition`) and its import, the dropped keys taken out, comments kept
     (`changeKindText`, through `patchDefinition`). It is applied as a Source save is,
-    so the database's element flag follows, and put back if the site refuses it.
+    so the database's element flag follows, and nothing is changed if the site refuses it.
   - **A template becoming a composition's** is kept as shared code, moved to
     `components/shared/<alias>.tsx` with its imports following, or deleted, as chosen. A
     page or block type keeps its template; a composition becoming either gets none.
@@ -1653,11 +1653,12 @@ definitions between sites without the command line
   findings go to the change report as source `import`. The Upgrades and imports dashboard shows
   them with the files, and an administrator applies or discards them there. A new
   upload replaces the one waiting.
-- **Applying** checks again, since the site may have moved on, writes the files under
-  the schema lock, and runs the same sync as `schema-import`. The schema version is
+- **Applying** checks again, since the site may have moved on, and runs the same sync as
+  `schema-import` on a copy of the site's files, under the schema lock. The schema version is
   raised as far as the change needs, as the back office raises it for a type it
   saves; an uploaded `schema.ts` brings its `urls`, never its version. If the
-  sync refuses, the files are put back.
+  sync takes them, the files are written once the database has them (story 1097); if it
+  refuses, nothing is changed.
 - **Main takes it** also where it takes changes only from a workspace (story 906), as each
   thing an import can bring is changed in Main by hand. Where a workflow covers types, one that
   brings a member type asks the administrator for a reason; any other is of no covered kind.

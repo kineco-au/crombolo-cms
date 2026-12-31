@@ -17,11 +17,17 @@ import {
 } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
-import { appendCacheInstruction, type Db, Locks, UnfinishedWorkRepository } from '@crombolo/data'
+import {
+  afterCommit,
+  appendCacheInstruction,
+  type Db,
+  Locks,
+  UnfinishedWorkRepository,
+} from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
 import { afterDatabaseFile } from './database-files.ts'
 import { removeEmptied } from './file-moves.ts'
-import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
+import { finishWork, noteWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
 import { hashAhead, moveHash, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
@@ -381,4 +387,33 @@ export async function filesWaiting(db: Db): Promise<boolean> {
 export async function finishEarlierFiles(db: Db, hands: WorkHands<MainFiles>): Promise<void> {
   for (const { id } of await new UnfinishedWorkRepository(db).all([MAIN_FILES.kind]))
     await finishWork(db, MAIN_FILES, hands, id, { recovered: true })
+}
+
+/**
+ * Saves files of Main with what `record` writes of them: both, or neither. The caller holds
+ * `Schema`, and has read what each says now under it.
+ */
+export async function savedFiles(
+  db: Db,
+  dirs: FilesDirs,
+  files: readonly FileChange[],
+  record: (tx: Db) => Promise<unknown>,
+): Promise<void> {
+  const hands = filesHands({ dirs: () => dirs })
+  await finishEarlierFiles(db, hands)
+  if (await filesWaiting(db))
+    throw new Error(
+      'An earlier change of the site’s files isn’t finished yet. Try again in a minute.',
+    )
+  mayWrite(dirs, files)
+  const id = await db.transaction(async (tx) => {
+    await record(tx)
+    const noted = await noteWork(tx, MAIN_FILES, { files: [...files] })
+    await reached('definitions:written')
+    return noted
+  })
+  await reached('definitions:committed')
+  await afterCommit(db, async (on) => {
+    await finishWork(on, MAIN_FILES, hands, id)
+  })
 }

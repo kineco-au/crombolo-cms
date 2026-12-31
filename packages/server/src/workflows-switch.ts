@@ -6,35 +6,37 @@
  * "Turning workflows off".
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   type Db,
   readAllWorkflows,
   readWorkflowsSwitch,
   setWorkflowsToggle,
+  type WorkflowSyncReport,
   type WorkflowsSwitch,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { loadSchemaDirectory, setupPlacesOf, setupText, WORKFLOWS_DIR } from '@crombolo/schema'
+import { loadSchemaDirectory, setupPlacesOf, setupText } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import { ApprovalRefused } from './approvals.ts'
+import type { DefinitionDirs } from './synced-save.ts'
 import { RequestRefused, type SwitchWaiting, type WorkspaceRequests } from './workspace-requests.ts'
 
 export interface WorkflowsSwitchOptions {
   db: Db
-  schemaDir: string
-  componentsDir: string
   /** Why a workflow's file cannot be written here, in words, or undefined. */
   readOnly?: () => string | undefined
   /** Workspaces sent for approval, where workspaces are on. */
   requests?: () => WorkspaceRequests | undefined
-  /** The files brought level with Settings before one is written (story 1228). */
-  level: () => Promise<unknown>
-  /** The workflows synced again from their files once one is written or removed. */
-  sync: () => Promise<unknown>
-  onChanged?: () => Promise<void>
+  /** Changes the workflows' files, level with Settings, with the workflows synced from them. */
+  change: ChangeWorkflows
 }
+
+/** `kept` runs in the transaction the workflows are synced in. */
+export type ChangeWorkflows = (
+  edit: (copy: DefinitionDirs) => void | Promise<void>,
+  kept?: (tx: Db) => Promise<unknown>,
+) => Promise<WorkflowSyncReport>
 
 /** What a workspace waiting on what is turned off becomes. */
 export type SwitchDecision = 'accept' | 'reject'
@@ -74,9 +76,6 @@ const match = (row: SwitchWaiting, ref: string) =>
 
 export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
   const { db } = options
-  const loaded = () =>
-    loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
-
   const audit = (principal: Principal, action: string, detail: string) =>
     recordAudit(db, {
       category: 'settings',
@@ -112,39 +111,37 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
   }
 
   /** A workflow's file written again with `enabled` as asked. */
-  async function writeEnabled(alias: string, enabled: boolean): Promise<void> {
-    await options.level()
-    const set = loaded()
-    const workflow = (set.set.workflows ?? []).find((w) => w.alias === alias)
-    const file =
-      set.files.get(`workflow:${alias}`) ??
-      join(options.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
-    if (!workflow || !existsSync(file))
-      throw new ApprovalRefused(`There is no workflow called "${alias}".`, 404)
-    const next = { ...workflow }
-    if (enabled) delete next.enabled
-    else next.enabled = false
-    const text = setupText(
-      file,
-      readFileSync(file, 'utf8'),
-      { kind: 'workflow', workflow: next },
-      setupPlacesOf(set),
-    )
-    writeFileSync(file, text, 'utf8')
-    await options.onChanged?.()
-    await options.sync()
-  }
+  const writeEnabled = (alias: string, enabled: boolean) =>
+    options.change((copy) => {
+      const set = loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir })
+      const workflow = (set.set.workflows ?? []).find((w) => w.alias === alias)
+      const file = set.files.get(`workflow:${alias}`)
+      if (!workflow || !file || !existsSync(file))
+        throw new ApprovalRefused(`There is no workflow called "${alias}".`, 404)
+      const next = { ...workflow }
+      if (enabled) delete next.enabled
+      else next.enabled = false
+      const text = setupText(
+        file,
+        readFileSync(file, 'utf8'),
+        { kind: 'workflow', workflow: next },
+        setupPlacesOf(set),
+      )
+      writeFileSync(file, text, 'utf8')
+    })
 
-  /** Every workflow's file removed, and the store synced to none. */
-  async function removeAll(): Promise<void> {
-    const set = loaded()
-    for (const workflow of set.set.workflows ?? []) {
-      const file = set.files.get(`workflow:${workflow.alias}`)
-      if (file && existsSync(file)) rmSync(file)
-    }
-    await options.onChanged?.()
-    await options.sync()
-  }
+  /** Workflows turned off with every workflow's file removed, and the store synced to none. */
+  const removeAll = () =>
+    options.change(
+      (copy) => {
+        const set = loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir })
+        for (const workflow of set.set.workflows ?? []) {
+          const file = set.files.get(`workflow:${workflow.alias}`)
+          if (file) rmSync(file, { force: true })
+        }
+      },
+      (tx) => setWorkflowsToggle(tx, false),
+    )
 
   /**
    * Each waiting workspace decided: refused, and nothing changed, while one is not named or
@@ -234,8 +231,8 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
       }
       const listed = now.on ? await waiting(principal) : []
       const done = await decideEach(principal, listed, asked, undefined, SWITCH_WORDS.reasonAll)
-      await setWorkflowsToggle(db, false)
       if (asked.configuration === 'remove') await removeAll()
+      else await setWorkflowsToggle(db, false)
       await audit(
         principal,
         'Workflows turned off',

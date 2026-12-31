@@ -1558,6 +1558,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
 - `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
   And to a publish's files, its undo's and a release's (story 1098). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
+- `tests/definitions-stopped-halfway.test.ts` does it to everything else that saves files of Main (story 1097): a workflow, a definition's own code, a type made another kind, an import in Settings, a component, a middleware moved, an extension's types swept, and a site given its files.
 - `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
 - `tests/commands-partly-restored.test.ts` (story 1230) kills a restore at each step, and holds that no command but the five that help reads or changes the site: every row and file is compared.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),

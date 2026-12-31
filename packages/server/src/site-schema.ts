@@ -3,12 +3,11 @@
  * written out of its database, and given to the site too, so its files and its database
  * agree from then on. docs/content-transfer.md.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   currentSchemaState,
   type Db,
-  Locks,
   readAllWorkflows,
   updateSchemaStateHash,
 } from '@crombolo/data'
@@ -22,8 +21,13 @@ import {
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { BUNDLE_SECTIONS, type BundleFile } from '@crombolo/transfer'
+import {
+  componentsDirOf,
+  type SchemaFiles,
+  savedWhole,
+  schemaFiles,
+} from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
-import { publishSchema } from './schema-store.ts'
 
 export interface SchemaGiven {
   /** Whether the site now has these files too. */
@@ -96,10 +100,7 @@ export const schemaBundleFiles = (files: ReadonlyMap<string, string>): BundleFil
  */
 export async function giveSchemaFiles(
   db: Db,
-  config: Pick<
-    CromboloConfig,
-    'schemaDir' | 'schemaStore' | 'schemaCacheDir' | 'schemaWritable' | 'componentsDir' | 'siteDir'
-  >,
+  config: CromboloConfig,
   files: ReadonlyMap<string, string>,
 ): Promise<SchemaGiven> {
   if (!config.schemaWritable) return { given: false, why: 'its schema cannot be written from here' }
@@ -109,43 +110,41 @@ export async function giveSchemaFiles(
   } catch (error) {
     return { given: false, why: `its schema store could not be read: ${reason(error)}` }
   }
-  const dir = config.schemaStore ? config.schemaCacheDir : config.schemaDir
-  const wrote: string[] = []
+  const site: SchemaFiles = {
+    ...schemaFiles(config),
+    schemaDir: config.schemaStore ? config.schemaCacheDir : config.schemaDir,
+    writable: true,
+  }
   try {
-    return await db.locks.withLock(Locks.Schema, () =>
-      db.transaction(async (tx) => {
-        const current = await currentSchemaState(tx)
-        for (const [path, text] of files) {
-          const [area, ...rest] = path.split('/')
-          const file = join(area === 'components' ? config.componentsDir : dir, ...rest)
-          if (!existsSync(file)) wrote.push(file)
-          mkdirSync(dirname(file), { recursive: true })
-          writeFileSync(file, text)
-        }
-        const loaded = loadSchemaDirectory(dir, {
-          componentsDir: config.componentsDir,
-        })
-        if (loaded.problems.length > 0)
-          throw new Error(loaded.problems.map((p) => p.message).join('; '))
-        const hash = hashSchemaSet(loaded.set)
-        const empty = hashSchemaSet({
-          version: current.version,
-          contentTypes: [],
-          dataTypes: [],
-          languages: [],
-        })
-        const unsynced = current.hash === null || current.hash === empty
-        if (!config.schemaStore && !unsynced && current.hash !== hash)
-          throw new Error('its database was last synced from schema files this node does not have')
-        if (current.hash !== hash) await updateSchemaStateHash(tx, current.id, hash)
-        if (config.schemaStore) await publishSchema(config.schemaStore, dir)
-        return { given: true }
-      }),
-    )
+    const done = await savedWhole(db, site, async (tx, on = site) => {
+      const { schemaDir } = on
+      const componentsDir = componentsDirOf(on)
+      const current = await currentSchemaState(tx)
+      for (const [path, text] of files) {
+        const [area, ...rest] = path.split('/')
+        const file = join(area === 'components' ? componentsDir : schemaDir, ...rest)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, text)
+      }
+      const loaded = loadSchemaDirectory(schemaDir, { componentsDir })
+      if (loaded.problems.length > 0)
+        throw new Error(loaded.problems.map((p) => p.message).join('; '))
+      const hash = hashSchemaSet(loaded.set)
+      const empty = hashSchemaSet({
+        version: current.version,
+        contentTypes: [],
+        dataTypes: [],
+        languages: [],
+      })
+      const unsynced = current.hash === null || current.hash === empty
+      if (!config.schemaStore && !unsynced && current.hash !== hash)
+        throw new Error('its database was last synced from schema files this node does not have')
+      if (current.hash !== hash) await updateSchemaStateHash(tx, current.id, hash)
+      await on.onChanged?.()
+      return { ok: true as const }
+    })
+    return done.ok ? { given: true } : { given: false, why: done.reason }
   } catch (error) {
-    for (const file of wrote) rmSync(file, { force: true })
-    // A store left part-written holds nothing it did before: it was empty.
-    if (config.schemaStore) await publishSchema(config.schemaStore, dir).catch(() => {})
     return { given: false, why: reason(error) }
   }
 }

@@ -5,8 +5,8 @@
  *
  * An upload changes nothing. It is checked against the site, laid over a copy
  * of `schema/`, and kept in `key_value` with its findings in the change report,
- * so any node can show and apply it. Applying writes the files into `schema/`
- * and runs the sync a deploy runs, putting the files back if the sync refuses.
+ * so any node can show and apply it. Applying runs the sync a deploy runs, and the
+ * files are in `schema/` once the database has them (story 1097).
  * Only definitions in the folder's own layout are taken: `migrations/` is code,
  * and an upload never brings code.
  *
@@ -21,7 +21,6 @@ import { isPathPart } from '@crombolo/core'
 import {
   type Db,
   type Finding,
-  Locks,
   type NodeSchemaState,
   now,
   readReport,
@@ -49,8 +48,8 @@ import {
 } from './definition-tree.ts'
 import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
-import { checkSchemaDirectory, importSchema } from './schema.ts'
-import { publishSchema, type SchemaStore } from './schema-store.ts'
+import { checkSchemaDirectory } from './schema.ts'
+import { type DefinitionDirs, NotTaken, savedSynced, wasTaken } from './synced-save.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
 
 const KEY = 'crombolo:schema-import'
@@ -381,57 +380,53 @@ export function createSchemaTransfer(
   }
 
   /**
-   * Writes the files into `schema/` and syncs them, putting them back when the
-   * sync refuses; `base`, when given, is checked again under the lock.
+   * Syncs the files, which are in `schema/` where the sync takes them; `base`, when given, is
+   * checked again under the lock.
    */
   async function commit(
     writes: SchemaWrites,
     how: { retire?: boolean; base?: Record<string, string | null>; what?: string } = {},
   ): Promise<SchemaOutcome<{ action?: string }>> {
-    const before = new Map<string, string | undefined>()
-    const moved = await db.locks.withLock(Locks.Schema, async () => {
+    const edit = async (copy: DefinitionDirs) => {
       const moved = how.base ? movedOn(how.base) : []
-      if (moved.length > 0) return moved
+      if (moved.length > 0) throw new NotTaken(changedHere(moved))
+      const files = Object.entries(writes).map(([path, after]) => {
+        const target = join(copy.schemaDir, path)
+        const before = existsSync(target) ? readFileSync(target, 'utf8') : null
+        return { path: `schema/${path}`, target, before, after }
+      })
       await filesInTheWay(
         db,
-        Object.entries(writes).map(([path, after]) => {
-          const target = join(config.schemaDir, path)
-          const before = existsSync(target) ? readFileSync(target, 'utf8') : null
-          return { path: `schema/${path}`, before, after }
-        }),
+        files.map(({ path, before, after }) => ({ path, before, after })),
       )
-      for (const [path, text] of Object.entries(writes)) {
-        const target = join(config.schemaDir, path)
-        before.set(path, existsSync(target) ? readFileSync(target, 'utf8') : undefined)
-        if (text === null) rmSync(target, { force: true })
+      for (const { target, after } of files)
+        if (after === null) rmSync(target, { force: true })
         else {
           mkdirSync(dirname(target), { recursive: true })
-          writeFileSync(target, text)
+          writeFileSync(target, after)
         }
-      }
-      return []
-    })
-    if (moved.length > 0) return changedHere(moved)
-    const result = await importSchema(db, config, options.boot, {
-      materialise: false,
-      forceRetireTypes: how.retire === true,
-    })
-    if (result.report?.action === 'refused') {
-      await db.locks.withLock(Locks.Schema, async () => {
-        for (const [path, text] of before) {
-          const target = join(config.schemaDir, path)
-          if (text === undefined) rmSync(target, { force: true })
-          else writeFileSync(target, text)
-        }
-      })
-      return refused(
-        409,
-        `The ${how.what ?? 'change'} was refused, and the schema is as it was: ${result.report.reason ?? 'see the server log'}.`,
-      )
     }
-    if (config.schemaStore) await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-    await options.afterApply?.(result.report)
-    return { ok: true, action: result.report?.action }
+    const notTaken = (why: string | undefined) =>
+      refused(
+        409,
+        `The ${how.what ?? 'change'} was refused, and the schema is as it was: ${why ?? 'see the server log'}.`,
+      )
+    try {
+      const saved = await savedSynced(
+        db,
+        config,
+        { nodeId: options.boot.nodeId, state: options.boot.nodeState },
+        { edit, redirects: true, forceRetireTypes: how.retire === true },
+      )
+      if ('failure' in saved) return notTaken(saved.failure.reason)
+      const { report } = saved
+      if (!wasTaken(report)) return notTaken(report.reason)
+      await options.afterApply?.(report)
+      return { ok: true, action: report.action }
+    } catch (error) {
+      if (error instanceof NotTaken) return error.refusal as SchemaOutcome<never>
+      throw error
+    }
   }
 
   const changedHere = (paths: string[]) =>

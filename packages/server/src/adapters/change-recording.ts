@@ -4,7 +4,7 @@
  * after the save; a component, stylesheet or script as its text. A person's edits gather in one change until ten minutes
  * pass with none.
  */
-import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
+import type { FileSystemPort } from '@crombolo/api-management/domain'
 import { type ChangeClass, costlier } from '@crombolo/core'
 import {
   type ChangeItemInput,
@@ -14,8 +14,10 @@ import {
   languageAdded,
 } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
+import { type FilesDirs, saidOnDisk, savedFiles } from '../main-files.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { noteFileWritten } from '../workspace-conflicts.ts'
+import type { PutFiles } from './file-system.ts'
 
 /** The class one file's change costs, by its path in the site and its items. */
 export const fileClass = (path: string, before: string | null, after: string | null) =>
@@ -60,73 +62,27 @@ export const recordLanguageAdded = (db: Db, by: string, iso: string, name: strin
 export const oneAtATime = <T>(db: Db, work: () => Promise<T>): Promise<T> =>
   db.locks.withLock(Locks.Schema, work)
 
-/** A file area's port, each direct write recorded as its author's change. */
-export function recordingFilePort(db: Db, prefix: string, port: FileSystemPort): FileSystemPort {
-  const textOf = async (path: string) => (await port.read(path))?.content ?? null
-  const keyOf = (path: string) => `${prefix}${path.replace(/^\/+/, '')}`
-  const recorded = async (
-    by: string | undefined,
-    path: string,
-    before: string | null,
-    run: () => Promise<FileResult>,
-    after: (result: FileResult & { ok: true }) => Promise<[string, string | null][]>,
-  ) => {
-    const result = await run()
-    if (!result.ok || !by) return result
-    for (const [at, text] of await after(result))
-      await recordEdit(db, by, keyOf(at), at === path ? before : null, text)
-    return result
+/** Writes an area's files with their author's change, both or neither (story 1097). */
+export const recordedPuts =
+  (db: Db, dirs: FilesDirs, prefix: string): PutFiles =>
+  async (files, by) => {
+    const keyed = files.map(({ path, ...file }) => ({ ...file, path: `${prefix}${path}` }))
+    await filesInTheWay(db, keyed)
+    const noted = keyed.map(({ path: key, from, after }) => ({
+      key,
+      before: saidOnDisk(dirs, key),
+      after: from === undefined ? after : saidOnDisk(dirs, `${prefix}${from}`),
+    }))
+    await savedFiles(db, dirs, noted, async (tx) => {
+      for (const { path, before, after } of keyed) await recordEdit(tx, by, path, before, after)
+    })
   }
-  const own: Pick<FileSystemPort, 'create' | 'update' | 'rename' | 'delete'> = {
-    async create(parentPath, name, content, by) {
-      const made = keyOf([parentPath, name].filter(Boolean).join('/'))
-      await filesInTheWay(db, [{ path: made, before: null, after: content }])
-      return recorded(
-        by,
-        '',
-        null,
-        () => port.create(parentPath, name, content, by),
-        async (r) => [[r.path, await textOf(r.path)]],
-      )
-    },
-    async update(path, content, by) {
-      const before = await textOf(path)
-      await filesInTheWay(db, [{ path: keyOf(path), before, after: content }])
-      return recorded(
-        by,
-        path,
-        before,
-        () => port.update(path, content, by),
-        async (r) => [[r.path, await textOf(r.path)]],
-      )
-    },
-    async rename(path, name, by) {
-      const before = await textOf(path)
-      await filesInTheWay(db, [{ path: keyOf(path), before, after: null }])
-      const result = await port.rename(path, name, by)
-      if (result.ok && by && result.path !== path) {
-        await recordEdit(db, by, keyOf(path), before, null)
-        await recordEdit(db, by, keyOf(result.path), null, await textOf(result.path))
-      }
-      return result
-    },
-    async delete(path, by) {
-      const before = await textOf(path)
-      await filesInTheWay(db, [{ path: keyOf(path), before, after: null }])
-      return recorded(
-        by,
-        path,
-        before,
-        () => port.delete(path, by),
-        async () => [[path, null]],
-      )
-    },
-  }
-  return {
-    ...port,
-    create: (...asked) => oneAtATime(db, () => own.create(...asked)),
-    update: (...asked) => oneAtATime(db, () => own.update(...asked)),
-    rename: (...asked) => oneAtATime(db, () => own.rename(...asked)),
-    delete: (...asked) => oneAtATime(db, () => own.delete(...asked)),
-  }
-}
+
+/** A file area's port, each change of it made alone. */
+export const inTurnFilePort = (db: Db, port: FileSystemPort): FileSystemPort => ({
+  ...port,
+  create: (...asked) => oneAtATime(db, () => port.create(...asked)),
+  update: (...asked) => oneAtATime(db, () => port.update(...asked)),
+  rename: (...asked) => oneAtATime(db, () => port.rename(...asked)),
+  delete: (...asked) => oneAtATime(db, () => port.delete(...asked)),
+})

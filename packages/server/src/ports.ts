@@ -73,9 +73,10 @@ import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
 import {
+  inTurnFilePort,
   oneAtATime,
   recordEdit,
-  recordingFilePort,
+  recordedPuts,
   recordLanguageAdded,
 } from './adapters/change-recording.ts'
 import { createContentTypePort, createDataTypePort, underSchemaLock } from './adapters/content.ts'
@@ -714,6 +715,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   // already understands folders; the template API is id-addressed and cannot
   // express a folder at all.
   const readOnly = contentFilesLocked(options.config)
+  const puts = (prefix: string) =>
+    options.db ? recordedPuts(options.db, options.config, prefix) : undefined
   // Story 377: with the header, a workspace's own copy, kept in its file list.
   // Story 381: Main's own, each direct write recorded as its author's change.
   const workspaceFiles = (
@@ -723,7 +726,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     own?: (port: FileSystemPort, workspace: number) => FileSystemPort,
   ) =>
     options.db
-      ? inWorkspaces(recordingFilePort(options.db, area.prefix, shared), (w) =>
+      ? inWorkspaces(inTurnFilePort(options.db, shared), (w) =>
           (own ?? ((port: FileSystemPort) => port))(
             createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
             w.id,
@@ -751,7 +754,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
             compilingFilePort(
               triedMiddleware(
                 triedRoutes(
-                  formFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+                  formFilePort(
+                    createComponentsPort(
+                      options.config.componentsDir,
+                      readOnly,
+                      puts('components/'),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -790,11 +799,19 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(
-    createFileSystemPort(options.config.stylesheetsDir, { extension: '.css', readOnly }),
+    createFileSystemPort(options.config.stylesheetsDir, {
+      extension: '.css',
+      readOnly,
+      put: puts('stylesheets/'),
+    }),
     { prefix: 'stylesheets/', extension: '.css' },
   )
   deps.scripts = workspaceFiles(
-    createFileSystemPort(options.config.scriptsDir, { extension: '.js', readOnly }),
+    createFileSystemPort(options.config.scriptsDir, {
+      extension: '.js',
+      readOnly,
+      put: puts('scripts/'),
+    }),
     { prefix: 'scripts/', extension: '.js' },
   )
   if (options.db) {

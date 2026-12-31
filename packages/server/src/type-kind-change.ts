@@ -14,15 +14,19 @@ import {
   definitionPlaces,
   isDefinitionFile,
   loadSchemaDirectory,
+  type SchemaProblem,
   settingsLost,
   type TypeKind,
   typeKindOf,
   usesOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
+import { copyDefinitions } from './definition-copy.ts'
 import { type MovedFile, moveFiles } from './file-moves.ts'
+import { putFiles } from './main-files.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
-import type { FileAnswer, TypeFilesOptions } from './type-files.ts'
+import { type DefinitionDirs, inCopy, NotTaken } from './synced-save.ts'
+import type { FileAnswer, FileRefusal, TypeFilesOptions } from './type-files.ts'
 
 /** What a type may become: for each other kind, what stops it and what it would lose. */
 export interface KindChoices {
@@ -100,7 +104,7 @@ async function usedBy(
   return [...new Set(out)]
 }
 
-const shown = (options: TypeFilesOptions, file: string) =>
+const shown = (options: DefinitionDirs, file: string) =>
   file.startsWith(options.componentsDir)
     ? `components/${posix(relative(options.componentsDir, file))}`
     : `schema/${posix(relative(options.schemaDir, file))}`
@@ -160,73 +164,74 @@ export async function changeKind(
     return refused(400, 'Say whether its template is kept as shared code or deleted.')
 
   const dirs = { schemaDir: options.schemaDir, componentsDir: options.componentsDir }
-  const before = readFileSync(at.file, 'utf8')
   const text = changeKindText(at.def, at.model, kind, definitionPlaces(at.loaded, dirs))
-  const moved: MovedFile[] = []
-  let removed: { file: string; text: string } | undefined
-  const sharedAt = join(options.componentsDir, 'shared', `${at.type.alias}.tsx`)
+  const [file, before] = [at.file, readFileSync(at.file, 'utf8')]
   const goes = kind === 'compositions' ? at.template : undefined
-  if (!options.inWorkspace)
-    await filesInTheWay(options.db, [
-      { path: shown(options, at.file), before, after: text },
-      ...(goes
-        ? [{ path: shown(options, goes), before: readFileSync(goes, 'utf8'), after: null }]
-        : []),
-    ])
-  writeFileSync(at.file, text)
-  if (kind === 'compositions' && at.template) {
-    if (choice === 'keep') {
-      if (existsSync(sharedAt)) {
-        writeFileSync(at.file, before)
-        return refused(409, `${shown(options, sharedAt)} is already there.`)
-      }
-      mkdirSync(dirname(sharedAt), { recursive: true })
-      moved.push(
-        ...moveFiles(
-          [options.componentsDir, options.schemaDir],
-          new Map([[at.template, sharedAt]]),
-        ),
-      )
-    } else {
-      removed = { file: at.template, text: readFileSync(at.template, 'utf8') }
-      rmSync(at.template)
+  const sharedAt = join(options.componentsDir, 'shared', `${at.type.alias}.tsx`)
+  const written: MovedFile[] = []
+  const edit = async (copy: DefinitionDirs) => {
+    const here = inCopy(dirs, copy, file)
+    if (!existsSync(here) || readFileSync(here, 'utf8') !== before)
+      throw new NotTaken(refused(409, 'Someone else changed this type just now. Try again.'))
+    const template = goes && inCopy(dirs, copy, goes)
+    if (!options.inWorkspace)
+      await filesInTheWay(options.db, [
+        { path: shown(options, file), before, after: text },
+        ...(goes && template
+          ? [{ path: shown(options, goes), before: readFileSync(template, 'utf8'), after: null }]
+          : []),
+      ])
+    writeFileSync(here, text)
+    written.push({ path: here, before, after: text })
+    if (template && choice === 'keep') {
+      const to = inCopy(dirs, copy, sharedAt)
+      if (existsSync(to))
+        throw new NotTaken(refused(409, `${shown(options, sharedAt)} is already there.`))
+      mkdirSync(dirname(to), { recursive: true })
+      written.push(...moveFiles([copy.componentsDir, copy.schemaDir], new Map([[template, to]])))
+    } else if (template) {
+      written.push({ path: template, before: readFileSync(template, 'utf8'), after: null })
+      rmSync(template)
     }
+    for (const each of written) each.path = shown(copy, each.path)
   }
-  const putBack = () => {
-    writeFileSync(at.file as string, before)
-    for (const file of [...moved].reverse()) {
-      if (file.before === null) rmSync(file.path, { force: true })
-      else {
-        mkdirSync(dirname(file.path), { recursive: true })
-        writeFileSync(file.path, file.before)
-      }
-    }
-    if (removed) writeFileSync(removed.file, removed.text)
-  }
-  const already = new Set(at.loaded.problems.map((p) => p.message))
-  const applied = options.inWorkspace
-    ? {
-        problems: loadSchemaDirectory(options.schemaDir, {
-          componentsDir: options.componentsDir,
-        }).problems.filter((p) => !already.has(p.message)),
-        reason: undefined,
-        get applied() {
-          return this.problems.length === 0
-        },
-      }
-    : await options.apply()
-  if (!applied.applied) {
-    putBack()
+  try {
+    const applied = options.inWorkspace
+      ? await changedInWorkspace(dirs, edit)
+      : await options.apply({
+          edit,
+          async kept(tx) {
+            for (const each of written)
+              await recordEdit(tx, options.by, each.path, each.before, each.after)
+          },
+        })
+    if (applied.applied) return { ok: true, kind }
     return refused(
       409,
       applied.problems[0]?.message ?? applied.reason ?? 'The site did not take this change.',
     )
+  } catch (error) {
+    if (error instanceof NotTaken) return error.refusal as FileRefusal
+    throw error
   }
-  if (options.inWorkspace) return { ok: true, kind }
-  await recordEdit(options.db, options.by, shown(options, at.file), before, text)
-  for (const file of moved)
-    await recordEdit(options.db, options.by, shown(options, file.path), file.before, file.after)
-  if (removed)
-    await recordEdit(options.db, options.by, shown(options, removed.file), removed.text, null)
-  return { ok: true, kind }
+}
+
+/** A workspace's own copy changed, where its definitions read no worse after it. */
+async function changedInWorkspace(
+  dirs: DefinitionDirs,
+  edit: (copy: DefinitionDirs) => Promise<void>,
+): Promise<{ applied: boolean; reason?: string; problems: SchemaProblem[] }> {
+  const copy = copyDefinitions(dirs)
+  const problemsIn = () =>
+    loadSchemaDirectory(copy.dirs.schemaDir, { componentsDir: copy.dirs.componentsDir }).problems
+  try {
+    const already = new Set(problemsIn().map((p) => p.message))
+    await edit(copy.dirs)
+    const problems = problemsIn().filter((p) => !already.has(p.message))
+    if (problems.length > 0) return { applied: false, problems }
+    await putFiles(dirs, copy.changed())
+    return { applied: true, problems: [] }
+  } finally {
+    copy.close()
+  }
 }
