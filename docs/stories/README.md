@@ -414,7 +414,7 @@ it.
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221, 1259 |
-| `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | backlog | 1220, 1221 |
+| `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | in progress | 1220, 1221 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates

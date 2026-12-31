@@ -83,17 +83,40 @@ describe(`packages in a deploy (${dialectUnderTest}, story 1220)`, () => {
     expect(readFileSync(join(site.root, 'package.json'), 'utf8')).toBe('{ "name": "site" }\n')
   }, 60_000)
 
-  test('beside a file that isn’t text, which is written with it', async () => {
+  test('kept in the site as files are in the change, and its undo takes them away (story 1259)', async () => {
     const word = registry.package()
-    const json = JSON.stringify({ ...JSON.parse(word.json), crombolo: { code: ['src/**'] } })
-    writeFiles(laptop, { 'src/said.ts': 'export const said = 1\n' })
-    await Bun.write(join(laptop, 'src', 'said.bin'), new Uint8Array([0, 255, 254, 1]))
-    const ran = await deploy('beside', { ...word, json }, ['--no-restart'])
+    const [asked = ''] = Object.values(JSON.parse(word.lock).packages) as string[][]
+    const [, at = '', , integrity] = asked
+    const bytes = await (await fetch(at)).bytes()
+    const kept = join('bundles', `${word.name}-1.0.0.tgz`)
+    await Bun.write(join(laptop, kept), bytes)
+    const dependencies = { [word.name]: `file:${kept}` }
+    const ran = await deploy(
+      'kept',
+      {
+        name: word.name,
+        json: JSON.stringify({ name: 'site', dependencies }),
+        lock: JSON.stringify({
+          lockfileVersion: 1,
+          workspaces: { '': { name: 'site', dependencies } },
+          packages: { [word.name]: [`${word.name}@${kept}`, {}, integrity] },
+        }),
+      },
+      ['--no-restart'],
+    )
     expect(ran.code, ran.out + ran.err).toBe(0)
-    const { change, runId } = JSON.parse(ran.out) as { change: string; runId: string }
-    expect([change, runId]).toEqual([expect.any(String), expect.any(String)])
-    expect(readFileSync(join(site.root, 'src', 'said.ts'), 'utf8')).toContain('said = 1')
-    expect([...readFileSync(join(site.root, 'src', 'said.bin'))]).toEqual([0, 255, 254, 1])
+    const { change, runId, notStaged } = JSON.parse(ran.out) as {
+      change: string
+      runId: string | null
+      notStaged: string[]
+    }
+    expect([runId, notStaged]).toEqual([null, []])
+    expect(readFileSync(join(site.root, kept)).equals(bytes)).toBe(true)
+    expect(installed(word)).toBe(true)
+    const undone = await run(await site.ci('undoes', {}, RIGHTS), ['revert', change, '--yes'])
+    expect(undone.code, undone.out + undone.err).toBe(0)
+    expect(existsSync(join(site.root, kept))).toBe(false)
+    rmSync(join(laptop, kept))
   }, 60_000)
 
   test('that can’t be had once it is live leave the site as it runs', async () => {
