@@ -356,9 +356,8 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
       const published = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
       expect(published.status, await published.clone().text()).toBe(status)
       if (status === 409) {
-        // Its file gives the field no key, so the rename is said as a removal.
-        expect(await blockers(published)).toContain('property-retired:contactUsAnswers.note')
-        const accepted = { accept: ['property-retired'] }
+        expect(await blockers(published)).toContain('property-renamed:contactUsAnswers.note')
+        const accepted = { accept: ['property-renamed'] }
         const merged = await send('POST', `${WORKSPACES}/${sale.key}/publish`, accepted)
         expect(merged.status).toBe(200)
       }

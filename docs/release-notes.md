@@ -411,6 +411,10 @@ point at `docs/stories/`.
 
   *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
+- **A field renamed in a workspace is told as a rename (1242).** Where a type's file gives its field no `key`, a publish said that the field was removed and another added. It renamed it all the same, and kept its values. It now says so, and still names a real removal beside a new field.
+  - A type renamed, whose old name another type takes in the same workspace, is told as renamed and the other as added. It was told as an added type and removed fields.
+  - What is accepted by id changes with it: `property-renamed:article.summary` in place of `property-retired:article.summary`. 0.117.1 and before say it the old way.
+
 - **Types are changed in a workspace as they were in Main (1166).**
   - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
   - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish. A form's type with entries is still asked about (1240).

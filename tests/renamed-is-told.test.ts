@@ -1,6 +1,7 @@
 /** What a workspace renames in files that state no keys is told as renamed (story 1242). */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
+import { cameFrom } from '../packages/server/src/definition-identity.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -79,6 +80,26 @@ async function site() {
   return { ...s, w, said, told, publish, change }
 }
 
+describe('which file a definition came from', () => {
+  const at = (files: Record<string, string>) =>
+    new Map(Object.entries(files).map(([path, id]) => [id, { path, alias: path }]))
+  const cases: ReadonlyArray<
+    [string, Record<string, string>, Record<string, string>, string | null, boolean]
+  > = [
+    ['its own', { a: 'type:1' }, { a: 'type:1' }, 'a', false],
+    ['another name', { b: 'type:1' }, { a: 'type:1' }, 'b', false],
+    ['a data type under another name', { b: 'data:1' }, { a: 'data:1' }, 'b', false],
+    ['a new one', {}, { a: 'type:1' }, 'a', false],
+    ['one given another key', { a: 'type:1' }, { a: 'type:2' }, 'a', false],
+    ['a new one under a name left', { a: 'type:1' }, { a: 'type:2', b: 'type:1' }, null, false],
+    ['the name of another that is gone', { a: 'type:1', b: 'type:2' }, { a: 'type:2' }, 'b', true],
+    ['names changed over', { a: 'type:1', b: 'type:2' }, { a: 'type:2', b: 'type:1' }, 'b', false],
+  ]
+  test.each(cases)('%s', (_, before, after, from, replaced) => {
+    expect(cameFrom(at(before), at(after))('a')).toEqual({ from, replaced })
+  })
+})
+
 describe(`renamed where the files state no key (${dialectUnderTest})`, () => {
   for (const [what, kind, alias] of TYPES) {
     test(`a ${what} type's field, and one removed beside a new one`, async () => {
@@ -110,13 +131,25 @@ describe(`renamed where the files state no key (${dialectUnderTest})`, () => {
       const was = await types.byAlias(alias)
       await s.change(`${kind.path}/${was?.key}`, () => ({ alias: 'later' }))
       expect(await s.told()).toEqual([`type-renamed:${alias}`])
-      const another = madeKey(await s.make(kind, alias, {}, s.w))
+      const another = await s.make(kind, alias, {}, s.w)
+      expect(another.status, await another.clone().text()).toBe(201)
       expect(await s.told()).toEqual([`type-added:${alias}`, `type-renamed:${alias}`])
+      await s.said(await s.send('DELETE', `${kind.path}/${madeKey(another)}`, undefined, s.w))
+      expect(await s.told()).toEqual([`type-renamed:${alias}`])
       await s.publish()
       expect((await types.byKey(was?.key as string))?.alias).toBe('later')
-      expect((await types.byAlias(alias))?.key).toBe(another)
     })
   }
+
+  test('a type renamed to the name of one deleted there', async () => {
+    const s = await site()
+    const types = new ContentTypeRepository(s.db)
+    const [article, quote] = [await types.byAlias('article'), await types.byAlias('quote')]
+    const gone = await s.send('DELETE', `${PAGE.path}/${article?.key}`, undefined, s.w)
+    expect(gone.status, await gone.clone().text()).toBe(200)
+    await s.change(`${PAGE.path}/${quote?.key}`, () => ({ alias: 'article' }))
+    expect(await s.told()).toEqual(['type-renamed:quote', 'type-retired:article'])
+  })
 
   test('a data type, alone and with another of its name made', async () => {
     const s = await site()

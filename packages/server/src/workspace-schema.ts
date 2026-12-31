@@ -130,7 +130,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
-import { identitiesOf, movesBetween } from './definition-identity.ts'
+import { cameFrom, identitiesOf, movesBetween } from './definition-identity.ts'
 import { mergeText, mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
@@ -1151,9 +1151,15 @@ export function createWorkspaceSchema(
         const [before, after] = [identitiesOf(was), identitiesOf(now)]
         const known = new Set([...before.values(), ...after.values()].map(({ path }) => path))
         for (const [to, from] of moved) if (known.has(to) || known.has(from)) moved.delete(to)
-        for (const [from, to] of movesBetween(before, after))
+        const moves = movesBetween(before, after)
+        for (const [from, to] of moves)
           if (gone.includes(from) && come.includes(to) && known.has(to)) moved.set(to, from)
-        const movedFrom = new Set(moved.values())
+        // One renamed to a name another had is told at that one's file.
+        const movedFrom = new Set([
+          ...moved.values(),
+          ...gone.filter((key) => known.has(key) && moves.has(key)),
+        ])
+        const came = cameFrom(before, after)
         for (const [key, text] of Object.entries(writes)) {
           if (movedFrom.has(key)) {
             out.set(key, [])
@@ -1169,7 +1175,10 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const there = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
+          const { from: held, replaced } = came(key)
+          const of = held === key ? from : held
+          const there =
+            of !== null && (beforeOf(of) !== null || (unfiled && key === WORKSPACE_LANGUAGES))
           const says = text === null ? null : saidOf(now, key)
           const left =
             !there && says?.what === 'type' && noFile.get(normaliseUuid(says.value.key ?? ''))
@@ -1179,12 +1188,16 @@ export function createWorkspaceSchema(
             out.set(key, describeDefinitionChange(shown(key), held, says))
             continue
           }
-          const said = there ? saidOf(was, from) : null
+          const said = there ? saidOf(was, of) : null
           if (said === undefined || says === undefined || (!said && !says)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
-          out.set(key, describeDefinitionChange(shown(key), said, says))
+          const goes = replaced ? saidOf(was, key) : undefined
+          out.set(key, [
+            ...describeDefinitionChange(shown(key), said, says),
+            ...(goes ? describeDefinitionChange(shown(key), goes, null) : []),
+          ])
         }
       }),
     )
@@ -2806,8 +2819,9 @@ export { FileMergeRefused }
 
 const unfiledNow = (one: UnfiledType | undefined): string | null => (one ? unfiledText(one) : null)
 
-const unfiledSaid = ({ type }: UnfiledType): DefinitionSaid => ({
+const unfiledSaid = ({ kind, type }: UnfiledType): DefinitionSaid => ({
   what: 'type',
+  kind,
   value: type as SchemaContentType,
 })
 
