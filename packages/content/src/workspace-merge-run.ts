@@ -2313,8 +2313,12 @@ async function apply(
     }
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
-    for (const one of left?.with ?? [])
-      if (!out.pages.some((p) => normaliseUuid(p.key) === one.key)) out.pages.push(one)
+    for (const one of left?.with ?? []) {
+      const had = out.pages.find((p) => normaliseUuid(p.key) === one.key)
+      if (!had) out.pages.push(one)
+      // Changed here too, it goes back in with its folder all the same.
+      else if (pending.folder && had.action === 'update') had.action = 'unrecycle'
+    }
     if (recorded?.action === 'create' && gone) {
       // Left in the bin by the merge that made it: taken out of its change below (story 606).
       madeAndBinned = true
