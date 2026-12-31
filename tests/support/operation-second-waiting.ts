@@ -155,21 +155,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // An undo that puts back in the bin what was taken out of it isn’t taken.
-    story: 1078,
-    fault:
-      /^carried: (it has a conflict: .* (could not be moved here|is in the recycle bin here, and so is the page it belongs under)|[^:]*: bin is “out of the bin”, not “in the bin”)/,
-    follows: ITS,
-    after: [/ in Main: (bin|delete)/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: a restore undone',
-        trees: ['pages'],
-        steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
     // A move or a copy is refused on the other site for a name something beside it has.
     story: 1081,
     fault:
@@ -192,11 +177,6 @@ export const CARRIED: readonly Carried[] = [
           'Main: change what step 2 made',
         ],
       },
-      {
-        name: 'carried: a move undone beside a copy of one name',
-        trees: ['pages'],
-        steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
-      },
     ],
   },
   {
@@ -209,16 +189,6 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: a move undone',
         trees: ['pages', 'media'],
         steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: a draft written over one both sites have, its page binned with a branch and that undone (1075)',
-        trees: ['pages'],
-        steps: ['Main: change Newer', 'Main: bin Item', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: the bin of a page with a newer draft undone (1075)',
-        trees: ['pages'],
-        steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
       },
       {
         name: 'carried: a page with a newer draft deleted, and that undone (1075)',

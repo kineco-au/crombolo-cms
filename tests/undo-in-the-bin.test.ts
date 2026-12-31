@@ -5,7 +5,7 @@ import { type Run, step } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
-import { publishedAs, undone as published } from './support/undone.ts'
+import { undone as published, publishedAs } from './support/undone.ts'
 import { API } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(20_000)
