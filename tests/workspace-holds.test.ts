@@ -10,7 +10,7 @@ import {
   cromboloPlan,
   DbDate,
   migrate,
-  serverPlaceMigration,
+  publicBlobsMigration,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
@@ -434,7 +434,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      serverPlaceMigration.to,
+      publicBlobsMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',

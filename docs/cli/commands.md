@@ -9908,6 +9908,69 @@ crombolo workspace pages "Spring sale" --failing
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`.
 
+### `crombolo workspace public remove`
+
+Remove a public file in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace public remove <workspace> <path> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `path` | string | Its path in the site’s public folder. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace public remove "Spring sale" images/old-logo.png
+crombolo workspace public remove "Spring sale" fonts/old.woff2 --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
+### `crombolo workspace public set`
+
+Add a public file to a workspace, or replace one. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace public set <workspace> <file> [--profile <profile>] [--env <env>] [--include-private] [--as <as>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `file` | string | The file on this machine. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--as` | string | Its path in the site’s public folder. |
+
+For example:
+
+```
+crombolo workspace public set "Spring sale" logo.png --as images/logo.png
+crombolo workspace public set "Spring sale" public/fonts/body.woff2 --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+- `size` (integer)
+- `replaced` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
 ### `crombolo workspace publish`
 
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.

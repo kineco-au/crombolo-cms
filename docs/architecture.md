@@ -357,6 +357,7 @@ change beforehand. One that fails after it leaves the change saved and its note 
 - *Hostnames* (`domains.ts`): `crombolo domains` writes the file and applies it. The file is what holds, and each start applies it whole.
 - *A server taking up types another published* (`schema-follow.ts`) writes files alone, and begins again at its next look.
 - *Keys a sync gives* are written into the files after it (`writeKeysBack`). The database has them already and finds them by alias.
+- *The bytes of a public file* (`public-bytes.ts`, story `1221`) go to the media store first, and are named by a row after. Those without one go a day later, by the time in their key.
 - *The upgrade's announcement* (`upgrade-holding.ts`) is the database alone, and *the kept files of deleted media* (`kept-files.ts`) are a list with an end date.
 
 **What the tables ask of a journal.** Three shapes, not one:

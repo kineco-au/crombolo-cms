@@ -2,12 +2,15 @@
 
 export const LIMIT_SETTING = 'CROMBOLO_REMOTE_MAX_UPLOAD_GB'
 
-const inWords = (bytes: number) =>
+/** A size as a person reads it. */
+export const inWords = (bytes: number) =>
   bytes >= 1024 ** 3
     ? `${Number((bytes / 1024 ** 3).toFixed(2))} GB`
     : bytes >= 1024 ** 2
       ? `${Number((bytes / 1024 ** 2).toFixed(1))} MB`
-      : `${bytes} bytes`
+      : bytes >= 1024
+        ? `${Number((bytes / 1024).toFixed(1))} KB`
+        : `${bytes} bytes`
 
 export const takesUpTo = (limit: number): string =>
   `This site takes up to ${inWords(limit)} (${LIMIT_SETTING}).`

@@ -31,8 +31,10 @@ import {
   CHANGE_CLASSES,
   costlier,
   isMemberTypeBefore,
+  isPublicFileKey,
   normaliseUuid,
   oldLayoutFolder,
+  PUBLIC_FILES,
   SITE_SETTINGS_FILE,
   sameButVersion,
   versionSaid,
@@ -175,6 +177,9 @@ import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
 import { preparedId } from './prepared-names.ts'
+import { hashAhead, publicBytesFor, publicLineAt } from './public-bytes.ts'
+import { FOLDER_KEEPER, publicInTheWay, publicPathProblem } from './public-paths.ts'
+import { type PublicWrite, type ReadyPublicFiles, withPublicReady } from './public-ready.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
 import { publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
@@ -192,6 +197,7 @@ import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mediaPoliciesIn, mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
+import { publicFilesIn } from './site-public.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
@@ -292,15 +298,16 @@ export interface FileArea {
   prefix: string
   dir: string
   extensions: readonly string[]
-  /** Copied as the workspace opens; `site/` is only carried to the merge. */
+  /** Copied as the workspace opens; `site/` and `public/` are only carried to the merge. */
   copied: boolean
 }
 
-/** What each area's files end in; `site/` is held to `SITE_FILES` instead. */
+/** What each area's files end in, any where none is said; `site/` is held to `SITE_FILES` instead. */
 const AREA_EXTENSIONS = {
   'components/': ['.tsx', '.ts'],
   'stylesheets/': ['.css'],
   'scripts/': ['.js'],
+  'public/': [],
   'site/': [],
 } as const satisfies Record<string, readonly string[]>
 
@@ -320,12 +327,13 @@ export function fileAreasOf(config: CromboloConfig): FileArea[] {
     prefix,
     dir,
     extensions: AREA_EXTENSIONS[prefix],
-    copied: prefix !== 'site/',
+    copied: prefix !== 'site/' && prefix !== PUBLIC_FILES,
   })
   return [
     area('components/', config.componentsDir),
     area('stylesheets/', config.stylesheetsDir),
     area('scripts/', config.scriptsDir),
+    area(PUBLIC_FILES, config.publicDir),
     area('site/', config.siteDir),
   ]
 }
@@ -367,6 +375,7 @@ export function changeFileProblem(key: string): string | undefined {
   const rest = key.slice(prefix.length)
   if (prefix === 'site/')
     return SITE_FILES.test(rest) ? undefined : 'is not a file the site reads as it starts'
+  if (prefix === PUBLIC_FILES) return publicPathProblem(rest)
   const takes: readonly string[] = AREA_EXTENSIONS[prefix]
   return takes.some((e) => rest.toLowerCase().endsWith(e))
     ? undefined
@@ -450,8 +459,11 @@ export function createWorkspaceSchema(
     takeViews?: () => Promise<string | undefined>
     /** Told once settings were published, for what this server keeps of them. */
     settingsPublished?: () => void
+    /** Lists this server's public files again (story 1221). */
+    publicChanged?: () => void
   },
 ) {
+  const publicBytes = publicBytesFor(db, config)
   const areas = fileAreasOf(config)
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
@@ -750,8 +762,13 @@ export function createWorkspaceSchema(
     const before = laid.getStore()?.get(key)
     if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
+    if (isPublicFileKey(key)) return publicLineAt(file)
     return existsSync(file) && !statSync(file).isDirectory() ? readFileSync(file, 'utf8') : null
   }
+
+  /** Public files are read ahead, a piece at a time: `sharedText` reads at once, whatever their size. */
+  const readAhead = (keys: Iterable<string>) =>
+    hashAhead([...keys].filter(isPublicFileKey).flatMap((key) => targetOf(key) ?? []))
 
   /** Where a file is written, by its key; undefined for one kept elsewhere than on disk. */
   const targetOf = (key: string): string | undefined => {
@@ -1211,16 +1228,29 @@ export function createWorkspaceSchema(
     undo: MergeUndo,
     database: string | undefined,
     entries: ReadonlyArray<readonly [key: string, after: string | null]>,
+    ready: ReadyPublicFiles | undefined,
   ): FileChange[] {
     const files = entries.map(([key, after]) => {
       const before = laid.getStore()?.get(key)
       return { key, before: before === undefined ? saidOnDisk(config, key) : before, after }
     })
     if (undo.rehearsing) return files
+    const since = files.find(
+      ({ key, before, after }) =>
+        isPublicFileKey(key) &&
+        before !== after &&
+        before !== null &&
+        !laid.getStore()?.has(key) &&
+        !ready?.keeps(before),
+    )
+    if (since)
+      throw new FileMergeRefused(
+        `${since.key} was changed on the site’s server as this began, so nothing was changed. Try it again.`,
+      )
     let prepared = files
     undo.keep(() => {
       try {
-        const done = prepareFiles(config, files, preparedId(database, crypto.randomUUID()))
+        const done = prepareFiles(config, files, preparedId(database, crypto.randomUUID()), ready)
         prepared = done.files
         return Object.assign(done.remove, { file: true as const })
       } catch (error) {
@@ -1240,6 +1270,7 @@ export function createWorkspaceSchema(
   const sharedTextNow = async (key: string): Promise<string | null> => {
     // Stories 392, 544: the dictionary and the settings are rows, read as a workspace's file holds them.
     if (isDatabaseFile(key)) return databaseFileText(db, key)
+    await readAhead([key])
     return sharedText(key, await sharedFiles())
   }
   /** Story 895: a file as Main has it, read in a transaction; undefined where it is not one Main keeps. */
@@ -1254,6 +1285,7 @@ export function createWorkspaceSchema(
         text: text ?? (key === WORKSPACE_LANGUAGES ? await mainLanguagesFile(handle) : null),
       }
     }
+    await readAhead([key])
     return areaOf(key) ? { text: sharedText(key, new Map()) } : undefined
   }
   /** Main's text a workspace's file is compared with: its languages, where Main has no file of them. */
@@ -1437,6 +1469,7 @@ export function createWorkspaceSchema(
           ),
     )
     const schema = await sharedFiles(handle)
+    await readAhead(changes.map((c) => c.path))
     // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
     const rows = new Map<string, string | null>()
     for (const c of changes)
@@ -1677,6 +1710,12 @@ export function createWorkspaceSchema(
       const why = target && inTheWay(target, !place || place.startsWith('..') ? key : place)
       if (why) refusals.push(why)
     }
+    refusals.push(
+      ...publicInTheWay(
+        writes,
+        publicFilesIn(config.publicDir).map((path) => `${PUBLIC_FILES}${path}`),
+      ),
+    )
     refusals.push(...lost.map(lostTextWords))
     // Story 549: rows for a table this site does not have yet wait for its code.
     for (const [key, text] of Object.entries(writes)) {
@@ -1808,6 +1847,7 @@ export function createWorkspaceSchema(
       ...filesHands({
         dirs: () => config,
         store: config.schemaStore,
+        bytes: publicBytes,
         sendAll:
           config.schemaStore &&
           (async () =>
@@ -1827,7 +1867,12 @@ export function createWorkspaceSchema(
     plan: FileMergePlan,
     undo: MergeUndo,
     /** Whether open workspaces are told of its files, and what does that and removes media files. */
-    follows: { told?: boolean; hands?: WorkHands<MainFiles> },
+    follows: {
+      told?: boolean
+      hands?: WorkHands<MainFiles>
+      /** Its public files, made ready before `tx` began. */
+      ready?: ReadyPublicFiles
+    },
   ): Promise<{
     after(): Promise<void>
     afterPages(): Promise<void>
@@ -1992,7 +2037,7 @@ export function createWorkspaceSchema(
       .filter((id) => importedBySite(config, id))
     const { restarts: code } = publishedCode(plan.writes, plan.befores)
     const following: MainFiles = {
-      files: readied(undo, await databaseId(tx), writing),
+      files: readied(undo, await databaseId(tx), writing, follows.ready),
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
@@ -2272,6 +2317,58 @@ export function createWorkspaceSchema(
       return true
     },
 
+    /** Where the bytes of public files are kept (story 1221). */
+    publicBytes,
+
+    /** Main's public files, by key, but for what git keeps an empty folder with. */
+    publicKeys: async (): Promise<string[]> =>
+      publicFilesIn(config.publicDir)
+        .filter((path) => path.split('/').at(-1) !== FOLDER_KEEPER)
+        .map((path) => `${PUBLIC_FILES}${path}`),
+
+    /**
+     * Puts a public file in the workspace, or takes one away: what it is laid over is kept from
+     * here, so that what stands in Main can be put back however it changes meanwhile.
+     */
+    async carryPublic(
+      workspaceId: number,
+      path: string,
+      line: string | null,
+    ): Promise<'added' | 'replaced' | 'removed' | 'not-there' | 'as-it-is'> {
+      const key = `${PUBLIC_FILES}${path}`
+      const store = new WorkspaceFileRepository(db)
+      const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
+      const main = await sharedTextNow(key)
+      const there = known ? known.now : main
+      if (there === line) return line === null ? 'not-there' : 'as-it-is'
+      if (main !== null) await (await publicBytes()).keep(targetOf(key) as string)
+      const base = known ? known.base : main
+      if (line === base) await store.follow(workspaceId, key, null)
+      else await store.rebase(workspaceId, key, base, line)
+      return line === null ? 'removed' : there === null ? 'added' : 'replaced'
+    },
+
+    /** Runs `work` with the public files that publishing these workspaces writes made ready. */
+    async withPublic<T>(
+      workspaceIds: readonly number[],
+      work: (ready: ReadyPublicFiles) => Promise<T>,
+    ): Promise<T> {
+      const store = new WorkspaceFileRepository(db)
+      const writes: PublicWrite[] = []
+      for (const id of workspaceIds)
+        for (const { path, now } of await store.changes(id))
+          if (isPublicFileKey(path)) writes.push({ key: path, line: now })
+      return withPublicReady(config.publicDir, publicBytes, writes, work)
+    },
+
+    /** The same of these files, each as it is to be. */
+    withPublicOf<T>(
+      writes: readonly PublicWrite[],
+      work: (ready: ReadyPublicFiles) => Promise<T>,
+    ): Promise<T> {
+      return withPublicReady(config.publicDir, publicBytes, writes, work)
+    },
+
     /** Story 789: a file as a person is told of it. */
     labelOf: (key: string) => (isSettingsFile(key) ? settingsLabel(key) : shown(key)),
 
@@ -2442,6 +2539,10 @@ export function createWorkspaceSchema(
         const store = new WorkspaceFileRepository(tx)
         const theirs = await sharedCopied()
         const all = await store.files(workspace.id)
+        for (const { path } of await store.changes(workspace.id)) {
+          const text = isPublicFileKey(path) ? await sharedTextNow(path) : null
+          if (text !== null) theirs.set(path, text)
+        }
         for (const key of all.keys())
           if (isDatabaseFile(key)) {
             const text = await databaseFileText(db, key)
@@ -2514,6 +2615,7 @@ export function createWorkspaceSchema(
       close()
       if (changes.length === 0) return out
       const schema = await sharedFiles()
+      await readAhead(changes.map((c) => c.path))
       const listed = new Map([...moved].map(([from, to]) => [to, from]))
       const arrived = new Set([...own.values()].map(({ path }) => path))
       for (const c of changes) {
@@ -2737,6 +2839,9 @@ export function createWorkspaceSchema(
     ): Promise<boolean> {
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
       const key = (await fileAgainstMain(workspace.id, path))?.key ?? keyFor(path)
+      // The bytes of a public file are put in the workspace, never written for it.
+      if ('text' in answer && isPublicFileKey(key)) return false
+      await readAhead([key])
       await settled(workspace)
       await rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)

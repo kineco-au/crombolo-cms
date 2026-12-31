@@ -1,9 +1,9 @@
-import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { problemOf } from '../../remote/client.ts'
 import { changeField, onChange } from '../../support/change-commands.ts'
+import { writeStream } from '../../support/change-public-files.ts'
 import { noteFlag, sendBackRequested } from '../../support/publish-requests.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
@@ -73,9 +73,8 @@ export default class ChangesSendBack extends BaseCommand {
           problem.message,
         )
       }
-      const bytes = new Uint8Array(await answered.arrayBuffer())
       const out = resolve(file)
-      writeFileSync(out, bytes)
+      await writeStream(answered, out)
       const sha256 = answered.headers.get('crombolo-sha256') ?? ''
       this.say(`  rejected "${chosen?.name}" and wrote what goes back to ${file}`)
       return { out, sha256 }

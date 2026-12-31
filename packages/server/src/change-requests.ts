@@ -46,3 +46,11 @@ export function movesChange(method: string, pathname: string, roots: readonly st
       pathname.startsWith(`${root}/`) && JOBS[method]?.test(pathname.slice(root.length + 1)),
   )
 }
+
+const PUBLIC_UPLOADS = /^(workspaces\/[0-9a-f-]{36}\/public-files|changes\/files\/[0-9a-f]{64})$/i
+
+/** Whether a request carries a public file's bytes, so is held to the size of one (story 1221). Pure. */
+export const takesPublicFile = (method: string, pathname: string, root: string): boolean =>
+  method === 'PUT' &&
+  pathname.startsWith(`${root}/`) &&
+  PUBLIC_UPLOADS.test(pathname.slice(root.length + 1))

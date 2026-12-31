@@ -10,6 +10,7 @@ import { type PublicBytes, publicLine, readPublicLine } from '@crombolo/core'
 import { type Db, PublicBlobRepository } from '@crombolo/data'
 import { hashFile } from '@crombolo/transfer'
 import { logger } from './logging.ts'
+import { mediaStoreFor } from './media-files.ts'
 import { type MediaStore, type StoredFile, streamOf } from './media-store.ts'
 import { publicFilesIn } from './site-public.ts'
 
@@ -47,6 +48,12 @@ const remember = (file: string, sha256: string, { size, modified }: Omit<Hashed,
   const line = publicLine({ sha256, size })
   hashed.set(file, { size, modified, line })
   return line
+}
+
+/** What is known of a file's bytes follows it to where it is put. */
+export function moveHash(from: string, to: string): void {
+  const known = hashed.get(from)
+  if (known) hashed.set(to, known)
 }
 
 /** The line that stands for a file on disk, or null where there is none. */
@@ -88,6 +95,20 @@ export interface PublicBytesKept {
   place(bytes: PublicBytes, target: string): Promise<void>
   /** Lets go what nothing names any more. */
   letGo(now?: Date): Promise<void>
+}
+
+/** The same, opened when it is first asked for. */
+export type PublicBytesFor = () => Promise<PublicBytesKept>
+
+export function publicBytesFor(
+  db: Db,
+  config: { mediaStore?: MediaStore | undefined; mediaDir: string },
+): PublicBytesFor {
+  let store: Promise<MediaStore> | undefined
+  return async () => {
+    store ??= mediaStoreFor(config)
+    return keptPublicBytes(db, await store)
+  }
 }
 
 export function keptPublicBytes(db: Db, store: MediaStore): PublicBytesKept {
@@ -174,6 +195,8 @@ export function keptPublicBytes(db: Db, store: MediaStore): PublicBytesKept {
         }
         if (size !== bytes.size || hasher.digest('hex') !== bytes.sha256)
           throw new PublicBytesLost(bytes)
+        const { size: written, mtimeMs: modified } = statSync(target)
+        remember(target, bytes.sha256, { size: written, modified })
       } catch (error) {
         rmSync(target, { force: true })
         throw error

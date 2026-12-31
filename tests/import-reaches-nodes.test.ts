@@ -228,7 +228,7 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
     expect(told).not.toContain('public-files')
   }, 60_000)
 
-  // No change holds a public file (story 1120): a deploy writes them, and an earlier release did.
+  // Written straight into Main, as a new site's first content is; else a change holds them (story 1221).
   test('that touches only public/ leaves the views alone, and reaches every node', async () => {
     const { h, visit, nodes } = await cluster()
     const bundle = bundleOf({ 'public/new.txt': 'new\n', 'public/changed.txt': 'new\n' })

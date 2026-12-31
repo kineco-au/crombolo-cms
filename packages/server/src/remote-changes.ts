@@ -16,7 +16,10 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   formNameRefusedIn,
   formsBeforeIn,
+  isPublicFileKey,
   normaliseUuid,
+  PUBLIC_FILES,
+  type PublicBytes,
   RemotePermissions,
   type RemoteVerb,
   routesBeforeIn,
@@ -26,17 +29,31 @@ import {
   type Db,
   isWorkspaceMember,
   type Workspace,
+  WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import {
+  CHANGE_FILE,
+  CHANGE_PUBLIC_FILES,
   type ChangeBundle,
   ChangeBundleError,
+  NewerChangeFormat,
+  publicFilesOf,
   readChangeBundle,
   writeChangeBundle,
 } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { codeFilesOf } from './change-code.ts'
 import { holdsNothingElse, setInMainAlone, withoutSetInMain } from './change-left-out.ts'
+import {
+  filesAsked,
+  givenBytes,
+  lackingHere,
+  namedAmong,
+  packedWhole,
+  SHA256,
+} from './change-public-files.ts'
+import { whileNothingIsSent } from './change-requests.ts'
 import {
   ChangeExportRefused,
   type ChangeTransfer,
@@ -52,12 +69,13 @@ import {
   LinkRefused,
   linkAsked,
 } from './linked-workspaces.ts'
+import { PublicBytesLost, publicBytesFor } from './public-bytes.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { cancelExpected, expectImport } from './site-files.ts'
 import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
-import { extractTarball, writeNpmTarball } from './tar.ts'
-import { takesUpTo } from './upload-limit.ts'
+import { extractTarball, fileInTarball, writeNpmTarball } from './tar.ts'
+import { LIMIT_SETTING, publicTooLarge, takesUpTo } from './upload-limit.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 import { takeRefused } from './workspaces.ts'
 
@@ -98,6 +116,8 @@ export interface ChangeRouteOptions {
   gate?: Gate
 }
 
+/** The SHA-256 of no bytes. */
+const EMPTY = new Bun.CryptoHasher('sha256').digest('hex')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -156,12 +176,23 @@ export function packChange(change: ChangeBundle, media: ReadonlyMap<string, Uint
   )
 }
 
+/** What a packed change says of itself, unchecked: whoever takes it checks it whole. */
+export function packedChange(bytes: Uint8Array): ChangeBundle {
+  const file = fileInTarball(bytes as Uint8Array<ArrayBuffer>, CHANGE_FILE)
+  if (!file) throw new ChangeBundleError('It is not a change: it has no change.json.')
+  return JSON.parse(new TextDecoder().decode(file)) as ChangeBundle
+}
+
 /** A packed change, unpacked and checked whole. */
-export async function unpackChange(file: string) {
+export async function unpackChange(
+  file: string,
+  /** Given the public files it came with, by SHA-256, while they are still there. */
+  carrying?: (change: ChangeBundle, carried: ReadonlyMap<string, string>) => Promise<void>,
+) {
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-change-'))
   try {
     await extractTarball(file, dir)
-    const { change, media } = readChangeBundle(dir)
+    const { change, media, carried } = readChangeBundle(dir)
     // Story 1204: a site on 0.117.0 sends what is set in Main alone.
     const read = { change: withoutSetInMain(change), media }
     // Story 751: one that takes a form of before away is a site's that has converted its own.
@@ -179,6 +210,7 @@ export async function unpackChange(file: string) {
       const problem = changeFileProblem(path)
       if (problem) throw new ChangeBundleError(`Its file "${path}" ${problem}.`)
     }
+    await carrying?.(read.change, carried)
     return read
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -187,15 +219,25 @@ export async function unpackChange(file: string) {
 
 export function createChangeRoutes(options: ChangeRouteOptions) {
   const { problem } = options
-  const packed = (change: ChangeBundle, media: ReadonlyMap<string, Uint8Array>) => {
+  const limit = options.config.remote.maxUploadBytes
+  const publicBytes = publicBytesFor(options.db, options.config)
+  const tooLarge = (what: string, detail: string) =>
+    problem(413, { code: 'too-large', title: `The ${what} is larger than this site takes`, detail })
+
+  const packed = async (
+    change: ChangeBundle,
+    media: ReadonlyMap<string, Uint8Array>,
+    { url }: Pick<RemoteContext, 'url'>,
+  ) => {
+    if (url.searchParams.get('files') === 'true' && publicFilesOf(change).length > 0)
+      return packedWithFiles(change, media)
     const bytes = packChange(change, media)
     // Story 492: a change is sent whole, so one no site would take is refused here.
     if (bytes.length > options.config.remote.maxUploadBytes)
       return problem(413, {
         code: 'change-too-large',
         title: 'The change is larger than a site takes',
-        detail:
-          'It carries more than the largest upload a site accepts. Move the site file it came from, or the media it carries, another way.',
+        detail: `It carries more than the largest upload a site accepts (${LIMIT_SETTING}). Move the site file it came from, or the media it carries, another way.`,
       })
     return new Response(bytes, {
       headers: {
@@ -205,6 +247,57 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       },
     })
   }
+  /** The change with its public files' bytes in it, for somebody to carry (story 1221). */
+  const packedWithFiles = async (
+    change: ChangeBundle,
+    media: ReadonlyMap<string, Uint8Array>,
+  ): Promise<Response> => {
+    const large = publicTooLarge(publicFilesOf(change), limit)
+    if (large)
+      return problem(413, {
+        code: 'change-too-large',
+        title: 'The change is larger than a site takes',
+        detail: large,
+      })
+    try {
+      const { body, size, sha256 } = await packedWhole(change, media, publicBytes)
+      return new Response(body, {
+        headers: {
+          'content-type': 'application/gzip',
+          'content-length': String(size),
+          'crombolo-sha256': sha256,
+          'content-disposition': `attachment; filename="change-${change.key}.tgz"`,
+        },
+      })
+    } catch (error) {
+      if (!(error instanceof PublicBytesLost)) throw error
+      return problem(409, { code: 'files-missing', title: error.message })
+    }
+  }
+
+  /** Why a change can't be staged for want of its public files, or for their size. */
+  const publicRefusal = async (
+    change: ChangeBundle,
+    checking: boolean,
+  ): Promise<Response | undefined> => {
+    const files = publicFilesOf(change)
+    const large = publicTooLarge(files, limit)
+    if (large) return tooLarge('change', large)
+    if (checking || files.length === 0) return undefined
+    const lacking = new Set(
+      (await lackingHere(await publicBytes(), options.config.publicDir, files)).map(
+        ({ sha256 }) => sha256,
+      ),
+    )
+    if (lacking.size === 0) return undefined
+    return problem(409, {
+      code: 'files-missing',
+      title: 'Some of its public files have not been sent, so nothing was staged',
+      detail: 'Send each of them (PUT changes/files/{sha256}), then the change again.',
+      items: files.filter(({ sha256 }) => lacking.has(sha256)).map(({ path }) => path),
+    })
+  }
+
   const forbidden = (title: string, detail: string) =>
     problem(403, { code: 'forbidden', title, detail })
 
@@ -285,8 +378,26 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             'Its SHA-256 does not match Crombolo-Sha256: it was changed or cut short on the way.',
         })
       try {
-        return await unpackChange(file)
+        let large: string | undefined
+        const read = await unpackChange(file, async (change, carried) => {
+          large = publicTooLarge(publicFilesOf(change), limit)
+          if (large || carried.size === 0) return
+          const kept = await publicBytes()
+          await whileNothingIsSent(async () => {
+            for (const one of publicFilesOf(change)) {
+              const at = carried.get(one.sha256)
+              if (at) await kept.keep(at, one)
+            }
+          })
+        })
+        return large ? tooLarge('change', large) : read
       } catch (error) {
+        if (error instanceof NewerChangeFormat)
+          return problem(409, {
+            code: 'change-format-newer',
+            title: 'The change was made by a newer crombolo than this site runs',
+            detail: 'Nothing was taken. Send it again once this site has been upgraded.',
+          })
         return problem(400, {
           code: 'not-a-change',
           title: 'It is not a change this site can read',
@@ -370,6 +481,49 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       ...(items?.length ? { detail: items.join(body.refusals ? ' ' : ', '), items } : {}),
     })
   }
+  /** Story 660: only one it is shared with may take a workspace, or an administrator. */
+  const mayTake = (workspace: Workspace, principal: Principal) =>
+    principal.isAdmin || isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? [])
+
+  /** The public file asked for, where the change or the workspace named may be taken and holds it. */
+  const publicFileIn = async (
+    { url, principal }: RemoteContext,
+    sha256: string,
+  ): Promise<PublicBytes | Response | undefined> => {
+    const id = url.searchParams.get('change') ?? undefined
+    const key = url.searchParams.get('workspace') ?? undefined
+    if (id !== undefined && isId(id)) {
+      const changes = new ChangeRepository(options.db)
+      const change = await changes.byId(normaliseUuid(id))
+      if (!change) return undefined
+      const closed = await options.closedInChange(principal, change.id)
+      if (closed.length > 0)
+        return notTaken(change.name ? `"${change.name}"` : 'this change', closed)
+      return namedAmong(
+        sha256,
+        (await changes.itemsOf(change.id))
+          .filter(({ path }) => isPublicFileKey(path))
+          .map(({ after }) => after),
+      )
+    }
+    if (key !== undefined && isId(key)) {
+      const workspace = await new WorkspaceRepository(options.db).byKey(normaliseUuid(key))
+      if (workspace?.state !== 'open' || !mayTake(workspace, principal)) return undefined
+      const closed = await options.closedTo(principal, workspace)
+      if (closed.length > 0) return notTaken(`"${workspace.name}"`, closed)
+      return namedAmong(
+        sha256,
+        (await new WorkspaceFileRepository(options.db).changes(workspace.id, PUBLIC_FILES)).map(
+          ({ now }) => now,
+        ),
+      )
+    }
+    return problem(400, {
+      code: 'change-required',
+      title: 'Name the change the file is in, as change=<id>, or the workspace, as workspace=<key>',
+    })
+  }
+
   const isId = (value: string | undefined) => /^[0-9a-f-]{36}$/i.test(value ?? '')
 
   type Answer = (
@@ -402,6 +556,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       return answer(transfer, context, params)
     })
 
+  /** A route sending a change here: at the `content` level, with Apply changes. */
+  const sending = (answer: Answer) =>
+    moving((transfer, context, params) => {
+      if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
+      if (!options.may(context.principal, RemotePermissions.ApplyChanges))
+        return forbidden(
+          'You may not apply changes here',
+          'Staging or applying a change needs "Apply changes" (Crombolo.Remote.ApplyChanges).',
+        )
+      return answer(transfer, context, params)
+    })
+
   /** Story 690: declaring an import is part of a deploy: level `all` and ApplyTypes. */
   const expecting = (answer: (context: RemoteContext) => Promise<Response>) =>
     moving((_, context) => {
@@ -422,17 +588,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               normaliseUuid(key as string),
             )
             // Story 660: only one it is shared with may take it, or an administrator.
-            if (
-              workspace?.state !== 'open' ||
-              !(
-                context.principal.isAdmin ||
-                isWorkspaceMember(
-                  workspace,
-                  context.principal.id,
-                  context.principal.groupKeys ?? [],
-                )
-              )
-            )
+            if (workspace?.state !== 'open' || !mayTake(workspace, context.principal))
               return problem(404, {
                 code: 'not-found',
                 title: 'There is no such open workspace here',
@@ -444,7 +600,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             const out = linked
               ? await linked.send(workspace)
               : await transfer.exportWorkspace(workspace)
-            return packed(out.change, out.media)
+            return packed(out.change, out.media, { url })
           })(context, params)
         : undefined,
     ),
@@ -483,7 +639,70 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         const closed = await closedSince(options.db, principal, touched.keys, touched.since)
         if (closed.length > 0) return notTaken('the pages changed since then', closed)
         const out = await transfer.exportSince(touched, principal.isAdmin)
-        return packed(out.change, out.media)
+        return packed(out.change, out.media, { url })
+      }),
+    ),
+    // Story 1221: a public file's bytes, moved beside the change that names it.
+    read(
+      'changes/files/:sha256',
+      taking(async (_, context, { sha256 = '' }) => {
+        if (!SHA256.test(sha256)) return noRoute()
+        const bytes = await publicFileIn(context, sha256)
+        if (bytes instanceof Response) return bytes
+        return (
+          (bytes && (await givenBytes(await publicBytes(), bytes, context.request.method))) ??
+          problem(404, { code: 'not-found', title: 'It holds no such public file' })
+        )
+      }),
+    ),
+    write(
+      'POST',
+      'changes/files/lacking',
+      'allowed',
+      sending(async (_, { request }) => {
+        const files = filesAsked(await request.json().catch(() => null))
+        if (!files)
+          return problem(400, {
+            code: 'files-required',
+            title: 'Name the files as files: [{ path, sha256, size }]',
+          })
+        const large = publicTooLarge(files, limit)
+        if (large) return tooLarge('change', large)
+        const lacking = await lackingHere(await publicBytes(), options.config.publicDir, files)
+        return Response.json({ lacking: lacking.map(({ sha256 }) => sha256) })
+      }),
+    ),
+    write(
+      'PUT',
+      'changes/files/:sha256',
+      'allowed',
+      sending(async (_, { request }, { sha256 = '' }) => {
+        if (!SHA256.test(sha256)) return noRoute()
+        const dir = mkdtempSync(join(tmpdir(), 'crombolo-public-in-'))
+        const at = join(dir, sha256)
+        try {
+          let received: { sha256: string; size: number } | undefined
+          try {
+            received = await options.receive(request, at)
+          } catch (error) {
+            if (!(error instanceof Error && error.message === 'too large')) throw error
+            return tooLarge('file', takesUpTo(limit))
+          }
+          // One of no bytes is a request with no body.
+          if (!received) await Bun.write(at, '')
+          const bytes = received ?? { sha256: EMPTY, size: 0 }
+          if (bytes.sha256 !== sha256)
+            return problem(400, {
+              code: 'hash-mismatch',
+              title: 'The file is not the one described',
+              detail: 'Its SHA-256 is not the one in the address: it was cut short on the way.',
+            })
+          const kept = await publicBytes()
+          await whileNothingIsSent(() => kept.keep(at, bytes))
+          return Response.json(bytes)
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
       }),
     ),
     read(
@@ -495,7 +714,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     ),
     read(
       'changes/:id/bundle',
-      taking(async (transfer, { principal }, { id }) => {
+      taking(async (transfer, { url, principal }, { id }) => {
         if (!isId(id)) return noRoute()
         const change = await new ChangeRepository(options.db).byId(normaliseUuid(id as string))
         if (!change)
@@ -507,7 +726,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           const out = await transfer.exportChange(change.id)
           if (!out)
             return problem(404, { code: 'not-found', title: 'There is no such change here' })
-          return packed(out.change, out.media)
+          return await packed(out.change, out.media, { url })
         } catch (error) {
           if (!(error instanceof ChangeExportRefused)) throw error
           return problem(409, { code: error.code, title: error.title, detail: error.detail })
@@ -648,6 +867,11 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               'It carries templates, the site\'s own code, or a stylesheet that loads a module, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
             items: code,
           })
+        const refusedFiles = await publicRefusal(
+          received.change,
+          url.searchParams.get('check') === 'true',
+        )
+        if (refusedFiles) return refusedFiles
         const linked = options.linked?.()
         const named = url.searchParams.get('link')
         const link = named === null ? undefined : linkOf(named)
@@ -843,6 +1067,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         'import-into-change',
         // Story 877: a bundle applied into a workspace keeps what people changed there.
         'import-keeps-edits',
+        // Story 1221: a change may hold public files, whose bytes are moved beside it.
+        CHANGE_PUBLIC_FILES,
         // Story 730: a workspace's change updates the one it is linked to.
         ...(options.linked?.() && options.atLeast('content') ? ['workspace-links'] : []),
       ]

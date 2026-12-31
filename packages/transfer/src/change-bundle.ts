@@ -280,8 +280,12 @@ export const publicFilesOf = (change: Pick<ChangeBundle, 'files'>): ChangePublic
     return bytes ? [{ path, ...bytes }] : []
   })
 
-const formatOf = (change: ChangeBundle): number =>
+/** Whether a change adds, replaces or removes a public file, which raises its format. Pure. */
+export const holdsPublicFiles = (change: Pick<ChangeBundle, 'files'>): boolean =>
   change.files.some(({ path }) => isPublicFileKey(path))
+
+const formatOf = (change: ChangeBundle): number =>
+  holdsPublicFiles(change)
     ? CHANGE_FORMAT
     : change.pages.some(
           (page) => page.kind === 'media' && (page.before?.names || page.after?.names),

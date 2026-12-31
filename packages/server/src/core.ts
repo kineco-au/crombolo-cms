@@ -180,6 +180,7 @@ import {
 import { createPersonPictures } from './person-pictures.ts'
 import { removeUnsavedMedia } from './placed-media.ts'
 import { endPrepared } from './prepared-files.ts'
+import { publicBytesFor } from './public-bytes.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
@@ -630,7 +631,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     )
   if (owns) {
-    const files = filesHands({ dirs: () => config, store: config.schemaStore })
+    const files = filesHands({
+      dirs: () => config,
+      store: config.schemaStore,
+      bytes: publicBytesFor(db, config),
+    })
     // One that is starting reads the site's code, and the settings that code imports, as they are now.
     journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
     await finishWork()
@@ -1008,6 +1013,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     backOfficeUrl: backOfficeUrl(config),
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
     takeViews: () => snapshots.refresh(),
+    publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
@@ -1867,6 +1873,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       db,
       nodeId: schema.nodeId,
       takeViews: () => snapshots.refresh(),
+      publicChanged: () => hooks.onSiteFiles?.('public'),
       settingsPublished: () => hooks.onSearchSettingsChanged?.(),
       restartPending: (reason) => markRestartPending(config.siteDir, reason),
     })
