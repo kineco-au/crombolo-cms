@@ -261,7 +261,8 @@ export function createChangeJobs(options: {
       const answered = work.then(
         async (response) => {
           isOver = true
-          if (!id) return response
+          // Sent twice, this one may be refused for what the other's job did meanwhile.
+          if (!id) return (await there()) ?? response
           const text = await response.text()
           let body: unknown = text === '' ? null : text
           try {
