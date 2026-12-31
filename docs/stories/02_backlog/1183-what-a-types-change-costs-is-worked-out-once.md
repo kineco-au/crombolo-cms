@@ -1,7 +1,7 @@
 # 1183 — What a type’s change costs is worked out once
 
 **Epic:** T — Types and templates · **Priority:** should · **Size:** S · **Release:** 0.119.0
-**Depends on:** —
+**Depends on:** 1190, 1194
 
 ## Story
 

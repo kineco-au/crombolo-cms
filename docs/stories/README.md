@@ -184,7 +184,7 @@ requests, only server-side and build-time front ends can call it.
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 | `1090` | An import and a change from another site place items by the same rules (0.119.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
-| `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094 |
+| `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
@@ -202,7 +202,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
 | `884` | A site says when something goes wrong (0.119.0) | should | L | ready | — |
-| `1182` | Each server is told what to forget in one way (0.119.0) | should | M | ready | — |
+| `1182` | Each server is told what to forget in one way (0.119.0) | should | M | backlog | 1201 |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -241,7 +241,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
 | `1169` | A command a site doesn’t offer says so, and not that the site is too old (0.119.0) | should | S | ready | — |
 | `1177` | A command works the same in a folder and on a hosted site (0.119.0) | should | L | backlog | 1120 |
-| `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091 |
+| `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091, 1187 |
 
 ### Epic Q — A site from the command line
 
@@ -296,7 +296,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 | `1092` | What pages, media and the Library do differently is listed (0.119.0) | should | S | backlog | 1119 |
-| `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092 |
+| `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
 | `1096` | What writes the database and files together is listed (0.118.0) | must | S | backlog | 946, 1119 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
@@ -307,7 +307,24 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | ready | 1136 |
 | `1178` | What only Main keeps in files is saved by one function (0.119.0) | should | L | backlog | 1097, 946 |
-| `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157 |
+| `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157, 1188 |
+| `1186` | A long function can’t grow, or arrive, unnoticed (0.119.0) | should | S | backlog | 1100 |
+| `1187` | A remote import is received, read, refused, installed and answered, each apart (0.119.0) | should | M | backlog | 1186 |
+| `1188` | A site’s settings are read, merged, checked and resolved, each apart (0.119.0) | should | M | backlog | 1186 |
+| `1189` | What a bundle may carry, and what a check finds, are worked out apart from reading it (0.119.0) | should | M | backlog | 1186 |
+| `1190` | A type is built from its file apart from being saved (0.119.0) | should | M | backlog | 1186 |
+| `1191` | A page’s merge is decided from what was read (0.119.0) | should | M | backlog | 1186, 1088 |
+| `1192` | Which fields a staged page takes, and whether it is published, are functions (0.119.0) | should | M | backlog | 1186 |
+| `1193` | What an approval does is a function of the request and the time (0.119.0) | should | S | backlog | 1186 |
+| `1194` | Merging one type file is a function of three texts (0.119.0) | should | S | backlog | 1186 |
+| `1195` | What staging again would lose, and the order it leaves, are functions (0.119.0) | should | S | backlog | 1186 |
+| `1196` | Whether a person may write these values is asked in one function (0.119.0) | should | S | backlog | 1186 |
+| `1197` | Media serving and the back office’s pages are files of their own (0.119.0) | should | M | backlog | 1186 |
+| `1198` | How a page is answered, and the middleware chain, are files of their own (0.119.0) | should | L | backlog | 1197 |
+| `1199` | The back office’s own handlers are a file for each family (0.119.0) | should | L | backlog | 1197 |
+| `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
+| `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
+| `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
 
 ### Epic S — Workspaces and changes
 
@@ -393,12 +410,12 @@ it.
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
-| `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138 |
+| `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138, 1193 |
 | `1174` | A time belongs to a release alone (0.119.0) | should | L | backlog | 1122 |
-| `1175` | Whether two workspaces clash is asked one way (0.119.0) | should | L | backlog | 1088, 1174 |
+| `1175` | Whether two workspaces clash is asked one way (0.119.0) | should | L | backlog | 1088, 1174, 1191 |
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
-| `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091 |
-| `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088 |
+| `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
+| `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
 
 ### Epic T — Types and templates
 
@@ -433,7 +450,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
-| `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | ready | — |
+| `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 
 ### Epic U — The Components tab
 

@@ -1,7 +1,7 @@
 # 1185 — Putting an item into a workspace, and taking it out, are written once
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** 1088
+**Depends on:** 1088, 1195
 
 ## Story
 

@@ -1,7 +1,7 @@
 # 1182 — Each server is told what to forget in one way
 
 **Epic:** M — Running at scale · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** —
+**Depends on:** 1201
 
 ## Story
 

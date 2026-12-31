@@ -1,7 +1,7 @@
 # 1180 — The schema store goes
 
 **Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** 1097, 1099, 1157
+**Depends on:** 1097, 1099, 1157, 1188
 
 ## Story
 

@@ -45,6 +45,6 @@ until a proposal is accepted.
 | [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`885`: notifications and approvals; the rest proposed | 2026-12-26 |
 | [Stability: one place for each rule about where content is](one-place-for-each-rule.md) | accepted, stories `1087`–`1099`, and `1102`–`1107` after it | 2026-12-30 |
 | [Less to keep in step: more simplifications for 0.119.0](less-to-keep-in-step.md) | accepted, stories `1172`–`1185`; decisions open in `1172`, `1175`, `1180` | 2026-12-31 |
-| [Decisions apart from reads and writes: long functions for 0.119.0](decisions-apart-from-reads-and-writes.md) | proposed | 2026-12-31 |
+| [Decisions apart from reads and writes: long functions for 0.119.0](decisions-apart-from-reads-and-writes.md) | accepted, stories `1186`–`1202`, built first in 0.119.0 | 2026-12-31 |
 | [Main is read only: it changes when a workspace is published](no-drafts-in-main.md) | accepted for 0.118.0, design approved; stories `1114` to `1125` | 2026-12-30 |
 | [A workspace holds only the types it changes](workspace-types-as-changes.md) | proposed, a trial first | 2026-12-30 |

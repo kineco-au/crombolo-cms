@@ -1,7 +1,7 @@
 # 1173 — Publishing is one act, however it was asked for
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.119.0
-**Depends on:** 1119, 1138
+**Depends on:** 1119, 1138, 1193
 
 ## Story
 

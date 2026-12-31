@@ -1,7 +1,7 @@
 # 1175 — Whether two workspaces clash is asked one way
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.119.0
-**Depends on:** 1088, 1174
+**Depends on:** 1088, 1174, 1191
 
 ## Story
 

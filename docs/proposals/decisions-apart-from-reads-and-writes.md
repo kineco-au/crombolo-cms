@@ -1,6 +1,6 @@
 # Decisions apart from reads and writes: long functions for 0.119.0
 
-**Status:** proposed · **Date:** 2026-12-31
+**Status:** accepted, stories `1186` to `1202` for 0.119.0, built before its other stories; items 11, 15 and 16 are not taken · **Date:** 2026-12-31
 
 `one-place-for-each-rule.md` and `less-to-keep-in-step.md` are about rules written more than once. This is
 about the shape of the code that holds them: long functions that read, decide and write in one body, so
@@ -162,6 +162,8 @@ written here.
 - Two functions compare versions and split them differently.
 
 ## Recommendation
+
+**Accepted by the maintainer, 2026-12-31:** what is recommended here, and items 12 to 14 whole, as stories built first in 0.119.0: "it's just refactoring", and with the tests passing after it the other stories should be easier. Item 17 is `1186`, at 150 lines; 1 to 5 are `1187` to `1191`; the first steps of 6 to 10 are `1192` to `1196`; 12 is `1197` to `1200`; 13 is `1201`; 14 is `1202`. The stories they go before wait for them. What follows is as it was proposed.
 
 For 0.119.0: **1, 2, 3, 4, 5** and **17**, with the first steps (S) of **6, 7, 8, 9** and **10**, which
 are in the files with the most faults and are small. **11** goes with `1105`. **12, 13** and **14** are

@@ -1,7 +1,7 @@
 # 1184 — The workspace a request names is looked up in one place
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** 1091
+**Depends on:** 1091, 1196
 
 ## Story
 

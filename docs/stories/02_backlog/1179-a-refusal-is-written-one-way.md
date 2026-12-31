@@ -1,7 +1,7 @@
 # 1179 — A refusal is written one way
 
 **Epic:** P — The command line · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** 1091
+**Depends on:** 1091, 1187
 
 ## Story
 
