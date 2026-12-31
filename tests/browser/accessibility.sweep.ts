@@ -37,6 +37,11 @@ const KNOWN: Array<{ rule: string; inside: string; theme?: string; why: string }
     theme: 'high-contrast',
     why: "The code editor's own high contrast colours for markup, 3.99:1",
   },
+  {
+    rule: 'color-contrast',
+    inside: 'umb-input-entity-data >> #btn-add',
+    why: "Choose in a picker that is read only: disabled, but UUI draws it as a link without an address, which axe can't tell is inactive. This list names no screen, so the same button is let through where it can be pressed",
+  },
 ]
 
 export interface Finding {
