@@ -221,7 +221,10 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
     })
     const says = `Left as it is, as it has been changed since: who may see "${top.name}".`
     expect((await preview(change)).left).toEqual([says])
-    expect((await undo(change)).left).toEqual([says])
+    // Nothing else is in it, so there is no change to publish.
+    const alone = await s.send('POST', `${CHANGES}/${change}/revert`, {})
+    expect(alone.status).toBe(409)
+    expect(await alone.text()).toContain('left to undo')
     expect(await groupsOver(top.key)).toEqual([other])
   })
 

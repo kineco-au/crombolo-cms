@@ -3,7 +3,7 @@
  * with each file's text before and after and its pages, by its author; edits
  * written straight to Main are one change per person until ten minutes pass; a file's versions are the changes that touched it, compared
  * with it now; and an undo is a change of its own, which is published, refused where something later
- * touched the same file, and able to reopen the work as a workspace.
+ * touched the same file.
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -314,24 +314,16 @@ describe(`changes (${dialectUnderTest})`, () => {
     expect(heading()).toContain('Welcome')
   })
 
-  test('a change undone has its work reopened as a workspace', async () => {
+  test('a change undone is whole again once its undo is undone', async () => {
     const { h, root, send, opened, saveView } = await site()
     const heading = () => readFileSync(join(root, 'components', 'parts', 'heading.tsx'), 'utf8')
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
     await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})
-    const merged = (await list(h))[0]?.id as string
-    const reopened = await send('POST', `${CHANGES}/${merged}/revert`, { toWorkspace: true })
-    expect(reopened.status).toBe(200)
+    const { revertId } = await undone(h, (await list(h))[0]?.id as string)
     expect(heading()).toContain('Welcome')
-    const { workspace } = (await reopened.json()) as { workspace: string }
-    const read = await send(
-      'GET',
-      `${V1}/partial-view/${encodeURIComponent('/parts/heading.tsx')}`,
-      undefined,
-      workspace,
-    )
-    expect(((await read.json()) as { content: string }).content).toContain('Sale on')
+    await undone(h, revertId)
+    expect(heading()).toContain('Sale on')
   })
 
   test('a revert stays made, and one a server was stopped in is finished or put back whole', async () => {

@@ -1,10 +1,12 @@
 /** Story 1026: a type goes though items of it are in the recycle bin, and they wait there for it. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SyncReport } from '@crombolo/schema'
 import { exportSite, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import { expectUndamaged } from './support/undamaged.ts'
@@ -274,7 +276,7 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
     const folder = crypto.randomUUID()
     await s.ok('POST', '/element/folder', { id: folder, name: 'Shelf', parent: null })
     await item(s, block, own, 'On it', { parent: folder })
-    await s.ok('PUT', `/element/folder/${folder}/move-to-recycle-bin`)
+    await folderBinnedWithItems(s.h, folder)
     await s.ok('DELETE', `/document-type/${own}`)
     const shelf = await s.send('PUT', `/recycle-bin/element/folder/${folder}/restore`, {
       target: null,

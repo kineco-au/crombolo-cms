@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { DbDate, NodeRepository, PublicAccessRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { asAnEarlierRelease, leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { undo as undoing } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -197,14 +198,16 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     }
   })
 
-  /** Saves by hand as another administrator. */
+  /** Saves by hand in Main as another administrator, in an edit of an earlier release. */
   const bobSaves = async (key: string, name: string) => {
     const now = (await (await bob.call(`${V1}/document/${key}`)).json()) as Record<string, unknown>
-    const answer = await bob.put(`${V1}/document/${key}`, {
-      ...now,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    })
+    const answer = await leftByAnEarlierRelease(bob, (earlier) =>
+      earlier.put(`${V1}/document/${key}`, {
+        ...now,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      }),
+    )
     expect(answer.status, await answer.clone().text()).toBe(200)
   }
   test('an import, and a save by hand since: in the way, or asked about in an edit begun before it', async () => {
@@ -281,7 +284,7 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     const { key, name } = await made('document')
     const names = [name, s.fresh('Bob'), s.fresh('Me'), s.fresh('Bob again')]
     await bobSaves(key, names[1] as string)
-    await s.change('document', key, names[2] as string)
+    await asAnEarlierRelease(s.h, () => s.change('document', key, names[2] as string))
     await bobSaves(key, names[3] as string)
     const edits = await editsOf(key)
     expect(edits.length).toBeGreaterThanOrEqual(3)

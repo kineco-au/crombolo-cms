@@ -81,7 +81,9 @@ const OUT: Record<string, (t: Trying) => Promise<Out>> = {
     await publish()
     const change = (await changesOf(s))[0] as string
     const undoing = await undo(s.h, change)
-    return { workspace: undoing.change?.key as string, item: s.keys.item, below: s.keys.below }
+    const workspace = undoing.change?.key as string
+    await s.ok('POST', `${s.workspaces}/${workspace}/editable`)
+    return { workspace, item: s.keys.item, below: s.keys.below }
   },
 }
 

@@ -15,10 +15,11 @@ import {
 import { revertRun } from '@crombolo/transfer'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
-import { undo as undoing } from './support/undone.ts'
+import { undo as undoing, undone } from './support/undone.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -515,7 +516,9 @@ describe(`undoing a move to the recycle bin, by language (${dialectUnderTest}, s
       await l.publish(mid, [EN])
       const deep = await l.create(both('Deep'), both('Deep'), mid)
       await l.publish(deep, [EN])
-      await l.save(deep, both('Deep'), { [EN]: 'Newer', [DA]: 'Never live' })
+      await leftByAnEarlierRelease(l.h, (earlier) =>
+        l.writes(earlier).save(deep, both('Deep'), { [EN]: 'Newer', [DA]: 'Never live' }),
+      )
       // One language served from an older version than the other.
       const apart = await l.create(both('Apart'), both('Apart'), top)
       await l.publish(apart, [EN, DA])
@@ -531,8 +534,7 @@ describe(`undoing a move to the recycle bin, by language (${dialectUnderTest}, s
       expect((await l.h.put(`${V1}/document/${top}/move-to-recycle-bin`, {})).status).toBe(200)
       const { items } = await l.h.json<{ items: Array<{ id: string }> }>(CHANGES)
       if (emptied) expect((await l.h.del(`${V1}/recycle-bin/document`)).status).toBe(200)
-      const undone = await l.h.post(`${CHANGES}/${items[0]?.id}/revert`, {})
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      await undone(l.h, items[0]?.id as string)
       expect(await stands()).toEqual(before)
     })
 })

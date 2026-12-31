@@ -12,6 +12,7 @@ import {
 import { pageHistory, pageVersion } from '@crombolo/server'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { asAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { undone as undoing } from './support/undone.ts'
@@ -34,12 +35,6 @@ const newest = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)).items[0]
     ?.id as string
 const undone = (id: string) => undoing(s.h, id)
-/** Undone with its work reopened as a workspace. */
-const reopened = async (id: string) =>
-  (await (await s.ok('POST', `${CHANGES}/${id}/revert`, { toWorkspace: true })).json()) as {
-    workspace?: string
-    left: string[]
-  }
 const live = async (kind: 'document' | 'element', name: string, parent: string | null = null) => {
   const key = await s.make(kind, name, parent)
   await s.ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
@@ -97,7 +92,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     expect((await s.seen('document-blueprint')).map(({ name }) => name)).toEqual(['Offer'])
   })
 
-  test('reopened, a change brings each kind of thing it changed', async () => {
+  test('undone, and the undo undone, each kind of thing a change changed is as it left it', async () => {
     s = await operationsSite()
     const [here, there] = [await live('document', 'Here'), await live('document', 'There')]
     const [text, moves] = [
@@ -135,25 +130,13 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     const after = await all()
     expect(after).not.toEqual(before)
 
-    const done = await reopened(await newest())
+    const done = await undone(await newest())
     expect(await all()).toEqual(before)
     expect(done.left).toEqual([])
-    await s.publishing(done.workspace as string)
+    expect((await undone(done.revertId)).left).toEqual([])
     expect(await all()).toEqual(after)
     expect(await where(added)).toBe(here)
     expect(await where(goes)).toBe('bin')
-  })
-
-  test('reopened, what a workspace can’t hold is said', async () => {
-    s = await operationsSite()
-    const shelf = crypto.randomUUID()
-    await s.ok('POST', '/element/folder', { id: shelf, name: 'Shelf', parent: null })
-    await live('element', 'Winter', shelf)
-    await s.ok('PUT', `/element/folder/${shelf}/move-to-recycle-bin`)
-    const done = await reopened(await newest())
-    expect(await where(shelf)).toBe(null)
-    expect(done.workspace).toBeDefined()
-    expect(done.left.join(' ')).toContain('Shelf')
   })
 
   test('imports undone newest first each leave what the one before them brought to compare with', async () => {
@@ -210,9 +193,12 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
 
   test('a page made and binned in one edit stays in the bin when that is undone', async () => {
     s = await operationsSite()
-    const page = await s.make('document', 'Notes')
-    const below = await s.make('document', 'Below', page)
-    await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+    const [page, below] = await asAnEarlierRelease(s.h, async () => {
+      const page = await s.make('document', 'Notes')
+      const below = await s.make('document', 'Below', page)
+      await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+      return [page, below] as const
+    })
     await undone(await newest())
     expect(await where(page)).toBe('bin')
     expect(await where(below)).toBe(page)
@@ -220,10 +206,13 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
 
   test('a page made and deleted for good in one edit is gone when that is undone (story 959)', async () => {
     s = await operationsSite()
-    const page = await s.make('document', 'Notes')
-    const made = await s.make('document', 'Below', page)
-    const beside = await s.make('document', 'Beside')
-    await s.ok('DELETE', `/document/${page}`)
+    const [page, made, beside] = await asAnEarlierRelease(s.h, async () => {
+      const page = await s.make('document', 'Notes')
+      const made = await s.make('document', 'Below', page)
+      const beside = await s.make('document', 'Beside')
+      await s.ok('DELETE', `/document/${page}`)
+      return [page, made, beside] as const
+    })
     const change = await newest()
     const says = 'Not back, as this change made it too: "Notes" and "Below".'
     const preview = await s.read<{ left: string[] }>(`${CHANGES}/${change}/revert`)
@@ -245,13 +234,18 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     expect([await where(page), await where(old)]).toEqual([null, page])
   })
 
-  test('with nothing else in it, that edit is undone and brings nothing back (story 959)', async () => {
+  test('with nothing else in it, that edit has nothing to undo, and says why (story 959)', async () => {
     s = await operationsSite()
-    const page = await s.make('document', 'Notes')
-    await s.ok('DELETE', `/document/${page}`)
-    expect((await undone(await newest())).left).toEqual([
+    const page = await asAnEarlierRelease(s.h, async () => {
+      const page = await s.make('document', 'Notes')
+      await s.ok('DELETE', `/document/${page}`)
+      return page
+    })
+    const change = await newest()
+    expect((await s.read<{ left: string[] }>(`${CHANGES}/${change}/revert`)).left).toEqual([
       'Not back, as this change made it too: "Notes".',
     ])
+    await s.refused('left to undo', 'POST', `${CHANGES}/${change}/revert`, {})
     expect(await where(page)).toBeUndefined()
   })
 

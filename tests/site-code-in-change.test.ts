@@ -84,7 +84,9 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     const { change } = await undo(site.h, answer.changeId)
     expect(site.text('crombolo.config.ts')).toContain('As it is')
     expect(waiting()).toEqual([])
-    const undoing = await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {})
+    const undoing = await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {
+      accept: ['file-removed'],
+    })
     const back = (await undoing.json()) as { warnings?: string[] }
     expect(undoing.status, JSON.stringify(back)).toBe(200)
     expect(back.warnings).toContain(WAITS)

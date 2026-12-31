@@ -1,7 +1,9 @@
 /** Story 1015: what is copied, rolled back or restored in Main is a change like any other. */
+
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 import { publishedAsMade } from './support/in-main.ts'
 import { below, children, reasonOf, type State, stateOf } from './support/operation-rules.ts'
@@ -55,7 +57,10 @@ const acting = (s: SequenceSite, tree: Tree) => {
     key,
     changes,
     state: () => stateOf(s),
-    bin: (name: string) => s.ok('PUT', `/${at(name)}/${key(name)}/move-to-recycle-bin`),
+    bin: async (name: string) => {
+      if (at(name) === 'element/folder') await folderBinnedWithItems(s.h, key(name))
+      else await s.ok('PUT', `/${at(name)}/${key(name)}/move-to-recycle-bin`)
+    },
     remove: (name: string) => s.ok('DELETE', `/${at(name)}/${key(name)}`),
     /** Bins it, answering the change that holds that; none for media. */
     async binned(name: string) {
@@ -85,7 +90,7 @@ const acting = (s: SequenceSite, tree: Tree) => {
       const made = (await changes()).filter((c) => !before.has(c.id))
       expect(made.length).toBe(1)
       const [change] = made as [Listed]
-      expect(change.kind).toBe('edit')
+      expect(change.kind).toBe('published-workspace')
       expect(change.madeBy).toBeTruthy()
       const events = await s.db.q
         .selectFrom('content_event')

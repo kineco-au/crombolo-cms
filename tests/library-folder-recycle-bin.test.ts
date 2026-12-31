@@ -13,6 +13,7 @@ import {
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
+import { folderBinnedWithItems, leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import { undone } from './support/undone.ts'
@@ -104,7 +105,7 @@ async function library() {
       )
     ).items
   const binnedKeys = async (key?: string) => (await inBin(key)).map((i) => i.id).sort()
-  const binFolder = (key: string) => call('PUT', `${FOLDER}/${key}/move-to-recycle-bin`, {})
+  const binFolder = (key: string) => folderBinnedWithItems(s.admin, key)
   const binItem = (key: string) => call('PUT', `${V1}/element/${key}/move-to-recycle-bin`, {})
   const restoreFolder = (key: string, body: object = {}) =>
     call('PUT', `${BIN}/folder/${key}/restore`, body)
@@ -428,7 +429,9 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
         const key = await s.make(kind, 'Winter')
         const read = await s.read<{ values: object[] }>(`${V1}/${kind}/${key}`)
         const values = read.values.map((v) => ({ ...v, value: 'Newer' }))
-        await s.call('PUT', `${V1}/${kind}/${key}`, { ...read, template: null, values })
+        await leftByAnEarlierRelease(s.admin, (earlier) =>
+          earlier.put(`${V1}/${kind}/${key}`, { ...read, template: null, values }),
+        )
         // A page's save is in the person's open change, which would then be undone with the delete.
         await s.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
         const held = async () => {

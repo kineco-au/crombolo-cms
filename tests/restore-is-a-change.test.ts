@@ -1,4 +1,5 @@
 /** Story 1151: what is restored from the recycle bin comes back through a change with no workspace. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createMediaOperations, MEDIA_JOBS, mediaJobHandlers, systemActor } from '@crombolo/content'
 import { atStopPoints } from '@crombolo/core'
@@ -6,6 +7,7 @@ import { DocumentRepository, NodeRepository, WorkspaceRepository } from '@crombo
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { CHANGES, changesOf } from './support/operation-site.ts'
 import { undone } from './support/undone.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
@@ -190,7 +192,9 @@ async function branch(kind: Kind) {
 }
 type Branch = Awaited<ReturnType<typeof branch>>
 const bin = (s: OperationsSite, kind: Kind, key: string, workspace?: string) =>
-  s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, workspace)
+  kind === 'element/folder'
+    ? folderBinnedWithItems(s.h, key)
+    : s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, workspace)
 /** Deleted by one change where a workspace can hold it. */
 async function deletedTogether({ s, kind, one, after, there }: Branch) {
   if (kind === 'element/folder') {

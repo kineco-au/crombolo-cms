@@ -7,6 +7,7 @@ import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { asAnEarlierRelease } from './support/earlier-release.ts'
 import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
 import { changesOf, closeChanges } from './support/operation-site.ts'
 import { make, releaseCall } from './support/releases.ts'
@@ -384,7 +385,8 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
       here,
     )
     await s.ok('PUT', `/document-type/${key}/move`, { target: { id: shop } })
-    await s.ok('DELETE', `/document-type/${key}?force=true`)
+    // Main keeps a type a workspace changes: only an earlier release deleted one.
+    await asAnEarlierRelease(s.h, () => s.ok('DELETE', `/document-type/${key}?force=true`))
     await closeChanges(s)
     expect((await asked(s, here)).conflicts).toHaveLength(1)
     const answer = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: ACCEPT })
@@ -396,7 +398,8 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
     const { key } = await kept(s, KINDS[0], 'moved')
     const here = await s.opened()
     await s.ok('DELETE', `/document-type/${key}`, undefined, here)
-    await s.ok('DELETE', `/document-type/${key}?force=true`)
+    // Main keeps a type a workspace changes: only an earlier release deleted one.
+    await asAnEarlierRelease(s.h, () => s.ok('DELETE', `/document-type/${key}?force=true`))
     await closeChanges(s)
     const { items } = await asked(s, here)
     expect(items).toEqual([expect.stringMatching(/^gone-from-main:/)])

@@ -1,8 +1,10 @@
 /** Story 1017: what is done with something in the recycle bin is kept whole, or refused saying why. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { asMainWriter, NodeRepository, type NodeRow } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { changedInTheBin } from './support/out-of-the-bin.ts'
 import { undone } from './support/undone.ts'
@@ -47,7 +49,8 @@ const shelved = async () => {
   return { shelf, box, winter }
 }
 const binned = async (key: string, kind = 'element/folder') => {
-  await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
+  if (kind === 'element/folder') await folderBinnedWithItems(s.h, key)
+  else await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
   return newest()
 }
 

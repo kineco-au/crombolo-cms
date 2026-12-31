@@ -11,6 +11,7 @@ import { DocumentPermissions } from '@crombolo/core'
 import { ChangeRepository, DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { undo as undoing, undone } from './support/undone.ts'
@@ -482,7 +483,9 @@ describe(`undoing a deletion for good, by language (${dialectUnderTest}, story 9
       await l.publish(mid, [EN])
       const deep = await l.create(both('Deep'), both('Deep'), mid)
       await l.publish(deep, [EN])
-      await l.save(deep, both('Deep'), { [EN]: 'Newer', [DA]: 'Never live' })
+      await leftByAnEarlierRelease(l.h, (earlier) =>
+        l.writes(earlier).save(deep, both('Deep'), { [EN]: 'Newer', [DA]: 'Never live' }),
+      )
       const stands = async () => {
         const out = []
         for (const key of [top, mid, deep])
@@ -497,8 +500,7 @@ describe(`undoing a deletion for good, by language (${dialectUnderTest}, story 9
         expect(done.ok, JSON.stringify(done)).toBe(true)
       } else expect((await l.h.del(`${V1}/document/${top}`)).status).toBe(200)
       const { items } = await l.h.json<{ items: Array<{ id: string }> }>(CHANGES)
-      const undone = await l.h.post(`${CHANGES}/${items[0]?.id}/revert`, {})
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      await undone(l.h, items[0]?.id as string)
       expect(await stands()).toEqual(before)
     })
 })

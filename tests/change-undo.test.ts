@@ -468,23 +468,6 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy?.id).toBe(undoing)
   })
 
-  test('with toWorkspace the work is reopened as theirs', async () => {
-    const s = await site()
-    const who = await s.person('studio')
-    const [home] = (await s.live({ name: 'Home' })) as [string]
-    const space = await s.workspace(who, 'Sale')
-    await s.edit(who, home, 'Home', 'Sale on', space)
-    const change = await s.publish(who, space)
-    const done = (await (await s.ok(await s.undo(who, change, { toWorkspace: true }))).json()) as {
-      workspace: string
-    }
-    expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
-    const { items } = await who.json<{ items: Array<{ key: string; owner?: { key: string } }> }>(
-      WORKSPACES,
-    )
-    expect(items.map((w) => w.key)).toContain(done.workspace)
-  })
-
   test('someone lacking a right is refused on every route and told which, and nothing changes', async () => {
     const s = await site()
     const { change, home } = await everything(s, s.admin)
@@ -496,7 +479,6 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
       'You may not change the site’s templates, actions, routes, middleware, stylesheets, scripts or public files.',
     ])
     expect((await noCode.call(`${CHANGES}/${change}/revert`)).status).toBe(403)
-    expect((await s.undo(noCode, change, { toWorkspace: true })).status).toBe(403)
     const far = await s.remote(noCode, 'POST', `changes/${change}/revert`, {})
     expect(far.status).toBe(403)
     expect(await far.json()).toMatchObject({
@@ -645,18 +627,16 @@ describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
     return { s, who, change, home, asItWas, made: made.change.key, publishes, undoneBy }
   }
 
-  test('asks of who publishes it what the change asked, and of who is not in it nothing', async () => {
-    const { s, who, home, made, publishes, undoneBy } = await undoing()
-    const [stranger, lesser] = [await s.person('stranger', CODE), await s.person('nocode')]
-    const unknown = await publishes(stranger)
-    expect([unknown.status, await unknown.text()]).toEqual([404, ''])
-    const id = (await lesser.json<{ id: string }>(`${V1}/user/current`)).id
-    await s.ok(await s.call(who, 'POST', `${WORKSPACES}/${made}/members`, { userKey: id }))
+  test('is for anyone who may do everything it does, and nobody else is told of it', async () => {
+    const { s, home, made, publishes, undoneBy, asItWas } = await undoing()
+    const [other, lesser] = [await s.person('other', CODE), await s.person('nocode')]
     const refused = await publishes(lesser)
-    expect(refused.status).toBe(403)
-    expect(await refused.text()).toContain('You may not change the site’s templates')
+    expect([refused.status, await refused.text()]).toEqual([404, ''])
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     expect(await undoneBy()).toBeUndefined()
+    const id = await s.publish(other, made)
+    await asItWas()
+    expect((await undoneBy())?.id).toBe(id)
   })
 
   test('published by somebody else, it is undone all the same, and both are named', async () => {
