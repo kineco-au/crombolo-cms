@@ -9,7 +9,11 @@ import { contentImport } from '@crombolo/cli'
 import { atStopPoints } from '@crombolo/core'
 import { connect, type Db, Locks, WorkspaceRepository } from '@crombolo/data'
 import { exportSite } from '@crombolo/server'
-import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
+import {
+  afterFailure,
+  finishImports,
+  importsToFinish,
+} from '../packages/server/src/import-finish.ts'
 import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { finishReverts, revertImport } from '../packages/server/src/revert-import.ts'
 import { revertsToFinish } from '../packages/server/src/revert-progress.ts'
@@ -17,6 +21,7 @@ import { holdStaged, noteToPutLive, putHeldFilesLive } from '../packages/server/
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { closeLock } from './support/lost-lock.ts'
+import { photo } from './support/photo.ts'
 import { meanwhile } from './support/stopped-at.ts'
 import { another, closeSites, site } from './support/waiting-workspaces.ts'
 
@@ -34,11 +39,14 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     const { h, root, close } = await contentSite()
     closing.push(close)
     const file = join(root, TEMPLATE)
+    const image = join(h.server.config.mediaDir, await photo(h))
     const folder = mkdtempSync(join(process.cwd(), 'output', 'lost-'))
     closing.push(() => rmSync(folder, { recursive: true, force: true }))
     const bundle = join(folder, 'site.tgz')
     const theirs = readFileSync(file, 'utf8')
     await exportSite(h.server.db, h.server.config, { out: bundle })
+    // The bundle brings it, and the site hasn't got it.
+    rmSync(image)
     const ours = 'export default () => <main>Ours</main>\n'
     writeFileSync(file, ours)
     const other = await connect()
@@ -51,6 +59,8 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     return {
       db: h.server.db as Db,
       config: h.server.config,
+      image: () => existsSync(image),
+      other,
       text: () => (existsSync(file) ? readFileSync(file, 'utf8') : undefined),
       ...{ theirs, ours, lost },
       brings: () =>
@@ -59,20 +69,63 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
   }
 
   onPostgres(
-    'an import puts none, says its content is in, and is finished later',
+    'an import whose content is in takes the lock again, puts them in and is done',
     async () => {
-      const { db, config, text, theirs, lost, brings } = await ready()
-      await expect(meanwhile('import:committed', lost, brings)).rejects.toThrow(
-        /^The import \S+ was cut short: its content is in, and not all of its files\. The site finishes it within a minute, or when it is next started\.$/,
-      )
-      expect(text()).toBe('another server’s')
-      expect(await importsToFinish(db)).toHaveLength(1)
-      expect(await finishImports(db, config)).toHaveLength(1)
-      expect(text()).toBe(theirs)
+      const { db, text, theirs, image, lost, brings } = await ready()
+      const done = await meanwhile('import:committed', lost, brings)
+      expect(done.runId).toBeString()
+      expect([text(), image()]).toEqual([theirs, true])
       expect(await importsToFinish(db)).toEqual([])
     },
     60_000,
   )
+
+  onPostgres(
+    'an import that can’t have it again puts none, says its content is in, and keeps all a finish needs',
+    async () => {
+      const { db, config, text, theirs, image, other, lost, brings } = await ready()
+      const waits = Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+      closing.push(() => {
+        if (waits === undefined) delete Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+        else Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = waits
+      })
+      Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = '1'
+      const over = Promise.withResolvers<void>()
+      let holding: Promise<void> | undefined
+      const kept = async () => {
+        await lost()
+        holding = other.locks.withLock(Locks.Schema, () => over.promise)
+        // It has the lock before the import asks for it again.
+        await Bun.sleep(300)
+      }
+      await expect(meanwhile('import:committed', kept, brings)).rejects.toThrow(
+        /^The import \S+ was cut short: its content is in, and not all of its files\. Keep the folder \.crombolo\/transfer\/\S+: a server started with it finishes the import\.$/,
+      )
+      over.resolve()
+      await holding
+      expect([text(), image()]).toEqual(['another server’s', true])
+      expect(await importsToFinish(db)).toHaveLength(1)
+      expect(await finishImports(db, config)).toHaveLength(1)
+      expect([text(), image()]).toEqual([theirs, true])
+      expect(await importsToFinish(db)).toEqual([])
+    },
+    60_000,
+  )
+
+  test('an import that fails where the database can’t be asked takes nothing back', async () => {
+    const { config } = await ready()
+    const error = new Error('gone')
+    const gone = {
+      q: {
+        selectFrom: () => {
+          throw error
+        },
+      },
+    } as unknown as Db
+    expect(await afterFailure(gone, config, { dir: 'pending-1', committed: false }, error)).toEqual(
+      { error },
+    )
+  })
 
   onPostgres(
     'an undo of an import puts none back, says its content is, and is finished later',

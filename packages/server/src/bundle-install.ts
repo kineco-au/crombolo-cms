@@ -162,6 +162,7 @@ import {
 } from './extension-root.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
+  afterFailure,
   finishImport,
   type ImportToFinish,
   importCutShort,
@@ -1630,6 +1631,7 @@ async function installBundleContentAs(
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']
   let result: ImportResult | undefined
+  let made: ImportResult | undefined
   let swapped: Awaited<ReturnType<typeof swapImport>>
   // Story 669: covered pages written to Main without approval, on the record each time.
   const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
@@ -1730,6 +1732,7 @@ async function installBundleContentAs(
               imported.runId,
             )
             await noteImport(tx, imported.runId, basename(runDir))
+            made = imported
             return imported
           }),
         ),
@@ -1738,17 +1741,20 @@ async function installBundleContentAs(
       swapped = await swapImport(db, config, toFinish(result))
     })
   } catch (error) {
-    if (result?.runId) {
-      leaveImport(config, toFinish(result))
-      throw failedAfter(error, importCutShort(result.runId))
+    const committed = Boolean(result?.runId)
+    const failed = await afterFailure(db, config, { dir: basename(runDir), committed }, error)
+    if (failed.tidy) {
+      await undoStage()
+      // Story 816: only a replace asks, of a site its operator has the whole of.
+      if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
+      if (error instanceof WorkspaceRefusedError) return refuse([error.message], backup)
+      if (!(error instanceof InstallRefused)) throw error
+      if (!error.result) return refuse(error.problems, backup)
+      return outstanding(error.result.check, backup)
     }
-    await undoStage()
-    // Story 816: only a replace asks, of a site its operator has the whole of.
-    if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
-    if (error instanceof WorkspaceRefusedError) return refuse([error.message], backup)
-    if (!(error instanceof InstallRefused)) throw error
-    if (!error.result) return refuse(error.problems, backup)
-    return outstanding(error.result.check, backup)
+    if (!failed.swapped) throw failed.error
+    result = made
+    swapped = failed.swapped
   }
   if (!result || !swapped) throw new Error(`The import's folder ${runDir} is gone.`)
   const runId = result.runId as string

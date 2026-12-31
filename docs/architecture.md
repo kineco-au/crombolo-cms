@@ -299,8 +299,9 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     within the 60s, whatever the database's own keepalive is.
   - *Work that puts files in place, or takes them away, once its rows are in* asks the same just
     before each step: the journal's, those of an import and its undo, definitions sent from another
-    site, and media. An import or an undo that lost its lock there says that its content is in and
-    that the site finishes it; the job that finishes them each minute does.
+    site, and media. An import that lost its lock there takes it again and finishes, as it may run in
+    a folder no server has. Where it can't, and for an undo, it says that its content is in, and
+    leaves its folder and media: a server with that folder finishes it within a minute, or as it starts.
   - *What that doesn't cover:* a server that stands still for over a minute between asking and
     writing one file; files written back after a sync, one definition file saved directly, and a
     server bringing its own folder to Main's; and single rows written outside a transaction

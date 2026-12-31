@@ -468,12 +468,12 @@ point at `docs/stories/`.
 
 - **On Postgres, work of over a minute keeps its lock until it is done (1290).** The database let go of the lock after 60 seconds, while a publish, an import, an undo or an upgrade's step went on. Another server could then write at the same time. A publish could go over another's with no conflict said, or be made twice, and an editor's save could be told as saved and then replaced by an import. The first was told that it had failed, though its content went in.
   - A publish that waits for another of the same page is refused with the conflict, however long the other took.
-  - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import or an undo whose content is in by then says that, and the site finishes its files.
+  - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.
   - A lock held for ten minutes is in the log once, with what holds it.
 
   **Affected:** sites on Postgres, from 0.100.0. SQLite isn't. No migration and no new command. `docs/architecture.md`, "Bounded holds and waits".
 
-  *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes before running it again: its content may be in.
+  *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
 
 - **A site that can't open its own keys and secrets says so (1267).** What a site keeps secret is sealed with its `CROMBOLO_SECRET_KEY`. After that key was changed, or a command was run on the site with another site's key (1264), `site key` and `site export` said only "unable to authenticate data", and `status` and `health` said nothing.
   - `status`, `health` and `upgrade check` name each thing that can't be opened, and what to do: the signing key, webhook headers, extensions' secret settings, the e-mail key, a sign-in provider's client secret, two-factor sign-ins and shop customers' sign-ins.

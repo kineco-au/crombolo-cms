@@ -29,7 +29,8 @@ The conflict check is made once the publish has its lock, so keeping the lock is
 3. **Once it is known to be lost**, the work is cut off: it takes no more locks and begins no more transactions.
 4. **What committed is never told as failed** because its lock's connection closed after. The end of the work is what the work itself answers.
 5. **Work that puts files in place, or takes them away, asks just before**, as no commit does it for it: `finishWork` before each step, an import's files and those of its undo, definitions sent from another site, and media.
-6. **A lock held for ten minutes is told of once in the log**, with what holds it.
+6. **An import whose content is in finishes itself.** It may run in a folder that nobody else has, as in a container of its own. On `v0.117.1` it took itself for failed at 60 seconds, deleted its staged files and the media it had placed, and then its content committed: no server could finish it.
+7. **A lock held for ten minutes is told of once in the log**, with what holds it.
 
 Not closed here: an import whose lock is lost once its content is in is finished later by moving whole folders, so a file saved or published in between is replaced then. Story 1284 closes that.
 
@@ -40,7 +41,8 @@ Not closed here: an import whose lock is lost once its content is in is finished
 - [ ] A server that stood still for longer than the limit writes nothing when it goes on.
 - [ ] Work that committed is never reported as failed because its lock's connection closed.
 - [ ] Two publishes of the same page, the first slow: the second is refused with the conflict.
-- [ ] An import whose lock is lost between its commit and its files puts none in place, and the next server finishes it. Nothing another server published meanwhile is replaced.
+- [ ] An import whose lock is lost between its commit and its files takes it again, puts them in and is a success.
+- [ ] Where it can't, it puts none in place, says that its content is in and how it is finished, and keeps its staged files and its media. A server with its folder finishes it.
 - [ ] A media file isn't put live by work whose lock is lost.
 - [ ] A lock held for over ten minutes is in the log once, with what holds it.
 - [ ] The cases above are tried again on this branch and are right: an import of over a minute with nobody else writing and with an editor saving, a publish, and a migration step with a second server starting.
