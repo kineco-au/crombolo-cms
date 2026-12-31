@@ -51,12 +51,6 @@ async function begun() {
       workspace,
     )
     const key = made.headers.get('umb-generated-resource') as string
-    await send(
-      'PUT',
-      `${V1}/document/${key}/publish`,
-      { publishSchedules: [{ culture: null }] },
-      workspace,
-    )
     return key
   }
   let home = ''

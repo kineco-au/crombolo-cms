@@ -17,6 +17,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { inVersions } from './support/in-versions.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { undo as undoing, undone } from './support/undone.ts'
@@ -500,6 +501,15 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
   })
 })
 
+/** As an undo leaves them: a page has no draft on top of what is live. */
+const withoutDraft = ([states, live]: [Record<string, [string, string]>, unknown, unknown]) => [
+  Object.fromEntries(
+    Object.entries(states).map(([language, [name]]) => [language, [name, 'Published']]),
+  ),
+  live,
+  live,
+]
+
 describe(`undoing a move to the recycle bin, by language (${dialectUnderTest}, story 934)`, () => {
   let l: Awaited<ReturnType<typeof languageSite>>
   beforeAll(async () => {
@@ -525,9 +535,11 @@ describe(`undoing a move to the recycle bin, by language (${dialectUnderTest}, s
       await l.save(apart, both('Apart'), { [EN]: 'Later', [DA]: 'Unpublished' })
       await l.publish(apart, [EN])
       const stands = async () => {
-        const out = []
+        const out: Array<Parameters<typeof withoutDraft>[0]> = []
         for (const key of [top, mid, deep, apart])
-          out.push([await l.languages(key), await l.live(key), await l.draft(key)])
+          out.push([await l.languages(key), await l.live(key), await l.draft(key)] as Parameters<
+            typeof withoutDraft
+          >[0])
         return out
       }
       const before = await stands()
@@ -535,6 +547,9 @@ describe(`undoing a move to the recycle bin, by language (${dialectUnderTest}, s
       const { items } = await l.h.json<{ items: Array<{ id: string }> }>(CHANGES)
       if (emptied) expect((await l.h.del(`${V1}/recycle-bin/document`)).status).toBe(200)
       await undone(l.h, items[0]?.id as string)
-      expect(await stands()).toEqual(before)
+      expect(await stands()).toEqual(
+        before.map((was, n) => (n === 2 ? withoutDraft(was) : was)) as never,
+      )
+      expect(await inVersions(l.db, deep)).toEqual(expect.arrayContaining(['Newer', 'Never live']))
     })
 })

@@ -13,6 +13,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { inVersions } from './support/in-versions.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 import { undo as undoing, undone } from './support/undone.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
@@ -467,6 +468,15 @@ async function asBefore(change: string, top: string) {
   })
 }
 
+/** As an undo leaves them: a page has no draft on top of what is live. */
+const withoutDraft = ([states, live]: [Record<string, [string, string]>, unknown, unknown]) => [
+  Object.fromEntries(
+    Object.entries(states).map(([language, [name]]) => [language, [name, 'Published']]),
+  ),
+  live,
+  live,
+]
+
 describe(`undoing a deletion for good, by language (${dialectUnderTest}, story 931)`, () => {
   let l: Awaited<ReturnType<typeof languageSite>>
   beforeAll(async () => {
@@ -487,9 +497,11 @@ describe(`undoing a deletion for good, by language (${dialectUnderTest}, story 9
         l.writes(earlier).save(deep, both('Deep'), { [EN]: 'Newer', [DA]: 'Never live' }),
       )
       const stands = async () => {
-        const out = []
+        const out: Array<Parameters<typeof withoutDraft>[0]> = []
         for (const key of [top, mid, deep])
-          out.push([await l.languages(key), await l.live(key), await l.draft(key)])
+          out.push([await l.languages(key), await l.live(key), await l.draft(key)] as Parameters<
+            typeof withoutDraft
+          >[0])
         return out
       }
       const before = await stands()
@@ -501,6 +513,9 @@ describe(`undoing a deletion for good, by language (${dialectUnderTest}, story 9
       } else expect((await l.h.del(`${V1}/document/${top}`)).status).toBe(200)
       const { items } = await l.h.json<{ items: Array<{ id: string }> }>(CHANGES)
       await undone(l.h, items[0]?.id as string)
-      expect(await stands()).toEqual(before)
+      expect(await stands()).toEqual(
+        before.map((was, n) => (n === 2 ? withoutDraft(was) : was)) as never,
+      )
+      expect(await inVersions(l.db, deep)).toEqual(expect.arrayContaining(['Newer', 'Never live']))
     })
 })

@@ -197,16 +197,17 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
             .executeTakeFirstOrThrow()
           const versions = await s.db.q
             .selectFrom('content_version')
-            .select('id')
+            .select(['id', 'text'])
             .where('node_id', '=', Number(node.id))
             .orderBy('id', 'desc')
             .execute()
+          const first = versions.find(({ text }) => text === 'First')?.id
           const change = await changeOf(() =>
             s.ok(
               'POST',
               tree === 'media'
-                ? `${BACKOFFICE}/crombolo/api/media-history/${key(name)}/versions/${versions[1]?.id}/rollback`
-                : `/${of}-version/${versions[1]?.id}/rollback`,
+                ? `${BACKOFFICE}/crombolo/api/media-history/${key(name)}/versions/${first}/rollback`
+                : `/${of}-version/${first}/rollback`,
               tree === 'media' ? {} : undefined,
             ),
           )
@@ -246,7 +247,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           const change = await changeOf(() => restore(name, from))
           const restored = await state()
           expect(change.state).toBe('published')
-          expect(change.announced).toEqual(['move'])
+          expect(change.announced).toEqual(['publish'])
           expect((await state()).get(key(name))?.parent).toBe(key(from))
           expect(await undo(change.id)).toBe('')
           expect(branch(await state(), key(name))).toEqual(branch(binned, key(name)))

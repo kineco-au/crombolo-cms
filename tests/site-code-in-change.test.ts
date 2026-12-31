@@ -124,7 +124,7 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     expect(site.text('package.json')).toContain('private')
   })
 
-  test('an undo is refused as it is published where they can’t be installed again', async () => {
+  test('an undo is refused where they can’t be installed again', async () => {
     const before = site.text('package.json')
     writeFiles(site.root, {
       'words/package.json': '{ "name": "words", "version": "1.0.0" }\n',
@@ -149,8 +149,11 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
     const { changeId } = (await published.json()) as { changeId: string }
     expect(published.status).toBe(200)
     config().runtimeInstalls = false
-    const { change } = await undo(site.h, changeId)
-    const refused = await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {})
+    const refused = await site.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`,
+      {},
+    )
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('a change to bun.lock can’t be published here')
     expect(site.text('bun.lock')).toBe(LOCK('\n'))

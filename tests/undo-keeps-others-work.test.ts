@@ -177,14 +177,15 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     await word(ada, 'Three', 'again')
     const three = await newest(DICTIONARY)
     expect(new Set([one.id, two.id, three.id]).size).toBe(3)
-    // One person going on by themselves stays in one change.
     await word(ada, 'Three', 'once more')
-    expect((await newest(DICTIONARY)).id).toBe(three.id)
+    const more = await newest(DICTIONARY)
+    expect(more.id).not.toBe(three.id)
 
     const all = { One: 'first', Two: 'theirs', Three: 'once more' }
     expect(await inTheWay(two.id)).toMatchObject([{ key: DICTIONARY }])
     expect(await inTheWay(one.id)).not.toEqual([])
     expect(await words()).toEqual(all)
+    await undone(ada, more.id)
     await undone(ada, three.id)
     expect(await words()).toEqual({ One: 'first', Two: 'theirs' })
     await undone(ada, two.id)

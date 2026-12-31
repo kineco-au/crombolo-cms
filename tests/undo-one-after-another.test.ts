@@ -9,6 +9,7 @@ import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombol
 import { dialectUnderTest } from './support/db.ts'
 import { asAnEarlierRelease, leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { inVersions } from './support/in-versions.ts'
 import { undo as undoing } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -40,6 +41,13 @@ async function inTheWay(id: string, name: string) {
   const answer = await refused(id)
   expect(answer.status).toBe(409)
   expect(await answer.text()).toContain(name)
+}
+async function nothingLeft(id: string) {
+  const answer = await refused(id)
+  expect([answer.status, await answer.text()]).toEqual([
+    409,
+    expect.stringContaining('Nothing it changed is left to undo.'),
+  ])
 }
 const nameOf = async (kind: Kind, key: string) =>
   (await s.read<{ variants: Array<{ name: string }> }>(`/${kind}/${key}`)).variants[0]?.name
@@ -247,7 +255,7 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     return out
   }
 
-  test('an open edit whose page somebody publishes is closed, and each is undone', async () => {
+  test('an open edit whose page somebody publishes is closed, and theirs is undone past it', async () => {
     const [one, two] = [await made('document'), await made('document')]
     const [mine, theirs, after] = [s.fresh('Mine'), s.fresh('Theirs'), s.fresh('After')]
     await bobSaves(one.key, mine)
@@ -256,10 +264,12 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     const [later] = await editsOf(two.key)
     const [earlier] = await editsOf(one.key)
     expect(later).not.toBe(earlier)
+    // What was live before theirs is back, and what was only saved is among its versions.
     await undo(theirChange)
-    expect(await nameOf('document', one.key)).toBe(mine)
-    await undo(earlier as string)
-    expect(await nameOf('document', one.key)).toBe(one.name)
+    await stands('document', one.key, one.name)
+    expect(await inVersions(s.db, one.key)).toContain(mine)
+    await nothingLeft(earlier as string)
+    await stands('document', one.key, one.name)
     expect(await nameOf('document', two.key)).toBe(after)
     await undo(later as string)
     expect(await nameOf('document', two.key)).toBe(two.name)
@@ -280,7 +290,7 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     expect(await nameOf('document', one.key)).toBe(mine)
   })
 
-  test('two people saving the same pages by hand by turns: each is undone, last first', async () => {
+  test('two people saving the same page by hand by turns: undoing the last puts back what is live', async () => {
     const { key, name } = await made('document')
     const names = [name, s.fresh('Bob'), s.fresh('Me'), s.fresh('Bob again')]
     await bobSaves(key, names[1] as string)
@@ -288,9 +298,10 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     await bobSaves(key, names[3] as string)
     const edits = await editsOf(key)
     expect(edits.length).toBeGreaterThanOrEqual(3)
-    for (const [n, id] of edits.slice(0, 3).entries()) {
-      await undo(id)
-      expect(await nameOf('document', key)).toBe(names[2 - n] as string)
-    }
+    await undo(edits[0] as string)
+    await stands('document', key, name)
+    expect(await inVersions(s.db, key)).toEqual(expect.arrayContaining(names))
+    for (const id of edits.slice(1, 3)) await nothingLeft(id)
+    await stands('document', key, name)
   })
 })
