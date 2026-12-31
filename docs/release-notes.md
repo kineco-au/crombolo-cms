@@ -337,6 +337,14 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
 
+- **`crombolo content check` says where two items share a place in the order (1146).** Before 0.118.0 an undo of a change of order, and a publish of an order given in a workspace, could leave two pages, media items or Library items with one number, so that either could come first. The check said nothing of it.
+  - It names what holds them and the items, as `same-place`, in Main and in a workspace. With `-o json` the items are in `sharing`.
+  - `crombolo content check --repair order` gives each a place of its own, in the order they are shown now, with a backup first. Two in a workspace are put right by putting them in order there.
+
+  No migration and no new command. `docs/diagnostics.md`, "Checking the content".
+
+  *Upgrading:* run `crombolo content check` once. A script that goes by its exit code may now find something on a site it passed before.
+
 ### Hosting and upgrades
 
 - **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.

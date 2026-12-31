@@ -1391,6 +1391,8 @@ it does in a site's own folder, and says the same.
 - **The site has to offer it.** One on an older crombolo is told apart before anything is sent.
 - **A lost connection** is asked again once by the command itself where that is safe, saying so.
   Otherwise it says the change may have gone in, and which command shows whether it did.
+- **`content check --repair order`** gives items that share a place in the order one each, on a hosted site too (story `1146`,
+  [Checking the content](diagnostics.md#checking-the-content)).
 - **CI cannot do any of this,** as each acts for a person. `content check`, `dictionary list` and
   the other reads it may.
 

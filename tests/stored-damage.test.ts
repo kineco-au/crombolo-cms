@@ -8,7 +8,14 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { ObjectTypes } from '@crombolo/core'
-import { loadTreeSnapshot, NodeRepository, namedInValue, storedDamage } from '@crombolo/data'
+import {
+  loadTreeSnapshot,
+  NodeRepository,
+  namedInValue,
+  planRepair,
+  storedDamage,
+  writeRepair,
+} from '@crombolo/data'
 import {
   type ContentAsked,
   type ContentFinding,
@@ -278,7 +285,7 @@ describe(`two items at one place (${dialectUnderTest}, story 1146)`, () => {
       { of: 'Home', sharing: ['One', 'Two'], workspace: null, repair: 'order' },
       { of: 'Promos', sharing: ['Offer', 'Other'], workspace: null, repair: 'order' },
     ])
-    const asked: ContentAsked = askedOf(s)
+    const asked: ContentAsked = askedOf(s, undefined)
     const dry = await repairContent(asked, { repair: 'order', dryRun: true })
     expect(dry.changes.map(({ item, from, to }) => [item.name, from, to])).toContainEqual([
       'Three',
@@ -287,14 +294,16 @@ describe(`two items at one place (${dialectUnderTest}, story 1146)`, () => {
     ])
     expect(await order(s.keys.home, ObjectTypes.Document)).toEqual(['One 1', 'Two 1', 'Three 7'])
 
-    const done = await repairContent(asked, { repair: 'order', backupTaken: true })
-    expect(done.changed).toBe(true)
+    // A site in memory has no backup to take, so what the repair writes is written here.
+    await s.db.transaction(async (tx) => writeRepair(tx, await planRepair(tx, 'order')))
     expect(await order(s.keys.home, ObjectTypes.Document)).toEqual(['One 0', 'Two 1', 'Three 2'])
     expect(await order(null, ObjectTypes.Media)).toEqual(['Leaflet 0', 'First 1', 'Second 2'])
     expect(await order(s.keys.promos, ObjectTypes.Element)).toEqual(['Offer 0', 'Other 1'])
     await expectUndamaged(s.h)
-    const again = await repairContent(asked, { repair: 'order', backupTaken: true })
-    expect(again).toMatchObject({ changed: false, changes: [] })
+    expect(await repairContent(asked, { repair: 'order' })).toMatchObject({
+      changed: false,
+      changes: [],
+    })
   })
 
   test('two that are read far from each other', async () => {
@@ -337,7 +346,7 @@ describe(`two items at one place (${dialectUnderTest}, story 1146)`, () => {
     expect(await shared()).toEqual([
       { of: 'About', sharing: ['About', 'Home'], workspace: 'Spring', repair: null },
     ])
-    const plan = await repairContent(askedOf(s), { repair: 'order', dryRun: true })
+    const plan = await repairContent(askedOf(s, undefined), { repair: 'order', dryRun: true })
     expect(plan.changes).toEqual([])
   })
 
