@@ -64,7 +64,9 @@ import {
   asPlaced,
   type LeftBelow,
   leftBelow,
+  movedInto,
   placeMade,
+  placesWithMovedIn,
   putBackInOrder,
 } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
@@ -3210,6 +3212,18 @@ export class DocumentRepository {
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
     if (this.#workspace === undefined || parentId === undefined) return items
     return asPlaced(this.#db, this.#workspace, parentId, this.objectType, items)
+  }
+
+  async #movedInto(parentId: number): Promise<Set<number>> {
+    return this.#workspace === undefined
+      ? new Set()
+      : movedInto(this.#db, this.#workspace, parentId, this.objectType)
+  }
+
+  /** What the workspace moves below a parent, or brings back there from the recycle bin. */
+  async movedIn(parentKey: string | null): Promise<NodeRow[]> {
+    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    return parentId === undefined ? [] : this.#nodes.byIds([...(await this.#movedInto(parentId))])
   }
 
   /** All that will be below a parent once the workspace is published, in that order, with what places each. */
@@ -6675,10 +6689,41 @@ export class DocumentRepository {
     return branch
   }
 
+  /** Whether each of these is below a parent, or in a workspace will be: `into` are those it moves there. */
+  async #allBelow(
+    parentId: number,
+    items: ReadonlyArray<{ key: string }>,
+    into: ReadonlySet<number>,
+  ): Promise<boolean> {
+    const nodes = await this.#nodes.byKeys(items.map(({ key }) => key))
+    const byKey = new Map(nodes.map((node) => [node.key, node]))
+    const gone = await goneIn(this.#db, this.#workspace)
+    return items.every(({ key }) => {
+      const node = byKey.get(normaliseUuid(key))
+      return (
+        node &&
+        this.sees(node) &&
+        (into.has(node.id) || (node.parentId === parentId && !gone?.has(node)))
+      )
+    })
+  }
+
+  /** Whether `sort` would take these below a parent. */
+  async maySort(
+    parentKey: string | null,
+    sorting: ReadonlyArray<{ key: string }>,
+  ): Promise<boolean> {
+    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    if (parentId === undefined) return false
+    return this.#allBelow(parentId, sorting, await this.#movedInto(parentId))
+  }
+
   /** Sets the sort order of the given children of `parentKey` (null: the root). */
   async sort(
     parentKey: string | null,
     sorting: ReadonlyArray<{ key: string; sortOrder: number }>,
+    /** `exact`: these numbers and no others, chosen with what the workspace moves there in mind. */
+    { exact = false }: { exact?: boolean } = {},
   ): Promise<'sorted' | 'notFound'> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
@@ -6692,20 +6737,33 @@ export class DocumentRepository {
           (await this.#child(tx).placeOf(parent)).binned
         )
           throw new InvalidParentError('What is in the recycle bin can’t be put in order here.')
+        const into = exact ? new Set<number>() : await this.#child(tx).#movedInto(parentId)
+        if (!(await this.#child(tx).#allBelow(parentId, sorting, into))) return 'notFound'
         if (this.#workspace !== undefined)
-          sorting = await allPlaces(tx, this.#workspace, parentId, this.objectType, sorting)
+          sorting = await (into.size > 0 ? placesWithMovedIn : allPlaces)(
+            tx,
+            this.#workspace,
+            parentId,
+            this.objectType,
+            sorting,
+          )
         const nodes = await new NodeRepository(tx).byKeys(sorting.map((s) => s.key))
         const byKey = new Map(nodes.map((n) => [n.key, n]))
-        const gone = await goneIn(tx, this.#workspace)
-        for (const item of sorting) {
-          const node = byKey.get(normaliseUuid(item.key))
-          if (!node || node.parentId !== parentId || !this.sees(node) || gone?.has(node))
-            return 'notFound'
-        }
         const placed = new HeldWrites(tx)
         const waiting: Array<{ node: NodeRow; sortOrder: number }> = []
         for (const item of sorting) {
           const node = byKey.get(normaliseUuid(item.key)) as NodeRow
+          if (into.has(node.id)) {
+            // Its number goes with the move.
+            await tx.q
+              .updateTable('workspace_pending')
+              .set({ sort_order: item.sortOrder })
+              .where('workspace_id', '=', this.#workspace as number)
+              .where('node_id', '=', node.id)
+              .where('kind', '=', 'move')
+              .execute()
+            continue
+          }
           if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
             // Main's order is kept until the merge.
             waiting.push({ node, sortOrder: item.sortOrder })

@@ -113,7 +113,7 @@ export async function letters(kind: Kind, names = 'ABCD') {
     return newest()
   }
   const made = () => changed((w) => make('X', w))
-  return { site, remote, order, binned, inOrder, restored, made, sorting, elsewhere, movedIn }
+  return { site, make, remote, order, binned, inOrder, restored, made, sorting, elsewhere, movedIn }
 }
 
 export type Letters = Awaited<ReturnType<typeof letters>>

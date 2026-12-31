@@ -1,17 +1,21 @@
 /** Story 1301: an order made in a workspace is of what the workspace restores and moves there too. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DocumentRepository } from '@crombolo/data'
+import { damage } from './support/damage.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   closed,
   EVERY_KIND,
+  KINDS,
   type Kind,
+  keyOf,
   type Letters,
   letters,
   staged,
   type Taken,
   taken,
 } from './support/letters.ts'
+import { WORKSPACES } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
 afterEach(closed)
@@ -86,4 +90,58 @@ describe(`one a taken change moves in from elsewhere (${dialectUnderTest}, story
       await apart(to, kind)
     })
   }
+})
+
+describe(`the back office’s own request (${dialectUnderTest}, story 1301)`, () => {
+  for (const kind of KINDS)
+    test(`${kind}: an order that names what is restored is taken`, async () => {
+      const { to, workspace } = await restoring(kind, 'ABCD')
+      const sorting = [...'DCBA'].map((name, sortOrder) => ({ id: keyOf(name), sortOrder }))
+      await to.site.ok('POST', `${WORKSPACES}/${workspace}/editable`, {})
+      await to.site.ok('PUT', `/${kind}/sort`, { parent: null, sorting }, workspace)
+      await to.site.publishing(workspace)
+      expect(await to.order()).toBe('DCBA')
+      await apart(to, kind)
+    })
+
+  test('one still in the bin there is refused', async () => {
+    const to = await letters('document')
+    await to.binned()
+    const workspace = await to.site.opened()
+    expect(await to.sorting(workspace, 'DCBA')).toBe('notFound')
+  })
+})
+
+describe(`two a workspace gives one number (${dialectUnderTest}, story 1301)`, () => {
+  for (const kind of EVERY_KIND)
+    test(`${kind}: given before this, each has its own once published`, async () => {
+      const { to, workspace } = await restoring(kind, 'ABCD')
+      const idOf = async (name: string) =>
+        (await new DocumentRepository(to.site.db).nodes.byKey(keyOf(name)))?.id
+      const work = `(SELECT id FROM workspace WHERE key = '${workspace}')`
+      for (const [name, at] of [
+        ['D', 0],
+        ['C', 1],
+        ['A', 2],
+      ] as const)
+        await damage(
+          to.site.db,
+          `INSERT INTO workspace_pending (workspace_id, node_id, kind, sort_order, recorded_at) VALUES (${work}, ${await idOf(name)}, 'sort', ${at}, '2026-01-01T00:00:00.000Z')`,
+        )
+      await to.site.publishing(workspace)
+      expect(await to.order()).toBe('DBCA')
+      await apart(to, kind)
+    })
+
+  for (const kind of EVERY_KIND)
+    test(`${kind}: one made and put in order there, that Main then has too`, async () => {
+      const to = await letters(kind)
+      const workspace = await to.site.opened()
+      await to.make('X', workspace)
+      expect(await to.sorting(workspace, 'DXCBA')).toBe('sorted')
+      await to.make('X')
+      await to.site.publishing(workspace)
+      expect(await to.order()).toBe('DXCBA')
+      await apart(to, kind)
+    })
 })
