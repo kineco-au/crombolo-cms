@@ -62,7 +62,10 @@ async function said(): Promise<Said[]> {
   })
 }
 const aliases = (all: readonly Said[], key: string) =>
-  all.filter((one) => one.webhook.key.toLowerCase() === key).map((one) => one.webhook.alias)
+  all
+    .filter((one) => one.webhook.key.toLowerCase() === key)
+    .map((one) => one.webhook.alias)
+    .sort()
 
 /** What a direct change that did this says. */
 async function direct(kind: Kind, event: { type: string; key: string }) {
@@ -116,6 +119,12 @@ const TYPE_OF: Record<string, string> = {
   Delete: 'deleted',
 }
 
+/** Everything waiting is handed to the site's handlers. */
+async function delivered() {
+  while ((await s.h.server.jobs.runWebhooks()).claimed > 0);
+  while ((await s.h.server.backgroundJobs.runDue()) > 0);
+}
+
 /** One of each thing a publish does to a kind, published; their keys. */
 async function publishedOfEach(kind: Kind) {
   const parent = await s.make(kind === 'element' ? 'document' : kind, s.fresh('Parent'))
@@ -134,6 +143,7 @@ async function publishedOfEach(kind: Kind) {
   if (kind !== 'media') await s.ok('PUT', `/${kind}/${down}/unpublish`, { cultures: null }, w)
   const made = await s.make(kind, s.fresh('Made'), null, w)
   await said()
+  await delivered()
   heard.length = 0
   await s.publishing(w)
   return { made, changed, moved, binned, deleted, down }
@@ -152,7 +162,7 @@ describe(`what a publish announces (${dialectUnderTest}, story 1171)`, () => {
       const now = await said()
       for (const [what, expected] of Object.entries(SAID[kind])) {
         const key = keys[what as keyof typeof keys].toLowerCase()
-        expect(aliases(now, key), what).toEqual(expected)
+        expect(aliases(now, key), what).toEqual([...expected].sort())
         for (const one of now.filter((each) => each.webhook.key.toLowerCase() === key)) {
           const did = one.webhook.alias.replace(/^Crombolo\.(Content|Media|Element)/, '')
           const type = what === 'made' && did.startsWith('Save') ? 'created' : TYPE_OF[did]
@@ -160,7 +170,7 @@ describe(`what a publish announces (${dialectUnderTest}, story 1171)`, () => {
           expect(facts(one), `${what}: ${did}`).toEqual(facts(same as Said))
         }
       }
-      await s.h.server.jobs.runWebhooks()
+      await delivered()
       for (const [what, expected] of Object.entries(SAID[kind])) {
         const key = keys[what as keyof typeof keys].toLowerCase()
         const names = new Set(heard.filter((one) => one.key === key).map((one) => one.alias))
