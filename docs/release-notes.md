@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.117.1 — 2026-12-31
+
+Tried beside 0.117.0 and 0.116.0.
+
+Migrations: none.
+
 - **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
   It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
 

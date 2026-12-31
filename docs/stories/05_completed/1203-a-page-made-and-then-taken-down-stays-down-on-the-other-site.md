@@ -52,5 +52,6 @@ Read in the code of both, not run on 0.116.0. How a page made in a workspace is 
 - [x] Each of these staged and published one at a time ends the same as staged together. Each case has “each staged and published in turn”.
 - [x] What differs from 0.116.0 is found and written here, or it is said that it wasn't found and what was ruled out. Above.
 - [x] The tests fail before the change and pass after, on SQLite and Postgres. Before, 8 of 20 failed on SQLite; they were not run on Postgres then. After, all 20 pass on both.
-- [ ] The second site's sequences can stage two changes into one workspace. Not done: the second site stages and publishes each change by itself. It goes to a story of 0.118.0.
 - [x] The release notes of 0.117.1 have it, with what somebody who staged two such changes on 0.117.0 should look for: a page live on the other site that is down on the first. Under `## Unreleased`.
+
+**Left to another story.** The second site's sequences staging two changes into one workspace: the second site stages and publishes each change by itself and compares after each, so holding two back is more than this fix. It is a criterion of `1124`, in 0.118.0.

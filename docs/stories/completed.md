@@ -937,6 +937,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1076` | What is taken down on one site stays down on the other (0.117.0) | must | S | done | 1049 |
 | `1077` | Who may see a page goes with it to the other site (0.117.0) | must | S | done | 1049 |
 | `1083` | An open workspace is taken whole (0.117.0) | should | S | done | 1049 |
+| `1203` | A page made and then taken down stays down on the other site (0.117.1) | must | S | done | — |
+| `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 
 
 ### Epic T — Types and templates
