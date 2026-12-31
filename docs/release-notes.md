@@ -8,6 +8,16 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A command-line token that was revoked is revoked (1263).** On SQLite, what one person did could be undone without a word when it met another person's trial of a publish, or a publish that was refused. The first had been told it was done. Three of these matter most:
+  - a command-line token that was revoked went on working;
+  - somebody who had signed out was still signed in, in that browser;
+  - an account that was disabled was active again, and its sessions went on.
+
+  What one person asks now waits until the other's work has ended. Both have to happen in the same moment, so a site with few people would seldom meet it; it is likelier where changes are large.
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. Sites on Postgres were never affected. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* on SQLite, look for what should be gone: `crombolo tokens list --user <who>` for command-line tokens, `crombolo users list` for accounts that should be disabled, and `crombolo users sessions <who>` for browsers that should be signed out. Revoke, disable or end them again.
+
 - **A page is deleted only by somebody who may delete every page below it (1250).** Moving a page to the recycle bin, or deleting it, asked *Delete* of that page alone, and the pages below went with it. So an editor could delete pages that they may not delete, or not even open, by deleting the page they are in. *Empty*, a delete from the recycle bin and `crombolo recycle-bin empty` did the same with what was already there. It has been so since 0.3.0. Now:
   - Where a page below isn't theirs to delete, nothing goes, and the refusal says how many there are and names none. It is asked in Main and in a workspace, in the back office, both APIs and `crombolo`, and again when a workspace that deletes a page is published.
   - *Empty* and `recycle-bin empty` leave a page with one below it that the person may not open or delete, and count it as staying (`hidden` with `-o json`).
@@ -409,6 +419,14 @@ point at `docs/stories/`.
   - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
 
 ### Hosting and upgrades
+
+- **On SQLite, one person's work is not undone with another's (1263).** While one person tried a publish out, or had one refused, what somebody else did in the same moment was done inside it, and undone with it. A workspace they had opened or a page's old address was gone, though the site had said it was done.
+  - What is asked while a publish, an undo or an import writes now waits until that has ended, and is then done. Behind a very long one a save can wait as long as that takes; it isn't refused for it.
+  - A workspace lost as it was opened left its files, and the next to be opened could answer a server error. They are cleared as a workspace opens, and `crombolo content check` and `crombolo upgrade check` name what is left.
+
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* nothing to do. What was lost so isn't brought back. A proxy in front of the site may give up on a save that waits: it is still done, so look before saving again.
 
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
   **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
