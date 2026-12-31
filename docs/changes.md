@@ -1095,7 +1095,10 @@ Management API's (above, "Moving a change without the remote").
 - **A change that does nothing of what it holds** says so in `notes`, *changes nothing here, so it is not counted as applied*, and can be taken again (story `1043`). One whose result the site has already is still counted.
 - **Edited and then deleted in one workspace,** an item goes as a deletion alone, `before` being what Main had, from an open workspace as from a published change (story `1040`).
 - **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
-  site is staged, who may see a media item.
+  site is staged, the member who uploaded a media item.
+- **Who may see a media item goes with it** (story `1222`). A site file staged as a change sets each rule and policy it
+  gives for an item, in `settings/media-access.jsonl`, as an import written straight to Main does. What it doesn't say
+  stays as it is here.
 - **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
   pages is staged and published, each accepted; a page of the type it does not delete refuses it, by
   name, and the publish looks again as it runs.
@@ -1109,8 +1112,8 @@ Management API's (above, "Moving a change without the remote").
   fitted to the site as an import's is ([`content-transfer.md`](content-transfer.md#media)), and a
   language changed on both sides is a conflict that leaves the others alone.
 - **Definitions go too** (story `505`): `schema.ts`, `languages.ts`, a
-  data, media or member type's `.type.ts` in `schema/`, and `.ts` set-up in
-  `user-groups/`, `forms/` and `workflows/`. A webhook is not: it is each environment's
+  data or media type's `.type.ts`, and `.ts` set-up in `user-groups/` and `forms/`. A member
+  type and a workflow don't: no change holds one (stories 680, 1204). Nor does a webhook: it is each environment's
   own (story 708), and a file in `schema/webhooks/` is never carried. A page
   type, block type or composition is its `.type.ts` under `components/`, which is code
   and needs *Install code*, as its template does.
