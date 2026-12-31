@@ -30,13 +30,23 @@ An undo of an import has the same gap from the other side. Its content is put ba
 
 ## Plan for C
 
-1. The note says which bundle the import was of: its package and what the import covered.
+1. The note says which bundle the import was of, whether it was a whole replace, and what it was let bring: schema, files, code. One written by an earlier release doesn't, so its bundle is looked up by its run and it is taken to have brought everything.
 2. An import that has gone in whole, its files too, clears the notes of earlier imports of the same bundle. A whole replace clears every earlier import's, as none of their files belong on the site after it. The import's answer and the log name each one cleared.
 3. An import isn't finished where a later one that would clear its note has gone in: its note is cleared instead, and the log says so. So an old import never puts its files over a newer one's.
 4. An undo of an import so cleared is tried, and the doc says what it does: that import's files never went in, so the undo has none to put back.
-5. The media and staged files of one so cleared are taken away where its folder is, except media that something names.
+5. The staged files, code and site data of one so cleared are taken out of its folder. Its media files stay: they went in before its content did, and an undo of the later import brings that content back.
 
 Which notes a finished import clears is a function of the notes and the import, in a file of its own and tried with a table of cases.
+
+## How it is built
+
+- `packages/server/src/import-overtaken.ts` decides: a later import overtakes an earlier one where it replaced the whole site, or is of the same bundle and was let bring as much. An import without its code doesn't overtake one that had it.
+- `closeImport` (`import-finish.ts`) deletes the import's own note and those it overtakes in one transaction, under the schema lock, as a finish begins in it.
+- An import with a later one still to finish that overtakes it waits for that one, whichever server has its folder.
+- A cleared import is remembered (`Crombolo.ImportCleared:<run>`) until a server with its folder has taken its files out. Without that, a folder that came back would be taken for one whose content never went in, and the media it had replaced put back over the newer.
+- The answer names each one cleared among its `problems`, which every command and the dashboard show already.
+
+An import of another bundle doesn't clear it, and the older one is still finished over it where its folder is. Keeping what was put in since is story `1284`'s.
 
 ## Acceptance criteria
 
