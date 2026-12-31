@@ -44,7 +44,7 @@ No operation is added.
 - [x] A command that only reads is refused too, with the same words as a start. *(the same test)*
 - [x] `crombolo restore`, of the same backup or of the one it took first, finishes as it does now. `backup`, `health` and `status` work and say that a restore was cut short. *(the same test; also with a SQLite file nothing can be read from, and where the site asks for a sign-in, which is still asked for)*
 - [x] A command that reads a hosted site with `--profile` is not affected. *(by its code, not a test: it doesn't load this site's config, and `finally` doesn't refuse one that changed a hosted site)*
-- [ ] `bun run test:stops` finds nothing of it on Postgres in five minutes.
+- [x] `bun run test:stops` finds nothing of it on Postgres in five minutes. *(394 stops from seed 519331080 find nothing at all, and 781 on SQLite from seed 447575185. Before, five minutes on Postgres had eight finds, all of this)*
 - [x] The tests fail before the change, on SQLite and Postgres; `docs/operations.md` and the release notes have it. *(all three that a database has a case for)*
 
 ## Implementation
