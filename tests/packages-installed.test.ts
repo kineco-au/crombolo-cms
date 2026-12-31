@@ -26,20 +26,13 @@ let registry: TestRegistry
 let site: DeployingSite
 let watching = () => {}
 
-beforeAll(async () => {
+beforeAll(() => {
   registry = testRegistry()
-  site = await deployingSite({
-    files: { 'package.json': '{ "name": "site" }\n', 'bunfig.toml': registry.bunfig },
-  })
-}, 60_000)
+})
 afterEach(() => {
   watching()
-  rmSync(join(site.root, '.crombolo', 'restart-pending.json'), { force: true })
 })
-afterAll(async () => {
-  await site.close()
-  await registry.stop()
-})
+afterAll(() => registry.stop())
 
 type Word = ReturnType<TestRegistry['package']>
 const publish = async ({ json, lock }: Word) => {
@@ -69,6 +62,15 @@ const published = async () =>
 const unfinished = () => cutShort(site.h.server.db, site.h.server.config)
 
 describe(`the packages of a change (${dialectUnderTest})`, () => {
+  beforeAll(async () => {
+    site = await deployingSite({
+      files: { 'package.json': '{ "name": "site" }\n', 'bunfig.toml': registry.bunfig },
+    })
+  }, 60_000)
+  afterEach(() => rmSync(join(site.root, '.crombolo', 'restart-pending.json'), { force: true }))
+  // On Postgres the sites of a file share a database, where this one would be a server in another folder.
+  afterAll(() => site.close())
+
   test('are installed by its publish, and those before it by its undo', async () => {
     const [first, second] = [registry.package(), registry.package()]
     let recorded = 0
