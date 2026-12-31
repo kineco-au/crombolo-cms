@@ -199,15 +199,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A Library folder put in the bin stays out of it on the other site, unsaid.
-    story: 1078,
-    fault: /^carried: [^:]*: (bin|in) is /,
-    after: [/^library in .*: (bin|delete)/],
-    kept: [
-      { name: 'carried: a Library folder binned', trees: ['library'], steps: ['Main: bin Below'] },
-    ],
-  },
-  {
     // What an undo puts back goes last on the other site.
     story: 1079,
     fault: /^carried: in .* the order is /,

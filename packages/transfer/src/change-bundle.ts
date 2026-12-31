@@ -218,6 +218,12 @@ export interface ChangeBundle {
    * lacks them. Absent when there are none, and before 0.102.0.
    */
   folders?: ChangeFolder[]
+  /**
+   * Story 1078: the Library folders it put in the recycle bin, and those it took out of it, outermost
+   * first. Absent when there are none, and before 0.118.0, which left them out unsaid.
+   */
+  foldersBinned?: ChangeFolder[]
+  foldersRestored?: ChangeFolder[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

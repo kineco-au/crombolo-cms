@@ -1489,5 +1489,23 @@ export const KEPT: readonly Kept[] = [
       ],
     },
   ]),
+  ...(
+    [
+      ['binned', ['Main: bin Below']],
+      ['binned, and that undone', ['Main: bin Below', 'Main: undo step 1']],
+      ['binned with one in it', ['Main: bin Item']],
+      ['binned, then restored', ['Main: bin Item', 'Main: restore Item']],
+      [
+        'binned, restored, and that undone',
+        ['Main: bin Item', 'Main: restore Item', 'Main: undo step 2'],
+      ],
+      ['deleted for good', ['Main: delete Item']],
+    ] as const
+  ).map(([did, steps]) => ({
+    name: `carried: a Library folder ${did} (1078)`,
+    carried: true as const,
+    trees: ['library'] as const,
+    steps,
+  })),
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
