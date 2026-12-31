@@ -30,11 +30,13 @@ import {
   atVersionOf,
   CHANGE_CLASSES,
   costlier,
+  heldAsBytes,
   isMemberTypeBefore,
   isPublicFileKey,
   normaliseUuid,
   oldLayoutFolder,
   PUBLIC_FILES,
+  readPublicLine,
   SITE_SETTINGS_FILE,
   sameButVersion,
   versionSaid,
@@ -159,7 +161,7 @@ import {
   TypeInUseRefused,
   typeWaitedFor,
 } from './file-merge-refused.ts'
-import { codePatternsHere, isSiteCode, mayHoldCode, textOfFile } from './held-code.ts'
+import { codePatternsHere, isSiteCode, mayHoldCode, saidOfCode } from './held-code.ts'
 import { finishWork, noteWork, type WorkHands } from './journal.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
@@ -405,13 +407,20 @@ export function mergeTextTaking(
   theirs: string | null,
   take: 'mine' | 'theirs',
 ): string | null {
-  if (base === null || mine === null || theirs === null) return take === 'mine' ? mine : theirs
+  const own = take === 'mine' ? mine : theirs
+  if (base === null || mine === null || theirs === null) return own
+  // What stands for bytes is one side's whole.
+  if ([base, mine, theirs].some((text) => readPublicLine(text)))
+    return mine === base ? theirs : theirs === base ? mine : own
   return diff3Merge(mine.split('\n'), base.split('\n'), theirs.split('\n'), {
     excludeFalseConflicts: true,
   })
     .flatMap((part) => part.ok ?? (take === 'mine' ? part.conflict?.a : part.conflict?.b) ?? [])
     .join('\n')
 }
+
+/** What putting a file in a workspace, or taking it out, did there. */
+export type Laid = 'added' | 'replaced' | 'removed' | 'not-there' | 'as-it-is'
 
 /** Three ways for one file, any side possibly absent (null). */
 function mergeFile(
@@ -423,6 +432,7 @@ function mergeFile(
   if (theirs === base) return { text: mine }
   if (mine === base) return { text: theirs }
   if (base === null || mine === null || theirs === null) return undefined
+  if ([base, mine, theirs].some((text) => readPublicLine(text))) return undefined
   const text = mergeText(base, mine, theirs)
   return text === undefined ? undefined : { text }
 }
@@ -761,7 +771,8 @@ export function createWorkspaceSchema(
     if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
     if (isPublicFileKey(key)) return publicLineAt(file)
-    return existsSync(file) && !statSync(file).isDirectory() ? readFileSync(file, 'utf8') : null
+    if (!existsSync(file) || statSync(file).isDirectory()) return null
+    return area.prefix === 'site/' ? saidOfCode(file) : readFileSync(file, 'utf8')
   }
 
   /** Public files are read ahead, a piece at a time: `sharedText` reads at once, whatever their size. */
@@ -1248,9 +1259,9 @@ export function createWorkspaceSchema(
     if (undo.rehearsing) return files
     const since = files.find(
       ({ key, before, after }) =>
-        isPublicFileKey(key) &&
-        before !== after &&
         before !== null &&
+        heldAsBytes(key, before) &&
+        before !== after &&
         !laid.getStore()?.has(key) &&
         !ready?.keeps(before),
     )
@@ -2155,6 +2166,41 @@ export function createWorkspaceSchema(
     return true
   }
 
+  /** Whether a file is bytes in the workspace, in Main or as it began, so is never written as text. */
+  const isBytes = async (workspaceId: number, key: string): Promise<boolean> => {
+    if (isPublicFileKey(key)) return true
+    if (!key.startsWith('site/')) return false
+    const held = (await new WorkspaceFileRepository(db).changes(workspaceId, key)).find(
+      (c) => c.path === key,
+    )
+    return [held?.base, held?.now, sharedText(key, new Map())].some((text) =>
+      heldAsBytes(key, text),
+    )
+  }
+
+  /** Keeps the bytes of Main's own file of the site's code, where it is held by them. */
+  const keepMain = async (key: string): Promise<void> => {
+    if (heldAsBytes(key, sharedText(key, new Map())))
+      await (await publicBytes()).keep(targetOf(key) as string)
+  }
+
+  /** Lays what a file is to be over Main's in a workspace, and says what that did. */
+  const laidOver = async (
+    workspaceId: number,
+    key: string,
+    main: string | null,
+    now: string | null,
+  ): Promise<Laid> => {
+    const store = new WorkspaceFileRepository(db)
+    const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
+    const there = known ? known.now : main
+    if (there === now) return now === null ? 'not-there' : 'as-it-is'
+    const base = known ? known.base : main
+    if (now === base) await store.follow(workspaceId, key, null)
+    else await store.rebase(workspaceId, key, base, now)
+    return now === null ? 'removed' : there === null ? 'added' : 'replaced'
+  }
+
   /** Main's files taken as a workspace's copy. */
   const takeCopy = async (workspaceId: number, handle: Db): Promise<void> => {
     const behind = heldBack() || compareStates(boot.nodeState, await currentSchemaState(db)) < 0
@@ -2220,8 +2266,7 @@ export function createWorkspaceSchema(
       for (const each of places)
         for (const path of new Bun.Glob(each).scanSync(config.siteDir)) {
           if (out.has(path) || isPackageFile(path) || !isSiteCode(path, patterns)) continue
-          const text = textOfFile(join(config.siteDir, path))
-          if (text !== undefined) out.set(path, text)
+          out.set(path, saidOfCode(join(config.siteDir, path)))
         }
       return out
     },
@@ -2330,6 +2375,9 @@ export function createWorkspaceSchema(
         return false
       const store = new WorkspaceFileRepository(db)
       const key = `site/${path}`
+      // Bytes are kept before anything names them, and never named by somebody who hasn't sent them.
+      if (heldAsBytes(key, text)) return false
+      await keepMain(key)
       await db.locks.withLock(Locks.Schema, async () => {
         const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
         const base = known ? known.base : sharedText(key, new Map())
@@ -2338,7 +2386,22 @@ export function createWorkspaceSchema(
       return true
     },
 
-    /** Where the bytes of public files are kept (story 1221). */
+    /** Puts a file of the site's code in the workspace, text or not, or takes it away; undefined where it may hold none there. */
+    async carryCode(workspaceId: number, path: string, file: string | null) {
+      if (!isPlainFilePath(path) || !isSiteCode(path, codePatternsHere(config.siteDir)))
+        return undefined
+      const key = `site/${path}`
+      const now = file === null ? null : saidOfCode(file)
+      if (file !== null && heldAsBytes(key, now)) await (await publicBytes()).keep(file)
+      return db.locks.withLock(Locks.Schema, async () => {
+        await keepMain(key)
+        return laidOver(workspaceId, key, sharedText(key, new Map()), now)
+      })
+    },
+
+    isBytes,
+
+    /** Where the bytes of files that aren't text are kept (stories 1221, 1259). */
     publicBytes,
 
     /** Main's public files, by key, but for what git keeps an empty folder with. */
@@ -2351,22 +2414,11 @@ export function createWorkspaceSchema(
      * Puts a public file in the workspace, or takes one away: what it is laid over is kept from
      * here, so that what stands in Main can be put back however it changes meanwhile.
      */
-    async carryPublic(
-      workspaceId: number,
-      path: string,
-      line: string | null,
-    ): Promise<'added' | 'replaced' | 'removed' | 'not-there' | 'as-it-is'> {
+    async carryPublic(workspaceId: number, path: string, line: string | null): Promise<Laid> {
       const key = `${PUBLIC_FILES}${path}`
-      const store = new WorkspaceFileRepository(db)
-      const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
       const main = await sharedTextNow(key)
-      const there = known ? known.now : main
-      if (there === line) return line === null ? 'not-there' : 'as-it-is'
       if (main !== null) await (await publicBytes()).keep(targetOf(key) as string)
-      const base = known ? known.base : main
-      if (line === base) await store.follow(workspaceId, key, null)
-      else await store.rebase(workspaceId, key, base, line)
-      return line === null ? 'removed' : there === null ? 'added' : 'replaced'
+      return laidOver(workspaceId, key, main, line)
     },
 
     /** Runs `work` with the public files that publishing these workspaces writes made ready. */
@@ -2378,8 +2430,9 @@ export function createWorkspaceSchema(
       const writes: PublicWrite[] = []
       for (const id of workspaceIds)
         for (const { path, now } of await store.changes(id))
-          if (isPublicFileKey(path)) writes.push({ key: path, line: now })
-      return withPublicReady(config.publicDir, publicBytes, writes, work)
+          if (isPublicFileKey(path) || path.startsWith('site/'))
+            writes.push({ key: path, line: now })
+      return withPublicReady(config, publicBytes, writes, work)
     },
 
     /** The same of these files, each as it is to be. */
@@ -2387,7 +2440,7 @@ export function createWorkspaceSchema(
       writes: readonly PublicWrite[],
       work: (ready: ReadyPublicFiles) => Promise<T>,
     ): Promise<T> {
-      return withPublicReady(config.publicDir, publicBytes, writes, work)
+      return withPublicReady(config, publicBytes, writes, work)
     },
 
     /** Story 789: a file as a person is told of it. */
@@ -2861,7 +2914,7 @@ export function createWorkspaceSchema(
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
       const key = (await fileAgainstMain(workspace.id, path))?.key ?? keyFor(path)
       // The bytes of a public file are put in the workspace, never written for it.
-      if ('text' in answer && isPublicFileKey(key)) return false
+      if ('text' in answer && (await isBytes(workspace.id, key))) return false
       await readAhead([key])
       await settled(workspace)
       await rebuilt(workspace, async (tx) => {

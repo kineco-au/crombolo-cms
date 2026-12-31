@@ -762,7 +762,14 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   names as the site's code in `crombolo.code`) are carried by an
   administrator, or whoever holds *Install code on this site*, with `PUT /{key}/site-files { path, text }`, and listed as
   taking effect at publish. An import puts them in its change too (story `1220`, [`content-transfer.md`](content-transfer.md)).
-  A file that isn't text is held by no change until story `1259`. (`server/src/held-code.ts`)
+  (`server/src/held-code.ts`)
+  - **One that isn't text** (a package kept in `bundles/`, say; story `1259`) is held as a [public file](#public-files-story-1221) is: by a line that names its SHA-256 and size, with the bytes in the media
+    store, kept for good once published, under the same limit. So is one over 64 MB, and a text that itself reads as such a line, so that no file is taken for another. Two sides of one are never joined: a
+    conflict is answered with one side. It keeps the permissions of the file it replaces.
+  - `PUT /{key}/site-files?path=` takes such a file, text or not, as the body, and `DELETE` with the same takes one away. `crombolo workspace code set <workspace> <file> [--as <path>]` and
+    `crombolo workspace code remove <workspace> <path>` do the same. A package in `bundles/` may be put there whatever `package.json` names.
+  - **A package kept in the site** is tried with the bytes the publish gives it, also where the change replaces it and leaves `package.json` alone. The lockfile has its SHA-512, and one it wasn't made with is refused: Bun would
+    install the copy it has of the old one.
   - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
     status` and `/health` list the files until it has started again. Nothing is restarted by itself.
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
@@ -1434,7 +1441,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
 | `POST /{key}/files/resolve` `{ path, side \| text, against?, linked? }` | answers a file's conflict; `against` as for `conflicts` (story 999); with `linked: true` one with its copy on another site |
-| `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the publish (an administrator, or *Install code on this site*); 409 where the host delivers the site's code |
+| `PUT /{key}/site-files` `{ path, text }`, or `?path=` with the file as the body · `DELETE /{key}/site-files?path=` | carries a file the site reads only as it starts to the publish (an administrator, or *Install code on this site*); 409 where the host delivers the site's code |
 | `GET /{key}/render?path=/` | one page as the workspace's site renders it |
 | `POST /{key}/open` `{ path }` | a member's link to the workspace's site, used once (story 379); `path` is on that site, or 400 (story 410) |
 | `GET /{key}/links` · `POST /{key}/links` `{ days }` · `DELETE /{key}/links/{id}` | links for someone else to look |
@@ -2642,7 +2649,7 @@ hosted site's environment: `open` (`--from <site>`, story `732`), `list`, `statu
 file put back as Main has it, story `677`), `copy` (story `678`), `update` (Main's changes
 brought into one page or file, story `679`), `records` (the person's temporary records,
 `--kind`, `--clear`, story `734`), `check` (`--all`),
-`errors`, `pages`, `render`, `address`, `public set` and `public remove` (a public file, story `1221`), `publish` (several names as one, `--dry-run`,
+`errors`, `pages`, `render`, `address`, `public set` and `public remove` (a public file, story `1221`), `code set` and `code remove` (a file of the site's code, story `1259`), `publish` (several names as one, `--dry-run`,
 `--accept-lossy`), `send` (`--note`, `--at`, `--accept-lossy`, `--dry-run`) and `withdraw`
 (for approval, stories `664`, `665`), `rename` (story `729`), `push --to` and `pull --from`; with `workspaces`, `changes` and `revert`. What is
 published is checked together by `changes check --since <change>` (story `406`,
