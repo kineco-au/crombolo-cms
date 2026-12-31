@@ -45,6 +45,7 @@ import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import { type LeftHere, leftHere, sitesOwnKind } from './sites-own.ts'
 import {
   type FileBack,
   type FilePlace,
@@ -352,6 +353,44 @@ export function keepSiteWorkflows(
   return {
     carries: { ...carried.carries, components: [...paths, ...kept.map(([path]) => path)].sort() },
     files,
+  }
+}
+
+/**
+ * Story 1222: for a replace, the site's member types, user groups and workflows in place of the
+ * file's, and which of them aren't the same. A file with no schema still has none.
+ */
+export function withSitesOwn(
+  config: CromboloConfig,
+  carried: CarriedSections,
+): { carried: CarriedSections; left: LeftHere[] } {
+  const here = new Map<string, string>()
+  for (const section of ['schema', 'components'] as const) {
+    const dir = section === 'schema' ? config.schemaDir : config.componentsDir
+    if (section === 'schema' && (carried.carries.schema ?? []).length === 0) continue
+    for (const inside of filesUnder(dir)) {
+      const path = `${BUNDLE_SECTIONS[section]}/${inside}`
+      if (sitesOwnKind(path)) here.set(path, join(dir, inside))
+    }
+  }
+  const files = new Map([...carried.files].filter(([path]) => !sitesOwnKind(path)))
+  const theirs = new Map([...carried.files].filter(([path]) => sitesOwnKind(path)))
+  for (const [path, file] of here) files.set(path, file)
+  const carriedOf = (section: 'schema' | 'components') => {
+    const paths = [
+      ...(carried.carries[section] ?? []).filter((path) => !sitesOwnKind(path)),
+      ...[...here.keys()].filter((path) => path.startsWith(`${BUNDLE_SECTIONS[section]}/`)),
+    ]
+    return paths.length > 0 || carried.carries[section] ? { [section]: paths.sort() } : {}
+  }
+  const texts = (from: ReadonlyMap<string, string>) =>
+    new Map([...from].map(([path, file]) => [path, readFileSync(file, 'utf8')]))
+  return {
+    carried: {
+      carries: { ...carried.carries, ...carriedOf('schema'), ...carriedOf('components') },
+      files,
+    },
+    left: leftHere(texts(here), texts(theirs)),
   }
 }
 
