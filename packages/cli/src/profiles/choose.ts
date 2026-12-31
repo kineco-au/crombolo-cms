@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setting } from '@crombolo/server/settings'
 import { CliError } from '../errors.ts'
+import { useSettingsOf } from '../support/site-env.ts'
 import {
   expandHome,
   isFolder,
@@ -129,6 +130,13 @@ export function siteFolder(site: FolderSite): string {
   return site.path
 }
 
+/** Moves into a folder profile's site, its settings with it. */
+export function enterSite(site: FolderSite): void {
+  const dir = siteFolder(site)
+  process.chdir(dir)
+  useSettingsOf(dir)
+}
+
 /**
  * For a command that acts here or on another site: the hosted site chosen, or
  * undefined to act here, having moved into a folder profile's site first, so
@@ -137,7 +145,7 @@ export function siteFolder(site: FolderSite): string {
 export function hostedOrHere(flags: ProfileFlagValues): HostedSite | undefined {
   const site = chooseSite(flags, { mayDefault: false })
   if (site?.kind === 'hosted') return site
-  if (site) process.chdir(siteFolder(site))
+  if (site) enterSite(site)
   else if (flags.env !== undefined)
     throw new CliError('usage', '--env is for a hosted site.', {
       hint: 'Name one with --profile.',

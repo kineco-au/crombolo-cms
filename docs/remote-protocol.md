@@ -2249,11 +2249,14 @@ names it, administrators included, and no group has it until someone gives it.
   to production by forgetting where they are. With nothing chosen and no
   `default`, a hosted-only command is refused, listing the profiles there are.
 - **A folder profile** on a single-site command runs the command as it would
-  run in that folder. A hosted-only command refuses one.
+  run in that folder, with the settings in that folder's `.env` and none of this
+  folder's (story 1264). What the shell itself sets holds for both. A hosted-only
+  command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder
-  to folder is an export applied here, checked and backed up; folder and
+  to folder is an export applied here, checked and backed up, refused where the two
+  keep their content in one database; folder and
   hosted is a push or a pull as above; hosted to hosted is a pull into a
   temporary folder, then a push from it, everything passing through this
   machine. The receiving site's own rules hold either way.
