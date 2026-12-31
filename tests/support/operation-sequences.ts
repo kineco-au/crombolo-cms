@@ -4,6 +4,7 @@
  */
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
+import { askedBack, askedFirst } from './operation-asked.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
@@ -65,6 +66,8 @@ export interface Sequence {
   once?: boolean
   /** Each workspace that puts pages up has a time they come down at, after the last step (story 1117). */
   until?: boolean
+  /** Each workspace is asked for, by a member who may not publish it, before it goes live (story 1138). */
+  asked?: boolean
 }
 
 /** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
@@ -81,6 +84,9 @@ export const onceOf = (seed: number) => seed % 4 === 1
 
 /** One seed in seven has what its workspaces put up come down at a time (story 1117). */
 export const untilOf = (seed: number) => seed % 7 === 2
+
+/** One seed in three has its workspaces requested first (story 1138), but for those that are only changes. */
+export const askedOf = (seed: number) => seed % 3 === 0 && !onceOf(seed)
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -332,10 +338,10 @@ interface Done {
  * site takes each change of Main's as it is made, unless it is to go without.
  */
 export async function played(
-  { tree, steps, between, ahead = false, once = false, until = false }: Sequence,
+  { tree, steps, between, ahead = false, once = false, until = false, asked = false }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
-  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once, until })
+  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once, until, asked })
   const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
@@ -415,10 +421,16 @@ export async function played(
     const before = shared.steps.length
     if (once) await asOnlyAChange(s.h, run.workspace)
     if (ahead && run.alone) await second?.takeOpen(run.workspace)
+    const requested = asked ? await askedFirst(s, run.workspace) : undefined
+    if (requested) {
+      shared.steps.push(requested.says)
+      shared.faults.push(...breaks('meant', requested.faults))
+    }
     const published = await goLive(run, run.alone, down)
     for (let n = before; n < shared.steps.length; n++)
       shared.steps[n] = `${place}, ${shared.steps[n]}`
     if (!published) {
+      if (requested?.asked) await askedBack(s, run.workspace)
       if (once) await editedInWorkspace(s.h, run.workspace)
       if (second && ahead) second.parted = true
       return undefined
