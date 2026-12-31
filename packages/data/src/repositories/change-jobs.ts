@@ -127,21 +127,26 @@ export class ChangeJobRepository {
     return rows.map(jobFrom)
   }
 
-  /** Says that the server running it was alive as this was asked. */
+  /** Says that the server running it was alive as this was asked; nothing where it is known since. */
   async beat(id: string, asked = new Date()): Promise<void> {
     await this.#db.q
       .updateTable('remote_job')
       .set({ heartbeat_at: DbDate.toDb(asked) })
       .where('id', '=', id)
       .where('state', '=', 'running')
+      .where('heartbeat_at', '<', DbDate.toDb(asked))
       .execute()
   }
 
-  /** On the transaction of its work, the last thing: false where it was called failed meanwhile. */
+  /**
+   * On the transaction of its work, the last thing: false where it was called failed meanwhile. A
+   * beat as well, as those of its server may have waited for that transaction.
+   */
   async mark(id: string, made: WorkMade): Promise<boolean> {
+    const now = DbDate.toDb(new Date())
     const rows = await this.#db.q
       .updateTable('remote_job')
-      .set({ marked_at: DbDate.toDb(new Date()), made: JSON.stringify(made) })
+      .set({ marked_at: now, heartbeat_at: now, made: JSON.stringify(made) })
       .where('id', '=', id)
       .where('state', '=', 'running')
       .returning('id')
