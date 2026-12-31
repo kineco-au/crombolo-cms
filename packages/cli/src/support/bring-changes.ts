@@ -38,6 +38,8 @@ export interface Lacked {
   /** What stands there and is not here, oldest first. */
   changes: ComingChange[]
   undoneThere: UndoneThere[]
+  /** What is said of each that is here and was undone here, so isn't brought again (story 1119). */
+  undoneHere: string[]
   /** The site has more changes than it lists, and this one may lack some of those. */
   older: boolean
 }
@@ -56,10 +58,11 @@ export async function changesLacked(here: WorkSite, there: WorkSite): Promise<La
     total?: number
   }>('GET', `changes?skip=0&take=${LISTED}`)
   const candidates = items.filter((c) => BROUGHT.has(c.kind)).reverse()
-  const { held } = await here.json<{ held: string[] }>(
-    'GET',
-    `changes/held?keys=${candidates.map((c) => c.key).join(',')}`,
-  )
+  // A site on an earlier release says nothing of those undone.
+  const { held, undone: undoneHere = [] } = await here.json<{
+    held: string[]
+    undone?: Array<{ key: string; says: string }>
+  }>('GET', `changes/held?keys=${candidates.map((c) => c.key).join(',')}`)
   const undone = candidates.filter((c) => c.status === 'reverted')
   const standing = candidates.filter((c) => c.status !== 'reverted')
   const undoneThere: UndoneThere[] = []
@@ -74,6 +77,9 @@ export async function changesLacked(here: WorkSite, there: WorkSite): Promise<La
   return {
     changes: standing.filter((c) => !held.includes(c.key)),
     undoneThere,
+    undoneHere: undoneHere
+      .filter(({ key }) => standing.some((c) => c.key === key))
+      .map(({ says }) => says),
     older: (total ?? 0) > LISTED && !(standing[0] && held.includes(standing[0].key)),
   }
 }
@@ -81,7 +87,7 @@ export async function changesLacked(here: WorkSite, there: WorkSite): Promise<La
 /** `from` names the other site; `at` is this one, where it is reached by a profile. */
 export function sayLacked(
   io: Pick<Io, 'say'>,
-  { changes, undoneThere, older }: Lacked,
+  { changes, undoneThere, undoneHere, older }: Lacked,
   from: string,
   at: { profile?: string; env?: string } = {},
 ): void {
@@ -94,6 +100,7 @@ export function sayLacked(
       `  These are only the newest ${LISTED} changes on ${from}: this site may lack older ones. A new copy has them all: crombolo pull`,
     )
   else if (changes.length === 0) io.say('  Nothing to bring: this site holds every change there.')
+  for (const says of undoneHere) io.say(`  ${says}`)
   for (const { key, name, here } of undoneThere) {
     io.say(`  undone on ${from}, still here: "${name ?? key}"`)
     io.say(

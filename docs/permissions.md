@@ -398,8 +398,10 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, or without it is unpublished and stays as a draft,
   which needs Unpublish, and
   one it moved needs Move at both places.
-- **Where a workflow covers any of it, or Main takes changes only from a workspace,** the undo is put in a
-  workspace, to send or publish. An administrator may undo it at once.
+- **The undo is a change to publish** (story `1119`), an administrator's too, and publishing it asks what publishing any change asks. A page
+  that comes back with the rule it had, whole, about who may see it doesn't ask for the right to set one; with another it does.
+- **What no workspace holds,** such as a member type or a whole site brought over, is undone in Main at once, by an administrator only.
+- **What was deleted from the recycle bin** goes back there as the undo is published, which asks for *Create* and *Delete* where it was.
 - **An agent** needs its own grants as well as its person's.
 
 [Changes](changes.md#who-may-revert-story-833) has the rest.

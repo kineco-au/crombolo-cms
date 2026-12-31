@@ -26,6 +26,7 @@ import {
 } from '@crombolo/core'
 import {
   ChangeRepository,
+  ChangeSourceRepository,
   type Db,
   isWorkspaceMember,
   type Workspace,
@@ -58,6 +59,7 @@ import {
   type ChangeTransfer,
   SENT_BACK,
   stagedName,
+  undoneHereSaid,
 } from './change-transfer.ts'
 import { closedSince } from './changed-since-access.ts'
 import type { CromboloConfig } from './config.ts'
@@ -627,7 +629,14 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       'changes/held',
       taking(async (_, { url }) => {
         const keys = (url.searchParams.get('keys') ?? '').split(',').filter((k) => UUID.test(k))
-        return Response.json({ held: [...(await new ChangeRepository(options.db).held(keys))] })
+        const held = [...(await new ChangeRepository(options.db).held(keys))]
+        const undone = await new ChangeSourceRepository(options.db).undoneHere(held)
+        return Response.json({
+          held,
+          ...(undone.length > 0
+            ? { undone: undone.map((one) => ({ ...one, says: undoneHereSaid(one) })) }
+            : {}),
+        })
       }),
     ),
     read(

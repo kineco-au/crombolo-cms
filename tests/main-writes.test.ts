@@ -146,7 +146,7 @@ test('a test about what Main refuses asks it itself, and never through a workspa
 })
 
 test('a test about undoing publishes the undo itself', () => {
-  const about = /\/(?:undo-|revert|changes?[-.]|bin-|reopened|operation-)|recycle-bin|-undone/
+  const about = /\/(?:undo-|revert|changes?[-.]|bin-|operation-)|recycle-bin|-undone/
   expect(
     texts(['tests', 'tests/support'])
       .filter(({ file, text }) => about.test(file) && text.includes('undoesPublished: true'))

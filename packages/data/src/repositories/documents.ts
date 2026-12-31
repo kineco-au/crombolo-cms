@@ -33,6 +33,7 @@ import {
   type MediaLanguages,
   type MediaSaved,
   type MediaTypeLanguages,
+  mediaFiles,
   mediaLanguagesOf,
   normaliseUuid,
   ObjectTypes,
@@ -105,7 +106,13 @@ import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
 import { putOwnMediaLimits } from './limits-opened.ts'
-import { fileOwners, MediaAccessRepository, recordFiles, recordNodeFiles } from './media-access.ts'
+import {
+  answerForFiles,
+  fileOwners,
+  MediaAccessRepository,
+  recordFiles,
+  recordNodeFiles,
+} from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
@@ -522,6 +529,46 @@ export interface KeptVersion {
   from?: string
   values?: DocumentValue[]
   variants?: DocumentVariant[]
+}
+
+/** Says whose and from when each of a node's versions after one is, in their order. */
+async function versionsAsTheyWere(
+  db: Db,
+  nodeId: number,
+  after: number,
+  versions: readonly KeptVersion[],
+): Promise<void> {
+  const people = new Map<string, number>()
+  for (const some of inChunks(new Set(versions.flatMap(({ by }) => by ?? []))))
+    for (const row of await db.q
+      .selectFrom('user_account')
+      .select(['id', 'key'])
+      .where('key', 'in', some)
+      .execute())
+      people.set(normaliseUuid(String(row.key)), Number(row.id))
+  const made = await db.q
+    .selectFrom('content_version')
+    .select('id')
+    .where('node_id', '=', nodeId)
+    .where('workspace_id', 'is', null)
+    .where('id', '>', after)
+    .orderBy('id')
+    .execute()
+  for (const [n, { at, by, kind, keep, from }] of versions.entries()) {
+    const id = made[n]?.id
+    if (id === undefined) continue
+    await db.q
+      .updateTable('content_version')
+      .set({
+        version_date: DbDate.toDb(new Date(at)),
+        user_id: (by && people.get(normaliseUuid(by))) || null,
+        kind,
+        prevent_cleanup: db.dialect.boolValue(keep) as boolean,
+        rolled_back_to: from ? DbDate.toDb(new Date(from)) : null,
+      })
+      .where('id', '=', id)
+      .execute()
+  }
 }
 
 /** Whether what is live is older than the draft, in any language. */
@@ -9499,36 +9546,34 @@ export class DocumentRepository {
         )
       const node = await tx.nodes.byKey(item.key)
       if (!node) return
-      const people = new Map<string, number>()
-      for (const some of inChunks(new Set(versions.flatMap(({ by }) => by ?? []))))
-        for (const row of await db.q
-          .selectFrom('user_account')
-          .select(['id', 'key'])
-          .where('key', 'in', some)
-          .execute())
-          people.set(normaliseUuid(String(row.key)), Number(row.id))
-      const made = await db.q
+      await versionsAsTheyWere(db, node.id, 0, versions)
+    })
+  }
+
+  /** Story 1119: gives an item these versions ahead of the one it is to be saved as next. */
+  async earlierVersionsBack(
+    item: SaveDocumentInput,
+    versions: readonly KeptVersion[],
+  ): Promise<void> {
+    if (versions.length === 0) return
+    await this.atomically(async (tx, db) => {
+      const node = await tx.nodes.byKey(item.key)
+      if (!node) return
+      const last = await db.q
         .selectFrom('content_version')
-        .select('id')
+        .select((eb) => eb.fn.max('id').as('id'))
         .where('node_id', '=', node.id)
         .where('workspace_id', 'is', null)
-        .orderBy('id')
-        .execute()
-      for (const [n, { at, by, kind, keep, from }] of versions.entries()) {
-        const id = made[n]?.id
-        if (id === undefined) continue
-        await db.q
-          .updateTable('content_version')
-          .set({
-            version_date: DbDate.toDb(new Date(at)),
-            user_id: (by && people.get(normaliseUuid(by))) || null,
-            kind,
-            prevent_cleanup: db.dialect.boolValue(keep) as boolean,
-            rolled_back_to: from ? DbDate.toDb(new Date(from)) : null,
-          })
-          .where('id', '=', id)
-          .execute()
-      }
+        .executeTakeFirst()
+      for (const { values, variants } of versions)
+        await tx.update(
+          values && variants ? { ...item, values, variants, keepNames: true } : item,
+          { answer: false },
+        )
+      await versionsAsTheyWere(db, node.id, Number(last?.id ?? 0), versions)
+      // It answers for the files they had, which a write among others notes for its last alone.
+      const files = versions.flatMap(({ values = [] }) => mediaFiles(values).map(({ src }) => src))
+      await answerForFiles(db, node.id, files)
     })
   }
 

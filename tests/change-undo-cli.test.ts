@@ -22,6 +22,7 @@ import {
   sessionFor,
 } from './support/local-site.ts'
 import { cliLive, commandBesideLive } from './support/published.ts'
+import { publishedAs } from './support/undone.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const EDITOR = 'editor@example.com'
@@ -31,12 +32,10 @@ const NO_DELETE = 'nodelete@example.com'
 type Run = { code: number | null; out: string; err: string }
 interface Reverted {
   reverted: boolean
-  workspace: string | null
   undoWorkspace: string | null
   items: Array<{ name: string; becomes: string }>
   notBack: Array<{ name: string; what: string }>
   drafts: Array<{ key: string; name: string }>
-  shared: string[]
 }
 
 const json = <T>(run: Run): T => {
@@ -90,17 +89,20 @@ async function addsDutch(h: Harness): Promise<string> {
   throw new Error('No change added it')
 }
 
-/** Undone from the command line: what goes is named, then accepted (story 900). */
+/** Undone from the command line, and published: what goes is named, then accepted (story 900). */
 async function dutchUndone(run: (...args: string[]) => Run | Promise<Run>, change: string) {
   const said = await run('revert', change)
   expect(said.out).toMatch(/Dutch\s+removed/)
-  expect(said.out).toContain('Dutch is used by 1 dictionary word. Its values go with it.')
-  expect(said.out).toContain('--accept language-values-dropped:nl-NL')
-  const refused = await run('revert', change, '--yes')
-  expect(refused.code, refused.out).toBe(ERROR_KINDS.conflict.exitCode)
-  expect(refused.err).toContain('Accept "language-values-dropped:nl-NL"')
-  const done = await run('revert', change, '--yes', '--accept', 'language-values-dropped:nl-NL')
-  expect(done.code, done.err).toBe(0)
+  const done = json<Reverted>(await run('revert', change, '--yes', '-o', 'json'))
+  const refused = await run('changes', 'publish', done.undoWorkspace as string, '--yes')
+  expect(refused.code, refused.out).not.toBe(0)
+  expect(`${refused.out}${refused.err}`).toContain('language-values-dropped:nl-NL')
+  const lossy = ['language-values-dropped', 'language-removed']
+  const published = await run(
+    ...['changes', 'publish', done.undoWorkspace as string, '--yes'],
+    ...lossy.flatMap((kind) => ['--accept-lossy', kind]),
+  )
+  expect(published.code, published.err).toBe(0)
 }
 
 const isoCodes = async (h: Harness) =>
@@ -225,23 +227,33 @@ describe('crombolo revert in a site folder', () => {
     expect(held.undoWorkspace).toMatch(/^[0-9a-f-]{36}$/)
     expect(await served((h) => titleOf(h, home))).toBe('Sale on')
     const done = json<Reverted>(
-      cliLive(here, ['revert', change, '--to-workspace', 'Sale again', '--yes', '-o', 'json'], {
+      cliLive(here, ['revert', change, '--yes', '-o', 'json'], {
         ...SIGN_IN,
         CROMBOLO_MCP_AGENT: 'Claude',
       }),
     )
-    expect(done).toMatchObject({ reverted: true, undoWorkspace: null })
-    expect(done.shared).toEqual([expect.stringMatching(/^It is shared with .+\.$/)])
-    expect(await served((h) => titleOf(h, home))).toBe('Welcome')
+    expect(done).toMatchObject({ reverted: false })
+    expect(await served((h) => titleOf(h, home))).toBe('Sale on')
     // Run by an agent, the audit log names it beside the person.
     const logged = await served((h) =>
       h.server.db.q.selectFrom('audit_entry').selectAll().where('action', '=', 'Revert').execute(),
     )
     expect(JSON.stringify(logged.at(-1))).toContain('through Claude, over MCP')
-    const { items } = json<{ items: Array<{ key: string; name: string }> }>(
-      run('workspace', 'list', '-o', 'json'),
+    // Published, then undone itself and carried on with: the work is back (story 1119).
+    const publishes = (...args: string[]) => {
+      const answer = run(...args)
+      expect(answer.code, answer.err).toBe(0)
+    }
+    publishes('changes', 'publish', done.undoWorkspace as string, '--yes')
+    expect(await served((h) => titleOf(h, home))).toBe('Welcome')
+    const undo = await served((h) => publishedAs(h, done.undoWorkspace as string))
+    const back = json<Reverted>(run('revert', undo, '--yes', '-o', 'json'))
+    const { workspace } = json<{ workspace: { name: string } }>(
+      run('changes', 'edit', back.undoWorkspace as string, '-o', 'json'),
     )
-    expect(items.find((w) => w.key === done.workspace)?.name).toBe('Sale again')
+    publishes('content', 'update', '/Home', '--workspace', workspace.name, '--set', 'title=Longer')
+    publishes('workspace', 'publish', workspace.name, '--yes')
+    expect(await served((h) => titleOf(h, home))).toBe('Longer')
   }, 120_000)
 
   test('a page it made stays as a draft for someone who may not delete, and what is lost is named', async () => {
@@ -256,13 +268,14 @@ describe('crombolo revert in a site folder', () => {
       expect.objectContaining({ name: 'Offers', becomes: 'unpublished' }),
     )
     expect(asked.notBack).toEqual([{ name: 'Home', what: 'draft' }])
-    expect(json<Reverted>(run('revert', offers, '-o', 'json')).notBack).toEqual([])
     const inOne = json<Reverted>(run('revert', offers, '--in-workspace', '--yes', '-o', 'json'))
     expect(inOne).toMatchObject({ reverted: false, notBack: asked.notBack })
     expect(inOne.drafts.map((d) => d.name)).toEqual(['Offers'])
     const said = run('revert', offers, '--yes')
     expect(said.out).toContain('"Offers": unpublished, and stays as a draft')
     expect(said.code, said.err).toBe(0)
+    const goes = run('changes', 'publish', inOne.undoWorkspace as string, '--yes')
+    expect(goes.code, goes.err).toBe(0)
     const key = inOne.drafts[0]?.key as string
     expect(await served((h) => stateOf(h, key))).toBe('Draft')
   }, 120_000)
@@ -339,10 +352,8 @@ describe('crombolo revert with --profile', () => {
     )
     expect(held).toMatchObject({ reverted: false })
     expect(await titleOf(site.h, home)).toBe('Sale on')
-    expect(json<Reverted>(await editor('revert', change, '--yes', '-o', 'json'))).toMatchObject({
-      reverted: true,
-      undoWorkspace: null,
-    })
+    const goes = await editor('changes', 'publish', held.undoWorkspace as string, '--yes')
+    expect(goes.code, goes.err).toBe(0)
     expect(await titleOf(site.h, home)).toBe(was)
 
     const admin = await as(site.h)
@@ -359,21 +370,16 @@ describe('crombolo revert with --profile', () => {
       expect.objectContaining({ name: 'Offers', becomes: 'unpublished' }),
     )
     expect(asked.notBack).toEqual([{ name: 'Home', what: 'draft' }])
-    expect(json<Reverted>(await limited('revert', offers, '-o', 'json')).notBack).toEqual([])
     const inOne = json<Reverted>(
       await limited('revert', offers, '--in-workspace', '--yes', '-o', 'json'),
     )
     expect(inOne).toMatchObject({ reverted: false, notBack: asked.notBack })
     expect(inOne.drafts.map((d) => d.name)).toEqual(['Offers'])
-    const said = await limited('revert', offers, '--yes')
-    expect(said.out).toContain('"Offers": unpublished, and stays as a draft')
+    const said = await limited('changes', 'publish', inOne.undoWorkspace as string, '--yes')
     expect(said.code, said.err).toBe(0)
     expect(await stateOf(site.h, inOne.drafts[0]?.key as string)).toBe('Draft')
 
-    // Story 1072: whom it is shared with is said here too.
-    const autumn = await published(site.h, home, 'Autumn', 'Autumn on')
-    const again = await editor('revert', autumn, '--to-workspace', 'Autumn again', '--yes')
-    expect(again.code, again.err).toBe(0)
-    expect(again.out).toMatch(/reopened as "Autumn again"\n {2}It is shared with .+\./)
+    const gone = await editor('revert', change, '--to-workspace', 'Again', '--yes')
+    expect(gone.code).toBe(ERROR_KINDS.usage.exitCode)
   }, 120_000)
 })

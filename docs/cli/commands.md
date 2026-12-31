@@ -11716,10 +11716,10 @@ crombolo changes withdraw "Spring offer"
 
 ### `crombolo revert`
 
-Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.
+Undo a change with a change of its own, which is published as any other. Each run acts again.
 
 ```
-crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--in-workspace] [--to-workspace <to-workspace>] [--yes]
+crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -11729,24 +11729,18 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--in-workspace` | boolean | Put the undo in a workspace, leaving Main as it is until that is published. |
-| `--to-workspace` | string | Undo it, and reopen its work in a workspace of this name. |
-| `--yes` | boolean | Revert it, rather than only saying what would change. |
+| `--yes` | boolean | Make the undo, rather than only saying what would change. |
 
 For example:
 
 ```
 crombolo revert 6f1c… --yes
-crombolo revert 6f1c… --in-workspace --yes
-crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 ```
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `reverted` (boolean)
-- `workspace` (string)
-- `shared` (array of string)
 - `undoWorkspace` (string)
 - `items` (array of object)
 - `notBack` (array of object)

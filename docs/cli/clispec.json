@@ -19990,7 +19990,7 @@
     },
     {
       "name": "revert",
-      "description": "undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with",
+      "description": "undo a change with a change of its own, which is published as any other",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -20004,24 +20004,10 @@
           "description": "whether Main was changed back"
         },
         {
-          "name": "workspace",
-          "type": "string",
-          "nullable": true,
-          "description": "the workspace its work was reopened in"
-        },
-        {
-          "name": "shared",
-          "type": "array",
-          "description": "whom that workspace belongs to and is shared with",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
           "name": "undoWorkspace",
           "type": "string",
           "nullable": true,
-          "description": "the workspace the undo was put in"
+          "description": "the change the undo is, by its key: `crombolo changes publish` takes it"
         },
         {
           "name": "items",
@@ -20084,19 +20070,9 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
-          "name": "--in-workspace",
-          "type": "boolean",
-          "description": "put the undo in a workspace, leaving Main as it is until that is published"
-        },
-        {
-          "name": "--to-workspace",
-          "type": "string",
-          "description": "undo it, and reopen its work in a workspace of this name"
-        },
-        {
           "name": "--yes",
           "type": "boolean",
-          "description": "revert it, rather than only saying what would change"
+          "description": "make the undo, rather than only saying what would change"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "confirmation_required"]
