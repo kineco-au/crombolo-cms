@@ -32,10 +32,12 @@ import {
   held,
   type Lived,
   leaveDrafts,
+  leaveTimes,
   liveIn,
   lossOf,
   requestOf,
   siteFiles,
+  TIMED,
   UNFINISHED,
 } from './lived-in-site.ts'
 import { administrator, answered, NPM, packAll, packedRegistry } from './packed-registry.ts'
@@ -124,6 +126,25 @@ async function draftsMoved(trial: Trial, release: Release): Promise<void> {
     })
 }
 
+/** Story 1122: each time a page had is a scheduled change, and none was made twice. */
+async function timesMoved(trial: Trial, release: Release): Promise<void> {
+  const listed = ['changes', '--state', 'scheduled', '--take', '100', '-o', 'json']
+  const { items } = JSON.parse(await release.crombolo(...listed)) as {
+    items: Array<{ id: string; name: string; goLive?: { at: string } }>
+  }
+  for (const { page, at, until } of TIMED)
+    await trial.check(`the times of ${page} are a scheduled change`, async () => {
+      const made = items.filter(({ name }) => name === page.split('/').at(-1))
+      const [change] = made
+      const first = new Date(at ?? (until as string)).toISOString()
+      if (made.length !== 1 || !change || change.goLive?.at !== first)
+        throw new Error(JSON.stringify(made))
+      const says = await release.crombolo('changes', change.id)
+      if (at && until && !says.includes(`unpublished again ${until.slice(0, 10)}`))
+        throw new Error(says)
+    })
+}
+
 /** What still waits is as it was, and what was due goes live. */
 async function stands(trial: Trial, release: Release, server: Node, lived: Lived): Promise<void> {
   await trial.check('what was due during the upgrade goes live', () =>
@@ -133,8 +154,6 @@ async function stands(trial: Trial, release: Release, server: Node, lived: Lived
   await trial.check('what is scheduled still is', async () => {
     const listed = await release.crombolo('workspace', 'list', '--scheduled')
     if (!listed.includes(lived.scheduled.workspace)) throw new Error(listed)
-    const page = await release.crombolo('content', 'show', lived.scheduled.page)
-    if (!page.includes('2099-02-01')) throw new Error(page)
   })
   await trial.check(
     'what waits for approval still does, and what is approved still is',
@@ -322,8 +341,9 @@ async function tryUpgrade(
       const quiet = new Release(work, older, NPM, { ...env, CROMBOLO_JOBS: 'off' }, 'site')
       const saving = await started(quiet.start('all'))
       await leaveDrafts(quiet, saving)
+      await leaveTimes(quiet)
       await saving.stop()
-      trial.say('drafts of two people, and of one who left')
+      trial.say('drafts of two people, and of one who left, and pages with times of their own')
     }
 
     packAll()
@@ -342,7 +362,10 @@ async function tryUpgrade(
     const same = differences(lived.held, await held(after))
     if (same.length > 0) trial.fault('the upgrade changed what the site holds', same.join('\n'))
 
-    if (drafts) await draftsMoved(trial, after)
+    if (drafts) {
+      await draftsMoved(trial, after)
+      await timesMoved(trial, after)
+    }
 
     // Each part is tried on a copy of its own, so none is told apart by another.
     const copyOf = async (name: string) => {
