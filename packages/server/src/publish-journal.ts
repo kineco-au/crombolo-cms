@@ -1,8 +1,6 @@
 /**
- * What publishing a workspace writes to disk, noted before the first file is touched (story
- * 788): files are not part of the transaction, so a server stopped between them and its commit
- * would leave types and code live with nothing else. Whoever starts next, or publishes next, puts
- * the files where the database says the publish got to. docs/workspaces.md, "Stopped halfway".
+ * The notes 0.117.0 and before kept on disk of what a publish writes there (story 788), finished
+ * after an upgrade. Nothing writes one any more (story 1098). docs/workspaces.md, "Stopped halfway".
  */
 import {
   closeSync,
@@ -18,7 +16,6 @@ import {
   writeSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import type { FilesEnd } from '@crombolo/content'
 import {
   appendCacheInstruction,
   type Db,
@@ -109,63 +106,6 @@ function keepNote(file: string, journal: Journal): void {
   } catch (error) {
     rmSync(`${file}.part`, { force: true })
     throw error
-  }
-}
-
-/**
- * The files a publish is about to write, noted with `add` before each is touched and forgotten once
- * it is `over`; kept where something of them is left to do. Several workspaces published together
- * share one: a file more than one of them writes goes back to what it said before the first.
- */
-export function openJournal(
-  siteDir: string,
-  made: { workspaces: readonly number[]; change?: string },
-  database?: string,
-): {
-  add(entries: ReadonlyArray<readonly [target: string, text: string | null]>): void
-  over(how?: FilesEnd): void
-} {
-  const folder = folderOf(siteDir)
-  const file = join(folder, `${crypto.randomUUID()}.json`)
-  const at = new Date().toISOString()
-  const files = new Map<string, JournalFile>()
-  const note = (): Journal => ({
-    ...(database ? { database } : {}),
-    workspaces: [...made.workspaces],
-    ...(made.change ? { change: made.change } : {}),
-    at,
-    files: [...files.values()],
-  })
-  return {
-    add(entries) {
-      mkdirSync(folder, { recursive: true })
-      for (const [target, after] of entries) {
-        const held = files.get(target)
-        files.set(target, {
-          target,
-          before: held ? held.before : textAt(target),
-          after,
-          ...(held ? { between: [...(held.between ?? []), held.after] } : {}),
-        })
-      }
-      keepNote(file, note())
-    },
-    over(how = 'over') {
-      try {
-        end(how)
-      } catch (error) {
-        log.error('The note of a publish could not be ended: {error}', { error: String(error) })
-      }
-    },
-  }
-
-  function end(how: FilesEnd) {
-    if (how === 'to-follow' && files.size > 0) keepNote(file, { ...note(), placed: true })
-    else if (how === 'to-put-back')
-      log.error('Some files of what was not published are still to be put back: {files}', {
-        files: [...files.keys()].join(', '),
-      })
-    else rmSync(file, { force: true })
   }
 }
 

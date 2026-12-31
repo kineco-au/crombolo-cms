@@ -302,7 +302,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
 
 The database's part of a piece of work is one transaction, whole or not there. Its files are neither, so a server stopped between
 the two has to leave word of what is left. This lists each piece of work that writes both (story `1096`). New work goes on the
-journal below; `1098` turns a publish round, and `1099` moves the older notes there.
+journal below, as a publish is since `1098`; `1099` moves the older notes there.
 
 **The journal** (story `1097`) is a table, `unfinished_work`, and what finishes its rows, `journal.ts`. To put a kind of work on it:
 
@@ -325,7 +325,7 @@ change beforehand. One that fails after it leaves the change saved and its note 
 
 | Work | Its note, and what that holds | Steps after the database | Finished by, and when | Under | A server without its files | `crombolo health` |
 | --- | --- | --- | --- | --- | --- | --- |
-| A publish and the undo of a change: its files (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk before the first file: each file's text before and after, the workspaces or the change, the database's id | None where all went well, as its files are written **before** the commit. Stopped: each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: at a start, each minute, before the next publish or undo, and by the command line's type commands | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
+| A publish and the undo of a change (`workspace-schema.ts`, `prepared-files.ts`) | A row of `unfinished_work`, in the publish's transaction: each file's text before and after, and the name it is prepared under beside its place | Files renamed into place, emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | `journal`: at a start, each minute, before the next publish or undo, and by the command line's type commands. Prepared files no note names: `endPrepared`, at a start and before the files are compared with the site's list | `Schema` | Puts them in its own folder | “Work cut short” |
 | Media files of a published change (`staged-media.ts`) | `Crombolo.MediaToPutLive:<workspace>` in `key_value`, in the publish's transaction: each file, and whether it is live or lost | Each held file copied to where it is served from; the held copies removed | `finishPuttingLive`: at a start and each minute | `MediaTree`, for each file | Finishes it, where the media store is shared | A file that is lost, under “Media storage” |
 | Files of deleted media (`files-to-delete.ts`) | `Crombolo.MediaFilesToDelete:` and `Crombolo.MediaFilesToDeleteNow:`, in the deletion's transaction: the paths | Each file nothing names any more kept for some days, or removed | `finishDeletingFiles`: at a start, each hour, after the next deletion or publish | `MediaTree`, for 200 at a time | Finishes it, where the media store is shared | Nothing |
 | Redirects after a rename, a move or a publish (`redirects.ts`) | `Crombolo.RedirectsToRecord:`, in the change's transaction: the addresses before it | Each redirect stored, and the instruction | `finishRedirects`: **at a start only** | No lock | Needs none | Nothing |
@@ -336,7 +336,7 @@ change beforehand. One that fails after it leaves the change saved and its note 
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
 | A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
-| What follows a publish or an undo | The same, in the publish's transaction | Emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | The same | `Schema` | Does it | “Work cut short” |
+| A publish 0.117.0 or before was stopped in (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk; nothing writes one any more | Each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: with the journal | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
 
 **No note at all.**
 

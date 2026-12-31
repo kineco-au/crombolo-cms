@@ -346,7 +346,10 @@ describe(`changes (${dialectUnderTest})`, () => {
     expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(0)
     expect(readFileSync(target, 'utf8')).toBe(after)
 
+    // As 0.117.0 left it: nothing writes one any more.
     const folder = join(root, '.crombolo', 'publishing')
+    expect(existsSync(folder)).toBe(false)
+    mkdirSync(folder, { recursive: true })
     for (const [change, start, end] of [
       [revertId, before, after],
       [crypto.randomUUID(), after, before],

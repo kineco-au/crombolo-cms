@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -34,12 +35,12 @@ export interface FileChange {
   key: string
   before: string | null
   after: string | null
+  /** The name it is ready under beside its place, in the folder of the server that published it (story 1098). */
+  prepared?: string
 }
 
 export interface MainFiles {
   files: FileChange[]
-  /** They were written before the database was, as a publish does until story 1098. */
-  placed?: true
   made?: string[]
   gone?: string[]
   /** Folders taken away where nothing is left in them. */
@@ -68,7 +69,9 @@ export const MAIN_FILES: WorkKind<MainFiles> = {
   kind: 'main-files',
   lock: Locks.Schema,
   steps: (work) => [
-    ...(work.placed ? [] : ['files']),
+    ...(work.files.length + (work.made?.length ?? 0) + (work.gone?.length ?? 0) > 0
+      ? ['files']
+      : []),
     ...(work.emptied?.length ? ['emptied'] : []),
     ...(work.settings?.length ? ['settings'] : []),
     ...(restartReasonsOf(work).length > 0 ? ['restart'] : []),
@@ -90,6 +93,8 @@ export interface FilesDirs {
   componentsDir: string
   /** Where any other file is; beside `schemaDir` when not said. */
   siteDir?: string
+  stylesheetsDir?: string
+  scriptsDir?: string
 }
 
 /** The folders a definition's change may write in, by how a key in each begins. */
@@ -100,14 +105,29 @@ export const keyedRoots = ({ schemaDir, componentsDir }: FilesDirs) =>
     ['content/', join(dirname(schemaDir), 'content')],
   ] as const
 
+const siteOf = (dirs: FilesDirs) => dirs.siteDir ?? dirname(dirs.schemaDir)
+
+/** Every folder a publish may write in, by how a key in each begins; `deep` where its folders are too. */
+export const publishedRoots = (dirs: FilesDirs) => [
+  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir, deep: true })),
+  ...(dirs.stylesheetsDir
+    ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir, deep: true }]
+    : []),
+  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir, deep: true }] : []),
+  ...['routes', 'jobs', 'middleware', 'handlers'].map((name) => ({
+    prefix: `site/${name}/`,
+    dir: join(siteOf(dirs), name),
+    deep: true,
+  })),
+  { prefix: 'site/', dir: siteOf(dirs), deep: false },
+]
+
 export function fileAt(dirs: FilesDirs, key: string): string {
   const parts = key.split('/')
   if (parts.some((part) => part === '..' || part === '.'))
     throw new Error(`${JSON.stringify(key)} is no place in the site.`)
-  const root = keyedRoots(dirs).find(([prefix]) => key.startsWith(prefix))
-  return root
-    ? join(root[1], key.slice(root[0].length))
-    : join(dirs.siteDir ?? dirname(dirs.schemaDir), key)
+  const root = publishedRoots(dirs).find(({ prefix }) => key.startsWith(prefix))
+  return root ? join(root.dir, key.slice(root.prefix.length)) : join(siteOf(dirs), key)
 }
 
 const NOT_TEXT = '\u0000base64:'
@@ -122,9 +142,9 @@ const bytesOf = (said: string): string | Buffer =>
   said.startsWith(NOT_TEXT) ? Buffer.from(said.slice(NOT_TEXT.length), 'base64') : said
 
 /** A file as it is on disk by this very name: null where a computer finds it by another case. */
-function onDisk(dirs: FilesDirs, key: string): string | null {
+export function saidOnDisk(dirs: FilesDirs, key: string): string | null {
   const file = fileAt(dirs, key)
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return null
+  if (!existsSync(file) || !statSync(file).isFile()) return null
   const named = (path: string) => path.split(sep).slice(-Math.max(1, key.split('/').length - 1))
   const [asked, real] = [named(file).join('/'), named(realpathSync.native(file)).join('/')]
   const alike = asked.normalize().toLowerCase() === real.normalize().toLowerCase()
@@ -148,7 +168,7 @@ export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
 export async function putFiles(dirs: FilesDirs, work: MainFiles): Promise<void> {
   const next = work.files.map((file) => ({
     ...file,
-    next: nextForFile(onDisk(dirs, file.key), file.before, file.after),
+    next: nextForFile(saidOnDisk(dirs, file.key), file.before, file.after),
   }))
   // A folder at another version of the definitions is not brought to this one by some of its files.
   const other = next.some(({ key, next }) => key === 'schema/schema.ts' && next === 'leave')
@@ -157,29 +177,46 @@ export async function putFiles(dirs: FilesDirs, work: MainFiles): Promise<void> 
     log.error('These files were changed since, so they are left as they are: {files}', {
       files: left.map(({ key }) => key).join(', '),
     })
-  if (other) return
+  const ready = ({ key, prepared }: FileChange) =>
+    prepared === undefined ? undefined : join(dirname(fileAt(dirs, key)), prepared)
+  /** Those of files that were left, or that were written from the note. */
+  const tidy = () => {
+    for (const file of work.files) {
+      const at = ready(file)
+      if (at && existsSync(at)) rmSync(at)
+    }
+  }
+  if (other) return tidy()
   // What others name comes last: the languages, then the version all of them make.
   const last = ['schema/languages.ts', 'schema/schema.ts']
   const put = next
     .filter((file) => file.next === 'put')
     .sort((a, b) => last.indexOf(a.key) - last.indexOf(b.key))
-  for (const { key, after } of put)
-    if (after === null) {
-      rmSync(fileAt(dirs, key), { force: true })
-      await reached('definitions:file')
+  const done = ({ prepared }: FileChange) =>
+    reached(prepared === undefined ? 'definitions:file' : 'publish:file-renamed')
+  for (const file of put)
+    if (file.after === null) {
+      rmSync(fileAt(dirs, file.key), { force: true })
+      await done(file)
     }
   for (const key of [...(work.gone ?? [])].sort((a, b) => b.length - a.length)) {
     const folder = fileAt(dirs, key)
     if (existsSync(folder) && readdirSync(folder).length === 0) rmdirSync(folder)
   }
   for (const key of work.made ?? []) mkdirSync(fileAt(dirs, key), { recursive: true })
-  for (const { key, after } of put)
-    if (after !== null) {
-      const file = fileAt(dirs, key)
-      const mode = statSync(file, { throwIfNoEntry: false })?.mode
-      writeFileAtomic(file, bytesOf(after), mode === undefined ? undefined : mode & 0o777)
-      await reached('definitions:file')
+  for (const each of put)
+    if (each.after !== null) {
+      const file = fileAt(dirs, each.key)
+      const from = ready(each)
+      if (from && existsSync(from) && saidOfFile(readFileSync(from)) === each.after)
+        renameSync(from, file)
+      else {
+        const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
+        writeFileAtomic(file, bytesOf(each.after), mode)
+      }
+      await done(each)
     }
+  tidy()
 }
 
 /** The schema store given each definition that changed, where it still has the one from before. */

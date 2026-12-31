@@ -432,7 +432,7 @@ describe(`a server stopped halfway through a release (${dialectUnderTest}, story
     const said = `${await new Response(child.stdout).text()}${await new Response(child.stderr).text()}`
     await child.exited
     expect(child.signalCode, said).toBe('SIGKILL')
-    expect(readFileSync(join(s.root, TYPE), 'utf8')).toContain('extra')
+    expect(readFileSync(join(s.root, TYPE), 'utf8').includes('extra')).toBe(when === 'after')
     return another(s.root, file)
   }
 

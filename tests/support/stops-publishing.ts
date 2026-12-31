@@ -1,7 +1,7 @@
 /**
  * A server that dies as it publishes a workspace (story 788), run as a process of its own:
  * `<site root> <sqlite file> before|after hand|timer <workspace> <now>`. Before the commit is with
- * its files written and every row in the transaction; after is as soon as it has committed.
+ * its files prepared and every row in the transaction; after is once its locks are let go.
  * `releases/<key>` in place of the workspace is a release (story 790), with how many it holds last.
  */
 import { WorkspaceRepository } from '@crombolo/data'
