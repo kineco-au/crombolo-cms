@@ -29,3 +29,24 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 - [ ] No two items are left with one number by it.
 - [ ] A check before the publish names two at one place, or the doc says why none can be there.
 - [ ] No operation is added or changed, or it is in the pairs and sequences of `938`.
+
+## Implementation
+
+**Failing first:** `tests/staged-back-in-its-place.test.ts`, *what is restored beside other work staged in the workspace*, 36 cases on SQLite, and the two of `1164` that `1146`’s check had shown. 32 failed. The fault was wider than the case it was found by:
+
+- an item restored after an order: two at one number, and the wrong order where the other is older;
+- an order after an item restored: the same, as the order staged left the restored one out;
+- two restored: no two at one number, but the wrong order where the later one is older, and always where they are the last two;
+- one made after both: as the first.
+
+**The restored item is numbered with what the workspace has,** and `givingWay` stays as it is. At the publish there is only a list of numbers the workspace gave, and nothing in it says which of two at one number was meant to come first. As the change is staged the order wanted is known. The workspace then shows the order it will publish, too.
+
+- **What is read:** `leftBelow` (`packages/data/src/child-order.ts`), all that will be below a parent once the workspace is published, in that order, with what it brings back or moves there. What was staged before had been read without those.
+- **What is decided:** `numbersAround` (`packages/server/src/place-restored.ts`), pure, tried by cases in `tests/place-restored.test.ts`. The restored item goes straight after the one before it. One the workspace gave a number gets another only where it is in the way. One of Main’s gets one only where the publish wouldn’t make it give way.
+- **What is written:** `numbered` in `change-transfer.ts`. One the workspace moves there has its number with the move, the rest with the order. An order staged after a restore goes the same way.
+
+**The check before a publish.** Staging a change no longer leaves two at one number. The check still names such a place, as a workspace may hold one staged before this, or by another way that was not looked for here: `placesSharedInWorkspaces` passed over what is in the recycle bin, and now reads one that the workspace brings back (`tests/stored-damage.test.ts`).
+
+**Operations:** none is added, and none does another thing than it did, so the pairs and sequences of `938` are as they were.
+
+**Releases:** by reading, 0.117.1 doesn’t have it. It came with `1151`, which is in no release.

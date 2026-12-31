@@ -59,7 +59,14 @@ import {
   withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
-import { allPlaces, asPlaced, placeMade, putBackInOrder } from '../child-order.ts'
+import {
+  allPlaces,
+  asPlaced,
+  type LeftBelow,
+  leftBelow,
+  placeMade,
+  putBackInOrder,
+} from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import { AnswerOutdatedError, shownAs } from '../conflict-shown.ts'
 import type { Db } from '../database.ts'
@@ -3202,6 +3209,15 @@ export class DocumentRepository {
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
     if (this.#workspace === undefined || parentId === undefined) return items
     return asPlaced(this.#db, this.#workspace, parentId, this.objectType, items)
+  }
+
+  /** All that will be below a parent once the workspace is published, in that order, with what places each. */
+  async leftBelow(parentKey: string | null): Promise<LeftBelow[]> {
+    if (this.#workspace === undefined) throw new Error('Only a workspace leaves an order.')
+    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    if (parentId === undefined) return []
+    const items = await this.everyChild(parentKey)
+    return leftBelow(this.#db, this.#workspace, parentId, this.objectType, items)
   }
 
   /** The recycle bin's tree: trashed documents, top level being what was trashed directly. */
