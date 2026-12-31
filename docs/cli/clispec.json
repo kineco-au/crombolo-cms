@@ -28831,6 +28831,46 @@
           }
         },
         {
+          "name": "drafts",
+          "type": "object",
+          "nullable": true,
+          "description": "the drafts moved out of Main, the workspaces they went into, and those left, with why (story 1121)",
+          "fields": [
+            {
+              "name": "moved",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true
@@ -29397,6 +29437,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "drafts",
+          "type": "object",
+          "description": "the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)",
+          "fields": [
+            {
+              "name": "drafts",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "integer"
+            }
+          ]
         },
         {
           "name": "webhookChanges",
@@ -34452,7 +34507,7 @@
         {
           "name": "mine",
           "type": "array",
-          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page",
+          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned`, `does`, what it does to the page, `state`, `goLive.at` when it has a time, and `at`, when it last changed the page",
           "items": {
             "type": "object"
           }
@@ -34460,7 +34515,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
+          "description": "with --page: who else changes it, each `owner`, `does`, `state`, `goLive.at` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }

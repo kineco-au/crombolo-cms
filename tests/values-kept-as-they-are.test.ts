@@ -8,6 +8,7 @@ import {
   DocumentRepository,
   MIGRATION_STATE_KEY,
   migrate,
+  setMainCheckpoint,
   valuesAsTheyAreMigration,
 } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, runFix } from '@crombolo/schema'
@@ -93,10 +94,13 @@ async function started() {
         valuesAsTheyAreMigration.from,
         MIGRATION_STATE_KEY,
       ])
+      // An upgrade runs before anything watches Main for what is scheduled.
+      setMainCheckpoint(db, { begin: async () => undefined })
       expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
         'KeepValuesAsTheyAre',
         'AddChangesOnly',
         'AddWorkspaceUntil',
+        'AddMovedFromMain',
       ])
     },
     live: async (page: string) =>

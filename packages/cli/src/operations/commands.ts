@@ -85,6 +85,7 @@ import {
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
+  draftsToMove,
   exportMembers,
   exportSite,
   exportUsers,
@@ -122,9 +123,11 @@ import {
   revertUsers,
   routesBefore,
   type ServerHandle,
+  type SettledMain,
   type SiteExportOptions,
   type SiteExportResult,
   setting,
+  settleMain,
   signedWithSiteKey,
   stepAsideFirst,
   syncOptionsFor,
@@ -651,6 +654,8 @@ export interface UpgradePlanResult {
   /** Each wired bundle that owns tables, with the steps it would run after core's. */
   bundles: { id: string; name: string; steps: PlannedStepResult[] }[]
   site: { checked: boolean; action: string | null; classification: string | null }
+  /** The drafts in Main it would move, and into how many workspaces (story 1121). */
+  drafts: { drafts: number; workspaces: number }
 }
 
 const plannedStep = (step: PlannedStep): PlannedStepResult => ({
@@ -680,11 +685,15 @@ export async function upgradePlan(config: CromboloConfig): Promise<UpgradePlanRe
         action: check.siteChecked ? check.sync.action : null,
         classification: check.siteChecked ? check.classification : null,
       },
+      drafts: await draftsMoving(db),
     }
   } finally {
     await db.close()
   }
 }
+
+/** Story 1121: what the upgrade moves out of Main. Before the first migration there is nothing to read. */
+const draftsMoving = (db: Db) => draftsToMove(db).catch(() => ({ drafts: 0, workspaces: 0 }))
 
 /** The pre-upgrade report. Its findings go to the Upgrades and imports dashboard once the site is checkable. */
 export async function upgradeCheck(
@@ -711,6 +720,7 @@ export async function upgradeCheck(
       perPageRequests,
       workflowChanges: workflowsOn ? await workflowChangesInWorkspaces(db) : [],
       nowLive: await workspacesNowLive(db).catch(() => []),
+      drafts: await draftsMoving(db),
       webhookEvents: await webhooksOfEventsBefore(db).catch(() => []),
       webhookChanges: await webhookChangesInWorkspaces(db),
       webhookFiles: webhookFilesLeft(config.schemaDir),
@@ -825,7 +835,7 @@ export type UpgradeRunResult = UpgradeOlderServers &
         frameworkApplied: string[]
         bundlesApplied: { id: string; applied: string[] }[]
       }
-    | { action: 'nothing'; backup: BackupResult }
+    | { action: 'nothing'; backup: BackupResult; drafts: SettledMain }
     | {
         action: 'upgraded'
         backup: BackupResult
@@ -838,6 +848,8 @@ export type UpgradeRunResult = UpgradeOlderServers &
         groupsLosing: GroupLosing[]
         /** Each finding it was forced over (story 1062). */
         forcedOver: string[]
+        /** The drafts moved out of Main (story 1121). */
+        drafts: SettledMain
         schema: { action: string; version: string | null; revision: string | null } | null
       }
   )
@@ -995,8 +1007,9 @@ export async function upgradeRun(
           link: f.link,
         })),
       }
+    const drafts = await settleMain(db, { config })
     if (result.action === 'nothing' && frameworkApplied.length === 0 && bundlesApplied.length === 0)
-      return { ...seen, action: 'nothing', backup }
+      return { ...seen, action: 'nothing', backup, drafts }
     return {
       ...seen,
       action: 'upgraded',
@@ -1006,6 +1019,7 @@ export async function upgradeRun(
       blockMinimums: minimums,
       groupsLosing: losing,
       forcedOver: (result.over ?? []).map((finding) => finding.message),
+      drafts,
       schema: result.sync
         ? {
             action: result.sync.action,

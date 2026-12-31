@@ -62,6 +62,7 @@ export default class UpgradeCheck extends BaseCommand {
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
     'How many items are in the recycle bin is said, with the day from which they go by themselves.',
+    'Drafts in Main are counted, with how many workspaces the upgrade moves them into, one for each person.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
   static override examples = [
@@ -310,6 +311,16 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'drafts',
+        type: 'object',
+        description:
+          'the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)',
+        fields: [
+          { name: 'drafts', type: 'integer' },
+          { name: 'workspaces', type: 'integer' },
+        ],
+      },
+      {
         name: 'webhookChanges',
         type: 'array',
         description:
@@ -532,6 +543,7 @@ export default class UpgradeCheck extends BaseCommand {
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
         nowLive: report.nowLive,
+        drafts: report.drafts,
         webhookEvents: report.webhookEvents,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,

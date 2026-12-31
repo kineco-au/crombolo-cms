@@ -71,6 +71,9 @@ export interface JobsOptions {
   mediaFiles?: MediaFileStore
   /** Prepares pictures of people kept before they were, and deletes files left behind (story 868). */
   sweepPictures?: (stopped: () => boolean) => Promise<unknown>
+  /** Moves drafts in Main into workspaces, until it says there are none left (story 1121). */
+  settleMain?: (stopped: () => boolean) => Promise<boolean>
+  settleMainMs?: number
   /** How often each clean-up runs: hourly unless a test says otherwise. */
   cleanupMs?: number
   /** Drains the delivery queue. */
@@ -537,6 +540,13 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
         const sweep = () => sweepPictures(() => timers.length === 0)
         void guarded(sweep)()
         hourly(sweep)
+      }
+      const { settleMain } = options
+      if (settleMain) {
+        let settled = false
+        every(options.settleMainMs ?? 60_000, async () => {
+          if (!settled) settled = await settleMain(() => timers.length === 0)
+        })
       }
       // Story 869: whoever a server of a release before made has none yet.
       hourly(() => giveHandles(options.db))

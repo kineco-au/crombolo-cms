@@ -157,6 +157,7 @@ import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
 import { liveSiteFor } from './live-site.ts'
 import { logger } from './logging.ts'
+import { mainSettler } from './main-settled.ts'
 import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
@@ -1862,6 +1863,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     recycleBin,
     mediaFiles,
     sweepPictures: (stopped) => personPictures.sweep(stopped),
+    settleMain: mainSettler(db, config),
     webhooks,
     contentNotifications: email
       ? createContentNotificationRunner({

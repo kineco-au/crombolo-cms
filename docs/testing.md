@@ -1773,6 +1773,9 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/load/large-site.bench.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/load/media-library.bench.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/main-merge-only.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
+| `tests/main-settled-cli.test.ts` | `1123` | The same, counted by `upgrade check` and moved by `crombolo upgrade` |
+| `tests/main-settled-told.test.ts` | `1123` | The same, moved by a running server, and told of once |
+| `tests/main-settled.test.ts` | `1123` | A draft in Main beside what is live, moved at the upgrade |
 | `tests/media-access.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/media-deleted-for-good.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/media-history.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |

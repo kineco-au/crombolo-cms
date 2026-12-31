@@ -23,6 +23,7 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
+  movedFromMainMigration,
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   personPicturesMigration,
@@ -369,7 +370,7 @@ describe('content commands in a named workspace', () => {
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           approvalNoticesMigration.to,
           rolledBackToMigration.to,
@@ -395,6 +396,7 @@ describe('content commands in a named workspace', () => {
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
           workspaceUntilMigration.to,
+          movedFromMainMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })
