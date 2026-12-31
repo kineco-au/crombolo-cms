@@ -22,7 +22,7 @@ In Main *Deep* was never in *Target*, and isn't deleted. In the workspace what i
 A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. Once *Target* is in the recycle bin in Main:
 
 - **The workspace shows** *Below* and *Deep* where Main has them, out of the recycle bin, and opens them.
-- **It refused everything else** of both, for pages, media and Library items: changing, moving and deleting, each in the same words, “"Below" was deleted with "Target". Restore "Target" first.” That wasn't so.
+- **It refused everything else** of both, for pages, media and Library items: changing, moving and deleting, putting in order what is below them, and making something there, most of it in the same words, “"Below" was deleted with "Target". Restore "Target" first.” That wasn't so.
 - **The publish was refused** with “"Below": where it was moved to is in the recycle bin in Main, or beneath it there. Move it somewhere else first.”, and moving it was refused. Only undoing the move under *Changes* helped.
 - **With *Target* deleted for good** instead, all of that was allowed. But *Below* deleted then still had its move, and the publish asked for it to be moved.
 
@@ -30,11 +30,11 @@ A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. O
 
 ## Implementation
 
-- `WorkspacePlaces.standing` (`packages/data/src/repositories/workspace-places.ts`) is where an item is for what may be done to it: as `of`, but a move into what Main has since binned or deleted counts for nothing. `DocumentRepository.standingOf` takes the place of `placesOf`, and the refusals of the recycle bin (`in-bin.ts`), a binning and a publish ask it.
+- `WorkspacePlaces.standing` (`packages/data/src/repositories/workspace-places.ts`) is where an item is for what may be done to it: as `of`, but a move into what Main has since binned or deleted counts for nothing. `DocumentRepository.placeOf` and `placesOf` answer it, so all that asks whether an item is in the recycle bin goes by it: a change, a move, a binning, a deletion, an order, and making something in it. A list or a search in the workspace has the item where its tree does (`workspace-held.ts`).
 - Deleting such an item, or moving it to the recycle bin, ends its move (`#recordRemoval`), so the publish has nothing left to refuse.
 - The publish is refused as before while the move stands, and once *Target* is restored the item goes there as before.
 
-**Not changed:** nothing can be made in *Below*, or moved into it, meanwhile. What a workspace made in it before goes to the top of its tree (`1050`), and one made after would have no such place. The refusal still says that the parent is in the recycle bin.
+The rules of the sequences (`tests/support/operation-rules.ts`) read such a move the same way. They took what was moved so to be in the recycle bin.
 
 ## Acceptance criteria
 

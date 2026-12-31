@@ -105,19 +105,21 @@ for (const kind of KINDS)
 
 for (const kind of ['document', 'media'] as const)
   describe(`what is in a ${kind} moved so (${dialectUnderTest})`, () => {
-    test('can be deleted, or moved out', async () => {
+    test('can be deleted, moved out or made there', async () => {
       const s = await moved(kind)
       const other = await s.make(kind, 'Other', s.below)
-      const made = await s.send(s.h, 'POST', `${V1}/${kind}`, s.body(kind, 'New', s.below), s.own)
-      expect(await made.text()).toContain('The parent is in the recycle bin.')
+      const made = await s.make(kind, 'New', s.below, s.own)
+      const found = await s.send(s.h, 'GET', `${V1}/${kind}/${made}`, undefined, s.own)
+      expect(((await found.json()) as { isTrashed: boolean }).isTrashed).toBe(false)
       await s.move(other, s.elsewhere)
       await s.bin(s.deep)
       await s.move(s.below, null)
       expect(await s.publish()).toBe('published')
-      expect([await s.stands(s.below), await s.stands(s.deep), await s.stands(other)]).toEqual([
+      expect(await Promise.all([s.below, s.deep, other, made].map(s.stands))).toEqual([
         'top',
         'binned',
         'Elsewhere',
+        'Below',
       ])
     }, 60_000)
   })

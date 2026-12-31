@@ -217,6 +217,9 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
         : null,
     })
   }
+  const binsItself = new Set(
+    pending.flatMap(({ nodeId, kind }) => (kind === 'trash' ? [keys.get(nodeId)] : [])),
+  )
   // Its trees show none of these until it is published, which does them in this order.
   for (const { nodeId, kind, targetParentId, sortOrder, baseParentId } of pending) {
     const key = keys.get(nodeId)
@@ -234,12 +237,13 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
         state.set(item.key, { ...item, at: placed(sortOrder, nodeId) ?? item.at })
     } else if (kind === 'move') {
       const parent = keys.get(targetParentId ?? -1) ?? null
+      const binned = parent !== null && state.get(parent)?.binned === true
+      // Where it went is in Main's bin since: it stands where Main has it (story 1247).
+      if (binned && !chain(state, parent).some((each) => binsItself.has(each.key))) continue
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
       // Where Main has it there already, it keeps the place Main gave it (story 1141).
       const next = item.parent === parent && !item.binned ? item.at : last
       const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? next) : 0
-      // Where it went may be in Main's bin since.
-      const binned = parent !== null && state.get(parent)?.binned === true
       const as = (each: Item) => ({ ...each, binned, live: binned ? null : each.live })
       if (item.binned !== binned)
         for (const each of branch) state.set(each, as(state.get(each) as Item))

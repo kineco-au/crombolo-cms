@@ -325,7 +325,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const isIn = async (key: string, tx: Db): Promise<'here' | 'main' | undefined> => {
     const repo = new DocumentRepository(tx, { kind: 'element', workspace: options.workspace })
     const node = await repo.nodes.byKey(key)
-    const place = node && (await repo.standingOf([node])).get(node.id)
+    const place = node && (await repo.placeOf(node))
     if (!place?.binned) return undefined
     return options.workspace === undefined || place.binnedHere ? 'here' : 'main'
   }

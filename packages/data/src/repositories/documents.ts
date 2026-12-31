@@ -1972,7 +1972,7 @@ export class DocumentRepository {
     answer = true,
     beneathUnpublished = false,
   ): Promise<DocumentAggregate | undefined> {
-    if ((await this.standingOf([node])).get(node.id)?.binned)
+    if ((await this.placeOf(node)).binned)
       throw new PublishBlockedError('The document is in the recycle bin.')
     if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
@@ -5057,7 +5057,7 @@ export class DocumentRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || !this.sees(node)) return ['there is no such document here']
     const inWorkspace = this.#workspace !== undefined
-    if ((await this.standingOf([node])).get(node.id)?.binned) return ['it is in the recycle bin']
+    if ((await this.placeOf(node)).binned) return ['it is in the recycle bin']
     const reasons: string[] = []
     const ancestorsPublished = inWorkspace
       ? await this.#ancestorsPublishedInWorkspace(node, alsoPublishing)
@@ -6271,16 +6271,12 @@ export class DocumentRepository {
 
   /** Where an item is as this repository sees it: with a workspace, as that has it. */
   async placeOf(node: NodeRow): Promise<WorkspacePlace> {
-    return (await this.#places())?.of(node) ?? placeInMain(node)
-  }
-
-  async #places() {
-    return this.#workspace === undefined ? undefined : placesIn(this.#db, this.#workspace)
+    return (await this.placesOf([node])).get(node.id) as WorkspacePlace
   }
 
   /** Why the first of these in the bin can't come out of it, for its type (story 1026). */
   async whyStaysInBin(nodes: readonly NodeRow[]): Promise<string | undefined> {
-    const places = await this.standingOf(nodes)
+    const places = await this.placesOf(nodes)
     for (const node of nodes) {
       const why =
         places.get(node.id)?.binned && (await whyNotOutOfBin(this.#db, node, this.#workspace))
@@ -6289,9 +6285,10 @@ export class DocumentRepository {
     return undefined
   }
 
-  /** Where these are for what may be done to them: `WorkspacePlaces.standing`. */
-  async standingOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
-    const places = await this.#places()
+  /** The same for several, by their nodes. */
+  async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
+    const places =
+      this.#workspace === undefined ? undefined : await placesIn(this.#db, this.#workspace)
     return new Map(nodes.map((node) => [node.id, places?.standing(node) ?? placeInMain(node)]))
   }
 
@@ -6436,7 +6433,7 @@ export class DocumentRepository {
         const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
         if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
         if (target && (await repo.whyNotInto(target, node))) return 'invalid'
-        if (!options.typesLater && (await repo.standingOf([node])).get(node.id)?.binned)
+        if (!options.typesLater && (await repo.placeOf(node)).binned)
           await assertOutOfBin(tx, node, this.#workspace)
         if (this.#workspace !== undefined) {
           // A page made here moves; a Main page's move waits for the merge.

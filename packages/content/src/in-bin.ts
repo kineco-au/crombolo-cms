@@ -6,13 +6,13 @@ export type InBinAct = 'change' | 'remove'
 
 /** Why the first of these in the recycle bin is left as it is, naming what to restore where `mayName` allows. */
 export async function inBinRefusal(
-  repo: Pick<DocumentRepository, 'nodes' | 'standingOf'>,
+  repo: Pick<DocumentRepository, 'nodes' | 'placesOf'>,
   nodes: readonly NodeRow[],
   mayName: (key: string) => Promise<boolean>,
   act: InBinAct = 'change',
 ): Promise<string | undefined> {
   if (nodes.length === 0) return undefined
-  const places = await repo.standingOf(nodes)
+  const places = await repo.placesOf(nodes)
   for (const node of nodes) {
     const place = places.get(node.id)
     if (!place?.binned) continue

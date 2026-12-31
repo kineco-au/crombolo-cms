@@ -1342,7 +1342,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!Array.isArray(found)) return found
       const denied = await deniedOf(actor, found, 'You may not delete this media item.')
       if (denied) return denied
-      const places = await repo.standingOf(found)
+      const places = await repo.placesOf(found)
       const there = (node: NodeRow) => places.get(node.id)?.binned === true
       // What Main binned is not a workspace's to bin; what is there already is unchanged.
       const mains = found.filter((node) => there(node) && !places.get(node.id)?.binnedHere)
@@ -1373,7 +1373,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           async (tx) => {
             const out: string[] = []
             const now = await tx.nodes.byKeys(writes.map((node) => node.key))
-            const at = await tx.standingOf(now)
+            const at = await tx.placesOf(now)
             const since = new Set(now.filter((node) => at.get(node.id)?.binned).map((n) => n.key))
             for (const { key } of writes)
               if (!since.has(key) && (await tx.moveToRecycleBin(key))) out.push(key)

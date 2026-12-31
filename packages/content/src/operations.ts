@@ -1116,7 +1116,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<SelectionResult> => {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
-    const places = await repo.standingOf(found)
+    const places = await repo.placesOf(found)
     const there = (node: NodeRow) => places.get(node.id)?.binned === true
     const guarded = await protectedRefusal(
       found.filter((node) => !there(node)),
@@ -1164,7 +1164,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         async (tx, txDb) => {
           const out: string[] = []
           const now = await tx.nodes.byKeys(going)
-          const at = await tx.standingOf(now)
+          const at = await tx.placesOf(now)
           const since = new Set(now.filter((node) => at.get(node.id)?.binned).map((n) => n.key))
           const left = going.filter((key) => !since.has(normaliseUuid(key)))
           await tx.assertAccess('trash', left)

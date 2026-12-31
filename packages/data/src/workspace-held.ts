@@ -91,7 +91,7 @@ export async function heldIn(
     if (doc)
       items.push({
         node: { ...node, sortOrder: orders.get(node.id) ?? node.sortOrder },
-        place: places.of(node),
+        place: places.standing(node),
         doc,
       })
   }
