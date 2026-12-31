@@ -80,6 +80,7 @@ async function ready() {
     contentImport(config, {
       bundle,
       backupTaken: true,
+      server: h.server,
       ...(how === 'replace'
         ? { replace: 'replace' as const }
         : { resolveAll: 'take-bundle' as const, replaceFiles }),
