@@ -2086,7 +2086,7 @@ Someone who may not publish all a workspace holds asks the people who may, where
 - **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
   A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may
   change it or take it off, and it is published as them. Anybody in the workspace may ask, and so share it this way.
-- **A change with no workspace is shared with nobody.** The people told may open it while the request waits, and no longer by it: afterwards it is opened by the rule in
+- **A change with no workspace is shared with nobody** (decided by the maintainer, 2026-12-31). The people told may open it while the request waits, and no longer by it: afterwards it is opened by the rule in
   [permissions](permissions.md#a-change-with-no-workspace-story-1148). A change from another site is applied or rejected, and can't be requested.
 - **While it waits** it is read only for everyone and says *Requested*, with who was told, when, and the note. Whoever asked may *Withdraw*. Sent back or withdrawn, its members may change it again.
 - **Who is told:** everyone in a group told has it in their Inbox, as *Request to publish*. Someone in two of them has it once, someone who joins one meanwhile has it too, and one who leaves loses it. *Notifications* chooses who is told, not who may publish.
