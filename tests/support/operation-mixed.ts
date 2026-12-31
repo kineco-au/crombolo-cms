@@ -587,7 +587,13 @@ export async function filesImported(s: OperationsSite): Promise<Response> {
     const { runId, problems } = await installBundleContent(
       db,
       config,
-      { bundle: dir, installCode: true, replaceFiles: true, backupTaken: true },
+      {
+        bundle: dir,
+        installCode: true,
+        replaceFiles: true,
+        backupTaken: true,
+        firstContent: true,
+      },
       { vouchedBy: 'site' },
     )
     if (!runId) return Response.json({ message: problems.join(' ') }, { status: 409 })
