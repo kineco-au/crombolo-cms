@@ -85,11 +85,11 @@ describe(`beside somebody who tries a publish out (${dialectUnderTest}, story 12
   }, 120_000)
 
   test.each([
-    ['nobody', 0],
-    ['two people', 2],
+    ['nobody', 0, 5],
+    ['two people', 2, 60],
   ])(
     'beside %s, a page renamed and published keeps its old address',
-    async (_, beside) => {
+    async (_, beside, rounds) => {
       const t = await site()
       await t.s.make('document', 'Home')
       const lost: string[] = []
