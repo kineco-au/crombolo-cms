@@ -43,6 +43,9 @@ const noGroup = (alias: string) =>
     '`crombolo users groups list` lists them.',
   )
 
+/** Old verbs the starter groups are seeded with: they allow nothing, and no file may name them. */
+const EMPTY_VERBS: ReadonlySet<string> = new Set([':', '5', '7', 'T'])
+
 /** A group as the site's files would declare it, from the database's record of it. */
 export const asDeclared = (record: UserGroupRecord): SchemaUserGroup => ({
   alias: record.alias,
@@ -50,7 +53,7 @@ export const asDeclared = (record: UserGroupRecord): SchemaUserGroup => ({
   ...(record.description ? { description: record.description } : {}),
   ...(record.icon ? { icon: record.icon } : {}),
   sections: [...record.sections],
-  permissions: [...record.permissions],
+  permissions: record.permissions.filter((verb) => !EMPTY_VERBS.has(verb)),
   languages: record.hasAccessToAllLanguages ? 'all' : [...record.languages],
 })
 

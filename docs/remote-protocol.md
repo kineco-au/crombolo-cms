@@ -1465,6 +1465,27 @@ the signed-in person through the same rules.
   "lastSignIn": "2026-11-15T09:12:00.000Z", "failedLoginAttempts": 0 }
 ```
 
+With `user-group-edits` (story 1255), a group's definition with its file in `schema/user-groups/`, at once:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/user-groups` | `{ items }`: `{ alias, name, source, users }`, `source` `site` for one with a file and `back office` for one without |
+| `GET <api>/environments/{id}/user-groups/{alias}` | the group: its file's fields, `source`, `users`, `startsAt`, and `ownersKeptIn` `file` or `database` |
+| `POST <api>/environments/{id}/user-groups` `{ alias, name, description?, icon?, sections?, permissions?, languages?, dryRun? }` and where it starts | a new group; 201 |
+| `PATCH <api>/environments/{id}/user-groups/{alias}` as above with any of `{ name, description, icon, addSections, removeSections, addPermissions, removePermissions, allLanguages, addLanguages, removeLanguages }` | a change to its file and to where it starts, together |
+| `POST <api>/environments/{id}/user-groups/{alias}/export` `{ dryRun? }` | a file for a group made in the back office |
+| `DELETE <api>/environments/{id}/user-groups/{alias}` `{ moveUsersTo?, newOwner?, dryRun? }` | removes the group and its file; refused while people are in it and `moveUsersTo` names no group |
+
+- Each write answers `{ alias, name, key, changed, findings, group }`: what differs, what the
+  site's check said, and where the group starts now. A removal adds `users` and `movedTo`.
+- **Only an administrator signed in as themselves** writes one: anybody else, an API client and an
+  exchanged sign-in get 403 `groups-need-administrator`, and CI 403 `ci-cannot-change-people`.
+- **Everything that can refuse is asked first:** the languages, pages, folders and groups it names,
+  the check a schema edit gets, and the open workspaces of its people (409 as for a user). Where
+  somebody else changed the definitions meanwhile, the change is made on what they left.
+- A group with no file is refused a change to its definition and its removal, naming `export`. A
+  site whose groups are defined outside it refuses each.
+
 With `users-picture` (story 868):
 
 | | |

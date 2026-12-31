@@ -13,6 +13,7 @@ import { commandBeside } from './support/command.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-pipeline', secret: 'a-pipeline-secret-1' }
 
@@ -40,6 +41,12 @@ interface Shown {
 
 async function hosted(config: Partial<CromboloConfig> = {}) {
   const root = writeTreeSite()
+  writeFiles(root, {
+    'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English (United States)', default: true })
+`,
+  })
   const site: TreeSite = await treeSite({
     root,
     config: {
@@ -222,7 +229,12 @@ describe(`a hosted site's user groups from the command line (${dialectUnderTest}
     expect(s.text('writer')).toBeNull()
     expect(await s.ok('export', 'writer')).toContain("one of the site's own")
     expect(s.text('writer')).not.toBeNull()
-    expect(await s.record('writer')).toEqual(before as NonNullable<typeof before>)
+    // The starter groups hold a verb that allows nothing, which no file may name.
+    expect(await s.record('writer')).toEqual({
+      ...(before as NonNullable<typeof before>),
+      permissions: before?.permissions.filter((verb) => verb !== ':') as string[],
+    })
+    for (const starter of ['editor', 'translator']) await s.ok('export', starter, '--dry-run')
     expect(await s.refused('conflict', 'export', 'writer')).toContain('already one of')
 
     expect(await s.refused('refused', 'remove', 'writer')).toContain('has 1 user')
@@ -311,7 +323,7 @@ describe(`a hosted site's user groups from the command line (${dialectUnderTest}
     const answers = await Promise.all([
       asked(admin, 'PATCH', 'user-groups/reviewers', { addSections: ['media'] }),
       asked(admin, 'PATCH', 'user-groups/reviewers', { name: 'Readers', content: 'root' }),
-      asked(admin, 'PATCH', 'user-groups/reviewers', { addSections: ['users'] }),
+      asked(admin, 'PATCH', 'user-groups/reviewers', { addSections: ['library'] }),
     ])
     for (const answer of answers) expect(answer.status, await answer.clone().text()).toBe(200)
     const shown = await s.show('reviewers')
@@ -328,7 +340,7 @@ describe(`a hosted site's user groups from the command line (${dialectUnderTest}
     const made = await s.site.h.post(`${V1}/user-group`, {
       name: 'Keepers',
       alias: 'keepers',
-      sections: ['Umb.Section.Content', 'Umb.Section.Users'],
+      sections: ['Umb.Section.Content', 'Umb.Section.Settings', 'Umb.Section.Users'],
       languages: [],
       hasAccessToAllLanguages: true,
       documentRootAccess: true,

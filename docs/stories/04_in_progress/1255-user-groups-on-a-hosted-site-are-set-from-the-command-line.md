@@ -20,7 +20,7 @@ From `1222`: a push, a pull, a replace and a deploy stop bringing user groups, a
 
 The remote takes a group's file today, from an administrator signed in as themselves (`POST schema/edits`, `482`), at once and with a dry run. Taking the file away leaves the group, and a group made in the back office has no file.
 
-## Implementation (proposed)
+## Implementation
 
 - **`list`, `show`, `new`, `update`, `remove` and `export` take `--profile`** and do there what they do in a folder, at once, writing nothing here. `export --profile` makes a group of the back office one of that site's files, as it does in a folder.
 - **Removal** is a route of its own: it takes the file and the group away together, moves its people with `--move-users-to`, and asks about their open workspaces first, with `--new-owner`, as in a folder.
@@ -33,6 +33,12 @@ The remote takes a group's file today, from an administrator signed in as themse
 **A site where `schemaWritable` is false** refuses, as today. For the maintainer to approve: "This site takes its user groups from its own code. Change them there and release it."
 
 **To be decided by the maintainer:** whether a pipeline may move groups. "Never CI" above stands unless that answer changes it.
+
+**Built (2026-12-31).** What a change makes of a group is decided in `packages/server/src/group-definitions.ts` and `group-places.ts`, pure, for the folder and the hosted site alike. `hosted-groups.ts` reads, asks everything that can refuse, and writes the file with a schema edit, then what the database keeps. `remote-groups.ts` holds the requests. The commands say it through `packages/cli/src/support/hosted-groups.ts`.
+
+- Two people at once: the file and the settings are compared by hash as they are written, and the one who comes second is decided again on what the first left.
+- Open workspaces are handed over just before the file is written. If that write is then refused, which takes somebody else's change in between six times, they stay with the new owner named.
+- Found on the way: the starter groups couldn't be exported, in a folder either, for four old verbs that allow nothing. They are left out of the file. A group another's file names as owner could be removed, and the next sync stopped on it: refused now. A schema edit whose sync failed with an error left its files written: they are put back.
 
 **The pairs of `938`:** none. No page, media item, Library item or type is changed by a group. Tried with two people changing one group at once instead.
 

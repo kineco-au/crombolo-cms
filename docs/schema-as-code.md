@@ -155,6 +155,11 @@ export const subEditors = userGroup({
   administrator fills. A language the site does not have stops the sync, naming the group.
 - **Removing a file leaves the group,** as one made in Users, so taking a file
   away never takes its members' access away unannounced.
+- **`crombolo users groups` changes the file and the database together** (stories 251 and
+  1255): `new`, `update`, `export` and `remove` in the site's folder, or with `--profile` on a
+  hosted site, at once, for an administrator signed in as themselves. `remove` takes the group
+  away too, moving its people with `--move-users-to`. A hosted site's change is in its own files
+  only: bring it into the site's code, or the next deploy of older files puts the group back.
 - Bundles and site files carry `schema/user-groups/` with the rest of `schema/`.
 - **Over the remote, a group's file is an administrator's to bring** (story 482). A
   change, a schema edit or a bundle carrying one that is new, or differs from the site's,

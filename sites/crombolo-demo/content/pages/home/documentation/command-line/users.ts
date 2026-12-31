@@ -47,22 +47,26 @@ crombolo users groups access set writers /Home/Legal --permission none</code></p
 <pre><code>crombolo users groups access show writers /Home/News</code></pre>
 <h2 id="users-groups-export"><code>crombolo users groups export</code></h2>
 <p>Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups export reviewers</code></pre>
+<pre><code>crombolo users groups export reviewers
+crombolo users groups export reviewers --profile live</code></pre>
 <h2 id="users-groups-list"><code>crombolo users groups list</code></h2>
 <p>The user groups: the site's own, and those made in the back office. Changes nothing.</p>
-<pre><code>crombolo users groups list</code></pre>
+<pre><code>crombolo users groups list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups list</code></pre>
+<pre><code>crombolo users groups list
+crombolo users groups list --profile live</code></pre>
 <h2 id="users-groups-new"><code>crombolo users groups new</code></h2>
 <p>Add a user group of the site's own. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups new &lt;alias&gt; --name &lt;name&gt; [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--permission &lt;permission&gt;] [--language &lt;language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--name</code></td><td>Its name. Required.</td></tr><tr><td><code>--description</code></td><td>Its description.</td></tr><tr><td><code>--icon</code></td><td>Its icon.</td></tr><tr><td><code>--section</code></td><td>A section it may open; give each.</td></tr><tr><td><code>--permission</code></td><td>A permission it holds; give each.</td></tr><tr><td><code>--language</code></td><td>A language it may edit, or all; give each.</td></tr><tr><td><code>--start-at</code></td><td>Where in content it starts: a page, root for all of it, or none.</td></tr><tr><td><code>--media-start-at</code></td><td>Where in media it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--library-start-at</code></td><td>Where in the Library it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--blueprints-start-at</code></td><td>Which blueprints it works on: a folder, root for all of them, or none.</td></tr><tr><td><code>--shared-fields</code></td><td>It may change the fields every language of a page shares; --no-shared-fields for the opposite.</td></tr><tr><td><code>--owner</code></td><td>A group whose people choose who is in this one.</td></tr><tr><td><code>--remove-owner</code></td><td>A group that no longer owns this one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<pre><code>crombolo users groups new &lt;alias&gt; --name &lt;name&gt; [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--permission &lt;permission&gt;] [--language &lt;language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--name</code></td><td>Its name. Required.</td></tr><tr><td><code>--description</code></td><td>Its description.</td></tr><tr><td><code>--icon</code></td><td>Its icon.</td></tr><tr><td><code>--section</code></td><td>A section it may open; give each.</td></tr><tr><td><code>--permission</code></td><td>A permission it holds; give each.</td></tr><tr><td><code>--language</code></td><td>A language it may edit, or all; give each.</td></tr><tr><td><code>--start-at</code></td><td>Where in content it starts: a page, root for all of it, or none.</td></tr><tr><td><code>--media-start-at</code></td><td>Where in media it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--library-start-at</code></td><td>Where in the Library it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--blueprints-start-at</code></td><td>Which blueprints it works on: a folder, root for all of them, or none.</td></tr><tr><td><code>--shared-fields</code></td><td>It may change the fields every language of a page shares; --no-shared-fields for the opposite.</td></tr><tr><td><code>--owner</code></td><td>A group whose people choose who is in this one.</td></tr><tr><td><code>--remove-owner</code></td><td>A group that no longer owns this one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo users groups new reviewers --name Reviewers --section site --permission pages:read --language all
-crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor</code></pre>
+crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor
+crombolo users groups new reviewers --name Reviewers --section site --profile live</code></pre>
 <h2 id="users-groups-permissions"><code>crombolo users groups permissions</code></h2>
 <p>The permissions a user group can hold, and what each allows. Changes nothing.</p>
 <pre><code>crombolo users groups permissions [--verbs]</code></pre>
@@ -72,10 +76,11 @@ crombolo users groups new bloggers --name Bloggers --section site --start-at /Ho
 crombolo users groups permissions --verbs</code></pre>
 <h2 id="users-groups-remove"><code>crombolo users groups remove</code></h2>
 <p>Remove a user group, moving its users to another. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups remove &lt;alias&gt; [--move-users-to &lt;move-users-to&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--move-users-to</code></td><td>The group its users move to.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of its people the move takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
+<pre><code>crombolo users groups remove &lt;alias&gt; [--move-users-to &lt;move-users-to&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--move-users-to</code></td><td>The group its users move to.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of its people the move takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups remove reviewers --move-users-to editors</code></pre>
+<pre><code>crombolo users groups remove reviewers --move-users-to editors
+crombolo users groups remove reviewers --move-users-to editors --profile live</code></pre>
 <h2 id="users-groups-sections"><code>crombolo users groups sections</code></h2>
 <p>The sections a user group may open, and what each holds. Changes nothing.</p>
 <pre><code>crombolo users groups sections</code></pre>
@@ -83,10 +88,11 @@ crombolo users groups permissions --verbs</code></pre>
 <pre><code>crombolo users groups sections</code></pre>
 <h2 id="users-groups-show"><code>crombolo users groups show</code></h2>
 <p>One user group: its sections, permissions and languages, where it starts and who owns it. Changes nothing.</p>
-<pre><code>crombolo users groups show &lt;alias&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr></tbody></table>
+<pre><code>crombolo users groups show &lt;alias&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups show editors</code></pre>
+<pre><code>crombolo users groups show editors
+crombolo users groups show editors --profile live</code></pre>
 <h2 id="users-groups-update"><code>crombolo users groups update</code></h2>
 <p>Change a user group: its name, sections, permissions, languages, start nodes or owners. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users groups update &lt;alias&gt; [--name &lt;name&gt;] [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--remove-section &lt;remove-section&gt;] [--permission &lt;permission&gt;] [--remove-permission &lt;remove-permission&gt;] [--all-languages] [--language &lt;language&gt;] [--remove-language &lt;remove-language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -95,7 +101,8 @@ crombolo users groups permissions --verbs</code></pre>
 <pre><code>crombolo users groups update editors --section media --permission pages:publish
 crombolo users groups update translators --no-all-languages --language fr-FR
 crombolo users groups update translators --no-shared-fields --blueprints-start-at none
-crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors</code></pre>
+crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors
+crombolo users groups update editors --permission pages:publish --profile live</code></pre>
 <h2 id="users-import"><code>crombolo users import</code></h2>
 <p>Apply a users file: add its users, and update them with --update. Each run acts again.</p>
 <pre><code>crombolo users import &lt;file&gt; [--update] [--dry-run] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -412,22 +419,26 @@ crombolo users groups access set writers /Home/Legal --permission none</code></p
 <pre><code>crombolo users groups access show writers /Home/News</code></pre>
 <h2 id="users-groups-export"><code>crombolo users groups export</code></h2>
 <p>Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<pre><code>crombolo users groups export &lt;alias&gt; [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups export reviewers</code></pre>
+<pre><code>crombolo users groups export reviewers
+crombolo users groups export reviewers --profile live</code></pre>
 <h2 id="users-groups-list"><code>crombolo users groups list</code></h2>
 <p>The user groups: the site's own, and those made in the back office. Changes nothing.</p>
-<pre><code>crombolo users groups list</code></pre>
+<pre><code>crombolo users groups list [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups list</code></pre>
+<pre><code>crombolo users groups list
+crombolo users groups list --profile live</code></pre>
 <h2 id="users-groups-new"><code>crombolo users groups new</code></h2>
 <p>Add a user group of the site's own. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups new &lt;alias&gt; --name &lt;name&gt; [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--permission &lt;permission&gt;] [--language &lt;language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--name</code></td><td>Its name. Required.</td></tr><tr><td><code>--description</code></td><td>Its description.</td></tr><tr><td><code>--icon</code></td><td>Its icon.</td></tr><tr><td><code>--section</code></td><td>A section it may open; give each.</td></tr><tr><td><code>--permission</code></td><td>A permission it holds; give each.</td></tr><tr><td><code>--language</code></td><td>A language it may edit, or all; give each.</td></tr><tr><td><code>--start-at</code></td><td>Where in content it starts: a page, root for all of it, or none.</td></tr><tr><td><code>--media-start-at</code></td><td>Where in media it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--library-start-at</code></td><td>Where in the Library it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--blueprints-start-at</code></td><td>Which blueprints it works on: a folder, root for all of them, or none.</td></tr><tr><td><code>--shared-fields</code></td><td>It may change the fields every language of a page shares; --no-shared-fields for the opposite.</td></tr><tr><td><code>--owner</code></td><td>A group whose people choose who is in this one.</td></tr><tr><td><code>--remove-owner</code></td><td>A group that no longer owns this one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr></tbody></table>
+<pre><code>crombolo users groups new &lt;alias&gt; --name &lt;name&gt; [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--permission &lt;permission&gt;] [--language &lt;language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--name</code></td><td>Its name. Required.</td></tr><tr><td><code>--description</code></td><td>Its description.</td></tr><tr><td><code>--icon</code></td><td>Its icon.</td></tr><tr><td><code>--section</code></td><td>A section it may open; give each.</td></tr><tr><td><code>--permission</code></td><td>A permission it holds; give each.</td></tr><tr><td><code>--language</code></td><td>A language it may edit, or all; give each.</td></tr><tr><td><code>--start-at</code></td><td>Where in content it starts: a page, root for all of it, or none.</td></tr><tr><td><code>--media-start-at</code></td><td>Where in media it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--library-start-at</code></td><td>Where in the Library it starts: a folder, root for all of it, or none.</td></tr><tr><td><code>--blueprints-start-at</code></td><td>Which blueprints it works on: a folder, root for all of them, or none.</td></tr><tr><td><code>--shared-fields</code></td><td>It may change the fields every language of a page shares; --no-shared-fields for the opposite.</td></tr><tr><td><code>--owner</code></td><td>A group whose people choose who is in this one.</td></tr><tr><td><code>--remove-owner</code></td><td>A group that no longer owns this one.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it to \`crombolo types sync\`.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo users groups new reviewers --name Reviewers --section site --permission pages:read --language all
-crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor</code></pre>
+crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor
+crombolo users groups new reviewers --name Reviewers --section site --profile live</code></pre>
 <h2 id="users-groups-permissions"><code>crombolo users groups permissions</code></h2>
 <p>The permissions a user group can hold, and what each allows. Changes nothing.</p>
 <pre><code>crombolo users groups permissions [--verbs]</code></pre>
@@ -437,10 +448,11 @@ crombolo users groups new bloggers --name Bloggers --section site --start-at /Ho
 crombolo users groups permissions --verbs</code></pre>
 <h2 id="users-groups-remove"><code>crombolo users groups remove</code></h2>
 <p>Remove a user group, moving its users to another. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo users groups remove &lt;alias&gt; [--move-users-to &lt;move-users-to&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--move-users-to</code></td><td>The group its users move to.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of its people the move takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr></tbody></table>
+<pre><code>crombolo users groups remove &lt;alias&gt; [--move-users-to &lt;move-users-to&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--move-users-to</code></td><td>The group its users move to.</td></tr><tr><td><code>--new-owner</code></td><td>Who takes the open workspaces of its people the move takes rights from.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave the database as it is.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups remove reviewers --move-users-to editors</code></pre>
+<pre><code>crombolo users groups remove reviewers --move-users-to editors
+crombolo users groups remove reviewers --move-users-to editors --profile live</code></pre>
 <h2 id="users-groups-sections"><code>crombolo users groups sections</code></h2>
 <p>The sections a user group may open, and what each holds. Changes nothing.</p>
 <pre><code>crombolo users groups sections</code></pre>
@@ -448,10 +460,11 @@ crombolo users groups permissions --verbs</code></pre>
 <pre><code>crombolo users groups sections</code></pre>
 <h2 id="users-groups-show"><code>crombolo users groups show</code></h2>
 <p>One user group: its sections, permissions and languages, where it starts and who owns it. Changes nothing.</p>
-<pre><code>crombolo users groups show &lt;alias&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr></tbody></table>
+<pre><code>crombolo users groups show &lt;alias&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>The group's alias. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo users groups show editors</code></pre>
+<pre><code>crombolo users groups show editors
+crombolo users groups show editors --profile live</code></pre>
 <h2 id="users-groups-update"><code>crombolo users groups update</code></h2>
 <p>Change a user group: its name, sections, permissions, languages, start nodes or owners. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users groups update &lt;alias&gt; [--name &lt;name&gt;] [--description &lt;description&gt;] [--icon &lt;icon&gt;] [--section &lt;section&gt;] [--remove-section &lt;remove-section&gt;] [--permission &lt;permission&gt;] [--remove-permission &lt;remove-permission&gt;] [--all-languages] [--language &lt;language&gt;] [--remove-language &lt;remove-language&gt;] [--start-at &lt;start-at&gt;] [--media-start-at &lt;media-start-at&gt;] [--library-start-at &lt;library-start-at&gt;] [--blueprints-start-at &lt;blueprints-start-at&gt;] [--shared-fields] [--owner &lt;owner&gt;] [--remove-owner &lt;remove-owner&gt;] [--new-owner &lt;new-owner&gt;] [--dry-run] [--no-apply] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -460,7 +473,8 @@ crombolo users groups permissions --verbs</code></pre>
 <pre><code>crombolo users groups update editors --section media --permission pages:publish
 crombolo users groups update translators --no-all-languages --language fr-FR
 crombolo users groups update translators --no-shared-fields --blueprints-start-at none
-crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors</code></pre>
+crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors
+crombolo users groups update editors --permission pages:publish --profile live</code></pre>
 <h2 id="users-import"><code>crombolo users import</code></h2>
 <p>Apply a users file: add its users, and update them with --update. Each run acts again.</p>
 <pre><code>crombolo users import &lt;file&gt; [--update] [--dry-run] [--resolve &lt;resolve&gt;] [--resolve-all &lt;resolve-all&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

@@ -11919,7 +11919,7 @@ crombolo users groups access show writers /Home/News
 Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups export <alias> [--dry-run] [--no-apply]
+crombolo users groups export <alias> [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -11927,11 +11927,14 @@ crombolo users groups export <alias> [--dry-run] [--no-apply]
 | `alias` | string | The group's alias. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users groups export reviewers
+crombolo users groups export reviewers --profile live
 ```
 
 **Output** (single, with `-o json`):
@@ -11951,13 +11954,19 @@ crombolo users groups export reviewers
 The user groups: the site's own, and those made in the back office. Changes nothing.
 
 ```
-crombolo users groups list
+crombolo users groups list [--profile <profile>] [--env <env>]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users groups list
+crombolo users groups list --profile live
 ```
 
 **Output** (bounded, with `-o json`):
@@ -11975,7 +11984,7 @@ crombolo users groups list
 Add a user group of the site's own. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups new <alias> --name <name> [--description <description>] [--icon <icon>] [--section <section>] [--permission <permission>] [--language <language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply]
+crombolo users groups new <alias> --name <name> [--description <description>] [--icon <icon>] [--section <section>] [--permission <permission>] [--language <language>] [--start-at <start-at>] [--media-start-at <media-start-at>] [--library-start-at <library-start-at>] [--blueprints-start-at <blueprints-start-at>] [--shared-fields] [--owner <owner>] [--remove-owner <remove-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -11996,12 +12005,15 @@ crombolo users groups new <alias> --name <name> [--description <description>] [-
 | `--remove-owner` | string[] | A group that no longer owns this one. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users groups new reviewers --name Reviewers --section site --permission pages:read --language all
 crombolo users groups new bloggers --name Bloggers --section site --start-at /Home/Blog --owner editor
+crombolo users groups new reviewers --name Reviewers --section site --profile live
 ```
 
 **Output** (single, with `-o json`):
@@ -12073,7 +12085,7 @@ crombolo users groups permissions --verbs
 Remove a user group, moving its users to another. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-owner <new-owner>] [--dry-run] [--no-apply]
+crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-owner <new-owner>] [--dry-run] [--no-apply] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -12083,11 +12095,14 @@ crombolo users groups remove <alias> [--move-users-to <move-users-to>] [--new-ow
 | `--new-owner` | string | Who takes the open workspaces of its people the move takes rights from. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave the database as it is. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users groups remove reviewers --move-users-to editors
+crombolo users groups remove reviewers --move-users-to editors --profile live
 ```
 
 **Output** (single, with `-o json`):
@@ -12130,22 +12145,25 @@ crombolo users groups sections
 One user group: its sections, permissions and languages, where it starts and who owns it. Changes nothing.
 
 ```
-crombolo users groups show <alias>
+crombolo users groups show <alias> [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The group's alias. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 For example:
 
 ```
 crombolo users groups show editors
+crombolo users groups show editors --profile live
 ```
 
 **Output** (single, with `-o json`): a JSON document.
 
-**Fails with:** `usage`, `internal`, `not_found`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo users groups update`
 
@@ -12188,6 +12206,7 @@ crombolo users groups update editors --section media --permission pages:publish
 crombolo users groups update translators --no-all-languages --language fr-FR
 crombolo users groups update translators --no-shared-fields --blueprints-start-at none
 crombolo users groups update writers --start-at /Home/Blog --media-start-at root --owner editors
+crombolo users groups update editors --permission pages:publish --profile live
 ```
 
 **Output** (single, with `-o json`):

@@ -405,6 +405,18 @@ point at `docs/stories/`.
   - An import made before the upgrade doesn't say how it left its public files and its code, so its undo asks about each of those.
   - A hosted site takes `--resolve` once it is upgraded itself. An older one ignores it.
 
+### Users and groups
+
+- **A hosted site's user groups are set from the command line (1255).** `crombolo users groups list`, `show`, `new`, `update`, `export` and `remove` take `--profile`, and do on that site at once what they do in a site's folder. Before, only where a group starts and who owns it could be changed there, and the rest needed a deploy.
+  - A group's file and the group change together, and everything that can refuse is asked first: a page or language that isn't there, or the open workspaces of people who would lose rights.
+  - For an administrator signed in as themselves, never CI or an API client. Each change is in the audit log, by the group's name. `--dry-run` says what would change.
+  - `users groups export` makes a file of the groups a site starts with, *Editors* and *Writers* too, which it refused before: they hold old permissions that allow nothing, and the file leaves those out.
+  - A group that another group's file names as its owner is not removed until that is changed. Before, the site's next sync stopped on it.
+
+  No migration. A site older than 0.118 says that it needs a newer crombolo. `docs/schema-as-code.md` and `docs/remote-protocol.md`.
+
+  *Upgrading:* a change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
+
 ### Hosting and upgrades
 
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
