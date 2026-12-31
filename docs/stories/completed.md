@@ -1005,6 +1005,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1248` | A conflict is asked about when the item was restored in Main since (0.118.0) | should | S | done | — |
 | `1246` | A deletion undone in a workspace leaves what is shown there as it was (0.118.0) | should | S | done | — |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | done | 1098, 1120 |
+| `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | done | 1220, 1221 |
 
 
 ### Epic T — Types and templates
@@ -1060,6 +1061,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 | `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
+| `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab
