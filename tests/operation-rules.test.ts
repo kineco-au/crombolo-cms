@@ -282,4 +282,45 @@ describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stor
     await step(run, { ...on, operation: 'undo', key: below })
     expect(said()).toContain('undone: Deep is in the bin')
   })
+
+  describe('a conflict answered at a publish that was refused, the page being in the bin (1248)', () => {
+    const item = () => s.keys.item
+    const inMain = (operation: 'bin' | 'restore' | 'change') =>
+      step(run, { ...on, operation, key: item(), inWorkspace: false })
+    const lastPublish = () => run.steps.findLast((did) => did.startsWith('publish: '))
+    beforeEach(async () => {
+      run.workspace = await s.opened()
+      await step(run, { ...on, operation: 'move', key: item() })
+      await step(run, { ...on, operation: 'change', key: item() })
+      await inMain('change')
+      await inMain('bin')
+      await publish(run, false)
+      expect(lastPublish()).toMatch(/^publish: refused: .*recycle bin.*@name/)
+    })
+
+    test('restored, it is published without being asked about again', async () => {
+      await inMain('restore')
+      await publish(run, false)
+      expect([lastPublish(), said()]).toEqual(['publish: done', []])
+    })
+
+    test('restored and named again in Main, it is asked about again', async () => {
+      await inMain('restore')
+      await inMain('change')
+      await publish(run, false)
+      expect(lastPublish()).toMatch(/^publish: done \(asked: .*@name/)
+      expect(said()).toEqual([])
+    })
+
+    test('named again in Main and nobody asked is a fault', async () => {
+      await inMain('restore')
+      await inMain('change')
+      const at = `${s.workspaces}/${run.workspace}`
+      const asks = await (await s.ok('GET', `${at}/publish`)).json()
+      for (const { field } of (asks as { conflicts: Array<{ field: string }> }).conflicts)
+        await s.ok('POST', `${at}/conflicts`, { page: item(), answers: { [field]: 'mine' } })
+      await publish(run, false)
+      expect(said()).toEqual([expect.stringMatching(/^unasked: .* nothing was asked$/)])
+    })
+  })
 })

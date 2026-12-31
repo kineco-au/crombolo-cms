@@ -49,14 +49,6 @@ export const WAITING: readonly Waits[] = [
     ],
     after: [/^(pages|media) in a workspace: move/, /^(pages|media) in a workspace: (bin|delete)/],
   },
-  {
-    story: 1248,
-    fault: /^unasked: .* was changed in both, and nothing was asked$/,
-    pairs: [
-      'sequence changed in two workspaces, asked at a publish that was refused, then restored in Main (1248) (media)',
-    ],
-    after: [/ in a workspace: change/, / in Main: (bin|delete)/, / in Main: restore/],
-  },
   ...CARRIED.map(({ kept, ...waits }) => ({
     ...waits,
     pairs: kept.flatMap(({ name, trees }) => trees.map((tree) => `sequence ${name} (${tree})`)),
