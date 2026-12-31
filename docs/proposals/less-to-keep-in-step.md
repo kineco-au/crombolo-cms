@@ -1,6 +1,6 @@
 # Less to keep in step: more simplifications for 0.119.0
 
-**Status:** proposed · **Date:** 2026-12-31
+**Status:** accepted, stories `1172` to `1185` for 0.119.0, one for each item in order; decisions open in `1172`, `1175` and `1180` · **Date:** 2026-12-31
 
 `one-place-for-each-rule.md` found that most faults of 0.117.0 came from one rule written in several
 places. Its stories cover where an item is, imports, undo and what an operation records. This lists
@@ -96,6 +96,8 @@ Read in the code. Each needs a test that fails first.
 - A server that missed messages can keep old search settings and releases (*checked*, see 11).
 
 ## Recommendation
+
+**Accepted by the maintainer, 2026-12-31:** all fourteen are stories for 0.119.0, and what follows is as it was proposed. The faults found on the way have no stories yet.
 
 For 0.119.0: **1, 2, 3, 6, 8, 11 and 12**, with **4** and **5** for the release after, as both stand on
 `1088` having settled. **13** goes with `1091`. **7, 9, 10** and **14** wait for the 0.118.0 and 0.119.0
