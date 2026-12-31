@@ -23,6 +23,17 @@ No operation is added.
 
 ## Acceptance criteria
 
-- [ ] A workspace with a loss whose title is over 255 characters is approved on Postgres and on SQLite, and the mark holds the title cut.
-- [ ] A mark is written by one function.
-- [ ] `docs/testing.md` lists the test if it runs on one database only, with why.
+- [x] A workspace with a loss whose title is over 255 characters is approved on Postgres and on SQLite, and the mark holds the title cut.
+- [x] A mark is written by one function.
+- [x] `docs/testing.md` lists the test if it runs on one database only, with why.
+
+## Implementation
+
+**What the test showed before the change:** a page whose name is 255 characters long, deleted in a workspace, is a loss titled "<name> deleted". Approving it on Postgres answered `value too long for type character varying(255)`, and nothing was approved. SQLite approved it, and its mark held the whole title.
+
+- `WorkspaceMarkRepository.set` (`packages/data/src/repositories/workspace-marks.ts`) is the one function that writes a mark, for losses and items alike, and now cuts the name to the column. The cut one caller made is gone.
+- **The other names:** an item's own mark goes through the same function. A rejection's thread keeps its name in `page_comment_thread`, whose writer cuts it already.
+
+No operation and no migration.
+
+**Tests:** `tests/workspace-mark-names.test.ts`, on SQLite and Postgres, so `docs/testing.md` has nothing to list.
