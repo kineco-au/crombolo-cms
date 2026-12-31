@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { atStopPoints } from '@crombolo/core'
 import { JobRepository } from '@crombolo/data'
 import { installBundleContent } from '@crombolo/server'
-import { signedInServer, V1 } from './harness.ts'
+import { ORIGIN, signedInServer, V1 } from './harness.ts'
 import type { WhatStops } from './stops.ts'
 
 const what = JSON.parse(readFileSync(process.argv[2] as string, 'utf8')) as WhatStops
@@ -28,15 +28,26 @@ if (what.upload) {
 }
 console.log('It begins.')
 const said: string[] = []
-for (const { method, path, body, workspace } of what.requests ?? []) {
-  const answer = await h.call(path, {
-    method,
-    headers: {
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(workspace ? { 'crombolo-workspace': workspace } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
+for (const { method, path, body, workspace, file } of what.requests ?? []) {
+  const sent = file === undefined ? undefined : readFileSync(file)
+  const headers = {
+    ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+    ...(sent
+      ? {
+          'content-type': 'application/gzip',
+          'crombolo-sha256': new Bun.CryptoHasher('sha256').update(sent).digest('hex'),
+          authorization: `Bearer ${await h.bearer()}`,
+        }
+      : {}),
+  }
+  const answer = sent
+    ? await h.server.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body: sent }))
+    : await h.call(path, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
   said.push(`${method} ${path}: ${answer.status} ${await answer.text()}`)
 }
 if (what.job) {

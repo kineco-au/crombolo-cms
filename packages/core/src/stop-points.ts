@@ -11,6 +11,8 @@ export type StopPoint =
   | 'publish:media-file-live'
   /** A staging holds its media files, and its transaction hasn't committed. */
   | 'staging:files-held'
+  /** A staging into a new workspace, or an undo made in one, has written a part of it. */
+  | 'staging:part-written'
   /** A change moved to another workspace is there, and is still in the first. */
   | 'move:copied'
   /** A revert has put the content back and committed, and none of the files, types and words. */

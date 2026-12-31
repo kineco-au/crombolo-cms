@@ -17,7 +17,14 @@ export interface WhatStops {
   /** Where it dies; with none, it is killed from outside. */
   point?: StopPoint
   nth: number
-  requests?: Array<{ method: string; path: string; body?: unknown; workspace?: string }>
+  /** `file` is sent as it is, with its hash, as a token's own call. */
+  requests?: Array<{
+    method: string
+    path: string
+    body?: unknown
+    workspace?: string
+    file?: string
+  }>
   /** Uploaded first, before it says that it begins. */
   upload?: { id: string; name: string; text: string }
   job?: { name: string; payload: unknown }

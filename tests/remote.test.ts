@@ -31,6 +31,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { meanwhile } from './support/stopped-at.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -536,6 +537,31 @@ describe(`pushing (${dialectUnderTest})`, () => {
     expect(job.runId).toBeDefined()
     const after = await h.json<{ variants: { name: string }[] }>(`${V1}/document/${home}`)
     expect(after.variants[0]?.name).toBe('Home')
+  })
+
+  test('one whose step takes longer than a job may be silent is never shown as failed', async () => {
+    const { h } = await remoteSite()
+    const file = await pushFile(h)
+    const { api, settle } = client(h, await tokenFor(h))
+    let id = ''
+    const shown: string[] = []
+    const job = await meanwhile(
+      'import:staged',
+      async () => {
+        while (!id) await Bun.sleep(5)
+        await h.server.db.exec('UPDATE remote_job SET heartbeat_at = ? WHERE id = ?', [
+          DbDate.toDb(new Date(Date.now() - 11 * 60 * 1000)),
+          id,
+        ])
+        shown.push(((await (await api(`jobs/${id}`)).json()) as Job).state)
+      },
+      async () => {
+        id = ((await (await push(api, file)).json()) as Job).id
+        return (await settle(id)) as Job
+      },
+    )
+    expect(shown).toEqual(['running'])
+    expect(job.state).toBe('done')
   })
 
   test('visitors see what was pushed at once, not what this node had cached', async () => {

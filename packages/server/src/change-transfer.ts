@@ -3003,6 +3003,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
         const page = ordered[at]
         if (!page) break
+        await reached('staging:part-written')
         const step: { at: StagingStep } = { at: 'read' }
         let failed = false
         try {

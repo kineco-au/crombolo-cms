@@ -10,6 +10,7 @@ import {
   mediaFiles,
   normaliseUuid,
   ObjectTypes,
+  reached,
   SITE_SETTINGS_FILE,
   SystemNodes,
   sameButVersion,
@@ -1780,6 +1781,7 @@ export async function undoInWorkspace(
       await pageBack(own.ofKind(page.kind), page)
       if (page.back?.access) await own.setWorkspaceAccess(page.key, page.back.access)
       if (page.back?.media) await putMediaLimits(media, page.key, page.back.media)
+      await reached('staging:part-written')
     }
     for (const page of undo.pages) {
       if (!page.staysDraft) continue
