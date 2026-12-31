@@ -682,7 +682,7 @@ describe("a bundle's dictionary, fitted and measured (story 402)", () => {
 })
 
 describe('a site bundle, read as a change', () => {
-  test('its sections are kept where a workspace keeps its files; its code is not', () => {
+  test('its sections and start-up files are kept where a workspace keeps its files', () => {
     expect(siteFileKey('schema/schema.ts')).toBe('schema/schema.ts')
     expect(siteFileKey('components/content-types/contentPage.tsx')).toBe(
       'components/content-types/contentPage.tsx',
@@ -690,6 +690,8 @@ describe('a site bundle, read as a change', () => {
     expect(siteFileKey('styles/site.css')).toBe('stylesheets/site.css')
     expect(siteFileKey('scripts/site.js')).toBe('scripts/site.js')
     expect(siteFileKey('code/server.ts')).toBeUndefined()
+    expect(siteFileKey('code/crombolo.config.ts')).toBe('site/crombolo.config.ts')
+    expect(siteFileKey('code/routes/api/hello.ts')).toBe('site/routes/api/hello.ts')
     expect(siteFileKey('dictionary.udt')).toBeUndefined()
   })
 
