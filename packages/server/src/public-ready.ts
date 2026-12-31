@@ -144,7 +144,7 @@ export async function withPublicReady<T>(
 
 /** Takes away what a server that stopped had made ready. */
 export function sweepPublicReady(dir: string | undefined, now = Date.now()): void {
-  if (!dir || !existsSync(dir)) return
+  if (!dir || !statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return
   for (const { name } of readdirSync(dir, { withFileTypes: true }).filter(
     (entry) => entry.isDirectory() && entry.name.startsWith(FOLDER),
   )) {

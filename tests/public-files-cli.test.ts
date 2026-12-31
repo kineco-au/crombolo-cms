@@ -13,6 +13,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { RemotePermissions } from '@crombolo/core'
+import { connect, UserGroupRepository } from '@crombolo/data'
 import { codePathOf, publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
 import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -63,6 +65,16 @@ const files = (site: string, workspace: string) =>
   ).files
     .map((f) => f.path)
     .sort()
+
+const mayInstallCode = async (site: string) => {
+  const db = await connect({ dialect: 'sqlite', file: at(site, 'site.sqlite') })
+  const groups = new UserGroupRepository(db)
+  const admin = await groups.byAlias('admin')
+  if (!admin) throw new Error('no admin group')
+  const permissions = [...admin.permissions, RemotePermissions.InstallCode]
+  await groups.save({ ...admin, permissions })
+  await db.close()
+}
 
 beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -167,7 +179,7 @@ describe('public files from the command line', () => {
     expect(bytesAt('a', 'public/later.png')).toEqual(new Uint8Array([9, 9, 9]))
   })
 
-  test('files of the site’s code that aren’t text are set, removed and sent the same way', () => {
+  test('files of the site’s code that aren’t text are set, removed and sent the same way', async () => {
     put('a', 'bundles/old-1.0.0.tgz', FIRST)
     put('b', 'bundles/old-1.0.0.tgz', FIRST)
     put('a', 'design/crm.tgz', SECOND)
@@ -183,6 +195,9 @@ describe('public files from the command line', () => {
     )
     const changed = ['bundles/crm-1.0.0.tgz', 'bundles/old-1.0.0.tgz']
     expect(files('a', 'Kept').map((path) => path.replace(/^site\//, ''))).toEqual(changed)
+    const without = cli('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
+    expect(without.all).toContain('Install code on this site')
+    await mayInstallCode('b')
     const sent = ok('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
     expect(sent).toMatch(/^ {2}file {2}\S*bundles\/crm-1\.0\.0\.tgz/m)
     ok('b', 'workspace', 'publish', 'Kept', '--yes', '--accept-lossy', 'file-removed')

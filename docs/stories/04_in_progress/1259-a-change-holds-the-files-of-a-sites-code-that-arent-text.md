@@ -25,7 +25,7 @@ An outline from reading `1221`'s code. Built so, but for what "Implementation" s
 ## Acceptance criteria
 
 - [ ] A deploy of a site whose `package.json` names a new `file:bundles/x.tgz` publishes, installs it and says a restart is needed; undoing it takes the file away and installs what was there before.
-- [ ] An import stages an added, a replaced and a removed file of the site's code that isn't text, and names none as left out.
+- [ ] An import stages an added and a replaced file of the site's code that isn't text, and names none as left out. One its package lacks stays, as the rest of the site's code does.
 - [ ] A package replaced in `bundles/` under the same name is tried with its new bytes.
 - [ ] A file that is text in one change and not in the next, and the other way about, is published and undone.
 - [ ] A text file that reads as a line naming bytes is never taken for one.

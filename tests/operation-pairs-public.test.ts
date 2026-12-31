@@ -163,7 +163,7 @@ describe.each(Object.keys(KINDS) as Array<keyof typeof KINDS>)(
         if (!same) {
           await site.ok(
             await site.send('POST', `${API}/workspaces/${next}/files/resolve`, {
-              path: `public/${path}`,
+              path: `${kind.named ? 'site/bundles' : 'public'}/${path}`,
               side: 'mine',
             }),
           )

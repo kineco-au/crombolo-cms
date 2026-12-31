@@ -23,7 +23,7 @@ import { lockedAs, tarballsNamed } from '../packages/server/src/package-trial.ts
 import { mergeTextTaking } from '../packages/server/src/workspace-schema.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment, sha256 } from './support/deploying-site.ts'
-import { BACKOFFICE, signInAsGroup } from './support/harness.ts'
+import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 
 const bytesOf = (n: number, size = 5) =>
   new Uint8Array([0x1f, 0x8b, 0xff, 0xfe, ...Array(size - 4).fill(n)])
@@ -125,16 +125,16 @@ describe(`code that isn’t text in a change (${dialectUnderTest})`, () => {
     return body.workspace?.key as string
   }
 
-  test('an import stages one added, one replaced and one removed, and leaves none out', async () => {
+  test('an import stages one added and one replaced, and leaves none out nor takes one away', async () => {
     const first = await imported('Began', { 'src/a.bin': FIRST, 'src/b.bin': FIRST })
     expect(await held(first)).toEqual(['src/a.bin', 'src/b.bin'])
     await published(first)
     const next = await imported('Next', { 'src/a.bin': SECOND, 'src/c.bin': THIRD })
-    expect(await held(next)).toEqual(['src/a.bin', 'src/b.bin', 'src/c.bin'])
+    expect(await held(next)).toEqual(['src/a.bin', 'src/c.bin'])
     expect(bytesAt('src/a.bin')).toEqual(FIRST)
     const change = await published(next)
     const now = () => ['src/a.bin', 'src/b.bin', 'src/c.bin'].map(bytesAt)
-    expect(now()).toEqual([SECOND, undefined, THIRD])
+    expect(now()).toEqual([SECOND, FIRST, THIRD])
     await undo(change)
     expect(now()).toEqual([FIRST, FIRST, undefined])
   }, 60_000)
@@ -201,6 +201,8 @@ describe(`code that isn’t text in a change (${dialectUnderTest})`, () => {
   test('who may put one is who may change the site’s code, at a path that is its code', async () => {
     const key = await opened('Who')
     const editor = await signInAsGroup(site.h, 'editor')
+    const { id: userKey } = await editor.json<{ id: string }>(`${V1}/user/current`)
+    await site.ok(await site.send('POST', `${site.workspaces}/${key}/members`, { userKey }))
     expect((await set(key, 'src/who.bin', FIRST, editor)).status).toBe(403)
     expect((await set(key, 'elsewhere/who.bin', FIRST)).status).toBe(400)
     expect((await set(key, 'src/.env', FIRST)).status).toBe(400)

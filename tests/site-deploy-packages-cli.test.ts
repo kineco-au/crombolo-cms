@@ -113,7 +113,7 @@ describe(`packages in a deploy (${dialectUnderTest}, story 1220)`, () => {
     expect([runId, notStaged]).toEqual([null, []])
     expect(readFileSync(join(site.root, kept)).equals(bytes)).toBe(true)
     expect(installed(word)).toBe(true)
-    const undone = await run(await site.ci('undoes', {}, RIGHTS), ['revert', change, '--yes'])
+    const undone = await run(await site.ci('undoes it', {}, RIGHTS), ['revert', change, '--yes'])
     expect(undone.code, undone.out + undone.err).toBe(0)
     expect(existsSync(join(site.root, kept))).toBe(false)
     rmSync(join(laptop, kept))
