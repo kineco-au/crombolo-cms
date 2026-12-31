@@ -211,7 +211,8 @@ interface TypeOperation {
 const NO_TYPE = 'the type is gone'
 const NO_FIELD = 'the field is gone'
 const NO_TEMPLATE = 'the template is gone'
-const TEMPLATED = ['move to a folder', 'delete the template']
+/** Tried on a type that has a template beside it, and no other is. */
+export const TEMPLATED = ['move to a folder', 'delete the template']
 
 /** The lines of one field, under another name or none. */
 function fieldTo(now: Lines, from: string, to: string | undefined): Map<string, string> {

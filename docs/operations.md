@@ -2517,9 +2517,9 @@ crombolo maintenance resume
 
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
-poll. Everything an editor does to pages, media, the Library, types, templates and code
-is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
-too (story 1028). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
+poll. Everything an editor does to pages, media, the Library, types, templates, code
+and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
+too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. A content
 import writes pages as an editor does, so it is refused too: resume before importing
