@@ -1,0 +1,47 @@
+# 1222 — Push, pull, an import and a deploy are each one change with everything in it
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Depends on:** 1220, 1221
+
+## Story
+
+As someone who moves a site between places, I want `push`, `pull`, `site import`, `site apply` and `site deploy` to work one way, so that each puts everything into a change I can look at, publish and undo.
+
+## Context
+
+**Decided by the maintainer, 2026-12-31:** `push` and `pull` work against a workspace as the other commands do: push to a workspace, and publish that. No command leaves files out of its change or writes them beside it, and there is no one-step replace of a site that has content. This replaces the answer of the same day that `site apply` and `site import` leave config, packages, server code and public files out and name them.
+
+Today `push` and `pull` replace one whole site with another at once (`copySite`, `installBundleContent`), and `site deploy` writes what no change holds beside its change (`deployRest`, `unheldOf`).
+
+**What stays outside a change,** by rule: member types, workflows, hostnames, users and groups, members, and the site's settings. A push leaves them as they are and says so once.
+
+**To be decided by the maintainer:**
+
+1. **What else a push replaces today that no change holds.** The builder lists it from `copySite` first, and each item is either held by a change, left and named, or brought to the maintainer.
+2. **An extension's own content** at install or update. Proposed: it goes live in one step, as now, so that an extension never runs without its content.
+
+**People who host Crombolo** answer whole-site pushes to their sites themselves, through `contentImport()`; what they need of it is in `1119`'s plan and is not changed by this story. The design is shown to them before it is built.
+
+## Plan
+
+An outline; the builder brings a plan before building.
+
+1. **`push` and `pull`** make the difference between the two sites a change on the receiving one: in the workspace `--workspace` or `CROMBOLO_WORKSPACE` names, or a change with no workspace, as `site import` does. What the receiving site has and the other lacks is staged as deleted. `changes publish` or `workspace publish` puts it live.
+2. **A site with no content** takes everything in one step: first content, as now.
+3. **`site deploy`** is the import, the publish and the restart, in that order, with the rights `1120` decided. `deployRest` and `unheldOf` go.
+4. **`site import` and `site apply`** name nothing as left out, apart from what stays outside a change by rule.
+5. **The remote protocol:** a whole-site push becomes a change sent and staged. A 0.117.x site is pushed to as before, or refused in words: the builder says which is possible.
+6. **Undo:** one `crombolo revert` of the published change takes back pages, files, packages and public files together. `site revert` of a run remains for runs made before the upgrade.
+
+## Acceptance criteria
+
+- [ ] `crombolo push --to <site> --workspace <name>` stages everything that differs, files included, and changes nothing live; publishing it makes the receiving site's content and files the same as the sender's.
+- [ ] `crombolo pull` does the same into a workspace here; into an empty folder it starts a site, as now.
+- [ ] `crombolo site deploy` publishes one change holding content, code, packages and public files, then restarts.
+- [ ] `site import` and `site apply` leave out only what stays outside a change by rule, and say so once.
+- [ ] One `crombolo revert` undoes all that such a change published.
+- [ ] No command has a one-step replace of a site with content: a test lists the commands that write to Main and how.
+- [ ] A push to a 0.117.x site, and from one, does what the plan says, with a test.
+- [ ] An extension's content: as decided.
+- [ ] The pairs and sequences of `938` include a push published and undone.
+- [ ] The guides and walkthroughs that push, pull or deploy are corrected, their words approved by the maintainer first, and the upgrade notes say what a script that pushes must now do.

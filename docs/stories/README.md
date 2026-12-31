@@ -300,7 +300,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 | `1092` | What pages, media and the Library do differently is listed (0.119.0) | should | S | backlog | 1119 |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
-| `1096` | What writes the database and files together is listed (0.118.0) | must | S | backlog | 946, 1119 |
+| `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | — |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
@@ -391,7 +391,7 @@ it.
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
-| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
+| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | in progress | 1116, 1117, 1121, 1148 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
@@ -418,6 +418,9 @@ it.
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | in progress | 1138 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
+| `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | backlog | 1098, 1120 |
+| `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
+| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |

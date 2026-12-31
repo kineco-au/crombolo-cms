@@ -1,0 +1,51 @@
+# 1220 — A change holds the site’s own code and settings files, and its publish installs them
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Depends on:** 1098, 1120
+
+## Story
+
+As someone who moves a site's work between sites, I want its config, its packages and its server code to travel in the change with its pages, so that one publish puts all of it in place and one undo takes all of it back.
+
+## Context
+
+**Decided by the maintainer, 2026-12-31:** a change holds everything a site's files hold, so that an import, a push and a deploy are each one change that is published, and no command leaves files out or writes them beside the change. Leaving them out and naming them (`1120` as built) was a way round what a change couldn't hold; it goes, with `1222`. The longer build is accepted. Public files are `1221`.
+
+Read in the code 2026-12-31, nothing run:
+
+- A workspace has carried `package.json`, the lockfile, `crombolo.config.ts` and `routes|jobs|middleware|handlers/**` under `site/` since story `377` (`SITE_FILES` in `workspace-schema.ts`, `PUT /{key}/site-files`). An administrator publishes them.
+- An import leaves them out only because a package keeps them under `code/` and `siteFileKey` (`change-transfer.ts`) has no answer for `code/`, so `stageSite` lists them in `leftOut`.
+- **A publish of a changed `package.json` installs nothing and marks no restart.** The file is written and the listing says "takes effect at publish". The site can next start with packages it hasn't installed. An undo puts the text back the same way.
+- A publish doesn't look at `runtimeInstalls`; an import is refused where it is off.
+- Only the server that publishes writes these files, unless the servers share a folder.
+- Installing and undoing an install exist for imports (`installCode`, `revertCode`), on a run's folder.
+
+**To be decided by the maintainer:**
+
+1. **Which server code a change holds beside the four folders.** A package carries what the site's `package.json` declares as code (`crombolo.code`, story `192`). Proposed: a change holds the same list, so nothing a package carries is outside a change.
+2. **Several servers that don't share a folder.** Proposed for 0.118.0: the publish is refused there for these files, with why, as an import of code is today; `1157` (0.119.0) brings them to every server.
+
+## Plan
+
+An outline; the builder brings a plan before building.
+
+1. **An import stages them.** `stageSite` maps `code/<path>` to `site/<path>` where the rule takes it. `leftOut` is empty for a package's code.
+2. **A publish that changes packages installs them,** after the commit (`1098`), from the lockfile, with the install an import uses, taking a change's files. A failed install is finished or put back by the journal (`1097`).
+3. **It marks a restart as needed,** in the answer of the publish and on the site (`changes publish`, the back office's publish, `/health`), until a server has started since. It restarts nothing itself.
+4. **Where packages can't be installed** (`runtimeInstalls` off, with nothing that installs elsewhere), a publish that changes them is refused before anything is written, in words. A host's own import (`1119`) says for itself that it installs.
+5. **An undo** puts the files back, installs what they then name and marks the restart.
+6. **Who may publish them:** an administrator with *Install code*, as now. A workflow is asked as it is for a component.
+7. `1120`'s docs stop saying no change holds these files.
+
+## Acceptance criteria
+
+- [ ] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out.
+- [ ] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again.
+- [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
+- [ ] Where packages can't be installed, the publish is refused with nothing written.
+- [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
+- [ ] Someone without *Install code* is refused, in words.
+- [ ] What decision 1 adds is held and published the same way.
+- [ ] Several servers without a shared folder: as decision 2 says, with a test.
+- [ ] The pairs and sequences of `938` publish and undo a change with a start-up file in it.
+- [ ] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.

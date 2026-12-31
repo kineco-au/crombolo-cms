@@ -69,6 +69,7 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 
 ## Acceptance criteria
 
+- [ ] The list of `1096` in `docs/architecture.md` loses each writer this takes away.
 - [ ] A language added in Main can be written in, compared and shown on its site in every open workspace, with no update from Main.
 - [ ] Adding, changing or removing one in a workspace is refused in the back office, the API and the command line, saying to do it in Main.
 - [ ] Removing one in Main says first which open workspaces hold something in it, with counts, and what becomes of that.
