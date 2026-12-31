@@ -416,7 +416,7 @@ it.
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1281` | A media item renamed in a workspace is answered with its new path (0.118.0) | should | S | ready | — |
 | `1296` | A change names a definition file by its place in the site, wherever the site keeps it (0.118.0) | should | M | ready | — |
-| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | ready | — |
+| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | in progress | — |
 | `1283` | A publish is stopped by what it breaks, not by a file that was broken before it (0.118.0) | must | S | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1232` | Who may see a page is kept with the page (0.119.0) | should | L | backlog | 1088, 1119, 1123 |

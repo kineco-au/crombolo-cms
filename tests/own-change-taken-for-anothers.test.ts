@@ -3,8 +3,9 @@
  * another server's, so the next change made there is taken, however soon it follows.
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { Db } from '@crombolo/data'
-import { createSchemaFollower } from '../packages/server/src/schema-follow.ts'
+import { appendSchemaState, currentSchemaState, type Db, SERVER_BEHIND } from '@crombolo/data'
+import { VERSION } from '@crombolo/server'
+import { createSchemaFollower, filesHeldBack } from '../packages/server/src/schema-follow.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -114,11 +115,12 @@ describe(`changes of types one after the other on one server (${dialectUnderTest
     expect(refused).toEqual([])
   })
 
-  test('the next is taken where the server looked for others’ as it made the last', async () => {
+  /** The server looking for others' changes, its first read waiting until `free`. */
+  const looking = async () => {
     stop = true
     await polling
     const { db, config, schema } = s.h.server
-    const follower = createSchemaFollower({
+    const { follow } = createSchemaFollower({
       db,
       config,
       nodeState: schema.nodeState,
@@ -126,10 +128,44 @@ describe(`changes of types one after the other on one server (${dialectUnderTest
       owns: true,
     })
     let free = () => {}
-    const looked = follower.follow(waiting(db, new Promise<void>((go) => (free = go))))
+    const read = follow(waiting(db, new Promise<void>((go) => (free = go))))
+    return {
+      looked: () => {
+        free()
+        return read
+      },
+    }
+  }
+  /** What another server of this release does to the database as it raises a version. */
+  const raisedElsewhere = async () => {
+    const { db } = s.h.server
+    const { version, revision } = await currentSchemaState(db)
+    const raised = `${version}.1`
+    await appendSchemaState(db, {
+      version: raised,
+      revision,
+      status: 'current',
+      raisedIn: VERSION,
+    })
+    return raised
+  }
+
+  test('the next is taken where the server looked for others’ as it made the last', async () => {
+    const { looked } = await looking()
     expect(await edit(1)).toEqual([])
-    free()
-    await looked
+    await looked()
+    expect(filesHeldBack(s.h.server.config)).toBeUndefined()
     expect(await edit(2)).toEqual([])
   })
+
+  for (const own of [false, true])
+    test(`another server’s is taken up, and holds the files back until then${own ? ', on top of its own' : ''}`, async () => {
+      const { looked } = await looking()
+      if (own) expect(await edit(1)).toEqual([])
+      const raised = await raisedElsewhere()
+      await looked()
+      expect(s.h.server.schema.nodeState.version).toBe(raised)
+      expect(filesHeldBack(s.h.server.config)).toBe(SERVER_BEHIND)
+      expect((await edit(2)).join()).toContain(SERVER_BEHIND)
+    })
 })
