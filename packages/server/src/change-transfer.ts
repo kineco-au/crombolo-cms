@@ -2887,7 +2887,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
-      const job = stagingJob(workspace, change, madeHere, principal)
+      const job = stagingJob(workspace, change, madeHere, principal, linked)
       const ordered =
         change.kind === 'site'
           ? [
@@ -3395,6 +3395,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     change: ChangeBundle,
     madeHere: Set<string>,
     person: Principal,
+    /** What it takes was weighed against this workspace, so nothing of it is left behind. */
+    linked: boolean,
   ) {
     const settled = new ReadAhead()
     const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
@@ -3433,6 +3435,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const keptBack = new Set<string>()
     const job = {
       person,
+      linked,
       settled,
       keptBack,
       notLive,
@@ -3874,7 +3877,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const live = liveOn(
       page,
       now,
-      madeHere && isPublished(page.kind) ? await here.workspaceLiveness(page.key) : undefined,
+      madeHere && !job.linked && isPublished(page.kind)
+        ? await here.workspaceLiveness(page.key)
+        : undefined,
     )
     let kept = 0
     const goesUp = after.published && !page.draft

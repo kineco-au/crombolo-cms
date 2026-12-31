@@ -34,6 +34,8 @@ No command, setting or operation is added, and no migration.
 - **`liveOn`** uses how an item made in the workspace goes live with it for a draft as well, and for a language that wasn't live where the change was made. What it leaves is noted by the same words as one at a time.
 - **Library items** were right already for a draft alone, as what is sent is what is live.
 
+- **A linked workspace's change** (`730`), or a source staged again (`834`), says of a page made in the workspace that it isn't live, as nothing serves it yet. It is not weighed so: it was taken for a draft, and an edit from the other end was left behind. Found by CI before 0.117.1 was released, and tried in `tests/linked-workspaces.test.ts`.
+
 ## Acceptance criteria
 
 - [x] A draft saved in Main after the change that made its page, both staged into one workspace, is not live once that is published, and the answer says it was left. `tests/staged-draft-stays-behind.test.ts`, “a draft”.
