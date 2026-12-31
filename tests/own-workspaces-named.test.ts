@@ -27,13 +27,13 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publicBlobsMigration,
   rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
-  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceRepository,
@@ -154,7 +154,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        serverPlaceMigration.to,
+        publicBlobsMigration.to,
       ],
     )
     await db.q

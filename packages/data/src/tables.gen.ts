@@ -896,6 +896,13 @@ export interface CoreTables {
     rule_type: string
     rule_value: string
   }
+  public_blob: {
+    hash: string
+    sha256: string
+    size: BigInteger
+    stored_as: string | null
+    stored_at: Timestamp
+  }
   publish_request_choice: {
     left_out: string
     user_id: Generated<number>

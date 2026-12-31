@@ -94,6 +94,20 @@ crombolo workspace open &quot;Spring sale&quot; --from riverside --from-env prod
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--failing</code></td><td>Only those that did not render.</td></tr><tr><td><code>--all</code></td><td>Every affected page, not a sample per type and template.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace pages &quot;Spring sale&quot; --failing</code></pre>
+<h2 id="workspace-public-remove"><code>crombolo workspace public remove</code></h2>
+<p>Remove a public file in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace public remove &lt;workspace&gt; &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>path</code></td><td>Its path in the site’s public folder. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public remove &quot;Spring sale&quot; images/old-logo.png
+crombolo workspace public remove &quot;Spring sale&quot; fonts/old.woff2 --profile riverside --env production</code></pre>
+<h2 id="workspace-public-set"><code>crombolo workspace public set</code></h2>
+<p>Add a public file to a workspace, or replace one. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace public set &lt;workspace&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--as &lt;as&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>file</code></td><td>The file on this machine. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--as</code></td><td>Its path in the site’s public folder.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public set &quot;Spring sale&quot; logo.png --as images/logo.png
+crombolo workspace public set &quot;Spring sale&quot; public/fonts/body.woff2 --profile riverside --env production</code></pre>
 <h2 id="workspace-publish"><code>crombolo workspace publish</code></h2>
 <p>Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo workspace publish [&lt;workspaces&gt;] [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--until &lt;until&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
@@ -489,6 +503,20 @@ crombolo workspace open &quot;Spring sale&quot; --from riverside --from-env prod
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--failing</code></td><td>Only those that did not render.</td></tr><tr><td><code>--all</code></td><td>Every affected page, not a sample per type and template.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo workspace pages &quot;Spring sale&quot; --failing</code></pre>
+<h2 id="workspace-public-remove"><code>crombolo workspace public remove</code></h2>
+<p>Remove a public file in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace public remove &lt;workspace&gt; &lt;path&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>path</code></td><td>Its path in the site’s public folder. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public remove &quot;Spring sale&quot; images/old-logo.png
+crombolo workspace public remove &quot;Spring sale&quot; fonts/old.woff2 --profile riverside --env production</code></pre>
+<h2 id="workspace-public-set"><code>crombolo workspace public set</code></h2>
+<p>Add a public file to a workspace, or replace one. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo workspace public set &lt;workspace&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--as &lt;as&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>workspace</code></td><td>The workspace, by its name or key, or main for what the site holds. Required.</td></tr><tr><td><code>file</code></td><td>The file on this machine. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--as</code></td><td>Its path in the site’s public folder.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo workspace public set &quot;Spring sale&quot; logo.png --as images/logo.png
+crombolo workspace public set &quot;Spring sale&quot; public/fonts/body.woff2 --profile riverside --env production</code></pre>
 <h2 id="workspace-publish"><code>crombolo workspace publish</code></h2>
 <p>Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.</p>
 <pre><code>crombolo workspace publish [&lt;workspaces&gt;] [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--until &lt;until&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>

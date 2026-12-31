@@ -15,6 +15,7 @@ import {
   type DocumentAggregate,
   fitMedia,
   isFileObjectKey,
+  isPublicFileKey,
   type MediaItemAccess,
   type MediaTypeHere,
   type MediaVariant,
@@ -22,6 +23,7 @@ import {
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
+  PUBLIC_FILES,
   parseMediaPolicy,
   reached,
   SITE_SETTINGS_FILE,
@@ -59,7 +61,6 @@ import {
   IMPORTED_PREFIX,
   InvalidParentError,
   inChunks,
-  isDatabaseFile,
   isOrdered,
   isStagedInto,
   isWorkspaceMember,
@@ -110,6 +111,7 @@ import {
   TransferRunRepository,
   UnknownLanguageError,
   UnknownPropertyError,
+  valuesNaming,
   type Workspace,
   WorkspaceFileRepository,
   type WorkspacePageMerge,
@@ -156,6 +158,7 @@ import {
   placedIn,
   placeSide,
   propertyHandle,
+  publicFilesOf,
   readAnswers,
   reordered,
   ruleLeftWords,
@@ -178,6 +181,7 @@ import {
 } from './adapters/workspace-dictionary.ts'
 import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
+import { heldOnceChanged } from './database-files.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
   checkVersions,
@@ -209,6 +213,7 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import {
   CODE_LEFT_OUT,
   type CodeLeftOut,
@@ -234,6 +239,7 @@ import {
   StagingUnavailable,
 } from './staging-unavailable.ts'
 import { readUdt, type UdtItem } from './udt.ts'
+import { publicTooLarge } from './upload-limit.ts'
 import { fileName } from './workspace-marks.ts'
 import {
   changeFileProblem,
@@ -441,7 +447,12 @@ const STEP_WORDS: Record<StagingStep, string> = {
 
 /** A bundle's section path as a workspace keeps its files; undefined for one not staged. */
 export function siteFileKey(path: string): string | undefined {
-  if (path.startsWith('schema/') || path.startsWith('components/') || path.startsWith('scripts/'))
+  if (
+    path.startsWith('schema/') ||
+    path.startsWith('components/') ||
+    path.startsWith('scripts/') ||
+    path.startsWith(PUBLIC_FILES)
+  )
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
   if (!path.startsWith(`${CODE_DIR}/`)) return undefined
@@ -893,6 +904,8 @@ export interface ChangeTransferOptions {
   /** Story 860: `db` is the transaction all of a staging is in, which lets go of these files. */
   within?: FilesHeld
   repository: DocumentRepositoryOptions
+  /** The largest public file staged from a site bundle, and all of its together (story 1221). */
+  maxUploadBytes?: number
   /** What this site calls itself, written into what it exports. */
   siteName: () => string
   media: MediaFileStore
@@ -904,6 +917,9 @@ export interface ChangeTransferOptions {
         /** Story 399: a file as Main has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
         copiedNow?(): Promise<Map<string, string>>
+        /** Story 1221: Main's public files, and where the bytes of any are kept. */
+        publicKeys?(): Promise<string[]>
+        publicBytes?: PublicBytesFor
         /** Story 834: a file changed on two sides, both kept; undefined where they clash. */
         merged?(
           key: string,
@@ -2862,7 +2878,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const now = versioned.text(
           file.path,
           (await store.files(workspace.id, file.path)).get(file.path) ??
-            (isDatabaseFile(file.path) ? await sharedText(file.path) : null),
+            (heldOnceChanged(file.path) ? await sharedText(file.path) : null),
         )
         // Story 459: here already as the change leaves it, it is held, whatever the change found.
         if (now === file.after) continue
@@ -4488,34 +4504,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     person: Principal,
   ): Promise<string | undefined> {
     const users = new Map<number, string>()
-    const plain = normaliseUuid(page.key)
     const going = await repo(page.kind).nodes.byKey(page.key)
     const inside = (path: string) => going && `${path},`.startsWith(`${going.path},`)
-    const rows = await db.q
-      .selectFrom('property_value as v')
-      .innerJoin('node as n', 'n.id', 'v.node_id')
+    const rows = await valuesNaming(db, page.key)
       .select([
-        'v.id',
-        'v.node_id',
-        'v.property_type_id',
-        'v.language_id',
-        'v.segment',
-        'v.environment',
-        'v.event_id',
-        'v.is_current',
+        'pv.id',
+        'pv.node_id',
+        'pv.property_type_id',
+        'pv.language_id',
+        'pv.segment',
+        'pv.environment',
+        'pv.event_id',
+        'pv.is_current',
         'n.unique_id',
         'n.path',
         'n.text',
       ])
-      .where('v.workspace_id', 'is', null)
+      .where('pv.workspace_id', 'is', null)
       .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
-      .where((eb) =>
-        eb.or([
-          eb('v.varchar_value', 'like', `%${plain}%`),
-          eb('v.text_value', 'like', `%${plain}%`),
-          eb('v.text_value', 'like', `%${plain.replaceAll('-', '')}%`),
-        ]),
-      )
       .execute()
     for (const row of rows) {
       if (inside(String(row.path))) continue
@@ -4543,21 +4549,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         .executeTakeFirst()
       if (!later) users.set(id, name)
     }
-    const theirs = await db.q
-      .selectFrom('property_value as v')
-      .innerJoin('workspace as w', 'w.id', 'v.workspace_id')
+    const theirs = await valuesNaming(db, page.key)
+      .innerJoin('workspace as w', 'w.id', 'pv.workspace_id')
       .select('w.id')
       .distinct()
       .where('w.state', '=', 'open')
       .where('w.id', '<>', workspace.id)
-      .where((eb) =>
-        eb.or(
-          [plain, plain.replaceAll('-', '')].flatMap((key) => [
-            eb('v.varchar_value', 'like', `%${key}%`),
-            eb('v.text_value', 'like', `%${key}%`),
-          ]),
-        ),
-      )
       .execute()
     for (const other of theirs) {
       const scope = { workspace: Number(other.id) }
@@ -5291,6 +5288,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
     const leavesCode = await options.codeLeftOut?.()
     let codeLeft = false
+    /** Its public files, each where the bundle has it (story 1221). */
+    const publicOnDisk = new Map<string, string>()
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
       if (leavesCode && path.startsWith(`${CODE_DIR}/`)) {
@@ -5311,6 +5310,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 674: and its workflows, which are set in Main.
       if (key && problem === WORKFLOW_PLACE) {
         workflows.add(fileName(await Bun.file(onDisk).text(), key.replace(/\.ts$/, '')))
+        continue
+      }
+      if (key && isPublicFileKey(key)) {
+        // One the site would never serve is no reason to stop the rest.
+        if (problem) {
+          leftOut.push(path)
+          continue
+        }
+        await hashAhead([onDisk])
+        after.files[key] = publicLineAt(onDisk) as string
+        publicOnDisk.set(key, onDisk)
         continue
       }
       if (problem)
@@ -5503,6 +5513,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             continue
           fileKeys.add(key)
         }
+        for (const key of (await options.schema()?.publicKeys?.()) ?? []) fileKeys.add(key)
         for (const key of await sharedPageKeys()) pageKeys.add(key)
       }
       base = { files: {}, pages: {} }
@@ -5698,7 +5709,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const naming = input.asImport?.deleteFiles ?? []
     const weighed =
       naming.length > 0
-        ? await weighDeletes(naming, await deletesFrom(after, input.into, input.keepEdits === true))
+        ? await weighDeletes(
+            naming,
+            await deletesFrom(
+              after,
+              input.into,
+              input.keepEdits === true,
+              naming.map(({ path }) => path),
+            ),
+          )
         : undefined
     if (weighed?.refused)
       return {
@@ -5770,6 +5789,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return { files, pages }
     }
     const { files, pages } = difference(after, input.prune === true)
+    const large = publicTooLarge(publicFilesOf({ files }), options.maxUploadBytes ?? Infinity)
+    if (large) return refused(413, 'too-large', 'It is larger than this site takes', large)
     const orders = input.asImport
       ? await ordersIn(
           placing,
@@ -5909,6 +5930,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     ]
 
     const replaced = input.asImport?.replaced ?? []
+
+    // Kept before anything names them, so that no server needs the bundle again.
+    const bytes = input.check ? undefined : await options.schema()?.publicBytes?.()
+    if (bytes)
+      for (const { path, after } of change.files) {
+        const onDisk = after === null ? undefined : publicOnDisk.get(path)
+        if (onDisk) await bytes.keep(onDisk)
+      }
 
     const workspaces = new WorkspaceRepository(db)
     const keeping = input.keepEdits
@@ -6185,8 +6214,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     into: string,
     /** Story 877: only what people changed in the workspace is weighed, the last import's going. */
     keepEdits: boolean,
+    naming: readonly string[],
   ): Promise<DeletesFrom> {
     const schema = options.schema()
+    const main = new Map((await schema?.copiedNow?.()) ?? [])
+    // Of a public file nobody named, only that it is there: reading each would take a while.
+    if (naming.some(isPublicFileKey))
+      for (const key of (await schema?.publicKeys?.()) ?? [])
+        main.set(key, naming.includes(key) ? ((await schema?.textNow?.(key)) ?? '') : '')
     const named = /^[0-9a-f-]{36}$/i.test(into)
       ? await new WorkspaceRepository(db).byKey(into)
       : undefined
@@ -6195,7 +6230,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const store = new WorkspaceFileRepository(db)
     const changes = new ChangeRepository(db)
     return {
-      main: (await schema?.copiedNow?.()) ?? new Map(),
+      main,
       ...(workspace
         ? {
             workspace: keepEdits

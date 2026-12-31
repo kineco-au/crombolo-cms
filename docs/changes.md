@@ -164,7 +164,7 @@ by its hash (`file_blob`) and never shows them as files. Between the two is a li
   copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
   `.js` under scripts, each up to 1 MB), the dictionary as a workspace holds it
   (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
-  up to 16 MB. Media, the site's own code and `public/` are not listed,
+  up to 16 MB. A public file is listed once a publish or an undo has written it, by a line that names its bytes ([workspaces](workspaces.md#public-files-story-1221)). Media and the site's own code are not listed,
   and neither is any other file in those folders.
 - **Every recorded change keeps it.** A file item recorded for a change (a publish's, a
   direct edit's, a revert's) sets the list to what the change wrote, in the same
@@ -321,7 +321,7 @@ on another site and published there as a publish's change is.
   would arrive without their templates and types. Move the site file it came from, or
   stage the whole site as a change (`crombolo changes stage`).
 - **What it leaves out.** A site file also writes what a change does not carry: public
-  files, the site's code, and a file of a kind or size the site does not list. Each is
+  files (only where it was written straight into Main, as a new site's first content is), the site's code, and a file of a kind or size the site does not list. Each is
   kept on the change (a `left-out/<path>` item), shown in its detail and carried in the
   exported change as `leftOut`. Staged on another site, every one is a note saying to
   move it with the site's files; nothing is refused for it.
@@ -452,6 +452,8 @@ Content section, only the remote's rights:
 | `GET <backoffice>/crombolo/api/workspaces/{key}/change` | an open workspace, as the change its publish will be. Needs *Pull*, and to be in it or an administrator; otherwise 404 (story `660`). 403 to a member who may not open all it holds, naming what (story `902`) |
 | `PUT <backoffice>/crombolo/api/changes` | a change, with `?check`, `?stage`, `&into`, `&editable` and `?accept` as on the remote. Needs *Apply changes*, and *Install code* when it carries templates or the site's own code |
 
+- **Its public files** go before it, by the same three routes as on the remote, `changes/files/…`
+  ([remote-protocol.md](remote-protocol.md#a-changes-public-files-story-1221)), and `?files=true` on the first two rows gives a file with the bytes in it.
 - **The same limits:** `Crombolo-Sha256` is required and checked, and the body is
   streamed to disk up to `CROMBOLO_REMOTE_MAX_UPLOAD_GB`. The rights are checked before
   any of it is read.
@@ -1274,7 +1276,8 @@ the site. The site works out the change itself, measured from a base.
 - **What travels:** its definitions, components, stylesheets and scripts, its dictionary
   (as the workspace keeps one, `content/dictionary.jsonl`, published by item), and its
   pages, media items (with their files), Library items and blueprints, with the folders
-  the last two are in (story `616`). Its code, `public/` and folders nothing in the change
+  the last two are in (story `616`), and its public files (story `1221`), but for a hidden one, which is left out by name.
+  Its code and folders nothing in the change
   needs are left out and listed (`leftOut`).
 - **The dictionary is measured item by item** (story `402`): an item whose key the site
   has not got is matched to the site's item of the same name; a translation for a

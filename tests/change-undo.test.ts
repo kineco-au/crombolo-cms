@@ -480,7 +480,7 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     const refused = await s.undo(noCode, change)
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { refusals: string[] }).refusals).toEqual([
-      'You may not change the site’s templates, actions, routes, middleware, stylesheets or scripts.',
+      'You may not change the site’s templates, actions, routes, middleware, stylesheets, scripts or public files.',
     ])
     expect((await noCode.call(`${CHANGES}/${change}/revert`)).status).toBe(403)
     expect((await s.undo(noCode, change, { inWorkspace: true })).status).toBe(403)

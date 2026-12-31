@@ -3039,7 +3039,7 @@ crombolo content check [--repair <repair>] [--yes] [--dry-run] [--backup-taken] 
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`. |
+| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`, `order`. |
 | `--yes` | boolean | Don't ask. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
@@ -3053,6 +3053,7 @@ crombolo content check
 crombolo content check -o json
 crombolo content check --repair place --dry-run
 crombolo content check --repair recycle-bin
+crombolo content check --repair order
 ```
 
 **Output** (bounded, with `-o json`):
@@ -3070,6 +3071,10 @@ crombolo content check --repair recycle-bin
   - `problem` (string)
   - `todo` (string)
   - `repair` (string)
+  - `sharing` (array of object)
+    - `type` (string)
+    - `key` (string)
+    - `name` (string)
 - `items` (array of object)
   - `kind` (string)
   - `key` (string)
@@ -4596,6 +4601,7 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
@@ -4689,6 +4695,7 @@ crombolo approvals show "Spring campaign" -o json
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -9908,6 +9915,69 @@ crombolo workspace pages "Spring sale" --failing
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`.
 
+### `crombolo workspace public remove`
+
+Remove a public file in a workspace, or take out one it added. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace public remove <workspace> <path> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `path` | string | Its path in the site’s public folder. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo workspace public remove "Spring sale" images/old-logo.png
+crombolo workspace public remove "Spring sale" fonts/old.woff2 --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
+### `crombolo workspace public set`
+
+Add a public file to a workspace, or replace one. Safe to run again: a second run changes nothing more.
+
+```
+crombolo workspace public set <workspace> <file> [--profile <profile>] [--env <env>] [--include-private] [--as <as>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `file` | string | The file on this machine. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--as` | string | Its path in the site’s public folder. |
+
+For example:
+
+```
+crombolo workspace public set "Spring sale" logo.png --as images/logo.png
+crombolo workspace public set "Spring sale" public/fonts/body.woff2 --profile riverside --env production
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `path` (string)
+- `size` (integer)
+- `replaced` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `conflict`, `not_found`.
+
 ### `crombolo workspace publish`
 
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.
@@ -9982,6 +10052,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -10360,6 +10431,7 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -10481,6 +10553,7 @@ crombolo workspace status "Spring sale"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `notes` (array of string)
 - `changedInMain` (array of object)
 - `approvals` (object)
@@ -11289,6 +11362,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -11409,6 +11483,7 @@ crombolo changes send "Spring offer" --dry-run
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 

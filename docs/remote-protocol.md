@@ -142,7 +142,8 @@ down notices (story 365).
     keep the edits made in its workspace (story 834); `import-deletes-files` that a bundle applied into a workspace
     can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
     changed there (story 877); `import-into-change` that a bundle can go into a workspace or a change of its own whatever covers
-    it, and that a deploy is published there (story 1120).
+    it, and that a deploy is published there (story 1120); `change-public-files` that a change may hold public files, and that the routes
+    for their bytes are there (story 1221).
   - `workspace-new` means a request that changes content, media, synonyms, the menus or the blueprints takes `new`, and that what
     could not be done in a workspace before 0.118.0 can be (story 1120, see below).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
@@ -867,7 +868,7 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
   they may open it.
 - **Sent again.** What is not made twice, moved from where it no longer is, or renamed may be sent
   again after a lost connection. One that names an item by a path or label the change itself takes
-  away may not: look first. A slow one may go 30 seconds without sending anything, and goes on at
+  away may not: look first. A slow one sends nothing until it is done, and goes on at
   the site if its connection closes.
 - **`publishing/{action}`** is the request the back office publishes with, by the page's key from `content-items/{page}`. CI is
   refused each but `workspace`.
@@ -1813,7 +1814,7 @@ level is `content`:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832) |
+| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832). One that renames or removes a field of a form with entries, or its type, has `entries` (story 1244) |
 | `POST <api>/environments/{id}/workspaces/{key}/publish` `{ accept?, rehearse? }` | publishes it, all or nothing: `{ published, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a
@@ -1959,6 +1960,27 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | `DELETE <api>/environments/{id}/changes/expected` | the import expected is not coming: `{ cancelled }`, the run ended or null; what start-ups filed into it is a change made outside the back office. As `PUT` |
 | `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&keep-edits=&check=` | stages a site bundle as a change, measured from the source's last publish (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, actions, leftOut, memberTypes, notes? }`; `memberTypes` names the member types it carries, which are left out (story 680). With `keep-edits=true` (capability `staging-keeps-edits`, story 834, [changes](changes.md#keeping-edits-as-a-source-is-staged-again-story-834)) it is merged into the open workspace `into` names, and the answer adds `opened` and `kept: [{ kind, key, name }]`; or 409 `{ workspace: null, refused: true, conflicts }`, nothing staged, each conflict naming its `page` and `field` or its `file`. A site without the capability ignores `keep-edits` and replaces the workspace, so look for it before sending |
 
+### A change's public files (story 1221)
+
+A change that holds public files is format 4, and says of each only its path, SHA-256 and size. The bytes go before it. A change with none is format 2 or 3 as it was, so a
+site of 0.117 goes on taking those.
+
+| | |
+| --- | --- |
+| `POST <api>/environments/{id}/changes/files/lacking` `{ files: [{ path, sha256, size }] }` | `{ lacking: [sha256] }`: those to send. One the site serves already, under any name, is kept from then on and isn't lacking. 413 `too-large` where one, or all together, are over the limit |
+| `PUT <api>/environments/{id}/changes/files/{sha256}` | the bytes, streamed. 400 `hash-mismatch` where they are others, keeping nothing; 413 `too-large` |
+| `GET <api>/environments/{id}/changes/files/{sha256}` `?change=<id>` or `?workspace=<key>` | the bytes of a file that change or workspace holds; 400 `change-required` with neither, 404 where it holds none |
+
+- **Who:** sending asks what `PUT changes?stage=true` does (level `content`, `Crombolo.Remote.ApplyChanges`), before any of the body is read. Fetching asks what taking that change or workspace does,
+  so a hash alone gives nobody a file.
+- **The same three are at the Management API,** under `<backoffice>/crombolo/api/changes/files/…`, with a sign-in token.
+- **`PUT changes`** answers 409 `files-missing` where bytes aren't there yet, and stages nothing. `?check=true` needs none of them. What was sent and never used goes after a day.
+- **Any server of a site** takes any of these requests: the bytes are in the media store as soon as they are answered for.
+- **A file that carries itself:** `?files=true` on `changes/{id}/bundle`, `changes/since` and `workspaces/{key}/change` puts the bytes in the package as `public/<sha256>`, each checked as it is taken.
+  `crombolo changes send-back` writes such a file.
+- **Between releases.** The sender looks for `change-public-files` first: without it, `crombolo` sends nothing and ends with the code `site-needs-upgrade`, naming the site. Whoever carries
+  the change themselves meets the receiver's own refusal: 409 `change-format-newer` from this release on, and from 0.117 and before 400 `not-a-change`, which says there that the change was made by a newer release.
+
 - **A linked workspace** (capability `workspace-links`, story 730,
   [workspaces](workspaces.md#linked-to-its-copy-on-another-site-story-730)). `PUT changes` with
   `stage=true` or `check=true` takes `link`, a JSON object URL-encoded: `{ workspace, name, site:
@@ -1993,8 +2015,8 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   Any other page it leaves has `rule`, null for everyone, for a site that has to make it. A page or blueprint that isn't here and has neither is a conflict, and isn't made. `rules` is taken only for a page that is deleted here too.
   The stage and `check` answers list them: `rules: [{ key, name, open }]`, `open` where the page is for everyone since. A name the caller may not see is *A page you may not open*.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
-- **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the publish
-  and its preview (`workspaces/{key}/publish`) may go 30 seconds without sending anything. A caller
+- **A slow answer** (stories 607, 1237): a request sends nothing until it is done, which for a large change
+  takes minutes. The site waits up to an hour with it, once it knows who asks; what is between may not. A caller
   whose connection closes first cannot tell whether a staging or a publish finished: it goes on at
   the site, so look at `workspaces` or `changes` before sending it again.
 - **An extension's version** (story 462, [changes](changes.md#an-extensions-version-story-462)):
@@ -2061,6 +2083,8 @@ restarted.
 | 409 | `not-supervised` | nothing on the site can restart it |
 | 409 | `installs-elsewhere`, `grant-mismatch` | the site installs no code while it runs; the grant is not what the bundle asks for |
 | 410 | `gone` | the download has expired |
+| 409 | `files-missing` | a change names public files whose bytes the site hasn't got; their paths in `items` (story 1221) |
+| 409 | `change-format-newer` | the change was made by a newer release: send it again once this site is upgraded (story 1221) |
 | 413 | `too-large` | over the remote's upload limit |
 | 502 | `restart-failed` | the new server did not start; the old one is serving |
 | 503 | `approvals-unavailable` | the remote cannot hold a push for approval |
@@ -2077,7 +2101,7 @@ Off by default:
 | `remote.environment` / `CROMBOLO_REMOTE_ENVIRONMENT` | this server's environment, default `production` |
 | `remote.protected` / `CROMBOLO_REMOTE_PROTECTED` | default true |
 | `remote.approvals` / `CROMBOLO_REMOTE_APPROVALS` | protected pushes wait for approval; needs `CROMBOLO_SECRET_KEY` |
-| `remote.maxUploadBytes` / `CROMBOLO_REMOTE_MAX_UPLOAD_GB` | default 50 GB, for pushes, media uploads and changes (`changes`, `changes/from-site`, here and at the Management API, which takes them wherever workspaces are on: story 422) only |
+| `remote.maxUploadBytes` / `CROMBOLO_REMOTE_MAX_UPLOAD_GB` | default 8 GB, a fraction such as `0.5` taken, for pushes, media uploads and changes (`changes`, `changes/from-site`, here and at the Management API, which takes them wherever workspaces are on: story 422) only |
 
 **Access levels** (story 167). Each level takes everything the one before it
 does:

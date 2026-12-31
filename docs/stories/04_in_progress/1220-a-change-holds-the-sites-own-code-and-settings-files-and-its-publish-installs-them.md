@@ -81,7 +81,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - [ ] Publishing that change (`crombolo changes publish`, `workspace publish`) installs the packages and says a restart is needed; `crombolo status` says so until the site has started again.
 - [ ] Undoing it (`crombolo revert`) puts the files and the installed packages back, and says a restart is needed.
 - [ ] Where packages can't be installed, the publish is refused with nothing written.
-- [ ] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it.
+- [x] A package that doesn't exist, and a lockfile that doesn't match, refuse the publish with the reason and nothing written; a scheduled publish refused so tells whoever set it. (`packages-tried`, `packages-tried-at-their-time`)
 - [ ] A failed install leaves the site as it was, or is finished by the journal: a test stops it half way.
 - [x] Someone who is no administrator, with *Install code* and the right to publish, puts such a file in a workspace, publishes it and undoes it; an administrator does without *Install code*. (`site-code-in-change`, `one-set-of-permissions`)
 - [ ] Someone without *Install code* is refused, in words; a CI rule that may deploy publishes a change holding `package.json`.
@@ -119,7 +119,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 *What the tests written first showed:* publishes beside a server in another folder answered 200 and wrote the file; the linked check answered 200; a deploy there made a change that could not be published, its pages with it. A deploy whose code is already on the server that takes it was published before too (`servers-without-a-shared-folder`).
 - **The trial.** `tryPackages` in `package-trial.ts` installs the package files as they would be after the publish in `.crombolo/trying/<id>/`, beside links to what an install reads of the site: `.npmrc`, `bunfig.toml`, folders named by `file:`, patches, and copies of its workspaces' `package.json`. `package-trials.ts` says which packages some workspaces change together, and in the publish's transaction that they are still those tried (`since`). A publish rehearses itself first, so that what else refuses it is said without the wait.
 - **At its time.** The trial is beside the timer's loop (`trials-beside.ts`): who passes, who waits and who was missed are functions of their own, with tables. How late it was is worked out after the trial. One that passes and is refused waits for those before it, as what stops it may be that they aren't live yet.
-- **A request that waits for a trial** isn't cut off after thirty seconds without an answer: its limit is lifted for as long as the trial runs, which has its own.
+- **A request that waits for a trial** isn't cut off: none from somebody signed in is, while it is answered (`1237`). The trial has a limit of its own.
 - **An undo isn't tried** before it is made; the install will answer for it.
 
 *What the tests written first showed:* a package the registry hasn't, and a lockfile that doesn't match, were published and written; a time was given to one that could never be installed; at its time it went live.

@@ -25,14 +25,16 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
-import { type MergeUndo, NotPutBack, type Restore, valueHash } from '@crombolo/content'
+import { type MergeUndo, valueHash } from '@crombolo/content'
 import {
   atVersionOf,
   CHANGE_CLASSES,
   costlier,
   isMemberTypeBefore,
+  isPublicFileKey,
   normaliseUuid,
   oldLayoutFolder,
+  PUBLIC_FILES,
   SITE_SETTINGS_FILE,
   sameButVersion,
   versionSaid,
@@ -130,7 +132,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
-import { identitiesOf, movesBetween } from './definition-identity.ts'
+import { cameFrom, identitiesOf, movesBetween } from './definition-identity.ts'
 import { mergeText, mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
@@ -163,14 +165,22 @@ import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
 import {
   afterFilesHands,
+  type FileChange,
   filesHands,
+  filesWaiting,
   finishEarlierFiles,
   MAIN_FILES,
   type MainFiles,
+  saidOnDisk,
 } from './main-files.ts'
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
-import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
+import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
+import { preparedId } from './prepared-names.ts'
+import { hashAhead, publicBytesFor, publicLineAt } from './public-bytes.ts'
+import { FOLDER_KEEPER, publicInTheWay, publicPathProblem } from './public-paths.ts'
+import { type PublicWrite, type ReadyPublicFiles, withPublicReady } from './public-ready.ts'
+import { databaseId, recoverPublishes } from './publish-journal.ts'
 import { publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
@@ -187,6 +197,7 @@ import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mediaPoliciesIn, mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
+import { publicFilesIn } from './site-public.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
@@ -287,15 +298,16 @@ export interface FileArea {
   prefix: string
   dir: string
   extensions: readonly string[]
-  /** Copied as the workspace opens; `site/` is only carried to the merge. */
+  /** Copied as the workspace opens; `site/` and `public/` are only carried to the merge. */
   copied: boolean
 }
 
-/** What each area's files end in; `site/` is held to `SITE_FILES` instead. */
+/** What each area's files end in, any where none is said; `site/` is held to `SITE_FILES` instead. */
 const AREA_EXTENSIONS = {
   'components/': ['.tsx', '.ts'],
   'stylesheets/': ['.css'],
   'scripts/': ['.js'],
+  'public/': [],
   'site/': [],
 } as const satisfies Record<string, readonly string[]>
 
@@ -305,18 +317,23 @@ const laidOverMain = (path: string): boolean =>
     path.startsWith(area),
   )
 
+/** Why nothing is published while an earlier change's files can't be put in place. */
+const STILL_PLACING =
+  'The files of an earlier change are still being put in place on the site’s server, so nothing was changed. The site tries again every minute.'
+
 /** The areas, as this site has them. */
 export function fileAreasOf(config: CromboloConfig): FileArea[] {
   const area = (prefix: keyof typeof AREA_EXTENSIONS, dir: string): FileArea => ({
     prefix,
     dir,
     extensions: AREA_EXTENSIONS[prefix],
-    copied: prefix !== 'site/',
+    copied: prefix !== 'site/' && prefix !== PUBLIC_FILES,
   })
   return [
     area('components/', config.componentsDir),
     area('stylesheets/', config.stylesheetsDir),
     area('scripts/', config.scriptsDir),
+    area(PUBLIC_FILES, config.publicDir),
     area('site/', config.siteDir),
   ]
 }
@@ -358,6 +375,7 @@ export function changeFileProblem(key: string): string | undefined {
   const rest = key.slice(prefix.length)
   if (prefix === 'site/')
     return SITE_FILES.test(rest) ? undefined : 'is not a file the site reads as it starts'
+  if (prefix === PUBLIC_FILES) return publicPathProblem(rest)
   const takes: readonly string[] = AREA_EXTENSIONS[prefix]
   return takes.some((e) => rest.toLowerCase().endsWith(e))
     ? undefined
@@ -441,8 +459,11 @@ export function createWorkspaceSchema(
     takeViews?: () => Promise<string | undefined>
     /** Told once settings were published, for what this server keeps of them. */
     settingsPublished?: () => void
+    /** Lists this server's public files again (story 1221). */
+    publicChanged?: () => void
   },
 ) {
+  const publicBytes = publicBytesFor(db, config)
   const areas = fileAreasOf(config)
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
@@ -723,10 +744,13 @@ export function createWorkspaceSchema(
       const key = `${WORKSPACE_SCHEMA_PREFIX}${path}`
       if (!isMemberTypeKey(key)) out.set(key, text)
     }
-    for (const area of areas.filter((a) => a.copied))
+    const copied = areas.filter((a) => a.copied)
+    for (const area of copied)
       for (const [path, text] of filesOfArea(area))
         if (!isWorkflowKey(`${area.prefix}${path}`)) out.set(`${area.prefix}${path}`, text)
-    return out
+    return layOver(out, (key) =>
+      copied.some(({ prefix }) => key.startsWith(prefix)) && !isWorkflowKey(key) ? key : undefined,
+    )
   }
 
   /** One file as Main has it now, by its key; null where there is none. */
@@ -738,8 +762,13 @@ export function createWorkspaceSchema(
     const before = laid.getStore()?.get(key)
     if (before !== undefined) return before
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
+    if (isPublicFileKey(key)) return publicLineAt(file)
     return existsSync(file) && !statSync(file).isDirectory() ? readFileSync(file, 'utf8') : null
   }
+
+  /** Public files are read ahead, a piece at a time: `sharedText` reads at once, whatever their size. */
+  const readAhead = (keys: Iterable<string>) =>
+    hashAhead([...keys].filter(isPublicFileKey).flatMap((key) => targetOf(key) ?? []))
 
   /** Where a file is written, by its key; undefined for one kept elsewhere than on disk. */
   const targetOf = (key: string): string | undefined => {
@@ -1151,9 +1180,15 @@ export function createWorkspaceSchema(
         const [before, after] = [identitiesOf(was), identitiesOf(now)]
         const known = new Set([...before.values(), ...after.values()].map(({ path }) => path))
         for (const [to, from] of moved) if (known.has(to) || known.has(from)) moved.delete(to)
-        for (const [from, to] of movesBetween(before, after))
+        const moves = movesBetween(before, after)
+        for (const [from, to] of moves)
           if (gone.includes(from) && come.includes(to) && known.has(to)) moved.set(to, from)
-        const movedFrom = new Set(moved.values())
+        // One renamed to a name another had is told at that one's file.
+        const movedFrom = new Set([
+          ...moved.values(),
+          ...gone.filter((key) => known.has(key) && moves.has(key)),
+        ])
+        const came = cameFrom(before, after)
         for (const [key, text] of Object.entries(writes)) {
           if (movedFrom.has(key)) {
             out.set(key, [])
@@ -1169,7 +1204,10 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const there = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
+          const { from: held, replaced } = came(key)
+          const of = held === key ? from : held
+          const there =
+            of !== null && (beforeOf(of) !== null || (unfiled && key === WORKSPACE_LANGUAGES))
           const says = text === null ? null : saidOf(now, key)
           const left =
             !there && says?.what === 'type' && noFile.get(normaliseUuid(says.value.key ?? ''))
@@ -1179,66 +1217,73 @@ export function createWorkspaceSchema(
             out.set(key, describeDefinitionChange(shown(key), held, says))
             continue
           }
-          const said = there ? saidOf(was, from) : null
+          const said = there ? saidOf(was, of) : null
           if (said === undefined || says === undefined || (!said && !says)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
-          out.set(key, describeDefinitionChange(shown(key), said, says))
+          const goes = replaced ? saidOf(was, key) : undefined
+          out.set(key, [
+            ...describeDefinitionChange(shown(key), said, says),
+            ...(goes ? describeDefinitionChange(shown(key), goes, null) : []),
+          ])
         }
       }),
     )
     return { said: out, moved }
   }
 
-  /** Writes files where they live, returning how to put them back. */
-  function writeOut(entries: ReadonlyArray<[string, string | null]>): Restore {
-    const written: Array<{ target: string; was: string | null; text: string | null }> = []
-    const now = (target: string) => (existsSync(target) ? readFileSync(target, 'utf8') : null)
-    const write = (target: string, text: string | null) => {
-      if (text === null) return rmSync(target, { force: true })
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, text)
-    }
-    /** Puts back what is still as it was written here, or as far as that got. */
-    const restore = () => {
-      const left: string[] = []
-      for (const { target, was, text } of written.toReversed())
-        try {
-          const has = now(target)
-          if (has !== was && (has === text || (has !== null && text?.startsWith(has))))
-            write(target, was)
-        } catch {
-          left.push(target)
-        }
-      if (left.length > 0) throw new NotPutBack(left.join(', '))
-    }
-    for (const [target, text] of entries)
+  /**
+   * Main's files of a publish as they are and as they are to be, each written under another name
+   * until it has committed (story 1098).
+   */
+  function readied(
+    undo: MergeUndo,
+    database: string | undefined,
+    entries: ReadonlyArray<readonly [key: string, after: string | null]>,
+    ready: ReadyPublicFiles | undefined,
+  ): FileChange[] {
+    const files = entries.map(([key, after]) => {
+      const before = laid.getStore()?.get(key)
+      return { key, before: before === undefined ? saidOnDisk(config, key) : before, after }
+    })
+    if (undo.rehearsing) return files
+    const since = files.find(
+      ({ key, before, after }) =>
+        isPublicFileKey(key) &&
+        before !== after &&
+        before !== null &&
+        !laid.getStore()?.has(key) &&
+        !ready?.keeps(before),
+    )
+    if (since)
+      throw new FileMergeRefused(
+        `${since.key} was changed on the site’s server as this began, so nothing was changed. Try it again.`,
+      )
+    let prepared = files
+    undo.keep(() => {
       try {
-        written.push({ target, was: now(target), text })
-        write(target, text)
+        const done = prepareFiles(config, files, preparedId(database, crypto.randomUUID()), ready)
+        prepared = done.files
+        return Object.assign(done.remove, { file: true as const })
       } catch (error) {
+        if (!(error instanceof NotPrepared)) throw error
         logger('publish').error('{file} could not be written: {error}', {
-          file: target,
-          error: String(error),
+          file: error.file,
+          error: String(error.cause),
         })
-        const words = `${relative(config.siteDir, target)} can't be written on the site's server, so nothing was changed.`
-        try {
-          restore()
-        } catch (left) {
-          logger('publish').error('Files written before it could not be put back yet: {files}', {
-            files: (left as Error).message,
-          })
-          throw new NotPutBack(words, { cause: new FileMergeRefused(words) })
-        }
-        throw new FileMergeRefused(words)
+        throw new FileMergeRefused(
+          `${relative(config.siteDir, error.file)} can't be written on the site's server, so nothing was changed.`,
+        )
       }
-    return Object.assign(restore, { file: true as const })
+    })
+    return prepared
   }
 
   const sharedTextNow = async (key: string): Promise<string | null> => {
     // Stories 392, 544: the dictionary and the settings are rows, read as a workspace's file holds them.
     if (isDatabaseFile(key)) return databaseFileText(db, key)
+    await readAhead([key])
     return sharedText(key, await sharedFiles())
   }
   /** Story 895: a file as Main has it, read in a transaction; undefined where it is not one Main keeps. */
@@ -1253,6 +1298,7 @@ export function createWorkspaceSchema(
         text: text ?? (key === WORKSPACE_LANGUAGES ? await mainLanguagesFile(handle) : null),
       }
     }
+    await readAhead([key])
     return areaOf(key) ? { text: sharedText(key, new Map()) } : undefined
   }
   /** Main's text a workspace's file is compared with: its languages, where Main has no file of them. */
@@ -1436,6 +1482,7 @@ export function createWorkspaceSchema(
           ),
     )
     const schema = await sharedFiles(handle)
+    await readAhead(changes.map((c) => c.path))
     // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
     const rows = new Map<string, string | null>()
     for (const c of changes)
@@ -1676,6 +1723,12 @@ export function createWorkspaceSchema(
       const why = target && inTheWay(target, !place || place.startsWith('..') ? key : place)
       if (why) refusals.push(why)
     }
+    refusals.push(
+      ...publicInTheWay(
+        writes,
+        publicFilesIn(config.publicDir).map((path) => `${PUBLIC_FILES}${path}`),
+      ),
+    )
     refusals.push(...lost.map(lostTextWords))
     // Story 549: rows for a table this site does not have yet wait for its code.
     for (const [key, text] of Object.entries(writes)) {
@@ -1807,6 +1860,7 @@ export function createWorkspaceSchema(
       ...filesHands({
         dirs: () => config,
         store: config.schemaStore,
+        bytes: publicBytes,
         sendAll:
           config.schemaStore &&
           (async () =>
@@ -1826,7 +1880,12 @@ export function createWorkspaceSchema(
     plan: FileMergePlan,
     undo: MergeUndo,
     /** Whether open workspaces are told of its files, and what does that and removes media files. */
-    follows: { told?: boolean; hands?: WorkHands<MainFiles> },
+    follows: {
+      told?: boolean
+      hands?: WorkHands<MainFiles>
+      /** Its public files, made ready before `tx` began. */
+      ready?: ReadyPublicFiles
+    },
   ): Promise<{
     after(): Promise<void>
     afterPages(): Promise<void>
@@ -1834,6 +1893,8 @@ export function createWorkspaceSchema(
     typesFree(): Promise<void>
     mediaSaid?: ReturnType<typeof mediaPoliciesIn>
     atEnd(): Promise<void>
+    /** Runs `work` on Main with these files as they are to be. */
+    withFiles<T>(work: () => Promise<T>): Promise<T>
     items: ChangeItemInput[]
   }> {
     const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
@@ -1841,18 +1902,13 @@ export function createWorkspaceSchema(
       throw new FileMergeRefused(
         `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is published.`,
       )
-    // Story 788: noted before the first is written, for a server stopped before the commit.
-    const database = await databaseId(tx)
-    const write = (entries: ReadonlyArray<[string, string | null]>) => {
-      if (undo.rehearsing || entries.length === 0) return
-      if (!undo.journal) {
-        const journal = openJournal(config.siteDir, undo, database)
-        undo.journal = journal
-        undo.whenOver(journal.over)
-      }
-      undo.journal.add(entries)
-      undo.keep(() => writeOut(entries))
-    }
+    const writing: Array<[string, string | null]> = []
+    if (
+      !plan.onTopOf?.length &&
+      Object.keys(plan.writes).some((key) => !isDatabaseFile(key)) &&
+      (await filesWaiting(tx))
+    )
+      throw new FileMergeRefused(STILL_PLACING)
     // Each file as the change records it (story 381): its text before and after.
     const { said: described, moved } = await describeWrites(
       tx,
@@ -1899,7 +1955,6 @@ export function createWorkspaceSchema(
       ) ?? [])
         if (!here.some((l) => sameIso(l.isoCode, iso))) items.push(languageAdded(iso, name))
     }
-    let settingsBefore: string | null = null
     if (definitions.length > 0) {
       // Story 1004: what is there but can't be read is never taken for deleted.
       const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
@@ -1960,32 +2015,21 @@ export function createWorkspaceSchema(
         }
       })
       if (existsSync(config.schemaDir) && config.schemaWritable) {
-        const versionFile = join(config.schemaDir, shown(settings))
-        if (existsSync(versionFile)) settingsBefore = readFileSync(versionFile, 'utf8')
+        const raised = files.get(settings) ?? null
         // A type's file under `components/` is written with the other components.
-        write(
-          [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
-            .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
-            .map(
-              ([key, text]) =>
-                [join(config.schemaDir, ...shown(key).split('/')), text] as [string, string | null],
-            ),
+        writing.push(
+          ...definitions.filter(
+            ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) && key !== settings,
+          ),
+          [settings, raised],
         )
+        // The site's list has the version it raises with the rest of it, not at the next comparison.
+        const list = new SiteFileRepository(tx)
+        if ((await list.currentTree()) !== undefined) await list.set([[settings, raised]])
       }
     }
     if (plan.workspace) await mergeTurnedOff(tx, plan.workspace)
-    const others = Object.entries(plan.writes).flatMap(([key, text]) => {
-      const area = areaOf(key)
-      return area
-        ? [
-            [join(area.dir, ...key.slice(area.prefix.length).split('/')), text] as [
-              string,
-              string | null,
-            ],
-          ]
-        : []
-    })
-    if (others.length > 0) write(others)
+    writing.push(...Object.entries(plan.writes).filter(([key]) => areaOf(key)))
     // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
     // settings once the pages are in, as they name media the workspace made.
     const dictionary = plan.writes[WORKSPACE_DICTIONARY]
@@ -1995,25 +2039,18 @@ export function createWorkspaceSchema(
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
     )
     const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
-    if (plan.domains) write([[plan.domains.file, plan.domains.after]])
+    if (plan.domains)
+      writing.push([
+        `site/${relative(config.siteDir, plan.domains.file).split(sep).join('/')}`,
+        plan.domains.after,
+      ])
     // One the site's code imports reads its settings only as the site starts.
     const restart = settings
       .flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
       .filter((id) => importedBySite(config, id))
     const { restarts: code } = publishedCode(plan.writes, plan.befores)
-    const versioned = plan.versioned
     const following: MainFiles = {
-      placed: true,
-      files: [
-        ...Object.entries(plan.writes).map(([key, after]) => ({
-          key,
-          before: plan.befores[key] ?? null,
-          after,
-        })),
-        ...(versioned && !(versioned[0] in plan.writes)
-          ? [{ key: versioned[0], before: settingsBefore, after: versioned[1] }]
-          : []),
-      ],
+      files: readied(undo, await databaseId(tx), writing, follows.ready),
       emptied: folders.map(({ dir, from }) => `${dir}/${from.join('/')}`),
       settings: settings.map(([key]) => key),
       restart,
@@ -2021,7 +2058,8 @@ export function createWorkspaceSchema(
       ...(views ? { views } : {}),
       ...(follows.told ? { told: Object.keys(plan.writes) } : {}),
     }
-    const noted = following.files.length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
+    const noted =
+      Object.keys(plan.writes).length > 0 ? await noteWork(tx, MAIN_FILES, following) : undefined
     const mediaAccess = plan.writes[SETTINGS_MEDIA_ACCESS_FILE]
     return {
       items,
@@ -2043,6 +2081,7 @@ export function createWorkspaceSchema(
         if (media.length > 0 && noted !== undefined)
           await new UnfinishedWorkRepository(tx).amend(noted, { payload: { ...following, media } })
       },
+      withFiles: (work) => over(new Map(writing), work),
       async afterPages() {
         for (const [key, text] of settings)
           await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
@@ -2105,6 +2144,7 @@ export function createWorkspaceSchema(
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
     await finishEarlierFiles(db, handsWith(undefined))
+    await endPrepared(db, config)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
@@ -2290,6 +2330,58 @@ export function createWorkspaceSchema(
       return true
     },
 
+    /** Where the bytes of public files are kept (story 1221). */
+    publicBytes,
+
+    /** Main's public files, by key, but for what git keeps an empty folder with. */
+    publicKeys: async (): Promise<string[]> =>
+      publicFilesIn(config.publicDir)
+        .filter((path) => path.split('/').at(-1) !== FOLDER_KEEPER)
+        .map((path) => `${PUBLIC_FILES}${path}`),
+
+    /**
+     * Puts a public file in the workspace, or takes one away: what it is laid over is kept from
+     * here, so that what stands in Main can be put back however it changes meanwhile.
+     */
+    async carryPublic(
+      workspaceId: number,
+      path: string,
+      line: string | null,
+    ): Promise<'added' | 'replaced' | 'removed' | 'not-there' | 'as-it-is'> {
+      const key = `${PUBLIC_FILES}${path}`
+      const store = new WorkspaceFileRepository(db)
+      const known = (await store.changes(workspaceId, key)).find((c) => c.path === key)
+      const main = await sharedTextNow(key)
+      const there = known ? known.now : main
+      if (there === line) return line === null ? 'not-there' : 'as-it-is'
+      if (main !== null) await (await publicBytes()).keep(targetOf(key) as string)
+      const base = known ? known.base : main
+      if (line === base) await store.follow(workspaceId, key, null)
+      else await store.rebase(workspaceId, key, base, line)
+      return line === null ? 'removed' : there === null ? 'added' : 'replaced'
+    },
+
+    /** Runs `work` with the public files that publishing these workspaces writes made ready. */
+    async withPublic<T>(
+      workspaceIds: readonly number[],
+      work: (ready: ReadyPublicFiles) => Promise<T>,
+    ): Promise<T> {
+      const store = new WorkspaceFileRepository(db)
+      const writes: PublicWrite[] = []
+      for (const id of workspaceIds)
+        for (const { path, now } of await store.changes(id))
+          if (isPublicFileKey(path)) writes.push({ key: path, line: now })
+      return withPublicReady(config.publicDir, publicBytes, writes, work)
+    },
+
+    /** The same of these files, each as it is to be. */
+    withPublicOf<T>(
+      writes: readonly PublicWrite[],
+      work: (ready: ReadyPublicFiles) => Promise<T>,
+    ): Promise<T> {
+      return withPublicReady(config.publicDir, publicBytes, writes, work)
+    },
+
     /** Story 789: a file as a person is told of it. */
     labelOf: (key: string) => (isSettingsFile(key) ? settingsLabel(key) : shown(key)),
 
@@ -2460,6 +2552,10 @@ export function createWorkspaceSchema(
         const store = new WorkspaceFileRepository(tx)
         const theirs = await sharedCopied()
         const all = await store.files(workspace.id)
+        for (const { path } of await store.changes(workspace.id)) {
+          const text = isPublicFileKey(path) ? await sharedTextNow(path) : null
+          if (text !== null) theirs.set(path, text)
+        }
         for (const key of all.keys())
           if (isDatabaseFile(key)) {
             const text = await databaseFileText(db, key)
@@ -2532,6 +2628,7 @@ export function createWorkspaceSchema(
       close()
       if (changes.length === 0) return out
       const schema = await sharedFiles()
+      await readAhead(changes.map((c) => c.path))
       const listed = new Map([...moved].map(([from, to]) => [to, from]))
       const arrived = new Set([...own.values()].map(({ path }) => path))
       for (const c of changes) {
@@ -2755,6 +2852,9 @@ export function createWorkspaceSchema(
     ): Promise<boolean> {
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
       const key = (await fileAgainstMain(workspace.id, path))?.key ?? keyFor(path)
+      // The bytes of a public file are put in the workspace, never written for it.
+      if ('text' in answer && isPublicFileKey(key)) return false
+      await readAhead([key])
       await settled(workspace)
       await rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)
@@ -2806,8 +2906,9 @@ export { FileMergeRefused }
 
 const unfiledNow = (one: UnfiledType | undefined): string | null => (one ? unfiledText(one) : null)
 
-const unfiledSaid = ({ type }: UnfiledType): DefinitionSaid => ({
+const unfiledSaid = ({ kind, type }: UnfiledType): DefinitionSaid => ({
   what: 'type',
+  kind,
   value: type as SchemaContentType,
 })
 

@@ -288,6 +288,7 @@ import { filesNotSaved, type SchemaFiles, schemaFiles } from './adapters/schema-
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
+import { askedBySignedIn, mayWait } from './answer-limits.ts'
 import { changesServed, notingChanges } from './answer-wait.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import { PAGE_TOOLS_SCRIPT, PAGE_TOOLS_SCRIPT_PATH } from './app-page-script.ts'
@@ -310,7 +311,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
-import { CHANGE_REQUEST_IDLE_SECONDS, mayWait, movesChange } from './change-requests.ts'
+import { takesPublicFile } from './change-public-files.ts'
 import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
@@ -339,9 +340,7 @@ import {
   keepReported,
   pageToolsRefusal,
   type ReportedPage,
-  TYPE_CHECK_IDLE_SECONDS,
   toolsOf,
-  waitsForTypes,
 } from './developer-tools.ts'
 import { createHandleApi } from './handle-api.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
@@ -861,6 +860,7 @@ import {
   type WorkspaceProcessReports,
   workspaceProcessList,
 } from './workspace-processes.ts'
+import { servePublicFileOf } from './workspace-public-files.ts'
 import type { PlainField } from './workspace-render-child.ts'
 import { coveredInMain, workflowApproves } from './workspace-requests.ts'
 import {
@@ -1636,6 +1636,7 @@ export async function createServer(
     // Story 789: whoever asks for a change is who is asked whether to go ahead with it; an
     // extension's own call is not, but in a person's request.
     if (!actingPrincipalOf(request)) askFor(principal)
+    if (principal) askedBySignedIn()
     return principal
   }
 
@@ -3519,10 +3520,11 @@ export async function createServer(
   })
   const workspacesPath = `${paths.pluginPath}/api/workspaces`
   const changesPath = `${paths.pluginPath}/api/changes`
-  const changeRoots = [
+  const publicUploadRoots = [
     `${paths.pluginPath}/api`,
     `${REMOTE_API_PATH}/environments/${config.remote.environment}`,
   ]
+  const ownApis = [`${paths.pluginPath}/api/`, `${REMOTE_API_PATH}/`, MANAGEMENT_API_PREFIX]
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
   // Story 687: what the configuration says of workflows wins over the toggle, on every node.
   await fixWorkflowsSwitch(db, config.workflows)
@@ -3531,6 +3533,7 @@ export async function createServer(
     nodeId: core.schema.nodeId,
     nodeState: core.schema.nodeState,
     takeViews: () => snapshots.refresh(),
+    publicChanged: () => publicFiles.changed(),
     settingsPublished: () => seo.changed(),
   })
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
@@ -3590,6 +3593,7 @@ export async function createServer(
     workspacesApi.requests.involves(principal)
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
+    maxUploadBytes: () => config.remote.maxUploadBytes,
     codeFromHost: () => config.codeFromHost === true,
     personal,
     previewGone: async (request) => {
@@ -3720,6 +3724,14 @@ export async function createServer(
       })
     }
   }
+  /** Story 1221: the bytes of public files nothing names any more, looked for once an hour. */
+  let bytesLetGo = 0
+  const letPublicBytesGo = async () => {
+    if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
+    if (Date.now() - bytesLetGo < 60 * 60_000) return
+    bytesLetGo = Date.now()
+    await (await workspaceSchema.publicBytes()).letGo()
+  }
   const goLiveTimer =
     (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
       ? setInterval(() => {
@@ -3727,6 +3739,11 @@ export async function createServer(
             logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
           )
           void finishCutShort()
+          void letPublicBytesGo().catch((error: unknown) =>
+            logger('publish').warning('Public files’ bytes could not be looked at: {error}', {
+              error: String(error),
+            }),
+          )
         }, 60_000)
       : undefined
   // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.
@@ -3811,6 +3828,7 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
+    maxUploadBytes: config.remote.maxUploadBytes,
     // Story 695: a change applied as it came that a workflow covers here is sent for approval.
     sendStaged: async (workspace, principal) => {
       const staged = workspace.stagedChanges ?? []
@@ -3888,6 +3906,7 @@ export async function createServer(
     (input: ImportToStage) =>
       importStaging.stage(principal, { ...input, ...asked })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
+  const CODED = new Set(['files-missing', 'change-format-newer', 'too-large'])
   const managementChanges = createChangeRoutes({
     db,
     config,
@@ -3902,7 +3921,7 @@ export async function createServer(
           ...(body.detail ? { detail: body.detail } : {}),
           ...(body.items ? { refusals: body.items } : {}),
           // Story 860: one to try again says which it is.
-          ...(status === 503 ? { code: body.code } : {}),
+          ...(status === 503 || CODED.has(body.code) ? { code: body.code } : {}),
         },
         { status },
       ),
@@ -3917,6 +3936,11 @@ export async function createServer(
   /** The remote's route a Management API change request is, if it is one. */
   const managementChange = (pathname: string, method: string): string | undefined => {
     if (pathname === changesPath) return method === 'PUT' ? 'changes' : undefined
+    const file = /^\/files\/(lacking|[0-9a-f]{64})$/.exec(pathname.slice(changesPath.length))
+    if (file && pathname.startsWith(`${changesPath}/`))
+      return (file[1] === 'lacking' ? method === 'POST' : ['GET', 'HEAD', 'PUT'].includes(method))
+        ? `changes/files/${file[1]}`
+        : undefined
     // Story 399: a site bundle staged as a change.
     if (pathname === `${changesPath}/from-site`)
       return method === 'PUT' ? 'changes/from-site' : undefined
@@ -5291,13 +5315,14 @@ export async function createServer(
     // Story 827: an app's read in a workspace's preview, as its token says.
     if (!named && isDeliveryPath(path) && !request.headers.has(WORKSPACE_LINK_HEADER)) {
       const workspace = await previewTokenPlace(request)
-      if (workspace) return inWorkspaceOf(workspace, path, next, { drafts: true })
+      if (workspace) return inWorkspaceOf(workspace, path, next, { request, drafts: true })
     }
     // Story 721: a preview in a workspace, at the site's own address, shows its drafts.
     if (!named) {
       const place = await previewPlaceOf(request)
       if (place && 'workspace' in place)
         return inWorkspaceOf(place.workspace, path, next, {
+          request,
           drafts: true,
           poster: place.poster,
           byLink: place.byLink,
@@ -5356,6 +5381,7 @@ export async function createServer(
     }
     const visitor = access as WorkspaceAccess
     return inWorkspaceOf(workspace, path, next, {
+      request,
       hosted: Boolean(named),
       poster: () => posterOf(visitor),
       byLink: 'link' in visitor,
@@ -5396,6 +5422,8 @@ export async function createServer(
     path: string,
     next: () => Promise<Response>,
     options: {
+      /** Asked of its own site, whose public files are the workspace's (story 1221). */
+      request?: Request
       drafts?: boolean
       hosted?: boolean
       poster?: () => Promise<SitePoster>
@@ -5429,7 +5457,14 @@ export async function createServer(
         if (typeof text === 'string')
           return new Response(text, { headers: { 'content-type': area.type } })
       }
-      return next()
+      const own =
+        options.request &&
+        (await servePublicFileOf(db, workspaceSchema, workspace.id, {
+          method: options.request.method,
+          path,
+          backOfficePath: config.backOfficePath,
+        }))
+      return own ?? next()
     })
     // Never kept, never indexed, never the same as Main's.
     const headers = new Headers(response.headers)
@@ -9292,6 +9327,9 @@ export async function createServer(
     write('PUT', 'changes', 'allowed', apiManagementChange),
     write('PUT', 'changes/from-site', 'allowed', apiManagementChange),
     read('changes/:key/bundle', apiManagementChange),
+    write('POST', 'changes/files/lacking', 'allowed', apiManagementChange),
+    write('PUT', 'changes/files/:sha256', 'allowed', apiManagementChange),
+    read('changes/files/:sha256', apiManagementChange),
     read('workspaces/:key/change', apiManagementChange),
     read('workspaces/processes', apiWorkspaceProcesses),
     // classified inside workspaces
@@ -11302,7 +11340,8 @@ export async function createServer(
           listeningBodyLimit(config) > config.maxRequestBodyBytes &&
           !remote.isUpload(request, requestUrl) &&
           moving !== 'changes' &&
-          moving !== 'changes/from-site'
+          moving !== 'changes/from-site' &&
+          !publicUploadRoots.some((root) => takesPublicFile(request.method, pathname, root))
         ) {
           const length = Number(request.headers.get('content-length') ?? 0)
           if (length > config.maxRequestBodyBytes)
@@ -11310,11 +11349,6 @@ export async function createServer(
           if (!request.headers.has('content-length') && request.headers.has('transfer-encoding'))
             return new Response('Length Required', { status: 411 })
         }
-        if (movesChange(request.method, pathname, changeRoots))
-          bunServer.timeout(request, CHANGE_REQUEST_IDLE_SECONDS)
-        // Story 806: a report that waits for the type check is quiet until it is done.
-        if (pathname.includes('/inspect/') && waitsForTypes(requestUrl))
-          bunServer.timeout(request, TYPE_CHECK_IDLE_SECONDS)
         // An open event stream outlives Bun's idle timeout.
         if (live && pathname === LIVE_EVENTS_PATH) bunServer.timeout(request, 0)
         const hubAt = contractPathFor(paths.backOfficePath, pathname) ?? pathname
@@ -11325,11 +11359,8 @@ export async function createServer(
           const hub = hubAt === hubPath ? events : previewHub
           return hub.upgrade(request, bunServer, principal?.id)
         }
-        // Story 1220: a publish that tries packages first is quiet for minutes.
-        if (
-          request.method === 'POST' &&
-          changeRoots.some((root) => pathname.startsWith(`${root}/`))
-        )
+        // Story 1237: what somebody signed in asks for isn't cut off before it is answered.
+        if (ownApis.some((api) => hubAt.startsWith(api)))
           return mayWait(
             (seconds) => bunServer.timeout(request, seconds),
             () => fetch(request),

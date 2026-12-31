@@ -98,6 +98,28 @@ export function placesBetween(before: Identities, after: Identities): Map<string
 export const movesBetween = (before: Identities, after: Identities): Map<string, string> =>
   new Map([...placesBetween(before, after)].map(([from, { path }]) => [from, path]))
 
+/** What a change to a definition's file is told from. */
+export interface Came {
+  /** The file its definition had; null where it is new, under a name another left. */
+  from: string | null
+  /** Whether the definition the file had is in no file now, another having taken its name. */
+  replaced: boolean
+}
+
+/** What each file of `after` is told from: a definition is followed by its key, not its name. Pure. */
+export function cameFrom(before: Identities, after: Identities): (path: string) => Came {
+  const ids = (of: Identities) => new Map([...of].map(([id, { path }]) => [path, id]))
+  const [was, now] = [ids(before), ids(after)]
+  return (path) => {
+    const had = was.get(path)
+    const earlier = before.get(now.get(path) ?? '')?.path
+    if (earlier !== undefined && earlier !== path)
+      return { from: earlier, replaced: had !== undefined && !after.has(had) }
+    const left = earlier === undefined && now.has(path) && had !== undefined && after.has(had)
+    return { from: left ? null : path, replaced: false }
+  }
+}
+
 /** The same moves, back. */
 export const back = (moves: Moves): Map<string, Place> =>
   new Map(

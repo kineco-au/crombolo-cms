@@ -10,12 +10,13 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmdirSync,
   rmSync,
   statSync,
 } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
-import { reached } from '@crombolo/core'
+import { isPublicFileKey, PUBLIC_FILES, reached, readPublicLine } from '@crombolo/core'
 import { appendCacheInstruction, type Db, Locks, UnfinishedWorkRepository } from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
 import { afterDatabaseFile } from './database-files.ts'
@@ -23,6 +24,8 @@ import { removeEmptied } from './file-moves.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
+import { hashAhead, moveHash, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
+import { besidePublic } from './public-ready.ts'
 import { restartReason } from './published-code.ts'
 import type { SchemaStore } from './schema-store.ts'
 import type { ConflictWatch } from './workspace-conflicts.ts'
@@ -34,12 +37,12 @@ export interface FileChange {
   key: string
   before: string | null
   after: string | null
+  /** The name it is ready under beside its place, in the folder of the server that published it (story 1098). */
+  prepared?: string
 }
 
 export interface MainFiles {
   files: FileChange[]
-  /** They were written before the database was, as a publish does until story 1098. */
-  placed?: true
   made?: string[]
   gone?: string[]
   /** Folders taken away where nothing is left in them. */
@@ -68,10 +71,13 @@ export const MAIN_FILES: WorkKind<MainFiles> = {
   kind: 'main-files',
   lock: Locks.Schema,
   steps: (work) => [
-    ...(work.placed ? [] : ['files']),
+    ...(work.files.length + (work.made?.length ?? 0) + (work.gone?.length ?? 0) > 0
+      ? ['files']
+      : []),
     ...(work.emptied?.length ? ['emptied'] : []),
     ...(work.settings?.length ? ['settings'] : []),
     ...(restartReasonsOf(work).length > 0 ? ['restart'] : []),
+    ...(work.files.some(({ key }) => isPublicFileKey(key)) ? ['public'] : []),
     ...(work.files.some(({ key }) => key.startsWith('schema/')) ? ['store'] : []),
     ...(work.views ? ['views'] : []),
     ...(work.told?.length ? ['told'] : []),
@@ -90,6 +96,9 @@ export interface FilesDirs {
   componentsDir: string
   /** Where any other file is; beside `schemaDir` when not said. */
   siteDir?: string
+  stylesheetsDir?: string
+  scriptsDir?: string
+  publicDir?: string
 }
 
 /** The folders a definition's change may write in, by how a key in each begins. */
@@ -100,14 +109,30 @@ export const keyedRoots = ({ schemaDir, componentsDir }: FilesDirs) =>
     ['content/', join(dirname(schemaDir), 'content')],
   ] as const
 
+const siteOf = (dirs: FilesDirs) => dirs.siteDir ?? dirname(dirs.schemaDir)
+
+/** Every folder a publish may write in, by how a key in each begins; `deep` where its folders are too. */
+export const publishedRoots = (dirs: FilesDirs) => [
+  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir, deep: true })),
+  ...(dirs.stylesheetsDir
+    ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir, deep: true }]
+    : []),
+  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir, deep: true }] : []),
+  ...(dirs.publicDir ? [{ prefix: PUBLIC_FILES, dir: dirs.publicDir, deep: true }] : []),
+  ...['routes', 'jobs', 'middleware', 'handlers'].map((name) => ({
+    prefix: `site/${name}/`,
+    dir: join(siteOf(dirs), name),
+    deep: true,
+  })),
+  { prefix: 'site/', dir: siteOf(dirs), deep: false },
+]
+
 export function fileAt(dirs: FilesDirs, key: string): string {
   const parts = key.split('/')
   if (parts.some((part) => part === '..' || part === '.'))
     throw new Error(`${JSON.stringify(key)} is no place in the site.`)
-  const root = keyedRoots(dirs).find(([prefix]) => key.startsWith(prefix))
-  return root
-    ? join(root[1], key.slice(root[0].length))
-    : join(dirs.siteDir ?? dirname(dirs.schemaDir), key)
+  const root = publishedRoots(dirs).find(({ prefix }) => key.startsWith(prefix))
+  return root ? join(root.dir, key.slice(root.prefix.length)) : join(siteOf(dirs), key)
 }
 
 const NOT_TEXT = '\u0000base64:'
@@ -122,14 +147,14 @@ const bytesOf = (said: string): string | Buffer =>
   said.startsWith(NOT_TEXT) ? Buffer.from(said.slice(NOT_TEXT.length), 'base64') : said
 
 /** A file as it is on disk by this very name: null where a computer finds it by another case. */
-function onDisk(dirs: FilesDirs, key: string): string | null {
+export function saidOnDisk(dirs: FilesDirs, key: string): string | null {
   const file = fileAt(dirs, key)
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return null
+  if (!existsSync(file) || !statSync(file).isFile()) return null
   const named = (path: string) => path.split(sep).slice(-Math.max(1, key.split('/').length - 1))
   const [asked, real] = [named(file).join('/'), named(realpathSync.native(file)).join('/')]
   const alike = asked.normalize().toLowerCase() === real.normalize().toLowerCase()
   if (alike && asked.normalize() !== real.normalize()) return null
-  return saidOfFile(readFileSync(file))
+  return isPublicFileKey(key) ? publicLineAt(file) : saidOfFile(readFileSync(file))
 }
 
 /** Fails where a file could not be written, before the change is kept. */
@@ -144,11 +169,41 @@ export function mayWrite(dirs: FilesDirs, files: readonly FileChange[]): void {
   }
 }
 
+/** Puts a public file in place: the one made ready, or its bytes from where they are kept. */
+async function putPublic(
+  file: string,
+  line: string,
+  from: string | undefined,
+  { dir, bytes }: { dir: string; bytes: PublicBytesFor | undefined },
+): Promise<void> {
+  const put = (ready: string) => {
+    mkdirSync(dirname(file), { recursive: true })
+    renameSync(ready, file)
+    moveHash(ready, file)
+  }
+  await hashAhead(from ? [from] : [])
+  if (from && publicLineAt(from) === line) return put(from)
+  const wanted = readPublicLine(line)
+  if (!wanted || !bytes) throw new Error(`The bytes of ${file} are not here.`)
+  await besidePublic(dir, async (folder) => {
+    const ready = join(folder, '0')
+    await (await bytes()).place(wanted, ready)
+    put(ready)
+  })
+}
+
 /** Puts each file as it is to be, but for one somebody changed since. */
-export async function putFiles(dirs: FilesDirs, work: MainFiles): Promise<void> {
+export async function putFiles(
+  dirs: FilesDirs,
+  work: MainFiles,
+  bytes?: PublicBytesFor,
+): Promise<void> {
+  await hashAhead(
+    work.files.filter(({ key }) => isPublicFileKey(key)).map(({ key }) => fileAt(dirs, key)),
+  )
   const next = work.files.map((file) => ({
     ...file,
-    next: nextForFile(onDisk(dirs, file.key), file.before, file.after),
+    next: nextForFile(saidOnDisk(dirs, file.key), file.before, file.after),
   }))
   // A folder at another version of the definitions is not brought to this one by some of its files.
   const other = next.some(({ key, next }) => key === 'schema/schema.ts' && next === 'leave')
@@ -157,29 +212,48 @@ export async function putFiles(dirs: FilesDirs, work: MainFiles): Promise<void> 
     log.error('These files were changed since, so they are left as they are: {files}', {
       files: left.map(({ key }) => key).join(', '),
     })
-  if (other) return
+  const ready = ({ key, prepared }: FileChange) =>
+    prepared === undefined ? undefined : join(dirname(fileAt(dirs, key)), prepared)
+  /** Those of files that were left, or that were written from the note. */
+  const tidy = () => {
+    for (const file of work.files) {
+      const at = ready(file)
+      if (at && existsSync(at)) rmSync(at)
+    }
+  }
+  if (other) return tidy()
   // What others name comes last: the languages, then the version all of them make.
   const last = ['schema/languages.ts', 'schema/schema.ts']
   const put = next
     .filter((file) => file.next === 'put')
     .sort((a, b) => last.indexOf(a.key) - last.indexOf(b.key))
-  for (const { key, after } of put)
-    if (after === null) {
-      rmSync(fileAt(dirs, key), { force: true })
-      await reached('definitions:file')
+  const done = ({ prepared }: FileChange) =>
+    reached(prepared === undefined ? 'definitions:file' : 'publish:file-renamed')
+  for (const file of put)
+    if (file.after === null) {
+      rmSync(fileAt(dirs, file.key), { force: true })
+      await done(file)
     }
   for (const key of [...(work.gone ?? [])].sort((a, b) => b.length - a.length)) {
     const folder = fileAt(dirs, key)
     if (existsSync(folder) && readdirSync(folder).length === 0) rmdirSync(folder)
   }
   for (const key of work.made ?? []) mkdirSync(fileAt(dirs, key), { recursive: true })
-  for (const { key, after } of put)
-    if (after !== null) {
-      const file = fileAt(dirs, key)
-      const mode = statSync(file, { throwIfNoEntry: false })?.mode
-      writeFileAtomic(file, bytesOf(after), mode === undefined ? undefined : mode & 0o777)
-      await reached('definitions:file')
+  for (const each of put)
+    if (each.after !== null) {
+      const file = fileAt(dirs, each.key)
+      const from = ready(each)
+      if (isPublicFileKey(each.key)) {
+        await putPublic(file, each.after, from, { dir: fileAt(dirs, PUBLIC_FILES), bytes })
+      } else if (from && existsSync(from) && saidOfFile(readFileSync(from)) === each.after)
+        renameSync(from, file)
+      else {
+        const mode = existsSync(file) ? statSync(file).mode & 0o777 : undefined
+        writeFileAtomic(file, bytesOf(each.after), mode)
+      }
+      await done(each)
     }
+  tidy()
 }
 
 /** The schema store given each definition that changed, where it still has the one from before. */
@@ -196,14 +270,21 @@ async function putInStore(store: SchemaStore, files: readonly FileChange[]): Pro
 export interface MainFilesHost {
   dirs: () => FilesDirs
   store?: SchemaStore | undefined
+  /** Where the bytes of public files are kept: without it, one not in place waits for a server. */
+  bytes?: PublicBytesFor
   /** Sends the whole folder to the store, as the server that made the change does. */
   sendAll?(): Promise<void>
 }
 
 /** What any server, or a command, can do: the files, the folders and the store. */
-export const filesHands = ({ dirs, store, sendAll }: MainFilesHost): WorkHands<MainFiles> => ({
+export const filesHands = ({
+  dirs,
+  store,
+  bytes,
+  sendAll,
+}: MainFilesHost): WorkHands<MainFiles> => ({
   steps: {
-    files: (work) => putFiles(dirs(), work),
+    files: (work) => putFiles(dirs(), work, bytes),
     async emptied(work) {
       for (const key of work.emptied ?? []) {
         const folder = fileAt(dirs(), key)
@@ -221,6 +302,8 @@ export interface AfterFilesHost {
   db: Db
   nodeId: string
   settingsPublished?(): void
+  /** Lists this server's public files again. */
+  publicChanged?(): void
   /** Brings this server to the templates as they are now, answering what they are at. */
   takeViews?(): Promise<string | undefined>
   restartPending(reason: string): void
@@ -235,6 +318,14 @@ export const afterFilesHands = (host: AfterFilesHost): WorkHands<MainFiles> => (
     },
     async restart(work) {
       for (const reason of restartReasonsOf(work)) host.restartPending(reason)
+    },
+    // Every server lists its public files again, this one before it answers.
+    async public(_work, { recovered }) {
+      host.publicChanged?.()
+      await appendCacheInstruction(host.db, {
+        kind: 'public-files',
+        by: `${host.nodeId}:${recovered ? 'recovered' : 'merge'}`,
+      })
     },
     // This server's views before it answers, then every other's. It hears of it too, for what else
     // it keeps of the site's files.

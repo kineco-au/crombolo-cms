@@ -8,6 +8,7 @@ import { CliError } from '../errors.ts'
 import { chooseSite } from '../profiles/choose.ts'
 import { expandHome, isFolder, readProfiles } from '../profiles/profiles-file.ts'
 import { problemOf } from '../remote/client.ts'
+import { sendPublicFiles } from './change-public-files.ts'
 import { notStagedNow } from './not-staged-now.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
@@ -283,7 +284,7 @@ export async function level(
 export async function exchange(
   from: { site: WorkSite; key: string; name: string; revision?: number },
   to: { site: WorkSite; key?: string },
-  options: { check: boolean; editable: boolean },
+  options: { check: boolean; editable: boolean; io?: Pick<Io, 'say'> },
 ): Promise<{ status: number; body: Exchanged }> {
   const taken = await from.site.call('GET', `workspaces/${from.key}/change?linked=true`)
   if (!taken.ok) {
@@ -299,10 +300,18 @@ export async function exchange(
     site: namedTo(from.site, to.site),
     ...(to.key ? { to: to.key, revision: from.revision } : {}),
   }
+  const bytes = new Uint8Array(await taken.arrayBuffer())
+  await sendPublicFiles(
+    options.io ?? { say: () => {} },
+    { site: from.site, workspace: from.key },
+    to.site,
+    bytes,
+    options,
+  )
   const answered = await to.site.call(
     'PUT',
     `changes?${options.check ? 'check=true' : 'stage=true'}${options.editable ? '&editable=true' : ''}&link=${encodeURIComponent(JSON.stringify(link))}`,
-    new Uint8Array(await taken.arrayBuffer()),
+    bytes,
     {
       'content-type': 'application/gzip',
       'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',

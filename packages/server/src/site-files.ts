@@ -23,6 +23,7 @@ import {
 import { fileClass } from './adapters/change-recording.ts'
 import { databaseFilesNow, databaseFileText } from './database-files.ts'
 import { isMainOnlyKey } from './definition-tree.ts'
+import { filesWaiting } from './main-files.ts'
 import { versionAlone } from './mains-version.ts'
 import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
@@ -190,7 +191,7 @@ async function reconcileLocked(
   source: SiteFileSource,
   how: { run?: string; by: string; start?: boolean },
 ): Promise<Reconciled> {
-  if (source.heldBack?.()) return { taken: false, differences: [] }
+  if (source.heldBack?.() || (await filesWaiting(db))) return { taken: false, differences: [] }
   // Read before the transaction: the files and the dictionary are read on the site's own connection.
   const now = await siteFilesNow(source, db)
   return db.transaction(async (tx) => {

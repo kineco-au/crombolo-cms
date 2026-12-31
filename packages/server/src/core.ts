@@ -178,6 +178,8 @@ import {
 } from './owner-jobs.ts'
 import { createPersonPictures } from './person-pictures.ts'
 import { removeUnsavedMedia } from './placed-media.ts'
+import { endPrepared } from './prepared-files.ts'
+import { publicBytesFor } from './public-bytes.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
@@ -638,10 +640,19 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     )
   if (owns) {
-    const files = filesHands({ dirs: () => config, store: config.schemaStore })
+    const files = filesHands({
+      dirs: () => config,
+      store: config.schemaStore,
+      bytes: publicBytesFor(db, config),
+    })
     // One that is starting reads the site's code, and the settings that code imports, as they are now.
     journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
     await finishWork()
+    await endPrepared(db, config).catch((error: unknown) =>
+      logger('publish').error('Files of a stopped publish could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
   }
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
@@ -1014,6 +1025,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     backOfficeUrl: backOfficeUrl(config),
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
     takeViews: () => snapshots.refresh(),
+    publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
@@ -1873,6 +1885,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       db,
       nodeId: schema.nodeId,
       takeViews: () => snapshots.refresh(),
+      publicChanged: () => hooks.onSiteFiles?.('public'),
       settingsPublished: () => hooks.onSearchSettingsChanged?.(),
       restartPending: (reason) => markRestartPending(config.siteDir, reason),
     })

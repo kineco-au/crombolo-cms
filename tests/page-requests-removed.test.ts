@@ -23,11 +23,11 @@ import {
   pageRequestsOpen,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publicBlobsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceRepository,
@@ -164,7 +164,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        serverPlaceMigration.to,
+        publicBlobsMigration.to,
       ],
     )
     return { db, requests, page, part, step }

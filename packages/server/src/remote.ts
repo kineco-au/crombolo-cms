@@ -73,6 +73,7 @@ import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
 import { ANALYTICS, type AnalyticsHost } from './analytics.ts'
+import { askedBySignedIn } from './answer-limits.ts'
 import type { Approvals } from './approvals.ts'
 import { workflowsSwitchFor } from './approvals-api.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
@@ -217,6 +218,7 @@ import {
   TRANSLATION_SERVICE,
 } from './translation-routes.ts'
 import { LIBRARY_RECYCLE_BIN } from './undo.ts'
+import { takesUpTo } from './upload-limit.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
@@ -1478,6 +1480,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The bundle is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)
@@ -2216,6 +2219,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The file is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)
@@ -2472,6 +2476,7 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(413, {
           code: 'too-large',
           title: 'The file is larger than this remote takes',
+          detail: takesUpTo(settings.maxUploadBytes),
         })
       }
       if (!received)
@@ -2964,6 +2969,7 @@ export function createRemote(options: RemoteOptions): Remote {
       // A CI token is good here and nowhere else; a person's is the back office's own.
       const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
       askFor(principal)
+      if (principal) askedBySignedIn()
       if (!principal)
         return problem(401, {
           code: 'sign-in-required',

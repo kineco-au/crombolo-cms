@@ -1,8 +1,11 @@
 /** Named points where a test may stop a server or make it wait. On a real site they do nothing. */
 export type StopPoint =
-  /** A publish, or an undo, has written its files and its rows, and hasn't committed. */
+  /** A publish, or an undo, has written its rows, its files under other names, and hasn't committed. */
   | 'publish:all-written'
-  /** A publish has committed and nothing that follows it has run. */
+  /** Then has, with none of its files in place and its locks held; then one of them is. */
+  | 'publish:to-place'
+  | 'publish:file-renamed'
+  /** A publish has committed, its files are in place, and nothing else that follows it has run. */
   | 'publish:committed'
   /** One of a published workspace's held media files is live, and others may not be. */
   | 'publish:media-file-live'

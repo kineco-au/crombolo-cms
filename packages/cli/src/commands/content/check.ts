@@ -25,16 +25,17 @@ export default class ContentCheck extends BaseCommand {
   static override summary =
     'look for damage in what the site stores, and repair what has one answer'
   static override description = [
-    'Reads the pages, media, Library and types, and lists what doesn’t agree with itself, each with what is wrong and what to do: something whose parent is gone, whose place in the tree is wrong or that no list shows; something marked as published with nothing to show; text kept under a key its field no longer has; a deleted type still in use; a field or a sign-in page naming what is gone; a media item whose file isn’t in the store; and a workspace holding a change to something that is nowhere.',
+    'Reads the pages, media, Library and types, and lists what doesn’t agree with itself, each with what is wrong and what to do: something whose parent is gone, whose place in the tree is wrong or that no list shows; two items at one place in the order; something marked as published with nothing to show; text kept under a key its field no longer has; a deleted type still in use; a field or a sign-in page naming what is gone; a media item whose file isn’t in the store; and a workspace holding a change to something that is nowhere.',
     'It also lists each page and Library item whose blocks its next save would refuse, with every problem’s path into its value: too few or too many, a type not offered there, a field left empty or not matching its pattern. Those keep showing until they are saved.',
     'Exits 20 (problems_found) when there is anything. It changes nothing without --repair, and people can go on working while it reads.',
-    '--repair shows what it would change, asks, takes a backup and changes that. `place` puts an item and what is below it where its parent is; `recycle-bin` marks what is in the recycle bin as deleted, and what isn’t as not. Then it checks again. Only an administrator may.',
+    '--repair shows what it would change, asks, takes a backup and changes that. `place` puts an item and what is below it where its parent is; `recycle-bin` marks what is in the recycle bin as deleted, and what isn’t as not; `order` gives each item its own place where two share one, in the order they are shown now. Then it checks again. Only an administrator may.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> content check',
     '<%= config.bin %> content check -o json',
     '<%= config.bin %> content check --repair place --dry-run',
     '<%= config.bin %> content check --repair recycle-bin',
+    '<%= config.bin %> content check --repair order',
   ]
   static override flags = {
     repair: Flags.string({ summary: 'put this kind of damage right', options: [...REPAIRS] }),
@@ -81,6 +82,12 @@ export default class ContentCheck extends BaseCommand {
               type: 'string',
               nullable: true,
               description: 'the --repair that puts it right',
+            },
+            {
+              name: 'sharing',
+              type: 'array',
+              description: 'only with the kind same-place: the items at one place',
+              items: ITEM,
             },
           ],
         },

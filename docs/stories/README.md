@@ -297,7 +297,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1092` | What pages, media and the Library do differently is listed (0.119.0) | should | S | backlog | 1119 |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | in progress | 1096 |
-| `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
+| `1098` | A publish writes its files after it commits (0.118.0) | must | M | in progress | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
@@ -396,7 +396,6 @@ it.
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
-| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
@@ -412,14 +411,11 @@ it.
 | `1232` | Who may see a page is kept with the page (0.119.0) | should | L | backlog | 1088, 1119, 1123 |
 | `1233` | Hostnames are set in one place, for the whole site (0.119.0) | should | M | backlog | 946 |
 | `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
-| `1241` | Public files are changed in the back office (0.119.0) | could | M | backlog | 1221 |
+| `1241` | Public files are changed in the back office (0.119.0) | could | M | ready | 1221 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
-| `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
-| `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
-| `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
-| `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
+| `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -454,7 +450,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
-| `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 
