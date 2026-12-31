@@ -6579,8 +6579,10 @@ export class DocumentRepository {
 
   /** What is below a page here, by its parent: what a copy of its branch takes, and is asked about. */
   async #belowHere(top: NodeRow): Promise<Map<number, Array<NodeRow & { place: NodePlace }>>> {
+    // Where this place has it: Main may have binned since what a workspace moved.
+    const binned = (await nodePlaces(this.#db, [top], this.#workspace)).get(top.id)?.trashed
     const found = (await pagesBelow(this.#db, top.key, this.#workspace, this.objectType)).filter(
-      ({ trashed }) => trashed === top.trashed,
+      ({ trashed }) => trashed === binned,
     )
     const places = await this.placesOf(found.map(({ node }) => node))
     return childrenByParent(
@@ -6645,7 +6647,7 @@ export class DocumentRepository {
       branch.set(page.key, { page, below })
       const items = id === undefined ? undefined : inside.get(id)
       if (id === undefined || !items) return
-      const placed = await this.placedChildren(page.key, { inBin: top?.trashed })
+      const placed = await this.placedChildren(page.key, { inBin: true })
       for (const child of inPlacedOrder(items, placed, id)) {
         const loaded = await this.#load(child)
         if (!loaded) continue

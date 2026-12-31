@@ -20,6 +20,7 @@ It went wrong the other way too: a page the workspace had moved into the branch 
 ## Implementation
 
 - **One reading** (`#belowHere`, `packages/data/src/repositories/documents.ts`): what is below a page, by its parent, from `pagesBelow` and where the workspace has each. `placesToCopy`, which the check asks, and the copy itself both use it. A page whose move is lost, as Main has deleted what it was moved into, stands where Main has it (`1247`), and is copied and asked about there.
+- **Where the workspace has the page being copied** decides too, not where Main has it. Main may have binned, since, what the workspace had moved elsewhere. The check then asked about nothing below it, while the copy took it all; both ask and take now. The ten minutes of random sequences found this: the first shape of this mend had the copy leave those pages out.
 - **The order** is the workspace's too: a branch it had put in another order was copied in Main's.
 - **What is decided** is two pure functions, `childrenByParent` and `inPlacedOrder` (`packages/data/src/repositories/branch-here.ts`).
 - **A page moved in** from where the copier may not read is asked about, as it was before, and the copy is refused with a count and no names. Whoever may read it gets it in the copy.
@@ -42,5 +43,6 @@ It went wrong the other way too: a page the workspace had moved into the branch 
 - [x] A copy in Main, and in a workspace that moved nothing, is as it was: `tests/content-tree.test.ts` and the same file, both passing before as well.
 - [x] What is decided is pure, with tables of cases: `tests/branch-here.test.ts`.
 - [x] The pairs and sequences of `938` passed over a copy of what a page had been moved out of. They do it now, and one sequence is kept. The random sequences run each night (`1033`) are wider by that: a copy is no longer passed over once the workspace has moved something, so a seed does other steps than before.
-- [x] The same tests pass on Postgres.
+- [x] It holds whatever Main has done since with the page the workspace moved: binned it, moved it, restored it elsewhere, or moved or binned what was below it; and once Main has deleted it for good the copy is refused: the same file. Binned in Main, an editor's copy held a page they may not open, before. Two sequences are kept.
+- [ ] The same tests pass on Postgres.
 - [x] No new `crombolo` command, and none changed. The release notes have it under `### Security`.
