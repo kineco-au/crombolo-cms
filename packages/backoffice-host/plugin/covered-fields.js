@@ -13,8 +13,11 @@ const passes = ({ key, ctrlKey, metaKey }) =>
   /^F\d+$/.test(key) ||
   ((ctrlKey || metaKey) && !['v', 'x', 'z', 'y', 'Enter'].includes(key))
 
+/** The client's property marks its editor `readonly`, and covers one whose manifest has no such state. */
 const isCovered = (el) =>
-  el.localName === 'umb-property' && Boolean(el.shadowRoot?.querySelector('#overlay'))
+  el.manifest?.type === 'propertyEditorUi' &&
+  !el.manifest.meta?.supportsReadOnly &&
+  el.hasAttribute('readonly')
 
 /** Whether an event would change a field that is only covered. Pure. */
 export const heldFromTyping = (event) =>
