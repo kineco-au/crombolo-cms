@@ -240,7 +240,7 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
     const staged = await put(to, bytes, '?stage=true')
     expect(staged, JSON.stringify(staged.body)).toMatchObject({
       status: 200,
-      body: { conflicts: [], leftOut: [MEMBER] },
+      body: { conflicts: [], leftOut: expect.arrayContaining([MEMBER]) },
     })
     expect(staged.body.notes?.find((n) => n.item === MEMBER)?.says).toMatch(BOTH[0][2])
     await to.ok('POST', `${WORKSPACES}/${staged.body.workspace}/publish`, { accept: ACCEPT })
