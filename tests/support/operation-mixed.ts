@@ -20,11 +20,12 @@ import {
   CONFIG,
   changesOf,
   closeChanges,
+  importReverted,
   picture,
   reverted,
   savedStart,
-  undoPublished,
   type Written,
+  waitingPublished,
   waitingUndo,
   writesOf,
 } from './operation-site.ts'
@@ -546,7 +547,7 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
 
 /** Asks to undo a change of Main's; an import of files is undone at once, as `crombolo site revert` does. */
 export const undoneIn = (s: OperationsSite, change: string) =>
-  reverted({ ...s, imports: IMPORTS.get(s) ?? new Set() }, change)
+  IMPORTS.get(s)?.has(change) ? importReverted(s, change) : reverted(s, change)
 
 /** The imports made of each site, which are undone by a command of their own. */
 const IMPORTS = new WeakMap<OperationsSite, Set<string>>()
@@ -924,7 +925,7 @@ export async function playedMixed(
       const waits = undos.get(undoes)
       if (!waits) return void said.push(`${says}: no undo of it waits`)
       undos.delete(undoes)
-      const [answer, changes] = await inMain(() => undoPublished(s, waits.change))
+      const [answer, changes] = await inMain(() => waitingPublished(s, waits.change))
       if (!(await tell(`${place}, publish the undo`, answer)))
         return void (await (await s.send('DELETE', `${WORKSPACES}/${waits.change}`)).text())
       done.set(id, { changes })

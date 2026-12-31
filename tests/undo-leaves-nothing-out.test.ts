@@ -199,7 +199,8 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
       await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
       return [page, below] as const
     })
-    await undone(await newest())
+    // It is there already, so there is nothing for an undo to publish.
+    await s.refused('left to undo', 'POST', `${CHANGES}/${await newest()}/revert`, {})
     expect(await where(page)).toBe('bin')
     expect(await where(below)).toBe(page)
   })

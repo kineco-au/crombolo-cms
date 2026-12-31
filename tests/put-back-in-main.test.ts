@@ -36,7 +36,7 @@ interface Listed {
   key: string
   kind: string
   madeBy: { name: string } | string | null
-  closedAt: string | null
+  state: string
 }
 
 const acting = (s: SequenceSite, tree: Tree) => {
@@ -127,12 +127,14 @@ const acting = (s: SequenceSite, tree: Tree) => {
     async apply(change: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }) {
       const answer = await remote('changes?accept=page-deleted', { method: 'PUT', ...change })
       expect(answer.status, await answer.clone().text()).toBe(200)
+      const { workspace } = (await answer.json()) as { workspace: string }
+      await publishedAsMade(s.h, workspace)
     },
   }
 }
 
 async function inMain(tree: Tree, act: (t: ReturnType<typeof acting>) => Promise<void>) {
-  const s = await sequenceSite(tree)
+  const s = await sequenceSite(tree, {}, undefined, true)
   try {
     await act(acting(s, tree))
     await expectUndamaged(s.h)
@@ -162,7 +164,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           const change = await changeOf(async () => {
             copied = await copy(name, 'target')
           })
-          expect(change.announced).toEqual([])
+          expect(change.announced).toEqual(['publish'])
           const now = await state()
           const made = [copied, ...below(now, copied)]
           expect(made.length).toBe(1 + below(was, key(name)).length)
@@ -205,8 +207,8 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
               tree === 'media' ? {} : undefined,
             ),
           )
-          // Media has no draft: what is put back is live at once.
-          expect(change.announced).toEqual(tree === 'media' ? ['publish'] : [])
+          // It is a workspace's, so what it puts back is live once that is published.
+          expect(change.announced).toEqual(['publish'])
           expect((await state()).get(key(name))?.name).toBe('First')
           expect(await undo(change.id)).toBe('')
           expect((await state()).get(key(name))?.name).toBe('Second')
@@ -239,7 +241,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           const binned = await state()
           const change = await changeOf(() => restore(name, from))
           const restored = await state()
-          expect(change.closedAt).toBeTruthy()
+          expect(change.state).toBe('published')
           expect(change.announced).toEqual(['move'])
           expect((await state()).get(key(name))?.parent).toBe(key(from))
           expect(await undo(change.id)).toBe('')
@@ -250,8 +252,8 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }))
 
       test(`${tree}: ${name} is restored on the site that takes the change`, async () => {
-        const here = acting(await sequenceSite(tree, REMOTE), tree)
-        const there = acting(await sequenceSite(tree, REMOTE), tree)
+        const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+        const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
         try {
           const gone = await here.binned(name)
           // Media binned by hand is in no change (docs/changes.md).
@@ -273,8 +275,8 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
 
       if (tree !== 'pages')
         test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, async () => {
-          const here = acting(await sequenceSite(tree, REMOTE), tree)
-          const there = acting(await sequenceSite(tree, REMOTE), tree)
+          const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+          const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
           try {
             await here.bin(name)
             await there.bin(name)

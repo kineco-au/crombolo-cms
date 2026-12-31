@@ -515,7 +515,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     expect(await s.inFolder(shelf)).toEqual([box])
   })
 
-  test('one restored by hand since is in the way, and an editor may undo it', async () => {
+  test('one restored by hand since is in the way, and an administrator alone may undo it', async () => {
     const s = await library()
     const { box, winter } = await s.stocked()
     await s.binFolder(box)
@@ -523,7 +523,11 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     await s.restoreFolder(box)
     expect((await s.undo(made?.id)).status).toBe(409)
     await s.binFolder(box)
-    await undone(s.people.editor, (await s.changes())[0]?.id as string)
+    const [again] = await s.changes()
+    // Library folders are Main's: no workspace holds the undo, so it is done at once.
+    expect((await s.undo(again?.id, s.people.editor)).status).toBe(409)
+    expect((await s.stands(winter))[0]).toBe('bin')
+    await undone(s.admin, again?.id as string)
     expect((await s.stands(winter))[0]).toBe('out')
   })
 })

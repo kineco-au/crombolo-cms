@@ -18,7 +18,7 @@ const ON: Record<
 > = {
   pages: ['Item', 'document', 'Above'],
   media: ['Item', 'media', 'Above'],
-  library: ['Deep', 'element', 'Newer'],
+  library: ['Deep', 'element', 'Members'],
 }
 const PUBLISHED = 'Main, undo step 2: published: done'
 

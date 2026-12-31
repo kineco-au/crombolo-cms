@@ -40,7 +40,7 @@ import {
   sequenceSite,
   TREES,
   type Tree,
-  undoPublished,
+  waitingPublished,
   waitingUndo,
   writesOf,
 } from './operation-site.ts'
@@ -535,7 +535,7 @@ export async function played(
       const text = await undone.text()
       if (!undone.ok) shared.faults.push(...breaks('refused', [`undoing it was refused: ${text}`]))
       if (!waits) continue
-      const live = await undoPublished(s, waits)
+      const live = await waitingPublished(s, waits)
       if (!live.ok)
         shared.faults.push(
           ...breaks('refused', [`publishing its undo was refused: ${await live.text()}`]),

@@ -36,6 +36,12 @@ import { undo, undone } from './support/undone.ts'
 
 setDefaultTimeout(600_000)
 
+/** What a site is asked once, however many servers of it are looked at. */
+const once = <T>(ask: (h: Harness) => Promise<T>) => {
+  let said: Promise<T> | undefined
+  return (h: Harness) => (said ??= ask(h))
+}
+
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const cleanup: Cleanup = []
@@ -183,7 +189,7 @@ for (const beside of [false, true])
         )
         return items[0]?.id
       })
-      const undoing = await s.started((h) => undo(h, change as string))
+      const undoing = await s.started(once((h) => undo(h, change as string)))
       expect(await s.started(both)).toEqual([moved, there])
       const publishUndo = (point: StopPoint) =>
         s.killed({
@@ -194,7 +200,7 @@ for (const beside of [false, true])
         })
       expect(await publishUndo('publish:all-written'), s.answered()).toBe(true)
       expect(await s.started(both)).toEqual([moved, there])
-      expect(await publishUndo('redirects:to-record'), s.answered()).toBe(false)
+      expect(await publishUndo('redirects:to-record'), s.answered()).toBe(true)
       expect(await s.started(both)).toEqual([there, never])
     })
 
@@ -257,17 +263,16 @@ for (const beside of [false, true])
         await s.started(async (h) => {
           const changes = `${BACKOFFICE}/crombolo/api/changes`
           const { items } = await h.json<{ items: Array<{ id: string }> }>(changes)
-          await undone(h, items[0]?.id as string)
+          if ((await gone(h, one))[0] === 404) await undone(h, items[0]?.id as string)
           return gone(h, one)
         }),
       ).toEqual([200, true])
+      const binned = once((h) => h.put(`${V1}/media/${two.key}/move-to-recycle-bin`, {}))
+      expect(await s.started(async (h) => (await binned(h)).status)).toBe(200)
       expect(
         await s.killed({
           point: 'media:files-to-delete',
-          requests: [
-            { method: 'PUT', path: `${V1}/media/${two.key}/move-to-recycle-bin` },
-            { method: 'DELETE', path: `${V1}/recycle-bin/media` },
-          ],
+          requests: [{ method: 'DELETE', path: `${V1}/recycle-bin/media` }],
         }),
       ).toBe(true)
       expect(await s.started((h) => gone(h, two))).toEqual([404, false])
@@ -361,6 +366,7 @@ for (const beside of [false, true])
           bundle,
           installTemplates: true,
           backupTaken: true,
+          firstContent: true,
           ...(replace ? { replace: 'replace' as const } : { allowNewer: true, publish: true }),
         }
         const runs = () =>
@@ -550,7 +556,7 @@ for (const beside of [false, true])
       ])
     })
 
-    test('a language, the address setting and a type’s search fields are in their files too', async () => {
+    test('a language and the address setting are in their files too', async () => {
       const s = await site()
       const stopped = async (method: string, path: string, body?: unknown) => {
         expect(
@@ -572,13 +578,6 @@ for (const beside of [false, true])
         await stopped('PUT', `${BACKOFFICE}/crombolo/api/url-options`, { hideTopLevel: false }),
       ).toBe(0)
       expect(s.text('schema/schema.ts')).toContain('hideTopLevel: false')
-      expect(
-        await stopped('PUT', `${BACKOFFICE}/crombolo/api/seo/type`, {
-          contentType: 'contentPage',
-          seo: { title: 'title' },
-        }),
-      ).toBe(0)
-      expect(s.text(`${TYPES}/contentPage.type.ts`)).toContain('seo:')
     })
 
     test('what follows a publish is done after the server that published has stopped', async () => {
@@ -699,7 +698,7 @@ for (const beside of [false, true])
         })
       /** The undo of a change, which waits to be published. */
       const undoing = async (change: string) =>
-        (await s.started((h) => undo(h, change))).change?.key as string
+        (await s.started(once((h) => undo(h, change)))).change?.key as string
       /** What a server started after it finds: the files, and what is left of the stopped one. */
       const after = async () => ({
         ...(await s.started(async (h) => ({

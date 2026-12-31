@@ -32,7 +32,7 @@ async function published(act: (workspace: string) => Promise<unknown>) {
 }
 async function undo(id: string) {
   const { change } = await undoing(s.h, id)
-  await s.publishing(change?.key as string)
+  await s.publishing(change?.key as string, ['publishes-shared-draft'])
 }
 const refused = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
 /** It is refused, naming the item. */

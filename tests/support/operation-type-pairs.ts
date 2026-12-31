@@ -17,7 +17,7 @@ import {
   closeChanges,
   reverted,
   savedStart,
-  undoPublished,
+  waitingPublished,
   waitingUndo,
 } from './operation-site.ts'
 import { expectUndamaged } from './undamaged.ts'
@@ -634,7 +634,7 @@ async function undonePublished(t: TypeSite, change: string, main: Lines, says: s
     'quiet',
     differ(main, await linesOf(t)).map((l) => `Main, before the undo is published: ${l}`),
   )
-  const published = await undoPublished(t.s, waits)
+  const published = await waitingPublished(t.s, waits)
   if (!published.ok) await (await t.s.send('DELETE', `${WORKSPACES}/${waits}`)).text()
   return published
 }
@@ -839,6 +839,9 @@ async function publishUndone(t: TypeSite, before: Lines, had: readonly string[])
   const reason = await refusedOr(t, answer, now)
   await closeChanges(t.s)
   t.steps.push(`publish the undo: ${reason === undefined ? 'done' : `refused: ${reason}`}`)
+  const none =
+    /^Nothing it changed is left to undo/.test(reason ?? '') && differ(before, now).length === 0
+  if (none) return
   if (reason !== undefined) flag(t, 'refused', [`undoing the publish was refused: ${reason}`])
   else flag(t, 'undone', differ(before, await linesOf(t)))
 }

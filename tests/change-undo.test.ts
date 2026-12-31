@@ -631,7 +631,10 @@ describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
     const { s, home, made, publishes, undoneBy, asItWas } = await undoing()
     const [other, lesser] = [await s.person('other', CODE), await s.person('nocode')]
     const refused = await publishes(lesser)
-    expect([refused.status, await refused.text()]).toEqual([404, ''])
+    expect([refused.status, await refused.json()]).toEqual([
+      404,
+      { message: 'There is no such workspace.' },
+    ])
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     expect(await undoneBy()).toBeUndefined()
     const id = await s.publish(other, made)

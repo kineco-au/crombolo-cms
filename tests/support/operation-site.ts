@@ -97,8 +97,6 @@ export type SequenceSite = OperationsSite & {
   binnedAt: Map<string, number>
   /** What was deleted from the bin, as it was then. */
   goneAs: Map<string, Item>
-  /** The imports made, which are undone by a command of their own. */
-  imports: Set<string>
   /** What was asked of it to make what it begins with. */
   beganWith: readonly Written[]
   /** The Library folder a workspace's import goes into, once it is published. */
@@ -125,6 +123,8 @@ export function writesOf(s: OperationsSite): Written[] {
     const method = (init.method ?? 'GET').toUpperCase()
     if (method === 'GET' || !answer.ok || new Headers(init.headers).has('crombolo-workspace'))
       return answer
+    // What is done to a change that waits is no write to Main, and a second site has no such change.
+    if (path.startsWith(`${WORKSPACES}/`)) return answer
     const made = answer.headers.get('umb-generated-resource')
     out.push({
       method,
@@ -420,10 +420,12 @@ export async function sequenceSite(
   tree: Tree,
   more: Record<string, unknown> = {},
   dialect?: DialectName,
+  /** Each change asked of Main is a workspace's that is published, and not written there. */
+  published = false,
 ): Promise<SequenceSite> {
   const { saved, more: start } = await startOf(tree, dialect)
   const s = await operationsSite({
-    writesMain: '1124',
+    ...(published ? {} : { writesMain: '1124' }),
     from: saved,
     config: { ...CONFIG, ...more },
     ...(dialect ? { dialect } : {}),
@@ -432,7 +434,6 @@ export async function sequenceSite(
     ...start.labels,
     ...start.brought.map(({ key, name }) => [key, name] as const),
   ])
-  const imports = new Set<string>()
   const administrator = async () => {
     const { id } = await s.read<{ id: string }>('/user/current')
     return { ...someone({ id }), isAdmin: true }
@@ -457,45 +458,44 @@ export async function sequenceSite(
     binnedFrom: new Map(),
     binnedAt: new Map(),
     goneAs: new Map(),
-    imports,
     beganWith: start.writes,
     brings: () => start.brought,
     async importInto(kind, key, workspace) {
       const { db, config } = s.h.server
-      // Staged in a workspace, as an import is where Main takes changes only from one.
-      const only = { mainWorkspaceOnly: workspace !== undefined }
-      const was = { mainWorkspaceOnly: config.mainWorkspaceOnly }
-      Object.assign(config, only)
       const result = await installBundleContent(db, config, {
         bundle: start.bundle,
         under: key,
         backupTaken: true,
         by: 'Administrator',
         mayOpen: async () => true,
-        ...(workspace
-          ? { stage: s.h.server.importStaging.stager(await administrator(), { editable: true }) }
-          : {}),
+        stage: s.h.server.importStaging.stager(
+          await administrator(),
+          workspace ? { editable: true } : {},
+        ),
+      }).catch((error: Error) => {
+        // What it goes into is gone: the command says so and stops.
+        if (!/no node with that key here|isn’t here\./.test(error.message)) throw error
+        return error.message
       })
-        .catch((error: Error) => {
-          // What it goes into is gone: the command says so and stops.
-          if (!/no node with that key here|isn’t here\./.test(error.message)) throw error
-          return error.message
-        })
-        .finally(() => Object.assign(config, was))
       if (typeof result === 'string')
         return { answer: Response.json({ message: result }, { status: 409 }) }
       s.h.server.cache.invalidate()
       const staged = result.staged?.workspace?.key
-      if (staged && kind === 'folder') site.staged = key
+      if (staged && workspace && kind === 'folder') site.staged = key
       const said = [
         ...result.problems,
         ...result.check.outstanding.map((f) => f.message),
         ...result.publishFailures.map((f) => JSON.stringify(f)),
         ...(result.notes ?? []),
       ]
-      if (result.runId) imports.add(result.runId)
       // With nothing said it is all here already, so there was nothing to do.
-      const done = result.runId !== undefined || staged !== undefined || said.length === 0
+      const done = staged !== undefined || said.length === 0
+      if (staged && !workspace) {
+        // Of Main it makes a change that waits (story 1119), which is published at once.
+        const answer = await waitingPublished(s, staged)
+        if (!answer.ok) await (await s.send('DELETE', `${WORKSPACES}/${staged}`)).text()
+        return { answer, ...(answer.ok ? { made: start.brought[0]?.key } : {}) }
+      }
       return {
         answer: Response.json(
           { message: said.join(' '), ...(staged ? { workspace: staged } : {}) },
@@ -520,8 +520,11 @@ export async function waitingUndo(undone: Response): Promise<string | undefined>
   return ((await undone.clone().json()) as { change?: { key: string } }).change?.key
 }
 
-/** Publishes the change an undo made, going ahead with all it asks about. */
-export async function undoPublished(s: OperationsSite, change: string): Promise<Response> {
+/**
+ * Publishes a change that waits, going ahead with all it asks about. Where it and Main changed the
+ * same thing it is made a workspace first, as only one of those can be answered in.
+ */
+export async function waitingPublished(s: OperationsSite, change: string): Promise<Response> {
   const at = `${WORKSPACES}/${change}`
   type Asked = {
     findings: Array<{ id: string }>
@@ -530,6 +533,7 @@ export async function undoPublished(s: OperationsSite, change: string): Promise<
   }
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Asked
   let plan = await view()
+  if (plan.conflicts.length > 0) await (await s.send('POST', `${at}/editable`)).text()
   for (const { key, field } of plan.conflicts)
     await (
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } })
@@ -543,15 +547,12 @@ export async function undoPublished(s: OperationsSite, change: string): Promise<
   return s.send('POST', `${at}/publish`, { accept })
 }
 
-/**
- * Asks to undo a change of Main's, which makes a change that waits (story 1119); an import is undone
- * at once, as `crombolo site revert` does.
- */
-export async function reverted(
-  s: OperationsSite & { imports?: Set<string> },
-  change: string,
-): Promise<Response> {
-  if (!s.imports?.has(change)) return s.send('POST', `${CHANGES}/${change}/revert`, {})
+/** Asks to undo a change of Main's, which makes a change that waits (story 1119). */
+export const reverted = (s: OperationsSite, change: string): Promise<Response> =>
+  s.send('POST', `${CHANGES}/${change}/revert`, {})
+
+/** Undoes an import of a site's first content at once, as `crombolo site revert` does. */
+export async function importReverted(s: OperationsSite, change: string): Promise<Response> {
   const { config } = s.h.server
   const { nodeId, backOfficePath } = config
   // A file changed since stays, as whoever undoes it may answer.

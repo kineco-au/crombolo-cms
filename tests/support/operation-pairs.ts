@@ -44,7 +44,7 @@ import {
   type SequenceSite,
   sequenceSite,
   type Tree,
-  undoPublished,
+  waitingPublished,
   waitingUndo,
 } from './operation-site.ts'
 import { type Untils, withUntil } from './operation-until.ts'
@@ -373,7 +373,7 @@ async function undoGoesLive(run: Run, { change }: Waiting, main: State): Promise
   run.faults.push(
     ...quiet(run.s.labels, 'Main, before the undo is published', main, await stateOf(run.s)),
   )
-  const answer = await undoPublished(run.s, change)
+  const answer = await waitingPublished(run.s, change)
   // Refused, it is left out of what comes after, as whoever asked for it would discard it.
   if (!answer.ok) await (await run.s.send('DELETE', `${run.s.workspaces}/${change}`)).text()
   return answer
@@ -505,6 +505,7 @@ export async function step(
         ? !(
             movedOn(undoes, now) ||
             AN_IMPORT.test(whole.reason) ||
+            (NOTHING_LEFT.test(whole.reason) && differs(labels, should, now).length === 0) ||
             (undoes.followed && LATER.test(whole.reason))
           )
         : differs(labels, should, now).length > 0 && !mayRefuse?.test(whole.reason)
@@ -541,6 +542,8 @@ export async function step(
   return finish()
 }
 
+/** Main has it so already: nothing would be in the change an undo makes. */
+const NOTHING_LEFT = /^Nothing it changed is left to undo/
 const AN_IMPORT = /crombolo site revert/
 /** An undo may wait for a later change of the same things. */
 const LATER =
@@ -710,7 +713,10 @@ export async function publish(run: Run, alone: boolean, second?: SequenceSite): 
   )
   faults.push(...back.faults)
   if (!back.done) {
-    if (back.faults.length === 0)
+    const none =
+      NOTHING_LEFT.test(back.reason) &&
+      differs(s.labels, putBack(main, after, after), after).length === 0
+    if (back.faults.length === 0 && !none)
       faults.push({ rule: 'refused', says: `undoing the publish was refused: ${back.reason}` })
     return
   }
