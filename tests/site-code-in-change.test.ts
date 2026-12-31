@@ -5,15 +5,16 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { RemotePermissions } from '@crombolo/core'
+import { UserGroupRepository } from '@crombolo/data'
 import { restartPending, siteStatus } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment } from './support/deploying-site.ts'
-import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 
 const CONFIG = (name: string) => `export default { siteName: '${name}' }\n`
 const ROUTE = `export default { path: '/api/hello', GET: () => new Response('hello') }\n`
 const WAITS = 'Its code takes effect once the site restarts.'
-const ONLY_ADMIN = 'Only an administrator publishes a change to the site’s own code or settings.'
 
 let site: DeployingSite
 const config = () => site.h.server.config as { runtimeInstalls: boolean; siteDir: string }
@@ -150,27 +151,87 @@ describe(`a site's own code in a change (${dialectUnderTest})`, () => {
   })
 })
 
-describe('who publishes a site’s own code', () => {
-  test('in a workspace, an administrator, whatever else somebody may do', async () => {
-    const made = await site.ok(await site.send('POST', site.workspaces, { name: 'By whom' }))
+describe('who changes a site’s own code', () => {
+  const NEEDS = 'needs "Install code on this site"'
+  /** What a group may do, its right to install code given or taken away. */
+  const installs = async (alias: string, may: boolean) => {
+    const groups = new UserGroupRepository(site.h.server.db)
+    const group = await groups.byAlias(alias)
+    if (!group) throw new Error(`no group ${alias}`)
+    const others = group.permissions.filter((p) => p !== RemotePermissions.InstallCode)
+    await groups.save({
+      ...group,
+      permissions: may ? [...others, RemotePermissions.InstallCode] : others,
+    })
+  }
+  const as = (person: Harness) => (method: string, path: string, body: unknown) =>
+    person.call(path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const opened = async (name: string, member: string) => {
+    const made = await site.ok(await site.send('POST', site.workspaces, { name }))
     const { key } = (await made.json()) as { key: string }
-    await site.ok(
-      await site.send('PUT', `${site.workspaces}/${key}/site-files`, {
-        path: 'crombolo.config.ts',
-        text: CONFIG('By whom'),
-      }),
-    )
+    await site.ok(await site.send('POST', `${site.workspaces}/${key}/members`, { userKey: member }))
+    return key
+  }
+
+  test('whoever may install code puts it in a workspace, publishes it and undoes it; nobody else', async () => {
     const editor = await signInAsGroup(site.h, 'editor')
     const { id } = await editor.json<{ id: string }>(`${V1}/user/current`)
-    await site.ok(await site.send('POST', `${site.workspaces}/${key}/members`, { userKey: id }))
-    const refused = await editor.call(`${site.workspaces}/${key}/publish`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    })
-    expect(refused.status).toBe(403)
-    expect(((await refused.json()) as { refusals: string[] }).refusals).toContain(ONLY_ADMIN)
-    const { status, says } = await site.publish(key)
-    expect(status, says).toBe(200)
+    const send = as(editor)
+    const key = await opened('By an editor', id)
+    const file = { path: 'routes/theirs.ts', text: ROUTE }
+    const carry = () => send('PUT', `${site.workspaces}/${key}/site-files`, file)
+    const publish = () => send('POST', `${site.workspaces}/${key}/publish`, {})
+
+    const noFile = await carry()
+    expect(noFile.status).toBe(403)
+    expect(await noFile.text()).toContain('Install code on this site')
+    await site.ok(await site.send('PUT', `${site.workspaces}/${key}/site-files`, file))
+    const noPublish = await publish()
+    expect(noPublish.status).toBe(403)
+    expect(((await noPublish.json()) as { refusals: string[] }).refusals.join()).toContain(NEEDS)
+
+    await installs('editor', true)
+    await site.ok(await carry())
+    const published = await publish()
+    const { changeId } = (await published.json()) as { changeId: string }
+    expect(published.status).toBe(200)
+    expect(site.text('routes/theirs.ts')).toBe(ROUTE)
+    const revert = () => send('POST', `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`, {})
+
+    await installs('editor', false)
+    const noUndo = await revert()
+    expect(noUndo.status).toBe(403)
+    expect(await noUndo.text()).toContain('Install code on this site')
+    await installs('editor', true)
+    const undone = await revert()
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(existsSync(join(site.root, 'routes', 'theirs.ts'))).toBe(false)
+    await installs('editor', false)
+  })
+
+  test('an administrator does without that right', async () => {
+    await installs('admin', false)
+    try {
+      const made = await site.ok(await site.send('POST', site.workspaces, { name: 'By admin' }))
+      const { key } = (await made.json()) as { key: string }
+      await site.ok(
+        await site.send('PUT', `${site.workspaces}/${key}/site-files`, {
+          path: 'crombolo.config.ts',
+          text: CONFIG('By admin'),
+        }),
+      )
+      const published = await site.send('POST', `${site.workspaces}/${key}/publish`, {})
+      const { changeId } = (await published.json()) as { changeId: string }
+      expect(published.status).toBe(200)
+      await site.ok(
+        await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${changeId}/revert`, {}),
+      )
+    } finally {
+      await installs('admin', true)
+    }
   })
 })

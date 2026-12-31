@@ -178,8 +178,6 @@ const FILE_CASES: Array<{
 ]
 
 const ADMIN_FILES = [
-  'site/crombolo.config.ts',
-  'site/routes/hello.ts',
   'schema/schema.ts',
   'schema/user-groups/editors.ts',
   // Story 657: in any casing, as a disk that ignores case would write it.
@@ -200,8 +198,18 @@ describe('a file a workspace carries asks what changing it directly does (story 
       }
     })
 
-  test('the site’s own code, settings file and user groups are an administrator’s', () => {
-    const all = person(Object.keys(SECTION_ALIASES))
+  test('the site’s own code is an administrator’s, or whoever’s may install code (story 1220)', () => {
+    const files = { 'site/crombolo.config.ts': 'x', 'site/routes/hello.ts': 'x' }
+    const every = Object.keys(SECTION_ALIASES)
+    expect(fileRefusals(person(every), files)).toEqual([
+      'Publishing a change to the site’s own code needs "Install code on this site".',
+    ])
+    expect(fileRefusals(person(['site'], [RemotePermissions.InstallCode]), files)).toEqual([])
+    expect(fileRefusals({ ...person(['site']), isAdmin: true }, files)).toEqual([])
+  })
+
+  test('the site’s settings file and user groups are an administrator’s', () => {
+    const all = person(Object.keys(SECTION_ALIASES), [RemotePermissions.InstallCode])
     for (const file of ADMIN_FILES) {
       expect(fileRefusals(all, { [file]: 'x' }), file).toHaveLength(1)
       expect(fileRefusals({ ...all, isAdmin: true }, { [file]: 'x' }), file).toEqual([])
