@@ -92,7 +92,7 @@ test('a workspace is requested, withdrawn, sent back and published', async ({
     (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
     { key: workspace, name: NAME },
   )
-  await maya.goto('/crombolo/section/content')
+  await maya.goto('/crombolo/section/content/changes')
   await settle(maya)
   await workspaceControl(maya, 'Request to publish').click()
   await expect(maya).toHaveURL(new RegExp(`workspace=${workspace}`))
