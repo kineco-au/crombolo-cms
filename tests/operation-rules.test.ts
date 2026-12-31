@@ -249,7 +249,7 @@ describe(`the rules of what is done one after another (${dialectUnderTest}, stor
   }
 })
 
-describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stories 1054 and 1056)`, () => {
+describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stories 1054, 1056 and 1246)`, () => {
   const on = { kind: 'document', inWorkspace: true } as const
   const said = () => run.faults.map(({ rule, says }) => `${rule}: ${says}`)
 
@@ -282,4 +282,48 @@ describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stor
     await step(run, { ...on, operation: 'undo', key: below })
     expect(said()).toContain('undone: Deep is in the bin')
   })
+
+  for (const { of, first, removed, publishes, fault } of [
+    {
+      of: 'in one taken down and moved',
+      first: [
+        ['unpublish', 'below'],
+        ['move', 'below'],
+      ],
+      removed: 'deep',
+      publishes: false,
+      fault: 'undone: Deep serves nothing, not “Deep: Deep”',
+    },
+    {
+      of: 'taken down in one that is',
+      first: [['unpublish', 'deep']],
+      removed: 'below',
+      publishes: true,
+      fault: 'undone: Deep serves “Deep: Deep”, not nothing',
+    },
+  ] as const)
+    for (const wrongly of [false, true])
+      test(`a page ${of} deleted is as it was once that is undone${wrongly ? ', and otherwise is a fault' : ''}`, async () => {
+        run.workspace = await s.opened()
+        const { deep } = s.keys
+        for (const [operation, name] of first)
+          await step(run, { ...on, operation, key: s.keys[name] })
+        const before = await stateOf(s, run.workspace)
+        await step(run, { ...on, operation: 'delete', key: s.keys[removed] })
+        if (wrongly)
+          harmed(
+            (method, path) => method === 'DELETE' && path.endsWith('/changes'),
+            async () =>
+              void (await s.ok(
+                'PUT',
+                `/document/${deep}/${publishes ? 'publish' : 'unpublish'}`,
+                publishes ? { publishSchedules: [{ culture: null }] } : { cultures: null },
+                run.workspace,
+              )),
+          )
+        await step(run, { ...on, operation: 'undo', key: s.keys[removed] })
+        expect(said()).toEqual(wrongly ? [fault] : [])
+        if (!wrongly)
+          expect((await stateOf(s, run.workspace)).get(deep)?.live).toEqual(before.get(deep)?.live)
+      })
 })

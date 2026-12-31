@@ -86,6 +86,10 @@ export type SequenceSite = OperationsSite & {
   movedThere: Set<string>
   /** What was set to go live there. */
   liveThere: Set<string>
+  /** What was taken down there by itself. */
+  downThere: Set<string>
+  /** What was moved out of the bin there: it and what is below it are drafts. */
+  outOfBinThere: Set<string>
   /** What each thing in the bin was in. */
   binnedFrom: Map<string, string | null>
   /** Its place among the others there. */
@@ -447,6 +451,8 @@ export async function sequenceSite(
     sortedThere: new Map(),
     movedThere: new Set(),
     liveThere: new Set(),
+    downThere: new Set(),
+    outOfBinThere: new Set(),
     binnedFrom: new Map(),
     binnedAt: new Map(),
     goneAs: new Map(),
