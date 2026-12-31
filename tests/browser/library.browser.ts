@@ -6,9 +6,19 @@
  * a type there only when it is an element type allowed in the Library, which
  * `apps/site`'s `quote.type.ts` is.
  */
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test, workspaceSwitch } from './fixtures.ts'
+import {
+  BLOCK_ONLY_ELEMENT_TYPE,
+  expect,
+  expectSavedIn,
+  goOnInNewWorkspace,
+  publishWorkspace,
+  signIn,
+  test,
+  workInMain,
+  workspaceSwitch,
+} from './fixtures.ts'
 
-test('Create offers the site element types, not just Folder, and one saves and publishes', async ({
+test('Create offers the site element types, not just Folder, and one is made in a workspace and published', async ({
   page,
 }) => {
   await signIn(page)
@@ -34,7 +44,9 @@ test('Create offers the site element types, not just Folder, and one saves and p
   // The option's own element, not the button inside it: the wrapper intercepts
   // pointer events, which is why the content suite clicks it the same way.
   await dialog.locator('uui-ref-node-document-type').filter({ hasText: 'Quote' }).click()
-  await expect(page.locator('#name-input input')).toBeVisible({ timeout: 10_000 })
+  // Main asks where it is to be made.
+  const workspace = await goOnInNewWorkspace(page)
+  await expect(page.locator('#name-input input')).toBeVisible({ timeout: 30_000 })
 
   const NAME = `Quote ${Math.random().toString(36).slice(2, 7)}`
   const name = page.locator('#name-input input')
@@ -48,10 +60,15 @@ test('Create offers the site element types, not just Folder, and one saves and p
     await expect(name).toHaveValue(NAME, { timeout: 500 })
     await expect(body).toHaveValue('Measure twice', { timeout: 500 })
   }).toPass({ timeout: 10_000 })
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Element.SaveAndPublish').click()
+  await page
+    .getByTestId('workspace-action:Crombolo.WorkspaceAction.Element.SaveInWorkspace')
+    .click()
+  await expectSavedIn(page, workspace.name)
 
-  await expect(page.locator('uui-toast-notification').filter({ hasText: /publish/i })).toBeVisible()
-  // It lands in the Library tree, which is the thing that was empty before.
+  // Published, it lands in Main's Library tree, which is the thing that was empty before.
+  await publishWorkspace(page, workspace)
+  await workInMain(page)
+  await page.reload()
   await expect(page.locator('umb-menu-item-tree-default').filter({ hasText: NAME })).toBeVisible()
 })
 

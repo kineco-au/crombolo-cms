@@ -487,7 +487,14 @@ export async function publishWorkspaces(
   io: Io,
   site: WorkSite,
   keys: string[],
-  flags: { 'dry-run'?: boolean; yes?: boolean; 'accept-lossy'?: string[]; settle?: string[] },
+  flags: {
+    'dry-run'?: boolean
+    yes?: boolean
+    'accept-lossy'?: string[]
+    settle?: string[]
+    /** Story 1117: when the pages it puts up are unpublished again; null for never. */
+    until?: Date | null | undefined
+  },
   /** Story 788: scheduled for then, rather than published now. */
   at?: Date,
   /** Story 790: the release they are in, published in place of them. */
@@ -500,6 +507,7 @@ export async function publishWorkspaces(
     rehearse,
     ...(release ? {} : { workspaces: keys }),
     ...(goesLiveAt ? { at: goesLiveAt } : {}),
+    ...(flags.until === undefined ? {} : { until: flags.until?.toISOString() ?? null }),
   }
   // One published on its approvals answers with its request, not with the pages.
   const planned =
@@ -635,6 +643,7 @@ export async function publishWithoutApproval(
     yes?: boolean
     'accept-lossy'?: string[]
     reason: string
+    until?: Date | null | undefined
   },
 ): Promise<Published> {
   const rehearse = flags['dry-run'] || !flags.yes
@@ -643,6 +652,7 @@ export async function publishWithoutApproval(
     reason: flags.reason,
     accept: flags['accept-lossy'] ?? [],
     rehearse,
+    ...(flags.until === undefined ? {} : { until: flags.until?.toISOString() ?? null }),
   })
   if (!response.ok) {
     const problem = await problemOf(response)

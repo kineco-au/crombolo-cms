@@ -233,7 +233,7 @@ A database that comes up after the server is picked up without a restart.
 **Upgrading.** `crombolo upgrade check`, then `crombolo upgrade`. Each framework
 step commits with its own record in the ledger. A step that fails is rolled back
 and named, with what to do. The next run carries on from that step and never
-repeats one that landed. The Changes dashboard shows the version, when the site
+repeats one that landed. The Upgrades and imports dashboard shows the version, when the site
 was installed, and its last upgrade.
 
 ## Moving to Postgres
@@ -1415,6 +1415,11 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   version no person made: a command run at `open` with nobody signed in, a
   schedule, a job. "By whom" in the bin is read from the audit log's `Trash`
   entry, so it is blank once retention has removed that.
+- **Each item goes by itself** once it has been in the bin for `CROMBOLO_RECYCLE_BIN_DAYS`, 30 unless
+  the site says otherwise (story `1152`). `recycle-bin list` says when, as `goesAt`: null where that is
+  off, or on a site before 0.118.0. A day that has passed is of something an open change restores or
+  the site protects. No command starts it: the server does it every hour, not while editing is paused.
+  Before an upgrade, `crombolo upgrade check` says how many items are there and from when they go
 - **An item in the bin** is named by its key, by the path it was at
   (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.
 - **The Library's items and folders** are listed and restored too (story 930), a folder with all in it. A hosted site needs the

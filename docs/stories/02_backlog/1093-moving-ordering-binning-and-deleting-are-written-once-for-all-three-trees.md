@@ -1,7 +1,7 @@
 # 1093 — Moving, ordering, binning and deleting are written once for all three trees
 
 **Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.119.0
-**Depends on:** 1092
+**Depends on:** 1092, 1202
 
 ## Story
 

@@ -72,6 +72,7 @@ import {
   SHARED_REFUSAL,
   withoutUntouched,
 } from './policy.ts'
+import type { MadeChange, RestoreAsChange } from './restore-change.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A media item as a save sends it. */
@@ -206,7 +207,9 @@ export function mediaAuditEntryFor(event: MediaEvent, actor: MediaActor) {
         ? `A member${actor.via ? `, through ${actor.via}` : ''} (${actor.member.key})`
         : event.type === 'moved' && event.fromBin
           ? MOVED_OUT_OF_BIN
-          : null,
+          : actor.kind === 'system'
+            ? (actor.note ?? null)
+            : null,
     ...(event.type === 'moved' ? { movedFrom: movedFrom(event) } : {}),
   }
 }
@@ -256,6 +259,8 @@ export interface MediaOperationsOptions {
   emptyBinChunk?: number
   /** Story 684: in Main, the gate a workflow covering media holds every write to. */
   coveredKind?: KindGate
+  /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
+  restoring?: RestoreAsChange
 }
 
 /** The background jobs that write a large branch (story 246), run by `mediaJobHandlers`. */
@@ -306,8 +311,18 @@ export function mediaJobHandlers(
     ],
     [
       MEDIA_JOBS.restore,
-      async (p: { key: string; targetKey: string | null | undefined; by: QueuedBy }) =>
-        doneOrGone(await media.restore(jobActor(p.by), p.key, p.targetKey, { inline: true })),
+      async (p: {
+        key: string
+        targetKey: string | null | undefined
+        orTop?: boolean
+        by: QueuedBy
+      }) =>
+        doneOrGone(
+          await media.restore(jobActor(p.by), p.key, p.targetKey, {
+            inline: true,
+            orTop: p.orTop === true,
+          }),
+        ),
     ],
     [
       MEDIA_JOBS.move,
@@ -916,7 +931,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       permanently = false,
       whole = true,
       deleted = [],
-    }: { permanently?: boolean; whole?: boolean; deleted?: string[] } = {},
+      first: before,
+      each = false,
+    }: {
+      permanently?: boolean
+      whole?: boolean
+      deleted?: string[]
+      first?: (tx: Db, key: string) => Promise<void>
+      each?: boolean
+    } = {},
   ): Promise<string[]> => {
     const total = await branchSize(roots, true)
     const keys: string[] = []
@@ -931,6 +954,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
             const now = await tx.nodes.byId(root.id)
             if (!now?.trashed) return { root, rows: [], last: false, paths: [], kept: [] }
             if (first) {
+              await before?.(txDb, now.key)
               const binned = await changeThatBinned(txDb, tx.nodes, now)
               if (binned) await keepBelowInBin(txDb, tx, now)
               const undone = (await undoable(actor, tx, txDb, [now], true)).has(now.id)
@@ -961,7 +985,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           },
           ({ root, last }): MediaEvent[] =>
             last
-              ? [{ type: 'deleted', key: root.key, name: root.text ?? null, fromBin: true }]
+              ? [{ type: 'deleted', key: root.key, name: root.text ?? null, fromBin: !each }]
               : [],
           ({ root }) => branches([root]),
         )
@@ -1117,9 +1141,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         const write = async (tx: DocumentRepository, txDb: Db) => {
           const saved = await inLanguages(tx, actor, { typeKey: input.contentTypeKey }, fields)
           const doc = await tx.create({ ...fields, ...saved, componentKey: null, userId })
-          // What the folder above says files created in it get.
-          const access = new MediaAccessRepository(txDb)
-          if (
+          // What the folder above says files created in it get: in a workspace, as it is published.
+          const workspace = options.repository?.workspace
+          const access = new MediaAccessRepository(txDb, { workspace })
+          if (workspace !== undefined) {
+            if (stamp === false)
+              await access.setItemAccess(doc.key, { readPolicy: 'inherit', writePolicy: 'inherit' })
+            await access.setCreator(doc.key, creator)
+          } else if (
             stamp === false ||
             input.contentTypeKey.toLowerCase() === SYSTEM_MEDIA_TYPE_KEYS.Folder
           )
@@ -1453,7 +1482,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     async deleteFromBin(
       actor: MediaActor,
       keys: readonly string[],
-      { permanently = false }: { permanently?: boolean } = {},
+      {
+        permanently = false,
+        first,
+        each = false,
+      }: {
+        permanently?: boolean
+        /** Asked of each under the lock, before anything of it goes: what it throws leaves it. */
+        first?: (tx: Db, key: string) => Promise<void>
+        /** Webhooks are told of each, as of one deleted by itself. */
+        each?: boolean
+      } = {},
     ): Promise<Result<{ deleted: string[] }> | (Refusal & { deleted: string[] })> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       await finishDeleting()
@@ -1469,7 +1508,13 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       // Each is deleted for good as it goes: one refused says which went before it.
       const deleted: string[] = []
       try {
-        await emptyInChunks(actor, found, async () => {}, { permanently, whole: false, deleted })
+        await emptyInChunks(actor, found, async () => {}, {
+          permanently,
+          whole: false,
+          deleted,
+          each,
+          ...(first ? { first } : {}),
+        })
         return { ok: true, deleted }
       } catch (error) {
         const refusal: Refusal & { deleted: string[] } = {
@@ -1496,8 +1541,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       actor: MediaActor,
       key: string,
       targetKey: string | null | undefined,
-      run: { inline?: boolean } = {},
-    ): Promise<Result<{ queued?: string }>> {
+      run: { inline?: boolean; orTop?: boolean } = {},
+    ): Promise<Result<{ queued?: string; change?: MadeChange }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       const before = await nodes.byKey(key)
       const nested = await binRefusal(actor, [key], 'remove')
@@ -1510,9 +1555,21 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         if (misplaced) return refuse('invalid', 400, misplaced)
       }
       const queued = before
-        ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, { key, targetKey })
+        ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, {
+            key,
+            targetKey,
+            orTop: run.orTop,
+          })
         : undefined
       if (queued) return { ok: true, queued }
+      if (options.restoring) {
+        const moved = before ? await branches([before]) : { keys: [key], moved: [] }
+        const done = await options
+          .restoring(actor, { kind: 'media', key, target: targetKey, orTop: run.orTop === true })
+          .catch((error: unknown) => refusalFrom(error, options.refusalReason))
+        if (done.ok) await options.onChange?.(moved)
+        return done
+      }
       const binnedFrom = await repo.binnedFrom(key)
       const result = await commit(
         actor,

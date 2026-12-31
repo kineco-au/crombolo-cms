@@ -14,7 +14,7 @@ You will take back a workspace you published in [Work in a workspace](/docs/walk
 
 ### Find it
 
-Under **Site**, choose **Workspaces**. In the list, choose your workspace under **Published**.
+Under **Site**, choose **Changes**, then your workspace under **Published**.
 
 > You'll see when it was published, and the pages it changed.
 

@@ -1,10 +1,10 @@
 /**
  * Story 452: Tailwind on every site. A class saved in a view in the template
- * editor styles the page, and typing in a `className` offers a class that is
+ * editor styles the page once published, and typing in a `className` offers a class that is
  * then inserted.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, publishWorkspace, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -37,7 +37,9 @@ async function setCode(page: Page, code: string) {
   }, code)
 }
 
-test('a class saved in a view in the template editor styles the page', async ({ page }) => {
+test('a class saved in a view in the template editor styles the page once published', async ({
+  page,
+}) => {
   await signIn(page)
   const { type, id, template } = await homeTemplate(page)
   const name = `Styled ${crypto.randomUUID().slice(0, 8)}`
@@ -70,6 +72,7 @@ test('a class saved in a view in the template editor styles the page', async ({ 
   const before = await link.getAttribute('href')
   await expect(visitor.locator('h1')).not.toHaveCSS('text-decoration-style', 'wavy')
 
+  const workspace = await workInWorkspace(page)
   try {
     await page.goto(`/crombolo/section/content/code/workspace/template/edit/${id}`)
     await expect(monacoOf(page)).toContainText('export default function HomePage')
@@ -83,6 +86,7 @@ test('a class saved in a view in the template editor styles the page', async ({ 
     )
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     expect((await saved).ok()).toBe(true)
+    await publishWorkspace(page, workspace)
 
     await expect(async () => {
       await visitor.reload()
@@ -103,6 +107,7 @@ test('typing in a className offers Tailwind’s classes, and the one chosen is i
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/template/create/parent/template-root/null',
   )

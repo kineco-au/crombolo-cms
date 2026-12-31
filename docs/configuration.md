@@ -94,6 +94,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_AUDIT_RETENTION_DAYS` | number | `365` | How many days the audit log keeps an entry. `0` keeps them all. |
 | `CROMBOLO_EXTENSION_ACTIVITY_DAYS` | number | `14` | How many days what each extension did is kept for its Activity view in Settings, under Extensions. `0` keeps nothing. |
 | `CROMBOLO_DELETED_MEDIA_DAYS` | number | `30` | How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once. |
+| `CROMBOLO_RECYCLE_BIN_DAYS` | number | `30` | How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it. |
 | `CROMBOLO_EVENT_RETENTION_DAYS` | number | `30` | How many days delivered webhooks, their log, and sent change events are kept. Failed ones stay until retried. `0` keeps them all. |
 
 ### Sign-in and secrets

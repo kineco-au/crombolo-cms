@@ -20,8 +20,8 @@ import {
   planUpgrade,
   readLedger,
   readState,
-  STATE_CHANGES_ONLY,
   STATE_ENTRY_WORK,
+  STATE_MOVED_FROM_MAIN,
   STATE_SITE_FILES,
   UpgradeRefusedError,
 } from '@crombolo/data'
@@ -265,8 +265,10 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
+      'AddMovedFromMain',
     ])
-    expect(await readState(db)).toBe(STATE_CHANGES_ONLY)
+    expect(await readState(db)).toBe(STATE_MOVED_FROM_MAIN)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

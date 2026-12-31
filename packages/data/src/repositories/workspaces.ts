@@ -12,6 +12,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { asServer } from '../editing.ts'
 import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
+import { type MovedFromMain, movedFromMainOf } from '../moved-from-main.ts'
 import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
@@ -19,6 +20,7 @@ import { ChangeSourceRepository } from './change-sources.ts'
 import type { Change, ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
+import { NodeRepository, type NodeRow } from './nodes.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import { workedIn } from './workspace-activity.ts'
@@ -38,13 +40,17 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
+import {
+  type TakesDown,
+  takesDownOf,
+  untilMadeOf,
+  untilOf,
+  type WorkspaceUntil,
+} from './workspace-until.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
-/** How lately a workspace changed a page for someone else opening it to be told. */
 /** Story 447: the key the workspace routes answer Main by, which no workspace has. */
 export const MAIN_WORKSPACE_KEY = 'main'
-
-export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface StagedDraft {
   key: string
@@ -194,6 +200,12 @@ export interface Workspace {
   goLive?: WorkspaceGoLive
   /** Story 788: published at a time: the one it was scheduled for, and who set it. */
   wentLive?: { at: Date; by: string }
+  /** Story 1117: when the pages it puts up come down again. */
+  until?: WorkspaceUntil
+  /** Story 1117: what it takes down, which another put up until now. */
+  takesDown?: TakesDown
+  /** Story 1117: the key of the change made as this was published, to take down what it put up. */
+  untilMade?: string
   /** Story 790: the release it is in, open or published. */
   release?: {
     id: number
@@ -210,6 +222,8 @@ export interface Workspace {
   description: string | null
   /** The colour its owner chose, `#rrggbb`; null for the one the back office gives it. */
   colour: string | null
+  /** Story 1121: opened at the upgrade for the drafts someone had in Main. */
+  movedFromMain?: MovedFromMain
   /** Story 793: open at the upgrade, the pages only saved in it, and whether it has said so. */
   nowLive?: { pages: string[]; said: boolean }
   /**
@@ -229,6 +243,8 @@ export interface WorkspaceDraft {
 export interface WorkspacePending {
   /** Which kind it is, once the merge has looked (story 390). */
   objectKind?: ContentKind
+  /** Story 1151: a folder of the Library, coming out of the recycle bin with what is in it. */
+  folder?: true
   /** Null for a page Main has since deleted. */
   key: string | null
   nodeId: number
@@ -869,26 +885,12 @@ export class WorkspaceRepository {
   }
 
   /**
-   * Open workspaces, other than `except`'s own, that changed a page lately (story 384):
-   * since `since`, seven days ago unless said. An older change is not worth a warning.
-   */
-  async touching(
-    nodeId: number,
-    exceptUser: string | { key: string; groupKeys: readonly string[] },
-    since = new Date(Date.now() - TOUCHED_WITHIN_MS),
-  ): Promise<Workspace[]> {
-    const viewer = typeof exceptUser === 'string' ? { key: exceptUser, groupKeys: [] } : exceptUser
-    return (await this.drafts(nodeId, viewer, since)).others.map((d) => d.workspace)
-  }
-
-  /**
-   * Story 784: the open workspaces that change an item, with when each last did: `viewer`'s
-   * own however old, those they own first, and other people's since `since`; latest first.
+   * Stories 784 and 1118: the open workspaces that change an item, with when each last did, however
+   * long ago: `viewer`'s own, those they own first, and other people's; latest first.
    */
   async drafts(
     nodeId: number,
     viewer: { key: string; groupKeys: readonly string[] },
-    since = new Date(Date.now() - TOUCHED_WITHIN_MS),
   ): Promise<{ mine: WorkspaceDraft[]; others: WorkspaceDraft[] }> {
     const documents = await this.#db.q
       .selectFrom('content_version')
@@ -901,7 +903,15 @@ export class WorkspaceRepository {
       .select(['workspace_id', 'recorded_at as at'])
       .where('node_id', '=', nodeId)
       .execute()
-    const last = new Map<number, Date>()
+    // One taken down or brought back alone has no version, so no time of its own.
+    const held = await this.#db.q
+      .selectFrom('workspace_document')
+      .select('workspace_id')
+      .where('node_id', '=', nodeId)
+      .execute()
+    const last = new Map<number, Date | undefined>(
+      held.map((row) => [Number(row.workspace_id), undefined]),
+    )
     for (const row of [...documents, ...pending]) {
       const at = DbDate.fromDb(row.at) ?? new Date(0)
       const id = Number(row.workspace_id)
@@ -917,7 +927,7 @@ export class WorkspaceRepository {
       .execute()
     const found = (await this.#withMembers(rows)).map((workspace) => ({
       workspace,
-      at: last.get(workspace.id) ?? new Date(0),
+      at: last.get(workspace.id) ?? workspace.createdAt,
     }))
     const latest = (a: WorkspaceDraft, b: WorkspaceDraft) => b.at.getTime() - a.at.getTime()
     const me = normaliseUuid(viewer.key)
@@ -928,8 +938,6 @@ export class WorkspaceRepository {
         .sort((a, b) => owned(a) - owned(b) || latest(a, b)),
       others: found
         .filter((d) => !isWorkspaceMember(d.workspace, viewer.key, viewer.groupKeys))
-        // One with no workspace is not work that was left: it waits for its time, however long.
-        .filter((d) => d.at >= since || d.workspace.changeOnly)
         .sort(latest),
     }
   }
@@ -1060,6 +1068,36 @@ export class WorkspaceRepository {
     await this.setStaged(id, changes, staged.stagedReadOnly)
   }
 
+  async movedFrom(id: number, moved: MovedFromMain): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace')
+      .set({ moved_from_main: JSON.stringify(moved) })
+      .where('id', '=', id)
+      .execute()
+  }
+
+  /** The open workspaces the upgrade made for what someone had in Main (story 1121). */
+  async allMovedFromMain(): Promise<Workspace[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select('id')
+      .where('state', '=', 'open')
+      .where('moved_from_main', 'is not', null)
+      .orderBy('id')
+      .execute()
+    return this.byIds(rows.map((row) => Number(row.id)))
+  }
+
+  /** Someone has been told where what they had in Main went (story 1121). */
+  async toldOfMoved(id: number, userKey: string): Promise<void> {
+    await this.#db.locks.withLock(Locks.ContentTree, async () => {
+      const moved = (await this.byId(id))?.movedFromMain
+      const key = normaliseUuid(userKey)
+      if (moved && !moved.told.includes(key))
+        await this.movedFrom(id, { ...moved, told: [...moved.told, key] })
+    })
+  }
+
   /** Story 793: a workspace open at the upgrade has said which pages now go live with it. */
   async saidNowLive(id: number): Promise<void> {
     const row = await this.#db.q
@@ -1091,6 +1129,50 @@ export class WorkspaceRepository {
       .updateTable('workspace')
       .set({ schema_built: this.#db.dialect.boolValue(built) as boolean })
       .where('id', '=', id)
+      .execute()
+  }
+
+  /** Story 1151: the open workspaces and changes that take something out of Main's recycle bin. */
+  async movingOutOfBin(nodeId: number): Promise<Array<{ id: number; key: string }>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .innerJoin('workspace as w', 'w.id', 'p.workspace_id')
+      .select(['w.id', 'w.key'])
+      .where('p.node_id', '=', nodeId)
+      .where('p.kind', '=', 'move')
+      .where('p.base_parent_id', 'in', [
+        SystemNodes.ContentRecycleBin,
+        SystemNodes.MediaRecycleBin,
+        SystemNodes.ElementRecycleBin,
+      ])
+      .where('w.state', '=', 'open')
+      .orderBy('w.id')
+      .execute()
+    return rows.map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.key)) }))
+  }
+
+  /** Story 1151: a Library folder of Main's bin to come out of it, into another or to the top level. */
+  async restoresFolder(
+    id: number,
+    folder: Pick<NodeRow, 'id' | 'text' | 'sortOrder'>,
+    into: string | null,
+  ): Promise<void> {
+    const target = into === null ? undefined : await new NodeRepository(this.#db).byKey(into)
+    await this.#db.q
+      .insertInto('workspace_pending')
+      .values({
+        workspace_id: id,
+        node_id: folder.id,
+        kind: 'move',
+        target_parent_id: target?.id ?? SystemNodes.Root,
+        sort_order: null,
+        user_id: null,
+        recorded_at: DbDate.toDb(new Date()),
+        base_parent_id: SystemNodes.ElementRecycleBin,
+        base_sort_order: folder.sortOrder,
+        base_event_id: null,
+        name: folder.text,
+      })
       .execute()
   }
 
@@ -1186,19 +1268,23 @@ export class WorkspaceRepository {
   }
 
   /**
-   * All that waits for an item in the workspace goes, and one put in order there is where Main has it
-   * among the rest (story 1159).
+   * All that waits for an item in the workspace goes, or these kinds, and it is where Main has it
+   * among the rest (stories 1159, 1163).
    */
-  async takeOut(id: number, nodeId: number): Promise<void> {
-    const sorted = await this.#db.q
+  async takeOut(
+    id: number,
+    nodeId: number,
+    kinds?: ReadonlyArray<WorkspacePending['kind']>,
+  ): Promise<void> {
+    const placed = await this.#db.q
       .selectFrom('workspace_pending')
       .select('id')
       .where('workspace_id', '=', id)
       .where('node_id', '=', nodeId)
-      .where('kind', '=', 'sort')
+      .where('kind', 'in', [...(kinds ?? (['sort', 'move', 'trash', 'delete'] as const))])
       .executeTakeFirst()
-    await this.dropPending(id, nodeId)
-    if (sorted) await putBackInOrder(this.#db, id, nodeId)
+    await this.dropPending(id, nodeId, kinds)
+    if (placed) await putBackInOrder(this.#db, id, nodeId)
   }
 
   /** A page's rows in the workspace go: its versions, values and state there. */
@@ -1441,7 +1527,10 @@ export class WorkspaceRepository {
       description?: string | null
       colour?: string | null
       now_live?: string | null
+      moved_from_main?: string | null
       go_live_state?: string | null
+      go_live_token?: string | null
+      until_with?: string | null
       release_id?: number | null
       change_only?: unknown
     }>,
@@ -1487,7 +1576,11 @@ export class WorkspaceRepository {
         .filter((row) => !row.stands_in)
         .map((row) => [
           Number(row.workspace_id),
-          row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          {
+            key: String(row.key),
+            approved:
+              row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          },
         ]),
     )
     const inReleases = rows.flatMap((row) => (row.release_id ? [Number(row.release_id)] : []))
@@ -1526,7 +1619,8 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(row, sent.get(Number(row.id)), goLiveOf(row)),
+      ...readOnlyOf(row, sent.get(Number(row.id))?.approved, goLiveOf(row)),
+      ...untilAnd(row, sent.get(Number(row.id))?.key),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       ...(row.release_id && releases.has(Number(row.release_id))
         ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
@@ -1536,6 +1630,7 @@ export class WorkspaceRepository {
       description: row.description ?? null,
       colour: row.colour ?? null,
       ...(row.now_live ? { nowLive: nowLiveOf(row.now_live) } : {}),
+      ...(row.moved_from_main ? { movedFromMain: movedFromMainOf(row.moved_from_main) } : {}),
     }))
   }
 }
@@ -1651,6 +1746,21 @@ const readOnlyOf = (
     ...(sent !== undefined || goLive ? { sent: true } : {}),
     ...(sent ? { approvedAt: sent } : {}),
     ...(goLive ? { goLive } : {}),
+  }
+}
+
+/** Story 1117: the time its pages come down, and what one made for such a time takes down. */
+const untilAnd = (
+  row: { state?: string | null },
+  request: string | undefined,
+): Pick<Workspace, 'until' | 'takesDown' | 'untilMade'> => {
+  const until = row.state === 'merged' ? undefined : untilOf(row, request)
+  const takesDown = takesDownOf(row)
+  const untilMade = untilMadeOf(row)
+  return {
+    ...(until ? { until } : {}),
+    ...(takesDown ? { takesDown } : {}),
+    ...(untilMade ? { untilMade } : {}),
   }
 }
 

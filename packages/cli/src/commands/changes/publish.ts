@@ -8,7 +8,7 @@ export default class ChangesPublish extends BaseCommand {
   static override summary =
     'publish a change with no workspace: a dry run says what it would do and runs the checks'
   static override description =
-    'By whoever made it, an administrator, or anyone who may do everything it does. A change from another site is applied by it. --at schedules it: all of it goes live then, and nothing before. Given again, it is the new time.'
+    'By whoever made it, an administrator, or anyone who may do everything it does. A change from another site is applied by it. --at schedules it: all of it goes live then, and nothing before. Given again, it is the new time. --until unpublishes the pages it puts up again at a later time.'
   static override examples = [
     '<%= config.bin %> changes publish 6f1c… --dry-run',
     '<%= config.bin %> changes publish "Spring offer" --yes',

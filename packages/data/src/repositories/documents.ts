@@ -59,7 +59,7 @@ import {
   withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
-import { allPlaces, asPlaced, placeMade } from '../child-order.ts'
+import { allPlaces, asPlaced, placeMade, putBackInOrder } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import { AnswerOutdatedError, shownAs } from '../conflict-shown.ts'
 import type { Db } from '../database.ts'
@@ -5933,7 +5933,7 @@ export class DocumentRepository {
         await keepFromBin(tx, node)
         // The branch is no longer published: other nodes drop it, and so does site search.
         await queueForSearch(tx, branch)
-        await repo.#instructContent(node.key)
+        await repo.#instructContent(node.key, node.path)
         return true
       }),
     )
@@ -6361,7 +6361,7 @@ export class DocumentRepository {
       if (rules) await this.#publicAccessChanged(tx)
       // A page deleted from the bin was never served, but an item deleted
       // directly may have been: every node is told (story 174).
-      await this.#child(tx).#instructContent(node.key)
+      await this.#child(tx).#instructContent(node.key, node.path)
       return true
     })
   }
@@ -6427,15 +6427,16 @@ export class DocumentRepository {
               .where('node_id', '=', node.id)
               .where('kind', 'in', ['orphaned', 'trash'])
               .execute()
-          } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
+          } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root)) {
             // Back where Main has it: the move that was waiting is taken away (story 627).
-            await tx.q
+            const taken = await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', this.#workspace)
               .where('node_id', '=', node.id)
               .where('kind', 'in', ['move', 'trash'])
-              .execute()
-          else
+              .executeTakeFirst()
+            if (Number(taken.numDeletedRows) > 0) await putBackInOrder(tx, this.#workspace, node.id)
+          } else
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
               sortOrder: options.sortOrder ?? null,
@@ -6482,7 +6483,7 @@ export class DocumentRepository {
           )
         }
         await repo.#nameWhere(node, parentId, options)
-        await repo.#instructContent(node.key)
+        await repo.#instructContent(node.key, node.path)
         return 'moved'
       }),
     )
@@ -6852,6 +6853,38 @@ export class DocumentRepository {
         made: c.base_published === null,
       })),
     }
+  }
+
+  /** Story 1118: which of these are live in Main, each with its languages where its type has several. */
+  async liveInMain(
+    nodeIds: readonly number[],
+  ): Promise<Map<number, { live: boolean; cultures: Array<{ culture: string; live: boolean }> }>> {
+    const out = new Map<
+      number,
+      { live: boolean; cultures: Array<{ culture: string; live: boolean }> }
+    >()
+    for (const some of inChunks(nodeIds)) {
+      const rows = await this.#db.q
+        .selectFrom('document')
+        .select(['node_id', 'published'])
+        .where('node_id', 'in', some)
+        .execute()
+      for (const row of rows)
+        out.set(Number(row.node_id), { live: fromDbBool(row.published), cultures: [] })
+      const languages = await this.#db.q
+        .selectFrom('document_culture_variation as dcv')
+        .innerJoin('language as l', 'l.id', 'dcv.language_id')
+        .select(['dcv.node_id', 'l.iso_code', 'dcv.published'])
+        .where('dcv.node_id', 'in', some)
+        .orderBy('l.id')
+        .execute()
+      for (const row of languages)
+        if (await this.#variesByCulture(Number(row.node_id)))
+          out
+            .get(Number(row.node_id))
+            ?.cultures.push({ culture: String(row.iso_code), live: fromDbBool(row.published) })
+    }
+    return out
   }
 
   async #pageCulturesLive(nodeId: number): Promise<WorkspaceLiveness['cultures']> {
@@ -9951,9 +9984,15 @@ export class DocumentRepository {
     return (await this.#nodes.byId(Number(parentId)))?.key ?? null
   }
 
-  /** Other nodes drop their published cache when they see this; media, only that item (story 197). */
-  async #instructContent(key: string): Promise<void> {
-    const payload = this.objectType === ObjectTypes.Media ? { media: [key] } : { key }
+  /**
+   * Other nodes drop their published cache when they see this; media, only that item (story 197)
+   * and all beneath the path it had, where it went from there.
+   */
+  async #instructContent(key: string, wentFrom?: string): Promise<void> {
+    const payload =
+      this.objectType === ObjectTypes.Media
+        ? { media: [key], ...(wentFrom ? { moved: [wentFrom] } : {}) }
+        : { key }
     if (this.#hand) this.#hand.changed.push(payload)
     else await appendCacheInstruction(this.#db, { kind: 'content', payload, by: this.#nodeId })
   }

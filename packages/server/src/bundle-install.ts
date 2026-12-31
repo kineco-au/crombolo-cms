@@ -174,6 +174,7 @@ import {
   type StagedImport,
 } from './import-staging.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
+import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -881,7 +882,7 @@ function saidOfStaged(
 const DELETES_NEED_WORKSPACE = 'Files are deleted only by an import into a workspace.'
 const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.'
 
-/** Read-only: what installing a bundle here would do. Its findings go to the Changes dashboard. */
+/** Read-only: what installing a bundle here would do. Its findings go to the Upgrades and imports dashboard. */
 export async function checkBundleContent(
   db: Db,
   config: CromboloConfig,
@@ -970,7 +971,7 @@ export async function checkBundleContent(
       message: `"${names.get(refusal.key) ?? refusal.key}" would not be published: ${refusal.reason}`,
       link: null,
     })
-  // Story 669: on the Changes dashboard, beside the check's own; not the check's.
+  // Story 669: on the Upgrades and imports dashboard, beside the check's own; not the check's.
   const subjectOf = (key: string): Finding['subjectType'] => {
     const node = bundle.set.nodes.find((n) => normaliseUuid(n.key) === normaliseUuid(key))
     return !node
@@ -1198,6 +1199,8 @@ export async function installBundleContent(
       error.message,
     ])
   })
+  // Story 1121: a file of an earlier release can hold a draft beside what is live.
+  if (input.firstContent && result.runId) await settleMain(db, { config })
   return { ...result, schema: { before, after: await state() } }
 }
 

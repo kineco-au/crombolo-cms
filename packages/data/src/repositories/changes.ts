@@ -1436,6 +1436,17 @@ export class ChangeRepository {
     return { id, ...(await this.#close(id, now)) }
   }
 
+  /** Names an author's open change. */
+  async nameOpen(madeBy: string, name: string): Promise<void> {
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ name })
+      .where('change_kind', '=', 'edit')
+      .where('made_by', '=', madeBy)
+      .where('closed_at', 'is', null)
+      .execute()
+  }
+
   /** Closes a person's open change (story 411): finished, to be passed on. */
   async closeOpen(
     madeBy: string,

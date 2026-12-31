@@ -26,7 +26,7 @@ bunx crombolo types property add tableBooking guests --type numeric --name Guest
   --workspace &quot;My changes&quot; --new
 bunx crombolo forms new tableBookings --type tableBooking --name &quot;Table bookings&quot; \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>A new form&#39;s type starts with a name and an e-mail address. <code>forms new</code> writes <code>components/forms/tableBookings.tsx</code>, which draws each question in turn and then a button. <code>forms list</code> lists every form, with its type, its action and how many entries it holds, and <code>forms show tableBookings</code> shows one.</p>
 <p>The back office makes the same files: <strong>New content type…</strong>, then <strong>Form</strong>, for the type, and <strong>New form</strong> for the form, both under <strong>Components</strong>.</p>
@@ -81,14 +81,14 @@ bunx crombolo types property move tableBooking allergies --after guests \\
   --workspace &quot;My changes&quot; --new
 bunx crombolo types property rename tableBooking allergies diet --workspace &quot;My changes&quot; --new
 bunx crombolo types property remove tableBooking diet --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Any question takes <code>--mandatory</code>, <code>--autocomplete</code> for what a browser fills in, and <code>--sensitive</code> for an answer only people allowed to see sensitive answers can read. A sensitive answer is in no list, and is left out of e-mails unless the code asks for it. <code>types property update</code> also takes <code>--regex</code> for what an answer must match, and <code>--mandatory-message</code> and <code>--regex-message</code> for your own words. A list&#39;s choices can be a page&#39;s child pages, with <code>--choices-from-page</code>, or a dictionary item&#39;s, with <code>--choices-from-dictionary</code>.</p>
 <p>An installed extension may add kinds of question of its own, each used as any data type is.</p>
 <p><code>types update</code> sets what goes for the whole form:</p>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>A form sent sooner than the first is kept as spam, and once it holds as many entries as the second it takes no more.</p>
 <h2 id="conditions">Conditions</h2>
@@ -98,7 +98,7 @@ bunx crombolo types property update tableBooking company --show-always \\
   --workspace &quot;My changes&quot; --new
 bunx crombolo types property update tableBooking company --show-when occasion=Business \\
   --show-when &quot;guests&gt;6&quot; --when-any --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p><code>--show-when</code> asks a question only when one before it has that answer: <code>field=value</code>, or with <code>!=</code>, <code>&gt;</code> or <code>&lt;</code>. Give several for all of them, and add <code>--when-any</code> for any of them. <code>--hide-when</code> is the other way round, and <code>--show-always</code> takes the condition away. A question that isn&#39;t asked is never kept, whatever is sent.</p>
 <p>The page&#39;s view needs one line for a question to come and go as a visitor answers, and for steps:</p>
@@ -169,7 +169,7 @@ export const book = formAction(tableBooking, async (entry, { site }) =&gt; {
 <p><code>forms new</code> takes the action with <code>--action bookings.book</code>.</p>
 <h2 id="waiting-for-approval">Waiting for approval</h2>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --requires-approval --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Each entry now waits in the Inbox until someone approves or rejects it. What each decision does is a function beside the action:</p>
 <pre><code class="language-ts">// components/actions/bookingDecisions.ts
@@ -199,7 +199,7 @@ export const turnedDown = onRejected(tableBooking, (entry, { site }) =&gt;
   --workspace &quot;My changes&quot; --new
 bunx crombolo content update &quot;/Home/Visit us&quot; --set bookingForm=tableBookings \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>The view draws whichever was picked:</p>
 <pre><code class="language-tsx">&lt;Form form={model.value(&#39;bookingForm&#39;)} /&gt;
@@ -212,7 +212,7 @@ bunx crombolo workspace publish &quot;My changes&quot;
 <p>A form may be over a member type, to sign people up or let them change what the site holds about them. It names each thing it asks, and takes nothing else, whatever is sent:</p>
 <pre><code class="language-sh">bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>A password is held to the site&#39;s rules, handed to the action and kept nowhere else. <a href="/walkthroughs/a-sign-up-form">A sign-up form</a> builds this one.</p>
 <h2 id="what-people-sent">What people sent</h2>
@@ -226,7 +226,7 @@ bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 <p>Entries are read as you, so sign in first. <code>entries list</code> with no form lists every form&#39;s, and <code>--page &quot;/Home/Visit us&quot;</code> only those sent from that page. <code>entries delete</code> without <code>--dry-run</code> deletes them, with every copy of their answers: the way to answer someone who asks for their details to be erased.</p>
 <h2 id="removing-a-form">Removing a form</h2>
 <pre><code class="language-sh">bunx crombolo forms remove tableBookings --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>A form a page picks or a component draws is not removed until nothing does. Its entries are kept.</p>
 <p>Every command here that changes a type or removes a form takes <code>--dry-run</code>, to say what would change and change nothing.</p>
@@ -260,7 +260,7 @@ bunx crombolo types property add tableBooking guests --type numeric --name Guest
   --workspace &quot;My changes&quot; --new
 bunx crombolo forms new tableBookings --type tableBooking --name &quot;Table bookings&quot; \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>El tipo de un formulario nuevo empieza con un nombre y un correo. <code>forms new</code> escribe <code>components/forms/tableBookings.tsx</code>, que dibuja cada pregunta en orden y, al final, un botón. <code>forms list</code> muestra todos los formularios, con su tipo, su acción y cuántas respuestas guardan, y <code>forms show tableBookings</code> muestra uno.</p>
 <p>El panel crea los mismos archivos: <strong>New content type…</strong> y después <strong>Form</strong> para el tipo, y <strong>New form</strong> para el formulario, ambos en <strong>Components</strong>.</p>
@@ -315,14 +315,14 @@ bunx crombolo types property move tableBooking allergies --after guests \\
   --workspace &quot;My changes&quot; --new
 bunx crombolo types property rename tableBooking allergies diet --workspace &quot;My changes&quot; --new
 bunx crombolo types property remove tableBooking diet --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Cualquier pregunta admite <code>--mandatory</code>, <code>--autocomplete</code> para lo que rellena el navegador y <code>--sensitive</code> para una respuesta que solo leen las personas autorizadas a ver respuestas sensibles. Una respuesta sensible no aparece en ninguna lista y no va en los correos, salvo que el código lo pida. <code>types property update</code> también admite <code>--regex</code> para lo que debe cumplir una respuesta, y <code>--mandatory-message</code> y <code>--regex-message</code> para decirlo con tus palabras. Las opciones de una lista pueden ser las páginas que hay debajo de otra, con <code>--choices-from-page</code>, o los elementos que hay debajo de uno del diccionario, con <code>--choices-from-dictionary</code>.</p>
 <p>Una extensión instalada puede añadir sus propias clases de pregunta, que se usan como cualquier tipo de datos.</p>
 <p><code>types update</code> ajusta lo que vale para todo el formulario:</p>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --minimum-submit-seconds 3 --max-entries 500 \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Un formulario enviado antes del primer valor se guarda como spam y, cuando tiene tantas respuestas como indica el segundo, no admite más.</p>
 <h2 id="condiciones">Condiciones</h2>
@@ -332,7 +332,7 @@ bunx crombolo types property update tableBooking company --show-always \\
   --workspace &quot;My changes&quot; --new
 bunx crombolo types property update tableBooking company --show-when occasion=Business \\
   --show-when &quot;guests&gt;6&quot; --when-any --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p><code>--show-when</code> hace una pregunta solo cuando otra anterior tiene esa respuesta: <code>field=value</code>, o con <code>!=</code>, <code>&gt;</code> o <code>&lt;</code>. Da varias para que se cumplan todas, y añade <code>--when-any</code> para que baste con una. <code>--hide-when</code> hace lo contrario, y <code>--show-always</code> quita la condición. Una pregunta que no se hace nunca se guarda, se envíe lo que se envíe.</p>
 <p>La vista de la página necesita una línea para que las preguntas aparezcan y desaparezcan según responde el visitante, y para los pasos:</p>
@@ -403,7 +403,7 @@ export const book = formAction(tableBooking, async (entry, { site }) =&gt; {
 <p><code>forms new</code> recibe la acción con <code>--action bookings.book</code>.</p>
 <h2 id="esperar-una-aprobacion">Esperar una aprobación</h2>
 <pre><code class="language-sh">bunx crombolo types update tableBooking --requires-approval --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Ahora cada respuesta espera en el Inbox hasta que alguien la aprueba o la rechaza. Lo que hace cada decisión es una función junto a la acción:</p>
 <pre><code class="language-ts">// components/actions/bookingDecisions.ts
@@ -433,7 +433,7 @@ export const turnedDown = onRejected(tableBooking, (entry, { site }) =&gt;
   --workspace &quot;My changes&quot; --new
 bunx crombolo content update &quot;/Home/Visit us&quot; --set bookingForm=tableBookings \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>La vista dibuja el que se haya elegido:</p>
 <pre><code class="language-tsx">&lt;Form form={model.value(&#39;bookingForm&#39;)} /&gt;
@@ -446,7 +446,7 @@ bunx crombolo workspace publish &quot;My changes&quot;
 <p>Un formulario puede usar un tipo de miembro, para que la gente se registre o cambie lo que el sitio sabe de ella. Nombra cada cosa que pide y no acepta nada más, se envíe lo que se envíe:</p>
 <pre><code class="language-sh">bunx crombolo forms new signUp --type member --field name --field email --field password --action account.signUp \\
   --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Una contraseña se comprueba con las reglas del sitio, se entrega a la acción y no se guarda en ningún otro lugar. <a href="/es/tutoriales/a-sign-up-form">Un formulario de registro</a> crea este.</p>
 <h2 id="lo-que-ha-enviado-la-gente">Lo que ha enviado la gente</h2>
@@ -460,7 +460,7 @@ bunx crombolo entries delete --all-forms --where email=ada@example.com --dry-run
 <p>Las respuestas se leen en tu nombre, así que inicia sesión primero. <code>entries list</code> sin formulario muestra las de todos, y <code>--page &quot;/Home/Visit us&quot;</code> solo las enviadas desde esa página. <code>entries delete</code> sin <code>--dry-run</code> las borra, con todas las copias de lo que contienen: es la forma de atender a quien pide que se borren sus datos.</p>
 <h2 id="quitar-un-formulario">Quitar un formulario</h2>
 <pre><code class="language-sh">bunx crombolo forms remove tableBookings --workspace &quot;My changes&quot; --new
-bunx crombolo workspace publish &quot;My changes&quot;
+bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <p>Un formulario que elige una página o que dibuja un componente no se quita hasta que nada lo use. Sus respuestas se conservan.</p>
 <p>Todos los comandos de esta guía que cambian un tipo o quitan un formulario admiten <code>--dry-run</code>, para decir qué cambiaría sin cambiar nada.</p>

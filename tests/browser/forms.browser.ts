@@ -3,18 +3,27 @@
  * what is stored, and what it says of a choice it cannot show.
  */
 import type { Page } from '@playwright/test'
-import { CONTACT_FORM, expect, signIn, test } from './fixtures.ts'
+import {
+  CONTACT_FORM,
+  expect,
+  saveInWorkspace,
+  signIn,
+  test,
+  type Working,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const MADE_FORMS = '/crombolo/crombolo/api/forms/made-forms'
 const API = '/crombolo/management/api/v1'
 
-/** A page whose picker holds a value. */
-async function pageHolding(page: Page, value: string): Promise<string> {
+/** A page made in a workspace, whose picker holds a value. */
+async function pageHolding(page: Page, { headers }: Working, value: string): Promise<string> {
   const types = await (
     await page.request.get(`${API}/document-type/allowed-at-root?take=100`)
   ).json()
   const type = types.items.find((item: { name: string }) => item.name === 'Contact form test')
   const made = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: type.id },
       template: null,
@@ -41,9 +50,12 @@ function pickerOf(page: Page) {
 
 test('a page picks one of the site’s forms, sees its fields, and clears it', async ({ page }) => {
   await signIn(page)
-  const key = await pageHolding(page, CONTACT_FORM)
+  const workspace = await workInWorkspace(page)
+  const key = await pageHolding(page, workspace, CONTACT_FORM)
   const stored = async () => {
-    const doc = await (await page.request.get(`${API}/document/${key}`)).json()
+    const doc = await (
+      await page.request.get(`${API}/document/${key}`, { headers: workspace.headers })
+    ).json()
     return (
       doc.values.find((value: { alias: string }) => value.alias === 'enquiryForm')?.value ?? null
     )
@@ -56,7 +68,7 @@ test('a page picks one of the site’s forms, sees its fields, and clears it', a
           (r) => r.request().method() === 'PUT' && r.url().endsWith(`/document/${key}`),
           { timeout: 4_000 },
         ),
-        page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click(),
+        saveInWorkspace(page).click(),
       ])
       expect(await stored()).toBe(value)
     }).toPass({ timeout: 15_000 })
@@ -100,6 +112,7 @@ test('a page keeps the Library element it named before, and says what it cannot 
   // Its own on every try: a retry finds the one before still here.
   const name = `Cove – Trade ${Math.random().toString(36).slice(2, 7)}`
   await signIn(page)
+  const workspace = await workInWorkspace(page)
   const inLibrary = await (
     await page.request.get(`${API}/document-type/allowed-in-library?skip=0&take=100`)
   ).json()
@@ -114,7 +127,7 @@ test('a page keeps the Library element it named before, and says what it cannot 
   })
   expect(element.status()).toBe(201)
   const trade = element.headers()['umb-generated-resource'] as string
-  const url = editing(await pageHolding(page, trade))
+  const url = editing(await pageHolding(page, workspace, trade))
 
   await page.goto(url)
   const { picker, select, fields, look } = pickerOf(page)

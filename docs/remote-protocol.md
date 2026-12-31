@@ -1276,7 +1276,7 @@ Library items as well as pages.
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |
 | `GET <api>/environments/{id}/recycle-bin[?kind=content\|media][&olderThan=<days>]` | `{ items }`, newest first |
-| `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level. `409` naming what to restore for one that was deleted with it (0.118.0 on) |
+| `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level. Answers `{ item, restored, warnings?, change? }`, `change` the `{ id, key, name }` of the change it made (0.118.0 on). `409` naming what to restore for one that was deleted with it (0.118.0 on) |
 | `GET <api>/environments/{id}/recycle-bin/jobs/{job}` | a restore handed to the background: `{ state, progress, error }` |
 
 ```json
@@ -1323,7 +1323,8 @@ Library items as well as pages.
   made. `values` are as the command line's `content show` gives them, and
   `diff` lists each property `added` (only in the version), `removed` (only in
   the draft) or `changed`, with its `draft` and `version` values.
-- **A bin item** is `{ key, name, kind, trashedAt, by, from }`, `kind` being
+- **A bin item** is `{ key, name, kind, trashedAt, goesAt, by, from }`. `goesAt` is when it
+  is deleted by itself (story `1152`): null where nothing is, absent before 0.118.0. `kind` is
   `content` or `media`, and `from` `{ key, path, gone }`: a null key and `/`
   for the top level, and `gone` when that place has been deleted or is in the
   bin itself. Only what was put in the bin is listed, not what went with it.

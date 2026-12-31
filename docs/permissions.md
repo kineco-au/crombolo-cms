@@ -373,7 +373,9 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   holds, as it stands when they act (`mayAct`, `packages/server/src/workspaces.ts`). One from another site needs *Apply changes* as well.
 - **A workflow** is asked as for whoever made it.
 - **Anyone else who may open an item it changes** is told whose it is, what it does to that item, and its time if it has one. They aren't told its name or what else it holds.
-- **Made a workspace,** it has a workspace's rules.
+- **One that restores something** (story `1151`) reaches Main with the right to restore and no right to publish, and no workflow is asked, as nothing goes live by it: *Move pages* over the whole tree for a page, *Move* for a Library item or folder, *Update* for media, each with the start folder at the top
+  that the recycle bin asks. A permission set on the page itself isn't asked for the move. That holds only while the change has the one restore in it, no edit, no file, no time to publish a page and nothing else (`restoreHeld`, `@crombolo/content`). Publishing it asks the same again.
+- **Made a workspace,** it has a workspace's rules: with more in it than the restore, a change that restores is asked what any change is.
 
 ### Undoing a change (story 833)
 

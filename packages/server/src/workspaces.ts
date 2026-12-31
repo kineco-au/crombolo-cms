@@ -36,6 +36,7 @@ import {
   inReleaseWords,
   type MergePlan,
   mergeBlockers,
+  putUpBy,
   REMOVED_PAGE_PREFIX,
   type ScheduledConflict,
   schedulesChanged,
@@ -118,6 +119,7 @@ import {
   WorkspaceRefusedError,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
+  type WorkspaceUntil,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
@@ -126,6 +128,7 @@ import { ApprovalRefused, type Approvals } from './approvals.ts'
 import type { ReadyToMerge } from './approved-ready.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
+import { doneIn } from './change-does.ts'
 import { holdsAnything, inOneStep, type OneStep } from './change-only.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
 import { imagesAmong } from './changes-api.ts'
@@ -161,11 +164,13 @@ import { createPublishing } from './publishing.ts'
 import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { packChange } from './remote-changes.ts'
+import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
+import { standsOf, timeOf } from './waiting-changes.ts'
 import { mayDraftInMain, type Told, withoutApprovalRefused } from './without-approval.ts'
 import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
@@ -205,6 +210,7 @@ import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
+  approvesFromMain,
   asRequestRefused,
   coveredInMain,
   createWorkspaceRequests,
@@ -216,6 +222,7 @@ import {
   workspaceCoverage,
 } from './workspace-requests.ts'
 import { type FileMergePlan, FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
+import { createWorkspaceUntil, UNTIL_SAID, type WorkspaceUntilService } from './workspace-until.ts'
 import {
   answersOf,
   fileCards,
@@ -498,6 +505,10 @@ export interface WorkspaceView {
   mayPublish: boolean
   /** Story 664: a workflow covers what it would merge, so it is sent for approval. */
   covered: boolean
+  /** Story 1117: when the pages it puts up come down again. */
+  until?: string
+  /** Story 1117: the pages it was to take down that are gone, or down already. */
+  passedOver?: string[]
   /** Story 790: the release it is in, and whether the person asking may put it in one. */
   release?: { key: string; name: string }
   mayRelease: boolean
@@ -564,6 +575,7 @@ const viewOf = (
   colour: workspace.colour ?? null,
   member: mayUse(workspace, principal),
   name: workspace.name,
+  ...(workspace.until ? { until: workspace.until.at.toISOString() } : {}),
   ownerKey: workspace.ownerKey,
   memberKeys: workspace.memberKeys,
   groupKeys: workspace.groupKeys,
@@ -951,16 +963,6 @@ export const onlyStaged = (
   workspace.state === 'open' &&
   !!workspace.stagedChanges?.length &&
   workspace.stagedReadOnly === true
-
-/** Story 1148: what a change does to an item. */
-export type DoesToItem = 'create' | 'change' | 'publish' | 'unpublish' | 'move' | 'sort' | 'delete'
-
-const PENDING_DOES: Partial<Record<WorkspaceChange['kind'], DoesToItem>> = {
-  move: 'move',
-  sort: 'sort',
-  trash: 'delete',
-  delete: 'delete',
-}
 
 /** One open workspace as an administrator sees it among them all (story 383). */
 export interface PendingWorkspace {
@@ -1552,7 +1554,7 @@ export async function mergeRefusals(
   db: Db,
   principal: Principal,
   plan: MergePlan,
-  workspace?: Pick<Workspace, 'id' | 'stagedChanges'>,
+  workspace?: Pick<Workspace, 'id' | 'stagedChanges'> & Partial<Workspace>,
   asked: {
     approved?: ApprovedActs
     /** Story 833: where a node counts as standing, as one in the bin does where it came from. */
@@ -1560,6 +1562,9 @@ export async function mergeRefusals(
   } = {},
 ): Promise<string[]> {
   const out: string[] = []
+  // Story 1151: the right to restore is all that a restore asks, while its change does nothing else.
+  const restores = workspace && (await restoreRefusal(db, principal, workspace, plan))
+  if (restores) return restores.refusal ? [restores.refusal] : []
   const approves = (key: string, act: 'publish' | 'unpublish') =>
     asked.approved?.get(normaliseUuid(key))?.has(act) === true
   const nodes = new NodeRepository(db)
@@ -2143,6 +2148,8 @@ export function createWorkspacesApi(
     principal: Principal,
     asked: Record<string, unknown>,
     client: Client,
+    /** Story 1117: when what one puts up comes down again; as each has it otherwise. */
+    until?: WorkspaceUntil | null,
   ): Promise<Response> => {
     for (const one of chosen)
       if (!mayMerge(one, principal, mayApply))
@@ -2160,6 +2167,12 @@ export function createWorkspacesApi(
             : inReleaseWords(one.release),
           409,
         )
+    if (
+      chosen.some(
+        (one) => until === undefined && (one.until?.at.getTime() ?? Infinity) <= Date.now(),
+      )
+    )
+      return refused(UNTIL_SAID.past, 400)
     // Story 664: what a workflow covers reaches Main only by being sent for approval.
     const stored = await readWorkflows(db)
     for (const one of chosen)
@@ -2203,6 +2216,7 @@ export function createWorkspacesApi(
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
         ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
+        ...(until === undefined ? {} : { until }),
       }),
     ).catch(async (thrown: unknown) => {
       const error = asRequestRefused(thrown)
@@ -2222,6 +2236,7 @@ export function createWorkspacesApi(
       )
     if (!outcome.rehearsed) {
       for (const one of chosen) options.onClosed?.(one.key)
+      await untils.makeDue()
       afterWrite(() => void goLive.recheckOthers())
       const together =
         chosen.length > 1 ? ` with ${chosen.map((w) => `"${w.name}"`).join(', ')}` : ''
@@ -2287,6 +2302,8 @@ export function createWorkspacesApi(
       uncovered?: boolean
       /** Story 920: who is told why it is refused; null where more than one reads it. */
       told?: Principal | null
+      /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
+      until?: WorkspaceUntil | null | undefined
     },
   ): Promise<{
     refusals: string[]
@@ -2321,6 +2338,7 @@ export function createWorkspacesApi(
         ...(run.closing ? { closing: run.closing } : {}),
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.told === undefined ? {} : { told: run.told }),
+        ...(run.until === undefined ? {} : { until: run.until }),
       })
       .catch((error: unknown) => {
         if (!(error instanceof FileMergeRefused)) throw error
@@ -2351,8 +2369,60 @@ export function createWorkspacesApi(
     ]
   }
 
+  const oneStep = <T>(
+    step: OneStep,
+    work: (workspace: Workspace) => Promise<T>,
+    asked: { refused?: (value: T) => boolean; within?: Db } = {},
+  ) =>
+    inOneStep(
+      {
+        db: asked.within ?? db,
+        snapshot: async (id, handle) => {
+          await options.schema?.()?.snapshot(id, handle)
+        },
+        ...(options.onClosed ? { onClosed: options.onClosed } : {}),
+      },
+      step,
+      work,
+      asked.refused,
+    )
+
+  /** Story 1117: a time for what is published to come down again, and the change that does it. */
+  const untils: WorkspaceUntilService = createWorkspaceUntil({
+    db,
+    preview: (one) => mergingHere().preview(one),
+    refusals: async (one, principal, down) =>
+      mergeRefusals(db, principal, down, one, {
+        approved: approvedActs(await workspaceCoverage(db, one, down)),
+      }),
+    covered: async (one, down) => {
+      const { workflows } = await workspaceCoverage(db, one, down)
+      return workflows.some((w) => w.items.some((i) => i.does.includes('unpublish')))
+        ? COVERED
+        : undefined
+    },
+    senderOf: (key) => requests.senderOf(key),
+    inOneStep: (step, work, within) => oneStep(step, work, { within }),
+    takeDown: (tx, one, pages, by) => mergingHere().takeDown(tx, one, pages, by),
+    audit: (by, one, detail) =>
+      recordAudit(db, {
+        category: 'content',
+        action: 'Scheduled',
+        source: 'job',
+        userKey: by.id,
+        userName: by.name,
+        entityType: 'Workspace',
+        entityKey: one.key,
+        entityName: one.name,
+        detail,
+      }),
+    tell: async (told) => options.tellGoLive?.(told),
+    nudge: () => options.nudgeEvents?.(),
+  })
+
   const requests: WorkspaceRequests = createWorkspaceRequests({
     db,
+    published: () => untils.makeDue(),
     approvals: () => options.approvals?.(),
     ...(options.mayStage ? { mayStage: options.mayStage } : {}),
     ...(options.withoutApproval ? { withoutApproval: options.withoutApproval } : {}),
@@ -2513,6 +2583,7 @@ export function createWorkspacesApi(
       )
     },
     releases: () => releases.timer,
+    untils: () => untils.makeDue(),
     reopen: (principal, one) => requests.settled(principal, one),
     merge: async (one, principal, { scheduled, ...run }) => {
       const done = await checkedMerge(one, principal, {
@@ -2734,6 +2805,24 @@ export function createWorkspacesApi(
       : refused('Give the time as an ISO date and time.', 400)
   }
 
+  /** Story 1117: a time to unpublish asked for: null for none, undefined for as it has it. */
+  const untilAsked = async (
+    one: Workspace,
+    principal: Principal,
+    asked: Record<string, unknown>,
+    at?: Date | null,
+    /** Published past the workflows that cover it, which are not asked of this either. */
+    past = false,
+  ): Promise<WorkspaceUntil | null | Response | undefined> => {
+    const time = asked.until === null ? null : timeAsked({ at: asked.until })
+    if (time instanceof Response) return time
+    try {
+      return await untils.asked(one, principal, time, { at, past })
+    } catch (error) {
+      return requestRefused(error)
+    }
+  }
+
   /** Story 789: `{ <conflict>: 'mine' | 'theirs' }`, or a refusal for what is not that. */
   const answersAsked = (
     given: unknown,
@@ -2752,6 +2841,7 @@ export function createWorkspacesApi(
     principal: Principal,
     asked: Record<string, unknown>,
     at: Date,
+    until?: WorkspaceUntil | null,
   ): Promise<Response> => {
     if (one.release) return refused(inReleaseWords(one.release), 409)
     if (one.sent && !one.approvedAt && !one.goLive) return refused(SENT_READ_ONLY, 409)
@@ -2769,6 +2859,7 @@ export function createWorkspacesApi(
         accept: mainWriter()?.goesAhead ? [...accept, ACCEPT_SCHEDULED] : accept,
         rehearse: asked.rehearse === true,
         ...(answers ? { answers } : {}),
+        until,
       })
       const now = asked.rehearse === true ? one : ((await workspaces.byId(one.id)) ?? one)
       const scheduled = (await scheduledViews([now], principal)).get(now.id)
@@ -2835,10 +2926,12 @@ export function createWorkspacesApi(
     one: Workspace,
     principal: Principal,
     asked: Record<string, unknown>,
+    until?: WorkspaceUntil | null,
   ): Promise<Response> => {
     try {
       const going = Array.isArray(asked.accept) && asked.accept.includes(ACCEPT_SCHEDULED)
-      const merge = () => requests.mergeHeld(principal, one, { rehearse: asked.rehearse === true })
+      const merge = () =>
+        requests.mergeHeld(principal, one, { rehearse: asked.rehearse === true, until })
       const outcome = await (going ? goingAhead(merge) : merge())
       if (asked.rehearse !== true) afterWrite(() => void goLive.recheckOthers())
       return json(outcome?.ok ? publishedAs(outcome) : outcome)
@@ -2942,6 +3035,12 @@ export function createWorkspacesApi(
   const releasable = async (principal: Principal): Promise<boolean> =>
     mayManageReleases(principal) || (await new WorkspaceReleaseRepository(db).anyOpen())
 
+  /** When what a published one put up comes down, as the change that does it stands now. */
+  const untilStands = async (key: string): Promise<{ until?: string }> => {
+    const goLive = (await workspaces.byKey(key))?.goLive
+    return goLive ? { until: goLive.at.toISOString() } : {}
+  }
+
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
   const viewed = async (workspace: Workspace, principal: Principal) => ({
     ...viewOf(
@@ -2957,6 +3056,8 @@ export function createWorkspacesApi(
     ...(workspace.goLive
       ? { goLive: (await scheduledViews([workspace], principal)).get(workspace.id) }
       : {}),
+    ...(workspace.takesDown ? { passedOver: await untils.passedOver(workspace) } : {}),
+    ...(workspace.untilMade ? await untilStands(workspace.untilMade) : {}),
     ...(workspace.wentLive
       ? {
           wentLive: {
@@ -3252,9 +3353,17 @@ export function createWorkspacesApi(
       return handle(call, w, sub, member)
     })
 
-  /** Story 457: nothing is settled in a staged workspace until someone opens it to work in. */
-  const stagedRefusal = (found: Workspace, request: Request) =>
-    found.stagedReadOnly && request.method === 'POST' ? refused(takenWhole(found), 409) : undefined
+  /**
+   * Story 1149: a change from another site as its conflicts are answered while it is only that,
+   * by whoever may apply it. Anything else read only is refused.
+   */
+  const settling = (found: Workspace, principal: Principal, request: Request) => {
+    if (!found.stagedReadOnly || request.method !== 'POST') return found
+    if (!found.stagedAsCame || found.sent || found.goLive || found.release)
+      return refused(takenWhole(found), 409)
+    if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
+    return { ...found, stagedAsCame: false, changeOnly: false }
+  }
 
   /**
    * Story 677: one item the workspace changed put back as Main has it, by someone who may
@@ -4217,94 +4326,93 @@ export function createWorkspacesApi(
   }
 
   /**
-   * Story 784: the workspaces that change an item Main holds, as `touched` answers them: the
-   * person's own, and other people's by whose, naming one only where the person may open it.
+   * Stories 784 and 1118: the workspaces and changes that change an item Main holds, as `touched`
+   * answers them: the person's own, and other people's by whose, naming one only where the person
+   * may open it; each with what it does to the item, how it stands and its time.
    */
   const draftsOf = async (principal: Principal, item: string) => {
-    const node = await db.q
-      .selectFrom('node')
-      .select('id')
-      .where('unique_id', '=', normaliseUuid(item))
-      .where('workspace_id', 'is', null)
-      .executeTakeFirst()
+    const [node] = (await new NodeRepository(db).byKeys([item])).filter((one) => !one.workspaceId)
+    const kind = node?.objectType ? KIND_OF[node.objectType] : undefined
     const { mine, others } = node
-      ? await workspaces.drafts(Number(node.id), {
+      ? await workspaces.drafts(node.id, {
           key: principal.id,
           groupKeys: principal.groupKeys,
         })
       : { mine: [], others: [] }
-    const all = [...mine, ...others]
+    const told = others.length > 0 && (await readsOf(db, principal).page(item))
+    const all = [...mine, ...(told ? others : [])]
     const owners = await new UserRepository(db).byKeys(all.map((d) => d.workspace.ownerKey))
     const me = normaliseUuid(principal.id)
-    const ownerOf = (w: Workspace) =>
-      owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? 'someone'
-    const only = all.filter((d) => d.workspace.changeOnly)
-    const told = only.length > 0 && (await readsOf(db, principal).page(item))
-    return {
-      items: others
-        .filter((d) => !d.workspace.changeOnly)
-        .map(({ workspace: w, at }) => ({
-          owner: ownerOf(w),
-          ...(w.visibility === 'editors' || principal.isAdmin
-            ? { workspace: { key: w.key, name: w.name } }
-            : {}),
-          at: at.toISOString(),
-        })),
-      // Story 1148: a change with no workspace, by whose, what it does to the item and when.
-      changes: told
-        ? await Promise.all(
-            only.map(({ workspace: w, at }) => changeTouching(principal, w, item, ownerOf(w), at)),
-          )
-        : [],
-      mine: mine
-        .filter((d) => !d.workspace.changeOnly)
-        .map(({ workspace: w, at }) => ({
-          workspace: { key: w.key, name: w.name },
-          owned: w.ownerKey === me,
-          at: at.toISOString(),
-        })),
-    }
-  }
-
-  /** Story 1148: a change with no workspace as an item it changes is told of it: its name only to who may act on it. */
-  const changeTouching = async (
-    principal: Principal,
-    one: Workspace,
-    item: string,
-    owner: string,
-    at: Date,
-  ) => {
-    const acts = await acting(one, principal)
-    const theirs = principal.isAdmin || mayUse(acts, principal)
-    const time = one.release?.goLive ?? one.goLive
-    return {
-      owner,
-      mine: one.ownerKey === normaliseUuid(principal.id),
-      does: await doesTo(one, item),
-      state: changeStateOf(one),
-      ...(time ? { goLive: { at: time.at.toISOString() } } : {}),
-      ...(theirs ? { change: { key: one.key, name: one.name } } : {}),
-      at: at.toISOString(),
-    }
-  }
-
-  /** Story 1148: what a change does to one item, once it is published. */
-  const doesTo = async (one: Workspace, item: string): Promise<DoesToItem[]> => {
-    const out = new Set<DoesToItem>()
-    const plan = await options.merge?.().preview(one)
-    for (const { page, take, publish, unpublish } of plan?.pages ?? []) {
-      if (!sameKey(page.key, item)) continue
-      if (page.made) out.add('create')
-      else if (take.length > 0) out.add('change')
-      if (publish) out.add('publish')
-      if (unpublish) out.add('unpublish')
-    }
-    for (const { kind, key } of await workspaces.changes(one.id))
-      if (sameKey(key, item)) {
-        const does = PENDING_DOES[kind]
-        if (does) out.add(does)
+    const items = []
+    const changes = []
+    const own = []
+    for (const { workspace: w, at } of all) {
+      const [done] = await doneIn(
+        db,
+        w.id,
+        await workspaces.changes(w.id),
+        kind ? [{ key: normaliseUuid(item), kind }] : [],
+      )
+      const time = timeOf(w)
+      const owned = w.ownerKey === me
+      const said = {
+        owner: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? 'someone',
+        does: done?.did ?? 'edited',
+        state: changeStateOf(w),
+        stands: standsOf(w),
+        ...(time ? { goLive: { at: time.at.toISOString() } } : {}),
+        at: at.toISOString(),
       }
-    return [...out]
+      const named = { key: w.key, name: w.name }
+      if (w.changeOnly) {
+        // Story 1148: a change with no workspace, its name only to who may act on it.
+        const acts = principal.isAdmin || mayUse(await acting(w, principal), principal)
+        changes.push({ ...said, mine: owned, ...(acts ? { change: named } : {}) })
+      } else if (mine.some((d) => d.workspace.id === w.id))
+        own.push({ ...said, workspace: named, owned })
+      else
+        items.push({
+          ...said,
+          ...(w.visibility === 'editors' || principal.isAdmin ? { workspace: named } : {}),
+        })
+    }
+    return { items, changes, mine: own }
+  }
+
+  /**
+   * Story 1118: how pages of Main stand, for *Publish…* and *Unpublish…*: live or not, in each
+   * language the person works in, and whether they may do each in a workspace.
+   */
+  const standInMain = async (principal: Principal, pages: readonly string[]) => {
+    const wanted = [...new Set(pages.map(normaliseUuid))]
+    const nodes = (await new NodeRepository(db).byKeys(wanted)).filter(
+      (node) => node.objectType === ObjectTypes.Document && !node.workspaceId && !node.trashed,
+    )
+    const ids = nodes.map((node) => node.id)
+    const chains = await chainsOf(db, ids)
+    const live = await new DocumentRepository(db).liveInMain(ids)
+    const approves = await approvesFromMain(db)
+    const items = []
+    for (const key of wanted) {
+      const node = nodes.find((one) => sameKey(one.key, key))
+      const stands = node && live.get(node.id)
+      const chain = (node && chains.get(node.id)) ?? []
+      if (!stands || !mayChangeAt(principal, 'document', chain, ['read'])) continue
+      const cultures = stands.cultures.filter(({ culture }) =>
+        hasCultureAccess(principal, [culture]),
+      )
+      const worksInIt = stands.cultures.length === 0 || cultures.length > 0
+      const may = async (act: 'publish' | 'unpublish') =>
+        worksInIt &&
+        (mayChangeAt(principal, 'document', chain, [act]) || (await approves(node.id, act)))
+      items.push({
+        key,
+        live: stands.live,
+        cultures,
+        may: { unpublish: await may('unpublish'), bringBack: await may('publish') },
+      })
+    }
+    return items
   }
 
   /** Story 730: a link's refusal, or an answer to its conflict staging would not take. */
@@ -4388,6 +4496,20 @@ export function createWorkspacesApi(
         options.onDiscardedFiles?.(files)
         await audit(principal, 'Discard', found, `Discarded "${found.name}"`, asRequest(client))
       },
+      asChange: (name, principal, work) =>
+        oneStep(
+          {
+            name,
+            owner: { key: principal.id, name: principal.name },
+            from: {
+              source: client.source ?? 'request',
+              ipAddress: client.ipAddress,
+              forwardedFor: client.forwardedFor,
+            },
+          },
+          work,
+          { refused: ({ outcome }) => outcome !== 'done' },
+        ),
       merge: async (found, principal, asked) => {
         const fresh = {
           ...((await workspaces.byKey(found.key)) ?? found),
@@ -4457,6 +4579,15 @@ export function createWorkspacesApi(
         (await requests.coverage(found)).workflows.map((w) => w.workflow.name),
     })
 
+  /** The workspaces that hold what someone had in Main, which they have not been told of. */
+  const movedOf = async (principal: Principal) =>
+    (await workspaces.allMovedFromMain()).filter(
+      (w) =>
+        w.ownerKey === normaliseUuid(principal.id) &&
+        mayUse(w, principal) &&
+        !w.movedFromMain?.told.includes(normaliseUuid(principal.id)),
+    )
+
   const routes = routeTable<Call>([
     // What the back office asks at sign-in (story 380). Answered for everyone: whoever may not
     // work in one is told so rather than refused.
@@ -4493,6 +4624,37 @@ export function createWorkspacesApi(
       }),
     ),
 
+    // Story 1121: where the drafts someone had in Main went at the upgrade, until they have been told.
+    read(
+      'moved',
+      guarded(async ({ principal }) => {
+        const mine = await movedOf(principal)
+        return json({
+          workspaces: await Promise.all(
+            mine.map(async (w) => {
+              const keys = [...new Set((await workspaces.changes(w.id)).map((c) => c.key))]
+              const nodes = await new NodeRepository(db).byKeys(keys.filter((k) => UUID.test(k)))
+              return {
+                key: w.key,
+                name: w.name,
+                items: keys.length,
+                pages: nodes.filter((n) => n.objectType === ObjectTypes.Document).length,
+              }
+            }),
+          ),
+        })
+      }),
+    ),
+    write(
+      'POST',
+      'moved',
+      'allowed',
+      guarded(async ({ principal }) => {
+        for (const w of await movedOf(principal)) await workspaces.toldOfMoved(w.id, principal.id)
+        return new Response(null, { status: 204 })
+      }),
+    ),
+
     // Story 703: whether Save and publish of this page in Main goes there in one step: Main
     // takes changes only from a workspace, no workflow covers it and the person could publish it
     // directly. With its name, for its workspace, and (story 778) whether they may take it
@@ -4517,6 +4679,17 @@ export function createWorkspacesApi(
           unpublish: direct && mayChangeAt(principal, 'document', chain, ['unpublish']),
           page: node.text ?? node.key,
         })
+      }),
+    ),
+
+    // Story 1118: how pages stand in Main: `?page=<key>&page=<key>`, a hundred at most.
+    read(
+      'in-main',
+      guarded(async ({ request, principal }) => {
+        const asked = new URL(request.url).searchParams.getAll('page')
+        if (asked.length === 0 || asked.length > 100 || !asked.every((page) => UUID.test(page)))
+          return refused('Name up to a hundred pages by their keys.', 400)
+        return json({ items: await standInMain(principal, asked) })
       }),
     ),
 
@@ -4729,8 +4902,7 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 384: which other people's workspaces changed a page, by whose, never what. Story 784:
-    // and the person's own, `mine`, each with when it last changed the item.
+    // Stories 384, 784 and 1118: the workspaces and changes that change an item (`draftsOf`).
     read(
       'touched/*page',
       guarded(async ({ principal, parts }) => {
@@ -4992,6 +5164,10 @@ export function createWorkspacesApi(
           items: items.map((c) => ({
             ...c,
             where: above.get(c.key) ?? [],
+            // Story 1121: whose draft it was, of someone who has left.
+            ...(found.movedFromMain?.whose[c.key]
+              ? { draftOf: found.movedFromMain.whose[c.key] }
+              : {}),
             ...(c.kind === 'changed' && behind.has(c.key) ? { changedInMain: true } : {}),
           })),
         })
@@ -5393,6 +5569,8 @@ export function createWorkspacesApi(
         const skip = Array.isArray(asked.skip)
           ? asked.skip.filter((a): a is string => typeof a === 'string')
           : []
+        const until = await untilAsked(found, principal, asked, at, true)
+        if (until instanceof Response) return until
         try {
           if (asked.check === true)
             return json(await requests.check(principal, found, { at, accept, skip }))
@@ -5402,6 +5580,7 @@ export function createWorkspacesApi(
             accept,
             skip,
             hold: asked.hold === true,
+            until,
           })
           return json(sent, 201)
         } catch (error) {
@@ -5468,12 +5647,15 @@ export function createWorkspacesApi(
         const accept = Array.isArray(asked.accept)
           ? asked.accept.filter((a): a is string => typeof a === 'string')
           : []
+        const until = await untilAsked(found, principal, asked, null, true)
+        if (until instanceof Response) return until
         try {
           return json(
             await requests.mergeWithoutApproval(principal, found, {
               reason: typeof asked.reason === 'string' ? asked.reason : '',
               accept,
               rehearse: asked.rehearse === true,
+              until,
             }),
           )
         } catch (error) {
@@ -5524,9 +5706,8 @@ export function createWorkspacesApi(
       'POST',
       ':key/update',
       'content',
-      inOne(async ({ request }, { found }) => {
-        const staged = stagedRefusal(found, request)
-        if (staged) return staged
+      inOne(async (_call, { found }) => {
+        if (found.stagedReadOnly) return refused(takenWhole(found), 409)
         const schema = options.schema?.()
         if (!schema) return undefined
         if (found.state === 'merged') return refused('This workspace was published already.', 409)
@@ -5542,10 +5723,10 @@ export function createWorkspacesApi(
       'POST',
       ':key/files/*member',
       'content',
-      inOne(async ({ request, body, principal }, { found }, _sub, member) => {
+      inOne(async ({ request, body, principal }, opened, _sub, member) => {
         if (member !== 'resolve') return undefined
-        const staged = stagedRefusal(found, request)
-        if (staged) return staged
+        const found = settling(opened.found, principal, request)
+        if (found instanceof Response) return found
         const schema = options.schema?.()
         if (!schema) return undefined
         const asked = await body()
@@ -5646,6 +5827,7 @@ export function createWorkspacesApi(
           )
           return answer({
             ...view,
+            putUp: found.changeOnly && found.takesDown ? [] : putUpBy(plan),
             pages: view.pages.map((p) =>
               images.has(normaliseUuid(p.key)) ? { ...p, image: true } : p,
             ),
@@ -5712,10 +5894,12 @@ export function createWorkspacesApi(
         // refused, never published now.
         const at = timeAsked(asked)
         if (at instanceof Response) return at
-        if (at) return scheduleOne(found, principal, asked, at)
+        const until = await untilAsked(found, principal, asked, at)
+        if (until instanceof Response) return until
+        if (at) return scheduleOne(found, principal, asked, at, until)
         return found.approvedAt
-          ? mergeApproved(found, principal, asked)
-          : mergeNow(merging, [found], principal, asked, client)
+          ? mergeApproved(found, principal, asked, until)
+          : mergeNow(merging, [found], principal, asked, client, until)
       }),
     ),
     // Story 842: the pages one of those takes something from: `?item=<id>&skip=&take=`.
@@ -5784,11 +5968,10 @@ export function createWorkspacesApi(
     any(
       ':key/conflicts/*member',
       'content',
-      inOne(async ({ request, principal, body }, { found, answer }, _sub, member) => {
-        if (!member) {
-          const staged = stagedRefusal(found, request)
-          if (staged) return staged
-        }
+      inOne(async ({ request, principal, body }, opened, _sub, member) => {
+        const { answer } = opened
+        const found = member ? opened.found : settling(opened.found, principal, request)
+        if (found instanceof Response) return found
         const merging = await mergeable(found)
         if (merging instanceof Response) return merging
         if (member || request.method !== 'POST') return undefined
@@ -6021,29 +6204,14 @@ export function createWorkspacesApi(
     goLive,
     looksRound,
     /** Story 1148: whether someone not in a change with no workspace may do all it does. */
+    passedOver: (one: Workspace): Promise<string[]> => untils.passedOver(one),
     mayAct: async (principal: Principal, one: Workspace): Promise<boolean> =>
       (await acting(one, principal)).actsFor !== undefined,
     /**
      * Story 1148: `work` done as one change with no workspace, by the one way they are made; in a
      * transaction where `within` gives one. It is published, scheduled or sent as any other after.
      */
-    inOneStep: <T>(
-      step: OneStep,
-      work: (workspace: Workspace) => Promise<T>,
-      asked: { refused?: (value: T) => boolean; within?: Db } = {},
-    ) =>
-      inOneStep(
-        {
-          db: asked.within ?? db,
-          snapshot: async (id, handle) => {
-            await options.schema?.()?.snapshot(id, handle)
-          },
-          ...(options.onClosed ? { onClosed: options.onClosed } : {}),
-        },
-        step,
-        work,
-        asked.refused,
-      ),
+    inOneStep: oneStep,
     /** Story 790: the workspaces that go live together, and their routes. */
     releases,
     releaseRoutes: {

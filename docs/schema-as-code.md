@@ -1255,6 +1255,8 @@ person before the publish goes ahead: by its id (`property-retired:page.summary`
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
 
+Where nothing is made of a type, in the bin and in blocks too, a `breaking` change to its fields loses nothing (story `1166`). It counts as `additive` and nothing is accepted for it, as for a direct save, and `types check` asks the same (`madeOfType`). A name or a removal is still accepted by name, as code may use it.
+
 ### A field given another editor
 
 A field is given another editor by changing its data type's, by giving it another data type, or by
@@ -1631,7 +1633,7 @@ definitions between sites without the command line
   validate, or the upload is refused with the problems.
 - **Nothing applies on upload.** The files that differ are kept in `key_value`
   (`crombolo:schema-import`), checked as a deploy would check them, and their
-  findings go to the change report as source `import`. The Changes dashboard shows
+  findings go to the change report as source `import`. The Upgrades and imports dashboard shows
   them with the files, and an administrator applies or discards them there. A new
   upload replaces the one waiting.
 - **Applying** checks again, since the site may have moved on, writes the files under

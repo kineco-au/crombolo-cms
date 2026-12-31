@@ -9,7 +9,6 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -23,6 +22,7 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
+  movedFromMainMigration,
   NodeRepository,
   ownWorkspaceName,
   ownWorkspacesNamedMigration,
@@ -40,6 +40,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'
 
@@ -126,7 +127,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -152,7 +153,8 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
+        movedFromMainMigration.to,
       ],
     )
     await db.q

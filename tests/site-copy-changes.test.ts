@@ -8,7 +8,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ChangeRepository, connect, DocumentRepository } from '@crombolo/data'
+import { RemotePermissions } from '@crombolo/core'
+import { ChangeRepository, connect, DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { extractTarball, loadConfig, seedKey } from '@crombolo/server'
 import { CHANGES_MANIFEST, loadBundle, MANIFEST_FILE } from '@crombolo/transfer'
 import { ROOT } from '../scripts/packages.ts'
@@ -330,5 +331,62 @@ describe('a copy of a site and the changes its source holds', () => {
     expect(answer.bundle.changes).toBeNull()
     const held = await heldIn(at('file'))
     expect(brought.filter((key) => held.includes(key))).toEqual([])
+  }, 240_000)
+})
+
+describe('a copy of a site that has undone a change it took from elsewhere (story 1170)', () => {
+  test('is offered nothing by workspace pull or workspace open, one with an action included; what is published again comes with the copy', async () => {
+    await withDb(at('a'), async (db) => {
+      const groups = new UserGroupRepository(db)
+      const admin = await groups.byAlias('admin')
+      if (!admin) throw new Error('no admin group')
+      const permissions = [...admin.permissions, RemotePermissions.InstallCode]
+      await groups.save({ ...admin, permissions })
+    })
+    siteFolder('copy')
+    ok(at('a'), 'pull', '--from', 'a', '--to', 'copy', '--yes')
+    const keyOf = (site: string, name: string) =>
+      (
+        json<{ items: Array<{ key: string; name: string; state: string }> }>(
+          site,
+          'workspace',
+          'list',
+        ).items.find((w) => w.name === name && w.state === 'open') as { key: string }
+      ).key
+    /** A workspace made on the copy, sent to the source and published there: its change there. */
+    const taken = (name: string, ...change: string[]) => {
+      ok(at('copy'), ...change, '--workspace', name)
+      const pushed = json<{ workspace: string }>(
+        at('copy'),
+        ...['workspace', 'push', keyOf(at('copy'), name), '--to', 'a', '--yes'],
+      )
+      ok(at('a'), 'workspace', 'publish', pushed.workspace, '--yes')
+      return json<{ items: Array<{ id: string; name: string }> }>(at('a'), 'changes').items.find(
+        (c) => c.name === name,
+      )?.id as string
+    }
+    const words = taken('Words', 'content', 'update', '/Home', '--set', 'title=Undone')
+    const code = taken('Code', 'components', 'new', 'actions/gift')
+    ok(at('a'), 'revert', code, '--yes')
+    ok(at('a'), 'revert', words, '--yes')
+
+    const copied = () => {
+      siteFolder('old')
+      ok(at('a'), 'pull', '--from', 'a', '--to', 'old', '--yes')
+    }
+    const offered = () => [
+      ok(at('old'), 'workspace', 'pull', '--from', 'a').out,
+      ok(at('old'), 'workspace', 'open', 'Next', '--from', 'a').out,
+    ]
+    copied()
+    for (const said of offered()) expect(said).toContain('Nothing to bring')
+    const undo = json<{ items: Array<{ id: string; kind: string }> }>(
+      at('a'),
+      'changes',
+    ).items.find((c) => c.kind === 'revert')
+    ok(at('a'), 'revert', undo?.id as string, '--yes')
+    copied()
+    for (const said of offered()) expect(said).toContain('Nothing to bring')
+    expect(await valueIn(at('old'), 'title')).toBe('Undone')
   }, 240_000)
 })

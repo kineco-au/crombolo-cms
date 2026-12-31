@@ -55,6 +55,7 @@ export * from './atomic-write.ts'
 export * from './back-office-nodes.ts'
 export * from './background-jobs.ts'
 export * from './backup.ts'
+export * from './bin-expiry.ts'
 export * from './boot-failure.ts'
 export { buildAhead } from './build-ahead.ts'
 export * from './bundle-admin.ts'
@@ -257,6 +258,12 @@ export * from './live-site.ts'
 export * from './log-expressions.ts'
 export * from './log-viewer.ts'
 export * from './logging.ts'
+export {
+  draftsToMove,
+  type SettledMain,
+  type SettleOptions,
+  settleMain,
+} from './main-settled.ts'
 export { changesOnlyTheSites, MANAGED_MEMBER, mayChange } from './managed-members.ts'
 export { MANAGED_OUTSIDE, managedHref } from './managed-users.ts'
 export * from './marketplace.ts'

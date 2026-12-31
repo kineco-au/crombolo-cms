@@ -147,6 +147,27 @@ interface RuleLine {
 const RULE = 'rule:'
 const ITEM = 'item:'
 
+/** The policies a media access file sets for items, by their keys. Pure. */
+export function mediaPoliciesIn(
+  text: string | null,
+): Map<string, { readPolicy: MediaPolicy; writePolicy: MediaPolicy }> {
+  return new Map(
+    [...readKeyedLines(text).values()].flatMap((line) =>
+      line.key.startsWith(ITEM)
+        ? [
+            [
+              normaliseUuid(line.key.slice(ITEM.length)),
+              {
+                readPolicy: parseMediaPolicy(line.read),
+                writePolicy: parseMediaPolicy(line.write),
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  )
+}
+
 export const mediaAccessFile: DatabaseFileKind = {
   matches: (path) => path === SETTINGS_MEDIA_ACCESS_FILE,
   paths: async () => [SETTINGS_MEDIA_ACCESS_FILE],

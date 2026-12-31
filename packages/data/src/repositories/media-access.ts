@@ -22,9 +22,11 @@ import {
   NEW_MEDIA_WRITE,
   type NewMediaRead,
   type NewMediaWrite,
+  nearestMediaRule,
   normaliseUuid,
   ObjectTypes,
   parseMediaPolicy,
+  SYSTEM_MEDIA_TYPE_KEYS,
   stampedPolicies,
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
@@ -140,6 +142,12 @@ export const itemAccessOf = (row: Record<string, unknown>): MediaItemAccess => (
   writePolicy: parseMediaPolicy(row.write_policy),
   creatorMemberKey: row.creator_member_key ? normaliseUuid(String(row.creator_member_key)) : null,
 })
+
+/** Whether a file's row says nothing of who may see or change it. Pure. */
+const unsaid = (row: { type_key: unknown; read_policy: unknown; write_policy: unknown }) =>
+  row.read_policy === null &&
+  row.write_policy === null &&
+  normaliseUuid(String(row.type_key)) !== normaliseUuid(SYSTEM_MEDIA_TYPE_KEYS.Folder)
 
 const stored = (policy: MediaPolicy): string | null => (policy === 'inherit' ? null : policy)
 
@@ -837,6 +845,10 @@ export class MediaAccessRepository {
 
   /** An item's own settings; undefined when it is not media. */
   async itemAccess(nodeKey: string): Promise<MediaItemAccess | undefined> {
+    if (this.#workspace !== undefined) {
+      const node = await this.#media(nodeKey)
+      return node && (await this.itemsAccess([node.id])).get(node.id)
+    }
     const row = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('node as n', 'n.id', 'c.node_id')
@@ -845,6 +857,63 @@ export class MediaAccessRepository {
       .where('n.node_object_type', '=', ObjectTypes.Media)
       .executeTakeFirst()
     return row ? itemAccessOf(row) : undefined
+  }
+
+  /** Whether a publish gives a file made in the workspace what its folder gives new files. */
+  async stampedAtPublish(nodeKey: string): Promise<boolean> {
+    const node = await this.#media(nodeKey)
+    const row = node?.workspaceId ? (await this.#newRows([node.id]))[0] : undefined
+    return row !== undefined && unsaid(row)
+  }
+
+  #newRows(ids: readonly number[]) {
+    return this.#db.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .innerJoin('node as t', 't.id', 'c.content_type_id')
+      .select([
+        'n.id',
+        'n.unique_id',
+        'n.path',
+        't.unique_id as type_key',
+        'c.read_policy',
+        'c.write_policy',
+        'c.creator_member_key',
+      ])
+      .where('n.id', 'in', [...ids])
+      .execute()
+  }
+
+  /**
+   * Gives media a workspace made, now in Main, what a file uploaded where each is would get, but
+   * for one with policies of its own: `said` by the workspace's media access, or set on it.
+   */
+  async stampPublished(
+    nodeIds: readonly number[],
+    said: ReadonlyMap<string, { readPolicy: MediaPolicy; writePolicy: MediaPolicy }> = new Map(),
+  ): Promise<void> {
+    if (nodeIds.length === 0) return
+    const rules = new Map((await this.allRules()).map((rule) => [rule.nodeId, rule]))
+    const alike = new Map<string, { read: string | null; write: string | null; ids: number[] }>()
+    for (const ids of inChunks(new Set(nodeIds)))
+      for (const row of await this.#newRows(ids)) {
+        const above = String(row.path).split(',').slice(0, -1).join(',')
+        const policies =
+          said.get(normaliseUuid(String(row.unique_id))) ??
+          (unsaid(row) ? stampedPolicies(nearestMediaRule(above, rules)) : itemAccessOf(row))
+        const [read, write] = [stored(policies.readPolicy), stored(policies.writePolicy)]
+        if (read === row.read_policy && write === row.write_policy) continue
+        const same = alike.get(`${read}|${write}`) ?? { read, write, ids: [] }
+        same.ids.push(Number(row.id))
+        alike.set(`${read}|${write}`, same)
+      }
+    for (const { read, write, ids } of alike.values())
+      for (const some of inChunks(ids))
+        await this.#db.q
+          .updateTable('content')
+          .set({ read_policy: read, write_policy: write })
+          .where('node_id', 'in', some)
+          .execute()
   }
 
   /** Sets who may see and change an item itself; false when it is not media. */
@@ -856,7 +925,15 @@ export class MediaAccessRepository {
     if (!node) return false
     await this.#db.q
       .updateTable('content')
-      .set({ read_policy: stored(policies.readPolicy), write_policy: stored(policies.writePolicy) })
+      .set(
+        // One made in a workspace says it inherits, or its publish would give it its folder's.
+        node.workspaceId
+          ? { read_policy: policies.readPolicy, write_policy: policies.writePolicy }
+          : {
+              read_policy: stored(policies.readPolicy),
+              write_policy: stored(policies.writePolicy),
+            },
+      )
       .where('node_id', '=', node.id)
       .execute()
     return true

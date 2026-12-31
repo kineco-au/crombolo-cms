@@ -781,8 +781,8 @@
       "element": "/crombolo-plugin/changes-dashboard.js",
       "weight": 5,
       "meta": {
-        "label": "Changes",
-        "pathname": "changes"
+        "label": "Upgrades and imports",
+        "pathname": "upgrades-and-imports"
       },
       "conditions": [
         {
@@ -910,6 +910,25 @@
       "name": "Crombolo Workspaces Layout",
       "forSection": "Crombolo.Section.Workspaces",
       "element": "/crombolo-plugin/workspaces-section.js"
+    },
+    {
+      "type": "section",
+      "alias": "Crombolo.Section.Changes",
+      "name": "Crombolo Changes Section",
+      "weight": 42,
+      "meta": {
+        "label": "Changes",
+        "pathname": "content/changes",
+        "allowedWith": "Umb.Section.Content",
+        "cromboloSide": "none"
+      }
+    },
+    {
+      "type": "sectionLayout",
+      "alias": "Crombolo.SectionLayout.Changes",
+      "name": "Crombolo Changes Layout",
+      "forSection": "Crombolo.Section.Changes",
+      "element": "/crombolo-plugin/changes-section.js"
     },
     {
       "type": "sectionLayout",

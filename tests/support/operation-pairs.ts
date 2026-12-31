@@ -43,6 +43,7 @@ import {
   sequenceSite,
   type Tree,
 } from './operation-site.ts'
+import { type Untils, withUntil } from './operation-until.ts'
 import {
   type Aim,
   goesTo,
@@ -52,6 +53,7 @@ import {
   OPERATIONS,
   type Operation,
   type Place,
+  RESTORES,
   unrecorded,
   written,
 } from './operations.ts'
@@ -156,7 +158,7 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     tree === 'library'
   )
     return 'what is below it is in the bin with it, so nothing was done to it'
-  if (makes && !across && then === 'restore' && on !== 'what it is in')
+  if (makes && !across && RESTORES.has(then) && on !== 'what it is in')
     return 'what was just made is not in the bin'
   if (makes && then === 'undo' && on === 'what is below it' && two === 'Main')
     return 'it was made by the change that made what it is in'
@@ -393,7 +395,9 @@ export async function step(
   await closeChanges(s)
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
-  if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  // What is in the bin already is not binned by itself (1163).
+  const removes = operation === 'delete' || (operation === 'bin' && !now.get(key)?.binned)
+  if (workspace && whole.done && removes) s.removedThere.add(key)
   if (workspace && whole.done && operation === 'delete')
     s.wentThere.set(
       key,
@@ -404,7 +408,11 @@ export async function step(
       s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
-  const sorted = s.sortedThere.has(key)
+  // One moved or binned there goes back among those put in order there too (1163).
+  const sorted =
+    s.sortedThere.has(key) ||
+    ((s.movedThere.has(key) || s.removedThere.has(key)) &&
+      children(main, main.get(key)?.parent ?? null).some((each) => s.sortedThere.has(each.key)))
   if (workspace && whole.done && operation === 'undo') {
     for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
     for (const each of children(after, after.get(key)?.parent ?? null))
@@ -542,7 +550,11 @@ export type Changed = NonNullable<Step['undoes']>
  * Publishes the workspace, going ahead with all it asks about; undefined where it was refused,
  * which it may not be where nothing else changed Main.
  */
-export async function goLive(run: Run, alone: boolean): Promise<Changed | undefined> {
+export async function goLive(
+  run: Run,
+  alone: boolean,
+  until?: Untils,
+): Promise<Changed | undefined> {
   const { s, faults, workspace } = run
   const at = `${s.workspaces}/${workspace}`
   const main = await stateOf(s)
@@ -569,7 +581,8 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
     ...plan.findings.map((f) => f.id),
     ...plan.toAccept.map((a) => a.accept),
   ]
-  const answer = await s.send('POST', `${at}/publish`, { accept })
+  const down = await withUntil(s, workspace as string, until)
+  const answer = await s.send('POST', `${at}/publish`, { accept, ...down.body })
   const whole = await wholeOrRefused(answer, s.labels, main, () => stateOf(s))
   faults.push(...whole.faults)
   run.steps.push(
@@ -584,6 +597,7 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
       faults.push({ rule: 'refused', says: `publishing was refused: ${whole.reason}` })
     return undefined
   }
+  down.done()
   const after = await stateOf(s)
   // The publish makes the folders an import brought, and puts what was in them there (616).
   // One that went, or is in the bin, holds them no more: they are at the top (1021).
@@ -606,7 +620,7 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
     ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
-  noteBinned(s, main, after)
+  noteBinned(s, main, after, false)
   const change = (await changesOf(s)).find((each) => !recorded.includes(each))
   return { change, before: main, after }
 }
@@ -691,7 +705,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
           for (const each of sites)
             await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
-      if (operation === 'restore' && (isFirst || !(first === 'bin' && key === focus))) {
+      if (RESTORES.has(operation) && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
         const path = its === 'folder' ? 'element/folder' : its
         await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
@@ -715,7 +729,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       needs.push([then, second, two, false])
     // What puts something in the bin is done last: nothing changes it there (story 1150).
     const bins = ([operation, , place]: Parameters<typeof prepare>) =>
-      operation === 'restore' || (operation === 'undo' && place === 'Main' && tree === 'library')
+      RESTORES.has(operation) || (operation === 'undo' && place === 'Main' && tree === 'library')
     const binned = needs.filter(bins)
     for (const need of needs.filter((each) => !bins(each))) await prepare(...need)
 

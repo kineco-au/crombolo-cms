@@ -1,16 +1,26 @@
 /**
  * Story 025's exit in the real backoffice: on a two-language site, a page that
- * varies by culture is written and published in English, then in Danish
- * through the publish dialog, and each culture renders under its own
+ * varies by culture is written in English, then in Danish, and published with
+ * its workspace, and each culture renders under its own
  * hostname — Danish falling back to English for the title it leaves empty.
  */
-import { expect, saveAndPublish, settle, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  expectSavedIn,
+  modalButton,
+  publishWorkspace,
+  saveInWorkspace,
+  settle,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 import { BASE_URL } from './playwright.config.ts'
 
 const API = '/umbraco/management/api/v1'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
-test('a page that varies by culture publishes English, then Danish, and renders each under its hostname', async ({
+test('a page that varies by culture is saved in English, then Danish, and renders each under its hostname once published', async ({
   page,
   diagnostics,
 }) => {
@@ -34,8 +44,9 @@ test('a page that varies by culture publishes English, then Danish, and renders 
 
   // English content through the API, not typed into the editor: typing raced
   // the workspace rendering its properties, and the title once landed in the
-  // name. What this test is about is the publish dialog and rendering per
+  // name. What this test is about is the second language and rendering per
   // culture, so that is what goes through the backoffice.
+  const workspace = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/tree/document-type/root?take=100`)
   ).json()) as {
@@ -46,6 +57,7 @@ test('a page that varies by culture publishes English, then Danish, and renders 
     defaultTemplate: { id: string } | null
   }
   const created = await page.request.post(`${API}/document`, {
+    headers: workspace.headers,
     data: {
       documentType: { id: typeId },
       template: type.defaultTemplate,
@@ -57,11 +69,9 @@ test('a page that varies by culture publishes English, then Danish, and renders 
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
 
-  // Published in English through the workspace's dialog
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await settle(page)
   await expect(page.locator('#name-input input')).toHaveValue(`${EN} home`)
-  await saveAndPublish(page, 'English')
   const states = async () =>
     Object.fromEntries(
       (
@@ -70,9 +80,7 @@ test('a page that varies by culture publishes English, then Danish, and renders 
         }
       ).variants.map((v) => [v.culture, v.state]),
     )
-  await expect.poll(states).toMatchObject({ 'en-US': 'Published' })
-
-  // Then Danish: switch the workspace to it, name it, leave the title empty
+  // Danish: switch the page to it, name it, leave the title empty
   await page.getByRole('button', { name: 'Open version selector' }).click()
   await page
     .getByRole('button', { name: /Danish/ })
@@ -85,7 +93,11 @@ test('a page that varies by culture publishes English, then Danish, and renders 
   await expect(page.locator('#name-input input')).toHaveValue('')
   await page.locator('#name-input input').fill(DA)
   await expect(page.locator('#name-input input')).toHaveValue(DA)
-  await saveAndPublish(page, 'Danish')
+  await saveInWorkspace(page).click()
+  // The languages to save are asked for.
+  await modalButton(page, 'Save').click()
+  await expectSavedIn(page, workspace.name)
+  await publishWorkspace(page, workspace)
   await expect.poll(states).toEqual({ 'en-US': 'Published', 'da-DK': 'Published' })
 
   // Each culture under its own hostname: a path prefix on this host

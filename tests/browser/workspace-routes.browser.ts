@@ -1,9 +1,19 @@
 /**
  * Story 769: what a merge does to the site's addresses. One taken away is listed first with the
  * file that may still call it, and asked about; the live site answers as merged at once. A route
- * deleted in Main is asked about the same way.
+ * deleted from Main's tree is asked about the same way, and is taken to a workspace.
  */
-import { expect, publishNow, scheduling, settle, signIn, test, treeRow } from './fixtures.ts'
+import {
+  expect,
+  goOnInNewWorkspace,
+  publishNow,
+  publishWorkspace,
+  scheduling,
+  settle,
+  signIn,
+  test,
+  treeRow,
+} from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 const SCRIPTS = '/crombolo/management/api/v1/script'
@@ -65,7 +75,7 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(200)
     // Published, the tab moves on to what it published: let it, before going elsewhere.
-    await page.waitForURL(/view=published/)
+    await page.waitForURL(/content\/changes\?change=/)
     await settle(page)
 
     await page.goto(`/crombolo/section/content/structure/routes?module=${word}.ts`)
@@ -80,6 +90,9 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
     const dialog = page.locator('umb-confirm-modal')
     await expect(dialog).toContainText(`Nothing will answer /${word}/new.`)
     await dialog.getByRole('button', { name: 'Delete' }).click()
+    const deleting = await goOnInNewWorkspace(page)
+    expect((await page.request.post(`/${word}/new`)).status()).toBe(200)
+    await publishWorkspace(page, deleting)
     await expect
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(404)

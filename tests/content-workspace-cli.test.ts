@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changesOnlyMigration,
   compositionOrderMigration,
   connect,
   cromboloPlan,
@@ -25,6 +24,7 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
+  movedFromMainMigration,
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   personPicturesMigration,
@@ -39,6 +39,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -360,7 +361,7 @@ describe('content commands in a named workspace', () => {
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           approvalNoticesMigration.to,
           rolledBackToMigration.to,
@@ -385,7 +386,8 @@ describe('content commands in a named workspace', () => {
           userHandlesMigration.to,
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
-          changesOnlyMigration.to,
+          workspaceUntilMigration.to,
+          movedFromMainMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

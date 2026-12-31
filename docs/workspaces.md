@@ -117,6 +117,7 @@ keeps its id, its versions, the order of what is below it and its comments, and 
   a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
   the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
   `@crombolo/content`), before anything is written and again under the lock.
+- **Restoring makes a change with no workspace,** published at once, that can be undone (story 1151, [changes](changes.md#restoring-is-a-change-story-1151)).
 - **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
   sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
 - **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).
@@ -396,6 +397,8 @@ wrote it.
   conflict to answer. A type's file is code (story 527), so the command line's schema
   edits (`schema/edits`) never reach it; another workspace's publish removing it is refused
   until the work changing it is published or discarded.
+- **A type with no file** (story `1166`, `unfiled-types.ts`). An earlier release could leave a type whose alias no file can be named for (`has space`). A workspace reads Main's, and no publish of other types takes it away. Given an alias that can be used, it has its file there, and the
+  publish renames Main's. Deleted there, the workspace notes it by the type's key (`components/content-types/<key>.type.ts`), and the publish deletes Main's. That deletion can't be undone once it is published, as there is no file to put back; *Undo change* takes it back until then.
 - **A type that pages, media or members are made of is never deleted,** wherever they
   are: in Main, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or publishing** removes the workspace's copies, its file list, and every
@@ -464,6 +467,9 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   workspace, as any other file of it (story 498). A component that does not compile is refused on save,
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
+- **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
+- **A folder where a file goes** (`article.type.ts` is a folder) stops the publish, and a save in Main, by its name (story `1166`).
+- **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
   follows Main's, as its types do (story 558, below): `follow` brings each such module to Main's
@@ -790,6 +796,7 @@ approved publish is made as its sender, so *by* is its last approver.
   ([`comments.md`](comments.md)). Restoring brings back the page as it was just after it.
 - **One language** lists the publishes that changed that language or what all languages share.
 - **A Library item's** history lists its versions alone.
+- ***See the change*** on an entry a publish made opens that change's page, in the History of a page, a media item and a Library item (story `1149`).
 - `crombolo content history` names each version's publish, who published it and who sent it.
 
 ## Every operation is tried (story 892)
@@ -1103,7 +1110,9 @@ from it.
   at the top level, its place lost, as it would be had it never been deleted.
   Undoing a move out of Main's bin puts the item back in it, with what the workspace had moved into it (story `1084`), as when Main binned it. Moving that elsewhere takes it out.
 - **One put in another order goes back to its place in Main, and the rest keep the workspace's order around it** (story `1159`, `takeOut`): as many of Main's items come before it as do in Main. Main has Home, About, News, Contact, and a workspace drags Home to the end, then News to the front. Undoing Home gives
-  Home, News, About, Contact. Where Main's items are then in Main's order, no order waits any more, so undoing the one item dragged leaves nothing listed for the others. It is the same for one waiting change dropped, a move to another workspace, a copy over the item and a release that gives it another's change. One with no order of its own there is left as it is.
+  Home, News, About, Contact. Where Main's items are then in Main's order, no order waits any more, so undoing the one item dragged leaves nothing listed for the others. It is the same for one waiting change dropped, a move to another workspace, a copy over the item and a release that gives it another's change. One the workspace neither put in order, moved nor deleted is left as it is.
+- **So does one moved or deleted there** (story `1163`), where the others were put in order meanwhile: undone, dropped as a waiting change, moved back to where Main has it, no longer brought by a source staged again, or undone at the other end of a linked workspace. Main has A, B, C and D, a workspace moves A away and puts the others in the order C, B, D: undoing the move gives A, C, B, D.
+  In a linked workspace, what was made there in an item whose deletion is undone goes to the top level where Main has binned the item, as for *Undo change*.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the
@@ -1325,7 +1334,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member who may open all it holds (story 902) |
 | `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
 | `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
-| `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
+| `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); in one staged from another site and not opened to work in, for whoever may apply it (403), and refused (409) while it is sent, scheduled or in a release (story 1149) |
 | `POST /{key}/editable` | *Edit in workspace*: makes a change with no workspace, or one staged, a workspace to work in, for good, for someone who may act on it, who is then in it. It answers the workspace, with the name it was given. 409 where it is scheduled, sent, in a release or a workspace already. Nothing more is staged into it (stories 457, 1148) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go; asks the right to change the page, as undoing it on the page does (403), and is refused in a staged workspace not opened to work in (409) (story 971) |
@@ -1729,6 +1738,42 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   `not-published`. `publishWorkspace(key, { at })` in `@crombolo/crombolo/publishing` answers
   `outcome: 'scheduled'`.
 
+### Until a time (story 1117)
+
+A workspace that puts pages up may be given a second time, at which they come down again. It undoes
+nothing else: what it edited on pages that were live already stays.
+`packages/server/src/workspace-until.ts` holds the rules,
+`packages/data/src/repositories/workspace-until.ts` the rows.
+
+- **What comes down** is each page the publish puts up, new or brought back, in the languages it put up
+  (`putUpBy`). Library items and media are not taken down.
+- **The time** is after now and after the time to publish. It is set as the workspace is published, scheduled or
+  sent, by somebody who may also take those pages down, and is refused where no page is put up. It goes with the
+  time or the request it was set with (`until_with`): once either is taken off, by any server, so is this.
+- **A second change**, named "<workspace>, until", with no workspace, is made and scheduled once the first is published.
+  What was put up is noted in the publish's own transaction (`until_pages`), and the timer of any server makes the
+  change if the one that published stops first. It is made once, under the first's row lock.
+- **It is a scheduled change like any other**, set by whoever set the time and published on their rights as they
+  are then: its time can be changed, it can be unscheduled, and it can be published early.
+- **An edit in between is not in its way**, and it is in the way of none. A page deleted, in the recycle bin or down
+  already is passed over, and the change says which.
+- **Under a workflow** the second change goes on the approval of the first, which is copied to it
+  (`approvedAs`). Once approved, a later time or none needs no new approval; an earlier one, or a first one, does where a workflow covers unpublishing.
+- **Held once approved,** the time is kept. Passed by the time somebody presses *Publish*, the publish is refused until
+  it is changed or taken off.
+- **Late:** a first published late, with this time gone by, is still followed by its second at the timer's next run, up
+  to the hour any late one is allowed. After that it is *Not published*.
+- **In a release** a workspace has no time of its own, so it loses this one too.
+- **Beside a server on an earlier release** during an upgrade: one published by that server has nothing noted, so
+  nothing is taken down by a guess. Whoever set the time is told in their Inbox to unpublish the pages.
+- **Kept** in `workspace.until_*` (migration 183). `until_made` is the key of the second change, `until_of` that of the
+  first.
+- **Routes:** `until` on `POST /{key}/publish`, `/{key}/send` and `/{key}/without-approval`: a time sets it, `null` takes it off, and left
+  out it stays. `until` on a workspace, a request and a row of `releases/coming-up`; `putUp` on `GET /{key}/publish`; `passedOver` on
+  the second change.
+- **At the command line:** `--until <time>` or `--until none`, on `workspace publish`, `workspace send`,
+  `changes publish` and `changes send`.
+
 ### In the way (story 789)
 
 Two scheduled workspaces may change the same page, media item, type or setting. Where they change the
@@ -1869,14 +1914,15 @@ The *Releases* tab lists the releases, what has a time and what went live.
 
 - **Releases:** those not published yet, each with its time where it has one, what is in it and what it waits for.
 - **Scheduled** (`?scheduled=1`, story `1116`): every release and workspace with a time in one list, soonest first, with
-  its time, what it does (*12 changes*, or *Release of 3 workspaces*), who set it and its tag, those not published or stuck too.
+  its time, what it does (*1 page unpublished*, or *Release of 3 workspaces*), who set it and its tag, those not published or stuck too.
   A workspace in a release is in that release's row and has none of its own. One with no time and in no release stays on the
-  Workspaces page. *Publish* and *Change time* open its own page at *Scheduling*; *Unschedule* is done from the list.
+  Workspaces page. One waiting for approval with a time asked for is there too, tagged *Waiting for approval*, with nothing to do
+  from the list (story `1149`). *Publish* and *Change time* open its own page at *Scheduling*; *Unschedule* is done from the list.
 - **Each row** has its state, how many changes it holds, its time, who set it and the reason it is stuck, with `mayPublish` and
   `mayUnschedule`. A release still waiting, in conflict or empty has neither.
 - **The count** is the stuck ones the person may publish or unschedule. The tab shows none at nought.
 - **Published:** releases, and workspaces published by schedule alone, newest first, 25 to a page and at most 100. A workspace
-  published by hand is on the Workspaces page only. The number of changes is read from the recorded change.
+  published by hand is in [*Changes*](changes.md#in-the-back-office-story-1149) only. The number of changes is read from the recorded change.
 - **A workspace the person may not open** has its `owner`, `changes`, state and time. It has no `key`, `name` or `change`, and its
   `reason` is null, as a reason names what is changed.
 - **What it costs.** A scheduled one is not looked at again to list it: the reason is the one the timer last found, up to five
@@ -2189,6 +2235,24 @@ or a file changed from the copy it took. A site still setting `CROMBOLO_WORKSPAC
 upgrade check` names it, pointing at `CROMBOLO_MAIN_WORKSPACE_ONLY`. Comments written while
 working in one were Main's and stay so.
 
+## Drafts moved at the upgrade (story 1121)
+
+A draft in Main is what was saved over an item that is live and not published: a name, a shared value or a language's own. From 0.118.0 work goes on in a workspace, so each
+person's drafts are moved into one of their own, *Priya Nair's drafts, 5 Jan 2027*, and Main is left with what is live. `settleMain` (`packages/server/src/main-settled.ts`) does it.
+
+- **When.** At the end of `crombolo upgrade`, and each minute on a server that runs the jobs, until a run finds none left. While a server on an older release is seen it waits, since that one can still save a draft in Main. A new site made from a file of an earlier release has its
+  drafts moved as it is made.
+- **Whose.** Whoever last saved the item has the whole of its draft, though others wrote in it before. Those of someone deleted or disabled, of an API client and of the site itself go into *Drafts of people who have left*, which the longest-standing administrator owns and
+  *Administrators* share. Its list of changes says whose each was. `workspace.moved_from_main` keeps this, with who has been told (migration 184, `AddMovedFromMain`).
+- **One item at a time,** each in a transaction under the content lock, where it is looked at again. So a move stopped halfway goes on at the next run, and two servers move each draft once. Before it commits, what is live is compared with what was, and the workspace's copy with the draft.
+  An item where either differs is left as it was, is named with the reason, and is tried again.
+- **What Main gets** is a new version with what is live, dated as the live one was. No webhook, no redirect and no check of its fields: nothing live changes. The saves stay in its history. A language that was never live keeps what it has.
+- **A workspace open over the draft** is moved onto that version, and has no conflict because of it. One scheduled or approved that had agreed to publish the draft with it is given the draft's values, and stays scheduled or approved.
+- **Left in Main:** what is not live, as a page never published or taken down has one version; what is in the recycle bin; and an item with a time to be published, whose draft goes with that time (story `1122`).
+- **Told once,** at their next sign-in: *Your drafts have moved*, with *Open* beside each workspace (`GET` and `POST workspaces/moved`).
+
+`crombolo upgrade check` and `crombolo upgrade --plan` say how many drafts move and into how many workspaces (`drafts` in their JSON), and `crombolo upgrade` says what it moved and what it left.
+
 ### Main takes changes only from a workspace
 
 `CROMBOLO_MAIN_WORKSPACE_ONLY=true` (`mainWorkspaceOnly` in `crombolo.config.ts`, off by default)
@@ -2231,7 +2295,7 @@ protocol CI is refused each but `workspace` (story `831`).
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `publish`, `send`, `note`,
-  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
+  `withoutApproval`, `dryRun`, `asChange` ([Main in the back office](#main-in-the-back-office-story-1114)), and `ifCovered: 'refuse'`, which the command line sends so a page
   a workflow covers is refused rather than sent. Two more are the back
   office's, so its buttons write as Umbraco's did: `schedules`, each language's
   `{ culture, publishAt, unpublishAt }`, publishes with those times as Umbraco's *Schedule
@@ -2514,7 +2578,20 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
 - **A new workspace** is named after the item, or *New page* and its like for one being made.
   `POST /` with `free: true` adds a number where an open workspace has the name (`freeName`); without
   it a name is taken as given, as before.
-- **The trees and lists.** Copying, moving, sorting, deleting, unpublishing, renaming a file, putting
+- ***Unpublish…* and *Publish…* (story 1118)** are left of it on a page: the first where the page is
+  live, the second where it is down, both where some languages are live and some down. The page's menu
+  in the tree has the same in place of Umbraco's *Unpublish* (`made-for-page.js`,
+  `made-for-page-model.js`).
+  - Each makes a change with no workspace, named after the page, by one request:
+    `publishing/unpublish` or `publishing/bring-back` with `asChange: true`. It is done as in a
+    workspace, with the same checks. Refused, nothing is left. The answer has `change`, its key and
+    name, and Main is as it was until the change is published from its page, which opens.
+  - A page in several languages asks which first, with Umbraco's dialogs.
+  - `GET /in-main?page=<key>&page=<key>`, a hundred at most, says of each page the reader may open
+    whether it is `live`, in which of the languages they work in, and what they `may` do, by the rule
+    `GET /{key}/live/{page}` has: a workflow whose approval covers the act stands in for the right to
+    it. A tree's rows are asked for together (`main-standing.js`).
+- **The trees and lists.** Copying, moving, sorting, deleting, unpublishing several, renaming a file, putting
   back a version, and setting who may see a page ask the same before anything is sent
   (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked
   once. The tab follows once the last is answered; *Cancel* sends nothing, and a workspace made for
@@ -2559,37 +2636,28 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   naming the group. Discarding the workspace, or deleting the group, removes its rows.
   `GET /share-options` answers who may be chosen to anyone who may use workspaces, so an
   owner without the Users section can still choose.
-- **Someone opening an item another workspace changed is told** "Also changed in a
-  workspace by …", never what changed (`GET /touched/{page}`), where that change was made
-  in the last seven days (`TOUCHED_WITHIN_MS`). A change with no workspace is under `changes` instead, however old: `{ owner, mine, does, state, goLive?, change?, at }`, where `does` is what it does to that item and
-  `change`, with its name, is only for who may act on it (story 1148). No screen shows it yet (`1118`). Nobody chooses it: `tellOthers` is no longer
-  taken or answered, and the column that held it is kept, unused.
-- **An item leads back to the person's own drafts of it (story 784).** A page, media item or
-  Library item open in Main or a workspace has a line at the top of its screen
-  (`workspace-drafts-line.js`, drawn by `screen-banner.js`): "You changed this in *Spring
-  sale*, 2 days ago" with *Open it there*, which switches the tab to that workspace in place,
-  and the rest of the person's own behind "2 more". Below it, who else changed it: one named
-  with their workspace and *Open it there* where the person may open the workspace, else
-  "Tom Reed changed this in a workspace"; several behind "3 others changed this in
-  workspaces" and *Who*. The workspace the tab is in is left out.
-  - **One read.** `GET /touched/{item}` answers `items`, other people's as before with `at`,
-    and `mine`, each workspace the person is in that changes the item, `{ workspace, owned,
-    at }`. `at` is when it last changed the item: its latest version there, or the latest
-    move, reorder or delete waiting for its publish. The person's own are answered however old,
-    those they own first, then those shared with them, each latest first; other people's for
-    seven days, latest first (`WorkspaceRepository.drafts`, which `touching` now reads). Info
-    and the line share the one request an opening makes (`draftsOf`, kept five seconds).
-  - **Who is told what.** Someone else's workspace is named, and linked, only where the
-    reader may open it: shown to every editor, or to an administrator. A private one names
-    its owner alone, in the back office, the API and the command line alike. Nothing is
-    opened, renamed or published by asking, and a workspace published or discarded is no longer
-    said, as only open ones are read.
-  - **Several drafts are allowed.** Nothing holds a person to one: two drafts of a page
-    publish as any two workspaces do, the second shown the conflict.
-  - **From the command line**, `crombolo workspace list --page <page>`, by key or path, says
-    the same, here and with `--profile`, `mine` and `others` with `-o json`. A path is
-    resolved by the route itself (`GET /touched/Home/Visit`). A draft is opened with
-    `--workspace <name>` on the content commands.
+- **An item lists what changes it (stories 384, 784, 1118).** A page, media item or Library item has
+  *In workspaces* at the top of its screen (`in-workspaces.js`, drawn by `screen-banner.js`): each
+  workspace, and each change with no workspace, that changes it, however long ago. A row has its
+  name, what it does to the item and who has it, a tag for how it stands, its time where it has one,
+  and *Open*, which puts the tab in the workspace or shows the change's page. The person's own are
+  first. In a workspace, the one the tab is in is left out. With nothing to list it isn't there.
+  - **One read.** `GET /touched/{item}` answers `mine`, the workspaces the person is in, `items`,
+    other people's, and `changes`, those with no workspace. Each has `owner`, `does` (one of
+    `change-does.ts`'s: edited, brought back, moved, unpublished, deleted), `state`, `stands`,
+    `goLive` where it has a time, and `at`. `mine` has `owned` and `workspace`; `items` has
+    `workspace` only where the reader may open it; `changes` has `mine`, and `change` only for who
+    may act on it. `at` is when it last changed the item, or for one only taken down or brought back
+    there, when the workspace was opened. *Info* and the list share one request
+    (`draftsOf`, kept five seconds or until something is changed).
+  - **Who is told what.** Someone else's workspace is named, and linked, only where the reader may
+    open it: shown to every editor, or to an administrator. Any other says whose it is, what it does
+    and its time, in the back office, the API and the command line alike. Only open ones are read.
+  - **Several drafts are allowed.** Two drafts of a page publish as any two workspaces do, the
+    second shown the conflict.
+  - **From the command line**, `crombolo workspace list --page <page>`, by key or path, says the
+    same, here and with `--profile`, as `mine`, `others` and `changes` with `-o json`. A path is
+    resolved by the route itself (`GET /touched/Home/Visit`).
 - **What a workspace is for** (migration 099): a description beside its name, said as it
   opens (`POST /` `{ name, description }`) and changed by its owner (`PATCH /{key}`
   `{ description }`, empty to clear it), answered with it.
@@ -2635,10 +2703,10 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     it is.
   - Scheduled, it says when and who set it, with *Change times* (*Change time* for a release) and *Unschedule*. One that was
     missed says *Not published* with *Publish now* and *New time*. One whose setter may no longer publish says so, and *Make it
-    mine* gives it the same time again as whoever presses it. One published late says when it was due, in its summary.
+    mine* gives it the same time again as whoever presses it. One published late says when it was due, on the change's page.
   - A workspace in a release says which, as it is published with it. A change from another site has *Apply*, *Reject*, *Reject
-    and send back* and *Open to work in*.
-  - Afterwards the summary has *Live*, *Taken down*, *Still down* and *Also* (`mergeSections`).
+    and send back*, on the change's page, which has *Edit in workspace* too.
+  - Afterwards the tab shows the change's page, which says what it changed ([changes](changes.md#in-the-back-office-story-1149)).
 - **In the way** (story `789`, artboard 44): a change in Main the server refuses for a scheduled workspace is asked about
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
   extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a

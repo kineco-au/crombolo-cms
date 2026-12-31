@@ -1066,7 +1066,7 @@ A check records the import as **pending** (migration 036, `transfer_pending`):
 where the bundle was found — a package the site depends on, or a directory on
 this server — and what the check was asked to do, such as placing it under a
 node or publishing. An install from the Packages section that the check refuses
-is recorded the same way. The Changes dashboard lists each pending import under
+is recorded the same way. The Upgrades and imports dashboard lists each pending import under
 its bundle's name, and offers each finding the answers its code allows
 (`choicesFor`, beside `resolutionsFor`, so the two lists stay in step):
 
@@ -1568,7 +1568,7 @@ re-root it), **needs a person** (importable once somebody picks `take-bundle`,
 `keep-local` or `skip`) or **automatic** (what will happen, said out loud).
 `--save` commits the answers to `resolutions.json` beside the bundle, by node
 key and property, so a decision made once promotes with it rather than being worked out again
-in every environment. Findings land in the **Changes** dashboard under the
+in every environment. Findings land in the **Upgrades and imports** dashboard under the
 bundle's own scope, so two bundles in flight do not resolve each other's.
 
 `site apply` re-runs the check inside the content-tree lock, backs up as `upgrade`

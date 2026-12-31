@@ -181,6 +181,10 @@ export function parseSet(pairs: readonly string[]): Record<string, unknown> {
 export const sameNameSays = ({ name, culture, place, pages }: PagesOfOneName): string =>
   `${pages.length} pages ${place === '/' ? 'at the top level' : `under ${place}`} are called "${name}"${culture ? ` in ${culture}` : ''}: rename one of them (${pages.join(', ')})`
 
+/** Story 1121: what the upgrade does with the drafts in Main. */
+export const draftsMoveSays = ({ drafts, workspaces }: { drafts: number; workspaces: number }) =>
+  `the upgrade moves ${drafts === 1 ? '1 draft' : `${drafts} drafts`} in Main into ${workspaces === 1 ? '1 workspace' : `${workspaces} workspaces, one for each person`}`
+
 /** What the deployed `schema/` would do to this database's data: the check an upgrade runs. */
 export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<string, unknown>) {
   const report = await ops.upgradeCheck(config, { set })
@@ -211,6 +215,7 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  workspace  ${held.pages.length === 1 ? '1 page now goes' : `${held.pages.length} pages now go`} live with "${held.workspace}": ${held.pages.join(', ')}`,
     )
+  if (report.drafts.drafts > 0) io.say(`  drafts   ${draftsMoveSays(report.drafts)}`)
   for (const held of report.webhookChanges)
     io.say(
       `  webhooks  the workspace "${held.workspace}" changes ${held.files.join(', ')}: the upgrade takes its changes out, since a webhook is made on each environment`,
@@ -219,6 +224,12 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(`  webhooks  "${webhook}" is called for ${was}: the upgrade moves it to ${now}`)
   for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
   for (const held of report.sameNames) io.say(`  names    ${sameNameSays(held)}`)
+  if (report.recycleBin) {
+    const { items, from } = report.recycleBin
+    io.say(
+      `  bin      ${items === 1 ? '1 item is in the recycle bin, and goes' : `${items} items are in the recycle bin, and go`} by ${items === 1 ? 'itself' : 'themselves'} from ${from.slice(0, 10)}: restore what you want to keep, or set CROMBOLO_RECYCLE_BIN_DAYS`,
+    )
+  }
   if (!report.siteChecked)
     io.say(
       'The site schema is checked once the framework migrations have run (`crombolo upgrade`).',

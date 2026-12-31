@@ -568,6 +568,7 @@ export function createRemote(options: RemoteOptions): Remote {
   const undoIn = (operations: UndoRouteOptions['operations'], workspace?: Workspace) =>
     createUndoRoutes({
       db,
+      recycleBinDays: options.config.recycleBinDays,
       operations,
       problem,
       levelRefusal: () =>

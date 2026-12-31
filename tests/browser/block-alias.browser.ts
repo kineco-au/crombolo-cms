@@ -2,7 +2,14 @@
  * A block's alias in the real backoffice (story 253): shown in the block's
  * editor, refused when another block in the list has it, and kept by a save.
  */
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test } from './fixtures.ts'
+import {
+  BLOCK_ONLY_ELEMENT_TYPE,
+  expect,
+  saveInWorkspace,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const FIRST = '3d1c7a52-0b6e-4f2a-9c84-51e7d0a6b913'
@@ -20,11 +27,13 @@ test("a block's alias is shown, checked against the list's others, and kept by a
   page,
 }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = await (
     await page.request.get(`${API}/document-type/allowed-at-root?take=100`)
   ).json()
   const type = types.items.find((item: { name: string }) => item.name === 'Aliased blocks page')
   const made = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: type.id },
       template: null,
@@ -55,7 +64,7 @@ test("a block's alias is shown, checked against the list's others, and kept by a
   expect(made.status()).toBe(201)
   const key = made.headers()['umb-generated-resource']
   const aliases = async () => {
-    const doc = await (await page.request.get(`${API}/document/${key}`)).json()
+    const doc = await (await page.request.get(`${API}/document/${key}`, { headers })).json()
     const value = doc.values.find((v: { alias: string }) => v.alias === 'blocks')?.value
     return value.layout['Umbraco.BlockList'].map((item: { alias?: string }) => item.alias ?? null)
   }
@@ -84,6 +93,6 @@ test("a block's alias is shown, checked against the list's others, and kept by a
   await update.click()
   await expect(alias).toHaveCount(0)
 
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
   await expect.poll(aliases).toEqual(['intro', 'outro'])
 })

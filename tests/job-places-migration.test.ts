@@ -4,7 +4,6 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -17,6 +16,7 @@ import {
   jobPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
+  movedFromMainMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
@@ -26,6 +26,7 @@ import {
   valuesAsTheyAreMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoJobPlaces } from './support/db.ts'
 
@@ -55,7 +56,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
     dbs.push(db)
     await undoJobPlaces(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         workspaceActionsMigration.to,
         jobPlacesMigration.to,
@@ -74,7 +75,8 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
+        movedFromMainMigration.to,
       ],
     )
     const now = new Date().toISOString()

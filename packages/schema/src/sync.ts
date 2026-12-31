@@ -109,6 +109,8 @@ export interface SyncOptions {
   blocksLater?: boolean
   /** Goes ahead though what an item holds of a field given another editor is lost, as agreed to. */
   keepLost?: boolean
+  /** Types, by key, that no file can be named for: these files say nothing of them (story 1166). */
+  unfiled?: ReadonlySet<string>
   /** Fields, by key, a workspace took away and made again: what Main's held is kept as it was. */
   remade?: ReadonlySet<string>
   /** Compute the report and roll back: `types check`. */
@@ -1010,7 +1012,7 @@ async function syncOnce(
               // The workspace's own view: a type its files no longer hold is retired there.
               for (const listed of await kind.repo.all()) {
                 const key = listed.key.toLowerCase()
-                if (inFiles.has(key)) continue
+                if (inFiles.has(key) || options.unfiled?.has(key)) continue
                 if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
                 if (key === SYSTEM_MEMBER_TYPE.key) continue
                 if (SYSTEM_CONTENT_TYPES.some((t) => t.key === key)) continue
@@ -1027,7 +1029,7 @@ async function syncOnce(
               .execute()
             for (const row of dbTypes) {
               const key = String(row.unique_id).toLowerCase()
-              if (inFiles.has(key)) continue
+              if (inFiles.has(key) || options.unfiled?.has(key)) continue
               // Shipped with the framework: present whether or not a file defines it.
               if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
               if (key === SYSTEM_MEMBER_TYPE.key) continue

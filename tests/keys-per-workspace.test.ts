@@ -190,7 +190,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 2,
     why: "a media item's type, which every copy shares, and the type's own key",
   },
-  'packages/server/src/waiting-changes.ts': {
+  'packages/server/src/change-does.ts': {
     count: 1,
     why: "a page live, Main's only, workspace_id IS NULL",
   },

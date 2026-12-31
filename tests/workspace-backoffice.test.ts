@@ -110,11 +110,13 @@ async function site() {
   return { h, db, send, page, opened, inside, read, titleOf, save, count, typeKey, componentKey }
 }
 
+import { movedAddress } from '../packages/backoffice-host/plugin/content-strip-items.js'
 import {
   CHANGED_IN_MAIN,
   changedInMainLine,
   changedInMainOf,
   changedPieces,
+  changeOf,
   chooseSideBySide,
   chooseWorkspace,
   colourOf,
@@ -134,9 +136,7 @@ import {
   listedRows,
   markOf,
   menuFor,
-  mergedWithin,
   mergeRows,
-  mergeSections,
   named,
   onceKnown,
   PALETTE,
@@ -668,7 +668,7 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     ).toBe(404)
   })
 
-  test('opening a page another workspace changed in the last week says whose, never what', async () => {
+  test('opening a page another workspace changed says whose, however long ago, never what it holds', async () => {
     const { h, opened, page, save } = await site()
     const home = await page('Home', 'Welcome')
     const writer = await signInAsGroup(h, 'writer')
@@ -692,14 +692,16 @@ describe(`workspaces in the back office, on the server (${dialectUnderTest})`, (
     expect(
       (await writer.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items,
     ).toEqual([])
-    // A change older than a week is not worth a warning.
+    // A workspace left for a month still changes the page.
     const db = h.server.db
     await db.q
       .updateTable('content_version')
-      .set({ version_date: DbDate.toDb(new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)) })
+      .set({ version_date: DbDate.toDb(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)) })
       .where('workspace_id', 'is not', null)
       .execute()
-    expect((await h.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items).toEqual([])
+    expect(
+      (await h.json<{ items: unknown[] }>(`${WORKSPACES}/touched/${home}`)).items,
+    ).toHaveLength(1)
   })
 
   test('a change is dropped, and the page reads as Main’s there again', async () => {
@@ -835,56 +837,26 @@ describe("a workspace's colour and Main's grid", () => {
 })
 
 describe('who sees a workspace (story 451)', () => {
-  test("a merge's summary groups its pages by where they stand now, then its files", () => {
-    const change = {
-      pageChanges: [
-        { key: 'A', action: 'update' },
-        { key: 'b', action: 'create' },
-        { key: 'c', action: 'update' },
-        { key: 'd', action: 'recycle' },
-        { key: 'a', action: 'update' },
-        { key: 'e', action: 'update', wasLive: true },
-        { key: 'f', action: 'create', kind: 'media', name: 'Banner', image: true },
-        { key: 'g', action: 'update', kind: 'element', name: 'Hours', live: true },
-      ],
-      files: [{ path: 'components/content-types/offer.tsx', kind: 'changed' }],
-    }
-    const items = new Map([
-      ['a', { name: 'Home', published: true, trashed: false }],
-      ['b', { name: 'Offer', published: false, trashed: false }],
-      ['c', { name: 'About', published: true, trashed: false }],
-      ['d', { name: 'Old promo', published: false, trashed: true }],
-      ['e', { name: 'Contact', published: false, trashed: false }],
-    ])
-    const sections = mergeSections(change, items, ['C'])
-    expect(
-      sections.map((x: { kind: string; rows: Array<{ name?: string; path?: string }> }) => [
-        x.kind,
-        x.rows.map((r) => r.name ?? r.path),
-      ]),
-    ).toEqual([
-      ['published', ['Home', 'Hours']],
-      ['down', ['Contact']],
-      ['still', ['Offer']],
-      ['approval', ['About']],
-      ['deleted', ['Old promo']],
-      ['files', ['Banner', 'components/content-types/offer.tsx']],
-    ])
-    expect(sections[2]?.rows[0]?.made).toBe(true)
-    expect(mergeSections({}, new Map())).toEqual([])
-    // Story 931: how many went with what it deleted for good.
-    const gone = { pageChanges: [{ key: 'x', name: 'Offers', action: 'recycle', below: 12 }] }
-    expect(mergeSections(gone, new Map())[0]?.rows[0]).toMatchObject({ name: 'Offers', below: 12 })
-    // Story 840: undone, a page it made that stayed as a draft, until it is live again.
-    const undone = { ...change, undone: { drafts: ['b', 'a'] } }
-    expect(
-      mergeSections(undone, items)
-        .filter((x: { kind: string }) => x.kind === 'draft')
-        .map((x: { title: string; rows: Array<{ name?: string }> }) => [
-          x.title,
-          x.rows.map((r) => r.name),
-        ]),
-    ).toEqual([['Kept as drafts', ['Offer']]])
+  test('every address a change had among the workspaces leads to its page', () => {
+    const to = (path: string, search = '') => movedAddress(path, search)
+    const workspaces = 'section/content/workspaces'
+    expect(to(workspaces, '?view=published&change=c1')).toBe('section/content/changes?change=c1')
+    expect(to(`${workspaces}/`, '?change=c1&view=published')).toBe(
+      'section/content/changes?change=c1',
+    )
+    expect(to(workspaces, '?workspace=w1&view=publish')).toBeUndefined()
+    expect(to(workspaces)).toBeUndefined()
+    const dashboard = 'section/settings/dashboard'
+    expect(to(`${dashboard}/changes`)).toBe(`${dashboard}/upgrades-and-imports`)
+    expect(to(`${dashboard}/changes/`, '?a=b')).toBe(`${dashboard}/upgrades-and-imports?a=b`)
+    expect(to(`${dashboard}/upgrades-and-imports`)).toBeUndefined()
+    expect(to('section/content/forms', '?a=b')).toBe('section/content/structure/forms?a=b')
+    // One with no workspace, opened by the address it had while it was among them.
+    const only = { key: 'w1', changeOnly: true }
+    expect(changeOf(only)).toBe('w1')
+    expect(changeOf({ ...only, change: { id: 'c1' } })).toBe('c1')
+    expect(changeOf({ key: 'w1', staged: true, change: { id: 'c1' } })).toBe('c1')
+    expect(changeOf({ key: 'w1', changeOnly: false })).toBeUndefined()
   })
 
   test("a changed file opens where it is edited: a component in Code's editor", () => {
@@ -893,21 +865,6 @@ describe('who sees a workspace (story 451)', () => {
     )
     expect(fileLink('schema/types/offer.json')).toBe('section/content/structure')
     expect(fileLink('css/site.css')).toBe('section/content/code')
-  })
-
-  test('the Merged section shows the merges within the days chosen, newest first', () => {
-    const now = Date.parse('2026-11-28T12:00:00Z')
-    const ago = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
-    const changes = [
-      { id: 'a', kind: 'published-workspace', startedAt: ago(40) },
-      { id: 'b', kind: 'published-workspace', startedAt: ago(2) },
-      { id: 'c', kind: 'edit', startedAt: ago(1) },
-      { id: 'd', kind: 'published-workspace', startedAt: ago(200) },
-    ]
-    const ids = (days: number) => mergedWithin(changes, days, now).map((c: { id: string }) => c.id)
-    expect(ids(30)).toEqual(['b'])
-    expect(ids(60)).toEqual(['b', 'a'])
-    expect(ids(180)).toEqual(['b', 'a'])
   })
 
   test('the list finds a workspace by any part of its name, whatever its case', () => {
@@ -1309,6 +1266,14 @@ describe('story 668: sending a workspace from its bar', () => {
       mayWithdraw: true,
       mayPublishWithoutApproval: false,
     })
+    // Story 1117: both times, or the one alone.
+    const times = (more: Record<string, unknown>) =>
+      requestModel(request('waiting', [], more), now, 'UTC').publishes
+    const until = '2026-12-28T18:00:00Z'
+    expect(times({ publishAt: '2026-12-21T08:00:00Z', until })).toBe(
+      'Publishes Monday 21 December, 08:00 · Unpublishes Monday 28 December, 18:00',
+    )
+    expect(times({ until })).toBe('Unpublishes Monday 28 December, 18:00')
     // Skipped (story 671) is said with who skipped it.
     expect(
       partRow(

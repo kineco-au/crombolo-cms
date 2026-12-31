@@ -747,7 +747,7 @@ own connection. The site turns this off with `applyBundleContentOnInstall: false
 (`CROMBOLO_APPLY_BUNDLE_CONTENT=false`), and the Marketplace card has a toggle
 that declines it for one install. A refused check or a backup the site cannot
 take leaves the dependency installed and says why; the import then waits on the
-Changes dashboard, where its conflicts are answered and it is run
+Upgrades and imports dashboard, where its conflicts are answered and it is run
 ([`content-transfer.md`](content-transfer.md), "In the backoffice"). The install
 that succeeded is not undone.
 
@@ -1299,7 +1299,7 @@ An environment's export seals its property values, media files and any
 members or users under a passphrase ([`content-transfer.md`](content-transfer.md),
 "What is readable, and what is sealed"). Such a bundle installs only when given
 it — the command line prompts or reads `CROMBOLO_BUNDLE_PASSPHRASE`, and the
-Changes dashboard asks for it and sends it with each request, never storing it.
+Upgrades and imports dashboard asks for it and sends it with each request, never storing it.
 Without it the check is one blocking finding and an install is refused before
 anything is backed up or written. A package meant for anyone is open:
 `writeBundlePackage` refuses to write a public one that carries people or
@@ -3065,7 +3065,7 @@ plan does not make true.
   runs against a core it declared itself compatible with. `bootstrapDatabase`
   and `installDatabase` do the same.
 - `upgrade --plan` and `upgrade check` list each owner's steps under it;
-  `/status` reports `bundles[id].state` and `.pending`; the Changes dashboard
+  `/status` reports `bundles[id].state` and `.pending`; the Upgrades and imports dashboard
   shows each owner's changes, done and waiting.
 - In production, boot refuses while any step is pending, with
   `UpgradePendingError` naming the owner. Development applies them.

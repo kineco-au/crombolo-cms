@@ -2,7 +2,7 @@
  * Site search's switches in a content type (story 588): a property's and the type's, each
  * saved and read back, and reloading it from Settings → Search.
  */
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, settle, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const STATE = '/crombolo/crombolo/api/site-search'
@@ -14,6 +14,7 @@ interface TypeBody {
 
 test('a property and a type are left out of site search from the type editor', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const key = crypto.randomUUID()
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
@@ -23,6 +24,7 @@ test('a property and a type are left out of site search from the type editor', a
   const [first] = body.properties
   const suffix = Math.random().toString(36).slice(2, 7)
   const created = await page.request.post(`${API}/document-type`, {
+    headers,
     data: {
       ...body,
       id: key,
@@ -40,7 +42,7 @@ test('a property and a type are left out of site search from the type editor', a
   })
   expect(created.status(), await created.text()).toBe(201)
   const read = async () =>
-    (await (await page.request.get(`${API}/document-type/${key}`)).json()) as TypeBody
+    (await (await page.request.get(`${API}/document-type/${key}`, { headers })).json()) as TypeBody
   expect(await read()).toMatchObject({ siteSearch: true, properties: [{ siteSearch: 'normal' }] })
 
   await page.goto(`/crombolo/section/content/structure/workspace/document-type/edit/${key}`)

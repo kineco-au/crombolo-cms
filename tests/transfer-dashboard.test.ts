@@ -1,6 +1,6 @@
 /**
  * Story 103: a content import's conflicts are answered, and the import run,
- * from the Changes dashboard; the answers are those `--resolve` would give.
+ * from the Upgrades and imports dashboard; the answers are those `--resolve` would give.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

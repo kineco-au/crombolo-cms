@@ -33,6 +33,7 @@ import {
   BASELINE_NODE_STATE,
   type BinnedWith,
   binnedBelow,
+  type ContentKind,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -90,6 +91,7 @@ import {
   type WriteKind,
   writesEveryProperty,
 } from './policy.ts'
+import { type MadeChange, type RestoreAsChange, restoringAsks } from './restore-change.ts'
 import { publishesNow, type ScheduleEntry, scheduleDid } from './schedule.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
@@ -317,6 +319,8 @@ export interface DocumentOperationsOptions {
    * `undone` (story 1019): the write is made and undone, so that it is refused as the write is.
    */
   checkOnly?: boolean | 'undone'
+  /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
+  restoring?: RestoreAsChange
   /**
    * Story 793: these write a page as published in the workspace: the publishing request's own,
    * merged at once. Any other workspace's publish is refused, its pages going live with it.
@@ -2022,7 +2026,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async deleteFromBin(
       actor: Actor,
       keys: readonly string[],
-      many: { dryRun?: boolean } = {},
+      many: {
+        dryRun?: boolean
+        /** Asked of each under the lock, before anything goes: what it throws leaves them all. */
+        first?: (tx: Db, key: string) => Promise<void>
+      } = {},
     ): Promise<Result<{ deleted: number }>> {
       if (workspace !== undefined)
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
@@ -2044,6 +2052,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             const now = await tx.nodes.byKeys(found.map((node) => node.key))
             if (now.length < found.length || now.some((node) => !node.trashed)) throw new NotInBin()
             await assertOut(tx, txDb, actor, keys, 'remove')
+            for (const node of now) await many.first?.(txDb, node.key)
             return deleteTogether(tx, now)
           },
           (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),
@@ -2058,28 +2067,36 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       actor: Actor,
       key: string,
       targetKey: string | null | undefined,
-    ): Promise<Result> {
+      { orTop = false }: { orTop?: boolean } = {},
+    ): Promise<Result<{ change?: MadeChange }>> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
-      if (targetKey !== undefined && !(await permits(actor, 'intoTarget', targetKey ?? 'root')))
-        return forbidden()
-      const nested = await binRefusal(actor, [key], 'remove')
-      if (nested) return nested
-      const binned = await nodes.byKey(key)
-      const waits = binned && (await repo.whyStaysInBin([binned]))
-      if (waits) return refuse('conflict', 409, waits)
+      const original = await repo.originalParent(key)
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
-      const original = await repo.originalParent(key)
       const backWhereItWas =
         original !== undefined &&
         (targetKey === null
           ? original === null
           : !!original && !!targetKey && normaliseUuid(targetKey) === normaliseUuid(original))
+      const asks = restoringAsks(targetKey === undefined || backWhereItWas)
+      const into = targetKey === undefined ? original : targetKey
+      if (!(await permits(actor, asks, into ?? 'root'))) return forbidden()
+      const nested = await binRefusal(actor, [key], 'remove')
+      if (nested) return nested
+      const binned = await nodes.byKey(key)
+      const waits = binned && (await repo.whyStaysInBin([binned]))
+      if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined && !backWhereItWas) {
         const misplaced = await misplacedAt(actor, key, targetKey)
         if (misplaced) return refuse('invalid', 400, misplaced)
       }
       try {
+        if (options.restoring) {
+          const asked = { kind: 'document', key, target: targetKey, orTop } as const
+          const done = await options.restoring(actor, asked)
+          if (done.ok) changed()
+          return done
+        }
         const names = naming()
         const userId = await userIdOf(actor)
         const binnedFrom = await repo.binnedFrom(key)
@@ -2561,10 +2578,10 @@ export function createWorkspaceOperations(
 }
 
 /** Each write's audit entry, saying which workspace it was made in. */
-export function workspaceAuditSink(name: string): EventSink {
+export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink {
   return {
     async record(tx, event, actor) {
-      const entry = auditEntryFor(event, actor)
+      const entry = auditEntryFor(event, actor, kind)
       const audit = new AuditLog(tx)
       const subject =
         event.type === 'deleted'

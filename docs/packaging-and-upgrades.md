@@ -494,7 +494,7 @@ What a server from before 0.117.0 does, beside an upgrade by this release or a l
 
 Step 3 is where the process lives, and editors do not read terminals. `check`
 writes its findings to a `change_report` table with a **stable shape**; the
-backoffice has a Changes dashboard reading it — counts by kind, each item with
+backoffice has an Upgrades and imports dashboard reading it — counts by kind, each item with
 a link to its page, items marked resolved as re-runs stop reporting them.
 
 It must ship now rather than with the first real upgrade: during any future
@@ -672,8 +672,8 @@ Framework releases and a site's own schema changes go through one process
 the change and lists what the data needs, a **fix** that applies the additive
 part and every conversion early — under a state no live node reads — and an
 **upgrade** that refuses over anything outstanding, runs the framework's
-migrations, and cuts over. Findings land in the backoffice's **Changes**
-dashboard (Settings), each linked to its page and grouped by where it came from
+migrations, and cuts over. Findings land in the backoffice's **Upgrades and
+imports** dashboard (Settings), each linked to its page and grouped by where it came from
 — a pending upgrade or an arriving content bundle; a server that has fallen
 behind shows a read-only banner, answers 409 to writes and 503 on `/health`.
 
@@ -1138,9 +1138,9 @@ each of the last two releases, on SQLite and on Postgres.
 
 1. **The earlier release is lived in.** It is installed from npm, and `scripts/lived-in-site.ts` works in a new site with that release's own command line: changes by
    hand, imports and publishes; things in each recycle bin; types changed since their pages were written; people limited to a branch and a language; and
-   workspaces open, waiting for approval, approved, scheduled, and due while the upgrade runs. It notes what the site held before each change.
+   workspaces open, waiting for approval, approved, scheduled, and due while the upgrade runs. It notes what the site held before each change. A release before 0.118.0 leaves drafts in Main too, of two people and of one who then left (story `1121`).
 2. **The candidate is installed over it** from its packed packages, in the same folder and on the same database, and `crombolo upgrade` is run.
-3. **What it must keep:** `crombolo content check` finds nothing, the site holds what it held, what waits still waits, what was due is live, and people keep their limits.
+3. **What it must keep:** `crombolo content check` finds nothing, the site holds what it held, what waits still waits, what was due is live, people keep their limits, and each draft that was in Main is in a workspace of whoever saved it.
 4. **What was open is finished:** each workspace is published, or says why not. On a copy of the upgraded site each earlier change is undone, newest first, or
    names what it can't bring back. The damage check is run after each.
 5. **Files from before the upgrade are used after it:** the site's users file, its content files and its whole-site file, each written by the

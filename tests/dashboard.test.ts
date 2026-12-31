@@ -1,5 +1,5 @@
 /**
- * The framework's backoffice package: the Changes dashboard and the read-only
+ * The framework's backoffice package: the Upgrades and imports dashboard and the read-only
  * banner are served and registered like any installed npm extension, and read a
  * report endpoint that a development boot fills. Proved by its endpoint and
  * its manifest, not by clicking it. docs/10, "The upgrade dashboard ships in the first release".
@@ -167,6 +167,9 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // Workspaces, a place under Content with a layout of its own.
       'section:Crombolo.Section.Workspaces',
       'sectionLayout:Crombolo.SectionLayout.Workspaces',
+      // Story 1149: and Changes beside it.
+      'section:Crombolo.Section.Changes',
+      'sectionLayout:Crombolo.SectionLayout.Changes',
       'sectionLayout:Crombolo.SectionLayout.Structure',
       'sectionLayout:Crombolo.SectionLayout.Components',
       'sectionSidebarApp:Crombolo.SectionSidebarMenu.Structure',
@@ -290,6 +293,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.Section.Types',
       'Crombolo.Section.Code',
       'Crombolo.Section.Workspaces',
+      'Crombolo.Section.Changes',
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.SectionSidebarMenu.Code',
       'Crombolo.HeaderApp.Settings',
@@ -311,6 +315,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityUserPermission',
       'entityUserPermission',
       'entityUserPermission',
+      'section',
       'section',
       'section',
       'section',

@@ -13,6 +13,7 @@ import {
   LanguageRepository,
   type LanguageUse,
   languageUseWords,
+  madeOfType,
   type TakenAway,
   type WorkspaceDoing,
 } from '@crombolo/data'
@@ -240,8 +241,15 @@ export async function withLosses<T extends Item>(
               .join('. ')
               .replace(/\.$/, '')
           : counted
+      // As a direct save takes it (story 1166): there is nothing to lose where nothing is made of it.
+      const free =
+        one.what === 'property' &&
+        CHANGE_CLASSES[item.kind] === 'breaking' &&
+        n.pages + n.media + n.members + n.libraryItems === 0 &&
+        !(await madeOfType(db, one.type))
       out.push({
         ...item,
+        ...(free ? { accept: false, class: 'additive' as const } : {}),
         ...n,
         ...(language ? { seen: language.seen } : {}),
         loses,

@@ -2857,6 +2857,11 @@ export class ContentTypeRepository {
     }))
   }
 
+  /** A workspace's own of a type goes, deleted there or changed, so that it reads Main's. */
+  async asInMain(key: string): Promise<void> {
+    if (this.#workspace && (await this.#copyOf(key))) await this.#copies().delete(this.#stored(key))
+  }
+
   async delete(key: string): Promise<boolean> {
     if (this.#workspace) {
       const copy = await this.#copyOf(key)

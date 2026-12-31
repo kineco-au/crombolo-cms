@@ -61,6 +61,7 @@ import {
   SHARED_REFUSAL,
   withinLibrary,
 } from './policy.ts'
+import type { MadeChange, RestoreAsChange } from './restore-change.ts'
 import { type ScheduleEntry, scheduleDid } from './schedule.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
@@ -181,6 +182,8 @@ export interface ElementOperationsOptions {
   inWorkspace?: boolean
   /** Story 890: that workspace, once it is open: a write is checked by where it has an item, and Main. */
   workspace?: number
+  /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
+  restoring?: RestoreAsChange
   /** Story 831: every write is made, then undone: it says only whether it would be refused. */
   checkOnly?: boolean
 }
@@ -464,6 +467,30 @@ export function createElementOperations(options: ElementOperationsOptions) {
     ? { ok: false, status: 409, reason: ITEM_SCHEDULE_THE_WORKSPACE }
     : undefined
 
+  /** Story 1151: restored through a change of its own, where these are Main's. */
+  const restoredAsChange = async (
+    actor: Actor,
+    kind: 'element' | 'folder',
+    key: string,
+    target: string | null | undefined,
+  ): Promise<Result<{ change?: MadeChange }> | undefined> => {
+    if (!options.restoring) return undefined
+    if (!permits(actor, 'restore') || !(await within(actor, ['bin'])))
+      return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
+    const type = kind === 'folder' ? ObjectTypes.ElementContainer : ObjectTypes.Element
+    const nested = await inBinWords(actor, key, 'remove', db, [type])
+    if (nested) return refusalOf(inBin(nested))
+    try {
+      const done = await options.restoring(actor, { kind, key, target })
+      if (done.ok) await options.onChange?.()
+      return done
+    } catch (error) {
+      if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+        return { ok: false, kind: 'conflict', status: 409, reason: error.message }
+      throw error
+    }
+  }
+
   const operations = {
     inBinWords: (actor: Actor, key: string, act?: InBinAct) => inBinWords(actor, key, act),
 
@@ -642,20 +669,34 @@ export function createElementOperations(options: ElementOperationsOptions) {
       ),
 
     /** Story 440: an element or folder deleted for good, from the bin. */
-    remove: (actor: Actor, key: string) =>
+    remove: (
+      actor: Actor,
+      key: string,
+      /** Asked under the lock, before anything goes: what it throws leaves it. */
+      { first }: { first?: (tx: Db, key: string) => Promise<void> } = {},
+    ) =>
       commit(
         actor,
         'delete',
-        async (store) =>
-          (await store.standing(key))
-            ? { ok: false as const, status: 400, reason: 'The item is not in the recycle bin' }
-            : found(await store.remove(key), 'The item could not be found.'),
-        () => ({ type: 'deleted', key }),
+        async (store, tx) => {
+          if (await store.standing(key))
+            return { ok: false, status: 400, reason: 'The item is not in the recycle bin' }
+          const name = (await new NodeRepository(tx).byKey(key))?.text ?? null
+          await first?.(tx, key)
+          const gone = found(await store.remove(key), 'The item could not be found.')
+          return gone.ok ? { ...gone, name } : gone
+        },
+        ({ name }) => ({ type: 'deleted', key, name }),
         ['bin'],
         { key, act: removing },
       ),
 
-    restore: (actor: Actor, key: string, targetKey: string | null | undefined) =>
+    restore: async (
+      actor: Actor,
+      key: string,
+      targetKey: string | null | undefined,
+    ): Promise<Result<{ change?: MadeChange }>> =>
+      (await restoredAsChange(actor, 'element', key, targetKey)) ??
       commit(
         actor,
         'restore',
@@ -668,7 +709,12 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key, act: 'remove', of: ObjectTypes.Element },
       ),
 
-    restoreFolder: (actor: Actor, key: string, targetKey: string | null | undefined) =>
+    restoreFolder: async (
+      actor: Actor,
+      key: string,
+      targetKey: string | null | undefined,
+    ): Promise<Result<{ change?: MadeChange }>> =>
+      (await restoredAsChange(actor, 'folder', key, targetKey)) ??
       commit(
         actor,
         'restore',

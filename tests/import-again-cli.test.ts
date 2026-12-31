@@ -87,6 +87,8 @@ describe('an import staged again, from the command line (story 877)', () => {
     expect(answered.status, await answered.text()).toBe(200)
     return (await workspaces.openNamed(name))?.id as number
   }
+  const openCalled = async (name: string) =>
+    (await workspaces.allNamed(name)).filter((w) => w.state === 'open')
   const held = async (id: number, path: string) => (await files.held(id, path))?.text
   const away = () => ({
     ...process.env,
@@ -137,6 +139,7 @@ describe('an import staged again, from the command line (story 877)', () => {
         const replaced = await keeping(two)
         expect(replaced.code, replaced.err).toBe(0)
         expect(replaced.out).toContain(`replaced ${into}, which nobody had opened`)
+        expect(await openCalled(into)).toHaveLength(1)
 
         const id = await open(into)
         await files.write(id, LONE, by('edited', LONE), 'none')
@@ -190,6 +193,18 @@ describe('an import staged again, from the command line (story 877)', () => {
       backupTaken: true,
     })
     expect(first.edits).toMatchObject({ opened: true })
+    const again = await packed('again', { [CARD]: by('again', CARD) })
+    expect((await contentCheck(config, await asked(again))).staging).toMatchObject({
+      into: 'Hosted',
+      replaced: true,
+    })
+    const second = await contentImport(config, {
+      ...(await asked(again)),
+      server: h.server,
+      backupTaken: true,
+    })
+    expect(second.edits).toMatchObject({ replaced: true })
+    expect(await openCalled('Hosted')).toHaveLength(1)
     const id = await open('Hosted')
     await files.write(id, LONE, by('edited', LONE), 'none')
     const two = await packed('two', { [CARD]: by('two', CARD) })

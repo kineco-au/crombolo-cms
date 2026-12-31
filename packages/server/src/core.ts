@@ -71,6 +71,7 @@ import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
 import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
+import { createBinExpiry } from './bin-expiry.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
 import { createBundleFiles, extensionDataDir } from './bundle-files.ts'
 import {
@@ -156,6 +157,7 @@ import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
 import { liveSiteFor } from './live-site.ts'
 import { logger } from './logging.ts'
+import { mainSettler } from './main-settled.ts'
 import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
 import { unknownClaimProperties } from './member-claims.ts'
@@ -1822,6 +1824,24 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })),
   ]
 
+  const recycleBin = createBinExpiry({
+    db,
+    days: config.recycleBinDays,
+    nodeId: schema.nodeId,
+    nodeState: schema.nodeState,
+    documents: operations.documents,
+    media: operations.media,
+    elements: operations.elements,
+    webhooks,
+    nudge: () => wake('events'),
+  })
+  // As it starts too, so the days are counted from the upgrade and not from an hour after it.
+  if (!db.readOnly && owns)
+    await recycleBin.begin().catch((error: unknown) =>
+      log.error('Since when the recycle bin empties itself could not be noted: {error}', {
+        error: String(error),
+      }),
+    )
   const personPictures = createPersonPictures(db, mediaFiles)
   const jobs = createBackgroundJobs({
     db,
@@ -1840,8 +1860,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       ...deletedMedia(db, mediaFiles, config.deletedMediaDays),
       finish: operations.media.finishDeleting,
     },
+    recycleBin,
     mediaFiles,
     sweepPictures: (stopped) => personPictures.sweep(stopped),
+    settleMain: mainSettler(db, config),
     webhooks,
     contentNotifications: email
       ? createContentNotificationRunner({

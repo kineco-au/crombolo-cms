@@ -197,7 +197,7 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
       expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
     })
 
-  test('with its own folder gone it goes to the top level, and in the bin it asks for a place', async () => {
+  test('with its own folder in the bin or gone it asks for a place', async () => {
     const s = await library()
     const { shelf, box, winter } = await s.stocked()
     await s.binFolder(box)
@@ -205,7 +205,8 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     expect(await s.answers('PUT', `${BIN}/folder/${box}/restore`, {})).toBe(400)
     expect(await s.answers('PUT', `${FOLDER}/${box}/move`, { target: { id: shelf } })).toBe(409)
     await s.call('DELETE', `${BIN}/folder/${shelf}`)
-    await s.restoreFolder(box)
+    expect(await s.answers('PUT', `${BIN}/folder/${box}/restore`, {})).toBe(400)
+    await s.restoreFolder(box, { target: null })
     expect(await s.inFolder(null)).toEqual([box])
     expect(await s.stands(winter)).toEqual(['out', 'Draft'])
   })
@@ -367,6 +368,8 @@ test(`the upgrade puts right a folder an earlier release moved out (${dialectUnd
     'AddCompositionOrder',
     'KeepValuesAsTheyAre',
     'AddChangesOnly',
+    'AddWorkspaceUntil',
+    'AddMovedFromMain',
   ])
   expect(await s.inFolder(shelf)).toEqual([box])
   expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())

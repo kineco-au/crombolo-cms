@@ -4,7 +4,7 @@
  * with --profile, on a hosted site through the remote protocol. Both go through
  * the operations the back office uses.
  */
-import type { Refusal } from '@crombolo/content'
+import type { MadeChange, Refusal } from '@crombolo/content'
 import type { RestoreNote, RollbackPlan } from '@crombolo/core'
 import { DocumentRepository, looksLikeKey, type NameTaken } from '@crombolo/data'
 import {
@@ -86,13 +86,18 @@ export interface UndoSite {
   /** Story 1150: refuses one that went to the bin with something else, naming that. */
   refuseWentWith(key: string, kinds: readonly BinKind[]): Promise<void>
   place(kind: BinKind, ref: string): Promise<Place>
-  restore(io: Io, item: BinItem, to: Place | undefined): Promise<Renamed>
+  restore(io: Io, item: BinItem, to: Place | undefined): Promise<PutBack>
 }
 
 /** Story 739: a page put back beside one of its name: what it is called now, and why. */
 export interface Renamed {
   name?: string
   warnings?: string[]
+}
+
+/** The change a restore made, where the site says one. */
+interface PutBack extends Renamed {
+  change?: MadeChange
 }
 
 const renamed = (done: { named?: NameTaken[]; warnings?: string[] }): Renamed =>
@@ -232,6 +237,7 @@ export async function withUndo<T>(
         binItems(db, {
           kinds: binsSeen(kinds),
           ...(olderThanDays !== undefined ? { olderThanDays } : {}),
+          recycleBinDays: config.recycleBinDays,
         }),
       async refuseWentWith(key, kinds) {
         const nested = await wentWith(db, key, binsSeen(kinds))
@@ -262,7 +268,7 @@ export async function withUndo<T>(
                   target,
                 )
         if (!done.ok) throw refusal(done)
-        return renamed(done)
+        return { name: done.named?.[0]?.name, warnings: done.warnings, change: done.change }
       },
     })
   } finally {
@@ -362,7 +368,9 @@ async function hostedUndo(
         if (kind) query.set('kind', kind)
         if (olderThanDays !== undefined) query.set('olderThan', String(olderThanDays))
         const asked = query.size > 0 ? `?${query}` : ''
-        return (await client.json<{ items: BinItem[] }>(`${env}/recycle-bin${asked}`)).items
+        const { items } = await client.json<{ items: BinItem[] }>(`${env}/recycle-bin${asked}`)
+        // A site on an earlier release doesn't say.
+        return items.map((item) => ({ ...item, goesAt: item.goesAt ?? null }))
       }
       const library = discovery.capabilities?.includes(LIBRARY_RECYCLE_BIN)
       if (kinds.length === 1) {
@@ -403,11 +411,12 @@ async function hostedUndo(
         queued?: string
         item?: { name: string }
         warnings?: string[]
+        change?: MadeChange
       }>(`recycle-bin/${item.key}/restore`, 'POST', {
         ...(to !== undefined ? { target: to?.key ?? null } : {}),
       })
       if (!answer.queued)
-        return answer.warnings ? { name: answer.item?.name, warnings: answer.warnings } : {}
+        return { name: answer.item?.name, warnings: answer.warnings, change: answer.change }
       io.say(`  restoring ${item.name}: a large branch, restored in the background`)
       for (;;) {
         await Bun.sleep(POLL_MS)
@@ -482,6 +491,13 @@ export function refuseGonePlace(item: BinItem): void {
     throw new CliError('refused', `${gone} Nothing was restored.`, {
       hint: `Give it another place with --to: a ${item.kind === 'content' ? 'page' : 'folder'}, or ${TOP} for the top level.`,
     })
+}
+
+/** "goes in 12 days", for people; nothing where it doesn't go by itself. */
+export function goesSaid({ goesAt }: Pick<BinItem, 'goesAt'>, now = Date.now()): string {
+  if (!goesAt) return ''
+  const days = Math.ceil((new Date(goesAt).getTime() - now) / 86_400_000)
+  return days < 1 ? 'goes today' : `goes in ${days} ${days === 1 ? 'day' : 'days'}`
 }
 
 /** "3 hours ago", for people; `-o json` gives the date itself. */

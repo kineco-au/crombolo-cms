@@ -34,6 +34,9 @@ const NOT_HELD =
 /** A type or blueprint moved in its tree, which no workspace holds. */
 const MOVED_IN_MAIN = new Set(['document-type', 'media-type', 'data-type', 'document-blueprint'])
 
+/** Deleted for good, which only the recycle bin offers, and which Main does at once. */
+const FROM_THE_BIN = new Set(['document', 'media', 'element'])
+
 /** The back office's own routes that change what a workspace holds, and what each is listed by. */
 const OWN = [
   [/^types\/(?!tree-|member\/)(?!.*\/check$).+/, 'types'],
@@ -71,6 +74,7 @@ export function heldWrite(method, url) {
     const kind = HELD[type]
     if (!kind || NOT_HELD.test(rest)) return undefined
     if (MOVED_IN_MAIN.has(type) && /\/move$/.test(rest)) return undefined
+    if (method === 'DELETE' && FROM_THE_BIN.has(type) && !rest.includes('/')) return undefined
     if (type.endsWith('-version')) return { kind, type, item: '', version: KEY.exec(rest)?.[0] }
     const item = FILES.has(type) ? decoded(rest.split('/')[0]) : (KEY.exec(rest)?.[0] ?? '')
     return { kind, type, item }

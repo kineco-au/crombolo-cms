@@ -1,6 +1,7 @@
 /**
  * Stories 788 and 1116: a workspace is published, or given a time that is changed and taken off,
  * in *Scheduling* on its own screen, with no dialog; an item in it is read only while it waits.
+ * Story 1117: one that puts a page up is given a time to take it down as well.
  */
 import type { Page } from '@playwright/test'
 import { expect, publishNow, scheduling, settle, signIn, test } from './fixtures.ts'
@@ -8,11 +9,12 @@ import { expect, publishNow, scheduling, settle, signIn, test } from './fixtures
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 
-async function homePage(page: Page, name: string): Promise<string> {
+async function homePage(page: Page, name: string, workspace?: string): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
   const made = await page.request.post(`${API}/document`, {
+    headers: workspace ? { 'crombolo-workspace': workspace } : {},
     data: {
       documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
       template: null,
@@ -23,6 +25,7 @@ async function homePage(page: Page, name: string): Promise<string> {
   })
   expect(made.status(), await made.text()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
+  if (workspace) return key
   const live = await page.request.put(`${API}/document/${key}/publish`, {
     data: { publishSchedules: [{ culture: null }] },
   })
@@ -66,7 +69,7 @@ test('a workspace is published now, in Scheduling', async ({ page, diagnostics }
   await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}`)
   await expect(scheduling(page)).toContainText('1 page goes live', { timeout: 30_000 })
   await publishNow(page)
-  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
   const live = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
     values: Array<{ alias: string; value: unknown }>
   }
@@ -135,4 +138,59 @@ test('a workspace is given a time, another one, and none', async ({ page, diagno
     goLive?: unknown
   }
   expect([now.state, now.goLive ?? null]).toEqual(['open', null])
+})
+
+test('a workspace that puts a page up is given a time to unpublish it', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  const word = Math.random().toString(36).slice(2, 7)
+  const NAME = `Offer ${word}`
+  await signIn(page)
+  const old = await homePage(page, `Prices ${word}`)
+  const edits = await changed(page, `Edits ${word}`, old)
+  const opened = await page.request.post(WORKSPACES, { data: { name: NAME } })
+  const workspace = ((await opened.json()) as { key: string }).key
+  await homePage(page, `Summer ${word}`, workspace)
+
+  const section = scheduling(page)
+  const unpublish = section.getByRole('group', { name: 'Unpublish' })
+  await page.goto(`/crombolo/section/content/workspaces?workspace=${edits}&view=publish`)
+  await expect(section.getByRole('button', { name: 'Publish' })).toBeVisible({ timeout: 30_000 })
+  await expect(unpublish).toHaveCount(0)
+
+  await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=publish`)
+  await settle(page)
+  await expect(unpublish.getByLabel('No time')).toBeChecked({ timeout: 30_000 })
+  await expect(section).toContainText('The same page')
+  await section.getByRole('group', { name: 'Publish', exact: true }).getByLabel('At a time').check()
+  await section.getByLabel('Publish, date').fill('2090-01-05')
+  await section.getByLabel('Publish, time').fill('08:00')
+  await unpublish.getByLabel('At a time').check()
+  const schedule = section.getByRole('button', { name: 'Schedule', exact: true })
+  await expect(schedule).toBeDisabled()
+  await section.getByLabel('Unpublish, date').fill('2090-01-04')
+  await section.getByLabel('Unpublish, time').fill('18:00')
+  await schedule.click()
+  await expect(section.getByRole('alert')).toHaveText(
+    'Pick a time to unpublish after the time to publish.',
+  )
+  await section.getByLabel('Unpublish, date').fill('2090-01-31')
+  await schedule.click()
+  await expect(section).toContainText('5 Jan 2090, 08:00', { timeout: 30_000 })
+  await expect(section).toContainText('31 Jan 2090, 18:00')
+
+  const releases = page.locator('crombolo-releases-section')
+  await page.goto('/crombolo/section/releases?scheduled=1')
+  const row = releases.getByRole('listitem').filter({ hasText: NAME })
+  await expect(row).toContainText('1 page new · until 31 Jan 2090, 18:00', { timeout: 30_000 })
+
+  const live = await page.request.post(`${WORKSPACES}/${workspace}/publish`, { data: {} })
+  expect(live.ok(), await live.text()).toBe(true)
+  await page.reload()
+  await expect(row).toContainText(`${NAME}, until`, { timeout: 30_000 })
+  await expect(row).toContainText('31 Jan 2090, 18:00')
+  await expect(row).toContainText('1 page unpublished')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
 })

@@ -24,6 +24,7 @@ import {
   IMAGE_CROPPER_EDITOR_ALIAS,
   isProtectedMedia,
   MEMBER_FILE_TYPES,
+  type MediaItemAccess,
   MediaPermissions,
   type MediaPolicy,
   mediaCultures,
@@ -34,6 +35,7 @@ import {
   parseMediaPolicy,
   SystemNodes,
   sameValue,
+  stampedPolicies,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -940,7 +942,7 @@ export async function describeMediaAccess(context: MediaAccessContext, key: stri
   const { db } = context
   const workspace = currentWorkspace()?.id
   const nodes = new NodeRepository(db, { workspace })
-  const repo = new MediaAccessRepository(db)
+  const repo = new MediaAccessRepository(db, { workspace })
   const [node] = await nodes.namedIn(
     [await nodes.byKey(key)].flatMap((row) => row ?? []),
     workspace,
@@ -956,7 +958,11 @@ export async function describeMediaAccess(context: MediaAccessContext, key: stri
     writePolicy: 'inherit' as const,
     creatorMemberKey: null,
   }
-  const item = view && !held.creatorMemberKey ? itemInView(view, node.key, held) : held
+  const item = node.workspaceId
+    ? await madeItem(repo, view, node, held, inherited)
+    : view && !held.creatorMemberKey
+      ? itemInView(view, node.key, held)
+      : held
   const fileRows = await db.q
     .selectFrom('content')
     .select('file_url')
@@ -1101,8 +1107,11 @@ async function saveNamed(
   }
   const nodeKey = normaliseUuid(key)
   const { rule, item } = body
+  const workspace = currentWorkspace()?.id
+  const made = (await new NodeRepository(db, { workspace }).byKey(nodeKey))?.workspaceId != null
   const memberUpload =
     item !== undefined &&
+    !made &&
     Boolean((await new MediaAccessRepository(db).itemAccess(nodeKey))?.creatorMemberKey)
   const fileItem = memberUpload ? undefined : item
   if (rule !== undefined || fileItem) {
@@ -1111,7 +1120,8 @@ async function saveNamed(
     if (rule === null) lines.delete(`${RULE}${nodeKey}`)
     else if (rule) lines.set(`${RULE}${nodeKey}`, ruleLine(nodeKey, rule))
     if (fileItem) {
-      if (fileItem.readPolicy === 'inherit' && fileItem.writePolicy === 'inherit')
+      // One made there says it inherits, or its publish would give it its folder's for new files.
+      if (!made && fileItem.readPolicy === 'inherit' && fileItem.writePolicy === 'inherit')
         lines.delete(`${ITEM}${nodeKey}`)
       else
         lines.set(`${ITEM}${nodeKey}`, {
@@ -1172,11 +1182,31 @@ const ruleLine = (nodeKey: string, rule: RuleBody): KeyedItem => ({
 })
 
 /** The workspace's own copy of the media access file, by key; undefined until it holds one. */
-async function workspaceView(db: Db): Promise<Map<string, KeyedItem> | undefined> {
-  const workspace = currentWorkspace()
-  if (!workspace) return undefined
-  const held = await new WorkspaceFileRepository(db).held(workspace.id, SETTINGS_MEDIA_ACCESS_FILE)
+async function workspaceView(
+  db: Db,
+  workspace = currentWorkspace()?.id,
+): Promise<Map<string, KeyedItem> | undefined> {
+  if (workspace === undefined) return undefined
+  const held = await new WorkspaceFileRepository(db).held(workspace, SETTINGS_MEDIA_ACCESS_FILE)
   return held ? readKeyedLines(held.text) : undefined
+}
+
+/** Gives media copied from one workspace to another the policies and creator it has there. */
+export async function copyMediaPolicies(
+  db: Db,
+  key: string,
+  from: number,
+  to: number,
+): Promise<void> {
+  const source = new MediaAccessRepository(db, { workspace: from })
+  const held = await source.itemAccess(key)
+  if (!held) return
+  const target = new MediaAccessRepository(db, { workspace: to })
+  await target.setCreator(key, held.creatorMemberKey)
+  const view = await workspaceView(db, from)
+  if (view?.has(`${ITEM}${normaliseUuid(key)}`))
+    await target.setItemAccess(key, itemInView(view, key, held))
+  else if (!(await source.stampedAtPublish(key))) await target.setItemAccess(key, held)
 }
 
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
@@ -1229,6 +1259,19 @@ function itemInView(
     writePolicy: parseMediaPolicy(line?.write),
     creatorMemberKey: held.creatorMemberKey,
   }
+}
+
+/** The policies of an item made in a workspace: as set there, or what its publish will give it. */
+async function madeItem(
+  repo: MediaAccessRepository,
+  view: Map<string, KeyedItem> | undefined,
+  node: NodeRow,
+  held: MediaItemAccess,
+  above: MediaAccessEntry | undefined,
+): Promise<MediaItemAccess> {
+  if (view?.has(`${ITEM}${normaliseUuid(node.key)}`)) return itemInView(view, node.key, held)
+  if (!(await repo.stampedAtPublish(node.key))) return held
+  return { ...held, ...stampedPolicies(above ? ruleOf(above) : undefined) }
 }
 
 /** A folder's or item's permissions as `media access show` gives them. */

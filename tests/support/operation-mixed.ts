@@ -6,6 +6,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
+import { DAYS_PASS, daysPass } from './operation-days.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
 import type { Planned, SequencePlace } from './operation-sequences.ts'
@@ -19,6 +20,7 @@ import {
   type Written,
   writesOf,
 } from './operation-site.ts'
+import { timeComes, untils, withUntil } from './operation-until.ts'
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 import { property } from './workspace-definition-tries.ts'
@@ -681,11 +683,13 @@ export async function playedMixed(
     alone,
     ahead,
     once,
+    until,
   }: {
     between?: readonly [DialectName, DialectName] | undefined
     alone: boolean
     ahead: boolean
     once: boolean
+    until: boolean
   },
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
@@ -694,6 +698,7 @@ export async function playedMixed(
   const labels = new Map([...more.keys].map(([name, key]) => [key, name]))
   const writes = writesOf(s)
   const second = alone ? undefined : await beside(s, more.keys, more.writes, labels, between?.[1])
+  const down = until ? untils() : undefined
   const said: string[] = []
   const faults: Fault[] = []
   const open = new Map<string, string>()
@@ -746,12 +751,16 @@ export async function playedMixed(
     ]
     if (once) await asOnlyAChange(s.h, workspace)
     if (ahead && !late.has(place)) await second?.takeOpen(workspace)
-    const [answer, changes] = await inMain(() => s.send('POST', `${at}/publish`, { accept }))
+    const comes = await withUntil(s, workspace, down)
+    const [answer, changes] = await inMain(() =>
+      s.send('POST', `${at}/publish`, { accept, ...comes.body }),
+    )
     if (!(await tell(`${place}, publish`, answer))) {
       if (once) await editedInWorkspace(s.h, workspace)
       if (second && ahead) second.parted = true
       return []
     }
+    comes.done()
     open.delete(place)
     late.delete(place)
     await follow(changes)
@@ -760,6 +769,19 @@ export async function playedMixed(
 
   const doStep = async ({ id, place, operation, on, undoes }: Planned) => {
     const says = `${place}, ${operation}`
+    if (operation === DAYS_PASS) {
+      const [, changes] = await inMain(async () => {
+        faults.push(...breaks('refused', await daysPass(s)))
+        return Response.json({})
+      })
+      said.push(says)
+      await follow(changes)
+      if (second && !second.parted && faults.length === 0) {
+        faults.push(...breaks('refused', await daysPass(second.s)))
+        await follow([])
+      }
+      return
+    }
     if (operation === 'go live') {
       done.set(id, { changes: await goLive(place) })
       return
@@ -818,6 +840,14 @@ export async function playedMixed(
       if (over()) break
     }
     for (const place of [...open.keys()]) if (!over()) await goLive(place)
+    if (down && !over()) {
+      const [, changes] = await inMain(async () => {
+        faults.push(...breaks('refused', await timeComes(s, down)))
+        return Response.json({})
+      })
+      said.push(`the time to unpublish comes: ${down.up.length} put up`)
+      await follow(changes)
+    }
   } finally {
     for (const each of [s, second?.s])
       if (each)

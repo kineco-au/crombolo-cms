@@ -227,7 +227,7 @@ describe('a release at the command line (story 790)', () => {
     ok('workspace', 'publish', 'Timed', '--at', AT, '--yes')
     // Story 791: beside the releases, before those not scheduled.
     expect(ok('release', 'list')).toMatch(
-      /Timed {2}workspace, goes live 2090-03-01 09:00 UTC, scheduled by .+\n.*Spring opening {2}ready/,
+      /Timed {2}workspace, 1 page new, goes live 2090-03-01 09:00 UTC, scheduled by .+\n.*Spring opening {2}ready/,
     )
     const listed = json<{ releases: unknown[]; scheduled: ComingUp[] }>('release', 'list')
     expect([listed.releases.length, listed.scheduled.map((w) => [w.name, w.state])]).toEqual([

@@ -9,7 +9,7 @@ Desharás un espacio de trabajo que publicaste en [Trabajar en un espacio de tra
 
 ### Encuéntralo
 
-En **Site**, elige **Workspaces**. En la lista, elige tu espacio de trabajo debajo de **Published**.
+En **Site**, elige **Changes** y después tu espacio de trabajo debajo de **Published**.
 
 > Verás cuándo se publicó y las páginas que cambió.
 

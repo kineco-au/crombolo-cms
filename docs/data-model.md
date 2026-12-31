@@ -470,7 +470,7 @@ Start nodes are the groups' alone (story 339): single-value columns on
 nest (`unionStartNodes`). Umbraco also gives a user start nodes of their own,
 which replace any group start node they overlap; crombolo dropped them and
 their table, `user_start_node`, in migration 076, naming each user they had
-held on the Changes dashboard. The verbs on a node are
+held on the Upgrades and imports dashboard. The verbs on a node are
 calculated per group — the nearest node on its path the group sets
 explicitly replaces the group's defaults — then unioned over groups. A
 document's explicit setting is one row per verb, or one empty verb for

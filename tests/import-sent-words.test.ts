@@ -1,5 +1,5 @@
 /**
- * Story 695: the Changes dashboard's import where a workflow covers what it brings, in the
+ * Story 695: the Upgrades and imports dashboard's import where a workflow covers what it brings, in the
  * words of artboard 31: where it goes, its button, and where it waits after.
  */
 import { describe, expect, test } from 'bun:test'

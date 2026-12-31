@@ -6,7 +6,7 @@ import type { Io } from './site.ts'
 import { siteFlags, whereField } from './site-flags.ts'
 import { type WorkSite, workspaceNamed } from './work-site.ts'
 import { itemShown, minute, shownValue } from './workspace-commands.ts'
-import type { ShownGoLive } from './workspace-requests.ts'
+import { goLiveWords, type ShownGoLive } from './workspace-requests.ts'
 
 export interface ShownConflict {
   id: string
@@ -56,6 +56,8 @@ export interface ComingUp {
   owner?: string
   state: string
   changes: number
+  /** What a workspace does; none from a server before 0.118.0. */
+  does?: string
   /** Story 1148: a change with no workspace. */
   changeOnly?: true
   workspaces?: Array<{
@@ -83,8 +85,14 @@ export const comingUp = async (site: WorkSite): Promise<ComingUp[]> =>
   (await site.json<{ items: ComingUp[] }>('GET', 'releases/coming-up')).items
 
 /** A workspace that may be someone else's, by whose it is. Pure. */
-export const whose = (one: { name?: string; owner?: string }): string =>
-  one.name ?? `${one.owner}’s workspace`
+export const whose = (one: { name?: string; owner?: string; changeOnly?: true }): string =>
+  one.name ?? `${one.owner}’s ${one.changeOnly ? 'change' : 'workspace'}`
+
+/** When a workspace scheduled on its own goes live, or was asked to as it waits for approval. Pure. */
+export const comingWords = (state: string, goLive: NonNullable<ComingUp['goLive']>): string =>
+  state === 'for-approval'
+    ? `waiting for approval, to go live ${minute(goLive.at)}`
+    : goLiveWords({ ...goLive, state: state as ShownGoLive['state'] })
 
 export interface OthersScheduled {
   owner: string
@@ -96,7 +104,12 @@ export interface OthersScheduled {
 /** The scheduled workspaces a person may not open, alone or in a release: whose, never which. Pure. */
 export function othersScheduled(rows: readonly ComingUp[]): OthersScheduled[] {
   return rows.flatMap((row) => {
-    if (!row.goLive || (row.kind === 'release' && row.state === 'not-published')) return []
+    if (
+      !row.goLive ||
+      row.state === 'for-approval' ||
+      (row.kind === 'release' && row.state === 'not-published')
+    )
+      return []
     const goLive = { ...row.goLive, state: row.state as ShownGoLive['state'] }
     if (row.kind === 'workspace')
       return row.key || row.changeOnly

@@ -1589,6 +1589,12 @@
                 "nullable": true
               },
               {
+                "name": "until",
+                "type": "string",
+                "nullable": true,
+                "description": "when the pages it puts up are unpublished again (story 1117)"
+              },
+              {
                 "name": "outcome",
                 "type": "string",
                 "nullable": true
@@ -1692,6 +1698,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -1986,6 +1998,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -2814,7 +2832,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each change: `state` is open, scheduled, not-published, published or undone; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time",
+          "description": "each change: `state` is open, scheduled, not-published, published or undone; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time",
           "items": {
             "type": "object"
           }
@@ -2851,6 +2869,12 @@
           "type": "integer",
           "default": 20,
           "description": "how many"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "how many of the first to leave out"
         },
         {
           "name": "--state",
@@ -3167,6 +3191,12 @@
           "description": "with --at: when it goes live, or would (story 788)"
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "with --until: when the pages it puts up are unpublished, or would be"
+        },
+        {
           "name": "goesLive",
           "type": "array",
           "description": "the pages it makes live (story 793)",
@@ -3439,6 +3469,11 @@
           "description": "schedule it for this time instead, as an ISO date and time"
         },
         {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
+        },
+        {
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
@@ -3518,6 +3553,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -3664,6 +3705,11 @@
           "name": "--at",
           "type": "string",
           "description": "when it goes live once approved, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--hold",
@@ -4017,6 +4063,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",
@@ -18392,7 +18444,7 @@
     },
     {
       "name": "recycle-bin list",
-      "description": "list what is in the recycle bin: name, when, by whom, and where it came from",
+      "description": "list what is in the recycle bin: name, when, by whom, where it came from and when it goes",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -18419,6 +18471,12 @@
                 "name": "trashedAt",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "goesAt",
+                "type": "string",
+                "nullable": true,
+                "description": "when it is deleted by itself, unless something keeps it; null where nothing is, or on a site before 0.118.0"
               },
               {
                 "name": "by",
@@ -18551,6 +18609,26 @@
           "nullable": true,
           "description": "where it went; null for the top level",
           "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "nullable": true,
+          "description": "the change it made, which `revert` takes back; null for a large media branch, or from a site older than 0.118.0",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
             {
               "name": "key",
               "type": "string"
@@ -18775,7 +18853,7 @@
         {
           "name": "scheduled",
           "type": "array",
-          "description": "each workspace scheduled on its own, in the same order: owner, changes, state and goLive, with its key and name only where you may open it",
+          "description": "each workspace scheduled on its own, or waiting for approval with a time asked for (`state` is for-approval), in the same order: owner, does, changes, state and goLive, with its key and name only where you may open it",
           "items": {
             "type": "object"
           }
@@ -28635,6 +28713,46 @@
           }
         },
         {
+          "name": "drafts",
+          "type": "object",
+          "nullable": true,
+          "description": "the drafts moved out of Main, the workspaces they went into, and those left, with why (story 1121)",
+          "fields": [
+            {
+              "name": "moved",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "left",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true
@@ -29203,6 +29321,21 @@
           }
         },
         {
+          "name": "drafts",
+          "type": "object",
+          "description": "the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)",
+          "fields": [
+            {
+              "name": "drafts",
+              "type": "integer"
+            },
+            {
+              "name": "workspaces",
+              "type": "integer"
+            }
+          ]
+        },
+        {
           "name": "webhookChanges",
           "type": "array",
           "description": "each open workspace changing a webhook file, which the upgrade takes out (story 708)",
@@ -29260,6 +29393,22 @@
               }
             ]
           }
+        },
+        {
+          "name": "recycleBin",
+          "type": "object",
+          "nullable": true,
+          "description": "what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)",
+          "fields": [
+            {
+              "name": "items",
+              "type": "integer"
+            },
+            {
+              "name": "from",
+              "type": "string"
+            }
+          ]
         },
         {
           "name": "unstatedSkip",
@@ -34234,7 +34383,7 @@
         {
           "name": "mine",
           "type": "array",
-          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned` and `at`, when it last changed the page",
+          "description": "with --page: your workspaces that change it, yours first, each `workspace`, `owned`, `does`, what it does to the page, `state`, `goLive.at` when it has a time, and `at`, when it last changed the page",
           "items": {
             "type": "object"
           }
@@ -34242,7 +34391,7 @@
         {
           "name": "others",
           "type": "array",
-          "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
+          "description": "with --page: who else changes it, each `owner`, `does`, `state`, `goLive.at` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
           "items": {
             "type": "object"
           }
@@ -34474,6 +34623,12 @@
           "type": "string",
           "nullable": true,
           "description": "with --at: when it goes live, or would (story 788)"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "with --until: when the pages it puts up are unpublished, or would be"
         },
         {
           "name": "goesLive",
@@ -34745,6 +34900,11 @@
           "name": "--at",
           "type": "string",
           "description": "schedule it for this time instead, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--accept-lossy",
@@ -35206,6 +35366,12 @@
           "nullable": true
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        },
+        {
           "name": "outcome",
           "type": "string",
           "nullable": true
@@ -35381,6 +35547,12 @@
           "nullable": true
         },
         {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        },
+        {
           "name": "outcome",
           "type": "string",
           "nullable": true
@@ -35524,6 +35696,11 @@
           "name": "--at",
           "type": "string",
           "description": "when it goes live once approved, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "unpublish the pages it puts up again at this time, as an ISO date and time; none for never"
         },
         {
           "name": "--hold",
@@ -35726,6 +35903,12 @@
           "type": "object",
           "nullable": true,
           "description": "when it is scheduled (story 788): at, by, state (scheduled, cannot-publish or not-published) and reason"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "release",
@@ -36202,6 +36385,12 @@
           "name": "publishAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
         },
         {
           "name": "outcome",

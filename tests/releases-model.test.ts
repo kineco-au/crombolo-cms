@@ -289,9 +289,30 @@ describe('the releases, and what is scheduled (stories 791 and 1116)', () => {
     expect(scheduledAbout(workspace('not-published', { goLive }))).toBe(
       '4 changes · Main has changed Opening hours since',
     )
+    // Story 1117: until when.
+    const until = '2027-02-28T07:00:00.000Z'
+    expect(scheduledAbout(workspace('scheduled', { does: '1 page new', until }), SYDNEY, NOW)).toBe(
+      '1 page new · until 28 Feb, 18:00',
+    )
     const hidden = workspace('scheduled', { key: undefined, name: undefined, owner: 'Sam Okafor' })
     expect(memberName(hidden)).toBe('Sam Okafor’s workspace')
     expect(comingActions(hidden)).toEqual([])
+    // Story 1149: from a server that says what each does, and of a change with no workspace.
+    expect(memberName({ ...hidden, changeOnly: true })).toBe('Sam Okafor’s change')
+    expect(scheduledAbout(workspace('scheduled', { does: '1 page unpublished' }))).toBe(
+      '1 page unpublished',
+    )
+  })
+
+  test('one waiting for approval says so, and is acted on by nobody here (story 1149)', () => {
+    const one = workspace('for-approval', {
+      mayPublish: false,
+      mayUnschedule: false,
+      goLive: { at: AT, by, reason: null },
+    })
+    expect(comingTag(one)?.says).toBe('Waiting for approval')
+    expect(comingActions(one)).toEqual([])
+    expect(scheduledRows([one])).toHaveLength(1)
   })
 
   test('a release says when, what is in it, and what it waits for', () => {

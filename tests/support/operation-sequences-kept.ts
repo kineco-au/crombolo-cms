@@ -19,6 +19,8 @@ export interface Kept {
   ahead?: true
   /** Each workspace is published as a change with no workspace (story 1148). */
   once?: true
+  /** What each workspace puts up comes down at a time, after the last step (story 1117). */
+  until?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }
@@ -541,6 +543,28 @@ export const KEPT: readonly Kept[] = [
     name: 'restored, that undone, and the undo undone',
     trees: ['library'],
     steps: ['Main: bin Above', 'Main: restore Above', 'Main: undo step 2', 'Main: undo step 3'],
+  },
+  {
+    name: 'restored to another place, that undone, and restored to where it was (1151)',
+    trees: ALL,
+    steps: [
+      'Main: bin Item',
+      'Main: restoreTo Item',
+      'Main: undo step 2',
+      'Main: restore Item',
+      'Main: undo step 4',
+    ],
+  },
+  {
+    name: 'restored among what was put in order since, then that undone (1151)',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Before', 'Main: sort Item', 'Main: restore Before', 'Main: undo step 3'],
+  },
+  {
+    name: 'carried: restored, to where it was and to another place (1151)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Before', 'Main: bin Item', 'Main: restore Before', 'Main: restoreTo Item'],
   },
   {
     name: 'restored, something in it binned by itself, then the restore undone',
@@ -1329,6 +1353,42 @@ export const KEPT: readonly Kept[] = [
     carried: true,
     trees: ['pages', 'media'],
     steps: ['one workspace: sort Below', 'one workspace: undo Below'],
+  },
+  {
+    name: 'carried: binned in a workspace taken while open, with what it is in, and that undone (1163)',
+    carried: true,
+    trees: ['pages', 'media'],
+    ahead: true,
+    steps: [
+      'one workspace: bin Item',
+      'one workspace: bin Deep',
+      'one workspace: undo Item',
+      'one workspace: go live',
+    ],
+  },
+  {
+    name: 'moved in a workspace, others put in order, and the move undone (1163)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Item', 'one workspace: sort Above', 'one workspace: undo Item'],
+  },
+  {
+    name: 'binned in a workspace, others put in order, and that undone (1163)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Item', 'one workspace: sort Above', 'one workspace: undo Item'],
+  },
+  {
+    name: 'binned in a workspace with what it is in, and that undone (1164)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Below', 'one workspace: bin Deep', 'one workspace: undo Below'],
+  },
+  {
+    name: 'put in order in a workspace, and another beside it undone (1164)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: ['one workspace: sort Before', 'one workspace: undo Item'],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

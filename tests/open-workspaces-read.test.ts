@@ -53,6 +53,7 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'data/src/repositories/kept-texts.ts': [1, 'sees them', 'its texts are kept'],
   'data/src/repositories/language-removal.ts': [2, 'sees them', 'it may use a language that goes'],
   'data/src/repositories/language-use.ts': [2, 'sees them', 'it may use a language that goes'],
+  'data/src/repositories/main-drafts.ts': [1, 'sees them', 'it began from a draft in Main'],
   'data/src/repositories/media-access.ts': [2, 'sees them', 'it may change who sees a file'],
   'data/src/repositories/page-comments.ts': [1, 'sees them', 'the notes on one sent for approval'],
   'data/src/repositories/recast-fields.ts': [1, 'sees them', 'its values change with a field'],
@@ -67,8 +68,13 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'data/src/repositories/workspace-handovers.ts': [1, 'sees them', 'it is handed over'],
   'data/src/repositories/workspace-releases.ts': [4, 'sees them', 'a release may hold one'],
   'data/src/repositories/workspace-requests.ts': [3, 'sees them', 'it is sent for approval'],
+  'data/src/repositories/workspace-until.ts': [
+    3,
+    'sees them',
+    'it is given a time to unpublish, and is what takes the pages down',
+  ],
   'data/src/repositories/workspaces.ts': [
-    18,
+    20,
     'leaves them out',
     'for a name; the rest reads either kind and says `changeOnly`',
   ],

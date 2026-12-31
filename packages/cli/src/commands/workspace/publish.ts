@@ -9,13 +9,14 @@ export default class WorkspacePublish extends BaseCommand {
   static override summary =
     'publish workspaces, all or none: a dry run says what it would do and runs the checks'
   static override description =
-    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own. --at schedules it: nothing of it is live before then, all of it goes live then as you, and it takes no change while it waits. Given again, it is the new time. With none named, it is the one in CROMBOLO_WORKSPACE.'
+    'One that is approved and held is published on its approvals, by anyone who may publish it, on its own. --at schedules it: nothing of it is live before then, all of it goes live then as you, and it takes no change while it waits. Given again, it is the new time. --until unpublishes the pages it puts up again at a later time, by a change of its own made as this is published; pages that were live already stay. With none named, it is the one in CROMBOLO_WORKSPACE.'
   static override examples = [
     '<%= config.bin %> workspace publish "Spring sale" --dry-run',
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy property-retired',
     '<%= config.bin %> workspace publish "Spring sale" --yes --accept-lossy route-removed',
     '<%= config.bin %> workspace publish "Spring sale,Footer" --yes',
     '<%= config.bin %> workspace publish "Spring sale" --at 2027-03-01T09:00:00Z --yes',
+    '<%= config.bin %> workspace publish "Summer offer" --until 2027-08-31T17:00:00Z --yes',
     '<%= config.bin %> workspace publish "New pricing" --at 2027-03-08T09:00:00Z --settle all=mine --yes',
     '<%= config.bin %> workspace publish "Recall notice" --without-approval --reason "Product recall" --yes',
   ]

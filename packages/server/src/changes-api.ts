@@ -9,7 +9,7 @@
  */
 
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
+import { MergeUndo, mayOpenPage, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   assertTypesBack,
@@ -39,6 +39,7 @@ import {
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
+import { doesWords, doneByChanges, fileDid, liveAmong, pathsOf } from './change-does.ts'
 import {
   besideRevert,
   type ChangeUndo,
@@ -75,14 +76,9 @@ import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
-import {
-  liveAmong,
-  WAITING_STATES,
-  type WaitingChanges,
-  type WaitingState,
-} from './waiting-changes.ts'
+import { WAITING_STATES, type WaitingChanges, type WaitingState } from './waiting-changes.ts'
 import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
-import { hiddenInChange, isMainName, MAIN_NAME_TAKEN } from './workspaces.ts'
+import { hiddenInChange, isMainName, MAIN_NAME_TAKEN, mayOpenAmong } from './workspaces.ts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -320,15 +316,30 @@ export function createChangesApi(
     })
   }
 
-  /** Changes as they are answered, each with how it stands and the workspace it is. */
+  /** Changes as they are answered, each with how it stands, what it did, whose it is and the workspace it is. */
   async function answered(principal: Principal, list: readonly Change[]) {
     const of = await options.waiting?.()?.workspacesOf(principal, list)
+    const done = await doneByChanges(
+      db,
+      list.map(({ id }) => id),
+    )
+    const ownerOf = ({ madeBy, appliedBy }: Change) => {
+      const key = madeBy ?? appliedBy
+      return key && normaliseUuid(key) !== RECYCLE_BIN_KEY ? normaliseUuid(key) : null
+    }
+    const keys = [...new Set(list.flatMap((change) => ownerOf(change) ?? []))]
+    const people = new Map(
+      (await new UserRepository(db).byKeys(keys)).map((u) => [normaliseUuid(u.key), u.name]),
+    )
     return list.map((change) => {
       const state = recordedState(change)
       const workspace = of?.get(change.id)
+      const owner = ownerOf(change)
       return {
         ...changeAnswered(change),
-        ...(state ? { state } : {}),
+        ...(state ? { state, stands: state } : {}),
+        does: doesWords(done.get(change.id)?.items ?? [], done.get(change.id)?.files, true),
+        owner: owner ? { key: owner, name: people.get(owner) ?? '' } : null,
         ...(workspace ? { workspace } : {}),
       }
     })
@@ -337,7 +348,12 @@ export function createChangesApi(
   /** The site's changes, newest first; with a state, those not published yet that stand so. */
   async function listed(
     principal: Principal,
-    { skip, take, state }: { skip: number; take: number; state: string | null },
+    {
+      skip,
+      take,
+      state,
+      others = false,
+    }: { skip: number; take: number; state: string | null; others?: boolean },
   ): Promise<Response> {
     if (state === null) {
       const page = await changes.list(skip, take)
@@ -350,7 +366,7 @@ export function createChangesApi(
       )
     const waiting = options.waiting?.()
     return waiting
-      ? json(await waiting.list(principal, state as WaitingState, skip, take))
+      ? json(await waiting.list(principal, state as WaitingState, skip, take, others))
       : refused('Workspaces are not turned on for this site.', 404)
   }
 
@@ -378,8 +394,21 @@ export function createChangesApi(
     const hidden = await hiddenInChange(db, principal, pages, all)
     const open = (await openPagesOf(db, change)).filter((page) => !hidden.has(page.key))
     const [said = changeAnswered(change)] = await answered(principal, [change])
+    const done = new Map(
+      ((await doneByChanges(db, [id])).get(id)?.items ?? []).map((d) => [d.key, d]),
+    )
+    const paths = await pathsOf(
+      db,
+      [...done.keys()].filter((key) => !hidden.has(key)),
+      (keys) => mayOpenAmong(db, principal, keys),
+    )
     return {
       ...said,
+      does: doesWords(
+        [...done.values()].filter(({ key }) => !hidden.has(key)),
+        items.map(({ before, after }) => fileDid(before, after)),
+        true,
+      ),
       publishedBy: change.kind === 'merge' && change.madeBy ? await personOf(change.madeBy) : null,
       ...(change.status === 'reverted' ? { undone: await undoneBy(id, hidden) } : {}),
       pageEdits:
@@ -400,7 +429,17 @@ export function createChangesApi(
       })),
       // Story 645: its action modules apart, each action an endpoint anyone can post to.
       actions: changedActions(items),
-      pageChanges: await pagesSaid(db, pages, all, hidden),
+      pageChanges: (await pagesSaid(db, pages, all, hidden)).map((page) => {
+        const key = normaliseUuid(page.key)
+        const it = done.get(key)
+        return {
+          ...page,
+          name: page.name ?? it?.was ?? null,
+          ...(it ? { did: it.did } : {}),
+          ...(it?.forGood ? { forGood: true } : {}),
+          path: paths.get(key) ?? [],
+        }
+      }),
       // Story 492: what an applied site file wrote that this change does not carry.
       leftOut: all
         .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
@@ -933,7 +972,12 @@ export function createChangesApi(
     read('', ({ url, principal }) => {
       const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
       const take = Math.min(200, Math.max(1, Number(url.searchParams.get('take') ?? 50) || 50))
-      return listed(principal, { skip, take, state: url.searchParams.get('state') })
+      return listed(principal, {
+        skip,
+        take,
+        state: url.searchParams.get('state'),
+        others: url.searchParams.get('others') === 'true',
+      })
     }),
     // Story 406: every page the changes since one affect, and the views' problems. Only reads.
     write('POST', 'check', 'allowed', async ({ request }) => {

@@ -64,6 +64,59 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 `<change>` is its id, or its name where only one has it; two are refused with the id of each. For a workspace's change the command to use is given. `crombolo workspace publish <name>` still takes a staged change by name.
 A site on an earlier release is refused before anything is sent (`change-actions`).
 
+### Restoring is a change (story 1151)
+
+*Restore* in the recycle bin, `PUT recycle-bin/…/restore`, the protocol's `recycle-bin/{key}/restore` and `crombolo recycle-bin restore` each make such a change, named *Restore* and the item's name, and publish it at once. It holds the one thing that was restored, with
+all that was deleted with it. What else the same change deleted stays in the bin, where undoing that change would bring all of it back. The answer has the change as `change`: `id`, which `crombolo revert` takes, `key` and `name`.
+
+- **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
+- **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
+- **Open to nobody it was closed to:** see [who may see what comes back](#who-may-see-what-comes-back). In another place it keeps a rule of its own, and is under that place's rules.
+- **Refused, with nothing left of it:** what [`workspaces.md`](workspaces.md#what-is-in-the-recycle-bin-story-1150) says stays in the bin, one whose type is gone or whose sign-in page is in the bin, and one whose place is gone or in the bin, until another place is named.
+- **Until it is published nothing in Main differs,** and the item stays in the bin. A second restore of it is refused, naming the first to someone who may open it. One taken out of the bin meanwhile, by a server of an earlier release beside this one for instance, is a conflict:
+  discard the change.
+- **Undone,** the item is deleted again, to the bin, with its days from then.
+- **A large media branch** is restored by a job, which makes the change and publishes it. The answer is the job's, and names no change.
+- **It needs only the right to restore,** and no approval, while it holds that and nothing else: [permissions](permissions.md#a-change-with-no-workspace-story-1148).
+
+`restoreOf` (`@crombolo/data`) says what comes back and where to, `createRestoring` (`packages/server/src/restore-one.ts`) makes the change, and the publish takes it out of the bin (`workspace-merge-run.ts`). A Library folder is taken out before what is in it is placed.
+A change is known for a restore by what it holds, so nothing more is stored. A server keeps one to be published later with `restoring(…, { wait: true })`, which nothing in the back office asks yet.
+
+### Down again at a time
+
+A workspace published with a time to unpublish leaves such a change, scheduled to take down the pages it put up
+(story 1117, `docs/workspaces.md`, "Until a time").
+
+## In the back office (story 1149)
+
+***Changes*** is a place in the strip under Content, beside *Workspaces*, for whoever holds Content (`section/content/changes`, `changes-section.js`). It is the record of the site: each change once,
+whatever it touched. *Releases* is the calendar, and a History tab is of one page, media item or Library item.
+
+**The list** (`changes-list.js`, its words and rows in `changes-list-model.js`) has *Waiting*, *Scheduled* and *Published*, each left out when it is empty.
+
+- **Each row** has its name, what it does, whose it is or the site it came from, its time, and a tag for how it stands. A row of a workspace opens the workspace; any other, the change's page.
+- ***Waiting*** has all that are open, in a workspace or in none. A workspace that changes nothing yet is left out. ***Scheduled*** has those not published at their time first, then those to come. Both are shown whole.
+- ***Published*** has the latest 20, those undone among them, and *Show more* the next 20. It reads from the first again each time, so one published meanwhile leaves none out.
+- **One the reader may not open** says whose it is, what it does and its time, and leads nowhere. What it does counts only what the reader may open, and one with nothing they may open is left out.
+
+**What a change does** is worked out by one function, `doesWords` (`packages/server/src/change-does.ts`): "2 pages edited, 1 unpublished", "1 file edited". Each item counts once, by the most that is done to it: deleted, new, brought back,
+unpublished, edited, moved. The list, a change's page, *Releases*, *Scheduled*, `crombolo changes` and `crombolo release list` all say it.
+A page taken down in one language is unpublished, and one to be put up again is brought back, as one out of the recycle bin is. Once that is published it is edited: the change doesn't record that the page was down. A change that takes pages down at a time (story 1117) counts only those still up: the rest are passed over.
+
+**A change's page** (`change-page.js`, `change-page-model.js`) is at `section/content/changes?change=<id>`.
+
+- **Not published yet:** what it changes, then *Scheduling* ([workspaces](workspaces.md)), then *Edit in workspace* and *Discard* for whoever may act on it. *Discard* asks first, naming all it holds. A scheduled one has no *Edit in workspace* until it is unscheduled,
+  and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
+- **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
+- **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
+  *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).
+- **A new item** has no link until the change is published, as it isn't in Main to be opened.
+
+**What leads there:** *Publish…* and *Unpublish…* on a page in Main, and *Open* under *In workspaces* on an item (story 1118), which add `&from=<key>`, so that the way back is to that item; a row in *Releases* and in the inbox, what is said after an import, what a publish did, and *See the change* on an entry in History that a publish made. The addresses a published change
+(`section/content/workspaces?view=published&change=<id>`) and a staged one (`?workspace=<key>`) had before 0.118.0 lead there too.
+
+*Upgrades and imports* in Settings, what an upgrade or an import found, was named *Changes* until 0.118.0. Its old address leads to it.
+
 ## What is recorded
 
 Every change to a site is recorded (story `381`): a published workspace, a definition or a
@@ -294,7 +347,7 @@ So is media deleted for good, by itself or with the whole recycle bin (story 943
 **Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
 recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
 rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
-and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
+and are made again there where that site had deleted them. What is taken out of the bin is in a change of its own ([restoring is a change](#restoring-is-a-change-story-1151)). Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
 Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing, and moving media to the recycle bin. `NOT_RECORDED` in
 `tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
 
@@ -321,8 +374,8 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)) |
-| `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
+| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)). Each says what it `does`, how it `stands`, its `owner`, the site it came `from` and the time `asked` for with a request. With a `state`, `&others=true` adds those the reader may not open, with no id or name ([above](#in-the-back-office-story-1149)) |
+| `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did (`did`), its `path`, `forGood` where it was deleted permanently, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
@@ -637,6 +690,17 @@ A workspace holds no versions of Main's, so an undo there says *Back without its
 - **`crombolo recycle-bin empty --media --permanently`** deletes the files at once, and those still kept of media deleted before unless `--older-than` is given. *Changes* still lists the deletion; its undo is refused, *Not back, as its file was deleted for good*,
   as it is once the time is up. Erasing all that a change holds of an item is story `1036`.
 
+#### What goes from the recycle bin by itself (story 1152)
+
+Pages, media, Library items and Library folders go from the recycle bin once they have been there for 30 days, with what went there with them. `CROMBOLO_RECYCLE_BIN_DAYS` (`recycleBinDays`) sets the number; `0` turns it off. Another site that has a change of this one's counts its own days.
+
+- **From when:** the day it was deleted, or the day the site first ran with this on, where that is later. Nothing goes sooner than that after an upgrade, or after it is turned off and on. The first server to start writes the day as `Crombolo.RecycleBin.ExpiresFrom` in `key_value`, and one that starts with it off removes it.
+- **The change that deleted it** can still be undone, as after the bin is emptied. What is in no change, as media moved there by hand, is kept in a change of the run's own, *Removed from the recycle bin after 30 days*, made by nobody. Its undo puts it back in the bin. The files of media are kept `CROMBOLO_DELETED_MEDIA_DAYS` from the day it goes.
+- **What stays past its days:** what an open or scheduled change restores (story `1151`), what the site needs, such as a sign-in page, and what an extension protects. It is asked again every hour, and the log says each reason once.
+- **An open workspace that changed it** is asked at its publish, as when the bin is emptied.
+- **Who hears of it:** the audit log has each deletion with *Removed from the recycle bin after 30 days*, by nobody. Webhooks are told of each item deleted, not of the bin emptied.
+- **Several servers:** one has the turn at a time (`Crombolo.RecycleBin.Expiring`), for ten minutes unless it says it is still there. Each item goes in a transaction of its own that asks again whether it is due, so a server that stops leaves whole items, and the next goes on. A large media folder goes in parts, as when the bin is emptied, and the next run finishes one left part-way.
+
 #### Below what went to the recycle bin (story 934)
 
 The bin takes a whole branch down and leaves its versions. So a change that moves an item there names each item below it, before the move:
@@ -710,7 +774,8 @@ The same holds for the other ways back:
   later change, on the page or on any page above where it goes back to; or a page above moved since, where the rule over it now lets more in. It is then a draft, and said.
   A file is closed to visitors instead. Where the audit log no longer goes back to the move (`CROMBOLO_AUDIT_RETENTION_DAYS`), nothing can tell, so it is a draft.
 - **`crombolo site revert`** of a replace asks the same of what the replace moved to the bin, and answers `asDrafts`, those left as drafts.
-- **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
+- **A restore from the bin** leaves a page a draft (story `919`), and puts back a rule it lost, or that was widened, while it was there, on it and on each page below it (story `1151`). One that now lets more in all the same is said, to be looked at before it is published. A file has the rule of the folder it was in set on itself
+  where that has been widened, and is closed to visitors where nothing can tell. In another place only a rule of its own is put back: it is under the rules of where it is put, as one moved there is. A workspace that takes something out of the bin does the same.
 - **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.
 
 **What goes back in its place** is open to nobody it was closed to either (story `955`). An undo that puts a page's or a file's earlier text back is refused
@@ -861,8 +926,8 @@ Management API's (above, "Moving a change without the remote").
   refused before anything is staged (409, `refused: true`, `nameTaken` the workspace's name),
   checked or staged; staged `&into=` a workspace, it takes that one's name and is not refused.
   It is applied whole by its publish or rejected whole by its discard (story
-  `457`): nothing is edited, updated from Main or settled in it, a conflict included, until
-  someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
+  `457`): nothing is edited in it or updated from Main, and only its conflicts are settled, on its page by
+  whoever may apply it (story `1149`), until someone holding *Apply changes* opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
   `editable=true` when staging), after which it is an ordinary workspace and nothing more is
   staged into it but by its link. Each file is put in with the change's *before* as its base and its
   *after* as its text, so the merge goes three ways against the target's now; a file an
@@ -1067,6 +1132,12 @@ Management API's (above, "Moving a change without the remote").
   the newest 500: one whose result the copy has is staged as nothing (story `459`), and the
   first older one to something changed again since is a conflict, which stops the pull with the
   change left in a workspace. Take a fresh copy instead.
+- **What the source has undone isn't offered** (story `1170`). `workspace pull --from` and `workspace open --from` leave out each change whose `status` there is `reverted`, which every release answers. A copy doesn't hold one that its source took
+  from elsewhere and undid, so it was offered before. One undone there that this site holds is named, *undone on <site>, still here*, with the `crombolo revert` line for it, and is left as it is. One that came with a copy of the whole site has no such line: reverting
+  it would undo the copy.
+  - Published again there, the later change is brought. One whose undo was itself undone stands again, and is brought.
+  - One undone there **in a workspace** still stands ([Undoing an undo](#undoing-an-undo-story-957)), so both it and the change that undid it are brought, in that order. The second one may ask for its deletions to be accepted.
+  - A site lists its newest 500 changes. Where it has more, and the oldest of those that stand isn't here, the command says that this site may lack older ones.
 - **What a copy holds is what the change's key says**, as its source held it when the copy was
   taken: a person's direct edits still gathering then (an `edit` change not yet closed) are held
   as one change, and a later edit in it does not come; a copy of the published snapshot holds a
@@ -1388,6 +1459,8 @@ way, with `Change.Kind` saying which (story `411`):
   site, the page is put after the nearest one before it that the site has, else before
   the nearest after it; the others keep their order, and it is never a conflict. So pages
   that arrive in another order than they were made end in the order they were made in.
+  A page or media item that one change deletes and a later one restores, both staged in one
+  workspace, takes its place the same way (story `1164`).
 - **Where content is locked, a reorder is always applied** (story `425`): nobody reorders
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.

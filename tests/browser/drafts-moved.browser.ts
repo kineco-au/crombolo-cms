@@ -1,0 +1,30 @@
+/** Story 1121: someone whose drafts in Main were moved is told once, and opens the workspace from there. */
+import { expect, settle, signIn, test } from './fixtures.ts'
+
+const MOVED = '**/crombolo/api/workspaces/moved'
+
+test('says where the drafts are, opens the workspace, and is not said again', async ({ page }) => {
+  await signIn(page)
+  const name = `Priya's drafts ${Math.random().toString(36).slice(2, 7)}`
+  const opened = await page.request.post('/crombolo/crombolo/api/workspaces', { data: { name } })
+  const { key } = (await opened.json()) as { key: string }
+  let told = false
+  await page.route(MOVED, (route) => {
+    if (route.request().method() === 'POST') {
+      told = true
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({ json: { workspaces: told ? [] : [{ key, name, items: 7, pages: 7 }] } })
+  })
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: 'Your drafts have moved' })
+  await expect(dialog).toBeVisible({ timeout: 30_000 })
+  await expect(dialog).toContainText('Workspace · 7 pages')
+  await dialog.getByRole('button', { name: `Open ${name}` }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`workspace=${key}`))
+  expect(told).toBe(true)
+  await page.reload()
+  await settle(page)
+  await expect(dialog).toBeHidden()
+})

@@ -46,6 +46,7 @@ export function mediaEntries(history) {
       files: v.files,
       thumb: changedFile(v),
       gone: v.files.some((f) => !f.kept),
+      ...(v.change ? { change: v.change } : {}),
     })),
     ...history.removed.map((r) => line(r)),
   ].sort((a, b) => b.date.localeCompare(a.date))

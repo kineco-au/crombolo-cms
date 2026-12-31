@@ -25,6 +25,7 @@ const NOT_ASKED: Array<[RegExp, string]> = [
   [/PreventCleanup$/, 'keeps an old version of Main’s, and changes no item'],
   [/Dictionary/, 'its own screens are story 918’s'],
   [/Language/, 'stays in Main (story 946)'],
+  [/^Delete(Document|Media|Element)ById$/, 'deletes from the recycle bin, at once (story 1152)'],
   [/MemberType/, 'no workspace holds one (story 906)'],
 ]
 

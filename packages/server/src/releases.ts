@@ -43,9 +43,11 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  WorkspaceUntilRepository,
   workspaceHolds,
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
+import { readHeld } from './change-does.ts'
 import { logger } from './logging.ts'
 import { createReleasesList } from './releases-list.ts'
 import {
@@ -67,6 +69,7 @@ import {
   shownLoss,
   withoutAccept,
 } from './workspace-acceptance.ts'
+import { approverIn } from './workspace-approvers.ts'
 import { giveValue } from './workspace-give.ts'
 import {
   type AskedConflict,
@@ -813,6 +816,7 @@ export function createReleases(options: ReleasesOptions) {
         )
       }
       if (sentFor && request) await records.dropTime(request.id)
+      await new WorkspaceUntilRepository(tx).clear(one.id)
       if (await releases(tx).add(release.id, one.id)) continue
       const held = (await releases(tx).openFor([one.id])).get(one.id)
       throw new ApprovalRefused(
@@ -1501,6 +1505,8 @@ export function createReleases(options: ReleasesOptions) {
     mayPublish: options.mayPublish,
     mayPut,
     covered: async (one) => (await options.covering(one)).length > 0,
+    does: async (one, reader) =>
+      (await readHeld(db, reader, one, reader.isAdmin || (await approverIn(db, one, reader)))).does,
     waiting: async (members) =>
       [...(await standing(members)).values()].filter((s) => !isReady(s.state)).length,
     conflicts: async (members) => {

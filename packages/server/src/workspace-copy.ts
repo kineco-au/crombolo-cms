@@ -33,6 +33,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { copyMediaPolicies } from './media-library.ts'
 import { fileName } from './workspace-marks.ts'
 
 /** A page, media item or Library item, by its key. */
@@ -468,6 +469,7 @@ export function createWorkspaceCopy(
   async function writePage(
     repo: DocumentRepository,
     tx: Db,
+    from: Workspace,
     to: Workspace,
     { page: item, saved, stands, access, copied, into, going }: PageRead,
   ) {
@@ -495,6 +497,7 @@ export function createWorkspaceCopy(
           if (!(error instanceof InvalidParentError)) throw error
           throw await placeRefused(repo, to, item, input.parentKey)
         }
+      if (!there && item.kind === 'media') await copyMediaPolicies(tx, page, from.id, to.id)
       // Story 793: taken down, brought back or arrived not live there as it is here.
       if (stands) {
         const { cultures } = stands
@@ -540,7 +543,7 @@ export function createWorkspaceCopy(
     }
     const write = () =>
       docs('document', to.id).atomically(async (repo, tx) => {
-        for (const one of read) await writePage(repo.ofKind(one.page.kind), tx, to, one)
+        for (const one of read) await writePage(repo.ofKind(one.page.kind), tx, from, to, one)
       })
     await (pages.some((page) => page.kind === 'media')
       ? db.locks.withLock(Locks.MediaTree, write)

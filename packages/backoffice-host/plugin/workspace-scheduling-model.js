@@ -15,10 +15,15 @@ import {
 
 export const SCHEDULING_WORDS = {
   title: 'Scheduling',
+  conflicts: 'Conflicts',
   publish: PUBLISH_LABEL,
   unpublish: 'Unpublish',
   now: 'Now',
   atTime: 'At a time',
+  noTime: 'No time',
+  samePage: 'The same page',
+  untilPast: 'Pick a time to unpublish in the future.',
+  untilBefore: 'Pick a time to unpublish after the time to publish.',
   hold: HOLD_LABEL,
   schedule: GO_LIVE_WORDS.schedule,
   send: SEND_LABEL,
@@ -38,12 +43,15 @@ export const SCHEDULING_WORDS = {
   apply: 'Apply',
   reject: 'Reject',
   sendBack: 'Reject and send back',
-  workIn: 'Open to work in',
+  workIn: 'Edit in workspace',
   notYours: 'You may not publish this workspace.',
   viewAll: 'View all changes',
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** What stands between a change from another site and *Apply*. */
+export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
 
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {
@@ -112,6 +120,39 @@ export function publishingDoes(plan, files = []) {
   }
 }
 
+/**
+ * Story 1117: the pages an *Unpublish* at a time takes down again: those it puts up, by name where
+ * they are not all it does. Empty where it puts none up.
+ *
+ * @param {{ pages?: any[], putUp?: Array<{ key: string, name: string, cultures: string[] | null }> }} plan
+ */
+export function takesDownAgain(plan) {
+  const up = plan?.putUp ?? []
+  const live = (plan?.pages ?? []).filter((page) => page.publish)
+  if (up.length === 0) return ''
+  if (up.length === 1 && live.length === 1) return SCHEDULING_WORDS.samePage
+  return shortNames(
+    up.map(({ key, name, cultures }) => {
+      const all = live.find((page) => page.key === key)?.publish.cultures
+      return cultures && all && cultures.length < all.length
+        ? `${name} (${cultures.join(', ')})`
+        : name
+    }),
+  )
+}
+
+/** The pages a change passed over: gone, or down already. */
+export const passedOverWords = (names = []) =>
+  names.length > 0 ? `${shortNames(names)} ${names.length === 1 ? 'was' : 'were'} passed over` : ''
+
+/** What is wrong with a time to unpublish, `at` being when it is published; empty for nothing. */
+export function untilWrong(until, at, now = Date.now()) {
+  if (!until) return ''
+  const time = new Date(until).getTime()
+  if (time <= now) return SCHEDULING_WORDS.untilPast
+  return at && time <= new Date(at).getTime() ? SCHEDULING_WORDS.untilBefore : ''
+}
+
 /** What accepting a loss is sent as: as it was shown, so that it is asked again once more goes with it. */
 export const agreementOf = (loss) => loss.accept ?? loss.id
 
@@ -127,18 +168,25 @@ export const allSkipped = (asked = []) => asked.length > 0 && asked.every((row) 
 /**
  * What the button reads.
  *
- * @param {{ part: string, when: string, covered?: boolean, asked?: any[], staged?: boolean }} at
+ * @param {{ part: string, when: string, until?: boolean, covered?: boolean, asked?: any[], staged?: boolean }} at
  */
-export const formButton = ({ part, when, covered = false, asked = [], staged = false }) =>
+export const formButton = ({
+  part,
+  when,
+  until = false,
+  covered = false,
+  asked = [],
+  staged = false,
+}) =>
   covered && !allSkipped(asked)
     ? SCHEDULING_WORDS.send
-    : when === 'time'
+    : when === 'time' || until
       ? SCHEDULING_WORDS.schedule
       : staged
         ? SCHEDULING_WORDS.apply
         : part
 
-/** @typedef {{ workspace?: any, release?: any, published?: { at: string, wentLive: any } }} About */
+/** @typedef {{ workspace?: any, release?: any, published?: { at: string, by?: any, wentLive?: any, until?: string } }} About */
 
 /**
  * How it stands: `open` to be published, `waiting` for approval, `held` once approved, its time's
@@ -180,14 +228,16 @@ const andList = (names) =>
  *
  * @param {About} about
  * @param {{ request?: any, now?: number, timeZone?: string }} [more]
- * @returns {{ says: string, by?: { key: string, name: string }, warning?: string, due?: string, approval?: string, approved?: true }}
+ * @returns {{ says: string, until?: string, by?: { key: string, name: string }, warning?: string, due?: string, approval?: string, approved?: true }}
  */
 export function schedulingLines(about, { request, now = Date.now(), timeZone } = {}) {
   const state = schedulingState(about)
   const moment = (iso) => dayMoment(iso, timeZone, now)
+  const down = (about.workspace ?? about.published)?.until
+  const until = down ? { until: moment(down) } : {}
   if (state === 'published') {
-    const { at, wentLive } = about.published
-    const late = new Date(at).getTime() - new Date(wentLive.at).getTime() >= LATE_MS
+    const { at, by, wentLive } = about.published
+    const late = wentLive && new Date(at).getTime() - new Date(wentLive.at).getTime() >= LATE_MS
     const day = (iso) => moment(iso).slice(0, -clock(iso, timeZone).length)
     return {
       says: `Published ${moment(at)}`,
@@ -196,7 +246,8 @@ export function schedulingLines(about, { request, now = Date.now(), timeZone } =
             due: `Due ${day(at) === day(wentLive.at) ? clock(wentLive.at, timeZone) : moment(wentLive.at)}`,
           }
         : {}),
-      by: wentLive.by,
+      ...until,
+      by: wentLive?.by ?? by,
     }
   }
   if (state === 'waiting' || state === 'held') {
@@ -204,24 +255,27 @@ export function schedulingLines(about, { request, now = Date.now(), timeZone } =
       .filter((w) => w.state !== 'skipped')
       .map((w) => w.workflow.name)
     const approval = names.length > 0 ? { approval: andList(names) } : {}
-    if (state === 'held') return { says: SCHEDULING_WORDS.held, ...approval, approved: true }
+    if (state === 'held')
+      return { says: SCHEDULING_WORDS.held, ...until, ...approval, approved: true }
     return {
       says: request?.heldBy
         ? SCHEDULING_WORDS.hold
         : `${request?.publishAt ? moment(request.publishAt) : SCHEDULING_WORDS.now}, once approved`,
+      ...(down ? { until: `${until.until}, once approved` } : {}),
       ...approval,
     }
   }
   const goLive = (about.workspace ?? about.release)?.goLive
   if (!goLive) return { says: '' }
   const at = moment(goLive.at)
-  if (state === 'scheduled') return { says: at, by: goLive.by }
+  if (state === 'scheduled') return { says: at, ...until, by: goLive.by }
   const gone = setterNames(goLive.by).find((name) => goLive.reason === `${name} can’t publish it`)
   const warning = gone
     ? `${gone} can no longer publish this`
     : capital(forScreen(goLive.reason) ?? '')
   return {
     says: `${state === 'not-published' ? 'Not published' : 'Scheduled for'} ${at}`,
+    ...until,
     by: goLive.by,
     ...(warning ? { warning } : {}),
   }

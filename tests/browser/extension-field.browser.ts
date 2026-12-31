@@ -4,7 +4,7 @@
  * unavailable, and kept by a save while its extension is off.
  */
 import type { Locator, Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const TYPE = '/crombolo/section/content/structure/workspace/document-type'
 const EXTENSION = 'acme-forms'
@@ -31,9 +31,9 @@ const nameOf = (place: Locator) =>
   place.locator('umb-input-with-alias').getByRole('textbox').first()
 
 /** The file of the type that is open, its lines as one. */
-const source = async (page: Page) => {
+const source = async (page: Page, headers: Record<string, string>) => {
   const key = /document-type\/edit\/([0-9a-f-]{36})/.exec(page.url())?.[1]
-  const answer = await page.request.get(`/crombolo/crombolo/api/types/${key}/files`)
+  const answer = await page.request.get(`/crombolo/crombolo/api/types/${key}/files`, { headers })
   expect(answer.status(), await answer.text()).toBe(200)
   const { source } = (await answer.json()) as { source: { content: string } }
   return source.content.replace(/\s+/g, ' ')
@@ -57,6 +57,7 @@ test('is picked with its settings, kept, and unavailable while its extension is 
 }) => {
   test.setTimeout(120_000)
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   await page.goto(`${TYPE}/create/parent/document-type-root/null/form`)
   await nameOf(page.locator('umb-content-type-workspace-editor-header')).fill(typeName)
   const settings = settingsOf(page)
@@ -99,7 +100,7 @@ test('is picked with its settings, kept, and unavailable while its extension is 
   await page.reload()
   await expectSettings()
   await settings.getByRole('button', { name: 'Close' }).click()
-  expect(await source(page)).toMatch(written)
+  expect(await source(page, headers)).toMatch(written)
 
   // Off, it is there and says so; another of its settings changed, it keeps what it had.
   await turn(page, 'disable')
@@ -114,7 +115,7 @@ test('is picked with its settings, kept, and unavailable while its extension is 
   await save(page)
   await page.reload()
   await expect(row(page, 'Post code')).toContainText('Unavailable')
-  const kept = await source(page)
+  const kept = await source(page, headers)
   expect(kept).toMatch(written)
   expect(kept).toContain("description: 'Where to send it'")
 

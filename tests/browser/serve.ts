@@ -22,12 +22,14 @@ import { sampleCommerce } from '@crombolo/commerce-sample'
 import { componentMiddleware } from '@crombolo/common'
 import { COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
 import {
+  ChangeSourceRepository,
   ContentTypeRepository,
   DEFAULT_DATA_TYPES,
   DocumentRepository,
   FormEntryRepository,
   JobRepository,
   UserGroupRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { googleAnalytics } from '@crombolo/google-analytics'
 import { plausible } from '@crombolo/plausible'
@@ -56,6 +58,7 @@ import { writeBlockSite } from './blocks/site.ts'
 import {
   BLOCK_ONLY_ELEMENT_TYPE,
   BROWSER_ADMIN,
+  CHANGE_SWITCH,
   CLOSED_SITE_HOME,
   CONTACT_FORM,
   EXTENSION_ROOT_CHILD,
@@ -844,6 +847,57 @@ console.log(`browser suite server on http://localhost:${port} (site ${root})`)
 // Story 461: the content site reaches the suite's server through this, which
 // members-elsewhere.browser.ts makes fail and answer again (`MEMBERS_SOURCE_SWITCH`).
 const membersFront = { down: false }
+
+/** Story 1149: a page's title changed in one step, as `CHANGE_SWITCH` is asked. */
+async function changeInOneStep(asked: {
+  name: string
+  page: string
+  title: string
+  from?: string
+}) {
+  const admin = await signIn(server, {
+    username: BROWSER_ADMIN.login,
+    password: BROWSER_ADMIN.password,
+  })
+  const { id, name } = await admin.json<{ id: string; name: string }>(`${V1}/user/current`)
+  const { change } = await server.inOneStep(
+    { name: asked.name, owner: { key: id, name } },
+    async (workspace) => {
+      const headers = { 'crombolo-workspace': workspace.key }
+      const read = await admin.call(`${V1}/document/${asked.page}`, { headers })
+      const { template, values, variants } = (await read.json()) as {
+        template: unknown
+        values: Array<{ alias: string; value: unknown }>
+        variants: Array<{ culture: string | null; segment: string | null; name: string }>
+      }
+      const saved = await admin.call(`${V1}/document/${asked.page}`, {
+        method: 'PUT',
+        headers: {
+          ...headers,
+          'content-type': 'application/json',
+          'if-match': read.headers.get('etag') ?? '*',
+        },
+        body: JSON.stringify({
+          template,
+          values: [
+            ...values.filter((v) => v.alias !== 'title'),
+            { alias: 'title', culture: null, segment: null, value: asked.title },
+          ],
+          variants: variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
+        }),
+      })
+      if (!saved.ok) throw new Error(await saved.text())
+    },
+  )
+  if (!change) throw new Error('Nothing was changed.')
+  if (asked.from) {
+    await new WorkspaceRepository(server.db).setStaged(change.id, [
+      { key: crypto.randomUUID(), name: asked.name },
+    ])
+    await new ChangeSourceRepository(server.db).staged(change.id, asked.from, '{}')
+  }
+  return change.key
+}
 Bun.serve({
   port: port + 5,
   hostname: 'localhost',
@@ -853,6 +907,8 @@ Bun.serve({
       membersFront.down = (await request.text()) === 'down'
       return new Response(null, { status: 204 })
     }
+    if (url.pathname === CHANGE_SWITCH && request.method === 'POST')
+      return Response.json({ key: await changeInOneStep(await request.json()) })
     if (membersFront.down) return new Response('Service Unavailable', { status: 503 })
     return fetch(new Request(`http://localhost:${port}${url.pathname}${url.search}`, request))
   },

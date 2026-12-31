@@ -4,7 +4,7 @@
  * follows the file and stays as it was left.
  */
 import type { Locator, Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, publishWorkspace, signIn, test, workInMain, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const STRUCTURE = '/crombolo/section/content/structure'
@@ -38,9 +38,11 @@ async function addField(
   await expect(settings).toHaveCount(0)
 }
 
-const fileText = async (page: Page, path: string) =>
+const fileText = async (page: Page, path: string, headers: Record<string, string>) =>
   (
-    (await (await page.request.get(`${API}/partial-view/${encodeURIComponent(path)}`)).json()) as {
+    (await (
+      await page.request.get(`${API}/partial-view/${encodeURIComponent(path)}`, { headers })
+    ).json()) as {
       content: string
     }
   ).content
@@ -51,6 +53,8 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   const formName = own('Dinner bookings')
   const alias = camel(formName)
   await signIn(page)
+  const workspace = await workInWorkspace(page)
+  const { headers } = workspace
 
   // The type, from nothing.
   await page.goto(`${STRUCTURE}/workspace/document-type/create/parent/document-type-root/null/form`)
@@ -84,7 +88,9 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   await expect(page.locator('crombolo-type-source-view')).toContainText('max: 12')
   // The editor draws the lines in view alone, so the rest is read from the file.
   const typeKey = /document-type\/edit\/([0-9a-f-]{36})/.exec(page.url())?.[1]
-  const files = await page.request.get(`/crombolo/crombolo/api/types/${typeKey}/files`)
+  const files = await page.request.get(`/crombolo/crombolo/api/types/${typeKey}/files`, {
+    headers,
+  })
   expect(((await files.json()) as { source: { content: string } }).source.content).toContain(
     'greaterThan: 1',
   )
@@ -103,12 +109,13 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   await expect(panel).toContainText('Keep the entries')
   await expect(panel).toContainText('0 entries')
   await expect(panel.getByRole('listitem')).toHaveText(['guest', 'guests', 'seat'])
-  expect(await fileText(page, `/forms/${alias}.tsx`)).toContain('{fields.seat}')
+  expect(await fileText(page, `/forms/${alias}.tsx`, headers)).toContain('{fields.seat}')
 
-  // Drawn by a page of a type of the test's own, so that Main's others are left as they are.
+  // Drawn by a page of a type of the test's own, all published together.
   const component = `${alias.charAt(0).toUpperCase()}${alias.slice(1)}`
   const pageType = crypto.randomUUID()
   const typed = await page.request.post(`${API}/document-type`, {
+    headers,
     data: {
       id: pageType,
       parent: null,
@@ -137,6 +144,7 @@ test('a type, a form made from it, sent, and its entry in the Inbox', async ({ p
   })
   expect(typed.status(), await typed.text()).toBe(201)
   const template = await page.request.put(`/crombolo/crombolo/api/types/${pageType}/template`, {
+    headers,
     data: {
       content: `import { ${component} } from '../forms/${alias}.tsx'
 
@@ -153,6 +161,7 @@ export default function DinnerPage() {
   })
   expect(template.status(), await template.text()).toBe(200)
   const made = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: pageType },
       template: null,
@@ -163,9 +172,8 @@ export default function DinnerPage() {
   })
   expect(made.status(), await made.text()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
-  await page.request.put(`${API}/document/${key}/publish`, {
-    data: { publishSchedules: [{ culture: null }] },
-  })
+  await publishWorkspace(page, workspace)
+  await workInMain(page)
   const urls = (await (await page.request.get(`${API}/document/urls?id=${key}`)).json()) as Array<{
     urlInfos: Array<{ url: string }>
   }>
@@ -194,6 +202,7 @@ test('over a type editors use, Create waits for a field; the panel follows the f
   const formName = own('Page notes')
   const alias = camel(formName)
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   await page.goto(`${STRUCTURE}/forms?new=`)
   const dialog = page.getByRole('dialog', { name: 'New form' })
   await dialog.getByLabel('Name').fill(formName)
@@ -238,6 +247,7 @@ test('over a type editors use, Create waits for a field; the panel follows the f
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   const removed = await page.request.delete(
     `${API}/partial-view/${encodeURIComponent(`/forms/${alias}.tsx`)}`,
+    { headers },
   )
   expect(removed.ok()).toBe(true)
 })

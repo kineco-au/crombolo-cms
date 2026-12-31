@@ -106,6 +106,7 @@ import { memberPropertyTypeMigration } from './member-property-type.ts'
 import { membersMigration } from './members.ts'
 import { mergeChoicesMigration } from './merge-choices.ts'
 import { mergedCommentsMigration } from './merged-comments.ts'
+import { movedFromMainMigration } from './moved-from-main.ts'
 import { ownWorkspacesNamedMigration } from './own-workspaces-named.ts'
 import { pageCommentsMigration } from './page-comments.ts'
 import { pageRequestsRemovedMigration } from './page-requests-removed.ts'
@@ -194,6 +195,7 @@ import { workspaceReleasesMigration } from './workspace-releases.ts'
 import { workspaceRequestsMigration } from './workspace-requests.ts'
 import { workspaceSchedulesMigration } from './workspace-schedules.ts'
 import { workspaceSchemaMigration } from './workspace-schema.ts'
+import { workspaceUntilMigration } from './workspace-until.ts'
 import { workspacesMigration } from './workspaces.ts'
 
 export const cromboloPlan = new MigrationPlan([
@@ -379,4 +381,6 @@ export const cromboloPlan = new MigrationPlan([
   compositionOrderMigration,
   valuesAsTheyAreMigration,
   changesOnlyMigration,
+  workspaceUntilMigration,
+  movedFromMainMigration,
 ])

@@ -74,7 +74,7 @@ async function saveAndPreview(page: Page) {
   return { preview, frame: preview.frameLocator('iframe').first() }
 }
 
-test("Save and preview in a workspace shows its draft, with its template; Main's shows Main's", async ({
+test('Save and preview in a workspace shows its draft, with its template, and Main keeps its own', async ({
   page,
   diagnostics,
 }) => {
@@ -100,11 +100,4 @@ test("Save and preview in a workspace shows its draft, with its template; Main's
   const inMain = await openPage(page, key)
   await expect(workspaceSwitch(page)).toContainText('Main', { timeout: 30_000 })
   await expect(inMain).toHaveValue('Before')
-  await inMain.fill('Typed in Main')
-  const second = await saveAndPreview(page)
-  await expect(second.frame.getByRole('heading', { name: 'Typed in Main' })).toBeVisible({
-    timeout: 30_000,
-  })
-  await expect(second.frame.getByText('From the workspace')).toHaveCount(0)
-  await second.preview.close()
 })

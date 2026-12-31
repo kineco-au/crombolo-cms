@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -21,6 +20,7 @@ import {
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
+  movedFromMainMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
   readKeyValue,
@@ -38,6 +38,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import {
   moveWebhookFiles,
@@ -52,7 +53,7 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
   await db.exec(
-    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,
@@ -74,7 +75,8 @@ async function before151(db: Db): Promise<void> {
       userHandlesMigration.to,
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
-      changesOnlyMigration.to,
+      workspaceUntilMigration.to,
+      movedFromMainMigration.to,
     ],
   )
 }

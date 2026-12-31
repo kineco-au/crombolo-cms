@@ -123,7 +123,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
   return {
     capabilities(): string[] {
       return options.atLeast('content') && options.workspaces()
-        ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspaces']
+        ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspace-until', 'workspaces']
         : []
     },
 

@@ -3539,13 +3539,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (!held.includes(key)) held.push(key)
           return held
         }
-        const found = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
-          normaliseUuid(n.key),
-        )
+        const found = (await inTheirOrder(here, page.parentKey)).map((n) => normaliseUuid(n.key))
         orders.set(slot(page), found)
         return found
       },
       sorted: (page: ChangeBundlePage, order: string[]) => orders.set(slot(page), order),
+      /** The order beneath its parent changed otherwise, as did what waits for the bin. */
+      reordered(page: ChangeBundlePage) {
+        orders.delete(slot(page))
+        binned = undefined
+      },
       /** Whether a page waits for the recycle bin in the workspace. */
       async waitsForBin(nodeId: number): Promise<boolean> {
         binned ??= new WorkspaceRepository(db)
@@ -3802,6 +3805,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       step.at = 'make'
       await onPage(async (made) => {
+        // Media's own settings aren't in a change: it is published as one uploaded where it goes.
         await made.make({
           key: page.key,
           contentTypeKey,
@@ -3832,10 +3836,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
     const comesOut = page.restored === true || page.action === 'create' || !page.binned
+    let takenOut = false
     if (comesOut)
       for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
-        if (await job.waitsForBin(id))
-          await new WorkspaceRepository(db).dropPending(workspace.id, id, ['trash'])
+        if (await job.waitsForBin(id)) {
+          await new WorkspaceRepository(db).takeOut(workspace.id, id, ['trash'])
+          takenOut = true
+        }
+    if (takenOut) {
+      job.reordered(page)
+      // Story 1164: and is where that change has it among the rest.
+      const at = await here.byKey(page.key)
+      if (at && (at.parentKey ?? null) === (page.parentKey ?? null))
+        await doing('place', () => placeAmong(here, page, job))
+    }
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
     const inBin = node?.trashed === true && !(await comingOut(workspace, node))
     const binned = inBin && comesOut
@@ -3850,7 +3864,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const waits = await filing?.lacks(page)
       await move(waits ? null : page.parentKey)
       if (waits) await filing?.file(page, null)
-      await doing('place', () => placeAmong(here, page, job))
+      const mains = node.workspaceId === null
+      await doing('place', () => placeAmong(here, page, job, undefined, mains && !waits))
       // Story 986: what the change did to it besides comes too.
       const goes = after.published && !page.draft
       if (page.restored && !goes && same(fieldsSorted(page.before), fieldsSorted(after))) return
@@ -4143,6 +4158,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
+  /** A parent's children, each at the place an order staged before gives it (story 1164). */
+  async function inTheirOrder(
+    here: DocumentRepository,
+    parentKey: string | null,
+  ): Promise<NodeRow[]> {
+    const { items } = await here.children(parentKey, 0, 10_000)
+    const placed = await here.placedChildren(parentKey)
+    const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
+    return items
+      .map((item) => ({ ...item, sortOrder: at.get(item.id) ?? item.sortOrder }))
+      .sort((a, b) => a.treeGroup - b.treeGroup || a.sortOrder - b.sortOrder)
+  }
+
   /**
    * Story 425: a page a change made or moved, put where it stood among its parent's
    * children there: after the nearest one before it that this site has, else before the
@@ -4154,15 +4182,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     job: ReturnType<typeof stagingJob>,
     /** Where the order is kept, to be set once for them all. */
     sorted?: Map<string | null, string[]>,
+    /** Main's, on its way out of the recycle bin: its place goes with the move. */
+    leavesBin = false,
   ) {
     if (!page.siblings || !isOrdered(page.kind)) return
     const key = normaliseUuid(page.key)
     const now = await job.among(here, page)
     const wanted = page.siblings.map(normaliseUuid)
     const at = wanted.indexOf(key)
-    if (at < 0 || !now.includes(key)) return
+    if (at < 0 || !(leavesBin || now.includes(key))) return
     const next = placedIn(now, key, wanted)
-    if (!next || next.join() === now.join()) return
+    if (!next) return
+    if (leavesBin) {
+      const after = next[next.indexOf(key) + 1]
+      if (after === undefined) return
+      const beside = await inTheirOrder(here, page.parentKey)
+      const sortOrder = beside.find((n) => normaliseUuid(n.key) === after)?.sortOrder
+      if (sortOrder === undefined) return
+      await here.move(page.key, page.parentKey, { keepNames: true, sortOrder })
+      return job.sorted(page, next)
+    }
+    if (next.join() === now.join()) return
     if (sorted) sorted.set(page.parentKey, next)
     else
       await here.sort(
@@ -4189,7 +4229,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const here = repo(kind, workspace.id)
     const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
     if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
-    const now = (await here.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
+    const now = (await inTheirOrder(here, parentKey)).map((n) => normaliseUuid(n.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
     const both = new Set(now.filter((k) => found.has(k)))

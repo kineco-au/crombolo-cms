@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import { checkAnswers } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   DataTypeRepository,
@@ -19,12 +18,14 @@ import {
   ensureBuiltInDataTypes,
   formTypesMigration,
   migrate,
+  movedFromMainMigration,
   personPicturesMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import {
   askedFields,
@@ -774,7 +775,7 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
   try {
     await undoFormTypes(db)
     await expect(db.query('SELECT form_type FROM content_type')).rejects.toThrow()
-    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?)', [
+    await db.exec('UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
       formTypesMigration.from,
       workspaceHoldsMigration.to,
       scheduledClashesMigration.to,
@@ -783,7 +784,8 @@ test('migration 158 ships in 0.109.0, adds its columns, and is undone and applie
       userHandlesMigration.to,
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
-      changesOnlyMigration.to,
+      workspaceUntilMigration.to,
+      movedFromMainMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     const held = await db.query('SELECT form_type FROM content_type WHERE form_type IS NOT NULL')
