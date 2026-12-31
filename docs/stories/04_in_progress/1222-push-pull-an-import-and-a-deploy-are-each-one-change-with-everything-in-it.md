@@ -101,7 +101,28 @@ An outline; the builder brings a plan before building.
 
 **The call they make, which stays one act with nothing new to pass:** `contentImport({ ...config, runtimeInstalls: true }, …, { vouchedBy: 'host' })` with `replace: 'replace'`, `replaceFiles`, `resolveAll: 'take-bundle'`, `publish: true`, `installTemplates: true`, `backupTaken`, sometimes `allowMissingBlobs`, and no `stage`, `skipWorkflows` or `firstContent`. That site runs with `CROMBOLO_WORKFLOWS=false` and `mainWorkspaceOnly` off. So a replace with no `stage` makes and publishes its change itself. `1119` names the tests.
 
-**Workflows and member types** stay as the site has them in all of the above, `contentImport()` with a replace included, which brings them today. The answer names those that differ. A host brings them by a call of their own, or by the remote route the command uses; both are to be named here before they are built.
+**Workflows and member types** stay as the site has them in all of the above, `contentImport()` with a replace included, which brings them today. From 0.118.0 a `replace: 'replace'` leaves a member type or a workflow alone that the file lacks, and takes no field from one the file holds differently. The answer names each that differs, by kind and name.
+
+**A host brings them by a call of their own,** `bringWorkflowsAndMemberTypes(config, { bundle, … }, vouch)` from `@crombolo/crombolo/host`. Its name, and those of the command and the route that do the same, are with the maintainer. Asked for by people who host Crombolo, 2026-12-31:
+
+1. **Either kind alone:** `only: 'member-types'` or `only: 'workflows'`, and `--only` on the command. A workflow that names a user group the site lacks doesn't then refuse the member types.
+2. **Before a replace or after it,** from the same file. Before is the order they use: check, ask about any loss, bring the member types, then replace the content, so no template runs without a field it needs.
+3. **`check: true` counts what is lost:** the member type, the field, and how many members have filled it in. `accept` is tied to what was shown, so where more would be lost by then it is refused, as a publish is.
+4. **No restart, and none broken:** below.
+5. **Trusted as `contentImport()` is:** `vouchedBy: 'host'`, with `runtimeInstalls` off too, and the passphrase of a sealed file taken.
+6. **It says it is there:** the export itself in process, and the capability on the remote, so that a site which has it is told from one that hasn't during an upgrade.
+
+**How they reach every server today,** read in the code and not run:
+
+- **A workflow** is read from the database each time it is asked about (`readWorkflows`), so every server judges by it at once. Saving one records the definitions' hash and raises no version, and a start in production takes it, with the files from before the save too (`1224`).
+- **A member type** is synced with a new version, and a cache instruction tells the other servers, which take it up as they run, within 5 seconds (`1066`). That holds for a version raised by a running server or an import, which says so beside it (`Crombolo.SchemaRaised`). `crombolo types sync` says nothing, and the others then wait for a deploy. So this call has to say so, as an import does, from a task beside the servers too.
+- **The files** are written in the folder of whoever makes the call. A server with a folder of its own goes on with the files it has, and starts again on them, as the version was raised by a site as it ran. A deploy whose files lack the change and have a newer version puts them back as they were: the files a host builds from have to take it in.
+- A test for each: two servers, one of them started again in production afterwards, on its own older files.
+
+**To be decided by the maintainer: a site with neither content nor members.** People who host would like both kinds to come in the same act as first content there, decided by what the site holds and never by the option passed: their `firstContent` may go into a site that has content, where left out and named is right.
+
+- *What it takes:* one question asked under the import's lock, whether the site has any page, media item, Library item or member, the bin included; and both kinds written in the import's transaction. It is small. The same rule would serve a whole-site push into such a site, and `crombolo pull` into an empty folder, which starts a site.
+- *What it risks:* a workflow arrives with nobody having looked at it, and covers what is made from then on. One that names a user group the site lacks would refuse first content, or has to be left out and named, which is proposed. No member and no content can be lost, as there is none. An open workspace or a waiting request doesn't count as content, so a site with one should count as used.
 
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 
@@ -130,6 +151,8 @@ The second and third rows are to be decided by the maintainer. People who host f
 - [ ] Making, publishing and undoing such a change are jobs where asked, read from another server, and never failed where the change is live; a job whose server went away ends within a minute.
 - [ ] The change is made again from the file the site has, and needs approval again.
 - [ ] A push, a replace and a deploy leave workflows and member types, name those that differ and the command that brings them. The command brings only those two, for an administrator alone, is in the audit log, and says beforehand with a dry run what would change; a remote without its capability is said in words.
+- [ ] A replace leaves a member type and a workflow the file lacks, and every field of a member type the file holds differently, with the values members have in it. `contentImport` names each that differs. A test for each.
+- [ ] Bringing them: either kind alone; before a replace and after; the loss counted by type, field and members, and refused where it has grown since it was shown; with `runtimeInstalls` off and a sealed file; taken by a second server with no restart, and by a production start afterwards.
 - [ ] A push, a pull, a replace and a deploy leave user groups, and name those that differ and the commands that set them. The release notes say it under *Upgrading*.
 - [ ] Carried to another site, it takes away only what it names and what is below that.
 - [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.
