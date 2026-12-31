@@ -87,7 +87,7 @@ export default class RecycleBinRestore extends BaseCommand {
       (kind) => (!flags.content && !flags.media && !flags.library) || flags[kind],
     )
     return withUndo(flags, 'recycle-bin', async (site) => {
-      const items = await site.bin(kinds)
+      const { items } = await site.bin(kinds)
       const key = storedUuid(args.item.trim())
       if (key && !items.some((one) => one.key === key)) await site.refuseWentWith(key, kinds)
       const item = pickBinItem(items, args.item)

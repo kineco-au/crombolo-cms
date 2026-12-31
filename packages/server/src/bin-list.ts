@@ -131,7 +131,7 @@ export function mayInBin(
 }
 
 /** Of these, those the person may open, by id. */
-async function opens(
+export async function opensInBin(
   db: Db,
   person: Principal,
   nodes: readonly NodeRow[],
@@ -165,7 +165,7 @@ async function namesTo(db: Db, person: Principal, key: string | null) {
   const at = key === null ? undefined : await nodes.byKey(key)
   if (!at) return []
   const chain = (await nodes.byIds(idsOf(at))).sort((a, b) => a.level - b.level)
-  const theirs = await opens(db, person, chain)
+  const theirs = await opensInBin(db, person, chain)
   return (await nodes.namedIn(chain, undefined)).map((node) =>
     theirs.has(node.id) ? (node.text ?? '') : null,
   )
@@ -208,7 +208,7 @@ export async function binList(
   const { person, workspace, skip = 0, take = 50 } = asked
   if (!binKindsOf(person).includes(kind)) return undefined
   const all = await binTops(db, kind, workspace)
-  const theirs = await opens(
+  const theirs = await opensInBin(
     db,
     person,
     all.map(({ node }) => node),
@@ -245,7 +245,7 @@ async function inBin(db: Db, key: string, asked: BinAsked): Promise<InBin | unde
   if (!node?.trashed || (node.workspaceId !== null && node.workspaceId !== workspace))
     return undefined
   const kind = binKindsOf(person).find((one) => OBJECTS[one].includes(node.objectType ?? ''))
-  if (!kind || !(await opens(db, person, [node])).has(node.id)) return undefined
+  if (!kind || !(await opensInBin(db, person, [node])).has(node.id)) return undefined
   const top = (await binTops(db, kind, workspace)).find((one) => one.node.id === idsOf(node)[0])
   return top && { kind, node, top }
 }
@@ -264,7 +264,7 @@ export async function binnedItem(
   const [row] = await rowsOf(db, kind, [top], asked)
   if (!row) return undefined
   const below = await new NodeRepository(db, { workspace }).below(node, OBJECTS[kind], workspace)
-  const theirs = await opens(db, person, alone ? below : [top.node, ...below])
+  const theirs = await opensInBin(db, person, alone ? below : [top.node, ...below])
   const went = below.filter(({ id }) => theirs.has(id)).slice(0, NAMED)
   const change = alone && workspace === undefined ? await deletedBy(db, node) : undefined
   const may = mayInBin(person, kind)
