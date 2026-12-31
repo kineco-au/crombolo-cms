@@ -1,22 +1,25 @@
 /**
- * What becomes of members' answers where a replace takes a member type's field, or the type, and it
- * is put back: they were kept, and are shown again.
+ * What becomes of members' answers in a replace. Before 0.118.0 it took a member type's field, or
+ * the type, that its file lacked: the answers were kept, and are shown again once it is put back.
+ * From 0.118.0 a replace leaves the site's member types, workflows and user groups (story 1222).
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   changeMember,
   exportSite,
+  extractTarball,
+  installBundleContent,
   type MemberPorts,
   newMember,
   showMember,
   siteMemberPorts,
+  syncSchemaDirectory,
 } from '@crombolo/server'
 import { treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { replacedDirectly } from './support/direct-import.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
@@ -134,7 +137,33 @@ async function savedInBackOffice(h: Harness, ports: MemberPorts, ref: string) {
   })
 }
 
-describe(`members' answers after a replace (${dialectUnderTest})`, () => {
+/** The member types as a replace before 0.118.0 left them: the file's alone. */
+async function takenByAnOlderReplace(here: LocalSite, h: Harness) {
+  rmSync(join(here.dir, 'schema/member-types'), { recursive: true })
+  writeFiles(here.dir, THEIRS)
+  const { config, db } = h.server
+  const report = await syncSchemaDirectory(
+    db,
+    config,
+    { nodeId: config.nodeId, revision: config.schemaRevision },
+    { running: true, forceRetireTypes: true, takeFiles: true },
+  )
+  expect(report.action, report.reason).toBe('applied')
+}
+
+/** A whole-site file of a site with these files. */
+async function siteFile(files: Record<string, string>) {
+  const there = folder('answers-theirs', files)
+  const other = await started(there, false)
+  const file = join(there.dir, 'site-file.tgz')
+  await exportSite(other.server.db, other.server.config, { out: file })
+  await other.db.close()
+  const dir = join(there.dir, 'opened')
+  await extractTarball(file, dir)
+  return dir
+}
+
+describe(`members' answers after an older replace (${dialectUnderTest})`, () => {
   for (const [since, by] of [
     ['nothing', 'its file'],
     ['the back office', 'its file'],
@@ -142,12 +171,6 @@ describe(`members' answers after a replace (${dialectUnderTest})`, () => {
     ['members update', 'a new field of its alias'],
   ] as const)
     test(`a field and a type put back by ${by} show them again, with ${since === 'nothing' ? 'nothing saved' : `the member saved by ${since}`} since`, async () => {
-      const there = folder('answers-theirs', THEIRS)
-      const other = await started(there, false)
-      const file = join(there.dir, 'site-file.tgz')
-      await exportSite(other.server.db, other.server.config, { out: file })
-      await other.db.close()
-
       const here = folder('answers-ours', OURS)
       let h = await started(here, false)
       let ports = await siteMemberPorts(h.server.db, h.server.config)
@@ -168,7 +191,7 @@ describe(`members' answers after a replace (${dialectUnderTest})`, () => {
       await newMember(ports, ADMIN, { email: bo, type: 'supplier', sets: [['company', 'Acme']] })
       expect(await shown(here, h, ports, ana)).toEqual(both({ nickname: 'Annie', city: 'Perth' }))
 
-      await replacedDirectly(h.server.db, h.server.config, file)
+      await takenByAnOlderReplace(here, h)
       await again()
       expect(await shown(here, h, ports, ana)).toEqual(both({ city: 'Perth' }))
       // Their type is retired; they are shown with its fields still.
@@ -197,4 +220,88 @@ describe(`members' answers after a replace (${dialectUnderTest})`, () => {
         bo: await shown(here, h, ports, bo),
       }).toEqual({ ana: both({ nickname: 'Annie', city: 'Perth' }), bo: both({ company: 'Acme' }) })
     })
+})
+
+const workflowOf = (alias: string) => ({
+  [`components/workflows/${alias}.ts`]: `import { workflow } from '@crombolo/crombolo/schema'
+
+export const ${alias} = workflow({
+  name: '${alias}',
+  appliesTo: { kinds: ['types'] },
+  stages: [{ alias: 'review', name: 'Review', approvers: ['admin'], sendBack: 'editor' }],
+})
+`,
+})
+const groupOf = (alias: string, permissions = '') => ({
+  [`schema/user-groups/${alias}.ts`]: `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const ${alias} = userGroup({ name: '${alias}', sections: ['content'], permissions: [${permissions}] })
+`,
+})
+
+describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
+  test('leaves its member types with members’ answers, its workflows and its user groups, and names those that differ', async () => {
+    const file = await siteFile({
+      ...THEIRS,
+      ...typed('visitor', { company: 'Company' }),
+      ...workflowOf('theirs'),
+      ...groupOf('both', "'Umb.Document.Delete'"),
+      ...groupOf('same'),
+      ...groupOf('theirs'),
+    })
+    const mine = {
+      ...OURS,
+      ...workflowOf('mine'),
+      ...groupOf('both'),
+      ...groupOf('same'),
+      ...groupOf('mine'),
+    }
+    const here = folder('answers-ours', mine)
+    let h = await started(here, false)
+    let ports = await siteMemberPorts(h.server.db, h.server.config)
+    const [ana, bo] = ['ana@example.com', 'bo@example.com']
+    await newMember(ports, ADMIN, {
+      email: ana,
+      type: 'customer',
+      sets: [
+        ['nickname', 'Annie'],
+        ['city', 'Perth'],
+      ],
+    })
+    await newMember(ports, ADMIN, { email: bo, type: 'supplier', sets: [['company', 'Acme']] })
+
+    const done = await installBundleContent(h.server.db, h.server.config, {
+      bundle: file,
+      replace: 'replace',
+      installTemplates: true,
+      backupTaken: true,
+    })
+    expect(done.problems).toEqual([])
+    expect(done.runId).toBeString()
+    expect(done.left).toEqual([
+      { kind: 'member-type', name: 'customer', how: 'differs' },
+      { kind: 'member-type', name: 'supplier', how: 'only-here' },
+      { kind: 'member-type', name: 'visitor', how: 'only-in-file' },
+      { kind: 'user-group', name: 'both', how: 'differs' },
+      { kind: 'user-group', name: 'mine', how: 'only-here' },
+      { kind: 'user-group', name: 'theirs', how: 'only-in-file' },
+      { kind: 'workflow', name: 'mine', how: 'only-here' },
+      { kind: 'workflow', name: 'theirs', how: 'only-in-file' },
+    ])
+    await h.db.close()
+    h = await started(here, true)
+    ports = await siteMemberPorts(h.server.db, h.server.config)
+    expect({
+      ana: await shown(here, h, ports, ana),
+      bo: await shown(here, h, ports, bo),
+    }).toEqual({ ana: both({ nickname: 'Annie', city: 'Perth' }), bo: both({ company: 'Acme' }) })
+    for (const [path, text] of Object.entries(mine))
+      expect(readFileSync(join(here.dir, path), 'utf8'), path).toBe(text)
+    for (const path of [
+      'schema/member-types/visitor.type.ts',
+      'schema/user-groups/theirs.ts',
+      'components/workflows/theirs.ts',
+    ])
+      expect(existsSync(join(here.dir, path)), path).toBe(false)
+  })
 })

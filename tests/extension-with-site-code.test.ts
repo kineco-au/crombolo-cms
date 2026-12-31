@@ -57,7 +57,7 @@ describe(`an extension that comes with the site’s code (${dialectUnderTest})`,
     const root = join(site.root, 'extensions', 'shop')
     const key = body.workspace?.key as string
     expect((await site.diff(key)).files.map((f) => f.path)).toEqual(
-      expect.arrayContaining(Object.keys(files)),
+      expect.arrayContaining(Object.keys(files).map((path) => `site/${path}`)),
     )
     expect(existsSync(root)).toBe(false)
     expect(existsSync(join(site.root, 'crombolo.extensions.json'))).toBe(false)
