@@ -166,6 +166,7 @@ point at `docs/stories/`.
   - The workspace switch's menu, the message after a save and Main's list of workspaces say *Request to publish* too, for whoever may only ask (1211).
   - `crombolo workspace request`, with `--notify`, `--note`, `--at` and `--until`, `workspace send-back` and `changes request` are new, and MCP tools. `workspace withdraw` and `changes withdraw` take back a request too, `changes send-back` takes `--note` for one, and `crombolo inbox --kind request` lists them.
     `--at now` publishes at once what was requested for a time.
+  - The product site has a walkthrough, *Request to publish in the back office*.
 
   Migration 185, `AddPublishRequests`, adds columns to `workspace_request`, a table of the groups each person left out, and rewrites nothing. `docs/workspaces.md`, "Request to publish", and `docs/permissions.md`.
 

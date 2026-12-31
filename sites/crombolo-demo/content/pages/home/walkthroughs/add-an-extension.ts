@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Add an extension', 'es-ES': 'Añadir una extensión' },
-  order: 43,
+  order: 44,
   values: {
     umbracoUrlName: 'add-an-extension',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/add-an-extension.md`,

@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Set up approvals in the back office',
     'es-ES': 'Preparar las aprobaciones en el panel',
   },
-  order: 6,
+  order: 7,
   values: {
     umbracoUrlName: 'set-up-approvals-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/set-up-approvals-in-the-back-office.md`,
