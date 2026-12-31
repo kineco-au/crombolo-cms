@@ -216,16 +216,14 @@ export function sentCodeRefused(name: string, keys: readonly string[]): string |
 
 /**
  * Of the code an import would change where nothing is installed while the site runs, what refuses
- * it: all of it written straight to the site, only what no change holds for a deploy, and none for
- * one left in a workspace, which its publish weighs.
+ * it: all of it where the import writes it or publishes itself, and none for one left in a
+ * workspace, which its publish weighs.
  */
 export function installsRefused(
   code: readonly string[],
-  goes: 'to the site' | 'as a deploy' | 'into a workspace',
-  held: (path: string) => boolean,
+  goes: 'to the site' | 'to be published' | 'into a workspace',
 ): string[] {
-  if (goes === 'into a workspace') return []
-  return goes === 'as a deploy' ? code.filter((path) => !held(path)) : [...code]
+  return goes === 'into a workspace' ? [] : [...code]
 }
 
 /** What its publish says of a restart. */

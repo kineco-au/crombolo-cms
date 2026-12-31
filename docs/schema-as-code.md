@@ -1472,7 +1472,8 @@ at a workspace's publish, or with its file at a sync.
   them, the data types that offer it as a block or let it be picked; an open workspace's own types composed of it; the items made of it, those in the recycle
   bin too; and the items with a block of it in what is edited or published now. The refusal names five of each and counts the rest. Of what the person asking may not
   open it says only that something uses the type. A block in an old version alone doesn't keep the type.
-  In a workspace it is asked of the workspace's own view. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
+  In a workspace it is asked of the workspace's own view. A type that another workspace's type is composed of can be deleted in one and
+  published; the publish of the other is then refused (409), naming the file. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
   counts the items and doesn't name them. A sync, a deploy and a publish still go by the items made of a type alone.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.

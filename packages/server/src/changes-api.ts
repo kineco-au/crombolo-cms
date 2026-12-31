@@ -229,8 +229,9 @@ const NO_REOPENING =
 const NOT_PUBLISHED = 'This is not published, so there is nothing to undo. Discard it instead.'
 
 /** Whether all it would put back is left, and not only what it made itself. Pure. */
-const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
-  left.some(({ why }) => why !== 'madeHere') && pages.length + files.length + orders.length === 0
+const nothingBack = ({ left, pages, files, orders, folders }: ChangeUndo): boolean =>
+  left.some(({ why }) => why !== 'madeHere') &&
+  pages.length + files.length + orders.length + folders.length === 0
 
 /** What a person asks with an undo. `inWorkspace`, from a client before 0.118.0, changes nothing. */
 interface UndoAsked {

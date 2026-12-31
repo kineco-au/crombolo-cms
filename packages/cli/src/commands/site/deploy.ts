@@ -239,6 +239,7 @@ export default class SiteDeploy extends BaseCommand {
           hint: result.request
             ? `Once it is approved: \`crombolo changes publish ${id}${profileArg(remote)}\`, then \`crombolo restart${profileArg(remote)}\`.`
             : `\`crombolo changes ${id}${profileArg(remote)}\` shows it.`,
+          ...(result.notSent ? { details: [result.notSent.message, ...result.notSent.items] } : {}),
         },
       )
     }

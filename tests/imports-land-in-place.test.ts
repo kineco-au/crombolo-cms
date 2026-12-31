@@ -116,7 +116,7 @@ for (const way of WAYS)
   })
 
 describe(`where an import lands (story 984, ${dialectUnderTest})`, () => {
-  test('staged, a page in the bin stays there, and is named', async () => {
+  test('staged, a page in the bin stays there, and is named with the change that waits', async () => {
     const s = await importingSite('staged and published')
     const news = await s.make('plain', { name: 'News' })
     const other = await s.make('plain', { name: 'Other', title: 'File' })
@@ -124,7 +124,7 @@ describe(`where an import lands (story 984, ${dialectUnderTest})`, () => {
     await s.bin(news)
     await s.save(other, { title: 'Edited' })
     await s.publish(other)
-    const result = await s.take(file)
+    const result = await s.take(file, {}, false, '"News" is in the recycle bin here')
     expect(await s.names('plain', null)).toEqual(['Other'])
     expect(said(result)).toContain('"News" is in the recycle bin here')
   })

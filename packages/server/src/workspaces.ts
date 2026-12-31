@@ -129,6 +129,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
+import { emptyFolderSaid, foldersLeftEmpty } from './change-folders.ts'
 import { holdsAnything, inOneStep, type OneStep } from './change-only.ts'
 import { packedWhole } from './change-public-files.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
@@ -1647,6 +1648,7 @@ export async function mergeRefusals(
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
   const drafts = (workspace?.stagedChanges ?? []).flatMap((c) => c.drafts ?? [])
   const binned = (workspace?.stagedChanges ?? []).flatMap((c) => c.foldersBinned ?? [])
+  const foldersMade = (workspace?.stagedChanges ?? []).flatMap((c) => c.foldersMade ?? [])
   const byKey = new Map<
     string,
     { id: number; objectType: string | null; name: string; trashed: boolean }
@@ -1655,6 +1657,7 @@ export async function mergeRefusals(
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
     ...drafts.map((d) => normaliseUuid(d.key)),
     ...binned.map((f) => normaliseUuid(f.key)),
+    ...foldersMade.flatMap((f) => [f.key, f.parentKey ?? f.key].map(normaliseUuid)),
   ])) {
     const node = await nodes.byKey(key)
     if (node)
@@ -1752,6 +1755,15 @@ export async function mergeRefusals(
     const node = byKey.get(normaliseUuid(folder.key))
     if (node && !node.trashed && !may('element', node.id, ['delete']))
       out.push(`You may not delete the folder "${node.name}".`)
+  }
+
+  for (const { key, kind, name, parentKey } of foldersMade) {
+    if (byKey.has(normaliseUuid(key))) continue
+    const into = parentKey === null ? undefined : byKey.get(normaliseUuid(parentKey))
+    // One going in another that is made is judged with that one.
+    if (parentKey !== null && !into) continue
+    if (!(into ? may(kind, into.id, ['create']) : mayChangeAt(principal, kind, [], ['create'])))
+      out.push(`You may not make the folder "${name}".`)
   }
 
   // Story 616: the folders a staged change files its items in, made where Main lacks them.
@@ -6056,6 +6068,13 @@ export function createWorkspacesApi(
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
             ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
+            ...(found.stagedChanges ?? []).flatMap((change) =>
+              foldersLeftEmpty(change).map(({ key, name }) => ({
+                key,
+                name,
+                says: emptyFolderSaid(name),
+              })),
+            ),
             // Story 1076: only of what the person may see goes live.
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.drafts ?? []).flatMap((draft) => {

@@ -38,7 +38,6 @@ export type Why =
   | 'unsureFile'
   | 'host'
   | 'hostLanguage'
-  | 'folder'
   | 'folderStays'
   | 'outOfFolder'
   | 'binAlone'
@@ -259,9 +258,6 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
       said.push(
         `Left where it is in the recycle bin, as it is moved there in Main only: ${namesListed(alone)}.`,
       )
-    const folders = named('folder')
-    if (folders.length > 0)
-      said.push(`These folders stay, as folders are changed in Main only: ${namesListed(folders)}.`)
   }
   return said
 }

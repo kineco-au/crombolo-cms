@@ -591,12 +591,13 @@ async function planFor(
     })
   }
   const below = await goesWith(db, workspace.id, pending)
+  const sources = new ChangeSourceRepository(db)
   const plan = settlePlan(
     planWorkspaceMerge(pages, pending, where, {
       ...(workspace.asPublished ? { asPublished: true } : {}),
       goesWith: new Map([...below].map(([id, items]) => [id, items.length])),
       draftsLost: await draftsLost(db, pending, below),
-      draftsLeft: new Set((await new ChangeSourceRepository(db).givenBackBy(workspace.id)).drafts),
+      draftsLeft: new Set((await sources.givenBackBy(workspace.id)).drafts),
     }),
     settled,
     where,
@@ -614,7 +615,9 @@ async function planFor(
   plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
-  plan.findings.push(...(await folderUseFindings(db, workspace.id, pending)))
+  // Story 1293: an undo takes the folders its change made as it takes the items.
+  if (!(await sources.isUndo(workspace.id)))
+    plan.findings.push(...(await folderUseFindings(db, workspace.id, pending)))
   const orders = await ordersReplaced(reader, given)
   if (orders.length > 0) plan.notes = orders
   const linked = await linkedConflicts(shared, db, workspace, plan)
@@ -1227,7 +1230,7 @@ export async function runWorkspaceMerge(
         const refusals: string[] = []
         /** Story 1027: what it does that nobody is asked to accept. */
         const noted: string[] = []
-        const binnedAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
+        const undoneAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
         const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
@@ -1351,6 +1354,9 @@ export async function runWorkspaceMerge(
           })
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
+              folders.push(...(await makeFolders(shared, tx, change.foldersMade ?? [])))
+          for (const change of workspace.stagedChanges ?? [])
+            if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
           for (const name of await takeFolders(shared, tx, { workspace, applying, plan }, options, {
             pages,
@@ -1429,7 +1435,7 @@ export async function runWorkspaceMerge(
           const sources = new ChangeSourceRepository(tx)
           Object.assign(brought, await sources.broughtIn(workspace.id))
           const again = await sources.binnedBy(workspace.id)
-          if (again) binnedAgain.push({ ...again, name: workspace.name })
+          if (again) undoneAgain.push({ ...again, name: workspace.name })
           await workspaces.closeMerged(workspace.id, options.userKey)
           // Story 1039: what another workspace has under the key of one made here is its change of it.
           await settleTwins(tx, shared, madeHere)
@@ -1449,7 +1455,7 @@ export async function runWorkspaceMerge(
         // Story 980: what an import brought is what the next compares with, once it is in Main.
         const remembered = await new ContentAppliedRepository(tx).published(brought, changeId)
         await new ChangeRepository(tx).items(changeId, remembered)
-        for (const { name, ...undo } of binnedAgain)
+        for (const { name, ...undo } of undoneAgain)
           for (const says of (await options.binBack?.(tx, undo, changeId)) ?? [])
             noted.push(list.length > 1 ? `In "${name}": ${says}` : says)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
@@ -1562,6 +1568,25 @@ const FOLDERS = {
   element: [ObjectTypes.ElementContainer, ObjectTypes.Element],
   blueprint: [ObjectTypes.DocumentBlueprintContainer, ObjectTypes.DocumentBlueprint],
 } as const
+
+/** Story 1293: makes the folders a staged change brings that Main still lacks, in their order. */
+async function makeFolders(
+  shared: DocumentRepository,
+  tx: Db,
+  folders: NonNullable<StagedChange['foldersMade']>,
+): Promise<FolderMade[]> {
+  const made: FolderMade[] = []
+  for (const { key, kind, name, parentKey } of folders) {
+    const { nodes } = shared.ofKind(kind)
+    if (await nodes.byKey(key)) continue
+    const [container, holds] = FOLDERS[kind]
+    const parent = parentKey === null ? undefined : await nodes.byKey(parentKey)
+    const into = parent?.objectType === container && !parent.trashed ? parent.key : null
+    await new FolderRepository(tx, container, holds).create({ key, name, parentKey: into })
+    made.push({ key, kind: `${kind}-folder` })
+  }
+  return made
+}
 
 /**
  * Story 616: makes the folders Main lacks for what a staged change put in them, and files

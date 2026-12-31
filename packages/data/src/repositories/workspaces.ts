@@ -151,6 +151,13 @@ export interface StagedChange {
     /** What the same change binned out of it, which stays with it where a later one takes it out. */
     items?: string[]
   }>
+  /** Story 1293: the folders it makes whatever is in them, each after the one it is in. */
+  foldersMade?: Array<{
+    key: string
+    kind: 'element' | 'blueprint'
+    name: string
+    parentKey: string | null
+  }>
   /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
   drafts?: StagedDraft[]
   schedules?: Array<{

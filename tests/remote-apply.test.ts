@@ -39,7 +39,7 @@ import {
 } from './support/harness.ts'
 import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-import { publishedAs, undone } from './support/undone.ts'
+import { publishedAs, undo, undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -163,6 +163,13 @@ async function remote(remoteSettings: Partial<RemoteSettings>, runtimeInstalls =
   return { h, api, apply, root }
 }
 
+const workspacesOf = async (h: Harness) => {
+  const { items } = await h.json<{ items: Array<{ key: string; main?: boolean }> }>(
+    `${BACKOFFICE}/crombolo/api/workspaces?all=true`,
+  )
+  return items.filter(({ main }) => !main)
+}
+
 /** The workspace an apply left waiting. */
 const waiting = async (applied: Response) => {
   expect(applied.status, await applied.clone().text()).toBe(200)
@@ -176,20 +183,21 @@ const publishedChange = async (who: Harness, applied: Response) => {
   return publishedAs(who, key)
 }
 
-/** What a publish of one that can't be is told. */
-const notPublished = async (who: Harness, applied: Response) => {
-  const key = await waiting(applied)
-  const answer = await who.post(`${BACKOFFICE}/crombolo/api/workspaces/${key}/publish`, {})
-  expect(answer.status).toBe(409)
-  return answer.text()
-}
+const PUBLISHES = ['Read', 'Create', 'Update', 'Delete', 'Publish', 'Unpublish'].map(
+  (verb) => `Umb.Document.${verb}`,
+)
 
-/** A group holding what a structural apply needs, and InstallCode when asked. */
-async function deployers(h: Harness, installCode: boolean) {
+/** A group holding what a structural apply needs, and InstallCode and the publishing of it when asked. */
+async function deployers(h: Harness, installCode: boolean, publishes = installCode) {
   const created = await h.post(`${V1}/user-group`, {
     name: installCode ? 'Code installers' : 'Deployers',
     alias: installCode ? 'code-installers' : 'deployers',
-    sections: ['Umb.Section.Content'],
+    sections: [
+      'Umb.Section.Content',
+      ...(publishes
+        ? ['Crombolo.Section.Pages', 'Umb.Section.Settings', 'Crombolo.Section.Code']
+        : []),
+    ],
     languages: [],
     hasAccessToAllLanguages: true,
     documentRootAccess: true,
@@ -202,6 +210,7 @@ async function deployers(h: Harness, installCode: boolean) {
       'Crombolo.Remote.Pull',
       'Crombolo.Remote.Push',
       'Crombolo.Remote.ApplyTypes',
+      ...(publishes ? ['Crombolo.Remote.ApplyChanges', ...PUBLISHES] : []),
       ...(installCode ? ['Crombolo.Remote.InstallCode'] : []),
     ],
     permissions: [],
@@ -509,23 +518,35 @@ describe(`installing the code a bundle carries (story 241, ${dialectUnderTest})`
     expect(((await same.json()) as { code: unknown[] }).code).toEqual([])
   })
 
-  test('a site that installs nothing while it runs refuses it, saying how to deploy', async () => {
-    const { h, apply } = await remote({ access: 'all' }, false)
+  test('a site that installs nothing while it runs refuses a deploy of it, at the check and after', async () => {
+    const { h, apply, root } = await remote({ access: 'all' }, false)
     const installer = await deployers(h, true)
-    const refused = await apply(installer, await packed(siteDirectory('Hello', CODE), true))
-    expect(await notPublished(installer, refused)).toContain('turned off on this site')
+    const bytes = await packed(siteDirectory('Hello', CODE), true)
+    for (const asked of [{ deploys: true }, { publish: true }])
+      for (const dryRun of [true, false]) {
+        const refused = await apply(installer, bytes, { ...asked, dryRun })
+        expect(refused.status).toBe(409)
+        const { code, items } = (await refused.json()) as { code: string; items: string[] }
+        expect([code, items]).toEqual(['installs-elsewhere', ['code/src/hello.ts']])
+      }
+    expect(await workspacesOf(h)).toEqual([])
+    expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(false)
+
+    // Left in a workspace it is a change as any other.
+    expect(await publishedChange(installer, await apply(installer, bytes))).toBeTruthy()
+    expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(true)
   })
 
-  test('undoing a change that installed code puts it back, and needs InstallCode too', async () => {
+  test('undoing a change that installed code puts it back, for who may install it or an administrator', async () => {
     const { h, apply, root } = await remote({ access: 'all' })
     const installer = await deployers(h, true)
     const change = await publishedChange(
       installer,
       await apply(installer, await packed(siteDirectory('Hello', CODE), true)),
     )
-    await expect(undone(h, change)).rejects.toThrow('403')
+    await expect(undone(await deployers(h, false, true), change)).rejects.toThrow('403')
     expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(true)
-    await undone(installer, change)
+    await undone(h, change)
     expect(existsSync(join(root, 'src', 'hello.ts'))).toBe(false)
   })
 })
@@ -552,11 +573,18 @@ describe(`templates are code (story 336, ${dialectUnderTest})`, () => {
     expect(existsSync(join(root, 'components', 'promo.tsx'))).toBe(false)
   })
 
-  test('a site that installs nothing while it runs refuses one, in plain words', async () => {
+  test('a site that installs nothing while it runs refuses a deploy of one, in plain words', async () => {
     const { h, apply } = await remote({ access: 'all' }, false)
     const installer = await deployers(h, true)
-    const refused = await apply(installer, await packed(siteDirectory('Hello', PROMO), true))
-    expect(await notPublished(installer, refused)).toContain('turned off on this site')
+    const bytes = await packed(siteDirectory('Hello', PROMO), true)
+    for (const dryRun of [true, false]) {
+      const refused = await apply(installer, bytes, { deploys: true, dryRun })
+      expect(refused.status).toBe(409)
+      expect(((await refused.json()) as { detail: string }).detail).toBe(
+        'Installing code while the site runs is turned off on this site.',
+      )
+    }
+    expect(await workspacesOf(h)).toEqual([])
   })
 
   test('a whole-site push needs InstallCode', async () => {
@@ -616,9 +644,9 @@ describe('CROMBOLO_REMOTE_ACCESS', () => {
 
 describe(`a bundle in the way of a scheduled workspace (${dialectUnderTest}, story 789)`, () => {
   test('is refused to an administrator and a service account, then applied, and undoing it the same', async () => {
-    const { h, api, apply } = await remote({ access: 'all' })
+    const { h, apply } = await remote({ access: 'all' })
     const GO = { 'crombolo-accept': 'scheduled' }
-    await deployers(h, false)
+    await deployers(h, false, true)
     const send = async (
       bytes: Uint8Array,
       headers: Record<string, string>,
@@ -706,23 +734,26 @@ describe(`a bundle in the way of a scheduled workspace (${dialectUnderTest}, sto
     ] as const) {
       const before = await title()
       const bytes = await packed(siteDirectory(words))
-      await refusedFor(await send(bytes, who), name)
+      const key = await waiting(await send(bytes, who))
+      const publish = (of: string, headers: Record<string, string> = {}) =>
+        h.server.fetch(
+          new Request(`${ORIGIN}${workspaces}/${of}/publish`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', ...who, ...headers },
+            body: '{}',
+          }),
+        )
+      await refusedFor(await publish(key), name)
       expect(await title()).toBe(before)
-      const made = await send(bytes, { ...who, ...GO })
+      const made = await publish(key, GO)
       expect(made.status, await made.clone().text()).toBe(200)
       expect(await title()).toBe(words)
       if (!name) continue
-      const { runId } = (await made.json()) as { runId: string }
-      const revert = (headers = {}) =>
-        api(h, `environments/production/runs/${runId}/revert`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', ...headers },
-          body: JSON.stringify({ force: true }),
-        })
-      await refusedFor(await revert(), name)
+      const { change } = await undo(h, await publishedAs(h, key))
+      await refusedFor(await publish(change?.key as string), name)
       expect(await title()).toBe(words)
-      const undone = await revert(GO)
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      const undoes = await publish(change?.key as string, GO)
+      expect(undoes.status, await undoes.clone().text()).toBe(200)
       expect(await title()).toBe('Hello')
     }
   }, 60_000)
