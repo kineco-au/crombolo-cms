@@ -1388,6 +1388,8 @@ way, with `Change.Kind` saying which (story `411`):
   site, the page is put after the nearest one before it that the site has, else before
   the nearest after it; the others keep their order, and it is never a conflict. So pages
   that arrive in another order than they were made end in the order they were made in.
+  A page or media item that one change deletes and a later one restores, both staged in one
+  workspace, takes its place the same way (story `1164`).
 - **Where content is locked, a reorder is always applied** (story `425`): nobody reorders
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.

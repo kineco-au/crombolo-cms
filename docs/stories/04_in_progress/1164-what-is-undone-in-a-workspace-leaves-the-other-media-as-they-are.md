@@ -25,7 +25,23 @@ Found 2026-12-31 by random sequences on SQLite while building `1148`, and there 
 
 ## Acceptance criteria
 
-- [ ] Both seeds' steps pass and are kept sequences.
-- [ ] The same steps are tried for pages and Library items.
-- [ ] No new `crombolo` command and no operation added.
-- [ ] Release notes, if anything changed.
+- [x] Both seeds' steps pass and are kept sequences.
+- [x] The same steps are tried for pages and Library items.
+- [x] No new `crombolo` command and no operation added.
+- [x] Release notes, if anything changed.
+
+## Implementation
+
+**Tried first, 2026-12-31, on the code `1163` left.**
+
+1. **Seed 416646576** passes. It was the fault of the tries that `1163` mended: *Deep* was in the bin with *Below* already.
+2. **Seed 416646505** passes too. What it did wrong was put right by `1159` and `1163`. With a second site it stops at a fault that is `1079`'s: what is put in order in a workspace taken while open arrives without its order.
+3. The steps of both are kept as sequences, for pages and media, each taken by a second site. They can't be tried in the Library: its folders are changed in Main only, and it has no order, as it is listed by name.
+
+**Failing first:** `tests/staged-back-in-its-place.test.ts`. One change deletes B among A, B, C and D, and the next restores it, which puts it last. Staged in one workspace of a second site, they gave A, B, C, D there and not A, C, D, B, for pages and media. With the others put in order by a change between the two, it was right already: staging an order names each item there, also one that waits to be deleted.
+
+**The fix** (`stagePage` in `change-transfer.ts`): the deletion is taken back with `takeOut`, as an undo in a workspace does, and the item is then put where the later change has it among the rest, as one that comes out of Main's bin is.
+
+**Left to `1079`:** a deletion that the first site *undid*, where the undo puts the item between others. The bundle of an undo doesn't say where the item stood, so it goes last on the other site however it is staged.
+
+No operation and no command added: `bin`, `restore`, `sort` and `undo` are in the pairs and sequences.
