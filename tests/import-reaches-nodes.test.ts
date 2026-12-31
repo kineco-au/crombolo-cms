@@ -270,6 +270,7 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
       installTemplates: true,
       bundle,
       backupTaken: true,
+      firstContent: true,
       replaceFiles: true,
     })
     expect(result.runId).toBeDefined()
@@ -289,6 +290,7 @@ describe(`the schema an import moves (${dialectUnderTest})`, () => {
         installTemplates: true,
         bundle: bundleOf(files),
         backupTaken: true,
+        firstContent: true,
         replaceFiles: true,
       })
     const viewOnly = await install({ 'components/content-types/contentPage.tsx': view('A view') })

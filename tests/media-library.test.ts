@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { operatorActor, userActor } from '@crombolo/content'
 import { MediaPermissions } from '@crombolo/core'
+import type { Workspace } from '@crombolo/data'
 import {
   changedForm,
   findMedia,
@@ -20,6 +21,7 @@ import {
   makeFolders,
   mediaAccess,
   mediaStoreFor,
+  openNamed,
   parseFocalPoint,
   type RuleBody,
   referencesTo,
@@ -33,6 +35,7 @@ import {
 import { summarise } from '../packages/backoffice-host/plugin/media-access-rules.js'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { mediaMaker, png, writeArticleSchema } from './support/media-commands.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -100,12 +103,20 @@ async function site() {
   const brochure = await make.file('brochure', gallery)
   const logo = await make.image('logo', brand)
   const db = h.server.db
-  const writer = async () => ({
+  const writer = async (workspace?: Workspace) => ({
     db,
-    media: await siteMediaOperations(db, h.server.config),
+    media: await siteMediaOperations(db, h.server.config, { workspace }),
     files: new MediaFileStore(await mediaStoreFor(h.server.config)),
   })
-  return { h, db, make, gallery, brand, hero, harbour, brochure, logo, writer }
+  /** A change made in a workspace of its own, which is then published. */
+  const live = async <T>(work: (w: Awaited<ReturnType<typeof writer>>) => Promise<T>) => {
+    const by = { key: crypto.randomUUID(), name: 'Ada' }
+    const workspace = await openNamed(db, h.server.config, `Set up ${crypto.randomUUID()}`, by)
+    const done = await work(await writer(workspace))
+    await publishedAsMade(h, workspace.key)
+    return done
+  }
+  return { h, db, make, gallery, brand, hero, harbour, brochure, logo, writer, live }
 }
 
 const refused = async (work: Promise<unknown>, kind: MediaLibraryError['kind']) => {
@@ -277,14 +288,16 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     expect(dry.changed).toEqual(['alt'])
     expect((await showMedia(s.db, operator, '/Gallery/hero')).alt).toBe('The harbour')
 
-    const done = await updateMedia(w, operator, '/Gallery/hero', {
-      name: 'Hero',
-      alt: 'At dawn',
-      focal: { left: 0.1, top: 0.2 },
-    })
+    const done = await s.live((there) =>
+      updateMedia(there, operator, '/Gallery/hero', {
+        name: 'Hero',
+        alt: 'At dawn',
+        focal: { left: 0.1, top: 0.2 },
+      }),
+    )
     expect(done).toMatchObject({
       key: s.hero.key,
-      path: '/Gallery/Hero',
+      name: 'Hero',
       changed: ['name', 'alt', 'focal'],
     })
     expect(await showMedia(s.db, operator, s.hero.key)).toMatchObject({
@@ -296,9 +309,8 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     expect((await updateMedia(w, operator, s.hero.key, { alt: 'At dawn' })).changed).toEqual([])
 
     await s.make.article('Story', s.hero)
-    const replaced = await updateMedia(w, operator, s.hero.key, {
-      file: new File([await png(8, 6)], 'dawn.png'),
-    })
+    const file = new File([await png(8, 6)], 'dawn.png')
+    const replaced = await s.live((there) => updateMedia(there, operator, s.hero.key, { file }))
     expect(replaced.changed).toEqual(['file'])
     expect(replaced.references?.total).toBe(1)
     const after = await showMedia(s.db, operator, s.hero.key)
@@ -311,20 +323,24 @@ describe(`the media library core (${dialectUnderTest})`, () => {
     const audit = await s.db.query<{ action: string; entity_key: string }>(
       "SELECT action, entity_key FROM audit_entry WHERE category = 'media' AND action = 'Save'",
     )
-    expect(audit.filter((row) => row.entity_key === s.hero.key)).toHaveLength(2)
+    // Each in the workspace it was made in, and as that was published.
+    expect(audit.filter((row) => row.entity_key === s.hero.key)).toHaveLength(4)
   })
 
   test('folders: made only where missing, and a file in the way refused', async () => {
     const s = await site()
     const w = await s.writer()
-    const made = await makeFolders(w, operator, '/Gallery/2026/Spring')
+    const made = await s.live((there) => makeFolders(there, operator, '/Gallery/2026/Spring'))
     expect(made.made).toEqual(['/Gallery/2026', '/Gallery/2026/Spring'])
     expect((await showMedia(s.db, operator, made.key)).path).toBe('/Gallery/2026/Spring')
     const again = await makeFolders(w, operator, 'Gallery/2026/Spring/')
     expect(again).toMatchObject({ key: made.key, made: [] })
     await refused(makeFolders(w, operator, '/Gallery/hero/Inside'), 'refused')
     await refused(makeFolders(w, operator, '/'), 'usage')
-    await refused(makeFolders(w, person([s.brand]), '/Gallery/Elsewhere'), 'forbidden')
+    await s.live(async (there) => {
+      await refused(makeFolders(there, person([s.brand]), '/Gallery/Elsewhere'), 'forbidden')
+      await makeFolders(there, operator, '/Gallery/Kept')
+    })
   })
 
   test('access: read with the dialog’s summary, set with its rules, and what is not named kept', async () => {

@@ -4,8 +4,8 @@
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Principal } from '@crombolo/api-management/domain'
-import { userActor } from '@crombolo/content'
-import { DocumentRepository } from '@crombolo/data'
+import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
+import { siteDocumentOperations } from '@crombolo/server'
 import {
   addBlock,
   moveBlock,
@@ -14,8 +14,10 @@ import {
   updateBlock,
   updateContent,
 } from '@crombolo/server/content-commands'
+import { codeActor } from './support/code-actor.ts'
 import { askedOf, contentSite, someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { BULLETIN, bulletinLive, DE, EN, quote, valuesSaid } from './support/two-languages.ts'
 
 setDefaultTimeout(120_000)
@@ -25,12 +27,12 @@ afterEach(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
 
-/** A page live in both languages, with a draft in each that is not. */
+/** A page live in both languages. */
 async function site() {
   const opened = await contentSite({}, BULLETIN)
   cleanup.push(opened.close)
   const { db, config } = opened.h.server
-  const { key, input, operations } = await bulletinLive(db, config)
+  const { key, input } = await bulletinLive(db, config, false)
   const docs = new DocumentRepository(db, { nodeState: opened.h.server.schema.nodeState })
   const draft = async (workspace?: number) =>
     valuesSaid(
@@ -40,7 +42,31 @@ async function site() {
   const live = async () => valuesSaid((await docs.byKeyPublished(key))?.values ?? [])
   const as = (person: Principal | undefined, workspace?: string) =>
     askedOf(opened, person, workspace)
-  return { ...opened, db, key, input, operations, draft, live, as, docs }
+  /** What `work` answers, done as `person` in a workspace that is then published. */
+  const published = async <T>(
+    person: Principal | undefined,
+    work: (asked: ReturnType<typeof as>) => Promise<T>,
+  ): Promise<T> => {
+    const name = `Set up ${crypto.randomUUID()}`
+    const done = await work(as(person, name))
+    const row = await db.q
+      .selectFrom('workspace')
+      .select('key')
+      .where('name', '=', name)
+      .executeTakeFirstOrThrow()
+    await publishedAsMade(opened.h, row.key)
+    return done
+  }
+  /** Its operations in a new workspace, and the page's draft there. */
+  const inOne = async () => {
+    const workspace = await new WorkspaceRepository(db).open({
+      name: 'Own',
+      ownerKey: german().id,
+    })
+    const held = await siteDocumentOperations(db, config, { workspace })
+    return { operations: held.operations, draft: () => draft(workspace.id) }
+  }
+  return { ...opened, db, key, input, draft, live, as, published, docs, inOne }
 }
 
 const german = (over: Parameters<typeof someone>[0] = {}) => someone({ languages: [DE], ...over })
@@ -58,60 +84,38 @@ const NOT_THEIRS = 'Nothing was changed: You may not do that to this page.'
 
 describe(`a page updated in one language (${dialectUnderTest})`, () => {
   test('by someone limited to that language, the others left as they were', async () => {
-    const { as, draft, live, key } = await site()
+    const { published, draft, live, key } = await site()
     const before = await draft()
-    const done = await updateContent(as(german()), {
-      ref: key,
-      culture: DE,
-      sets: [['title', 'Guten Tag']],
-    })
+    const done = await published(german(), (asked) =>
+      updateContent(asked, { ref: key, culture: DE, sets: [['title', 'Guten Tag']] }),
+    )
     expect(done).toMatchObject({ changed: true, published: false, cultures: [] })
-    expect(await draft()).toEqual({ ...before, [`title@${DE}`]: 'Guten Tag' })
-    expect((await live())[`title@${DE}`]).toBe('Hallo')
-  })
-
-  test('with --publish, that language alone goes live', async () => {
-    const { as, draft, live, key } = await site()
-    const done = await updateContent(as(undefined), {
-      ref: key,
-      culture: DE,
-      sets: [['title', 'Guten Tag']],
-      publish: true,
-    })
-    expect(done).toMatchObject({ published: true, cultures: [DE] })
-    expect(await live()).toMatchObject({ [`title@${EN}`]: 'Hello', [`title@${DE}`]: 'Guten Tag' })
-    expect((await draft())[`title@${EN}`]).toBe('English draft')
+    const now = { ...before, [`title@${DE}`]: 'Guten Tag' }
+    expect(await draft()).toEqual(now)
+    expect(await live()).toEqual(now)
   })
 
   test('a language named in another case is the same one', async () => {
-    const { as, live, key } = await site()
-    const done = await updateContent(as(german()), {
-      ref: key,
-      culture: 'de-de',
-      sets: [['title', 'Guten Tag']],
-      publish: true,
-    })
-    expect(done.cultures).toEqual([DE])
-    expect((await live())[`title@${DE}`]).toBe('Guten Tag')
+    const { published, live, key } = await site()
+    await published(german(), (asked) =>
+      updateContent(asked, { ref: key, culture: 'de-de', sets: [['title', 'Guten Tag']] }),
+    )
+    expect(await live()).toMatchObject({ [`title@${EN}`]: 'Hello', [`title@${DE}`]: 'Guten Tag' })
   })
 
-  test('with --publish and no language, every one goes live', async () => {
-    const { as, live, key } = await site()
-    const done = await updateContent(as(undefined), {
-      ref: key,
-      sets: [['footer', 'New']],
-      publish: true,
-    })
-    expect([...done.cultures].sort()).toEqual([DE, EN])
-    expect(await live()).toMatchObject({ [`title@${EN}`]: 'English draft', footer: 'New' })
+  test('with no language, what every one shares goes live', async () => {
+    const { published, live, key } = await site()
+    await published(undefined, (asked) =>
+      updateContent(asked, { ref: key, sets: [['footer', 'New']] }),
+    )
+    expect(await live()).toMatchObject({ [`title@${EN}`]: 'Hello', footer: 'New' })
   })
 
   test('the blocks of one language, each way of changing them', async () => {
-    const { as, draft, live, key } = await site()
+    const { published, draft, live, key } = await site()
     const english = (await draft())[`own@${EN}`]
-    const at = { page: key, property: 'own', culture: DE, publish: true }
-    const person = as(german())
-    const done = [
+    const at = { page: key, property: 'own', culture: DE }
+    await published(german(), async (person) => {
       await addBlock(person, {
         ...at,
         type: 'quote',
@@ -119,27 +123,35 @@ describe(`a page updated in one language (${dialectUnderTest})`, () => {
         sets: [],
         settings: [],
         place: {},
-      }),
-      await moveBlock(person, { ...at, block: 'two', place: { first: true } }),
-      await updateBlock(person, { ...at, block: 'two', sets: [['words', 'Zwei']], settings: [] }),
-      await removeBlock(person, { ...at, block: 'one' }),
-    ]
-    for (const each of done) expect(each).toMatchObject({ published: true, cultures: [DE] })
+      })
+      await moveBlock(person, { ...at, block: 'two', place: { first: true } })
+      await updateBlock(person, { ...at, block: 'two', sets: [['words', 'Zwei']], settings: [] })
+      await removeBlock(person, { ...at, block: 'one' })
+    })
     expect(JSON.stringify((await live())[`own@${DE}`])).toContain('Zwei')
-    expect((await draft())[`own@${EN}`]).toEqual(english)
+    expect((await live())[`own@${EN}`]).toEqual(english)
     expect((await live())[`title@${EN}`]).toBe('Hello')
   })
 
-  test('a Library element is published in the language named alone', async () => {
-    const { as } = await site()
+  test('a Library element, the others left as they were', async () => {
+    const { db, h, published } = await site()
     const ref = 'library:/Motto'
-    const here = as(undefined)
-    await newContent(here, { path: ref, type: 'quote', sets: [['words', 'One']], publish: true })
-    const german = { ref, culture: DE, publish: true }
-    const done = await updateContent(here, { ...german, name: 'Motto', sets: [['words', 'Eins']] })
-    expect(done).toMatchObject({ library: true, published: true, cultures: [DE] })
-    const every = await updateContent(here, { ref, sets: [['colour', 'red']], publish: true })
-    expect([...every.cultures].sort()).toEqual([DE, EN])
+    await published(undefined, (asked) =>
+      newContent(asked, { path: ref, type: 'quote', sets: [['words', 'One']] }),
+    )
+    const done = await published(undefined, (asked) =>
+      updateContent(asked, { ref, culture: DE, name: 'Motto', sets: [['words', 'Eins']] }),
+    )
+    expect(done).toMatchObject({ library: true, changed: true })
+    const items = new DocumentRepository(db, {
+      kind: 'element',
+      nodeState: h.server.schema.nodeState,
+    })
+    const item = await items.byKeyPublished(done.key)
+    expect(valuesSaid(item?.values)).toMatchObject({
+      [`words@${EN}`]: 'One',
+      [`words@${DE}`]: 'Eins',
+    })
   })
 
   test('in a workspace, which holds that language alone', async () => {
@@ -165,7 +177,7 @@ describe(`a page updated in one language (${dialectUnderTest})`, () => {
     const page = await docs.inWorkspace(Number(row.id)).byKey(key)
     const title = (culture: string) =>
       page?.values.find((v) => v.alias === 'title' && v.culture === culture)?.value
-    expect([title(EN), title(DE)]).toEqual(['English draft', 'Neu'])
+    expect([title(EN), title(DE)]).toEqual(['Hello', 'Neu'])
     expect((await live())[`title@${DE}`]).toBe('Hallo')
     expect(
       await refusal(updateContent(person, { ref: key, culture: EN, sets: [['title', 'x']] })),
@@ -203,25 +215,26 @@ describe(`someone limited to one language is refused (${dialectUnderTest})`, () 
   })
 
   test('what every language shares, where their groups leave it', async () => {
-    const { as, draft, key } = await site()
+    const { as, published, draft, key } = await site()
     const shares = 'every language shares it.'
     const before = await draft()
-    const set = (person: ReturnType<typeof german>) =>
-      updateContent(as(person), { ref: key, sets: [['footer', 'Neu']] })
-    expect(await refusal(set(translator()))).toContain(shares)
+    const set = (asked: ReturnType<typeof as>) =>
+      updateContent(asked, { ref: key, sets: [['footer', 'Neu']] })
+    expect(await refusal(set(as(translator(), 'Theirs')))).toContain(shares)
     const at = { page: key, property: 'all', block: 'one', culture: DE }
-    expect(await refusal(removeBlock(as(translator()), at))).toContain(shares)
+    expect(await refusal(removeBlock(as(translator(), 'Theirs'), at))).toContain(shares)
     expect(await draft()).toEqual(before)
-    await set(german())
+    await published(german(), set)
     expect((await draft()).footer).toBe('Neu')
   })
 
   test('another language’s words in a block every language shares', async () => {
-    const { as, draft, operations, input, key } = await site()
+    const { as, inOne, input, key } = await site()
+    const { operations, draft } = await inOne()
     const before = await draft()
     expect(
       await refusal(
-        updateBlock(as(german()), {
+        updateBlock(as(german(), 'Theirs'), {
           page: key,
           property: 'all',
           block: 'one',
@@ -231,8 +244,8 @@ describe(`someone limited to one language is refused (${dialectUnderTest})`, () 
         }),
       ),
     ).toBe(NOT_THEIRS)
-    const actor = userActor(german())
-    const now = { en: 'English draft', de: 'Hallo' }
+    const actor = codeActor(german())
+    const now = { en: 'Hello', de: 'Hallo' }
     const save = (all: unknown) =>
       operations.save(actor, key, { ...input(now, { all }), key }, { overwrite: true })
     expect((await save(quote('all', { [EN]: 'Changed', [DE]: 'Eins' }))).ok).toBe(false)
@@ -246,12 +259,13 @@ describe(`someone limited to one language is refused (${dialectUnderTest})`, () 
   })
 
   test('leaving another language out of a save keeps it', async () => {
-    const { operations, input, key, draft } = await site()
-    const whole = input({ en: 'English draft', de: 'Neu' })
+    const { inOne, input, key } = await site()
+    const { operations, draft } = await inOne()
+    const whole = input({ en: 'Hello', de: 'Neu' })
     const mine = <T extends { culture: string | null }>(each: T) => each.culture !== EN
     const before = await draft()
     const saved = await operations.save(
-      userActor(german()),
+      codeActor(german()),
       key,
       { ...whole, key, values: whole.values.filter(mine), variants: whole.variants.filter(mine) },
       { overwrite: true },

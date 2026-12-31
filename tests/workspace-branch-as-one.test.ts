@@ -4,7 +4,6 @@ import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { differs, reasonOf, stateOf } from './support/operation-rules.ts'
 import {
-  CHANGES,
   changesOf,
   closeChanges,
   type Name,
@@ -14,6 +13,7 @@ import {
   type Tree,
 } from './support/operation-site.ts'
 import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 
@@ -62,7 +62,7 @@ function trying(s: SequenceSite, of: Of, here: string) {
       await closeChanges(s)
       await published?.()
       const [change] = await changesOf(s)
-      await done(reverted(s, change as string))
+      await undone(s.h, change as string)
       // What the workspace made goes to the recycle bin.
       const left = differs(s.labels, before, await stateOf(s))
       expect(left.filter((says) => !says.endsWith('is there, in the bin'))).toEqual([])
@@ -167,7 +167,7 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
       })
 
     for (const tree of ['pages', 'media'] as const)
-      test(`${tree}: undone in a workspace and published, one deleted from between others is between them`, () =>
+      test(`${tree}: undone, one deleted from between others is between them`, () =>
         using(tree, async (t) => {
           const { s } = t
           const before = await stateOf(s)
@@ -175,9 +175,7 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
           await s.publishing(t.here)
           await closeChanges(s)
           const [change] = await changesOf(s)
-          const undone = await s.h.post(`${CHANGES}/${change}/revert`, { inWorkspace: true })
-          const { undoWorkspace } = (await undone.json()) as { undoWorkspace: { key: string } }
-          await s.publishing(undoWorkspace.key)
+          await undone(s.h, change as string)
           expect(differs(s.labels, before, await stateOf(s))).toEqual([])
         }))
 

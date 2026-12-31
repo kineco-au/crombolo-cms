@@ -45,3 +45,27 @@ export async function undone(
   await publishedAsMade(by, answer.change.key)
   return { ...answer, revertId: await publishedAs(by, answer.change.key) }
 }
+
+interface Ran {
+  code: number | null
+  out: string
+  err: string
+}
+
+/** `crombolo revert` of a change, then the publish of the undo it makes; what `revert` answered. */
+export async function undoneByCommand(
+  run: (args: readonly string[]) => Ran | Promise<Ran>,
+  change: string,
+  accept: readonly string[] = [],
+): Promise<{ undoWorkspace: string; left: string[] }> {
+  const taken = async (args: readonly string[]) => {
+    const ran = await run(args)
+    if (ran.code !== 0) throw new Error(`${args.join(' ')}: ${ran.code}\n${ran.out}${ran.err}`)
+    return ran.out
+  }
+  const said = JSON.parse(await taken(['revert', change, '--yes', '-o', 'json']))
+  if (!said.undoWorkspace) throw new Error(`Undone at once: ${JSON.stringify(said)}`)
+  const accepted = accept.flatMap((kind) => ['--accept-lossy', kind])
+  await taken(['changes', 'publish', said.undoWorkspace, '--yes', ...accepted])
+  return said
+}

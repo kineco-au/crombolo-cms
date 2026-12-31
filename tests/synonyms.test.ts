@@ -36,6 +36,7 @@ import {
 import { synonymWords } from '../packages/server/src/synonyms.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, signInAsGroup } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { memorySearch } from './support/memory-search.ts'
 import { commandBesideLive } from './support/published.ts'
@@ -102,14 +103,19 @@ async function site(config: Record<string, unknown> = {}) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
+  /** A change made in a workspace of its own, then published. */
+  const live = (method: string, path = '', body?: unknown) =>
+    inMain(h, (main) => send(method, path, body, main.workspace))
   const listed = async (workspace?: string) =>
     (await (await send('GET', '', undefined, workspace)).json()) as Listed
   const added = async (words: string[], workspace?: string) => {
-    const made = await send('POST', '', { words }, workspace)
+    const made = workspace
+      ? await send('POST', '', { words }, workspace)
+      : await live('POST', '', { words })
     expect(made.status, await made.clone().text()).toBe(200)
     return (await made.json()) as SynonymGroup
   }
-  return { h, provider, send, listed, added }
+  return { h, provider, send, live, listed, added }
 }
 
 describe('the words', () => {
@@ -154,7 +160,7 @@ describe('the file', () => {
 
 describe(`on a site (${dialectUnderTest})`, () => {
   test('are added, changed and removed, each recorded, and a word is in one group only', async () => {
-    const { h, send, listed, added } = await site()
+    const { h, send, live, listed, added } = await site()
     expect(await listed()).toMatchObject({ takes: true, answering: true, locked: false, items: [] })
     const made = await added(['voucher', 'gift card'])
     await added(['delivery', 'shipping'])
@@ -163,17 +169,20 @@ describe(`on a site (${dialectUnderTest})`, () => {
       ['voucher', 'gift card'],
     ])
 
-    const taken = await send('POST', '', { words: ['gift box', 'Voucher'] })
+    const { key: other } = (await (await h.post(WORKSPACES, { name: 'Refused' })).json()) as {
+      key: string
+    }
+    const taken = await send('POST', '', { words: ['gift box', 'Voucher'] }, other)
     expect(taken.status).toBe(409)
     expect(await taken.json()).toMatchObject({
       code: 'word-taken',
       title: '“Voucher” is already with gift card.',
     })
-    expect((await send('POST', '', { words: ['one'] })).status).toBe(400)
-    expect((await send('POST', '', { words: ['a', 'b'], culture: 'xx' })).status).toBe(400)
+    expect((await send('POST', '', { words: ['one'] }, other)).status).toBe(400)
+    expect((await send('POST', '', { words: ['a', 'b'], culture: 'xx' }, other)).status).toBe(400)
 
     const language = (await new LanguageRepository(h.server.db).all())[0]?.isoCode as string
-    const saved = await send('PUT', `/${made.id}`, {
+    const saved = await live('PUT', `/${made.id}`, {
       words: ['voucher', 'gift card', 'gift box'],
       culture: language.toUpperCase(),
     })
@@ -182,9 +191,9 @@ describe(`on a site (${dialectUnderTest})`, () => {
       words: ['voucher', 'gift card', 'gift box'],
       culture: language,
     })
-    expect((await send('PUT', `/${id(9)}`, { words: ['a', 'b'] })).status).toBe(404)
-    expect((await send('DELETE', `/${made.id}`)).status).toBe(200)
-    expect((await send('DELETE', `/${made.id}`)).status).toBe(404)
+    expect((await send('PUT', `/${id(9)}`, { words: ['a', 'b'] }, other)).status).toBe(404)
+    expect((await live('DELETE', `/${made.id}`)).status).toBe(200)
+    expect((await send('DELETE', `/${made.id}`, undefined, other)).status).toBe(404)
     expect((await listed()).items).toHaveLength(1)
     expect(await new SearchSynonymRepository(h.server.db).all()).toHaveLength(1)
 
@@ -205,14 +214,15 @@ describe(`on a site (${dialectUnderTest})`, () => {
   })
 
   test('two added at once are both kept, and the same word twice is refused', async () => {
-    const { send, listed } = await site()
+    const { h, send, listed } = await site()
+    const { key } = (await (await h.post(WORKSPACES, { name: 'Tours' })).json()) as { key: string }
     const answers = await Promise.all([
-      send('POST', '', { words: ['tour', 'visit'] }),
-      send('POST', '', { words: ['peated', 'smoky'] }),
-      send('POST', '', { words: ['tour', 'tasting'] }),
+      send('POST', '', { words: ['tour', 'visit'] }, key),
+      send('POST', '', { words: ['peated', 'smoky'] }, key),
+      send('POST', '', { words: ['tour', 'tasting'] }, key),
     ])
     expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 409])
-    expect((await listed()).items).toHaveLength(2)
+    expect((await listed(key)).items).toHaveLength(2)
   })
 
   test('one made in a workspace is held there, sent nowhere, and merged into Main', async () => {
@@ -248,7 +258,8 @@ describe(`on a site (${dialectUnderTest})`, () => {
   test('a site whose search takes none says so, and only Settings may see them', async () => {
     const { h, send, listed } = await site({ search: {} })
     expect(await listed()).toEqual({ takes: false } as never)
-    expect(await (await send('POST', '', { words: ['a', 'b'] })).json()).toMatchObject({
+    const { key } = (await (await h.post(WORKSPACES, { name: 'None' })).json()) as { key: string }
+    expect(await (await send('POST', '', { words: ['a', 'b'] }, key)).json()).toMatchObject({
       code: 'no-synonyms',
     })
     expect((await send('GET', '/check')).status).toBe(400)

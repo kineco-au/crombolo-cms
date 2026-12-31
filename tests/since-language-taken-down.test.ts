@@ -32,8 +32,6 @@ interface Case {
   before?: Step
   had?: boolean
   since: readonly Step[]
-  /** Its languages can't be told for a Library item changed by hand, so the note names it. */
-  named?: true
   /** The languages live on the second once it has taken what was done since. */
   live: readonly string[]
 }
@@ -71,25 +69,16 @@ const CASES: readonly Case[] = [
     name: 'a language taken down before then, and the other since and published again',
     before: down([DA]),
     since: [down([EN]), publish([EN])],
-    named: true,
     live: BOTH,
   },
 ]
 
-const WAYS = (['document', 'element'] as const).flatMap((kind) =>
-  [true, false].map((byHand) => ({ kind, byHand })),
-)
-
-for (const { kind, byHand } of WAYS)
-  describe(`${kind}: done since a time, ${byHand ? 'by hand' : 'in a workspace'} (${dialectUnderTest}, story 1216)`, () => {
-    for (const { name, before, had, named, since, live } of CASES)
+for (const kind of ['document', 'element'] as const)
+  describe(`${kind}: done since a time (${dialectUnderTest}, story 1216)`, () => {
+    for (const { name, before, had, since, live } of CASES)
       test(name, async () => {
         const { saved, more } = await startOn()
-        const first = await operationsSite({
-          from: saved,
-          config: CONFIG,
-          ...(byHand ? { eachPublished: true } : {}),
-        })
+        const first = await operationsSite({ from: saved, config: CONFIG })
         sites.push(first)
         const second = await operationsSite({ from: saved, config: CONFIG })
         sites.push(second)
@@ -119,7 +108,7 @@ for (const { kind, byHand } of WAYS)
         }
         expect([answer.status, staged.conflicts ?? []]).toEqual([200, []])
         const says = (staged.notes ?? []).filter(({ says }) => says.includes('unpublishing'))
-        expect(says.length > 0).toBe(named === true && byHand && kind === 'element')
+        expect(says).toEqual([])
         if (staged.workspace)
           await second.ok('POST', `${WORKSPACES}/${staged.workspace}/publish`, {
             accept: [`publishes-shared-draft:${key}`],

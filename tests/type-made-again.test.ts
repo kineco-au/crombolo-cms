@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository, WorkspaceRepository } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, syncSchema } from '@crombolo/schema'
 import { canConnect, dialectUnderTest } from './support/db.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { CHANGES, changesOf, closeChanges } from './support/operation-site.ts'
+import { undone } from './support/undone.ts'
 import { property } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
@@ -272,7 +274,7 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
         'removed',
         'bin',
       ])
-      await s.ok('POST', `${CHANGES}/${change}/revert`, {})
+      await undone(s.h, change)
       expect(await inMain(s, 'brief')).toBe(0)
       expect(await rows(s, [top, below, blueprint as string])).toBe(0)
       expect(await rows(s, [other])).toBe(1)
@@ -281,29 +283,11 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
   test('undoing that undo brings the type and its pages back, live as they were', () =>
     on(async (s) => {
       const { top, below, other, change } = await published(s, false)
-      await s.ok('POST', `${CHANGES}/${change}/revert`, {})
-      await closeChanges(s)
-      const undo = (await changesOf(s))[0] as string
+      const { revertId: undo } = await undone(s.h, change)
       expect(undo).not.toBe(change)
-      await s.ok('POST', `${CHANGES}/${undo}/revert`, {})
+      await undone(s.h, undo)
       expect(await inMain(s, 'brief')).toBe(1)
       for (const key of [top, below, other]) expect(await served(s, key)).toBe(200)
-    }))
-
-  test('in a workspace the same undo is made whole or refused with a reason', () =>
-    on(async (s) => {
-      const { top, change } = await published(s)
-      const answer = await s.send('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
-      const said = await answer.text()
-      expect([200, 409]).toContain(answer.status)
-      if (answer.status === 409) {
-        expect(said).toContain('is used by')
-        return
-      }
-      const { undoWorkspace } = JSON.parse(said) as { undoWorkspace: { key: string } }
-      await s.publishing(undoWorkspace.key)
-      expect(await rows(s, [top])).toBe(0)
-      expect((await s.send('GET', WORKSPACES)).status).toBe(200)
     }))
 
   test('a type only renamed by the change keeps its pages, which go to the bin', () =>
@@ -311,10 +295,13 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
       const type = await make(s, 'page', 'early', 'words')
       await closeChanges(s)
       const model = await s.read(`/document-type/${type}`)
-      await s.ok('PUT', `/document-type/${type}`, { ...model, alias: 'late' })
-      const page = s.keyOf(await s.ok('POST', '/document', (await pageOf(s, type, 'words')).body))
+      const here = await s.opened()
+      await s.ok('PUT', `/document-type/${type}`, { ...model, alias: 'late' }, here)
+      const { body } = await pageOf(s, type, 'words')
+      const page = s.keyOf(await s.ok('POST', '/document', body, here))
+      await publishedAsMade(s.h, here)
       await closeChanges(s)
-      await s.ok('POST', `${CHANGES}/${(await changesOf(s))[0]}/revert`, {})
+      await undone(s.h, (await changesOf(s))[0] as string)
       expect(await inMain(s, 'early')).toBe(1)
       expect(await rows(s, [page])).toBe(1)
       await s.ok('PUT', `/recycle-bin/document/${page}/restore`, { target: null })

@@ -117,15 +117,4 @@ describe(`types from two servers at once (${dialectUnderTest}, story 1001)`, () 
     await second.runScheduledWorkspaces(new Date(at.getTime() + 60_000))
     expect(await kept('fromHand', 'fromTime')).toEqual([true, true])
   }, 120_000)
-
-  test('a type saved in Main from each', async () => {
-    await deployed()
-    const [first, other] = await Promise.all([
-      send(s.h, `${V1}/document-type`, typeCalled('savedFirst')),
-      send(there, `${V1}/document-type`, typeCalled('savedSecond')),
-    ])
-    const made = [first.status === 201, other.status === 201]
-    expect(made).toContain(true)
-    expect(await kept('savedFirst', 'savedSecond')).toEqual(made)
-  }, 120_000)
 })

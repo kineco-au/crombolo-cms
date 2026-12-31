@@ -419,7 +419,7 @@ test('a change from another site brings a block type of another (story 904)', as
     permissions: [...group.permissions, RemotePermissions.InstallCode],
   })
   const headers = { 'crombolo-sha256': sha, 'content-type': 'application/gzip' }
-  await here.ok(await send(here, CHANGES, { method: 'PUT', body, headers }))
+  await here.ok(await send(here, `${CHANGES}?publish=true`, { method: 'PUT', body, headers }))
   expect(here.inFile('promo')).toEqual(['card'])
   expect(await here.composedOf(await here.keyOf('promo'))).toEqual(['card'])
   await here.type('elsewhere', [], {}, await here.opened('Others'))

@@ -202,8 +202,14 @@ async function site(config: Record<string, unknown> = {}, workflows = true) {
     (await admin.json<{ variants: Array<{ state: string }> }>(`${V1}/document/${key}`)).variants[0]
       ?.state
   /** A notice made in Main: 201, or the covered refusal's 409. */
-  const inMain = async (name: string) =>
-    (await call(admin, 'POST', `${V1}/document`, await newPage('notice', name))).status
+  /** What the publish of a page of its own answers. */
+  const inMain = async (name: string) => {
+    const { key } = await workspace(name, [['notice', name]])
+    const answer = await call(people.editor, 'POST', `${WORKSPACES}/${key}/publish`, {
+      accept: await findings(key),
+    })
+    return answer.status
+  }
   return {
     root,
     admin,
@@ -350,7 +356,7 @@ describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
       'enabled: false',
     )
     expect((await readWorkflows(s.db)).map((w) => w.workflow.alias)).toEqual(['editorial'])
-    expect(await s.inMain('Allowed while off')).toBe(201)
+    expect(await s.inMain('Allowed while off')).toBe(200)
     const listed = await s.admin.json<{ items: Array<{ alias: string; enabled?: boolean }> }>(
       `${APPROVALS}/workflows`,
     )
@@ -439,7 +445,7 @@ describe(`every workflow turned off (${dialectUnderTest}, story 687)`, () => {
       { key: crypto.randomUUID(), name: 'Imported', parent: null, typeAlias: 'notice' },
     ])
     expect(imported).toEqual({ carried: [], kept: [] })
-    expect(await s.inMain('Open')).toBe(201)
+    expect(await s.inMain('Open')).toBe(200)
     const sendNow = await s.call(s.people.editor, 'POST', `${WORKSPACES}/${back.key}/send`, {})
     expect(sendNow.status).toBe(409)
     expect((await s.admin.json<{ active: boolean }>(`${APPROVALS}/active`)).active).toBe(false)
@@ -518,7 +524,7 @@ describe(`the site's configuration (${dialectUnderTest}, story 687)`, () => {
     const s = await site({ workflows: false })
     const state = await s.switchOf(s.admin)
     expect(state).toMatchObject({ on: false, fixed: false, waiting: [] })
-    expect(await s.inMain('Open')).toBe(201)
+    expect(await s.inMain('Open')).toBe(200)
     const turned = await s.turn(s.admin, { on: true })
     expect(turned.status).toBe(409)
     expect(((await turned.json()) as { message: string }).message).toBe(SWITCH_WORDS.fixed)

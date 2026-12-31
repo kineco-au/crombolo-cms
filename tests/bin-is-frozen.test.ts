@@ -365,6 +365,8 @@ for (const kind of ['document', 'media', 'folder'] as const)
       const bin = `${V1}/recycle-bin/${AT[kind]}`
       const target = { target: { id: s.home } }
       const refused = '409 "Within" was deleted with "Top".'
+      const [without, again] =
+        kind === 'folder' ? [refused, '200 '] : [BINNED.within, BINNED.within]
       expect({
         restored: await says(await s.send(s.h, 'PUT', `${bin}/${s.within}/restore`, target)),
         deleted: await says(await s.send(s.h, 'DELETE', `${bin}/${s.within}`)),
@@ -372,7 +374,7 @@ for (const kind of ['document', 'media', 'folder'] as const)
         again: await says(
           await s.send(s.h, 'PUT', `${V1}/${AT[kind]}/${s.within}/move-to-recycle-bin`, {}),
         ),
-      }).toEqual({ restored: refused, deleted: refused, without: refused, again: '200 ' })
+      }).toEqual({ restored: refused, deleted: refused, without, again })
       expect(await kept(s.h.server.db)).toEqual(before)
       await s.ok('PUT', `${bin}/${s.top}/restore`, { target: null })
       await s.bin()

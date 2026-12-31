@@ -30,6 +30,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -362,13 +363,15 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
     await staging.send('PUT', `${V1}/document/${HOME}/publish`, {
       publishSchedules: [{ culture: null }],
     })
-    const edit = (await staging.changes()).find((c) => c.kind === 'edit') as { id: string }
+    const edit = (await staging.changes()).find((c) => c.name?.startsWith('Set up')) as {
+      id: string
+    }
     const bundle = await staging.take(`changes/${edit.id}/bundle`)
     expect(await served(staging.h)).not.toContain('Live title')
     await staging.close()
 
     const production = await site({ environment: 'production' })
-    const applied = await production.put(bundle)
+    const applied = await production.put(bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await served(production.h)).toContain('Live title')
   }, 20_000)
@@ -571,12 +574,7 @@ export const contentPage = pageType({
     await s.merge(key)
     expect(await main.read()).toEqual({ title: { shared: 'Spring', production: 'Spring live' } })
     const [change] = await s.changes()
-    const undone = await s.send(
-      'POST',
-      `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
-      {},
-    )
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(s.h, change?.id as string)
     expect(await main.read()).toEqual({ title: { shared: 'Welcome', production: 'Live title' } })
   }, 30_000)
 

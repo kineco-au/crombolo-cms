@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
 
 for (const [where, start] of WAYS)
@@ -29,8 +30,7 @@ for (const [where, start] of WAYS)
       ).items
       await s.ok('PUT', `/document/${item}/move-to-recycle-bin`)
       await s.ok('PUT', `/recycle-bin/document/${item}/restore`, { target: null })
-      const done = await way.run(['revert', change?.id as string, '--yes'])
-      expect(done.code, done.err).toBe(0)
+      await undoneByCommand(way.run, change?.id as string)
       expect((await s.standing())[below]).toMatchObject({ name: 'Below', served: null })
     })
   })

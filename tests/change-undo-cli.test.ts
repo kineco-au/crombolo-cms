@@ -97,12 +97,12 @@ async function dutchUndone(run: (...args: string[]) => Run | Promise<Run>, chang
   const refused = await run('changes', 'publish', done.undoWorkspace as string, '--yes')
   expect(refused.code, refused.out).not.toBe(0)
   expect(`${refused.out}${refused.err}`).toContain('language-values-dropped:nl-NL')
-  const lossy = ['language-values-dropped', 'language-removed']
+  const lossy = ['language-values-dropped', 'language-removed', 'dictionary-item-removed']
   const published = await run(
     ...['changes', 'publish', done.undoWorkspace as string, '--yes'],
     ...lossy.flatMap((kind) => ['--accept-lossy', kind]),
   )
-  expect(published.code, published.err).toBe(0)
+  expect(published.code, `${published.out}${published.err}`).toBe(0)
 }
 
 const isoCodes = async (h: Harness) =>

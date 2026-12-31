@@ -12,6 +12,7 @@ import { NodeRepository, UserGroupRepository } from '@crombolo/data'
 import { createContentEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { countingQueries } from './support/query-count.ts'
 import { remoteAs } from './support/remote-as.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
@@ -294,6 +295,7 @@ describe(`a page with one below that isn’t theirs to delete (${dialectUnderTes
     await lacking([])
     const undone = await undo()
     expect(undone.status, undone.text).toBe(200)
+    await publishedAsMade(s.h, (JSON.parse(undone.text) as { change: { key: string } }).change.key)
     expect(await inBin(last)).toBe(true)
   })
 

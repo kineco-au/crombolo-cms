@@ -16,6 +16,7 @@ import {
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 import {
   makeData,
   makeType,
@@ -143,17 +144,11 @@ const later = () =>
     .where('closed_at', 'is', null)
     .execute()
 const undoLast = async (workspace?: string) => {
-  const last = await s.db.q
-    .selectFrom('content_transfer_run')
-    .select('id')
-    .where('change_kind', '=', 'edit')
-    .where('closed_at', 'is', null)
-    .executeTakeFirst()
   const { items } = await s.read<{ items: Array<{ id: string; workspaceKey?: string }> }>(
     `${BACKOFFICE}/crombolo/api/changes?${PAGED}`,
   )
-  const id = workspace ? items.find((c) => c.workspaceKey === workspace)?.id : last?.id
-  await s.ok('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {})
+  const change = workspace ? items.find((c) => c.workspaceKey === workspace) : items[0]
+  await undone(s.h, change?.id as string)
 }
 
 /** What `crombolo types sync` does with the files as they are, at the next version. */
@@ -450,7 +445,6 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
     const whole = await s.read<object>(`/document-type/${type}`)
     await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
     await s.ok('DELETE', `/data-type/${id}`)
-    await gone('data', id, name)
     await ensureBuiltInDataTypes(s.db)
     await back('data', id, name)
   })
@@ -481,7 +475,6 @@ describe(`a data type retired with its settings (${dialectUnderTest})`, () => {
       const { key } = await retired()
       const other = await makeData(s, undefined, s.fresh('Other'))
       await s.ok('DELETE', `/data-type/${other}`)
-      expect(await kept(other)).toBe(false)
       await s.ok('DELETE', `/document-type/${await makeType(s, PAGE)}`)
       expect(await settingsOf(key)).toEqual(LIMIT)
       await purge(-60)

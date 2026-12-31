@@ -414,7 +414,7 @@ describe(`story 549: a change carries rows to another site (${dialectUnderTest})
     const there = handleOn(await target.rows())
     expect(await there.selectFrom('species').selectAll().orderBy('id').execute()).toEqual([])
     await there.insertInto('species').values({ id: 9, name: 'Heron' }).execute()
-    const applied = await sent(target, bundle)
+    const applied = await sent(target, bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     const rows = await there.selectFrom('species').selectAll().orderBy('id').execute()
     expect(rows.map((r) => [r.id, r.name, r.rare])).toEqual([

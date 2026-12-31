@@ -294,7 +294,11 @@ describe('applying a site package in production', () => {
     const db = h.server.db
 
     const unsigned = await sitePackageAt(h, outputDir('unsigned-'))
-    const refused = await installBundleContent(db, config, { bundle: unsigned, backupTaken: true })
+    const refused = await installBundleContent(db, config, {
+      bundle: unsigned,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(refused.runId).toBeUndefined()
     expect(refused.problems.join()).toContain('not signed')
 
@@ -308,10 +312,14 @@ describe('applying a site package in production', () => {
     writeFileSync(join(tampered, 'styles', 'site.css'), 'body { background: red }\n')
     // The payload's own integrity fails first; either way, nothing is applied.
     await expect(
-      installBundleContent(db, config, { bundle: tampered, backupTaken: true }),
+      installBundleContent(db, config, { bundle: tampered, backupTaken: true, firstContent: true }),
     ).rejects.toThrow('damaged')
 
-    const applied = await installBundleContent(db, config, { bundle: signed, backupTaken: true })
+    const applied = await installBundleContent(db, config, {
+      bundle: signed,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(applied.problems).toEqual([])
     expect(applied.runId).toBeDefined()
     const run = await new TransferRunRepository(db).byId(applied.runId as string)
@@ -346,13 +354,18 @@ describe('a site package the host vouches for (story 319)', () => {
     const unvouched = await installBundleContent(db, config, {
       bundle: await sitePackageAt(h, outputDir('host-unvouched-')),
       backupTaken: true,
+      firstContent: true,
     })
     expect(unvouched.problems.join()).toContain('not signed')
 
     const applied = await installBundleContent(
       db,
       config,
-      { bundle: await sitePackageAt(h, outputDir('host-2-')), backupTaken: true },
+      {
+        bundle: await sitePackageAt(h, outputDir('host-2-')),
+        backupTaken: true,
+        firstContent: true,
+      },
       host,
     )
     expect(applied.problems).toEqual([])
@@ -373,7 +386,7 @@ describe('a site package the host vouches for (story 319)', () => {
     const refused = await installBundleContent(
       db,
       config,
-      { bundle: older, backupTaken: true },
+      { bundle: older, backupTaken: true, firstContent: true },
       host,
     )
     expect(refused.runId).toBeUndefined()
@@ -382,7 +395,7 @@ describe('a site package the host vouches for (story 319)', () => {
     const rolledBack = await installBundleContent(
       db,
       config,
-      { bundle: older, backupTaken: true, allowDowngrade: true },
+      { bundle: older, backupTaken: true, firstContent: true, allowDowngrade: true },
       host,
     )
     expect(rolledBack.problems).toEqual([])

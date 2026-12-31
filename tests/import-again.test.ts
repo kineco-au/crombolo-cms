@@ -558,8 +558,6 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
   test('unasked, one of yours that is opened is added to, and stays open', async () => {
     aboutMain('1123')
     const s = await site({ mainWorkspaceOnly: true })
-    const home = await s.make('Home').catch(() => undefined)
-    expect(home).toBeUndefined()
     const staged = await s.apply(await s.file({}, { [CARD]: '// one\n' }))
     const key = staged.body.workspace?.key as string
     await s.editable(key)

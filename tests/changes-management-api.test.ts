@@ -295,7 +295,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     expect(await target.title(HOME)).toBe('Welcome')
     await new WorkspaceRepository(target.h.server.db).discard(held?.id as number)
 
-    const applied = await target.put(token, bundle)
+    const applied = await target.put(token, bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 30_000)
@@ -398,7 +398,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     const noCode = await target.put(token, withCode, '?check=true')
     expect(noCode.status).toBe(403)
     expect(((await noCode.json()) as { detail: string }).detail).toContain('Install code')
-    const applied = await target.put(token, bundle)
+    const applied = await target.put(token, bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 30_000)
@@ -464,7 +464,7 @@ describe(`a change through the Management API (${dialectUnderTest})`, () => {
     }
     expect((await target.put(await exchanged(AUDIENCE), bundle, '?check=true')).status).toBe(403)
     expect((await exchange([AUDIENCE, APPLY_AUDIENCE])).status).toBe(400)
-    const applied = await target.put(await exchanged(APPLY_AUDIENCE), bundle)
+    const applied = await target.put(await exchanged(APPLY_AUDIENCE), bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 30_000)
@@ -944,7 +944,7 @@ export const writer = userGroup({
     const body = (await refused.json()) as { conflicts: Array<{ says: string }> }
     expect(body.conflicts[0]?.says).toContain("this site's user groups are defined outside it")
 
-    const applied = await target.put(token, bundle)
+    const applied = await target.put(token, bundle, '?publish=true')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(await target.title(HOME)).toBe('Spring sale')
   }, 90_000)
@@ -1033,7 +1033,7 @@ describe(`applying a change asks what merging it asks (${dialectUnderTest}, stor
     open.push(writer)
     const token = await writer.bearer()
     for (const path of [CHANGES, `${REMOTE_API_PATH}/environments/production/changes`]) {
-      const refused = await target.bearer(token, path, {
+      const refused = await target.bearer(token, `${path}?publish=true`, {
         method: 'PUT',
         body: bundle.bytes as Uint8Array<ArrayBuffer>,
         headers: { 'crombolo-sha256': bundle.sha, 'content-type': 'application/gzip' },
@@ -1101,11 +1101,15 @@ describe(`applying a change asks what merging it asks (${dialectUnderTest}, stor
       return ((await exchanged.json()) as { access_token: string }).access_token
     }
     const apply = async () =>
-      target.bearer(await ciToken(), `${REMOTE_API_PATH}/environments/production/changes`, {
-        method: 'PUT',
-        body: bundle.bytes as Uint8Array<ArrayBuffer>,
-        headers: { 'crombolo-sha256': bundle.sha, 'content-type': 'application/gzip' },
-      })
+      target.bearer(
+        await ciToken(),
+        `${REMOTE_API_PATH}/environments/production/changes?publish=true`,
+        {
+          method: 'PUT',
+          body: bundle.bytes as Uint8Array<ArrayBuffer>,
+          headers: { 'crombolo-sha256': bundle.sha, 'content-type': 'application/gzip' },
+        },
+      )
     const refused = await apply()
     expect(refused.status).toBe(409)
     expect((await refusalsOf(refused)).join('\n')).toContain('Home')

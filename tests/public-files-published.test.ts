@@ -27,6 +27,7 @@ import { type DeployingSite, deployingSite, sha256 } from './support/deploying-s
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { stoppable } from './support/stops.ts'
+import { undo, undone } from './support/undone.ts'
 
 setDefaultTimeout(300_000)
 
@@ -194,7 +195,7 @@ describe(`any server takes one, publishes it and undoes it (${dialectUnderTest})
       expect(await served(h, '/files/new.png')).toEqual([...SECOND])
       expect(await served(h, '/images/logo.png')).toEqual([...SECOND])
     }
-    await ok(await three.post(`${API}/changes/${changeId}/revert`, {}))
+    await undone(three, changeId)
     for (const h of servers) {
       expect(await served(h, '/files/new.png')).toBe(404)
       expect(await served(h, '/images/logo.png')).toEqual([...FIRST])
@@ -238,14 +239,23 @@ for (const beside of [false, true])
       expect(await left()).toEqual(BEFORE)
       expect(await after('publish:file-renamed', publish), s.answered()).toBe(true)
       expect(await left()).toEqual(AFTER)
-      const change = await s.started(async (h) => {
-        const { items } = await h.json<{ items: Array<{ id: string }> }>(`${API}/changes`)
-        return items[0]?.id
+      const asked = await s.started(async (h) => {
+        const listed = async (query = '') =>
+          (
+            await h.json<{ items: Array<{ id: string; workspaceKey?: string }> }>(
+              `${API}/changes${query}`,
+            )
+          ).items[0]
+        // Asked of each server there is: one undo for them all.
+        return (
+          (await listed('?state=open'))?.workspaceKey ??
+          (await undo(h, String((await listed())?.id))).change?.key
+        )
       })
-      const undo = `${API}/changes/${change}/revert`
-      expect(await after('publish:all-written', undo), s.answered()).toBe(true)
+      const undoing = `${API}/workspaces/${asked}/publish`
+      expect(await after('publish:all-written', undoing), s.answered()).toBe(true)
       expect(await left()).toEqual(AFTER)
-      expect(await after('publish:to-place', undo), s.answered()).toBe(true)
+      expect(await after('publish:to-place', undoing), s.answered()).toBe(true)
       expect(await left()).toEqual(BEFORE)
     })
 

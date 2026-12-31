@@ -27,6 +27,7 @@ import {
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { importPublished } from './support/import-published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PASSPHRASE = 'tangerine-lighthouse-quietly-917'
@@ -379,7 +380,7 @@ describe('an import read once (story 819)', () => {
     expect(existsSync(join(root, 'media', ...made.mediaKey.split('/')))).toBe(false)
 
     writeFileSync(read.blobs.get(made.mediaKey) as string, whole)
-    const done = await installBundleContent(db, config, { ...input, read }, { vouchedBy: 'site' })
+    const done = await importPublished(h, { ...input, read }, { vouchedBy: 'site' })
     expect(done.problems).toEqual([])
     expect(await heldIn(h, root, made.home, made.mediaKey)).toEqual({
       roots: ['Home'],

@@ -17,6 +17,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const API = `${BACKOFFICE}/crombolo/api`
 
@@ -552,7 +553,7 @@ describe(`a type's changes in a folder (${dialectUnderTest})`, () => {
       expect((await s.publish(work)).status).toBe(200)
       expect(existsSync(s.at(`components/content-types/${name}/offer.type.ts`))).toBe(true)
       const { items } = await s.h.json<{ items: Array<{ id: string | number }> }>(`${API}/changes`)
-      await s.done(200, 'POST', `${API}/changes/${items[0]?.id}/revert`, {})
+      await undone(s.h, String(items[0]?.id))
       expect(existsSync(s.at(`components/content-types/${name}/offer.type.ts`))).toBe(false)
       expect(await s.typeKey('news')).toBeDefined()
       expect((await s.types('member').byAlias('customer'))?.alias).toBe('customer')

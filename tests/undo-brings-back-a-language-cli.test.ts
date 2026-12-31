@@ -4,6 +4,7 @@ import { DocumentRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { pagesInMain } from './support/in-main.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { folder, hosted, type Way } from './support/workspace-ways.ts'
 
 const S = "from '@crombolo/crombolo/schema'"
@@ -56,8 +57,7 @@ for (const [where, start] of [
       const change = items[0]?.id as string
       const would = await way.run(['revert', change])
       expect(would.out + would.err).toContain('live again in Danish')
-      const done = await way.run(['revert', change, '--yes'])
-      expect(done.code, done.err).toBe(0)
+      await undoneByCommand(way.run, change)
       expect(await served()).toEqual(['da-DK', 'en-US'])
     })
   })

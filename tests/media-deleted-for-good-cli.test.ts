@@ -7,6 +7,7 @@ import { NodeRepository } from '@crombolo/data'
 import { encodePng } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(300_000)
 
@@ -53,7 +54,7 @@ for (const [where, place] of [
     expect(await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))).toEqual([])
     expect([await trashed(front), await trashed(back)]).toEqual([undefined, undefined])
     for (const change of undone.reverse())
-      expect((await ok('revert', change, '--yes')).reverted).toBe(true)
+      await undoneByCommand((args) => at.run('admin', ...args), change)
     expect([await trashed(front), await trashed(back)]).toEqual([false, false])
 
     const [gone] = [await deleted(front), await deleted(back)]

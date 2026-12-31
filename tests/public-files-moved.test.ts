@@ -28,6 +28,7 @@ import {
   signInAsGroup,
 } from './support/harness.ts'
 import { untar } from './support/tar.ts'
+import { undone } from './support/undone.ts'
 
 setDefaultTimeout(120_000)
 
@@ -243,7 +244,7 @@ describe(`public files moved with their change (${dialectUnderTest})`, () => {
     expect(bytesAt(site, LOGO)).toEqual(SECOND)
     expect(bytesAt(site, NEW)).toEqual(THIRD)
     expect(bytesAt(site, OLD)).toBeUndefined()
-    await site.ok(await site.send('POST', `${API}/changes/${JSON.parse(says).changeId}/revert`, {}))
+    await undone(site.h, JSON.parse(says).changeId)
     expect(bytesAt(site, LOGO)).toEqual(FIRST)
     expect(bytesAt(site, NEW)).toBeUndefined()
     expect(bytesAt(site, OLD)).toEqual(FIRST)
@@ -253,7 +254,7 @@ describe(`public files moved with their change (${dialectUnderTest})`, () => {
     const site = await begun()
     await site.ok(await send(site.h, SECOND))
     await site.ok(await send(site.h, THIRD))
-    const applied = await change(site.h, there.recorded, 'accept=file-removed')
+    const applied = await change(site.h, there.recorded, 'publish=true&accept=file-removed')
     expect(applied.status, await applied.clone().text()).toBe(200)
     expect(bytesAt(site, LOGO)).toEqual(SECOND)
     expect(bytesAt(site, NEW)).toEqual(THIRD)
@@ -278,7 +279,7 @@ describe(`public files moved with their change (${dialectUnderTest})`, () => {
     const early = await change(site.h, code.alone)
     expect(early.status).toBe(409)
     expect(await said(early)).toMatchObject({ code: 'files-missing', items: [`site/${KEPT}`] })
-    await site.ok(await change(site.h, code.whole, 'accept=file-added'))
+    await site.ok(await change(site.h, code.whole, 'publish=true&accept=file-added'))
     expect(new Uint8Array(readFileSync(join(site.root, KEPT)))).toEqual(SECOND)
     expect(await lacking(site.h, publicFilesOf(packedChange(code.alone)))).toEqual([])
   })

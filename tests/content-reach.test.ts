@@ -9,7 +9,7 @@ import { ObjectTypes } from '@crombolo/core'
 import { FolderRepository, NodeRepository, WorkspaceRepository } from '@crombolo/data'
 import { CommandRefusal, siteMediaOperations } from '@crombolo/server'
 import * as commands from '@crombolo/server/content-commands'
-import { askedOf, contentSite, someone } from './support/content-site.ts'
+import { askedOf, contentSite, madeBy, someone } from './support/content-site.ts'
 
 setDefaultTimeout(120_000)
 
@@ -20,8 +20,8 @@ beforeEach(async () => {
 afterEach(() => site.close())
 
 const as = (person?: Principal, workspace?: string) => askedOf(site, person, workspace)
-const page = async (path: string, sets: Array<[string, string]> = []) =>
-  (await commands.newContent(as(), { path, type: 'contentPage', sets })).key
+const make = (path: string, type = 'contentPage', sets: Array<[string, string]> = []) =>
+  madeBy(site, async (asked) => (await commands.newContent(asked, { path, type, sets })).key)
 const at = (...keys: string[]) => ({ root: false, keys })
 
 async function refused(work: Promise<unknown>): Promise<CommandRefusal> {
@@ -34,21 +34,24 @@ async function refused(work: Promise<unknown>): Promise<CommandRefusal> {
 }
 
 /** Home with News, where the person starts, and Secret, with a page in each. */
-async function pages() {
-  const home = await page('/Home')
-  const news = await page('/Home/News')
-  const story = await page('/Home/News/Story')
-  const secret = await page('/Home/Secret')
-  const plans = await page('/Home/Secret/Plans')
-  return { home, news, story, secret, plans }
-}
+const pages = () =>
+  madeBy(site, async (asked) => {
+    const page = async (path: string) =>
+      (await commands.newContent(asked, { path, type: 'contentPage', sets: [] })).key
+    const home = await page('/Home')
+    const news = await page('/Home/News')
+    const story = await page('/Home/News/Story')
+    const secret = await page('/Home/Secret')
+    const plans = await page('/Home/Secret/Plans')
+    return { home, news, story, secret, plans }
+  })
 
 describe('start folders', () => {
   test('what is outside them is not found, by path or key, and never named', async () => {
     const { news, plans, secret } = await pages()
     const them = someone({ start: { document: at(news) } })
     const update = (ref: string) =>
-      commands.updateContent(as(them), { ref, sets: [['title', 'x']], dryRun: true })
+      commands.updateContent(as(them, 'Theirs'), { ref, sets: [['title', 'x']], dryRun: true })
     expect((await update('/Home/News/Story')).path).toBe('/Home/News/Story')
 
     const gone = await refused(update('/Home/Nowhere'))
@@ -71,7 +74,7 @@ describe('start folders', () => {
 
   test('holds for each operation that names a page', async () => {
     const { news, story } = await pages()
-    const them = as(someone({ start: { document: at(news) } }))
+    const them = as(someone({ start: { document: at(news) } }), 'Theirs')
     const out = '/Home/Secret/Plans'
     const block = { page: out, property: 'blocks' }
     // Started one at a time: one refused before it is waited for is an error of nobody's.
@@ -140,7 +143,7 @@ describe('start folders', () => {
 
   test('a value names only what they may open', async () => {
     const { news, plans } = await pages()
-    const them = as(someone({ start: { document: at(news) } }))
+    const them = as(someone({ start: { document: at(news) } }), 'Theirs')
     const link = (to: string) =>
       commands.updateContent(them, { ref: news, sets: [['related', to]], dryRun: true })
     await link('/Home/News/Story')
@@ -160,14 +163,17 @@ describe('start folders', () => {
     }
     const ours = await folder('Ours')
     await folder('Theirs')
-    const make = (path: string, type: string, sets: Array<[string, string]>) =>
-      commands.newContent(as(), { path, type, sets })
     await make('library:/Theirs/Quote', 'highlight', [['heading', 'x']])
     await make('library:/Theirs/Main', 'menu', [['alias', 'main']])
     await make('library:/Ours/Foot', 'menu', [['alias', 'foot']])
-    const home = await page('/Home')
-    await commands.addMenuItem(as(), { menu: 'foot', link: '/Home', place: {} })
-    const them = as(someone({ start: { element: at(ours), document: at(crypto.randomUUID()) } }))
+    const home = await make('/Home')
+    await madeBy(site, (asked) =>
+      commands.addMenuItem(asked, { menu: 'foot', link: '/Home', place: {} }),
+    )
+    const them = as(
+      someone({ start: { element: at(ours), document: at(crypto.randomUUID()) } }),
+      'Theirs',
+    )
     for (const ref of ['library:/Theirs/Quote', 'library:/Theirs'])
       expect(
         (await refused(commands.updateContent(them, { ref, sets: [], name: 'x', dryRun: true })))
@@ -190,7 +196,7 @@ describe('start folders', () => {
 
   test('the recycle bin is for who starts at the top, each kind by its section', async () => {
     const { news, secret } = await pages()
-    await commands.deleteContent(as(), { refs: [secret], dryRun: false })
+    await madeBy(site, (asked) => commands.deleteContent(asked, { refs: [secret], dryRun: false }))
     const plan = (person: Principal, kinds: Array<'content' | 'media'>) =>
       commands.planEmptyBin(as(person), { kinds })
     const words = 'You may not delete pages for good.'
@@ -222,7 +228,7 @@ describe('start folders', () => {
 describe('the section each works in', () => {
   test('blocks, sorting and blueprints need Pages', async () => {
     await pages()
-    const them = as(someone({ sections: ['site'] }))
+    const them = as(someone({ sections: ['site'] }), 'Theirs')
     const block = { page: '/Home', property: 'blocks' }
     for (const work of [
       () => commands.sortContent(them, { parent: '/Home', children: ['News'], dryRun: false }),
@@ -242,7 +248,10 @@ describe('the section each works in', () => {
 
 describe('a workspace that is still to be opened', () => {
   const open = async () =>
-    (await new WorkspaceRepository(site.h.server.db).all()).map((w) => w.name).sort()
+    (await new WorkspaceRepository(site.h.server.db).all())
+      .filter((w) => w.state === 'open')
+      .map((w) => w.name)
+      .sort()
 
   test('is opened by a change that passes its checks, and by no other', async () => {
     await pages()
@@ -317,45 +326,46 @@ describe('a workspace that is still to be opened', () => {
 })
 
 describe('what is said to be done, is', () => {
-  test('a dry run of publishing a Library element publishes nothing', async () => {
-    await commands.newContent(as(), { path: 'library:/Hi', type: 'highlight', sets: [] })
-    const ask = (publishing: boolean, dryRun: boolean) =>
-      commands.publishContent(as(), {
+  test('a dry run of taking a Library element down takes nothing down', async () => {
+    await make('library:/Hi', 'highlight')
+    const down = (dryRun: boolean) =>
+      commands.publishContent(as(undefined, 'Spring'), {
         ref: 'library:/Hi',
-        publishing,
+        publishing: false,
         descendants: false,
         cultures: [],
         dryRun,
       })
-    const state = () =>
-      commands.withLibrary(as(), async (at) => {
-        const found = await commands.findElement(at, 'library:/Hi')
-        return found.doc.variants[0]?.state
-      })
-    await ask(true, true)
-    expect(await state()).toBe('Draft')
-    await ask(true, false)
-    await ask(false, true)
-    expect(await state()).toBe('Published')
+    const waiting = async () =>
+      (await new WorkspaceRepository(site.h.server.db).all()).some((w) => w.name === 'Spring')
+    await down(true)
+    expect(await waiting()).toBe(false)
+    await down(false)
+    expect(await waiting()).toBe(true)
   })
 
   test('a media item the bin may not delete is not said to be deleted', async () => {
     const { db, config } = site.h.server
     const media = await siteMediaOperations(db, config)
-    const folders = ['One', 'Two']
-    const keys: string[] = []
-    for (const name of folders) {
-      const made = await media.create(as().actor(), {
-        key: crypto.randomUUID(),
-        contentTypeKey: 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d',
-        parentKey: null,
-        values: [],
-        variants: [{ culture: null, segment: null, name }],
-      } as never)
-      if (!made.ok) throw new Error(made.reason)
-      keys.push((made as unknown as { key: string }).key)
-    }
-    await commands.deleteMedia(as(), { refs: keys, dryRun: false })
+    const keys = await madeBy(site, (asked, workspace) =>
+      asked.withSite(async (open) => {
+        const there = await open.media(await open.openWorkspace(workspace))
+        const keys: string[] = []
+        for (const name of ['One', 'Two']) {
+          const made = await there.create(asked.actor(), {
+            key: crypto.randomUUID(),
+            contentTypeKey: 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d',
+            parentKey: null,
+            values: [],
+            variants: [{ culture: null, segment: null, name }],
+          } as never)
+          if (!made.ok) throw new Error(made.reason)
+          keys.push((made as unknown as { key: string }).key)
+        }
+        return keys
+      }),
+    )
+    await madeBy(site, (asked) => commands.deleteMedia(asked, { refs: keys, dryRun: false }))
     const asked = as()
     const withRefusal: typeof asked = {
       ...asked,

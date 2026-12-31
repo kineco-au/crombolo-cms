@@ -6,7 +6,6 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Principal } from '@crombolo/api-management'
-import { operatorActor } from '@crombolo/content'
 import {
   changeMember,
   clearPageAccess,
@@ -25,6 +24,7 @@ import {
   siteDocumentOperations,
   siteMemberPorts,
 } from '@crombolo/server'
+import { codeAs } from './support/code-actor.ts'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -254,7 +254,7 @@ describe("a page's access", () => {
     const { site: made, ports } = await site()
     const db = made.h.server.db
     const operations = (await siteDocumentOperations(db, made.h.server.config)).operations
-    const actor = operatorActor('the command line')
+    const actor = codeAs('the site')
     const home = await createPage(made, 'Home')
     const members = await createPage(made, 'Members', home)
     const inside = await createPage(made, 'Inside', members)
@@ -316,7 +316,7 @@ describe("a page's access", () => {
     const { site: made, ports } = await site()
     const db = made.h.server.db
     const operations = (await siteDocumentOperations(db, made.h.server.config)).operations
-    const actor = operatorActor('the command line')
+    const actor = codeAs('the site')
     const page = await createPage(made, 'Members')
     const signIn = await createPage(made, 'Sign in')
     await newGroup(ports, 'Subscribers')

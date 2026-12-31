@@ -18,6 +18,7 @@ import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { RemoteError } from '../packages/cli/src/remote/client.ts'
 import { commandBesideLive, commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 let root: string
 const siteA = () => join(root, 'a')
@@ -289,8 +290,7 @@ describe('workspaces from the command line', () => {
     const { items } = json<{ items: Array<{ id: string; kind: string }> }>(siteA(), 'changes')
     const merge = items.find((c) => c.kind === 'published-workspace') as { id: string }
     expect(merge).toBeDefined()
-    const reverted = json<{ reverted: boolean }>(siteA(), 'revert', merge.id, '--yes')
-    expect(reverted.reverted).toBe(true)
+    await undoneByCommand((args) => cli(siteA(), [...args]), merge.id)
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
   }, 120_000)
 
@@ -371,7 +371,15 @@ describe('workspaces from the command line', () => {
     ok(siteB(), 'workspace', 'publish', pushed.workspace, '--yes')
     expect(await titleIn(siteB(), HOME())).toBe('Summer')
 
-    const pulled = json<{ applied: string[] }>(siteA(), 'workspace', 'pull', '--from', 'b', '--yes')
+    const pulled = json<{ applied: string[] }>(
+      siteA(),
+      'workspace',
+      'pull',
+      '--from',
+      'b',
+      '--publish',
+      '--yes',
+    )
     expect(pulled.applied.length).toBeGreaterThan(0)
   }, 180_000)
 

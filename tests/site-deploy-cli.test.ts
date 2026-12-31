@@ -19,6 +19,7 @@ import { commandBeside } from './support/command.ts'
 import { signInAsGroup } from './support/harness.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const HOME = (title: string) => `import { page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../components/content-types/contentPage.type.ts'
@@ -130,9 +131,7 @@ describe('site deploy (story 1120)', () => {
     expect(readFileSync(config, 'utf8')).toContain('Deployed')
     const items = await new ChangeRepository(site.db).itemsOf(change as string)
     expect(items.map((item) => item.path)).toContain('site/crombolo.config.ts')
-    const undone = await run(site.token, ['revert', change as string, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
-    expect(undone.out).toContain('Its code takes effect once the site restarts.')
+    await undoneByCommand((args) => run(site.token, [...args]), change as string, ['file-removed'])
     expect(existsSync(config)).toBe(false)
     git('rm', '--quiet', 'crombolo.config.ts', 'package.json', 'bun.lock')
     commit('From CI')
@@ -244,8 +243,7 @@ describe('site deploy (story 1120)', () => {
     expect(ran.code, ran.out + ran.err).toBe(0)
     const { change } = JSON.parse(ran.out) as Deployed
     expect(await live()).toBe('By hand')
-    const undone = await run(site.token, ['revert', change as string, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
+    await undoneByCommand((args) => run(site.token, [...args]), change as string, ['file-removed'])
     expect(await live()).toBe('From CI')
   }, 60_000)
 
