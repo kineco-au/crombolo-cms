@@ -309,7 +309,7 @@ describe('creating a site, end to end through the CLI', () => {
   test('a plain init boots and serves its welcome page, and a second boot imports nothing', async () => {
     const manifest = json('basic', 'package.json')
     const start = (manifest.scripts as Record<string, string>).start as string
-    expect(start).toBe('crombolo start --bundle . --publish')
+    expect(start).toBe('crombolo start --bundle .')
 
     // Exactly what the scaffolded script would run.
     const first = await serve('basic', ...start.split(' ').slice(2))
@@ -456,7 +456,6 @@ describe('creating a site, end to end through the CLI', () => {
     expect(created.out).toContain('added    the content type "Note"')
     expect(created.out).not.toContain('.type.ts')
     expect(created.out).toContain('components/content-types/note.tsx')
-    expect(created.out).toContain('schema   applied')
     expect(existsSync(join(siteDir('scaffold'), 'components', 'content-types', 'note.tsx'))).toBe(
       true,
     )
@@ -474,7 +473,6 @@ describe('creating a site, end to end through the CLI', () => {
     )
     expect(added.code, added.out).toBe(0)
     expect(added.out).toContain('in the tab "Content"')
-    expect(added.out).toContain('schema   applied')
 
     // The file it wrote is one the static check accepts, which is the gate a
     // pull request runs, and the type's file, which types its view, has the property.

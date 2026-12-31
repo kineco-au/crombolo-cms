@@ -298,7 +298,7 @@ describe('content transfer, end to end through the CLI', () => {
   test('is idempotent: a second import changes nothing', async () => {
     const result = await cli('target', 'site', 'apply', bundle())
     expect(result.code, result.out).toBe(0)
-    expect(result.out).toContain('0 created, 0 updated, 3 unchanged')
+    expect(result.out).toContain('Nothing to import: this site has it already.')
   })
 
   test('keeps an edit made at the destination while the bundle has not changed it', async () => {
@@ -370,29 +370,25 @@ describe('content transfer, end to end through the CLI', () => {
     }
   })
 
-  test('lists the runs it has applied', async () => {
-    const result = await cli('target', 'site', 'runs')
-    expect(result.code, result.out).toBe(0)
-    expect(result.out.split('\n').filter((line) => line.includes('import')).length).toBeGreaterThan(
-      1,
-    )
+  /** The changes published there, newest first. */
+  const published = async () => {
+    const listed = await typed('target', 'changes', '-o', 'json')
+    expect(listed.code, listed.out).toBe(0)
+    const { items } = JSON.parse(listed.out) as { items: Array<{ id: string; kind: string }> }
+    return items
+  }
+
+  test('each import published is one of the changes', async () => {
+    expect((await published()).length).toBeGreaterThan(1)
   })
 
-  test('reverts the last run, putting the live site back', async () => {
-    const runs = await cli('target', 'site', 'runs', '--limit', '1')
-    const runId = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/.exec(
-      runs.out,
-    )?.[0] as string
-    expect(runId).toBeDefined()
-
-    const reverted = await cli('target', 'site', 'revert', runId, '--resolve-all', 'discard')
-    expect(reverted.code, reverted.out).toBe(0)
-    expect(reverted.out).toContain('would put it back again')
-    // Reverting the same run twice is refused rather than repeated.
-    const again = await cli('target', 'site', 'revert', runId)
-    expect(again.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(again.out).toContain('is reverted, so there is nothing to put back')
-    expect(again.out).toContain('Nothing was changed')
+  test('undoes the last of them, putting the live site back', async () => {
+    const [last] = await published()
+    const undone = await cli('target', 'revert', last?.id as string, '--yes')
+    expect(undone.code, undone.out).toBe(0)
+    expect((await read('target', keys[1] as string)).draft).toBe('Edited at the destination')
+    const again = await cli('target', 'revert', last?.id as string, '--yes')
+    expect(again.code, again.out).toBe(ERROR_KINDS.refused.exitCode)
   })
 
   test('a bundle whose node file is missing is refused as incomplete', async () => {
@@ -471,7 +467,6 @@ describe('content transfer, end to end through the CLI', () => {
 
     const imported = await cli('target', 'site', 'apply', out)
     expect(imported.code, imported.out).toBe(0)
-    expect(imported.out).toContain('1 media file(s) placed')
 
     const after = await seed('target', 'blob', media.blob)
     const placed = JSON.parse(after.out.trim().split('\n').at(-1) as string)
@@ -501,13 +496,13 @@ describe('content transfer, end to end through the CLI', () => {
     expect(existsSync(join(out, 'media'))).toBe(false)
 
     const checked = await cli('target', 'site', 'apply', '--dry-run', out)
-    // A person has to decide: the metadata can land without the file, but
-    // nobody should find that out from a broken image.
+    // The metadata can go into a change without the file, but nobody should
+    // find that out from a broken image once it is published.
+    expect(checked.code, checked.out).toBe(0)
     expect(checked.out).toContain('is not in this environment')
-    expect(checked.code).toBe(OUTCOMES.blocked.code)
-
-    const allowed = await cli('target', 'site', 'apply', '--dry-run', out, '--allow-missing-blobs')
-    expect(allowed.code, allowed.out).toBe(0)
+    const staged = await typed('target', 'site', 'apply', out)
+    expect(staged.code, staged.out).toBe(0)
+    expect(staged.out).toContain('is not in this environment')
   }, 60_000)
 
   test('content stays out unless asked for, is sealed when it is, and opens only with the passphrase', async () => {
@@ -587,7 +582,7 @@ describe('content transfer, end to end through the CLI', () => {
     // the state a draft import leaves behind.
     const down = await cli('target', 'content', 'unpublish', root as string, '--descendants')
     expect(down.code, down.out).toBe(0)
-    expect(down.out).toContain('3 page(s) unpublished')
+    expect(down.out).toContain('taken down  Campaigns')
     expect((await read('target', offerA as string)).published).toBe(false)
 
     // A child on its own is refused: its parent is not published, and nothing
@@ -620,12 +615,12 @@ describe('content transfer, end to end through the CLI', () => {
       typed('target', 'workspace', 'publish', 'Down', '--at', when, '--yes')
     const bad = await at('soon')
     expect(bad.code, bad.out).toBe(ERROR_KINDS.usage.exitCode)
-    expect(bad.out).toContain('not a date')
+    expect(bad.out).toContain('Give --at as an ISO date and time')
 
     // A real one is recorded as a schedule rather than published now.
     const scheduled = await at('2099-01-01T09:00')
     expect(scheduled.code, scheduled.out).toBe(0)
-    expect(scheduled.out).toContain('scheduled')
+    expect(scheduled.out).toMatch(/goes live 20\d\d-/)
     expect((await read('target', root as string)).published).toBe(true)
   }, 60_000)
 

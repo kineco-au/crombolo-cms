@@ -18,6 +18,9 @@ const LEFT_OUT =
 /** A sentence of a guide whose new words the maintainer has still to approve. */
 const TO_REWORD = 'Rolling back makes a draft and publishes nothing unless you say'
 
+/** A line of a command to publish, by itself or at the end of a page's code. */
+const TYPED_PUBLISH = /^[ \t]*(bunx )?crombolo (workspace|changes) publish [^`<\n]*(?=<\/code>|$)/gm
+
 const files = Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: ROOT })
   .stdout.toString()
   .split('\0')
@@ -58,5 +61,16 @@ describe('what tells somebody what to type', () => {
       )
     expect(checked).toBeGreaterThan(100)
     expect(without).toEqual([])
+  })
+
+  // Without it the command only says what it would do.
+  test('publishes with --yes in a guide', () => {
+    const publishes = files
+      .filter((file) => file.endsWith('.md') || file.includes('/getting-started/'))
+      .flatMap((file) =>
+        [...textOf(file).matchAll(TYPED_PUBLISH)].map(([typed]) => `${file}: ${typed.trim()}`),
+      )
+    expect(publishes.length).toBeGreaterThan(50)
+    expect(publishes.filter((line) => !/--(yes|dry-run)\b/.test(line))).toEqual([])
   })
 })

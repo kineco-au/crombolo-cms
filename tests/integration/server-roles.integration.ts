@@ -342,7 +342,7 @@ describe('a split deployment, as separate processes', () => {
     expect(kept.code, kept.out).toBe(0)
     const scheduled = await cli('api', 'workspace', 'publish', 'Home again', '--at', at, '--yes')
     expect(scheduled.code, scheduled.out).toBe(0)
-    expect(scheduled.out).toContain('scheduled')
+    expect(scheduled.out).toMatch(/goes live 20\d\d-/)
     // Recorded, not published: nothing is live before its time.
     expect(await everyWebNode(404)).toBe(true)
 

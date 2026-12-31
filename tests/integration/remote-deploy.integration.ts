@@ -461,6 +461,7 @@ describe('a template edited locally and deployed to a remote', () => {
       RemotePermissions.Push,
       RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
+      RemotePermissions.ApplyChanges,
     ])
     const live = await serve('live-deploy', remoteSettings(false))
     const identity = identityFor(live)
@@ -525,6 +526,7 @@ describe('media in two languages deployed to a remote', () => {
       RemotePermissions.Push,
       RemotePermissions.ApplyTypes,
       RemotePermissions.InstallCode,
+      RemotePermissions.ApplyChanges,
     ])
     const live = await serve('live-guides', remoteSettings(false))
     const identity = identityFor(live)

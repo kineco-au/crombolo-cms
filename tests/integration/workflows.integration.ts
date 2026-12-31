@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ERROR_KINDS } from '../../packages/cli/src/errors.ts'
+import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
 import { dropSiteDatabases } from './support/database.ts'
 import { ADMIN_LOGIN, Receiver, StartedSite } from './support/started-site.ts'
 
@@ -230,7 +230,7 @@ describe('approvals per workspace, end to end (story 686)', () => {
   test('send and approve: not published by itself, made in a workspace, marked, approved, merged and published', async () => {
     site.as(ADA)
     const refused = await site.refused(
-      REFUSED,
+      OUTCOMES.conflicts_found.code,
       'content',
       'update',
       '/Home/Policies/Privacy',

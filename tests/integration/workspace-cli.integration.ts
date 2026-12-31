@@ -243,6 +243,7 @@ describe('a workspace from the command line, to a running site', () => {
       'title=Spring sale',
       '--workspace',
       'Spring sale',
+      '--new',
     )
     const listed = (await crombolo('workspace', 'list')) as {
       items: Array<{ key: string; name: string }>

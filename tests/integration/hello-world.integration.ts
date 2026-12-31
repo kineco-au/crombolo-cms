@@ -91,7 +91,7 @@ describe('an empty directory to "Hello, world", through the command line alone',
   })
 
   test('2. a page type that may sit at the top of the tree, with its view', async () => {
-    const run = await cli(
+    const run = await live(
       'types',
       'new',
       'content-type',
@@ -105,7 +105,7 @@ describe('an empty directory to "Hello, world", through the command line alone',
   })
 
   test('3. a body text beside the title it came with', async () => {
-    const run = await cli('types', 'property', 'add', 'textPage', 'body', '--type', 'textarea')
+    const run = await live('types', 'property', 'add', 'textPage', 'body', '--type', 'textarea')
     expect(run.code, said(run)).toBe(0)
   })
 

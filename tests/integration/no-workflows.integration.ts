@@ -281,26 +281,26 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     await hooks.heard('Crombolo.ContentPublish', last.key)
     expect(hooks.events.filter((e) => APPROVAL_EVENTS.includes(e))).toEqual([])
   }, 300_000)
-  test('site apply and site import write every page, leaving nothing out', async () => {
+  test('site apply and site import change every page once published, and nothing waits for approval', async () => {
     site.as(ADMIN_LOGIN)
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, again')
-    const applied = await site.json<{ workspace: unknown }>(
+    const applied = await site.json<{ request: unknown }>(
       'site',
       'apply',
       '--resolve-all=take-bundle',
     )
-    expect(applied.workspace).toBeNull()
+    expect(applied.request).toBeNull()
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
 
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, again')
-    const imported = await site.json<{ workspace: unknown }>(
+    const imported = await site.json<{ request: unknown }>(
       'site',
       'import',
       'before.tgz',
       '--replace',
       '--backup-taken',
     )
-    expect(imported.workspace).toBeNull()
+    expect(imported.request).toBeNull()
     expect(await title('/Home/Policies/Privacy')).toBe('Privacy as it was')
   }, 300_000)
 }
