@@ -55,4 +55,4 @@ What each kind did, and does now. *Text* is refused for all.
 
 Switches are left for `1188`.
 
-**Tests:** `tests/number-settings.test.ts` goes through the list. Three older tests that expected a mistyped number to be passed over now expect a refusal, or leave it out. On SQLite; nothing here writes the database.
+**Tests:** `tests/number-settings.test.ts` goes through the list. Three older tests that expected a mistyped number to be passed over now expect a refusal, or leave it out, and `tests/settings-list.test.ts` counts `numberSetting('…')` as reading a setting. On SQLite; nothing here writes the database.
