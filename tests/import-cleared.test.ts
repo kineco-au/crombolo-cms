@@ -1,0 +1,197 @@
+/** Story 1295: what an import that was cut short left is cleared by a later one that covers it. */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { contentImport } from '@crombolo/cli'
+import { atStopPoints } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
+import { exportSite } from '@crombolo/server'
+import { cutShort } from '../packages/server/src/cut-short.ts'
+import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
+import { revertImport } from '../packages/server/src/revert-import.ts'
+import { contentSite } from './support/content-site.ts'
+import { dialectUnderTest } from './support/db.ts'
+import { V1 } from './support/harness.ts'
+import { photo } from './support/photo.ts'
+
+setDefaultTimeout(60_000)
+const closing: Array<() => unknown> = []
+afterEach(async () => {
+  while (closing.length > 0) await closing.pop()?.()
+})
+const TEMPLATE = 'components/content-types/contentPage.tsx'
+const template = (says: string) => `export default () => <main>${says}</main>\n`
+type How = 'merge' | 'replace'
+
+/** A site with a page and an image, exported twice: with its first template, then its second. */
+async function ready() {
+  const { h, root, close } = await contentSite()
+  closing.push(close)
+  const { db, config } = h.server
+  const file = join(root, TEMPLATE)
+  const image = join(config.mediaDir, await photo(h))
+  const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key
+  const saved = (name: string) => ({
+    values: [{ alias: 'title', culture: null, segment: null, value: name }],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const made = await h.post(`${V1}/document`, {
+    documentType: { id: type },
+    parent: null,
+    ...saved('First'),
+  })
+  const page = made.headers.get('umb-generated-resource')
+  const named = async (name: string) =>
+    h.put(`${V1}/document/${page}/update-and-publish`, {
+      ...saved(name),
+      culturesToPublish: [null],
+    })
+  await named('First')
+  const folder = mkdtempSync(join(process.cwd(), 'output', 'cleared-'))
+  closing.push(() => rmSync(folder, { recursive: true, force: true }))
+  const taken = async (name: string) => {
+    writeFileSync(file, template(name))
+    await named(name)
+    const out = join(folder, `${name}.tgz`)
+    await exportSite(db, config, { out })
+    return out
+  }
+  const [first, second] = [await taken('First'), await taken('Second')]
+  const ours = async () => {
+    writeFileSync(file, template('Ours'))
+    await named('Ours')
+    rmSync(image, { force: true })
+  }
+  await ours()
+  const brings = (bundle: string, how: How = 'replace', replaceFiles = true) =>
+    contentImport(config, {
+      bundle,
+      backupTaken: true,
+      ...(how === 'replace'
+        ? { replace: 'replace' as const }
+        : { resolveAll: 'take-bundle' as const, replaceFiles }),
+    })
+  /** An import that ends once its content is in; answers its run. */
+  const killed = async (bundle: string, how: How = 'replace') => {
+    const before = (await importsToFinish(db)).map(({ run }) => run)
+    const over = atStopPoints((at) => {
+      if (at === 'import:committed') throw new Error('killed')
+    })
+    try {
+      await expect(brings(bundle, how)).rejects.toThrow('killed')
+    } finally {
+      over()
+    }
+    const [left] = (await importsToFinish(db)).filter(({ run }) => !before.includes(run))
+    if (!left) throw new Error('It left nothing to finish.')
+    return left
+  }
+  const transfers = join(root, '.crombolo', 'transfer')
+  return {
+    db,
+    config,
+    first,
+    second,
+    ours,
+    brings,
+    killed,
+    transfers,
+    folderGone: () => rmSync(transfers, { recursive: true, force: true }),
+    waiting: async () => (await importsToFinish(db)).map(({ run }) => run),
+    said: () => cutShort(db, config),
+    stands: async () => ({
+      page: (await h.json<{ variants: Array<{ name: string }> }>(`${V1}/document/${page}`))
+        .variants[0]?.name,
+      template: readFileSync(file, 'utf8'),
+      image: existsSync(image),
+    }),
+  }
+}
+const all = (name: string) => ({ page: name, template: template(name), image: true })
+
+describe(`an import that was cut short, and one after it (${dialectUnderTest}, story 1295)`, () => {
+  for (const how of ['merge', 'replace'] as const)
+    test(`its folder gone, the same bundle again (${how}) puts all in and clears it, naming it`, async () => {
+      const s = await ready()
+      const { run } = await s.killed(s.first, how)
+      s.folderGone()
+      expect(await s.stands()).toEqual({ ...all('First'), template: template('Ours') })
+      expect((await s.said()).join()).toContain(run)
+      const again = await s.brings(s.first, how)
+      expect(again.notes?.join()).toContain(run)
+      expect(await s.stands()).toEqual(all('First'))
+      expect(await s.waiting()).toEqual([])
+      expect(await s.said()).toEqual([])
+    })
+
+  test('another bundle doesn’t clear it, and a whole replace does', async () => {
+    const s = await ready()
+    const { run } = await s.killed(s.first)
+    s.folderGone()
+    expect((await s.brings(s.second, 'merge')).notes).toBeUndefined()
+    expect(await s.waiting()).toEqual([run])
+    expect((await s.brings(s.second, 'replace')).notes?.join()).toContain(run)
+    expect(await s.waiting()).toEqual([])
+    expect(await s.stands()).toEqual(all('Second'))
+  })
+
+  test('one that is refused, or is cut short itself, clears nothing', async () => {
+    const s = await ready()
+    const { run } = await s.killed(s.first)
+    s.folderGone()
+    const refused = await s.brings(s.first, 'merge', false)
+    expect([refused.runId, refused.problems.join()]).toEqual([
+      undefined,
+      expect.stringContaining('would be replaced'),
+    ])
+    expect(await s.waiting()).toEqual([run])
+    const { run: later } = await s.killed(s.first)
+    expect(await s.waiting()).toEqual([run, later])
+    // Its files put in as a server starts, the one before it goes too.
+    expect(await finishImports(s.db, s.config)).toEqual([later])
+    expect(await s.waiting()).toEqual([])
+    expect(await s.stands()).toEqual(all('First'))
+  })
+
+  test('a server that starts with its folder puts none of its files over a later one’s', async () => {
+    const s = await ready()
+    const { run, dir } = await s.killed(s.first)
+    const [there, away] = [join(s.transfers, dir), `${s.transfers}-away`]
+    renameSync(there, away)
+    closing.push(() => rmSync(away, { recursive: true, force: true }))
+    await s.brings(s.second)
+    renameSync(away, there)
+    expect(await finishImports(s.db, s.config)).toEqual([])
+    expect(await s.stands()).toEqual(all('Second'))
+    expect(await s.said()).toEqual([])
+    expect(existsSync(there)).toBe(false)
+    const kept = readdirSync(join(s.transfers, run))
+    expect(kept).not.toContain('importing.json')
+    expect(kept).not.toContain('next')
+    // Nor is it taken for one whose content never went in, the next time.
+    expect(await finishImports(s.db, s.config)).toEqual([])
+    expect(await s.stands()).toEqual(all('Second'))
+  })
+
+  test('undone after the later one is, it puts its content back and changes no file', async () => {
+    const s = await ready()
+    const { run } = await s.killed(s.first)
+    s.folderGone()
+    const { runId } = await s.brings(s.first)
+    const undo = (of: string) => revertImport(s.db, s.config, of, { nodeId: 'test', force: true })
+    expect((await undo(runId as string)).runId).toBeString()
+    const between = await s.stands()
+    expect(between.template).toBe(template('Ours'))
+    expect((await undo(run)).runId).toBeString()
+    expect(await s.stands()).toEqual({ ...between, page: 'Ours' })
+    expect(await s.said()).toEqual([])
+  })
+})
