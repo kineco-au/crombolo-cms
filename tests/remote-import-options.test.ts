@@ -3,10 +3,15 @@
  * whose options can't be read, or are of the wrong kind, is refused by every route that reads them, and changes nothing.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REMOTE_API_PATH } from '@crombolo/server'
-import { importOptions } from '../packages/server/src/import-options.ts'
+import {
+  BUNDLE_OPTIONS,
+  importOptions,
+  MEMBERS_OPTIONS,
+  USERS_OPTIONS,
+} from '../packages/server/src/import-options.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment, sha256 } from './support/deploying-site.ts'
@@ -83,7 +88,51 @@ describe('the options an import is sent with', () => {
     ['a text', '"dryRun"', OBJECT_NOT],
     ['a yes', 'true', OBJECT_NOT],
   ] as const)('%s', (_, header, wanted) => {
-    expect(importOptions(header)).toEqual(wanted)
+    expect(importOptions(header, BUNDLE_OPTIONS)).toEqual(wanted)
+  })
+
+  const YES_NO = 'true or false'
+  const ONE_OF = 'take-bundle, keep-local or skip'
+  test.each([
+    ['a check that is a text', BUNDLE_OPTIONS, { dryRun: 'true' }, `dryRun is not ${YES_NO}`],
+    ['a check that is nothing', USERS_OPTIONS, { dryRun: null }, `dryRun is not ${YES_NO}`],
+    ['the second of two', BUNDLE_OPTIONS, { dryRun: true, new: 1 }, `new is not ${YES_NO}`],
+    ['a name that is a number', BUNDLE_OPTIONS, { workspace: 7 }, 'workspace is not text'],
+    ['an answer to all', BUNDLE_OPTIONS, { resolveAll: 'all' }, `resolveAll is not ${ONE_OF}`],
+    [
+      'an answer people don’t take',
+      USERS_OPTIONS,
+      { resolveAll: 'keep-local' },
+      'resolveAll is not take-bundle or skip',
+    ],
+    [
+      'an answer of no kind',
+      MEMBERS_OPTIONS,
+      { resolutions: { [NODE]: { '*': 'both' } } },
+      `resolutions is not answers by item, each ${ONE_OF}`,
+    ],
+    ['one another route knows', USERS_OPTIONS, { sendReset: 'true' }, null],
+    ['one nobody knows', BUNDLE_OPTIONS, { notYetMade: 'on' }, null],
+    [
+      'all as they are to be',
+      BUNDLE_OPTIONS,
+      {
+        ...{ dryRun: false, publish: true, replaceFiles: true, allowDowngrade: false },
+        ...{ skipWorkflows: false, editable: true, aside: true, new: true, deploys: false },
+        ...{ workspace: 'Import', label: '', resolutions: {}, resolveAll: 'keep-local' },
+      },
+      null,
+    ],
+    [
+      'an answer for one property',
+      MEMBERS_OPTIONS,
+      { update: true, sendReset: false, resolutions: { [NODE]: { '*': 'skip', a: 'keep-local' } } },
+      null,
+    ],
+  ] as const)('%s', (_, known, asked, refused) => {
+    expect(importOptions(JSON.stringify(asked), known)).toEqual(
+      refused === null ? { asked } : { refused: `Crombolo-Options: ${refused}` },
+    )
   })
 })
 
@@ -208,6 +257,15 @@ describe(`an import whose options can’t be read (${dialectUnderTest}, story 12
       expect(await left()).not.toEqual(before)
     })
   }
+
+  test('what the site says it takes is what it has kinds for', async () => {
+    const source = readFileSync(join(import.meta.dir, '../packages/server/src/remote.ts'), 'utf8')
+    const start = source.indexOf('const applyOptions =')
+    const reading = source.slice(start, source.indexOf('\n  }\n', start))
+    const read = new Set([...reading.matchAll(/\braw\.(\w+)/g)].map(([, name]) => name as string))
+    const others = ['deleteFiles', 'keepEdits', 'merge', 'toMain']
+    expect([...read].sort()).toEqual([...Object.keys(BUNDLE_OPTIONS), ...others].sort())
+  })
 
   test('files to delete and edits to keep are refused in the words they had', async () => {
     const before = await left()
