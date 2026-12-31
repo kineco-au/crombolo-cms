@@ -19,6 +19,7 @@ import type { Db } from '@crombolo/data'
 import type { NodeResolutions, PeopleFileKind, Resolution } from '@crombolo/transfer'
 import { CommandError } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
+import { importOptions } from './import-options.ts'
 import { exportMembers, importMembers } from './members-file.ts'
 import { peopleRuns, revertPeopleRun } from './people-file.ts'
 import type { RemoteContext } from './remote-context.ts'
@@ -140,12 +141,9 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     if (refused) return refused
     const passphrase = passphraseOf(request.headers.get('crombolo-passphrase'))
     if (!passphrase) return noPassphrase()
-    let given: Record<string, unknown> = {}
-    try {
-      given = JSON.parse(request.headers.get('crombolo-options') ?? '{}') as Record<string, unknown>
-    } catch {
-      return problem(400, { code: 'bad-options', title: 'Crombolo-Options is not JSON' })
-    }
+    const sent = importOptions(request.headers.get('crombolo-options'))
+    if ('refused' in sent) return problem(400, { code: 'bad-options', title: sent.refused })
+    const given = sent.asked
     const dir = join(tmpdir(), `crombolo-${kind}-${crypto.randomUUID()}`)
     const file = join(dir, `${kind}.tgz`)
     const unpacked = join(dir, 'file')

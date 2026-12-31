@@ -123,6 +123,7 @@ import {
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
 import { filesToDelete } from './import-deletes.ts'
+import { importOptions } from './import-options.ts'
 import {
   type ImportAsked,
   type ImportStageOutcome,
@@ -1354,13 +1355,7 @@ export function createRemote(options: RemoteOptions): Remote {
   }
 
   /** The options a site apply was sent with, in `Crombolo-Options` (story 167). */
-  const applyOptions = (request: Request) => {
-    let raw: Record<string, unknown> = {}
-    try {
-      raw = JSON.parse(request.headers.get('crombolo-options') ?? '{}') as Record<string, unknown>
-    } catch {
-      raw = {}
-    }
+  const applyOptions = (raw: Record<string, unknown>) => {
     const resolutions =
       raw.resolutions && typeof raw.resolutions === 'object'
         ? (raw.resolutions as Record<string, NodeResolutions>)
@@ -1446,7 +1441,9 @@ export function createRemote(options: RemoteOptions): Remote {
     const declared = request.headers.get('crombolo-sha256')?.toLowerCase()
     if (!declared || !/^[0-9a-f]{64}$/.test(declared))
       return problem(400, { code: 'hash-required', title: 'Crombolo-Sha256 is required' })
-    const asked = applyOptions(request)
+    const sent = importOptions(request.headers.get('crombolo-options'))
+    if ('refused' in sent) return problem(400, { code: 'bad-options', title: sent.refused })
+    const asked = applyOptions(sent.asked)
     // Story 1120: ignored, what it asked to publish would be left waiting with nobody told.
     if (asked.publishedAtOnce)
       return problem(400, {
