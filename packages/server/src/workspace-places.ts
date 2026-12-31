@@ -60,7 +60,8 @@ const isHeld = (path: string) =>
   (path.startsWith('schema/') || path.startsWith('components/')) && !isMainOnlyKey(path)
 
 export function createPlaces(site: PlacesOf) {
-  async function placed(handle: Db, workspaceId: number): Promise<Placed> {
+  /** `unchanged`: also of a workspace that has changed no file. */
+  async function placed(handle: Db, workspaceId: number, unchanged = false): Promise<Placed> {
     const store = new WorkspaceFileRepository(handle)
     const all = await store.changes(workspaceId)
     const plain: Placed = {
@@ -72,7 +73,7 @@ export function createPlaces(site: PlacesOf) {
       close() {},
     }
     const changes = all.filter((c) => isHeld(c.path))
-    if (changes.length === 0 || changes.some((c) => c.lost)) return plain
+    if ((changes.length === 0 && !unchanged) || changes.some((c) => c.lost)) return plain
     const hashes = await store.hashes(workspaceId)
     const main = await site.definitions(handle)
     const began = [...hashes].flatMap(([path, { base }]) => (isHeld(path) ? [{ path, base }] : []))
@@ -153,11 +154,13 @@ export function createPlaces(site: PlacesOf) {
     placed,
 
     /**
-     * Writes a workspace's list with each type where Main has it. It is nobody's work: what the
+     * Writes a workspace's list with each type where Main has it, its template with it, also
+     * before the workspace has changed any: the types follow Main then, and templates don't
+     * (story 1205). It is nobody's work: what the
      * workspace was approved as, scheduled with or turned down for still stands.
      */
     async settle(tx: Db, workspaceId: number): Promise<boolean> {
-      const { files, moved, close } = await placed(tx, workspaceId)
+      const { files, moved, close } = await placed(tx, workspaceId, true)
       close()
       if (!files) return false
       const store = new WorkspaceFileRepository(tx)

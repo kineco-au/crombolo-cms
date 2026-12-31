@@ -443,7 +443,7 @@ describe(`a template of a type Main has moved (${dialectUnderTest}, story 1205)`
       expect(await s.status(path, here)).toBe(404)
       const { items, conflicts, toAccept } = await asked(s, here)
       expect([conflicts, items]).toEqual([[], [`file-removed:${TEMPLATE}`]])
-      expect(toAccept).toContain('file-removed')
+      expect(toAccept).toEqual([expect.stringContaining(`file-removed:${TEMPLATE}`)])
       const unaccepted = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: [] })
       expect(unaccepted.status).toBe(409)
       expect(await unaccepted.text()).toContain(TEMPLATE)
