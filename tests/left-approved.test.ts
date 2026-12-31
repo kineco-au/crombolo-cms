@@ -123,7 +123,12 @@ describe(`a workspace approved as its server stops (${dialectUnderTest}, story 1
         const look = async () => {
           const { items } = await h.json<{ items: Job[] }>(`${API}/changes/jobs`)
           const id = items.find((one) => one.key === job)?.id
-          return h.json<Job>(`${API}/changes/jobs/${id}`)
+          // Its server is taken to have stopped once it has been silent for a while.
+          for (;;) {
+            const shown = await h.json<Job>(`${API}/changes/jobs/${id}`)
+            if (shown.state !== 'running') return shown
+            await Bun.sleep(200)
+          }
         }
         const before = await look()
         await h.server.runScheduledWorkspaces(new Date(Date.now() + 3_600_000))
