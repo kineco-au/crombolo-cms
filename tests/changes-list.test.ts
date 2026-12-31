@@ -376,6 +376,27 @@ describe(`with a time to unpublish (${dialectUnderTest}, stories 1117 and 1149)`
     })
   })
 
+  test('the second has its page where every page was passed over', async () => {
+    const s = await site()
+    const { editor } = s.people
+    const offer = await s.workspace('Offer', [])
+    await made(s, 'Summer', offer)
+    await s.ok(await s.merge(editor, offer, { until: UNTIL }))
+    const [second] = (await list(editor, '?state=scheduled')).items
+    const { pageChanges } = await shown(editor, String(second?.id))
+    const [{ key }] = pageChanges as unknown as [{ key: string }]
+    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${key}/move-to-recycle-bin`, {}))
+    await s.admin.server.runScheduledWorkspaces(new Date(Date.parse(UNTIL) + 1000))
+    expect(await shown(editor, String(second?.workspaceKey))).toMatchObject({
+      name: 'Offer, until',
+      stands: 'published',
+      pageChanges: [],
+    })
+    expect(await editor.json(`${WORKSPACES}/${second?.workspaceKey}`)).toMatchObject({
+      passedOver: ['Summer'],
+    })
+  })
+
   test('a page put back up is brought back, and one waiting for approval says until when', async () => {
     const s = await site()
     const { editor } = s.people
