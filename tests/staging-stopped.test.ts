@@ -27,7 +27,7 @@ const saved = (name: string) => ({
 
 const openOnes = async (h: Harness) =>
   (await h.json<{ items: Array<{ name: string; state: string }> }>(`${API}/workspaces`)).items
-    .filter(({ state }) => state === 'open')
+    .filter(({ name, state }) => state === 'open' && name !== 'Main')
     .map(({ name }) => name)
 
 /** A site with two pages, and a workspace that changes both. */

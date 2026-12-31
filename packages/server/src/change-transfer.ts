@@ -3001,9 +3001,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
+        await reached('staging:part-written')
         const page = ordered[at]
         if (!page) break
-        await reached('staging:part-written')
         const step: { at: StagingStep } = { at: 'read' }
         let failed = false
         try {
