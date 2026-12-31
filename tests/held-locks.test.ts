@@ -27,6 +27,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
+import { ambient } from '../packages/data/src/ambient.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -151,6 +152,28 @@ describe(`a lock a request holds (${dialectUnderTest})`, () => {
     if (dialectUnderTest === 'postgres') expect(await noneLeftOpen(db)).toBe(0)
     await db.exec('DROP TABLE held_559')
   })
+})
+
+describe(`a lock's own transaction (${dialectUnderTest})`, () => {
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'may say nothing for four hours while the work under it goes on, and any other for a minute',
+    async () => {
+      const db = await opened()
+      const idle = async (tx: Db) =>
+        (
+          await tx.query<{ idle: string }>(
+            "SELECT current_setting('idle_in_transaction_session_timeout') AS idle",
+          )
+        )[0]?.idle
+      const [own, work] = await db.locks.withLock(Locks.ContentTree, async () => [
+        await idle(ambient.getStore()?.tx as Db),
+        await db.transaction(idle),
+      ])
+      expect(own).toBe('4h')
+      expect(work).toBe('1min')
+      expect(await db.transaction(idle)).toBe('1min')
+    },
+  )
 })
 
 describe(`a pooled connection (${dialectUnderTest})`, () => {

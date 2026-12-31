@@ -284,9 +284,10 @@ class PostgresLockManager implements LockManager {
       const joined = this.#joined()
       if (!joined)
         return this.#queue.hold(id, this.#timeoutMs, () =>
-          // Its lock timeout is set with the transaction's limits, in one statement.
+          // Its lock timeout is set with the transaction's limits, in one statement. It says nothing
+          // while the work under it goes on, on another connection.
           (this.#db as unknown as PostgresTransactions).transactionWith(
-            { lock_timeout: String(timeout) },
+            { lock_timeout: String(timeout), idle_in_transaction_session_timeout: '4h' },
             async (tx) => {
               await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
               return run()
