@@ -329,6 +329,9 @@ export async function folderAction(
 ): Promise<Response | undefined> {
   if (path !== 'tree-folders') return undefined
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  // It has no file for the workspace to hold (story 1167).
+  if (request.method === 'POST' && options.inWorkspace)
+    return folderResponse(refused('invalid', 'An empty folder is made in Main.'))
   if (request.method === 'POST') return folderResponse(await createFolder(kind, body.path, options))
   const mains = options.inWorkspace
     ? emptyIsMains(options.componentsDir, kind, request.method === 'PUT' ? body.from : body.path)

@@ -118,6 +118,13 @@ describe(`a workspace shows what Main does (${dialectUnderTest}, story 1167)`, (
     await s.refused('in Main', 'DELETE', `${API}/forms/tree-folders`, { path: 'later' }, w)
   })
 
+  test('a folder of forms isn’t made there with nothing in it', async () => {
+    const { s } = await site()
+    const w = await s.opened()
+    await s.refused('made in Main', 'POST', `${API}/forms/tree-folders`, { path: 'new' }, w)
+    expect((await s.read<{ folders: string[] }>(`${API}/forms`, w)).folders).toEqual([])
+  })
+
   test('and its components, stylesheets and scripts', async () => {
     const { s, folder } = await site()
     folder('components/shared/parts/old')

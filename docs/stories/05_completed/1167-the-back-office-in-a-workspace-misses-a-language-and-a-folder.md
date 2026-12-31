@@ -49,3 +49,5 @@ page made in a workspace answered `varies: false`.
   on a data type's *Details*, where two number fields took an 8.
 
 No migration, command, setting or operation, so nothing joins the pairs and sequences of `938`.
+
+**A folder of forms made in a workspace** was answered as made and gone at the next read, as it has no file to hold. It is refused, 400, “An empty folder is made in Main.” The words types give, that a type moved into it makes one, would be untrue: no screen moves a form.
