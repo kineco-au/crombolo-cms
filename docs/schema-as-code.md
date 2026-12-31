@@ -1542,8 +1542,11 @@ developers review like any other change. A save, in order
    files are published to the schema store where there is one.
 
 Steps 3 to 6 are one transaction (`savedWhole`, story 1005). Where any of them fails, the row, its
-folder and the version are not kept, and the files are put back as they were, in the store too. The
-answer is 500 with the reason, and the log says what the disk or the store said. A type that names one with no file is refused, naming it, as its own file couldn't import it.
+folder and the version are not kept. The files are written to a copy meanwhile, and are noted with the
+rows; the site's own are written once those are in, and then the store, by the next server where this one
+stops (story 1097, [`architecture.md`](architecture.md), "Work that writes the database and files"). A
+disk that can't be written or a store that doesn't answer is found before, and the answer is 500 with the
+reason; the log says what it said. A store that fails after that is given the files within a minute. A type that names one with no file is refused, naming it, as its own file couldn't import it.
 
 **A deletion and a move are the same** (story 1008): of a page, block, media or member type, a data
 type, or a folder of them, in Main or a workspace, through the Management API or in Settings. The

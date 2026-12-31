@@ -50,6 +50,13 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 It does not make the folders of servers with disks of their own alike: a template published on one is on the others with a deploy, as `docs/operations.md` says today. Nor does it fill a folder that starts empty.
 
+**Agreed for the build, 2026-12-31.** Three kinds of work, not two: the database first, always finished; files first, noted before the first and taken back unless the database has its part; and minutes of work outside any lock, either of the two with a work mark. It is built in two parts: **A**, the journal and what writes the database first; **B**, what writes files first.
+
+Two points go to the maintainer, and hold neither part. Each is in one place, easy to change:
+
+1. *A note tied to a folder*, for an install (`1220`): the column and `needsPlace` are there and nothing uses them.
+2. *Up to about three minutes in one rare case:* work done outside a lock by a server on another machine that stopped. Its mark counts for two minutes (`AT_WORK_ELSEWHERE_MS`). All of part A is finished within one.
+
 ## Acceptance criteria
 
 - [ ] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note.
@@ -64,3 +71,25 @@ It does not make the folders of servers with disks of their own alike: a templat
 - [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing.
 - [ ] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays.
 - [ ] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`.
+
+## Implementation
+
+### Part A
+
+- **Migration 186**, `AddUnfinishedWork` (`packages/data/src/schema/unfinished-work.ts`): the table, and `UnfinishedWorkRepository`. `writingIn` (`ambient.ts`) tells a transaction from a lock's own on Postgres, so a note under a lock alone is refused.
+- **The journal** (`packages/server/src/journal.ts`): `noteWork`, `noteWorkFirst`, `madeWork`, `atWork`, `leftWork`, `finishWork`, `createJournal`. What it decides is in `journal-decisions.ts`, with its table of cases in `tests/journal.test.ts`.
+- **The place**: `.crombolo/place`, made as a server that owns the site first starts.
+- **One kind, `main-files`** (`main-files.ts`), for definitions and for what follows a publish, as `1098` makes them one. A folder at another version of the definitions (`schema.ts` neither as before nor after) is left whole and named, so that it isn't brought halfway to this one.
+- **`savedWhole` turned round**: the change runs against a copy of `schema/`, `components/` and `content/` (`definition-copy.ts`); the difference is noted with the rows, and the site's own files are written once they are in, under `Schema`. Putting files back from memory is gone, `undoing` with it.
+  What can't be written, or a store that doesn't answer, is found before the commit and still refuses the change whole (`1005`, `1008`). A store that answers and then refuses a file no longer undoes the change: it is given it within a minute.
+  Until an earlier change has its files, no other is saved.
+- **Languages, the address setting and search engine fields** go through `savedWhole`, and so hold `Schema`. A deleted language's media files are in its note.
+- **After a publish or an undo**: emptied folders, settings, a restart pending, the schema store, the `components` instruction, workspaces told, a deleted language's media files. Approvals carried over are now written in the publish's own transaction, so they need no note.
+  Media put live, deleted media and redirects keep their own notes until `1099`, and `follow` their tries in memory.
+- **The runner** (`core.ts`, `server.ts`): before the definitions are read, once all is up, each minute, and before a publish or an undo.
+
+Not in it: a definition's change is recorded as its author's after its files are in place, as before. A server stopped between the two leaves the change whole, and recorded as made outside the back office.
+
+### Part B, to be built
+
+A workflow, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types, a site file's definitions, and a component's files with a middleware moved. It waits for the mend of `designWorkflow`.
