@@ -6274,6 +6274,36 @@
                 "type": "string",
                 "nullable": true,
                 "description": "the --repair that puts it right"
+              },
+              {
+                "name": "sharing",
+                "type": "array",
+                "description": "only with the kind same-place: the items at one place",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "type",
+                      "type": "string",
+                      "enum": [
+                        "page",
+                        "media",
+                        "library-item",
+                        "library-folder",
+                        "type",
+                        "workspace"
+                      ]
+                    },
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                }
               }
             ]
           }
@@ -6398,7 +6428,7 @@
         {
           "name": "--repair",
           "type": "string",
-          "enum": ["place", "recycle-bin"],
+          "enum": ["place", "recycle-bin", "order"],
           "description": "put this kind of damage right"
         },
         {

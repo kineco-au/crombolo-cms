@@ -52,6 +52,7 @@ is lost. Each finding has its kind, the item, what is wrong and what to do; `-o 
 | `parent-gone` | an item whose parent is nowhere |
 | `wrong-place` | an item whose path or level isn't below its parent's |
 | `in-no-list` | an item marked as deleted outside the recycle bin, or in it and not marked, or under something that can't hold it |
+| `same-place` | something that holds two pages, media items or Library items with one number in their order, so that either may come first; in a workspace, two it gives one number. At the top of a tree it is said of the first of them. `sharing` has the items |
 | `version-gone` | an item marked as published, in a language or at all, with no published version; one marked as published in the recycle bin; one without one draft, or with no content |
 | `field-key` | what was written in a field, kept under a key its type no longer has while it has another field of that name, which is empty; a type with two fields of one name; a workspace's field with another key than Main's |
 | `type-gone` | a deleted type something is made of or composed of, and a block of a type that is nowhere |
@@ -63,14 +64,15 @@ is lost. Each finding has its kind, the item, what is wrong and what to do; `-o 
 | `blocks` | a page or Library item whose blocks its next save would refuse, with each problem's path in `items` |
 
 What is by design isn't damage: a field taken out of its type keeps what was written in it, a reference may name
-something in the recycle bin, and a workspace's change to what Main has deleted is asked about when it is published. References and fields are read from
+something in the recycle bin, and a workspace's change to what Main has deleted is asked about when it is published. The recycle bin's top level has no
+order. What a workspace made may have a number of Main's until its publish, which parts them. References and fields are read from
 Main's drafts, not from earlier versions or a workspace's copies.
 
 It reads 200 items at a time, with no lock and no transaction held between, and looks again at what it found before it says so: people go on saving.
 `tests/load/content-check.bench.ts` times it.
 
 Someone without every folder is told only of items they may open, in sections they have; types only to someone who may open everything, and a workspace's only to
-its members. What someone may open goes by an item's place, so an item whose own place is wrong is told to those who may open where it says it is.
+its members. Items that share a place are told of only to those who may open each of them. What someone may open goes by an item's place, so an item whose own place is wrong is told to those who may open where it says it is.
 
 **Repairs.** `--repair <name>` shows what it would change, asks (`--yes`), takes a backup as `upgrade` does, and changes that; `--dry-run` stops after showing.
 Only an administrator may, or whoever has the site's folder. It is refused where more is damaged than was shown.
@@ -78,6 +80,8 @@ Only an administrator may, or whoever has the site's folder. It is refused where
 - `place` writes the path and level each item has by what it is under, and of all below it.
 - `recycle-bin` marks as deleted what is in the recycle bin, and as not deleted what isn't. An item is left alone where it or something below it is marked as
   published, as taking the mark away could show it to visitors.
+- `order` numbers all that is below what holds the items afresh, in the order they are shown now: by number, then by id. In a workspace nothing is changed;
+  putting them in order there does it. `packages/data/src/repositories/shared-places.ts` (story `1146`).
 
 A hosted site takes the backup itself, where its server can: a SQLite file, or a Postgres database with `pg_dump` beside the server. Where it can't, the repair is
 refused and nothing is changed; run it in the site's folder with `--backup-taken` once you have a backup.

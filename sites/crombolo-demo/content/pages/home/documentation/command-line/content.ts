@@ -92,12 +92,13 @@ crombolo content blueprint list --type contentPage</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>Look for damage in what the site stores, and repair what has one answer. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content check [--repair &lt;repair&gt;] [--yes] [--dry-run] [--backup-taken] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--repair</code></td><td>Put this kind of damage right. One of <code>place</code>, <code>recycle-bin</code>.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--repair</code></td><td>Put this kind of damage right. One of <code>place</code>, <code>recycle-bin</code>, <code>order</code>.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content check
 crombolo content check -o json
 crombolo content check --repair place --dry-run
-crombolo content check --repair recycle-bin</code></pre>
+crombolo content check --repair recycle-bin
+crombolo content check --repair order</code></pre>
 <h2 id="content-comment"><code>crombolo content comment</code></h2>
 <p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
 <pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
@@ -953,12 +954,13 @@ crombolo content blueprint list --type contentPage</code></pre>
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>Look for damage in what the site stores, and repair what has one answer. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content check [--repair &lt;repair&gt;] [--yes] [--dry-run] [--backup-taken] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--repair</code></td><td>Put this kind of damage right. One of <code>place</code>, <code>recycle-bin</code>.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--repair</code></td><td>Put this kind of damage right. One of <code>place</code>, <code>recycle-bin</code>, <code>order</code>.</td></tr><tr><td><code>--yes</code></td><td>Don't ask.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo content check
 crombolo content check -o json
 crombolo content check --repair place --dry-run
-crombolo content check --repair recycle-bin</code></pre>
+crombolo content check --repair recycle-bin
+crombolo content check --repair order</code></pre>
 <h2 id="content-comment"><code>crombolo content comment</code></h2>
 <p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
 <pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
