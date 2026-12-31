@@ -548,6 +548,8 @@ point at `docs/stories/`.
   - A language that couldn't be saved says why. It said only that the server had failed.
   - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
 
+  **What was wrong:** in 0.117.1, on SQLite, a language deleted from the command line at the moment a development server read the site's files could come back, without being in `schema/languages.ts`. One that did isn't mended by the upgrade: delete it again in *Settings → Languages*.
+
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
 
   *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
