@@ -460,13 +460,14 @@ describe(`others while a job’s work holds the database (${dialectUnderTest}, s
     expect(await visit('/not-there')).toEqual({ status: 404, given: [] })
     let held: ReturnType<typeof visit> | undefined
     heldAt(['publish:all-written'], () => {
-      held ??= visit('/not-there-either')
+      // Not drawn before, so it is read from the database.
+      held ??= visit('/')
     })
     const job = await s.begun(await s.ask(`workspaces/${spring}/publish`))
     expect((await s.over(job)).state).toBe('done')
     // Postgres holds nobody.
     expect(await held).toEqual({
-      status: 404,
+      status: 200,
       given: dialectUnderTest === 'sqlite' ? [0, 30] : [],
     })
   })
