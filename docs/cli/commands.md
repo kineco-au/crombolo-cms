@@ -14570,6 +14570,7 @@ crombolo upgrade check --set article.subtitle=None
   - `culture` (string)
   - `place` (string)
   - `pages` (array of string)
+- `filesLeft` (array of integer)
 - `recycleBin` (object)
   - `items` (integer)
   - `from` (string)
