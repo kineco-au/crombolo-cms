@@ -90,7 +90,9 @@ An outline; the builder brings a plan before building.
 **`contentImport()`** goes on replacing a site that has content, in one act, with no approval asked, as `1119`'s plan lists. `replace`, `firstContent`, `publish`, `resolveAll`, `skipWorkflows`, `installTemplates` and `allowMissingBlobs` stay, and so does the answer. Two things differ underneath:
 
 - It is made as a change and published within the call, so an undo of it is an undo of a change.
-- Templates come where `runtimeInstalls` is off. Today a replace written straight to Main refuses them there, whatever `installTemplates` says, unless the site itself vouches for the file (`tests/bundle-install.test.ts`); `1119`'s plan takes them as arriving.
+- Templates come where `runtimeInstalls` is off too. Today a replace written straight to Main refuses them there (`tests/bundle-install.test.ts`), so a host turns the setting on for that one call, with `installTemplates: true`. That goes on working.
+
+**The call they make, which stays one act with nothing new to pass:** `contentImport({ ...config, runtimeInstalls: true }, …, { vouchedBy: 'host' })` with `replace: 'replace'`, `replaceFiles`, `resolveAll: 'take-bundle'`, `publish: true`, `installTemplates: true`, `backupTaken`, sometimes `allowMissingBlobs`, and no `stage`, `skipWorkflows` or `firstContent`. That site runs with `CROMBOLO_WORKFLOWS=false` and `mainWorkspaceOnly` off. So a replace with no `stage` makes and publishes its change itself. `1119` names the tests.
 
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 
@@ -103,7 +105,7 @@ An outline; the builder brings a plan before building.
 | 0.118 | without `whole-site-change` | The command says that this site can only be replaced at once, and goes on only where told to with `--at-once`. The remote answers as it does today, refusals included |
 | 0.118 | with it, without `push-check` or `takes` | It pushes; on `push-needs-change` it makes a change instead |
 
-The second and third rows are to be decided by the maintainer. People who host find the second fine.
+The second and third rows are to be decided by the maintainer. People who host find the second fine. They also find these fine: jobs with a heartbeat, wanted in the same release as whole-site changes; the one `whole-site` entry; making a change again as a later story; and a deleted page taking what is below it, asked with the count.
 
 ## Acceptance criteria
 
