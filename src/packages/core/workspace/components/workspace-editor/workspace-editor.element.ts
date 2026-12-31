@@ -147,8 +147,12 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 	// While it has `fills`, it takes the place of what the screen shows.
 	#banner = document.createElement('crombolo-screen-banner');
 
+	// Crombolo: and one at its foot, below what the screen shows, which ends above it while it `shows`.
+	#foot = document.createElement('crombolo-screen-foot');
+
 	#setBanner(item: { entityType?: string; unique?: string | null }) {
 		Object.assign(this.#banner, item);
+		Object.assign(this.#foot, item);
 	}
 
 	#currentProvidedView?: UmbWorkspaceViewController;
@@ -226,6 +230,7 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 							}).warn();
 						}
 					}}></slot>
+				${this.notFound ? nothing : this.#foot}
 				${when(
 					!this.enforceNoFooter,
 					() => html`
@@ -331,6 +336,10 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 				display: flex;
 				flex-direction: column;
 				height: 100%;
+			}
+
+			#router-slot:has(~ crombolo-screen-foot[shows]) {
+				height: auto;
 			}
 
 			.back-button {
