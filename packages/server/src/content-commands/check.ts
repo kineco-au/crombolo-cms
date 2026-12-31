@@ -74,7 +74,7 @@ async function toldOf(
   const sectioned = all.filter(({ item, workspace }) => {
     if (workspace && !theirs.has(workspace.key)) return false
     if (item.type === 'type') return everything
-    if (item.type === 'workspace') return workspace !== null
+    if (item.type === 'workspace') return workspace !== null || everything
     const section = SECTIONS[item.type]
     return section !== undefined && hasSection(person, section)
   })

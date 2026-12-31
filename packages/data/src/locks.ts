@@ -4,7 +4,7 @@
  * and necessary, while Postgres uses advisory locks.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { ambient, cutOffs, insideTransaction } from './ambient.ts'
+import { ambient, cutOffs, holdClock, insideTransaction } from './ambient.ts'
 import { ContentBusyError, DEFAULT_RETRY, type RetryPolicy, retryContention } from './busy.ts'
 import type { Db } from './database.ts'
 import { askedOfEdit } from './editing.ts'
@@ -81,6 +81,35 @@ class HeldWatch {
   }
 }
 
+/** Calls `over` once `ms` have gone by, the time that it was stopped for not counted (story 1263). */
+function clockOf(ms: number, over: () => void) {
+  let left = ms
+  let since = 0
+  let stops = 0
+  let ended = false
+  let timer: Timer | undefined
+  const start = () => {
+    since = performance.now()
+    timer = setTimeout(over, left)
+  }
+  start()
+  return {
+    stop(): () => void {
+      if (stops++ === 0) {
+        clearTimeout(timer)
+        left = Math.max(0, left - (performance.now() - since))
+      }
+      return () => {
+        if (--stops === 0 && !ended) start()
+      }
+    },
+    end(): void {
+      ended = true
+      clearTimeout(timer)
+    },
+  }
+}
+
 /**
  * Runs `run`, cutting it off after the request's bound: it rejects at once, and
  * the chain's signal aborts, which rolls back every transaction it began and
@@ -95,7 +124,7 @@ function heldAtMost<T>(
   const controller = new AbortController()
   const started = performance.now()
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const clock = clockOf(request.holdMs, () => {
       const error = new ContentBusyError('heldTooLong')
       controller.abort(error)
       watch.tell({
@@ -104,17 +133,9 @@ function heldAtMost<T>(
         heldMs: Math.round(performance.now() - started),
       })
       reject(error)
-    }, request.holdMs)
-    cutOffs.run(controller.signal, run).then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (error: unknown) => {
-        clearTimeout(timer)
-        reject(error)
-      },
-    )
+    })
+    const held = () => holdClock.run(clock.stop, run)
+    cutOffs.run(controller.signal, held).finally(clock.end).then(resolve, reject)
   })
 }
 
