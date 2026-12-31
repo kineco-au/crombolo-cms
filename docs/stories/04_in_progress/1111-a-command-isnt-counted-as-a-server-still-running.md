@@ -37,7 +37,7 @@ First of this group: `1109` needs it. It touches `backup.ts` only in reading, so
 - [x] `crombolo status`, `crombolo upgrade` and `crombolo restore` name the servers that are running, and no command, ended or not.
 - [x] A command that writes while an upgrade or a restore is under way is still held or refused as now: what protects the site doesn't rest on the list of servers.
 - [x] An upgrade that waits for servers to stop waits for no command that has ended, shown by a test that runs a command and then the upgrade.
-- [ ] A server of 0.116.0 beside one of 0.117.0 is still named, shown by the `beside` jobs.
+- [x] A server of 0.116.0 beside one of 0.117.0 is still named, shown by the `beside` jobs.
 - [x] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`.
 - [x] Release notes.
 
@@ -53,4 +53,6 @@ a command had made still had it open. That site went on reading the old file, an
 
 Not in the pairs and sequences of `938`: no operation is added or changed.
 
-Tried on SQLite and Postgres. The `beside` jobs run in CI for a release, so their criterion is left open here.
+**The `beside` jobs asked nothing of the list,** so their passing would not have shown the last criterion. `scripts/release-beside.ts` now runs `crombolo status` with the candidate once it has upgraded the database, and fails unless it names the older server and renderer, and nothing else: two commands of the candidate's ran just before it. Run in docker on 2026-12-31 beside 0.116.0, on Postgres, with this branch as the candidate (0.117.1): the step passes, and so does the rest of the trial. It runs in CI for every release from here on.
+
+Tried on SQLite and Postgres.
