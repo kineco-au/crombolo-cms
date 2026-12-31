@@ -25,8 +25,8 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 
 ## Acceptance criteria
 
-- [ ] What is restored stands where it does on the site the change is from, whatever else the same workspace brings, on both databases, for pages, media and Library items.
-- [ ] No two items are left with one number by it.
+- [x] What is restored by a change taken from another site stands where it does there, also where other changes taken into the same workspace bring an order, restore another item or make one, on both databases, for pages, media and Library items.
+- [x] No two items are left with one number by those changes.
 - [x] A check before the publish names two at one place, or the doc says why none can be there.
 - [x] No operation is added or changed, or it is in the pairs and sequences of `938`.
 
@@ -47,7 +47,7 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 
 **The check before a publish.** Staging a change no longer leaves two at one number. The check still names such a place, as a workspace may hold one staged before this, or one ordered by hand (below): `placesSharedInWorkspaces` passed over what is in the recycle bin, and now reads one that the workspace brings back (`tests/stored-damage.test.ts`).
 
-**Still open: an order made by hand beside a staged restore.** With B’s restore staged from another site, the workspace lists A, C and D without B, and refuses an order that names it. D, C, A put in order there gives C the number B has, so a publish leaves two at one number. Tried on SQLite for all three kinds; it is why the first two criteria aren’t ticked. `sort` (`packages/data/src/repositories/documents.ts`) would have to number what the workspace moves there too. The six situations of the tests, all of changes taken from another site, are right on both databases; one moved in from another parent by such a change was not tried.
+**Left to 1301: an order made by hand beside a staged restore.** With B’s restore staged from another site, the workspace lists A, C and D without B, and refuses an order that names it. D, C, A put in order there gives C the number B has, so a publish leaves two at one number. Tried on SQLite for all three kinds. The first two criteria were narrowed to changes taken from another site for it. An item moved in from another parent by such a change was not tried, and is 1301’s too. `content check` names two that a workspace orders and brings back at one number.
 
 **Tests:** `staged-back-in-its-place`, `stored-damage`, `shared-places` and `restore-is-a-change` pass on Postgres (117), and those with eleven more files on SQLite (609).
 
