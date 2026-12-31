@@ -88,6 +88,18 @@ point at `docs/stories/`.
 
   *Upgrading:* set no time to unpublish until every server is on this release. A workspace that a server on an earlier release publishes keeps its pages up, and whoever set the time is told in their Inbox.
 
+- **Someone who may not publish a workspace asks for it with *Request to publish* (1138).** They could only tell someone outside Crombolo. Below *Scheduling* the workspace's page now has *Notifications*, for whoever may not publish all it holds, where no workflow covers it: the user groups that may, each ticked,
+  and a note. Those they take out stay unticked the next time.
+  - The workspace says *Requested* and is read only until it is published, sent back or withdrawn. The people in the groups have it in their Inbox, and *Publish* it, with other times if they choose, or *Send back* with a note. Whoever asked is told in the Inbox and by e-mail.
+  - **A request shares the workspace with each group told, from then on.** Its owner can unshare it as with any group.
+  - A change with no workspace is requested the same way from its page, and is shared with nobody.
+  - `crombolo workspace request`, with `--notify`, `--note`, `--at` and `--until`, `workspace send-back` and `changes request` are new, and MCP tools. `workspace withdraw` and `changes withdraw` take back a request too, `changes send-back` takes `--note` for one, and `crombolo inbox --kind request` lists them.
+    `--at now` publishes at once what was requested for a time.
+
+  Migration 185, `AddPublishRequests`, adds columns to `workspace_request`, a table of the groups each person left out, and rewrites nothing. `docs/workspaces.md`, "Request to publish", and `docs/permissions.md`.
+
+  *Upgrading:* a server of 0.117.0 beside this one shows a request as waiting for approval with nobody asked. It neither publishes nor ends it.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.

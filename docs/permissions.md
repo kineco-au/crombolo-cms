@@ -41,7 +41,9 @@ Components tab (`Crombolo.Section.Types`) is no area of its own: whoever has Cod
 The Inbox (`Crombolo.Section.Approvals`) is no area either (story `854`). It is shown to whoever has *Site*, may read
 form entries, or has a request for approval that involves them, whatever their group holds.
 
-A request is listed only to an administrator and to whoever it involves: someone asked to decide it, someone who
+A *Request to publish* (story `1138`) is listed to the people in the groups told, and its answer to whoever asked.
+
+A request for approval is listed only to an administrator and to whoever it involves: someone asked to decide it, someone who
 decided it, who sent it, and who works in its workspace. That holds for the Inbox and its count, `crombolo inbox` and
 `crombolo approvals`. Who may approve is the workflow's to say (`workflows.md`). `mayRead` in `workspace-requests.ts`
 answers it, and `involves` whether there is any.
@@ -364,6 +366,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
   change in, and each change in it needs what publishing it would.
+- **Someone who may not** asks the groups that may, with *Request to publish* (story `1138`, [workspaces](workspaces.md#request-to-publish-story-1138)). It is shared with each group asked from then on, so its people may work in it as any member may, with their own rights to what it holds.
 - Each workspace answers `mayPublish` for the person asking; the back office's Publish
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).
@@ -373,6 +376,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **Whoever made it,** an administrator, and **anyone who may do everything it does** may see it, publish it, give it a time or take that off, send it, discard it and edit it in a workspace. That is the right to publish each item it
   holds, as it stands when they act (`mayAct`, `packages/server/src/workspaces.ts`). One from another site needs *Apply changes* as well.
 - **A workflow** is asked as for whoever made it.
+- **Requested** (story `1138`), it may also be opened by the people told, while the request waits. It is shared with nobody.
 - **Anyone else who may open an item it changes** is told whose it is, what it does to that item, and its time if it has one. They aren't told its name or what else it holds.
 - **One that restores something** (story `1151`) reaches Main with the right to restore and no right to publish, and no workflow is asked, as nothing goes live by it: *Move pages* over the whole tree for a page, *Move* for a Library item or folder, *Update* for media, each with the start folder at the top
   that the recycle bin asks. A permission set on the page itself isn't asked for the move. That holds only while the change has the one restore in it, no edit, no file, no time to publish a page and nothing else (`restoreHeld`, `@crombolo/content`). Publishing it asks the same again.

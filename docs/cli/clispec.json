@@ -3471,7 +3471,7 @@
         {
           "name": "--at",
           "type": "string",
-          "description": "schedule it for this time instead, as an ISO date and time"
+          "description": "schedule it for this time instead, as an ISO date and time; now for one requested for a time"
         },
         {
           "name": "--until",
@@ -3509,6 +3509,127 @@
         "confirmation_required"
       ],
       "outcomes": ["conflicts_found", "lossy_unaccepted"]
+    },
+    {
+      "name": "changes request",
+      "description": "ask the people who may to publish a change with no workspace you may not publish yourself",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "requested",
+          "type": "boolean"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "every group that may publish all of it; chosen, those asked, or that would be",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "chosen",
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        }
+      ],
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--notify",
+          "type": "string[]",
+          "description": "a user group to ask, by its name, alias or key; repeatable. Without it, those you asked last"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to them"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "when it is to go live, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "when the pages it puts up are to be unpublished again, as an ISO date and time; none for never"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say who would be asked, asking nobody"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "changes send",
@@ -3741,7 +3862,7 @@
     },
     {
       "name": "changes send-back",
-      "description": "reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made",
+      "description": "send back a change someone requested to have published; or reject one from another site, writing this site's changes behind its conflicts as one change to send back there",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3751,11 +3872,44 @@
         },
         {
           "name": "out",
-          "type": "string"
+          "type": "string",
+          "description": "with --out"
         },
         {
           "name": "sha256",
-          "type": "string"
+          "type": "string",
+          "description": "with --out"
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "description": "with --note",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "description": "with --note"
+        },
+        {
+          "name": "sentBack",
+          "type": "boolean",
+          "description": "with --note"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true,
+          "description": "with --note"
         }
       ],
       "args": [
@@ -3783,8 +3937,12 @@
         {
           "name": "--out",
           "type": "string",
-          "required": true,
           "description": "the file to write the change to"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to whoever requested it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
@@ -4022,7 +4180,7 @@
     },
     {
       "name": "changes withdraw",
-      "description": "take back a change with no workspace you sent for approval",
+      "description": "take back a change with no workspace you sent for approval or requested",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -13339,7 +13497,7 @@
     },
     {
       "name": "inbox",
-      "description": "what is waiting for you: approvals, form entries, comments and translations to review",
+      "description": "what is waiting for you: approvals, requests to publish, form entries, comments and translations to review",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -13367,6 +13525,7 @@
                   "comment",
                   "translation",
                   "handover",
+                  "request",
                   "not-approved",
                   "ready",
                   "cannot-publish",
@@ -13409,12 +13568,13 @@
             "comment",
             "translation",
             "handover",
+            "request",
             "not-approved",
             "ready",
             "cannot-publish",
             "not-published"
           ],
-          "description": "only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published"
+          "description": "only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published"
         },
         {
           "name": "--show",
@@ -35003,7 +35163,7 @@
         {
           "name": "--at",
           "type": "string",
-          "description": "schedule it for this time instead, as an ISO date and time"
+          "description": "schedule it for this time instead, as an ISO date and time; now for one requested for a time"
         },
         {
           "name": "--until",
@@ -35549,6 +35709,113 @@
       ]
     },
     {
+      "name": "workspace request",
+      "description": "ask the people who may to publish a workspace you may not publish yourself",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "requested",
+          "type": "boolean"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "description": "every group that may publish all of it; chosen, those asked, or that would be",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "chosen",
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "nullable": true,
+          "description": "when the pages it puts up are unpublished again (story 1117)"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--notify",
+          "type": "string[]",
+          "description": "a user group to ask, by its name, alias or key; repeatable. Without it, those you asked last"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to them"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "when it is to go live, as an ISO date and time"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "when the pages it puts up are to be unpublished again, as an ISO date and time; none for never"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say who would be asked, asking nobody"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "workspace resolve",
       "description": "settle one conflict: a page’s part by --mine or --theirs, a file by those or its merged text",
       "effects": "idempotent",
@@ -35829,6 +36096,60 @@
           "name": "--accept-lossy",
           "type": "string[]",
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "workspace send-back",
+      "description": "send back a workspace someone requested to have published",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "sentBack",
+          "type": "boolean"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or main for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to whoever requested it"
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
@@ -36464,7 +36785,7 @@
     },
     {
       "name": "workspace withdraw",
-      "description": "take back a workspace you sent for approval, to change it again",
+      "description": "take back a workspace you sent for approval or requested, to change it again",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [

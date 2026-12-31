@@ -4796,7 +4796,7 @@ crombolo approvals withdraw "Spring sale"
 
 ### `crombolo inbox`
 
-What is waiting for you: approvals, form entries, comments and translations to review. Changes nothing.
+What is waiting for you: approvals, requests to publish, form entries, comments and translations to review. Changes nothing.
 
 ```
 crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show>] [--form <form>] [--skip <skip>] [--take <take>]
@@ -4806,7 +4806,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`, `cannot-publish`, `not-published`. |
+| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, requests to publish, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published. One of `approval`, `entry`, `comment`, `translation`, `handover`, `request`, `not-approved`, `ready`, `cannot-publish`, `not-published`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -9993,7 +9993,7 @@ crombolo workspace publish <workspaces> [--accept <accept>] [--profile <profile>
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
-| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--at` | string | Schedule it for this time instead, as an ISO date and time; now for one requested for a time. |
 | `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
@@ -10289,6 +10289,50 @@ crombolo workspace reopen "Spring sale" --yes
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`, `confirmation_required`.
 
+### `crombolo workspace request`
+
+Ask the people who may to publish a workspace you may not publish yourself. Each run acts again.
+
+```
+crombolo workspace request <workspace> [--profile <profile>] [--env <env>] [--include-private] [--notify <notify>] [--note <note>] [--at <at>] [--until <until>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--notify` | string[] | A user group to ask, by its name, alias or key; repeatable. Without it, those you asked last. |
+| `--note` | string | What you say to them. |
+| `--at` | string | When it is to go live, as an ISO date and time. |
+| `--until` | string | When the pages it puts up are to be unpublished again, as an ISO date and time; none for never. |
+| `--dry-run` | boolean | Say who would be asked, asking nobody. |
+
+For example:
+
+```
+crombolo workspace request "Spring sale" --note "Ready for launch"
+crombolo workspace request "Spring sale" --notify "Editors in chief" --notify "Web team"
+crombolo workspace request "Spring sale" --at 2027-03-01T09:00:00Z
+crombolo workspace request "Spring sale" --dry-run
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `workspace` (object)
+- `requested` (boolean)
+- `groups` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `chosen` (boolean)
+- `note` (string)
+- `publishAt` (string)
+- `until` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo workspace resolve`
 
 Settle one conflict: a page’s part by --mine or --theirs, a file by those or its merged text. Safe to run again: a second run changes nothing more.
@@ -10388,6 +10432,37 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo workspace send-back`
+
+Send back a workspace someone requested to have published. Each run acts again.
+
+```
+crombolo workspace send-back <workspace> [--profile <profile>] [--env <env>] [--include-private] [--note <note>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--note` | string | What you say to whoever requested it. |
+
+For example:
+
+```
+crombolo workspace send-back "Spring sale" --note "The price is wrong"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `workspace` (object)
+- `sentBack` (boolean)
+- `note` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -10649,7 +10724,7 @@ crombolo workspace update "Spring sale" stylesheets/site.css --keep mine --json
 
 ### `crombolo workspace withdraw`
 
-Take back a workspace you sent for approval, to change it again. Each run acts again.
+Take back a workspace you sent for approval or requested, to change it again. Each run acts again.
 
 ```
 crombolo workspace withdraw <workspace> [--profile <profile>] [--env <env>] [--include-private]
@@ -11238,7 +11313,7 @@ crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--e
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
-| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--at` | string | Schedule it for this time instead, as an ISO date and time; now for one requested for a time. |
 | `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
 | `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
 | `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
@@ -11307,6 +11382,52 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 
 **Outcomes:** `conflicts_found`, `lossy_unaccepted`.
+
+### `crombolo changes request`
+
+Ask the people who may to publish a change with no workspace you may not publish yourself. Each run acts again.
+
+```
+crombolo changes request <change> [--profile <profile>] [--env <env>] [--include-private] [--notify <notify>] [--note <note>] [--at <at>] [--until <until>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--notify` | string[] | A user group to ask, by its name, alias or key; repeatable. Without it, those you asked last. |
+| `--note` | string | What you say to them. |
+| `--at` | string | When it is to go live, as an ISO date and time. |
+| `--until` | string | When the pages it puts up are to be unpublished again, as an ISO date and time; none for never. |
+| `--dry-run` | boolean | Say who would be asked, asking nobody. |
+
+For example:
+
+```
+crombolo changes request "Spring offer" --note "Ready for launch"
+crombolo changes request "Spring offer" --notify "Web team"
+crombolo changes request "Spring offer" --dry-run
+```
+
+**Output** (single, with `-o json`):
+
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `where` (string)
+- `workspace` (object)
+- `requested` (boolean)
+- `groups` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `chosen` (boolean)
+- `note` (string)
+- `publishAt` (string)
+- `until` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo changes send`
 
@@ -11377,10 +11498,10 @@ crombolo changes send "Spring offer" --dry-run
 
 ### `crombolo changes send-back`
 
-Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.
+Send back a change someone requested to have published; or reject one from another site, writing this site's changes behind its conflicts as one change to send back there. Each run acts again.
 
 ```
-crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--include-private] --out <out>
+crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--include-private] [--out <out>] [--note <note>]
 ```
 
 | Argument | Type | What it is |
@@ -11389,11 +11510,13 @@ crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--in
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--out` | string | The file to write the change to. Required. |
+| `--out` | string | The file to write the change to. |
+| `--note` | string | What you say to whoever requested it. |
 
 For example:
 
 ```
+crombolo changes send-back "Spring offer" --note "The price is wrong"
 crombolo changes send-back "Change: Spring sale" --out sent-back.tgz --profile riverside --env production
 ```
 
@@ -11402,6 +11525,12 @@ crombolo changes send-back "Change: Spring sale" --out sent-back.tgz --profile r
 - `where` (string)
 - `out` (string)
 - `sha256` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `workspace` (object)
+- `sentBack` (boolean)
+- `note` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
 
@@ -11491,7 +11620,7 @@ crombolo changes unschedule "Spring offer" --yes
 
 ### `crombolo changes withdraw`
 
-Take back a change with no workspace you sent for approval. Each run acts again.
+Take back a change with no workspace you sent for approval or requested. Each run acts again.
 
 ```
 crombolo changes withdraw <change> [--profile <profile>] [--env <env>] [--include-private]

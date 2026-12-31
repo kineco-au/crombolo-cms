@@ -2075,6 +2075,31 @@ workspace's page at Workspaces.
   review bar in its place (story 667, below).
 - **No new command:** `crombolo workspace send`, `withdraw` and `status` do each of these.
 
+### Request to publish (story 1138)
+
+Someone who may not publish all a workspace holds asks the people who may, where no workflow covers it. It is `packages/server/src/publish-requests.ts`, and a row of
+`workspace_request` with `asks` `publish` and the groups `told` (migration 185, `AddPublishRequests`).
+
+- ***Notifications*** stands below *Scheduling* on the workspace's page, and on the page of a change with no workspace (`workspace-notifications.js`). *Groups* has a tick box for every user group that may publish all of it, by itself:
+  Someone who may only by two groups together isn't found by it, and may still publish it. Where no group may, it says so and there is no button. *Note* is optional, and at least one group stays ticked.
+- **The groups a person takes out** are remembered for that person (`publish_request_choice`), and are unticked the next time. A group made since is ticked.
+- **Asking shares it.** From the request on, the workspace is shared with each group told, as its owner shares it with a group (story `451`): the same rows, audited as *Share* with the group's name, and shown wherever *shared with* is.
+  A group it was shared with already is left as it is, and one taken out isn't shared with. It stays shared however the request ends, and the owner may unshare it as any other, while the request waits too. So whoever set a time may
+  change it or take it off, and it is published as them. Anybody in the workspace may ask, and so share it this way.
+- **A change with no workspace is shared with nobody.** The people told may open it while the request waits, and no longer by it: afterwards it is opened by the rule in
+  [permissions](permissions.md#a-change-with-no-workspace-story-1148). A change from another site is applied or rejected, and can't be requested.
+- **While it waits** it is read only for everyone and says *Requested*, with who was told, when, and the note. Whoever asked may *Withdraw*. Sent back or withdrawn, its members may change it again.
+- **Who is told:** everyone in a group told has it in their Inbox, as *Request to publish*. Someone in two of them has it once, someone who joins one meanwhile has it too, and one who leaves loses it. *Notifications* chooses who is told, not who may publish.
+- **Published** by anyone who may publish all of it, as them and with their rights as they press *Publish*. It goes at the times asked for, unless they change them. Someone told who no longer may reads why in place of the button. ***Send back*** takes a note.
+- **Whoever asked is told** in their Inbox, and by e-mail where the site sends any, that it was published, scheduled or sent back, by whom and with what note.
+- **Two at once:** publishing, sending back and withdrawing wait for one another on the request's row, and the second is refused. A second request while one waits is refused.
+- **Several published together** can't have a requested one among them. One requested can't join a release until it is answered.
+- **Over HTTP:** `GET /{key}/request-publish` answers the groups, `chosen` being those that would be told. `POST /{key}/request-publish` `{ groups?, note?, at?, until?, check? }` asks. `POST /{key}/withdraw` takes it back, `POST /{key}/decline` `{ note? }` sends it back, and
+  `POST /{key}/publish` publishes it: with no `at` it keeps to the time asked for, and `at: null` is now. The workspace answers `mayAsk`, `requested`, and `asks` while it waits.
+- **From the command line:** `crombolo workspace request <name>`, with `--notify <group>` for each group, `--note`, `--at`, `--until` and `--dry-run`, `workspace withdraw`, `workspace send-back <name> --note`, and `workspace publish`, where `--at now` publishes one requested for a time.
+  `crombolo inbox --kind request` lists them. A site on an earlier release is refused before anything is sent (`publish-requests`).
+- **Beside a server of 0.117.0,** a request shows there as waiting for approval with nobody asked. That server neither publishes nor ends it, and whoever asked can withdraw it there. What they were told of its end shows there as published without approval.
+
 ### Where its approvals stand (story 697)
 
 Its request view (above) shows, to whoever reads it, where each covering workflow has got to and
