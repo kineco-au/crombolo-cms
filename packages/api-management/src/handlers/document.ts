@@ -28,6 +28,7 @@ import {
   problemDetails,
   problemResponse,
   ROOT_ACCESS,
+  storedUuid,
   typeTemplateKey,
   validationPath,
 } from '@crombolo/core'
@@ -200,10 +201,22 @@ export function toSaveDocument(key: string, body: Record<string, unknown>): Save
 
 /** Story 1010: the blueprint a new page starts from, whose rule on who may see it it keeps. */
 export const BLUEPRINT_HEADER = 'crombolo-blueprint'
-const newDocument = (ctx: RequestContext, body: Record<string, unknown>): SaveDocument => {
+const newDocument = (
+  ctx: RequestContext,
+  body: Record<string, unknown>,
+): SaveDocument | Response => {
   const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
-  const blueprint = ctx.request.headers.get(BLUEPRINT_HEADER)
-  return { ...toSaveDocument(key, body), ...(blueprint ? { copyOf: blueprint } : {}) }
+  const named = ctx.request.headers.get(BLUEPRINT_HEADER)
+  if (!named) return toSaveDocument(key, body)
+  const copyOf = storedUuid(named)
+  if (copyOf) return { ...toSaveDocument(key, body), copyOf }
+  return problemResponse(
+    problemDetails({
+      title: 'Could not create the document',
+      detail: 'Name the blueprint by its key.',
+      status: 400,
+    }),
+  )
 }
 
 /** Cultures named in a publish request; an empty list means every culture. */
@@ -466,6 +479,7 @@ export function registerDocumentHandlers(
   router.handle('PostDocumentCreateAndPublish', async (ctx) => {
     const body = await readBody(ctx)
     const input = newDocument(ctx, body)
+    if (input instanceof Response) return input
     const result = await operations.createAndPublish(actorOf(ctx), input, readCultures(body))
     if (!result.ok)
       return refused(result, 'Could not create the document', {
@@ -602,6 +616,7 @@ export function registerDocumentHandlers(
 
   router.handle('PostDocument', async (ctx) => {
     const input = newDocument(ctx, await readBody(ctx))
+    if (input instanceof Response) return input
     const result = await operations.create(actorOf(ctx), input)
     if (!result.ok) return refused(result, 'Could not create the document', { sent: input.values })
     ctx.notifications.push({ message: 'Document created', category: 'Content', type: 'Success' })

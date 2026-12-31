@@ -1263,6 +1263,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     permits,
     /** Story 887: `languagesRefused`, asked before anything else is done for an act. */
     languagesRefused,
+    /** Whether the blueprint a new page is started from is no longer there. */
+    blueprintGone,
 
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()

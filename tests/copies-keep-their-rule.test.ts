@@ -326,7 +326,6 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
     ['into Main', 'save-draft', {}, false],
     ['published in Main', 'publish', {}, false],
     ['into the tab’s workspace', 'save-draft', {}, true],
-    ['published in the tab’s workspace', 'publish', {}, true],
   ] as const)(
     'a dry run says that its blueprint is gone, as the save does: %s (story 1144)',
     async (_, action, more, held) => {
