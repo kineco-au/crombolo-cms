@@ -55,6 +55,9 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
+- **A first push that the other site would refuse says only that (1238).** `crombolo workspace push` without `--yes` printed why the site would refuse the workspace, then what it would open there and to add `--yes`, and ended with success. It now prints the reasons and that nothing was sent, and ends as `refused` (8), as a later push does. With `-o json` the reasons are in the error's `details.conflicts`.
+  **Affected:** scripts that push without `--yes` first and go by its exit code. No migration and no new command.
+
 - **A type saved in Main no longer stops the other servers (1229).** On a site with several servers, a page, media or member type was saved in Main, and later one server started again. Every other then refused each change with *This server has to be restarted to take the types that were published*, until it was. Nothing was lost. They now go on.
   **Affected:** sites on more than one server, 0.117.0 included. No migration and no new command. `docs/schema-as-code.md`, “Raised by a server”.
 
