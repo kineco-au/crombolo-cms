@@ -259,6 +259,10 @@ files kept as the committed record nobody has to open.
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
 | `261` | Crombolo on Windows | could | L | on hold | — |
+| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | in progress | — |
+| `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | backlog | 1264 |
+| `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | backlog | 1264 |
+| `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | backlog | 1267 |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 
 ### Epic R — Architecture and reliability
