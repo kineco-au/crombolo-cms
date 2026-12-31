@@ -13,7 +13,7 @@ import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { deviceToken } from './support/device-sign-in.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
 // Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
 setDefaultTimeout(60_000)
