@@ -3,16 +3,7 @@
  * back from its own screen and published; another is deleted for good, and the bin is emptied.
  */
 import type { Page } from '@playwright/test'
-import {
-  expect,
-  inMain,
-  publishWorkspace,
-  settle,
-  signIn,
-  test,
-  toasts,
-  workInWorkspace,
-} from './fixtures.ts'
+import { expect, inMain, scheduling, settle, signIn, test, toasts } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const BIN = '/crombolo/section/content/workspace/document-recycle-bin-root'
@@ -115,28 +106,24 @@ test('a deleted page is found in the list, restored where it was and published',
   await expect(facts(page)).toHaveCount(0)
   await expect(page.locator('crombolo-edit-in-workspace')).toBeVisible()
 
-  const workspace = await workInWorkspace(page)
-  const read = await page.request.get(`${API}/document/${rigging}`, { headers: workspace.headers })
-  const { values, variants, template } = (await read.json()) as {
-    values: object[]
-    variants: Array<{ name: string }>
-    template: object | null
-  }
-  const saved = await page.request.put(`${API}/document/${rigging}`, {
-    headers: { ...workspace.headers, 'if-match': read.headers().etag ?? '*' },
-    data: {
-      template,
-      values,
-      variants: variants.map(({ name }) => ({ culture: null, segment: null, name })),
-    },
-  })
-  expect(saved.ok(), await saved.text()).toBe(true)
-  await publishWorkspace(page, workspace)
-  const live = (await (await page.request.get(`${API}/document/${rigging}`)).json()) as {
-    isTrashed: boolean
-    variants: Array<{ state: string }>
-  }
-  expect([live.isTrashed, live.variants[0]?.state]).toEqual([false, 'Published'])
+  await bar(page, 'Publish…').click()
+  await expect(page.getByRole('region', { name: 'What it changes' })).toContainText(
+    'Brought back',
+    { timeout: 30_000 },
+  )
+  await scheduling(page).getByRole('button', { name: 'Publish', exact: true }).click()
+  await expect
+    .poll(
+      async () => {
+        const live = (await (await page.request.get(`${API}/document/${rigging}`)).json()) as {
+          isTrashed: boolean
+          variants: Array<{ state: string }>
+        }
+        return [live.isTrashed, live.variants[0]?.state]
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([false, 'Published'])
 })
 
 test('a deleted page is restored to another place where its own is gone', async ({ page }) => {
