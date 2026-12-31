@@ -13,7 +13,6 @@ const problems: string[] = []
 export const stalledWaits = (): string[] => problems.splice(0)
 
 const at = globalThis as { [WATCH]?: QueueWatch }
-const other = at[WATCH]
 /** Where the last transaction began, and ran its last statement: the one waited for, in a test. */
 let began: Error | undefined
 let ran: Error | undefined
@@ -23,14 +22,12 @@ at[WATCH] = {
   began() {
     began = new Error('The transaction began here')
     ran = undefined
-    return other?.began() ?? (() => {})
+    return () => {}
   },
   ran() {
     ran = new Error('It ran its last statement here')
   },
-  waits: (sql) => other?.waits(sql),
   stalled(waiter) {
     problems.push(`${waiter.stack}\n${began?.stack ?? ''}\n${ran?.stack ?? ''}`)
-    other?.stalled(waiter)
   },
 }

@@ -12,8 +12,6 @@ export interface QueueWatch {
   began(): () => void
   /** The open transaction runs a statement. */
   ran?(sql: string): void
-  /** A statement, or a transaction where there is none, waits for the one open now. */
-  waits(sql: string | undefined): void
   /** What waited gave up: the transaction it waited for had run nothing in all that time. */
   stalled(waiter: Error): void
   /** How long a transaction may run nothing while others wait, where less than the lock's time. */
@@ -76,7 +74,6 @@ export class ConnectionQueue {
     })
     this.#asked += 1
     if (this.#asked === 1) return release
-    if (this.#open) watch()?.waits(sql)
     const counted = holdClock.getStore()?.()
     try {
       await this.#unlessIdle(previous, sql)
