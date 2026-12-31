@@ -43,6 +43,7 @@ const ASKED = [
   ['GET', `${REMOTE}/changes/${ID}/bundle`],
   ['PUT', `${REMOTE}/changes`],
   ['PUT', `${REMOTE}/bundles`],
+  ['POST', `${REMOTE}/inspect/${ID}?types=settled`],
   ['POST', `${REMOTE}/runs/${ID}/revert`],
   ['POST', `${REMOTE}/users-file/runs/${ID}/revert`],
   ['POST', `${REMOTE}/members-file/runs/${ID}/revert`],
@@ -53,7 +54,7 @@ const ASKED = [
   ['POST', `${V1}/document-version/${ID}/rollback`],
   ['PUT', `${V1}/recycle-bin/document/${ID}/restore`],
   ['DELETE', `${V1}/recycle-bin/media`],
-  ['POST', `${V1}/dictionary/import`],
+  ['DELETE', `${V1}/dictionary/${ID}`],
 ] as const
 
 describe(`how long an answer is waited for (${dialectUnderTest}, story 1237)`, () => {

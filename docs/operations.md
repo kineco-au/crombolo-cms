@@ -898,12 +898,14 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
-**A change may take up to 30 seconds to answer.** Exporting, staging, previewing and publishing one
-send nothing until they are done, so the server lets those requests wait 30 seconds, where others
-keep its usual 10 (story 607). It is a limit, not the time to expect. A proxy or load balancer in
-front of the site has a limit of its own: give it 30 seconds or more. When a connection closes
-first, the staging or publish goes on at the site, and the command says so: look at
-`crombolo workspace list` or `crombolo changes` before trying again.
+**A large change can take minutes to answer.** Publishing, undoing, staging, importing, deleting and
+what each of them would do send nothing until they are done. The server doesn't close such a connection
+first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
+for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
+seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
+seconds: raise it where changes are large. When a connection closes first, the work goes on at the
+site, whatever the screen or the command says of it: look at *Changes*, `crombolo workspace list` or
+`crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A

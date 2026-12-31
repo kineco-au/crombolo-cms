@@ -3,11 +3,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  CHANGE_REQUEST_IDLE_SECONDS,
-  mayWait,
-  whileNothingIsSent,
-} from '../packages/server/src/change-requests.ts'
-import {
   foldersNamed,
   installFailed,
   tryPackages,
@@ -188,16 +183,4 @@ test('one missed while the site was down is not taken for one that waited', () =
   expect(trials.missed('waits', at, past(2.9))).toBe(true)
   trials.heldUp('down', at, past(2))
   expect(trials.missed('down', at, past(2))).toBe(true)
-})
-
-test('a request is not cut off while its packages are tried, and is held to its limit after', async () => {
-  const limits: number[] = []
-  const answer = () =>
-    whileNothingIsSent(async () => {
-      limits.push(-1)
-      throw new Error('refused')
-    })
-  await expect(mayWait((seconds) => limits.push(seconds), answer)).rejects.toThrow('refused')
-  expect(limits).toEqual([0, -1, CHANGE_REQUEST_IDLE_SECONDS])
-  expect(await whileNothingIsSent(async () => 'with no request')).toBe('with no request')
 })
