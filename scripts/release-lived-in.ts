@@ -106,7 +106,8 @@ function differences(was: Held, is: Held): string[] {
 
 /** Story 1121: each draft is in a workspace of whoever saved it, and Main has what was live. */
 async function draftsMoved(trial: Trial, release: Release): Promise<void> {
-  const { items } = JSON.parse(await release.crombolo('workspace', 'list', '-o', 'json')) as {
+  const { out } = await release.tried('workspace', 'list', '-o', 'json')
+  const { items } = JSON.parse(out) as {
     items: Array<{ name: string }>
   }
   for (const { page, who, leaves } of UNFINISHED)

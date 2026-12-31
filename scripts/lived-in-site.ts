@@ -258,9 +258,8 @@ export async function leaveDrafts(release: Release, server: Node): Promise<void>
   for (const { page, who, leaves } of UNFINISHED) {
     const email = `${who.toLowerCase()}@example.com`
     await release.told(PASSWORD, ...words(`users new ${email} --name ${who} --group admin --stdin`))
-    const { key } = JSON.parse(await release.crombolo('content', 'show', page, '-o', 'json')) as {
-      key: string
-    }
+    const { out } = await release.tried('content', 'show', page, '-o', 'json')
+    const { key } = JSON.parse(out) as { key: string }
     const call = await administrator(server.url, PASSWORD, email)
     const read = await answered(await call(`${api}/document/${key}`), 200)
     const { values, variants, template } = (await read.json()) as {
