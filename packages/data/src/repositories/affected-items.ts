@@ -8,6 +8,7 @@ import { BLOCK_EDITORS, blockValueOf, everyBlock, normaliseUuid, ObjectTypes } f
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
 import { currentValues, liveValues, losingLanguages } from './language-setting.ts'
+import { itemsUsing } from './type-uses.ts'
 
 /** What a change takes away; `losing`, only a language's or an environment's own value. */
 export type TakenAway =
@@ -210,15 +211,29 @@ export async function countAffected(
   return counts.map((count, ask) => (counted[ask] ? count : undefined))
 }
 
-/** Whether anything is made of a type, or of one composed of it, in the bin or in blocks too. */
-export async function madeOfType(db: Db, alias: string): Promise<boolean> {
+/**
+ * Where anything is made of a type of Main's, or of one composed of it, in the bin or in blocks too:
+ * `main`, else `workspace` where only an open one has any, else `nothing`. Undefined for no such
+ * type. `publishing`: a workspace whose changes are read as published.
+ */
+export async function madeOfType(
+  db: Db,
+  alias: string,
+  publishing?: number,
+): Promise<'main' | 'workspace' | 'nothing' | undefined> {
   const { types, carrying } = await definitionsOf(db)
   const type = types.find((t) => same(t.alias, alias))
-  if (!type) return false
-  const asked = carrying(type.id).map((t) => ({ what: 'type' as const, type: t.alias }))
-  return (await countAffected(db, asked)).some(
-    (n) => n && n.pages + n.media + n.members + n.libraryItems > 0,
-  )
+  if (!type) return undefined
+  const all = carrying(type.id)
+  const asked = all.map((t) => ({ what: 'type' as const, type: t.alias }))
+  const counts = await countAffected(db, asked)
+  if (counts.some((n) => n && n.pages + n.media + n.members + n.libraryItems > 0)) return 'main'
+  const blocks = publishing === undefined ? {} : { blocks: { publishing } }
+  for (const { key } of all) {
+    const uses = await itemsUsing(db, { key, kind: 'document' }, blocks)
+    if (Object.values(uses).some((items) => items.length > 0)) return 'workspace'
+  }
+  return 'nothing'
 }
 
 /**

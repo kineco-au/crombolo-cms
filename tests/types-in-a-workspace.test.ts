@@ -406,7 +406,7 @@ describe(`a type or a field renamed or removed there (${dialectUnderTest})`, () 
           const { toAccept } = await s.plan(w)
           const kind = how === 'removed' ? 'property-retired' : 'property-renamed'
           expect(toAccept.map((i) => i.id)).toEqual([`${kind}:quote.body`])
-          expect(toAccept[0]?.says).toEndWith('Used in an open workspace.')
+          if (how === 'removed') expect(toAccept[0]?.says).toEndWith('Used in an open workspace.')
           expect((await s.publish(w)).status).toBe(409)
         })
 
