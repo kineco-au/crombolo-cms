@@ -30555,6 +30555,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": [
@@ -30598,6 +30608,18 @@
               }
             ]
           }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal"]
@@ -30846,6 +30868,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
@@ -30966,6 +30998,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave the database as it is"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": [
@@ -31020,9 +31062,19 @@
           "type": "string",
           "required": true,
           "description": "the group's alias"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
       "name": "users groups update",
