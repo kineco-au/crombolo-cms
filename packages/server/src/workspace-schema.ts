@@ -42,6 +42,7 @@ import {
   versionSaid,
 } from '@crombolo/core'
 import {
+  appendCacheInstruction,
   AnswerOutdatedError,
   asServer,
   type BlocksAsked,
@@ -2042,7 +2043,11 @@ export function createWorkspaceSchema(
     // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
     // settings once the pages are in, as they name media the workspace made.
     const dictionary = plan.writes[WORKSPACE_DICTIONARY]
-    if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
+    if (typeof dictionary === 'string') {
+      await applyDictionaryLines(tx, dictionary)
+      // Its words are in the pages every server holds.
+      await appendCacheInstruction(tx, { kind: 'content', payload: { dictionary: true } })
+    }
     const settings = inApplyOrder(
       tx,
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
