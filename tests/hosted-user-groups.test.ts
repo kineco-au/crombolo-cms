@@ -396,16 +396,19 @@ describe(`a hosted site's user groups from the command line (${dialectUnderTest}
   }, 120_000)
 
   test('a site whose groups are defined elsewhere, or whose files are its own code, refuses', async () => {
+    const steps = [
+      ['new', 'others', '--name', 'Others'],
+      ['export', 'writer'],
+    ]
     const elsewhere = await hosted({
       apiClient: CLIENT,
       groups: { managedBy: [CLIENT.id], managedAt: 'https://people.example.test/{alias}' },
     })
-    const coded = await hosted({ schemaWritable: false })
-    for (const args of [
-      ['new', 'others', '--name', 'Others'],
-      ['export', 'writer'],
-    ]) {
+    for (const args of steps)
       expect(await elsewhere.refused('refused', ...args), args[0]).toContain('defined outside it')
+    // One site at a time: on Postgres each has the one test database.
+    const coded = await hosted({ schemaWritable: false })
+    for (const args of steps) {
       await coded.refused('refused', ...args)
       expect(coded.text(args[1] as string)).toBeNull()
     }
