@@ -3,7 +3,7 @@
  * is written after are both read back right, or the change is refused before anything is written.
  * `CROMBOLO_PAIRS=say` prints what each does.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
@@ -142,8 +142,10 @@ const STATE: NodeSchemaState = { version: '1.0.0', revision: '1' }
 const node = { nodeId: 'pairs', ...STATE }
 const open: Db[] = []
 const dirs: string[] = []
-afterAll(async () => {
+afterEach(async () => {
   for (const db of open.splice(0)) await db.close().catch(() => {})
+})
+afterAll(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
