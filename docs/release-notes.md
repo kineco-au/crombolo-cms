@@ -409,6 +409,8 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do.
 - **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are made, renamed and
   deleted in Main: a folder of forms made in a workspace was answered as made and not kept, and is now refused. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
+- **`crombolo media import --dry-run` says what the import would do** (story `1128`), also where files of one kind are made
+  as one media type at the top and as another in folders. It was refused at the first such file in a folder not made yet.
 
 ## v0.117.0 — 2026-12-31
 

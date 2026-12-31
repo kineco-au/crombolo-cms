@@ -29,8 +29,16 @@ Two media types take `.jpg`, one allowed only at the top and the other only in f
 
 ## Acceptance criteria
 
-- [ ] A test shows it first.
-- [ ] A dry run says for each file the type a real import gives it, also for files in folders the import would make.
-- [ ] A type really changed or removed while an import runs is still refused, naming it.
-- [ ] No new `crombolo` command: it mends one there is. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A test shows it first.
+- [x] A dry run says for each file the type a real import gives it, also for files in folders the import would make.
+- [x] A type really changed or removed while an import runs is still refused, naming it.
+- [x] No new `crombolo` command: it mends one there is. No operation added, so nothing joins the pairs and sequences of `938`.
+- [x] Release notes.
+
+## Implementation
+
+**What failed first** (`tests/media-import-types-saved.test.ts`), in this folder and on a hosted site: a dry run was refused at the first file in a folder it would make, “plans/b.plan was not imported. The media type "Site plan", which others like it were made as, was changed or removed while the import ran.”
+
+`below` joins what `lastingMediaTypes` remembers a type by, as planned. Both kinds of import use it: the server's own for this folder, the command's for a hosted one. The tests have a type for the top and one for folders, for one kind of file, and compare what a dry run says of each file with what the import then makes: at the top, under a folder there already, and in a workspace. That a type changed meanwhile is refused by name was tested already, and still is.
+
+No migration, command, setting or operation, so nothing joins the pairs and sequences of `938`.
