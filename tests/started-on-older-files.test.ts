@@ -20,7 +20,14 @@ import { noteFiles, sayOnce } from '../packages/server/src/folder-note.ts'
 import { type NextForOutside, nextForOutside } from '../packages/server/src/outside-decisions.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { CARD, deployedFolder, deployingSite, deployment, LONE } from './support/deploying-site.ts'
+import {
+  CARD,
+  deployedFolder,
+  deployingSite,
+  deployment,
+  LONE,
+  sha256,
+} from './support/deploying-site.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { localSite, serveSite, withSiteDb } from './support/local-site.ts'
 import { secondServer } from './support/second-server.ts'
@@ -246,6 +253,40 @@ describe(`a server started on older files (${dialectUnderTest}, story 1245)`, ()
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain(`The file ${CHANGED} was changed in both`)
     expect((await listed()).template).toBe(true)
+  })
+
+  test('a public file published since is on no list, so nothing is recorded of one missing or older', async () => {
+    const files = { 'logo.png': [2], 'new.png': [3] }
+    for (const root of [s.root, older]) {
+      mkdirSync(join(root, 'public'), { recursive: true })
+      writeFileSync(join(root, 'public/logo.png'), new Uint8Array([1]))
+    }
+    const workspace = await s.opened('Logo')
+    for (const [path, content] of Object.entries(files)) {
+      const bytes = new Uint8Array(content)
+      const put = `${WORKSPACES}/${workspace}/public-files?path=${path}`
+      await taken(
+        await s.h.call(put, {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/octet-stream',
+            'crombolo-sha256': sha256(bytes),
+          },
+          body: new Blob([bytes]),
+        }),
+      )
+    }
+    await taken(await send(s.h, 'POST', `${WORKSPACES}/${workspace}/publish`, { accept: ACCEPT }))
+    const has = (root: string, path: string) => [...readFileSync(join(root, 'public', path))]
+    for (const [path, content] of Object.entries(files)) expect(has(s.root, path)).toEqual(content)
+    const list = [...(await new SiteFileRepository(s.db).list()).keys()]
+    expect(list.filter((path) => path.startsWith('public/'))).toEqual([])
+
+    const other = await startedOnOlder({ nodeId: 'second', publicDir: join(older, 'public') })
+    await taken(await send(other.h, 'POST', WORKSPACES, { name: 'There' }))
+    expect(await outside()).toEqual([])
+    expect(has(older, 'logo.png')).toEqual([1])
+    expect(existsSync(join(older, 'public/new.png'))).toBe(false)
   })
 
   test('workspaces opened on each in turn record nothing', async () => {
