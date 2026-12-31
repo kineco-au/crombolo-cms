@@ -23,7 +23,7 @@ A draft here is a newer version saved over a live page, or over any other item t
 
 **A migration can't move them.** A workspace needs the copy of the site's types taken as it opens (`openWorkspaceFor`, `packages/server/src/content-operations.ts`), which only the server package can make, and a migration run years later would call code that has moved on. So the migration only makes room, and the move is a step after it.
 
-1. **Migration 182,** `release: '0.118.0'`, `expand`: a nullable `workspace.moved_from_main`, saying whose the work was, whether drafts or a time (`1122`), and who has been told.
+1. **Migration 184,** `release: '0.118.0'`, `expand`: a nullable `workspace.moved_from_main`, saying whose the work was, whether drafts or a time (`1122`), and who has been told.
 2. **`settleMain`,** `packages/server/src/main-settled.ts`: for each item with a draft, in a transaction of its own under the content lock, looked at again inside:
    - read the draft; write a version in Main with what is live, in the languages that are live, dated as the live one was, and point `published_event_id` at it. No check of the page, no webhook, no redirect: nothing live changes. Main's history keeps the earlier saves.
    - save the draft into the person's workspace, found by `moved_from_main` or opened: *Priya Nair's drafts, 5 Jan 2027*, with a free name (`1114`).
