@@ -3,11 +3,12 @@
  * the next server publishes it, as it does one with a time or in a release.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { atStopPoints, type StopPoint } from '@crombolo/core'
+import type { StopPoint } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
+import { meanwhile } from './support/stopped-at.ts'
 import { stoppable } from './support/stops.ts'
 
 setDefaultTimeout(600_000)
@@ -55,21 +56,6 @@ interface Job {
   stage: string | null
   problem?: { title: string }
   answer?: { status: number; body: { state?: string; workspace?: { key: string } } }
-}
-
-/** Runs `work` once, as `does` first reaches the point, before it goes on. */
-async function meanwhile<T>(point: StopPoint, work: () => Promise<void>, does: () => Promise<T>) {
-  let met = false
-  const stop = atStopPoints(async (at) => {
-    if (at !== point || met) return
-    met = true
-    await work()
-  })
-  try {
-    return await does()
-  } finally {
-    stop()
-  }
 }
 
 /** A workspace with a new page, of somebody's. */
