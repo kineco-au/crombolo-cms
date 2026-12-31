@@ -132,7 +132,11 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - **A deploy** is told by the site that its packages aren't installed (`notInstalled`), and ends without restarting it.
 - **All the code a package carries** is decided in `held-code.ts`: whatever isn't barred by `isNeverCode`, for what comes in a package; the site's fixed names and what its `crombolo.code` names, for one put in by hand.
 - **Files edited on disk** are still listed nowhere, as planned.
-- **What a start looks through.** For a stopped publish's files, the four folders and those `.crombolo/prepared-in.json` names. As first built it looked through all of the site's folder, which took a start two to four seconds in this repository.
+- **What a start looks through.** For a stopped publish's files: the top of the site's folder, the four folders, and those `.crombolo/prepared-in.json` names, each without the folders in it. As first built it walked all of the site's folder.
+  - *Timed* in docker with this repository as the site's folder: 3.9 s the first time and 2.2 s after, now 15 ms and 1 ms. A development start, by the `dashboard` test that makes one: 9.1 s, now 1.1 s.
+  - *The note* is written before the first file, names only folders of the site a change may hold code in, whatever is written in it by hand, and goes when a look finds nothing left prepared.
+  - *The same look before the files are compared with the site's list* is needed there, not only at a start: a second server in the folder would otherwise record the old files as changed by hand. It costs the same millisecond.
+  - A server that ran this release's code from before the note leaves none. No release has that code, so an upgrade has no step for it.
 - **A change from another site that takes a start-up file away** took it as nothing to do: a workspace was thought to have no such file. It is read from Main now (`change-transfer.ts`).
 - **A package kept in the site** (`bundles/*.tgz`, named with `file:`) isn't text, so no change holds it yet. Where `package.json` names one the site doesn't have, the trial refuses the publish, a deploy's too, until `1259` holds such files. In 0.117.0 the deploy wrote it.
 - **`node_modules`** keeps what nothing asks for any more after an undo, as `bun install` leaves it.
