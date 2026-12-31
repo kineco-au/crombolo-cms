@@ -11,7 +11,7 @@ As someone with two sites on one machine, I want a command I give the other site
 
 A profile can name a site folder (`crombolo profile add copy --path …`), and a command given it is said to run "as it would run in that folder" (`docs/remote-protocol.md`). It didn't. Bun reads the `.env` of the folder a command is started in and of no other. The command then changed folder, or read the other folder's `crombolo.config.ts`, and never its `.env`. So each setting the other site keeps in its `.env` was taken from the first site, its database among them.
 
-**Seen on v0.117.1 and on land-118**, on SQLite, with each site's database named by its full path in its own `.env`. Everything was run in the folder of site a, and named site b:
+**Seen on v0.117.1 and on land-118**, on SQLite with each site's database named by its full path in its own `.env`. On v0.117.1 the same was seen on Postgres, for `content find`, `content new`, `push --to` and `site import --replace`, with a database for each site. Everything was run in the folder of site a, and named site b:
 
 | Command | What it said | What it did |
 | --- | --- | --- |
@@ -66,5 +66,5 @@ No migration, command or setting.
 - [x] The media folder, the site's address, its e-mail, a content lock and workflows turned off are the named site's.
 - [x] The named site's sign-in is asked for, and what is sealed there opens with its own key.
 - [x] A copy, or a workspace sent, whose two sides come to one database is refused.
-- [ ] The same on Postgres, with two databases.
+- [x] The same on Postgres, with two databases.
 - [ ] A database or a secret that only the shell names is dealt with as decided.
