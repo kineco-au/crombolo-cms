@@ -32,6 +32,8 @@ interface Item {
   pageType?: true
   /** Story 837: the type a removed file drew, which nothing draws after it. */
   template?: string
+  /** The type a file draws, for a template removed or moved. */
+  draws?: string
 }
 
 /** What an item costs here; `loses` in words, "12 pages lose their subtitle, 2 edited". */
@@ -99,6 +101,21 @@ export function takenAway(items: readonly Item[]): Array<TakenAway | undefined> 
       default:
         return undefined
     }
+  })
+}
+
+/** The type of Main's that an item renames, removes or takes something from, or whose template goes. */
+export function typesTouched(items: readonly Item[]): Array<string | undefined> {
+  const types = new Map(
+    items.flatMap((i) => (i.kind === 'type-renamed' && i.type ? [[i.type, i.subject]] : [])),
+  )
+  return items.map(({ kind, class: cost, subject, type, draws }) => {
+    if (kind === 'type-renamed' || kind === 'type-retired') return subject
+    if (kind === 'file-removed' || kind === 'file-moved') return draws
+    if (!type || !kind.startsWith('property-')) return undefined
+    return kind.endsWith('-renamed') || kind.endsWith('-retired') || cost === 'breaking'
+      ? (types.get(type) ?? type)
+      : undefined
   })
 }
 
@@ -216,6 +233,14 @@ export async function withLosses<T extends Item>(
   const counts = await countAffected(db, asked, workspaceId)
   const composed = await composing(db, items)
   const held = await languagesHeld(db, items)
+  // Story 1166: there is nothing to lose, and nothing to accept, where nothing is made of a type.
+  const touched = typesTouched(items)
+  const unmade = new Set<string>()
+  for (const type of new Set(touched)) if (type && !(await madeOfType(db, type))) unmade.add(type)
+  const freed = <C extends Costed<T>>(item: C, at: number): C =>
+    unmade.has(touched[at] ?? '')
+      ? { ...item, accept: false, ...(item.class === 'breaking' ? { class: 'additive' } : {}) }
+      : item
   const out: Array<Costed<T>> = []
   for (const [at, found] of items.entries()) {
     const one = taken[at]
@@ -226,7 +251,7 @@ export async function withLosses<T extends Item>(
         ? raised(found, 'language-values-dropped', `${found.says} Its values go with it.`)
         : found
       if (!n) {
-        out.push(item)
+        out.push(freed(item, at))
         continue
       }
       const counted = losesWords(
@@ -241,15 +266,9 @@ export async function withLosses<T extends Item>(
               .join('. ')
               .replace(/\.$/, '')
           : counted
-      // As a direct save takes it (story 1166): there is nothing to lose where nothing is made of it.
-      const free =
-        one.what === 'property' &&
-        CHANGE_CLASSES[item.kind] === 'breaking' &&
-        n.pages + n.media + n.members + n.libraryItems === 0 &&
-        !(await madeOfType(db, one.type))
+      const none = n.pages + n.media + n.members + n.libraryItems === 0
       out.push({
-        ...item,
-        ...(free ? { accept: false, class: 'additive' as const } : {}),
+        ...(none ? freed(item, at) : item),
         ...n,
         ...(language ? { seen: language.seen } : {}),
         loses,
@@ -278,7 +297,7 @@ export async function withLosses<T extends Item>(
             )
           : found,
       )
-    } else out.push(found)
+    } else out.push(freed(found, at))
   }
   return out
 }

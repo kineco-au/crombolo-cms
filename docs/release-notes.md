@@ -267,7 +267,7 @@ point at `docs/stories/`.
 
 - **Types are changed in a workspace as they were in Main (1166).**
   - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
-  - A field given another data type, on a type that nothing is made of, is published with nothing to accept. `crombolo types check` no longer calls it breaking.
+  - Nothing has to be accepted for a type that nothing is made of, in the recycle bin and in blocks too: a field given another data type, or the type or a field of it renamed or removed. `crombolo types check` no longer calls the first breaking. A template or component that still uses an old name isn't warned of as you publish.
   - A component with `?` in its path no longer stops the publishes that don't touch it. Such a file can't be loaded, and `crombolo components check` says so.
   - A folder where a type's file should go is refused by its name. It was an error with no reason.
 
