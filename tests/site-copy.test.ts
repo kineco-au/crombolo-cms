@@ -70,6 +70,18 @@ const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
+const CUSTOMER = `import { memberType } from '@crombolo/crombolo/schema'
+
+export const customer = memberType({ name: 'Customer', properties: {} })
+`
+
+const groupFile = (alias: string, name: string) => ({
+  [`schema/user-groups/${alias}.ts`]: `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const ${alias} = userGroup({ name: '${name}', sections: ['content'], permissions: [] })
+`,
+})
+
 function siteFolders(root: string) {
   for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
@@ -573,6 +585,51 @@ describe('copying', () => {
     expect(said.lines.join('\n')).toContain('protects 1 page(s) or media item(s) as here')
     await copySite(io(), live, staging, {}, w.deps)
     expect(await access.ruleOf(key)).toEqual(rule)
+  }, 180_000)
+
+  test('a push and a pull name the member types, user groups and workflows they leave (story 1222)', async () => {
+    const w = world()
+    const { side: live, h: from } = await w.hostedAt('https://live.test', 'production', {
+      home: true,
+    })
+    const { side: staging, h } = await w.hostedAt('https://staging.test', 'staging', {
+      second: true,
+    })
+    const copy = w.folder('copy')
+    await copySite(io(), live, staging, {}, w.deps)
+    await copySite(io(), live, copy, { yes: true }, w.deps)
+    writeFiles(from.server.config.siteDir, groupFile('editors', 'Editors there'))
+    for (const dir of [h.server.config.siteDir, copy.dir])
+      writeFiles(dir, {
+        ...groupFile('editors', 'Editors here'),
+        'schema/member-types/customer.type.ts': CUSTOMER,
+      })
+    const left = [
+      { kind: 'member-type', name: 'customer', how: 'only-here' },
+      { kind: 'user-group', name: 'editors', how: 'differs' },
+    ]
+    const words = [
+      '  leaves   2 of the whole site as they are here, which the file has otherwise:',
+      '    member type customer, not in the file',
+      '    user group editors, different in the file',
+    ].join('\n')
+
+    const pushed = io()
+    const push = await copySite(pushed, live, staging, { 'dry-run': true }, w.deps)
+    expect(push.check?.left).toEqual(left as never)
+    expect(push.left).toEqual(left as never)
+    expect(pushed.lines.join('\n')).toContain(words)
+
+    const pulled = io()
+    const pull = await copySite(pulled, live, copy, { 'dry-run': true }, w.deps)
+    expect(pull.left).toEqual(left as never)
+    expect(pulled.lines.join('\n')).toContain(words)
+
+    // Before anyone has used it, a site takes them from the file.
+    const { side: fresh } = await w.hostedAt('https://new.test', 'new', { second: true })
+    const first = io()
+    expect((await copySite(first, live, fresh, { 'dry-run': true }, w.deps)).left).toEqual([])
+    expect(first.lines.join('\n')).not.toContain('leaves')
   }, 180_000)
 
   test('between two hosted sites, the temporary folder goes even when the copy fails', async () => {

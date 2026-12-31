@@ -9,9 +9,11 @@ import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   changeMember,
+  checkBundleContent,
   exportSite,
   extractTarball,
   installBundleContent,
+  type LeftHere,
   type MemberPorts,
   newMember,
   showMember,
@@ -270,6 +272,17 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
     })
     await newMember(ports, ADMIN, { email: bo, type: 'supplier', sets: [['company', 'Acme']] })
 
+    const left: LeftHere[] = [
+      { kind: 'member-type', name: 'customer', how: 'differs' },
+      { kind: 'member-type', name: 'supplier', how: 'only-here' },
+      { kind: 'member-type', name: 'visitor', how: 'only-in-file' },
+      { kind: 'user-group', name: 'both', how: 'differs' },
+      { kind: 'user-group', name: 'mine', how: 'only-here' },
+      { kind: 'user-group', name: 'theirs', how: 'only-in-file' },
+      { kind: 'workflow', name: 'mine', how: 'only-here' },
+      { kind: 'workflow', name: 'theirs', how: 'only-in-file' },
+    ]
+
     const done = await installBundleContent(h.server.db, h.server.config, {
       bundle: file,
       replace: 'replace',
@@ -280,16 +293,7 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
     })
     expect(done.problems).toEqual([])
     expect(done.runId).toBeString()
-    expect(done.left).toEqual([
-      { kind: 'member-type', name: 'customer', how: 'differs' },
-      { kind: 'member-type', name: 'supplier', how: 'only-here' },
-      { kind: 'member-type', name: 'visitor', how: 'only-in-file' },
-      { kind: 'user-group', name: 'both', how: 'differs' },
-      { kind: 'user-group', name: 'mine', how: 'only-here' },
-      { kind: 'user-group', name: 'theirs', how: 'only-in-file' },
-      { kind: 'workflow', name: 'mine', how: 'only-here' },
-      { kind: 'workflow', name: 'theirs', how: 'only-in-file' },
-    ])
+    expect(done.left).toEqual(left)
     await h.db.close()
     h = await started(here, true)
     ports = await siteMemberPorts(h.server.db, h.server.config)
@@ -305,45 +309,57 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
       'components/workflows/theirs.ts',
     ])
       expect(existsSync(join(here.dir, path)), path).toBe(false)
+
+    if (dialectUnderTest === 'sqlite') {
+      const run = cliLive(here, ['site', 'import', file, '--replace', '-o', 'json'])
+      expect(run.code, run.err).toBe(0)
+      const said = JSON.parse(run.out)
+      expect((said.data ?? said).left).toEqual(left)
+    }
   })
 
-  for (const [what, needs, files] of [
-    [
-      'a member type',
-      'components/data-types/shelf.type.ts',
-      {
-        'components/data-types/shelf.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  const SHELF = {
+    'components/data-types/shelf.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const shelf = dataType({ name: 'Shelf', editor: 'Umbraco.TextBox' })
 `,
-        'schema/member-types/customer.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+    'schema/member-types/customer.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
 import { shelf } from '../../components/data-types/shelf.type.ts'
 
 export const customer = memberType({
-  name: 'customer',
+  name: 'Customer',
   properties: { nickname: { type: shelf, name: 'Nickname' } },
 })
 `,
-      },
-    ],
-    [
-      'a workflow',
-      'components/content-types/offer.type.ts',
-      {
-        'components/content-types/offer.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  }
+  const OFFERS = {
+    'components/content-types/offer.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const offer = pageType({ name: 'Offer', allowAtRoot: true })
 `,
-        'components/workflows/offers.ts': `import { workflow } from '@crombolo/crombolo/schema'
+    'components/workflows/offers.ts': `import { workflow } from '@crombolo/crombolo/schema'
 import { offer } from '../content-types/offer.type.ts'
 
 export const offers = workflow({
-  name: 'Offers',
+  name: 'Offers for sale',
   appliesTo: { contentTypes: [offer] },
   stages: [{ alias: 'review', name: 'Review', approvers: ['admin'], sendBack: 'editor' }],
 })
 `,
-      },
+  }
+  const SHELF_NEEDED = `The member type "Customer" here uses the data type "Shelf" (components/data-types/shelf.type.ts), which the file doesn't have.`
+  const OFFER_NEEDED = `The workflow "Offers for sale" here uses the page type "Offer" (components/content-types/offer.type.ts), which the file doesn't have.`
+  const ONE = 'Change it first, or add that to the file.'
+  const MORE = 'Change these first, or add what they use to the file.'
+  const UNCHANGED = 'Nothing was changed.'
+  for (const [what, files, checked, refused] of [
+    ['a member type', SHELF, [`${SHELF_NEEDED} ${ONE}`], [`${SHELF_NEEDED} ${ONE} ${UNCHANGED}`]],
+    ['a workflow', OFFERS, [`${OFFER_NEEDED} ${ONE}`], [`${OFFER_NEEDED} ${ONE} ${UNCHANGED}`]],
+    [
+      'one of each',
+      { ...SHELF, ...OFFERS },
+      [OFFER_NEEDED, SHELF_NEEDED, MORE],
+      [OFFER_NEEDED, SHELF_NEEDED, `${MORE} ${UNCHANGED}`],
     ],
   ] as const)
     test(`is refused, changing nothing, where ${what} here uses what the file lacks`, async () => {
@@ -359,6 +375,18 @@ export const offers = workflow({
         type: 'customer',
         sets: [['nickname', 'Annie']],
       })
+      const asIs = async () => {
+        for (const [path, text] of Object.entries(files))
+          expect(readFileSync(join(here.dir, path), 'utf8'), path).toBe(text)
+        expect(await shown(here, h, ports, 'ana@example.com')).toEqual(both({ nickname: 'Annie' }))
+      }
+      const check = await checkBundleContent(h.server.db, h.server.config, {
+        bundle: file,
+        replace: 'replace',
+        skipWorkflows: true,
+      })
+      expect(check.problems).toEqual([...checked])
+      expect(check.clean).toBe(false)
       const done = await installBundleContent(h.server.db, h.server.config, {
         bundle: file,
         replace: 'replace',
@@ -367,10 +395,22 @@ export const offers = workflow({
         skipWorkflows: true,
       })
       expect(done.runId).toBeUndefined()
-      expect(done.problems.join()).toContain(needs.slice(needs.lastIndexOf('/') + 1))
-      for (const [path, text] of Object.entries(files))
-        expect(readFileSync(join(here.dir, path), 'utf8'), path).toBe(text)
-      expect(await shown(here, h, ports, 'ana@example.com')).toEqual(both({ nickname: 'Annie' }))
+      expect(done.problems).toEqual([...refused])
+      await asIs()
+
+      if (dialectUnderTest === 'sqlite') {
+        const summary = cliLive(here, ['site', 'import', file])
+        expect(summary.code).not.toBe(0)
+        const run = cliLive(here, ['site', 'import', file, '--replace'])
+        expect(run.code).not.toBe(0)
+        for (const line of checked) {
+          expect(summary.out + summary.err).toContain(line)
+          expect(run.out + run.err).toContain(line)
+        }
+        for (const line of refused) expect(run.out + run.err).toContain(line)
+        expect(summary.out + summary.err + run.out + run.err).not.toContain('the schema')
+        await asIs()
+      }
     })
 
   test('a new site has its first member types, workflows and user groups from the file', async () => {

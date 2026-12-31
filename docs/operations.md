@@ -837,6 +837,42 @@ providers exchange.
   so. A host whose tools find the site through their own discovery names
   `REMOTE_API_PATH` from `@crombolo/crombolo`.
 
+## A secret key that was changed
+
+`CROMBOLO_SECRET_KEY` seals what a site keeps secret in its database. What was sealed with one
+key can't be opened with another. A site comes to that when its key is changed, or when a command
+was run on it with another site's key, as one given a site's folder did before 0.118.0.
+
+`crombolo status`, `health` and `upgrade check` name each thing that can't be opened with the
+site's key, and what to do about it (story 1267, `server/src/sealed-here.ts`). `health` also
+counts each as an error, so it ends with 20.
+
+| What | What happens until it is put right | What to do |
+| --- | --- | --- |
+| The signing key | `site key`, `site export` and the rest that sign are refused | `crombolo site key --reseal` or `--new`, below |
+| A webhook's typed-in headers | Its deliveries fail, saying why | Type every such header again |
+| An extension's secret setting | The extension runs without it | Type it again |
+| The e-mail key | No e-mail is sent, and each send says why | Enter it again in Settings → E-mail |
+| A sign-in provider's client secret | The provider can't be used, or uses the config's | Enter it again |
+| Two-factor sign-in | The app's codes are refused; recovery codes still work | `crombolo users reset-2fa` or `members reset-2fa`, then they set it up again |
+| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They sign in again |
+
+What is short-lived is left out: a waiting job, a send, a half-filled form. A site with no
+`CROMBOLO_SECRET_KEY` at all has nothing to try, so nothing is listed.
+
+**The signing key** has two ways out:
+
+- **`crombolo site key --reseal`**, where you know the secret it was sealed with. That secret is
+  typed without echo, piped in, or read from the variable that `--from-env <NAME>` names; it is
+  never an argument. The key is sealed again with the site's own secret. It is the same key, so
+  the sites that trust it still do. A secret that doesn't open it changes nothing.
+- **`crombolo site key --new`**, where you don't. It asks first, or takes `--yes`. Sites that
+  trusted the old key refuse this site's files until each is given the new one. The command names
+  the sites it knows, from your profiles and from linked workspaces, with what to run on each. A
+  site isn't told who trusts it, so there may be others. Files signed before are still taken.
+
+Both are for administrators, and are in the audit log.
+
 ## Two-factor sign-in
 
 Backoffice users and members can turn on a second factor: an authenticator app

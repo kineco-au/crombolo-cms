@@ -579,8 +579,6 @@ export async function played(
       const parent = was.get(key)?.parent ?? null
       if (operation === 'sort' && beside(was, parent) !== beside(mainWas, parent))
         return void skip('what was moved is put in order where Main has it')
-      if (operation === 'copy' && differs(s.labels, mainWas, was).some((d) => / is in /.test(d)))
-        return void skip('what is to be moved is there once it is published')
     }
     const others = [...open.entries()].filter(([other, r]) => other !== place && r.workspace)
     const theirs = inWorkspace

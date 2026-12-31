@@ -154,14 +154,16 @@ export async function nodePlaces(
 }
 
 /**
- * Every page below one, with its place: those a workspace moved away are left out, and those it
- * moved in or made there are in, with those whose move is lost, which stand where Main has them.
+ * Every page below one, or item of another tree, with its place: those a workspace moved away are
+ * left out, and those it moved in or made there are in, with those whose move is lost, which stand
+ * where Main has them.
  */
 export async function pagesBelow(
   db: Db,
   key: string,
   workspace?: number,
-): Promise<Array<NodePlace & { key: string }>> {
+  objectType: string = ObjectTypes.Document,
+): Promise<Array<NodePlace & { key: string; node: NodeRow }>> {
   const nodes = new NodeRepository(db, { workspace })
   const top = await nodes.byKey(key)
   if (!top) return []
@@ -178,9 +180,8 @@ export async function pagesBelow(
   }
   const found = new Map<number, NodeRow>()
   for (const node of under) {
-    if (node !== top && isOfType(node, ObjectTypes.Document, workspace)) found.set(node.id, node)
-    for (const row of await nodes.below(node, [ObjectTypes.Document], workspace))
-      found.set(row.id, row)
+    if (node !== top && isOfType(node, objectType, workspace)) found.set(node.id, node)
+    for (const row of await nodes.below(node, [objectType], workspace)) found.set(row.id, row)
   }
   found.delete(top.id)
   const rows = [...found.values()]
@@ -191,7 +192,7 @@ export async function pagesBelow(
   return rows.flatMap((row) => {
     const place = places.get(row.id)
     return place && [place, inMain.get(row.id)].some((at) => at?.chain.includes(above))
-      ? [{ ...place, key: normaliseUuid(row.key) }]
+      ? [{ ...place, key: normaliseUuid(row.key), node: row }]
       : []
   })
 }
