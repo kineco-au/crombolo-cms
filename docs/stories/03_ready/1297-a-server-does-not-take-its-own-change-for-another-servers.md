@@ -1,0 +1,39 @@
+# 1297 — A server doesn't take its own change for another server's
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Depends on:** —
+
+## Story
+
+As someone who changes a site twice in quick succession, I want the second change taken, so that I'm not told the site is being updated when nobody but me is changing it.
+
+## Context
+
+Met once on 2027-01-01, in a Postgres run of `tests/definitions-there-cli.test.ts` on a busy machine: `crombolo workflows remove`, soon after another change to the same server, was refused with "This site is being updated, so nothing was changed. Try again shortly." It passed when run again. Nothing is lost: the change is refused whole, and is taken a moment later.
+
+**Cause, shown by a test.** `createSchemaFollower` (`packages/server/src/schema-follow.ts`, from `1066`) looks every second or two for definitions another server has raised:
+
+1. `follow` copies the state this server is at, then reads the database's.
+2. Where this server raises the definitions itself between the two, the copy is older than what it reads. It takes its own change for another server's.
+3. `mark` then holds this server's files back until `bring` has found them in step, which it does under the lock that changes take. A change that has the lock first is refused.
+
+So the read has to start before the server's own change and be answered after it. That can happen when the read waits for a free connection: a server has five on Postgres unless it is set otherwise. That it was the wait in the run above is likely and not shown.
+
+**What was tried** (`tests/own-change-taken-for-anothers.test.ts`, SQLite and Postgres):
+
+- 25 changes in a row by publishing a workspace, and 25 by the route for the site's own settings, while the server looked for others' without a pause: all taken.
+- One change made while such a read waits, and a second straight after it: the second is refused on both databases, in the words above. This test fails until the story is built.
+
+**Since** the release that brought `1066`. `v0.117.1` has the same code.
+
+## Plan
+
+1. In `follow`, once the database has been read, ask again whether this server is still behind what was read. Where it has got there itself, nothing moves and nothing is held back.
+2. The test that fails passes, and `tests/definitions-on-every-server.test.ts` still does: another server's change is taken up as before.
+
+## Acceptance criteria
+
+- [ ] A change made while the server is looking for others' doesn't hold back the next, on SQLite and Postgres.
+- [ ] A change that another server made is still taken up, its files too.
+- [ ] No command or operation is added, so nothing joins the pairs of `938`.
+- [ ] The release notes say it, under *Fixed*, with the releases it was in.
