@@ -39,6 +39,7 @@ import { createMediaTransferAnswers, MEDIA_TRANSFER } from './remote-media-trans
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
 import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
 import { pageShown } from './undo.ts'
+import { takesUpTo } from './upload-limit.ts'
 
 interface Problem {
   code: string
@@ -262,6 +263,9 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
         return problem(413, {
           code: 'too-large',
           title: 'The file is larger than this remote takes',
+          ...(options.maxUploadBytes === undefined
+            ? {}
+            : { detail: takesUpTo(options.maxUploadBytes) }),
         })
       }
       if (!received)

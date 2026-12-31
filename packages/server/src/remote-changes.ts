@@ -57,6 +57,7 @@ import { any, type Gate, type Params, read, routeTable, write } from './route-ta
 import { cancelExpected, expectImport } from './site-files.ts'
 import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
+import { takesUpTo } from './upload-limit.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 import { takeRefused } from './workspaces.ts'
 
@@ -227,7 +228,11 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       try {
         received = await options.receive(request, file)
       } catch {
-        return problem(413, { code: 'too-large', title: 'The site is larger than this site takes' })
+        return problem(413, {
+          code: 'too-large',
+          title: 'The site is larger than this site takes',
+          detail: takesUpTo(options.config.remote.maxUploadBytes),
+        })
       }
       if (!received)
         return problem(400, { code: 'body-required', title: 'The request carried no site' })
@@ -267,6 +272,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         return problem(413, {
           code: 'too-large',
           title: 'The change is larger than this site takes',
+          detail: takesUpTo(options.config.remote.maxUploadBytes),
         })
       }
       if (!received)

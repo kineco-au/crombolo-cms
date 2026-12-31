@@ -48,6 +48,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddPublishRequests',
     'AddUnfinishedWork',
     'AddServerPlace',
+    'AddPublicBlobs',
   ])
   await s.h.server.poll()
 }

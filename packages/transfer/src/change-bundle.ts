@@ -9,10 +9,11 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { MediaPolicy } from '@crombolo/core'
+import { isPublicFileKey, type MediaPolicy, type PublicBytes, readPublicLine } from '@crombolo/core'
 import type { BundleAccess } from './model.ts'
 import { writeBundlePackage } from './package.ts'
 import { isPlainFilePath } from './paths.ts'
+import { hashFile } from './public.ts'
 import {
   type BundleFile,
   blankedManifest,
@@ -26,8 +27,15 @@ export const CHANGE_FILE = 'change.json'
 /** 2: a page carries no template (story 505); a change of 1 is refused. */
 const PLAIN_CHANGE_FORMAT = 2
 /** 3: media in languages (story 581); a change of none is still written as 2. */
-const CHANGE_FORMAT = 3
+const LANGUAGES_CHANGE_FORMAT = 3
+/** 4: public files (story 1221); a change of none is still written as 2 or 3. */
+const CHANGE_FORMAT = 4
 const MEDIA_DIR = 'media'
+/** Where a change file on disk has its public files' bytes, each under its SHA-256. */
+export const CHANGE_PUBLIC_DIR = 'public'
+
+/** What a site that takes a change with public files says of itself in discovery. */
+export const CHANGE_PUBLIC_FILES = 'change-public-files'
 
 /** A value as a page holds it: one property, language and segment. */
 export interface ChangeValue {
@@ -261,7 +269,27 @@ export interface ChangeOrder {
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
 const mediaPath = (url: string) => `${MEDIA_DIR}/${url.replace(/^\/media\//, '')}`
 
-/** The change's files, as a private package ready to write or pack. */
+export interface ChangePublicFile extends PublicBytes {
+  path: string
+}
+
+/** The public files a change puts in place, with their bytes' SHA-256 and size. Pure. */
+export const publicFilesOf = (change: Pick<ChangeBundle, 'files'>): ChangePublicFile[] =>
+  change.files.flatMap(({ path, after }) => {
+    const bytes = isPublicFileKey(path) && after !== null ? readPublicLine(after) : undefined
+    return bytes ? [{ path, ...bytes }] : []
+  })
+
+const formatOf = (change: ChangeBundle): number =>
+  change.files.some(({ path }) => isPublicFileKey(path))
+    ? CHANGE_FORMAT
+    : change.pages.some(
+          (page) => page.kind === 'media' && (page.before?.names || page.after?.names),
+        )
+      ? LANGUAGES_CHANGE_FORMAT
+      : PLAIN_CHANGE_FORMAT
+
+/** The change's files, as a private package ready to write or pack; its public files go beside it. */
 export function writeChangeBundle(
   change: ChangeBundle,
   media: ReadonlyMap<string, Uint8Array>,
@@ -271,11 +299,7 @@ export function writeChangeBundle(
     return bytes ? [{ path: mediaPath(url), bytes }] : []
   })
   const manifest = {
-    formatVersion: change.pages.some(
-      (page) => page.kind === 'media' && (page.before?.names || page.after?.names),
-    )
-      ? CHANGE_FORMAT
-      : PLAIN_CHANGE_FORMAT,
+    formatVersion: formatOf(change),
     id: change.key,
     bundleType: 'change',
     label: change.name ?? 'A change',
@@ -304,6 +328,9 @@ export function writeChangeBundle(
 
 export class ChangeBundleError extends Error {}
 
+/** A change written in a format this release doesn't read: taken once this site is upgraded. */
+export class NewerChangeFormat extends ChangeBundleError {}
+
 function walk(dir: string, root = dir): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name)
@@ -317,6 +344,8 @@ function walk(dir: string, root = dir): string[] {
 export function readChangeBundle(dir: string): {
   change: ChangeBundle
   media: Map<string, Uint8Array>
+  /** Where each public file it came with is, by SHA-256: checked by it, and not read here. */
+  carried: Map<string, string>
 } {
   const manifestFile = join(dir, MANIFEST_FILE)
   const changeFile = join(dir, CHANGE_FILE)
@@ -335,15 +364,17 @@ export function readChangeBundle(dir: string): {
       'It was made by crombolo 0.92 or earlier, whose pages carry a template: apply it on a site running 0.92, or make it again.',
     )
   if (manifest.formatVersion > CHANGE_FORMAT)
-    throw new ChangeBundleError(
+    throw new NewerChangeFormat(
       'It was made by a newer crombolo than this one: upgrade crombolo to apply it.',
     )
   const pkgFile = join(dir, PACKAGE_FILE)
   const pkg = existsSync(pkgFile)
     ? (JSON.parse(readFileSync(pkgFile, 'utf8')) as Record<string, unknown>)
     : undefined
-  const read: BundleFile[] = walk(dir)
-    .filter((path) => path !== MANIFEST_FILE && path !== PACKAGE_FILE)
+  const found = walk(dir)
+  const isCarried = (path: string) => path.startsWith(`${CHANGE_PUBLIC_DIR}/`)
+  const read: BundleFile[] = found
+    .filter((path) => path !== MANIFEST_FILE && path !== PACKAGE_FILE && !isCarried(path))
     .map((path) =>
       path.startsWith(`${MEDIA_DIR}/`)
         ? { path, bytes: new Uint8Array(readFileSync(join(dir, path))) }
@@ -363,9 +394,30 @@ export function readChangeBundle(dir: string): {
     throw new ChangeBundleError(
       `Its file ${JSON.stringify(misplaced?.path ?? null)} is not a path a change may carry.`,
     )
+  const unnamed = change.files.find(
+    ({ path, before, after }) =>
+      isPublicFileKey(path) &&
+      [before, after].some((text) => text !== null && !readPublicLine(text ?? '')),
+  )
+  if (unnamed)
+    throw new ChangeBundleError(
+      `Its public file ${JSON.stringify(unnamed.path)} doesn’t say which bytes it is.`,
+    )
+  const named = new Map(publicFilesOf(change).map((file) => [file.sha256, file]))
+  const carried = new Map<string, string>()
+  for (const path of found.filter(isCarried)) {
+    const sha256 = path.slice(CHANGE_PUBLIC_DIR.length + 1)
+    const file = named.get(sha256)
+    const at = join(dir, path)
+    if (!file || statSync(at).size !== file.size || hashFile(at) !== sha256)
+      throw new ChangeBundleError(
+        `The bytes it has for ${file ? JSON.stringify(file.path) : 'a public file'} are not the ones it names.`,
+      )
+    carried.set(sha256, at)
+  }
   const media = new Map<string, Uint8Array>()
   for (const file of read)
     if (file.bytes) media.set(`/media/${file.path.slice(MEDIA_DIR.length + 1)}`, file.bytes)
   change.media = [...media.keys()]
-  return { change, media }
+  return { change, media, carried }
 }

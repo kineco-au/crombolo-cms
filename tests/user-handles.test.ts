@@ -136,6 +136,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddPublishRequests',
       'AddUnfinishedWork',
       'AddServerPlace',
+      'AddPublicBlobs',
     ])
     expect(await readState(db)).toBe(serverPlaceMigration.to)
     const given = {

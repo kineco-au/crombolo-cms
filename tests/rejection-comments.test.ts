@@ -492,6 +492,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       'AddPublishRequests',
       'AddUnfinishedWork',
       'AddServerPlace',
+      'AddPublicBlobs',
     ])
     const { threads } = await said(s, s.people.legal, key)
     expect(threads.map((t) => [t.item.kind, t.comments[0]]).sort()).toMatchObject([
