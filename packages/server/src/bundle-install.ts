@@ -40,6 +40,7 @@ import {
   familyOf,
   holdingEveryItem,
   inBinAt,
+  LanguageRepository,
   LEFT_OUT_PREFIX,
   Locks,
   NodeRepository,
@@ -179,6 +180,7 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
+import { type MissingLanguage, missingLanguages } from './missing-languages.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
 import type { AskedOfRevert } from './revert-asked.ts'
 import {
@@ -659,6 +661,8 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
   left?: LeftHere[]
+  /** Story 946: the languages the file has content in and the site lacks, to add before it comes in. */
+  missingLanguages?: MissingLanguage[]
   /** Nothing outstanding: the bundle would import cleanly. */
   clean: boolean
   /** Story 490: media files here this bundle would replace, and those it may not. */
@@ -1026,6 +1030,11 @@ export async function checkBundleContent(
     bundle.blobs.size > 0
       ? await planMedia(db, await mediaStoreFor(config), bundle)
       : { fresh: [], replaced: [], refused: [] }
+  const lacking = missingLanguages(
+    bundle.set.manifest.dependencies.schema.languages,
+    (await new LanguageRepository(db).all()).map(({ isoCode }) => isoCode),
+    bundle.carried.files.get('schema/languages.ts'),
+  )
   return {
     bundle: summarise(bundle),
     payloadDir: bundle.payloadDir,
@@ -1039,6 +1048,7 @@ export async function checkBundleContent(
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
     ...(left.length > 0 ? { left } : {}),
+    ...(lacking.length > 0 ? { missingLanguages: lacking } : {}),
     clean: check.outstanding.length === 0 && media.refused.length === 0,
     media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,

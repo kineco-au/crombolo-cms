@@ -17,14 +17,21 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { isPathPart } from '@crombolo/core'
+import { isPathPart, type SchemaWorkflow } from '@crombolo/core'
 import {
+  type AnswersLost,
+  ApprovalRepository,
+  answersLostWords,
+  compareStates,
+  currentSchemaState,
   type Db,
   type Finding,
   Locks,
   type NodeSchemaState,
+  notAccepted,
   now,
   readReport,
+  UserGroupRepository,
   WorkspaceFileRepository,
   writeReport,
 } from '@crombolo/data'
@@ -38,18 +45,21 @@ import {
   type SyncReport,
   stopsChange,
   validateSchemaSet,
+  WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import type { CromboloConfig } from './config.ts'
 import {
+  COMPONENTS_PREFIX,
   componentDefinitionFiles,
+  isComponentSetupKey,
   openDefinitionTree,
   shownProblems,
   withDefinitionTree,
 } from './definition-tree.ts'
 import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
-import { checkSchemaDirectory, importSchema } from './schema.ts'
+import { checkSchemaDirectory, importSchema, type SchemaImportResult } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
 
@@ -134,7 +144,15 @@ export interface PendingSchemaImportView {
 
 export type SchemaOutcome<T = object> =
   | ({ ok: true } & T)
-  | { ok: false; status: number; message: string; problems?: string[]; code?: string }
+  | {
+      ok: false
+      status: number
+      message: string
+      problems?: string[]
+      code?: string
+      /** What members have filled in that it would take away, where that is why. */
+      lost?: readonly AnswersLost[]
+    }
 
 const refused = (status: number, message: string, problems?: string[], code?: string) =>
   ({
@@ -144,6 +162,116 @@ const refused = (status: number, message: string, problems?: string[], code?: st
     ...(problems ? { problems } : {}),
     ...(code ? { code } : {}),
   }) as const
+
+/** Refused as members have filled in what would go: how to say that it may is each of these' `id`. */
+const losesAnswers = (lost: readonly AnswersLost[]) => ({
+  ...refused(
+    409,
+    'Members have filled in what this would take away.',
+    lost.map(answersLostWords),
+    'loses-answers',
+  ),
+  lost,
+})
+
+const WORKFLOWS_PREFIX = `${COMPONENTS_PREFIX}${WORKFLOWS_DIR}/`
+
+const isMemberTypePath = (path: string) =>
+  path.startsWith(`${MEMBER_TYPES}/`) && schemaPathOf(path) === path
+
+/** Whether a path is a workflow's file, as a site keeps it: `components/workflows/news.ts`. */
+export const isWorkflowPath = (path: string): boolean =>
+  path.startsWith(WORKFLOWS_PREFIX) &&
+  path.split('/').every((part) => isPathPart(part) && !part.startsWith('.')) &&
+  isComponentSetupKey(path)
+
+const isEditPath = (path: string) => schemaPathOf(path) === path || isWorkflowPath(path)
+
+/** The workflows of `after` that are new or otherwise than before, and those before that it lacks. Pure. */
+export function workflowsChanged(
+  before: readonly SchemaWorkflow[],
+  after: readonly SchemaWorkflow[],
+): { written: SchemaWorkflow[]; gone: SchemaWorkflow[] } {
+  const keyOf = ({ key, alias }: SchemaWorkflow) => (key ?? alias).toLowerCase()
+  const was = new Map(before.map((one) => [keyOf(one), JSON.stringify(one)]))
+  const is = new Set(after.map(keyOf))
+  return {
+    written: after.filter((one) => was.get(keyOf(one)) !== JSON.stringify(one)),
+    gone: before.filter((one) => !is.has(keyOf(one))),
+  }
+}
+
+/** The rest of these files would undo what was changed since: the edit is of them all. */
+const FILES_BEHIND =
+  "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
+
+const NOT_WRITABLE = {
+  schema: "This site's schema changes only with a deploy, so it can't be changed here.",
+  administrator:
+    'This site takes its workflows and member types from its own code. Change them there and release it.',
+} as const
+
+/** How the audit log says where a change came from. */
+const FROM: Record<SchemaEditBy, string> = {
+  schema: 'from the command line',
+  administrator: 'from the command line',
+  host: "by the site's host",
+}
+
+/** Why an edit is refused before it is read against the site, or undefined. Pure. */
+export function editProblem({ edits }: SchemaEdit, by: SchemaEditBy) {
+  const paths = Object.keys(edits)
+  const listed = (wrong: string[], why: string) =>
+    wrong.slice(0, 20).map((path) => `${path}: ${why}`)
+  if (by === 'schema') {
+    const wrong = paths.filter((path) => schemaPathOf(path) !== path)
+    if (wrong.length > 0)
+      return refused(
+        400,
+        'Only schema files can be changed, in the folders a schema folder has.',
+        listed(wrong, 'not a schema file'),
+      )
+  } else {
+    const workflows = paths.filter(isWorkflowPath)
+    if (by === 'host' && workflows.length > 0)
+      return refused(
+        400,
+        "Workflows can't be set by this call. An administrator changes them.",
+        listed(workflows, 'a workflow'),
+      )
+    const wrong = paths.filter((path) => !isMemberTypePath(path) && !isWorkflowPath(path))
+    if (wrong.length > 0)
+      return refused(
+        400,
+        by === 'host'
+          ? 'Only member types can be set by this call.'
+          : 'Only member types and workflows can be changed so.',
+        listed(wrong, by === 'host' ? 'not a member type' : 'not a member type or a workflow'),
+      )
+  }
+  const texts = Object.values(edits).filter((text): text is string => text !== null)
+  if (
+    paths.length > UPLOAD_LIMITS.maxEntries ||
+    texts.some((text) => text.length > UPLOAD_LIMITS.maxEntryBytes) ||
+    texts.reduce((sum, text) => sum + text.length, 0) > UPLOAD_LIMITS.maxTotalBytes
+  )
+    return refused(413, 'That is too large to be a schema.')
+  return edits['schema.ts'] === null
+    ? refused(400, "The site's settings are kept: they can be changed, not removed.")
+    : undefined
+}
+
+/** The files an edit wrote and removed, for the audit log. Pure. */
+const editSaid = (edits: SchemaWrites): string => {
+  const named = (gone: boolean) =>
+    Object.keys(edits)
+      .filter((path) => (edits[path] === null) === gone)
+      .sort()
+      .join(', ')
+  return [named(false) && `wrote ${named(false)}`, named(true) && `removed ${named(true)}`]
+    .filter(Boolean)
+    .join('; ')
+}
 
 /** The hash an edit's `base` names a file by; null for no file. */
 export const schemaFileHash = (text: string | undefined): string | null =>
@@ -161,8 +289,21 @@ export interface SchemaEdit {
   retire?: boolean
   /** Remove a definition though an open workspace changed it: an administrator's, as a delete's. */
   force?: boolean
+  /** What members have filled in that may go, by the id each was shown with (story 1256). */
+  accept?: readonly string[]
+  /** Says what members would lose rather than refuse for it; with `dryRun`. */
+  check?: boolean
   dryRun?: boolean
 }
+
+/** Who sets a definition, and so which they may (story 1256). */
+export type SchemaEditBy =
+  /** Whoever changes the site's schema: every file of `schema/`. */
+  | 'schema'
+  /** An administrator, on a hosted site: its member types and workflows. */
+  | 'administrator'
+  /** The code that runs the site: its member types, whatever `schemaWritable` says. */
+  | 'host'
 
 export interface SchemaEditResult {
   changed: boolean
@@ -172,6 +313,10 @@ export interface SchemaEditResult {
   version: string
   /** What the check said the change does to the site's content. */
   findings: string[]
+  /** What members have filled in that goes. */
+  lost: readonly AnswersLost[]
+  /** The workflows it removes, with how many requests wait on each: they are withdrawn. */
+  withdraws: Array<{ workflow: string; name: string; requests: number }>
 }
 
 export function createSchemaTransfer(
@@ -183,14 +328,19 @@ export function createSchemaTransfer(
     afterApply?: (report: SyncReport | undefined) => Promise<void>
   },
 ) {
-  const audit = (actor: SchemaActor, action: string, detail: string) =>
+  const audit = (
+    actor: SchemaActor,
+    action: string,
+    detail: string,
+    source: 'request' | 'job' = 'request',
+  ) =>
     recordAudit(db, {
       category: 'schema',
       action,
       entityType: 'Schema',
       entityName: 'Schema',
       detail,
-      source: 'request',
+      source,
       userKey: actor.id,
       userName: actor.name,
       ipAddress: actor.ipAddress ?? null,
@@ -217,6 +367,17 @@ export function createSchemaTransfer(
         .insertInto('key_value')
         .values({ key: KEY, value: JSON.stringify(pending), update_date: now(db) })
         .execute()
+  }
+
+  /** Where a path of an edit is on disk, and by which key the site knows it. */
+  const fileAt = (path: string) =>
+    path.startsWith(COMPONENTS_PREFIX)
+      ? join(config.componentsDir, path.slice(COMPONENTS_PREFIX.length))
+      : join(config.schemaDir, path)
+  const keyOf = (path: string) => (path.startsWith(COMPONENTS_PREFIX) ? path : `schema/${path}`)
+  const textAt = (path: string) => {
+    const file = fileAt(path)
+    return existsSync(file) ? readFileSync(file, 'utf8') : undefined
   }
 
   const layout = {
@@ -293,8 +454,8 @@ export function createSchemaTransfer(
     for (const [path, text] of schemaFilesIn(config.schemaDir)) out.set(`schema/${path}`, text)
     for (const [key, text] of componentDefinitionFiles(config.componentsDir)) out.set(key, text)
     for (const [path, text] of Object.entries(files)) {
-      if (text === null) out.delete(`schema/${path}`)
-      else out.set(`schema/${path}`, text)
+      if (text === null) out.delete(keyOf(path))
+      else out.set(keyOf(path), text)
     }
     return out
   }
@@ -324,6 +485,8 @@ export function createSchemaTransfer(
   async function check(files: SchemaWrites): Promise<{
     problems: string[]
     findings: Finding[]
+    answers: readonly AnswersLost[]
+    workflows: readonly SchemaWorkflow[]
     settings?: { path: string; text: string }
   }> {
     const definitions = definitionsWith(files)
@@ -336,7 +499,7 @@ export function createSchemaTransfer(
         ),
       ),
     )
-    if (problems.length > 0) return { problems, findings: [] }
+    if (problems.length > 0) return { problems, findings: [], answers: [], workflows: [] }
     const set = withDefinitionTree(definitions, layout, (tree) => tree.loaded.set)
     const settingsAt = (version: string) => ({
       path: current.path,
@@ -360,11 +523,13 @@ export function createSchemaTransfer(
     const provisional = nextSchemaVersion(current.version, 'additive')
     const first = await run(provisional)
     const next = nextSchemaVersion(current.version, first.classification)
-    const findings = [...(next === provisional ? first.findings : (await run(next)).findings)]
+    const { findings, answers } = next === provisional ? first : await run(next)
     const settings = settingsAt(next)
     return {
       problems: [],
-      findings,
+      findings: [...findings],
+      answers,
+      workflows: set.workflows ?? [],
       ...(settings.text === current.text ? {} : { settings }),
     }
   }
@@ -372,13 +537,19 @@ export function createSchemaTransfer(
   const blocking = (findings: readonly Finding[]) => findings.some(stopsChange)
 
   /** The paths among `base` whose file no longer holds what it names. */
-  const movedOn = (base: Record<string, string | null>) => {
-    const current = schemaFilesIn(config.schemaDir)
-    return Object.entries(base)
-      .filter(([path, hash]) => schemaFileHash(current.get(path)) !== hash)
+  const movedOn = (base: Record<string, string | null>) =>
+    Object.entries(base)
+      .filter(
+        ([path, hash]) => schemaFileHash(isEditPath(path) ? textAt(path) : undefined) !== hash,
+      )
       .map(([path]) => path)
       .sort()
-  }
+
+  /** With no member saved meanwhile, where these change a member type: what they lose stays as counted. */
+  const holdingMembers = <T>(writes: SchemaWrites, work: () => Promise<T>): Promise<T> =>
+    Object.keys(writes).some(isMemberTypePath)
+      ? db.locks.withLock(Locks.Schema, () => db.locks.withLock(Locks.MemberTree, work))
+      : work()
 
   /**
    * Writes the files into `schema/` and syncs them, putting them back when the
@@ -386,7 +557,12 @@ export function createSchemaTransfer(
    */
   async function commit(
     writes: SchemaWrites,
-    how: { retire?: boolean; base?: Record<string, string | null>; what?: string } = {},
+    how: {
+      retire?: boolean
+      base?: Record<string, string | null>
+      what?: string
+      answersAccepted?: readonly string[]
+    } = {},
   ): Promise<SchemaOutcome<{ action?: string }>> {
     const before = new Map<string, string | undefined>()
     const moved = await db.locks.withLock(Locks.Schema, async () => {
@@ -395,14 +571,12 @@ export function createSchemaTransfer(
       await filesInTheWay(
         db,
         Object.entries(writes).map(([path, after]) => {
-          const target = join(config.schemaDir, path)
-          const before = existsSync(target) ? readFileSync(target, 'utf8') : null
-          return { path: `schema/${path}`, before, after }
+          return { path: keyOf(path), before: textAt(path) ?? null, after }
         }),
       )
       for (const [path, text] of Object.entries(writes)) {
-        const target = join(config.schemaDir, path)
-        before.set(path, existsSync(target) ? readFileSync(target, 'utf8') : undefined)
+        const target = fileAt(path)
+        before.set(path, textAt(path))
         if (text === null) rmSync(target, { force: true })
         else {
           mkdirSync(dirname(target), { recursive: true })
@@ -412,18 +586,30 @@ export function createSchemaTransfer(
       return []
     })
     if (moved.length > 0) return changedHere(moved)
-    const result = await importSchema(db, config, options.boot, {
-      materialise: false,
-      forceRetireTypes: how.retire === true,
-    })
-    if (result.report?.action === 'refused') {
-      await db.locks.withLock(Locks.Schema, async () => {
+    const putBack = () =>
+      db.locks.withLock(Locks.Schema, async () => {
         for (const [path, text] of before) {
-          const target = join(config.schemaDir, path)
+          const target = fileAt(path)
           if (text === undefined) rmSync(target, { force: true })
           else writeFileSync(target, text)
         }
       })
+    let result: SchemaImportResult
+    try {
+      result = await holdingMembers(writes, () =>
+        importSchema(db, config, options.boot, {
+          materialise: false,
+          forceRetireTypes: how.retire === true,
+          answersAccepted: how.answersAccepted,
+        }),
+      )
+    } catch (error) {
+      await putBack()
+      throw error
+    }
+    if (result.report?.action === 'refused') {
+      await putBack()
+      if (result.report.answers) return losesAnswers(result.report.answers)
       return refused(
         409,
         `The ${how.what ?? 'change'} was refused, and the schema is as it was: ${result.report.reason ?? 'see the server log'}.`,
@@ -432,6 +618,35 @@ export function createSchemaTransfer(
     if (config.schemaStore) await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
     await options.afterApply?.(result.report)
     return { ok: true, action: result.report?.action }
+  }
+
+  /** Those an edit removes that an open workspace changed. */
+  async function heldInWorkspaces(edits: SchemaWrites): Promise<string[]> {
+    const files = new WorkspaceFileRepository(db)
+    const held: string[] = []
+    for (const [path, text] of Object.entries(edits))
+      if (text === null && (await files.changedInOpenWorkspace(keyOf(path)))) held.push(path)
+    return held
+  }
+
+  /** What an edit does to the workflows: the groups they name that the site lacks, and who waits on those that go. */
+  async function workflowsAsked(after: readonly SchemaWorkflow[]): Promise<{
+    unknown: string[]
+    withdraws: SchemaEditResult['withdraws']
+  }> {
+    const { set } = loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir })
+    const { written, gone } = workflowsChanged(set.workflows ?? [], after)
+    const known = new Set((await new UserGroupRepository(db).all()).map(({ alias }) => alias))
+    const requests = new ApprovalRepository(db)
+    const withdraws: SchemaEditResult['withdraws'] = []
+    for (const { alias, name, key } of gone)
+      withdraws.push({
+        workflow: alias,
+        name,
+        requests: (await requests.waitingPartsUnder(key ?? alias)).length,
+      })
+    const named = written.flatMap(({ stages }) => stages.flatMap(({ approvers }) => approvers))
+    return { unknown: [...new Set(named)].filter((alias) => !known.has(alias)), withdraws }
   }
 
   const changedHere = (paths: string[]) =>
@@ -587,59 +802,46 @@ export function createSchemaTransfer(
       }
     },
 
+    /** Every definition by its key in the site, for a command that edits one of them (story 1256). */
+    definitions(): { version: string; files: Record<string, string> } {
+      return {
+        version: currentSettings().version,
+        files: Object.fromEntries([...definitionsWith({})].sort(([a], [b]) => a.localeCompare(b))),
+      }
+    },
+
     /**
      * Writes and removes the files an edit names, checked as an upload is, and
      * syncs them at once (story 374). Refused, changing nothing, when a file no
      * longer holds what `base` says, when the check finds problems, or when
      * something would block it.
      */
-    async edit(actor: SchemaActor, asked: SchemaEdit): Promise<SchemaOutcome<SchemaEditResult>> {
-      if (!config.schemaWritable)
-        return refused(
-          409,
-          "This site's schema changes only with a deploy, so it can't be changed here.",
-          undefined,
-          'not-writable',
-        )
-      const paths = Object.keys(asked.edits)
-      const wrong = paths.filter((path) => schemaPathOf(path) !== path)
-      if (wrong.length > 0)
-        return refused(
-          400,
-          'Only schema files can be changed, in the folders a schema folder has.',
-          wrong.slice(0, 20).map((path) => `${path}: not a schema file`),
-        )
-      const texts = Object.values(asked.edits).filter((text): text is string => text !== null)
-      if (
-        paths.length > UPLOAD_LIMITS.maxEntries ||
-        texts.some((text) => text.length > UPLOAD_LIMITS.maxEntryBytes) ||
-        texts.reduce((sum, text) => sum + text.length, 0) > UPLOAD_LIMITS.maxTotalBytes
-      )
-        return refused(413, 'That is too large to be a schema.')
-      if (asked.edits['schema.ts'] === null)
-        return refused(400, "The site's settings are kept: they can be changed, not removed.")
+    async edit(
+      actor: SchemaActor,
+      asked: SchemaEdit,
+      by: SchemaEditBy = 'schema',
+    ): Promise<SchemaOutcome<SchemaEditResult>> {
+      if (!config.schemaWritable && by !== 'host')
+        return refused(409, NOT_WRITABLE[by], undefined, 'not-writable')
+      const asksWrongly = editProblem(asked, by)
+      if (asksWrongly) return asksWrongly
       if (asked.base) {
         const moved = movedOn(asked.base)
         if (moved.length > 0) return changedHere(moved)
       }
 
-      const current = schemaFilesIn(config.schemaDir)
       const edits: SchemaWrites = {}
       const owned = ownSettings(asked.edits)
       if (owned === 'unread') return refused(400, "The site's settings sent do not read.")
       for (const [path, text] of Object.entries(owned))
-        if (text === null ? current.has(path) : current.get(path) !== text) edits[path] = text
+        if ((text ?? undefined) !== textAt(path)) edits[path] = text
       const version = currentSettings().version
       if (Object.keys(edits).length === 0)
-        return { ok: true, changed: false, version, findings: [] }
+        return { ok: true, changed: false, version, findings: [], lost: [], withdraws: [] }
 
       // A definition an open workspace changed is not removed, as a delete of it is not (story 376).
       if (!asked.force) {
-        const files = new WorkspaceFileRepository(db)
-        const held: string[] = []
-        for (const [path, text] of Object.entries(edits))
-          if (text === null && (await files.changedInOpenWorkspace(`schema/${path}`)))
-            held.push(path)
+        const held = await heldInWorkspaces(edits)
         if (held.length > 0)
           return refused(
             409,
@@ -648,11 +850,41 @@ export function createSchemaTransfer(
             'in-workspace',
           )
       }
-      const { problems, findings, settings } = await check(edits)
+      if (by !== 'schema') {
+        const here = { version, revision: config.schemaRevision }
+        if (compareStates(here, await currentSchemaState(db)) < 0)
+          return refused(409, FILES_BEHIND, undefined, 'files-behind')
+      }
+      const { problems, findings, settings, answers, workflows } = await check(edits)
       if (problems.length > 0)
         return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
+      const { unknown, withdraws } = Object.keys(edits).some(isWorkflowPath)
+        ? await workflowsAsked(workflows)
+        : { unknown: [], withdraws: [] }
+      if (unknown.length > 0)
+        return refused(
+          409,
+          `There is no user group ${unknown.map((alias) => `"${alias}"`).join(', ')} on this site.`,
+          undefined,
+          'unknown-group',
+        )
+      const accept = [
+        ...(asked.accept ?? []),
+        ...(asked.retire ? answers.flatMap(({ field, id }) => (field === null ? [id] : [])) : []),
+      ]
+      const asks = notAccepted(answers, accept)
+      const retired = new Set(
+        answers.flatMap((one) =>
+          one.field === null && (asked.check || !asks.includes(one)) ? [one.type] : [],
+        ),
+      )
       const stopping = findings.filter(
-        (f) => stopsChange(f) && !(asked.retire && f.code === 'type-removed-with-content'),
+        (f) =>
+          stopsChange(f) &&
+          !(
+            f.code === 'type-removed-with-content' &&
+            (asked.retire || (f.subjectType === 'member-type' && retired.has(f.subjectName ?? '')))
+          ),
       )
       if (stopping.length > 0)
         return refused(
@@ -665,38 +897,33 @@ export function createSchemaTransfer(
             ? 'removed-with-content'
             : 'blocked',
         )
+      if (asks.length > 0 && !asked.check) return losesAnswers(asks)
       const notes = findings
         .filter((f) => f.kind === 'auto' || f.kind === 'person')
         .map((f) => f.message)
       const next = settings
         ? (settingsOf(settings.path, settings.text)?.version ?? version)
         : version
-      if (asked.dryRun) return { ok: true, changed: false, version: next, findings: notes }
+      const said = {
+        version: next,
+        findings: notes,
+        lost: answers,
+        withdraws,
+      }
+      if (asked.dryRun) return { ok: true, changed: false, ...said }
 
       const committed = await commit(
         { ...edits, ...(settings ? { [settings.path]: settings.text } : {}) },
-        { retire: asked.retire, base: asked.base },
+        { retire: asked.retire || retired.size > 0, base: asked.base, answersAccepted: accept },
       )
       if (!committed.ok) return committed
-      const written = Object.keys(edits).filter((path) => edits[path] !== null)
-      const removed = Object.keys(edits).filter((path) => edits[path] === null)
       await audit(
         actor,
         'Save',
-        `from the command line: ${[
-          written.length > 0 ? `wrote ${written.sort().join(', ')}` : '',
-          removed.length > 0 ? `removed ${removed.sort().join(', ')}` : '',
-        ]
-          .filter(Boolean)
-          .join('; ')}`,
+        `${FROM[by]}: ${editSaid(edits)}`,
+        by === 'host' ? 'job' : 'request',
       )
-      return {
-        ok: true,
-        changed: true,
-        action: committed.action,
-        version: next,
-        findings: notes,
-      }
+      return { ok: true, changed: true, action: committed.action, ...said }
     },
 
     async discard(actor: SchemaActor): Promise<SchemaOutcome> {
