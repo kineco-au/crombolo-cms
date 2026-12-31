@@ -5,7 +5,16 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { DA, EN } from './support/operation-mixed.ts'
-import { back, down, draft, publish, taken } from './support/staged-together.ts'
+import {
+  back,
+  type Cultures,
+  down,
+  draft,
+  type PublishedKind,
+  publish,
+  type Step,
+  taken,
+} from './support/staged-together.ts'
 import type { OperationsSite } from './support/workspace-operations.ts'
 
 const sites: OperationsSite[] = []
@@ -14,7 +23,16 @@ afterEach(async () => {
 }, 30_000)
 
 /** `ends` is what visitors have there, by language; `text` what an editor has; `left` if it is told. */
-const CASES = [
+interface Case {
+  name: string
+  steps: readonly Step[]
+  cultures: Cultures
+  ends: Record<string, string | null>
+  text: Record<string, string>
+  left: boolean
+  only?: PublishedKind
+}
+const CASES: readonly Case[] = [
   {
     name: 'a draft',
     steps: [draft('Draft')],

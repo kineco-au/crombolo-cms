@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { DA, EN } from './support/operation-mixed.ts'
-import { back, down, taken } from './support/staged-together.ts'
+import { back, type Cultures, down, type Step, taken } from './support/staged-together.ts'
 import type { OperationsSite } from './support/workspace-operations.ts'
 
 const sites: OperationsSite[] = []
@@ -14,7 +14,13 @@ afterEach(async () => {
 }, 30_000)
 
 /** `ends` is what visitors have, by language: its text, or null where it is down. */
-const CASES = [
+interface Case {
+  name: string
+  steps: readonly Step[]
+  cultures: Cultures
+  ends: Record<string, string | null>
+}
+const CASES: readonly Case[] = [
   { name: 'taken down', steps: [down(null)], cultures: [null], ends: { all: null } },
   {
     name: 'in two languages, taken down in both',
