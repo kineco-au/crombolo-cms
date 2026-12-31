@@ -291,6 +291,80 @@ describe(`a type or a field renamed or removed there (${dialectUnderTest})`, () 
     return { s, w, key, type, field }
   }
 
+  /** A block type or a page type of Main's that only a page of an open workspace uses. */
+  const onlyInAWorkspace = async (
+    where: 'this workspace' | 'another',
+    as: 'a page of it' | 'a block of it',
+  ) => {
+    const s = await site()
+    const line = await new DataTypeRepository(s.db).byAlias('textstring')
+    const block = as === 'a block of it'
+    const key = madeKey(
+      await s.make(PAGE, 'quote', {
+        allowedAsRoot: !block,
+        isElement: block,
+        properties: [property(line?.key)],
+      }),
+    )
+    const contentKey = crypto.randomUUID()
+    const text = [{ alias: 'body', culture: null, segment: null, value: 'Said here' }]
+    let page = key
+    if (block) {
+      const list = crypto.randomUUID()
+      const editor = {
+        id: list,
+        name: 'Quotes',
+        parent: null,
+        editorAlias: 'Umbraco.BlockList',
+        editorUiAlias: 'Umb.PropertyEditorUi.BlockList',
+        values: [{ alias: 'blocks', value: [{ contentElementTypeKey: key }] }],
+      }
+      await s.said(await s.send('POST', 'data-type', editor), 201)
+      page = madeKey(
+        await s.make(PAGE, 'board', { allowedAsRoot: true, properties: [property(list)] }),
+      )
+    }
+    const w = await s.opens()
+    const value = {
+      layout: { 'Umbraco.BlockList': [{ contentKey }] },
+      contentData: [{ key: contentKey, contentTypeKey: key, values: text }],
+      settingsData: [],
+      expose: [{ contentKey, culture: null, segment: null }],
+    }
+    const body = {
+      documentType: { id: page },
+      parent: null,
+      template: null,
+      values: block ? [{ alias: 'body', culture: null, segment: null, value }] : text,
+      variants: [{ culture: null, segment: null, name: 'A page' }],
+    }
+    const at = where === 'another' ? await s.opens() : w
+    await s.said(await s.send('POST', 'document', body, at), 201)
+    const field = async (how: How) => {
+      const now = await s.read(PAGE, key, w)
+      const properties =
+        how === 'removed' ? [] : (now.properties as object[]).map((p) => ({ ...p, alias: 'words' }))
+      await s.said(await s.send('PUT', `${PAGE.path}/${key}`, { ...now, properties }, w))
+    }
+    const renamed = async () =>
+      s.said(
+        await s.send(
+          'PUT',
+          `${PAGE.path}/${key}`,
+          { ...(await s.read(PAGE, key, w)), alias: 'saying' },
+          w,
+        ),
+      )
+    return { s, w, field, renamed }
+  }
+
+  for (const where of ['this workspace', 'another'] as const)
+    test(`a type renamed is accepted by name where all there is is a block of it in ${where}`, async () => {
+      const { s, w, renamed } = await onlyInAWorkspace(where, 'a block of it')
+      await renamed()
+      expect((await s.plan(w)).toAccept.map((i) => i.id)).toEqual(['type-renamed:quote'])
+    })
+
   for (const how of ['renamed', 'removed'] as const) {
     test(`a type nothing is made of is ${how} with nothing to accept, its template with it`, async () => {
       const { s, w, key, type } = await article()
@@ -323,6 +397,18 @@ describe(`a type or a field renamed or removed there (${dialectUnderTest})`, () 
         expect(toAccept.map((i) => i.id)).toEqual([`${kind}:article.body`])
         expect((await s.publish(w)).status).toBe(409)
       })
+
+    for (const where of ['this workspace', 'another'] as const)
+      for (const as of ['a page of it', 'a block of it'] as const)
+        test(`a field ${how} is accepted by name where all there is is ${as} in ${where}`, async () => {
+          const { s, w, field } = await onlyInAWorkspace(where, as)
+          await field(how)
+          const { toAccept } = await s.plan(w)
+          const kind = how === 'removed' ? 'property-retired' : 'property-renamed'
+          expect(toAccept.map((i) => i.id)).toEqual([`${kind}:quote.body`])
+          if (how === 'removed') expect(toAccept[0]?.says).toEndWith('Used in an open workspace.')
+          expect((await s.publish(w)).status).toBe(409)
+        })
 
     test(`the check of the files has nothing to settle for either ${how}`, async () => {
       const { s } = await article()
@@ -394,6 +480,38 @@ describe(`what stands in a type’s way on disk (${dialectUnderTest})`, () => {
       const refused = await s.publish(w)
       expect(refused.status).toBe(409)
       expect(await refused.text()).toContain(path)
+      expect(await s.kept()).toEqual(before)
+    })
+
+  /** What is said of it, each path from the site's own folder. */
+  const belowAFile = (dir: string) =>
+    new RegExp(
+      `${dir}/shop is a file, where the folder of \\S*${dir}/shop/new/moved\\.type\\.ts goes\\. Rename or remove the file\\.`,
+    )
+  const folder = { crombolo: { folder: 'shop/new' } }
+  test('a file where a folder of member types goes is refused by name in Main', async () => {
+    const kind = KINDS.find(({ what }) => what === 'member') as TypeSiteKind
+    const s = await site()
+    writeFiles(s.root, { [`${kind.dir}/shop`]: 'in the way' })
+    const before = await s.kept()
+    const refused = await s.make(kind, 'moved', folder)
+    expect(await s.kept()).toEqual(before)
+    const said = await refused.text()
+    expect(refused.status, said).toBe(400)
+    expect(said).toMatch(belowAFile(kind.dir))
+  })
+
+  for (const kind of THERE)
+    test(`and as a workspace with a ${kind.what} type in a folder is published`, async () => {
+      const s = await site()
+      const w = await s.opens()
+      await s.said(await s.make(kind, 'moved', folder, w), 201)
+      writeFiles(s.root, { [`${kind.dir}/shop`]: 'in the way' })
+      const before = await s.kept()
+      expect((await s.plan(w)).problems.join()).toMatch(belowAFile(kind.dir))
+      const refused = await s.publish(w)
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toMatch(belowAFile(kind.dir))
       expect(await s.kept()).toEqual(before)
     })
 

@@ -135,8 +135,8 @@ async function site(options: { store?: boolean; files?: Record<string, string> }
     const id = (await new WorkspaceRepository(h.server.db).byKey(workspace))?.id as number
     await new WorkspaceFileRepository(h.server.db).write(id, path, text, 'none')
   }
-  const publish = (key: string) =>
-    send('POST', `${API}/workspaces/${key}/publish`, { accept: ['file-removed'] })
+  const publish = (key: string, more: { rehearse?: boolean } = {}) =>
+    send('POST', `${API}/workspaces/${key}/publish`, { accept: ['file-removed'], ...more })
   const published = async (key: string) =>
     (await (await ok(await publish(key))).json()) as { changeId: string; warnings?: string[] }
   const undo = (change: string, by = h) =>
@@ -236,12 +236,16 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
     await s.save('/parts/heading.tsx', heading('Sale'), sale)
     await s.write(sale, 'stylesheets/zz/new.css', 'p { color: red; }')
     writeFiles(s.root, { 'css/zz': 'in the way' })
-    const answer = await s.publish(sale)
-    expect(s.text(HEADING)).toBe(heading('Welcome'))
-    expect(s.notes()).toEqual([])
-    expect(await s.state(sale)).toBe('open')
-    expect(answer.status).toBe(409)
-    expect(await answer.text()).toContain('css/zz/new.css')
+    for (const asked of [{ rehearse: true }, {}]) {
+      const answer = await s.publish(sale, asked)
+      expect(s.text(HEADING)).toBe(heading('Welcome'))
+      expect(s.notes()).toEqual([])
+      expect(await s.state(sale)).toBe('open')
+      expect(answer.status).toBe(409)
+      expect(await answer.text()).toContain(
+        'css/zz is a file, where the folder of css/zz/new.css goes. Rename or remove the file.',
+      )
+    }
     rmSync(join(s.root, 'css', 'zz'))
     await s.published(sale)
     expect(s.text(HEADING)).toBe(heading('Sale'))

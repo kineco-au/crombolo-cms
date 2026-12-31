@@ -65,7 +65,7 @@ import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change
 import type { DeletedMedia } from './deleted-media.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
-import { logger } from './logging.ts'
+import { mediaHands } from './main-files.ts'
 import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
@@ -713,7 +713,6 @@ export function createChangesApi(
           after(): Promise<void>
           typesFree(): Promise<void>
           atEnd(): Promise<void>
-          left: readonly string[]
         }
       | undefined
     let revertId = ''
@@ -816,6 +815,7 @@ export function createChangesApi(
               leaving: new Set(await goneWith(tx, pages)),
             },
             undo,
+            { hands: mediaHands(options.media) },
           )
           await done.afterPages()
           applied = done
@@ -892,13 +892,6 @@ export function createChangesApi(
       return done
     }
     undo.over((await follow(async () => applied?.after())) ? 'over' : 'to-follow')
-    for (const src of applied?.left ?? [])
-      await options.media?.remove(src).catch((error: unknown) =>
-        logger('languages').error('Could not remove the file {src}: {error}', {
-          src,
-          error: String(error),
-        }),
-      )
 
     await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
     if (reopened?.shared) await sharedAudit(reopened.key, reopened.shared, principal, client)

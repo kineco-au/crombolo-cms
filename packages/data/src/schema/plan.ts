@@ -162,6 +162,7 @@ import { translationServiceMigration } from './translation-service.ts'
 import { trashedDateMigration } from './trashed-date.ts'
 import { trustedSignersMigration } from './trusted-signers.ts'
 import { twoFactorMigration } from './two-factor.ts'
+import { unfinishedWorkMigration } from './unfinished-work.ts'
 import { upgradeReportMigration } from './upgrade-report.ts'
 import { userGroupOwnersMigration } from './user-group-owners.ts'
 import { userHandlesMigration } from './user-handles.ts'
@@ -385,4 +386,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceUntilMigration,
   movedFromMainMigration,
   publishRequestsMigration,
+  unfinishedWorkMigration,
 ])

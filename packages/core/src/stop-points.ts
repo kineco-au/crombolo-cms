@@ -30,6 +30,11 @@ export type StopPoint =
   | 'restore:step'
   /** A change to pages is written, and hasn't committed. */
   | 'content:written'
+  /** A definition saved, moved or deleted in Main, or a language or address setting, is written and noted, and hasn't committed. */
+  | 'definitions:written'
+  /** Then has, with none of its files in place; then one of them is. */
+  | 'definitions:committed'
+  | 'definitions:file'
   /** A step of an upgrade has run, and hasn't committed; then has, with others to come. */
   | 'upgrade:in-step'
   | 'upgrade:step'

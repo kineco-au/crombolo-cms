@@ -88,7 +88,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
 | A page type given its template; a type made another kind | yes | refused |
 | Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
 | A type moved in its tree | on the Components screen, yes | yes |
 | A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
@@ -461,7 +461,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **A folder with nothing in it is Main's alone** (story `1167`): it has no file for a workspace to hold. It is made,
   renamed and deleted in Main at once, and each workspace's trees show it: types, forms, actions, routes, middleware,
   components, stylesheets and scripts (`withEmptyFolders`, `createWorkspaceFilePort`). A folder of types or forms
-  renamed or deleted in a workspace while empty is refused, 409. One inside a folder the workspace renamed or emptied isn't shown there.
+  renamed or deleted in a workspace while empty is refused, 409, and one made there, 400. One inside a folder the workspace renamed or emptied isn't shown there.
 - **A type publishes as a type:** the three sides are read against Main's
   definitions, published as above (story 474), and the result is written into
   Main's file in place. A side that does not read there is left to the line publish.
@@ -486,7 +486,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
 - **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
-- **A folder where a file goes** (`article.type.ts` is a folder) stops the publish, and a save in Main, by its name (story `1166`).
+- **A folder where a file goes** (`article.type.ts` is a folder), or a file where a folder goes (`css/shop` for `css/shop/new.css`), stops the publish, its rehearsal, and a save in Main, by its name (story `1166`).
 - **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
@@ -1146,7 +1146,8 @@ from it.
   with who did it.
 - **Not yet:** the rejected rows of a sent-back workspace (story 667) offer it once that is
   built. While a workspace waits for approval (story 668) *Undo change* is disabled in the
-  Changes panel, not on the workspace's page (story 1218), and refused by the site.
+  Changes panel, not on the workspace's page, in an item's Actions or in its tree menu (story
+  1218), and refused by the site. *Copy to workspace…* stays: a copy takes nothing from it.
 - **From the command line:** `crombolo workspace undo <workspace> <page or path>`, with
   `-o json`; a page by its key or a path starting `/`, anything else a file's path.
 

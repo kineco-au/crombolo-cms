@@ -15,7 +15,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PUBLISH_REQUESTS,
+  STATE_UNFINISHED_WORK,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -257,10 +257,11 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceUntil',
       'AddMovedFromMain',
       'AddPublishRequests',
+      'AddUnfinishedWork',
     ])
-    expect(await readState(db)).toBe(STATE_PUBLISH_REQUESTS)
+    expect(await readState(db)).toBe(STATE_UNFINISHED_WORK)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 136 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 137 })
   })
 
   test('a change staged from another site before the upgrade is one with no workspace after it', async () => {
@@ -277,6 +278,7 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceUntil',
       'AddMovedFromMain',
       'AddPublishRequests',
+      'AddUnfinishedWork',
     ])
     const { items } = await s.admin.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(
       WORKSPACES,

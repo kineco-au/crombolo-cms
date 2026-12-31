@@ -96,7 +96,7 @@ import { type RouteTrial, routeFilePort } from './adapters/route-file-port.ts'
 import {
   createSchemaFileWriter,
   type SchemaFiles,
-  type SchemaFileWriter,
+  savedWhole,
   schemaFiles,
 } from './adapters/schema-files.ts'
 import { createSearchIndexPort } from './adapters/search-index.ts'
@@ -255,7 +255,7 @@ function createManifestPort(
 
 function createLocalizationPort(
   db: Db | undefined,
-  files?: SchemaFileWriter,
+  files?: SchemaFiles,
   onChange?: () => void,
 ): LocalizationPort {
   const repo = db ? new LanguageRepository(db) : undefined
@@ -292,17 +292,21 @@ function createLocalizationPort(
       }
     },
     async saveLanguage(language) {
-      if (!repo) return
-      await files?.assertNotHeld()
-      await repo.save({
-        isoCode: language.isoCode,
-        cultureName: language.name,
-        isDefault: language.isDefault,
-        isMandatory: language.isMandatory,
-        fallbackIsoCode: language.fallbackIsoCode,
+      if (!db) return
+      if (files) await createSchemaFileWriter(db, files).assertNotHeld()
+      const saved = await savedWhole(db, files, async (tx, on) => {
+        await new LanguageRepository(tx).save({
+          isoCode: language.isoCode,
+          cultureName: language.name,
+          isDefault: language.isDefault,
+          isMandatory: language.isMandatory,
+          fallbackIsoCode: language.fallbackIsoCode,
+        })
+        if (on) await createSchemaFileWriter(tx, on).writeLanguages()
+        return { ok: true as const }
       })
+      if (!saved.ok) throw new Error(saved.reason)
       onChange?.()
-      await files?.writeLanguages()
     },
     // `localizationIn` deletes one, from the site's files too.
     deleteLanguage: async () => 'not-found',
@@ -661,7 +665,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.db,
       createLocalizationPort(
         options.db,
-        options.db ? createSchemaFileWriter(options.db, schemaFiles(options.config)) : undefined,
+        options.db ? schemaFiles(options.config) : undefined,
         everythingChanged,
       ),
       options.config.schemaDir,

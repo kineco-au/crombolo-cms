@@ -3,7 +3,12 @@ import type { Db } from '@crombolo/data'
 import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
 import type { CromboloConfig } from './config.ts'
 import { importsCutShort } from './import-finish.ts'
+import { placeOf, unfinishedSaid, type WorkKind } from './journal.ts'
+import { MAIN_FILES } from './main-files.ts'
 import { revertsCutShort } from './revert-import.ts'
+
+/** Every kind of work the journal takes. */
+const KINDS = [MAIN_FILES as WorkKind]
 
 const todo = (here: boolean, id: string) =>
   here
@@ -16,6 +21,7 @@ export async function cutShort(db: Db, config: CromboloConfig): Promise<string[]
   const reverts = await revertsCutShort(db, config)
   return [
     ...(restoring ? [restoreCutShortSaid(restoring)] : []),
+    ...(await unfinishedSaid(db, KINDS, placeOf(config.siteDir))),
     ...imports.map(
       ({ run, here }) =>
         `The import ${run} was cut short: its content is in, and not all of its files. ${todo(here, run)}`,
