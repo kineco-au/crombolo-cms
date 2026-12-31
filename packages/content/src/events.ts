@@ -313,13 +313,15 @@ export function liveEventsFor(event: DocumentEvent): Array<{
   }
 }
 
-/** Story 1165: media and Library items are in the audit log as what they are. */
+/** Media, Library items (story 1165) and blueprints (1276) are in the audit log as what they are. */
 const loggedAs = (kind?: ContentKind): { category?: 'media'; entityType?: string } =>
   kind === 'media'
     ? { category: 'media', entityType: 'Media' }
     : kind === 'element'
       ? { entityType: 'Element' }
-      : {}
+      : kind === 'blueprint'
+        ? { entityType: 'DocumentBlueprint' }
+        : {}
 
 /**
  * The whole audit entry an event writes, as every transport writes it: the
