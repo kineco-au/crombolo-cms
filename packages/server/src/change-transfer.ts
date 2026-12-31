@@ -110,6 +110,7 @@ import {
   TransferRunRepository,
   UnknownLanguageError,
   UnknownPropertyError,
+  valuesNaming,
   type Workspace,
   WorkspaceFileRepository,
   type WorkspacePageMerge,
@@ -4478,34 +4479,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     person: Principal,
   ): Promise<string | undefined> {
     const users = new Map<number, string>()
-    const plain = normaliseUuid(page.key)
     const going = await repo(page.kind).nodes.byKey(page.key)
     const inside = (path: string) => going && `${path},`.startsWith(`${going.path},`)
-    const rows = await db.q
-      .selectFrom('property_value as v')
-      .innerJoin('node as n', 'n.id', 'v.node_id')
+    const rows = await valuesNaming(db, page.key)
       .select([
-        'v.id',
-        'v.node_id',
-        'v.property_type_id',
-        'v.language_id',
-        'v.segment',
-        'v.environment',
-        'v.event_id',
-        'v.is_current',
+        'pv.id',
+        'pv.node_id',
+        'pv.property_type_id',
+        'pv.language_id',
+        'pv.segment',
+        'pv.environment',
+        'pv.event_id',
+        'pv.is_current',
         'n.unique_id',
         'n.path',
         'n.text',
       ])
-      .where('v.workspace_id', 'is', null)
+      .where('pv.workspace_id', 'is', null)
       .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
-      .where((eb) =>
-        eb.or([
-          eb('v.varchar_value', 'like', `%${plain}%`),
-          eb('v.text_value', 'like', `%${plain}%`),
-          eb('v.text_value', 'like', `%${plain.replaceAll('-', '')}%`),
-        ]),
-      )
       .execute()
     for (const row of rows) {
       if (inside(String(row.path))) continue
@@ -4533,21 +4524,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         .executeTakeFirst()
       if (!later) users.set(id, name)
     }
-    const theirs = await db.q
-      .selectFrom('property_value as v')
-      .innerJoin('workspace as w', 'w.id', 'v.workspace_id')
+    const theirs = await valuesNaming(db, page.key)
+      .innerJoin('workspace as w', 'w.id', 'pv.workspace_id')
       .select('w.id')
       .distinct()
       .where('w.state', '=', 'open')
       .where('w.id', '<>', workspace.id)
-      .where((eb) =>
-        eb.or(
-          [plain, plain.replaceAll('-', '')].flatMap((key) => [
-            eb('v.varchar_value', 'like', `%${key}%`),
-            eb('v.text_value', 'like', `%${key}%`),
-          ]),
-        ),
-      )
       .execute()
     for (const other of theirs) {
       const scope = { workspace: Number(other.id) }
