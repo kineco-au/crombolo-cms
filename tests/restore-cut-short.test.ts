@@ -1,35 +1,24 @@
 /** Story 952: a backup is there whole or not at all, and a restore killed partway is run again. */
 
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from '@crombolo/server'
-import { ok, postgresTools, removeSites, type Site, site, tempDir } from './support/backup-site.ts'
+import {
+  killedAt,
+  ok,
+  postgresTools,
+  removeSites,
+  type Site,
+  site,
+  tempDir,
+} from './support/backup-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer } from './support/harness.ts'
 import { commandLive } from './support/published.ts'
 
 setDefaultTimeout(300_000)
 afterAll(removeSites)
-
-async function killed(s: Site, point: string, nth: number, ...args: string[]) {
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      join(import.meta.dir, 'support', 'stops-command.ts'),
-      point,
-      `${nth}`,
-      ...args,
-    ],
-    { cwd: s.dir, env: s.env, stdout: 'pipe', stderr: 'pipe' },
-  )
-  const [out, err] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ])
-  await child.exited
-  expect(child.signalCode, `${out}${err}`).toBe('SIGKILL')
-}
 
 const title = (s: Site) =>
   /"(Home|Closed)"/.exec(
@@ -113,7 +102,7 @@ describe.each([
           "export default ({ model }) => <main>{model.text('title')}</main>\n",
         )
 
-        await killed(s, 'backup:written', 1, 'backup')
+        await killedAt(s, 'backup:written', 1, 'backup')
         expect(listed(s)).toEqual([])
         const { name } = s.json<{ name: string }>('backup')
         expect(listed(s)).toEqual([name])
@@ -137,7 +126,7 @@ describe.each([
         try {
           await shown('Closed')
           for (const nth of [1, 2, 3, 4]) {
-            await killed(s, 'restore:step', nth, 'restore', name, '--yes')
+            await killedAt(s, 'restore:step', nth, 'restore', name, '--yes')
             await shown(nth === 1 ? 'Closed' : 'Home')
             const before = listed(s)[0] as string
             expect(before).not.toBe(name)
@@ -200,7 +189,7 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
     ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
     const { name } = s.json<{ name: string }>('backup')
     ok(s, 'content', 'update', '/Home', '--set', 'title=Closed')
-    await killed(s, 'restore:step', 2, 'restore', name, '--yes')
+    await killedAt(s, 'restore:step', 2, 'restore', name, '--yes')
     const before = listed(s)[0] as string
     // As one killed in another container looks from here.
     const note = join(s.dir, 'backups', '.restoring.json')
@@ -217,13 +206,23 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
     expect(refused).toContain('may still be running')
 
     const there = ['--workspace', 'Since']
+    // As a server that ran on saves it: a command is refused while the note is there (story 1230).
+    const aside = join(s.dir, 'restoring.json')
+    renameSync(note, aside)
     ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', ...there)
+    ok(s, 'maintenance', 'pause', '--reason', 'Since')
+    writeFileSync(since(s), 'export default () => null\n')
+    renameSync(aside, note)
     const again = s.json<{ before: string; partly: string | null }>('restore', name, '--yes')
     expect(again.before).toBe(before)
     expect(s.run('content', 'show', '/Since', ...there).code).not.toBe(0)
+    expect(ok(s, 'maintenance', 'status')).not.toContain('Since')
+    expect(existsSync(since(s))).toBe(false)
     expect(listed(s)).toContain(again.partly as string)
     ok(s, 'restore', again.partly as string, '--yes')
     ok(s, 'content', 'show', '/Since', ...there)
+    expect(ok(s, 'maintenance', 'status')).toContain('Since')
+    expect(existsSync(since(s))).toBe(true)
     ok(s, 'restore', before, '--yes')
     expect(title(s)).toBe('Closed')
   },
