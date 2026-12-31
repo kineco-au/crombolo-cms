@@ -36,7 +36,7 @@ No operation is added: sending and taking a change are in the pairs and sequence
 - [x] A bundle from a site on 0.117.0 that carries a member type is taken without it.
 - [x] A later change to the moved type is taken, where today it is refused.
 - [x] The commands that bring a change say what was left out.
-- [x] The tests fail before the change, on SQLite and Postgres; the second site's sequences can change a member type in Main.
+- [ ] The tests fail before the change, on SQLite and Postgres; the second site's sequences can change a member type in Main.
 - [x] The release notes have it, with what a site that was refused such a change should do: take the change again.
 
 ## Implementation
@@ -51,4 +51,4 @@ No operation is added: sending and taking a change are in the pairs and sequence
 
 No operation is added. The second site's sequences gain `addFieldBesideMemberType`, a member type and a field changed in one change of Main, a kept sequence with it, and the rule in `MAY_DIFFER` that a member type's file may differ where the answer named it.
 
-**Tests:** `tests/change-without-member-types.test.ts`, `tests/second-site.test.ts` (1204), `tests/staged-definitions-refused.test.ts` and the kept sequence, on SQLite and Postgres.
+**Tests:** `tests/change-without-member-types.test.ts`, `tests/second-site.test.ts` (1204), `tests/staged-definitions-refused.test.ts` and the kept sequence, on SQLite and Postgres. The failing run was on SQLite alone; Postgres was run once, with the change in, and passed.
