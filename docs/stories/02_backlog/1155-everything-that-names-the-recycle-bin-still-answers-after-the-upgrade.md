@@ -1,7 +1,7 @@
 # 1155 — Everything that names the recycle bin still answers after the upgrade
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1036, 1124, 1151, 1152, 1153
+**Depends on:** 1124, 1151, 1152, 1153
 
 ## Story
 

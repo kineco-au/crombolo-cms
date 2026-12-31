@@ -1560,5 +1560,93 @@ export const KEPT: readonly Kept[] = [
       'Main: restoreTo Members',
     ],
   },
+  {
+    name: 'carried: imported again after a deletion (1082)',
+    carried: true,
+    trees: ['media'],
+    steps: [
+      'Main: import Below',
+      'Main: delete what is below what step 1 made',
+      'Main: import what step 1 made',
+    ],
+  },
+  {
+    name: 'carried: an import undone (1082)',
+    carried: true,
+    trees: ALL,
+    steps: ['Main: import Spare', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: an import by a workspace undone (1082)',
+    carried: true,
+    trees: ['library'],
+    steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  ...['saveAnother', 'saveFile'].flatMap((save) => [
+    {
+      name: `carried: an import of files undone after ${save} (1082)`,
+      carried: true as const,
+      trees: ['mixed'] as const,
+      steps: [
+        'Main: importFiles the stylesheet',
+        `Main: ${save} the stylesheet`,
+        'Main: undo step 1',
+        'Main: undo step 3',
+      ],
+    },
+    {
+      name: `carried: an import of files undone after a workspace’s ${save} (1082)`,
+      carried: true as const,
+      trees: ['mixed'] as const,
+      steps: [
+        `one workspace: ${save} the stylesheet`,
+        'Main: importFiles the stylesheet',
+        'one workspace: go live',
+        'Main: undo step 2',
+      ],
+    },
+  ]),
+  ...(
+    [
+      ['binned', ['Main: bin Below']],
+      ['binned, and that undone', ['Main: bin Below', 'Main: undo step 1']],
+      ['binned with one in it', ['Main: bin Item']],
+      ['binned, then restored', ['Main: bin Item', 'Main: restore Item']],
+      [
+        'binned, restored, and that undone',
+        ['Main: bin Item', 'Main: restore Item', 'Main: undo step 2'],
+      ],
+      ['deleted for good', ['Main: delete Item']],
+      ['with nothing in it binned', ['Main: bin Within']],
+    ] as const
+  ).map(([did, steps]) => ({
+    name: `carried: a Library folder ${did} (1078)`,
+    carried: true as const,
+    trees: ['library'] as const,
+    steps,
+  })),
+  {
+    name: 'carried: imported again after the days of the bin took it (1082)',
+    carried: true,
+    trees: ['media'],
+    once: true,
+    steps: [
+      'Main: import Before',
+      'Main: bin Before',
+      'Main: the days pass',
+      'Main: import Within',
+    ],
+  },
+  {
+    name: 'carried: imported again after a workspace deleted what it was in (1082)',
+    carried: true,
+    trees: ['media'],
+    steps: [
+      'one workspace: delete Below',
+      'Main: import Below',
+      'one workspace: go live',
+      'Main: import Above',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

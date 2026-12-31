@@ -93,6 +93,7 @@ import {
   carriesSections,
   componentChanges,
   groupChanges,
+  leavesHere,
   migrationChanges,
   type SectionFile,
   stylesheetCodeChanges,
@@ -122,6 +123,7 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import { HOST_DEFINITIONS } from './host-definitions.ts'
 import { createHostedGroups, type HostedGroupsOptions } from './hosted-groups.ts'
 import { filesToDelete } from './import-deletes.ts'
 import { BUNDLE_OPTIONS, importOptions } from './import-options.ts'
@@ -201,9 +203,10 @@ import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
 import { packagesWaiting } from './site-packages.ts'
-import { replaceSummary } from './site-replace.ts'
+import { replaceSummary, siteUsed } from './site-replace.ts'
 import { SITE_SEARCHES, type SiteSearchesHost } from './site-searches.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
+import { sitesOwnKind } from './sites-own.ts'
 import {
   asStagingUnavailable,
   assertMayStage,
@@ -524,6 +527,7 @@ export function createRemote(options: RemoteOptions): Remote {
       LIVE_SITE_CAPABILITY,
       'media-fetch',
       MEDIA_LANGUAGES,
+      HOST_DEFINITIONS,
       'push-check',
       'audit',
       'content-query',
@@ -2355,6 +2359,7 @@ export function createRemote(options: RemoteOptions): Remote {
       files?: unknown
       live?: unknown
       saysNoRule?: unknown
+      sitesOwn?: unknown
     }
     const strings = (value: unknown) =>
       Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
@@ -2404,11 +2409,22 @@ export function createRemote(options: RemoteOptions): Remote {
             kind === 'document' || kind === 'media' ? [{ key, kind }] : [],
           )
         : undefined
+    const own =
+      typeof body.sitesOwn === 'object' && body.sitesOwn !== null && !Array.isArray(body.sitesOwn)
+        ? new Map(
+            Object.entries(body.sitesOwn).filter(
+              (entry): entry is [string, string] =>
+                sitesOwnKind(entry[0]) !== undefined && typeof entry[1] === 'string',
+            ),
+          )
+        : undefined
+    const carriesSchema = files.some((path) => path.startsWith('schema/'))
     return Response.json({
       environment: settings.environment,
       recycles: summary.leaving,
       ...(says ? { takesDown } : {}),
       ...(unsaid ? { rulesLeft: await named(await rulesLeftBy(db, unsaid)) } : {}),
+      ...(own ? { left: (await siteUsed(db)) ? leavesHere(config, own, carriesSchema) : [] } : {}),
       removesFiles: summary.filesRemoved.map(relative).sort(),
       keepsPeople: true,
     })

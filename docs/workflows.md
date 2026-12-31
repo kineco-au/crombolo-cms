@@ -179,7 +179,8 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **The command line:** `crombolo workflows list|show` need Settings; `workflows
   new|update|remove` and `workflows stage add|update|remove` need Code as well, and refuse
   `--workspace`: *Workflows are set in Main, in Settings, never in a workspace: nothing was
-  changed.*
+  changed.* All of them take `--profile` for a hosted site (story 1256): an administrator changes its
+  workflows there, at once, and removing one says how many requests waiting on it are withdrawn.
 
 ## Turning workflows off (story 687)
 

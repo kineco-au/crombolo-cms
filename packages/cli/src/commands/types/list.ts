@@ -3,6 +3,7 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../../errors.ts'
 import { holdsType } from '../../support/acting.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
 import { TypesCommand } from '../../support/workspace-types.ts'
 
@@ -39,6 +40,7 @@ export default class TypesList extends TypesCommand {
       summary: 'as this workspace has them, by its name or key; main for the site',
       helpValue: '<name>',
     }),
+    ...thereFlags,
   }
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
@@ -71,10 +73,13 @@ export default class TypesList extends TypesCommand {
 
   async run() {
     const { flags } = await this.parse(TypesList)
-    const config = await this.typesIn(flags.workspace, { reading: true })
+    const config =
+      (await this.typesThere(flags)) ?? (await this.typesIn(flags.workspace, { reading: true }))
     needSchemaDir(config)
     const files = loadTypes(config).set
-    const applied = await appliedSchema(config.main ?? config, files.version)
+    const applied = config.there
+      ? { unavailable: `on ${config.there.site}` }
+      : await appliedSchema(config.main ?? config, files.version)
     const live = 'unavailable' in applied ? undefined : applied
     const unavailable = 'unavailable' in applied ? applied.unavailable : null
     if (flags['from-database'] && !live)
@@ -84,7 +89,7 @@ export default class TypesList extends TypesCommand {
       kind: flags.kind as DescribedKind | undefined,
       own: flags.own,
     })
-      .filter((row) => holdsType(row.kind === 'member'))
+      .filter((row) => holdsType(row.kind === 'member') && (!config.there || row.kind === 'member'))
       .map((row) => ({
         ...row,
         items: live ? itemsOf(live, row.kind, row.alias) : null,

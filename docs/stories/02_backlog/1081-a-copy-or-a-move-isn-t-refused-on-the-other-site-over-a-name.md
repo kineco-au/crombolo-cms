@@ -1,6 +1,6 @@
 # 1081 — A copy or a move isn't refused on the other site over a name
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.120.0
 **Depends on:** 1049, 1119, 1123, 1124
 
 ## Story

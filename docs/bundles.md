@@ -1269,7 +1269,9 @@ one only from a signer it trusts. Extensions keep the rules above.
     `crombolo keys list`. A CI job keeps one as a secret;
   - **a site key** is a site's own, made the first time it signs, its private
     half kept in the site's database, sealed with `CROMBOLO_SECRET_KEY`.
-    `crombolo site key` prints its public line.
+    `crombolo site key` prints its public line. Sealed with another secret, it is
+    refused in words, with two ways out: `docs/operations.md`, "A secret key that was
+    changed".
 - **Signing.** Every site package a site makes is signed with its key: `site
   export` and the bundle `pull` brings, `content export`, `site build`, `site
   deploy`, and the Bundle Editor's site bundles. `site build --sign-with <key>`

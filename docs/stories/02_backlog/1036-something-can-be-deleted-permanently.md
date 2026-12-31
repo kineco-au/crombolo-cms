@@ -1,6 +1,6 @@
 # 1036 — Something can be deleted permanently
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.120.0
 **Depends on:** 943, 1097, 1148, 1152
 
 ## Story

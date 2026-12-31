@@ -1,6 +1,6 @@
 # 1080 — What a change stops using can be deleted by the same change on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.120.0
 **Depends on:** 1049, 1078, 1119, 1124
 
 ## Story

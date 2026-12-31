@@ -12,6 +12,7 @@ import {
   TrustedSignerRepository,
   writeKeyValue,
 } from '@crombolo/data'
+import { CommandRefusal } from './command-refusal.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   keySignatureOver,
@@ -20,28 +21,50 @@ import {
   refName,
   sourceAllowed,
 } from './provenance.ts'
-import { openSecret, sealSecret } from './secrets.ts'
+import { openSecret, opensWith, sealSecret } from './secrets.ts'
 import { createKeyPair, type KeyPair, readPublicKey } from './signing-keys.ts'
 
-const SITE_KEY = 'Crombolo.Signing.SiteKey'
+export const SITE_KEY = 'Crombolo.Signing.SiteKey'
+
+/** Both ways out for a site whose key was sealed with another secret (story 1267). */
+export const SITE_KEY_WAYS =
+  'If you know that secret: crombolo site key --reseal. If not: crombolo site key --new.'
+
+type KeyConfig = Pick<CromboloConfig, 'secretKey' | 'siteName'>
+
+interface StoredKey {
+  publicKey: string
+  sealed: string
+}
 
 /**
  * This site's own key, made the first time it is needed, its private half
  * sealed with the site's secret key; undefined where there is no secret key to
- * seal it with.
+ * seal it with. Refused where it was sealed with another.
  */
-export async function siteSigningKey(
-  db: Db,
-  config: Pick<CromboloConfig, 'secretKey' | 'siteName'>,
-): Promise<KeyPair | undefined> {
+export async function siteSigningKey(db: Db, config: KeyConfig): Promise<KeyPair | undefined> {
   if (!config.secretKey) return undefined
   const stored = await readKeyValue(db, SITE_KEY).catch(() => undefined)
   if (stored) {
-    const { publicKey, sealed } = JSON.parse(stored) as { publicKey: string; sealed: string }
+    const { publicKey, sealed } = JSON.parse(stored) as StoredKey
     const read = readPublicKey(publicKey)
     if ('problem' in read) throw new Error(`This site's signing key is damaged: ${read.problem}`)
+    if (!opensWith(sealed, config.secretKey))
+      throw new CommandRefusal(
+        'refused',
+        "This site's signing key was sealed with another secret key, so it can't be used.",
+        SITE_KEY_WAYS,
+      )
     return { publicKey: read, privateKey: openSecret(sealed, config.secretKey) }
   }
+  return newSiteSigningKey(db, { ...config, secretKey: config.secretKey })
+}
+
+/** A new key for this site, in place of any it had. */
+export async function newSiteSigningKey(
+  db: Db,
+  config: KeyConfig & { secretKey: string },
+): Promise<KeyPair> {
   const pair = createKeyPair(config.siteName || 'site')
   await writeKeyValue(
     db,
@@ -52,6 +75,28 @@ export async function siteSigningKey(
     }),
   )
   return pair
+}
+
+/** What becomes of a stored key given the secret it may have been sealed with. */
+export type Resealed = { is: 'none' | 'open' | 'wrong' } | { is: 'resealed'; value: string }
+
+/** The stored key sealed with the site's own secret, where `other` opens it. Pure but for the seal's salt. */
+export function resealed(stored: string | undefined, own: string, other: string): Resealed {
+  if (!stored) return { is: 'none' }
+  const key = JSON.parse(stored) as StoredKey
+  if (opensWith(key.sealed, own)) return { is: 'open' }
+  if (!opensWith(key.sealed, other)) return { is: 'wrong' }
+  const sealed = sealSecret(openSecret(key.sealed, other), own)
+  return { is: 'resealed', value: JSON.stringify({ ...key, sealed }) }
+}
+
+/** Seals this site's key again with its own secret: the same key, so everybody's trust stays. */
+export async function resealSiteKey(db: Db, own: string, other: string): Promise<Resealed['is']> {
+  return db.transaction(async (tx) => {
+    const done = resealed(await readKeyValue(tx, SITE_KEY), own, other)
+    if (done.is === 'resealed') await writeKeyValue(tx, SITE_KEY, done.value)
+    return done.is
+  })
 }
 
 /** One signer this site trusts, wherever it is listed. */
@@ -263,7 +308,7 @@ export async function vouchedTrust(
  */
 export async function signedWithSiteKey(
   db: Db,
-  config: Pick<CromboloConfig, 'secretKey' | 'siteName'>,
+  config: KeyConfig,
   files: readonly { path: string; bytes?: Uint8Array; text?: string }[],
 ): Promise<{ path: string; bytes?: Uint8Array; text?: string }[]> {
   const key = await siteSigningKey(db, config)
