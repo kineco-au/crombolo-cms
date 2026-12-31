@@ -5,14 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
-import {
-  connect,
-  type Db,
-  type UserGroupRecord,
-  UserGroupRepository,
-  UserRepository,
-} from '@crombolo/data'
+import { connect, type Db, UserGroupRepository, UserRepository } from '@crombolo/data'
 import {
   DefinitionWriteError,
   type LoadedSchema,
@@ -20,8 +13,14 @@ import {
   setupPlacesOf,
   setupText,
 } from '@crombolo/schema'
-import { bootstrapDatabase, type CromboloConfig } from '@crombolo/server'
+import {
+  bootstrapDatabase,
+  type CromboloConfig,
+  type GroupsHere,
+  UserAdminError,
+} from '@crombolo/server'
 import { CliError } from '../errors.ts'
+import { cliRefusal } from './people.ts'
 import { siteConfig } from './site.ts'
 import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
 
@@ -102,17 +101,6 @@ export function groupEdit(
   }
 }
 
-/** A group as the site's files would declare it, from the database's record of it. */
-export const asDeclared = (record: UserGroupRecord): SchemaUserGroup => ({
-  alias: record.alias,
-  name: record.name,
-  ...(record.description ? { description: record.description } : {}),
-  ...(record.icon ? { icon: record.icon } : {}),
-  sections: [...record.sections],
-  permissions: [...record.permissions],
-  languages: record.hasAccessToAllLanguages ? 'all' : [...record.languages],
-})
-
 /** The database's groups with how many users each has, when it exists. */
 export async function databaseGroups(config: CromboloConfig) {
   return withExisting(config, async (db) => {
@@ -148,26 +136,20 @@ export async function moveUsersAndRemove(
   })
 }
 
-/** One of the site's own groups; one made in the back office is refused, saying how to make it the site's. */
-export async function ownGroup(
+/** The groups the site's files declare, and its database's when it exists, for the shared decisions. */
+export const groupsHere = async (
   config: CromboloConfig,
-  own: readonly SchemaUserGroup[],
-  alias: string,
-): Promise<SchemaUserGroup> {
-  const wanted = alias.toLowerCase()
-  const group = own.find((g) => g.alias.toLowerCase() === wanted)
-  if (group) return group
-  if (wanted === ADMIN_GROUP_ALIAS.toLowerCase())
-    throw new CliError('refused', 'The administrators group is not changed here.')
-  if (((await databaseGroups(config)) ?? []).some((d) => d.group.alias.toLowerCase() === wanted))
-    throw new CliError(
-      'refused',
-      `"${alias}" was made in the back office, so it is not changed here.`,
-      {
-        hint: `\`crombolo users groups export ${alias}\` makes it one of the site's, and then the CLI changes it.`,
-      },
-    )
-  throw new CliError('not_found', `There is no user group "${alias}".`, {
-    hint: '`crombolo users groups list` lists them.',
-  })
+  loaded: LoadedSchema,
+): Promise<GroupsHere> => ({
+  own: loaded.set.userGroups ?? [],
+  database: (await databaseGroups(config)) ?? [],
+})
+
+/** What `decide` answers of a group, its refusal said as the command line says one. */
+export function decided<T>(decide: () => T): T {
+  try {
+    return decide()
+  } catch (error) {
+    throw error instanceof UserAdminError ? cliRefusal(error) : error
+  }
 }

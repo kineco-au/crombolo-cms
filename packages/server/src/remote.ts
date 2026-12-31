@@ -122,6 +122,7 @@ import {
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { HoldingCopy } from './holding-page.ts'
+import { createHostedGroups, type HostedGroupsOptions } from './hosted-groups.ts'
 import { filesToDelete } from './import-deletes.ts'
 import { BUNDLE_OPTIONS, importOptions } from './import-options.ts'
 import {
@@ -317,6 +318,8 @@ export interface RemoteOptions {
   onAccessChange?: () => void
   /** The server's own user ports, as the Users section uses them; absent, made over the database. */
   userPorts?: () => Pick<UserPorts, 'users' | 'groups'> | undefined
+  /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
+  handover?: HostedGroupsOptions['handover']
   /** When this node began waiting for a background worker that is not running (story 223), or null. */
   jobsWaitingSince?: () => string | null
   /** The extension activity recorder's flush and the counts' window (story 362); absent, those routes are not offered. */
@@ -915,6 +918,16 @@ export function createRemote(options: RemoteOptions): Remote {
     problem,
     levelRefusal: () =>
       atLeast('content') ? undefined : notAtLevel('content', 'changes to users'),
+    ...(options.schema && options.handover
+      ? {
+          groups: createHostedGroups({
+            db,
+            config,
+            transfer: options.schema,
+            handover: options.handover,
+          }),
+        }
+      : {}),
   })
 
   const trust = new RemoteTrustRepository(db)

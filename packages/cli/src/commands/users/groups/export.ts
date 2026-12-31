@@ -1,21 +1,25 @@
-import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
+import { groupToExport } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
+import { sayEdited } from '../../../support/hosted-groups.ts'
+import { profileFlags } from '../../../support/remote.ts'
 import {
-  asDeclared,
-  databaseGroups,
+  decided,
   groupEdit,
+  groupsHere,
   siteDefinitions,
 } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, editSpec } from '../../../support/type-edit.ts'
+import { onHostedGroups, refuseNoApply, UserCommand } from '../../../support/users.ts'
 
 /** A group made in the back office, made one of the site's own (story 251). */
-export default class UsersGroupsExport extends BaseCommand {
+export default class UsersGroupsExport extends UserCommand {
   static override summary = "make a group made in the back office one of the site's own"
   static override description =
-    'Its sections, permissions and languages go with the site from then on, and the `users groups` commands change it. Who is in it, and where it starts in the tree, stay with each environment.'
-  static override examples = ['<%= config.bin %> users groups export reviewers']
+    "Its sections, permissions and languages go with the site from then on, and the `users groups` commands change it. Who is in it, and where it starts in the tree, stay with each environment. With --profile it becomes one of a hosted site's, at once."
+  static override examples = [
+    '<%= config.bin %> users groups export reviewers',
+    '<%= config.bin %> users groups export reviewers --profile live',
+  ]
   static override args = {
     alias: Args.string({ required: true, description: "the group's alias" }),
   }
@@ -24,6 +28,7 @@ export default class UsersGroupsExport extends BaseCommand {
     'no-apply': Flags.boolean({
       summary: 'change it, and leave applying it to `crombolo types sync`',
     }),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = 'users' as const
@@ -31,24 +36,20 @@ export default class UsersGroupsExport extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(UsersGroupsExport)
+    const becomes = (group: { name: string; alias: string }) => [
+      `The user group "${group.name}" (${group.alias}) becomes one of the site's own.`,
+    ]
+    const onSite = await onHostedGroups(flags, async (groups, site) => {
+      refuseNoApply(flags)
+      const dryRun = flags['dry-run']
+      const edited = await groups.export(args.alias, { dryRun })
+      this.noted(site, edited.key ?? '', !dryRun)
+      return sayEdited(this, edited, becomes(edited), dryRun)
+    })
+    if (onSite) return onSite
     const { config, loaded } = await siteDefinitions()
-    const wanted = args.alias.toLowerCase()
-    if (wanted === ADMIN_GROUP_ALIAS.toLowerCase())
-      throw new CliError('refused', 'The administrators group stays with each environment.')
-    if ((loaded.set.userGroups ?? []).some((g) => g.alias.toLowerCase() === wanted))
-      throw new CliError('conflict', `"${args.alias}" is already one of the site's own groups.`)
-    const found = ((await databaseGroups(config)) ?? []).find(
-      (d) => d.group.alias.toLowerCase() === wanted,
-    )
-    if (!found)
-      throw new CliError(
-        'not_found',
-        `There is no user group "${args.alias}" on this site's database.`,
-        {
-          hint: '`crombolo users groups list` lists them.',
-        },
-      )
-    const group = asDeclared(found.group)
+    const here = await groupsHere(config, loaded)
+    const group = decided(() => groupToExport(here, args.alias))
     return commitDefinitionEditUnnamed(
       this,
       {
@@ -56,7 +57,7 @@ export default class UsersGroupsExport extends BaseCommand {
         alias: group.alias,
         ...groupEdit(config, loaded, group.alias, undefined, group),
       },
-      [`The user group "${group.name}" (${group.alias}) becomes one of the site's own.`],
+      becomes(group),
       flags,
     )
   }

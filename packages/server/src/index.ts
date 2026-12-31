@@ -212,10 +212,25 @@ export * from './git-github.ts'
 export * from './git-routes.ts'
 export * from './grant-policy.ts'
 export * from './grant-trust.ts'
+export {
+  asDeclared,
+  blueprintsInFile,
+  type GroupListed,
+  type GroupShown,
+  type GroupsHere,
+  groupShown,
+  groupsListed,
+  groupToChange,
+  groupToExport,
+  groupToMake,
+  groupToRemove,
+  placesKept,
+} from './group-definitions.ts'
 export * from './group-page-access.ts'
 export * from './holding-page.ts'
 export * from './holding-page-built-in.ts'
 export * from './host-token.ts'
+export type { GroupEdited, GroupRemoved } from './hosted-groups.ts'
 export * from './identity-provider-overrides.ts'
 export * from './identity-providers.ts'
 export * from './image-metadata.ts'

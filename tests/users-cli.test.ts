@@ -693,8 +693,7 @@ describe('on a hosted site, with --profile', () => {
     ).toBe(page)
     const file = await run(['users', 'groups', 'update', 'writer', '--name', 'Writers'])
     expect(file.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(file.err).toContain("are in the site's files: change them in the site and deploy it")
-    expect((await run(['users', 'groups', 'new', 'others', '--name', 'Others'])).code).not.toBe(0)
+    expect(file.err).toContain('crombolo users groups export writer')
 
     const entries = await site.h.server.db.query<{
       action: string
@@ -861,6 +860,12 @@ describe('on a hosted site, with --profile', () => {
       ['GET', 'sign-ins'],
       ['DELETE', 'sign-ins/abcdefgh'],
       ['PATCH', 'user-groups/writer'],
+      // Story 1255.
+      ['GET', 'user-groups'],
+      ['GET', 'user-groups/writer'],
+      ['POST', 'user-groups'],
+      ['DELETE', 'user-groups/writer'],
+      ['POST', 'user-groups/writer/export'],
       // Story 166.
       ['POST', 'users'],
       ['GET', 'user-groups/writer/access?page=/Blog'],

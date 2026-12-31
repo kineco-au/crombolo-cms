@@ -34,6 +34,7 @@ import {
   userState,
 } from '@crombolo/data'
 import { resolveWithin } from './content-commands/reach.ts'
+import { type FoundPlaces, placedAs } from './group-places.ts'
 import { GROUPS_DEFINED_OUTSIDE, MANAGED_OUTSIDE } from './managed-users.ts'
 
 export type UserAdminKind = 'not_found' | 'refused' | 'usage' | 'conflict'
@@ -700,6 +701,27 @@ async function placeFor(
   return { root: false, key: resolved.node.key }
 }
 
+/** The places and groups a place change names, as keys; `not_found` for one that is not there. */
+export async function findPlaces(
+  db: Db,
+  principal: Principal,
+  change: GroupPlaceChange,
+): Promise<FoundPlaces> {
+  const starts: FoundPlaces['starts'] = {}
+  for (const tree of Object.keys(TREES) as Tree[]) {
+    const ref = change[tree]
+    if (ref !== undefined) starts[TREES[tree].tree] = await placeFor(db, principal, tree, ref)
+  }
+  const keys = (aliases: readonly string[] = []) =>
+    Promise.all(aliases.map((alias) => groupKeyOf(db, alias)))
+  return {
+    starts,
+    ...(change.sharedFields !== undefined ? { sharedFields: change.sharedFields } : {}),
+    addOwners: await keys(change.addOwners),
+    removeOwners: await keys(change.removeOwners),
+  }
+}
+
 /**
  * Changes where a group starts and who owns it, through the port's whole-group
  * update, so its rules — an administrator's change, owners kept in a file that
@@ -714,31 +736,10 @@ export async function placeGroup(
 ): Promise<GroupPlaced> {
   const group = await groupNamed(ports.db, alias)
   if (!principal.isAdmin) check('AdministratorsOnly')
-  const starts = { ...group.startNodes }
-  const changed: PlaceField[] = []
-  for (const tree of Object.keys(TREES) as Tree[]) {
-    const ref = change[tree]
-    if (ref === undefined) continue
-    const next = await placeFor(ports.db, principal, tree, ref)
-    const was = group.startNodes[TREES[tree].tree]
-    if (next.root !== was.root || (next.key ?? null) !== (was.key ?? null)) changed.push(tree)
-    starts[TREES[tree].tree] = next
-  }
-  const sharedFields = change.sharedFields ?? group.sharedFields
-  if (sharedFields !== group.sharedFields) changed.push('sharedFields')
-  const adding = await Promise.all((change.addOwners ?? []).map((a) => groupKeyOf(ports.db, a)))
-  const removing = new Set(
-    await Promise.all((change.removeOwners ?? []).map((a) => groupKeyOf(ports.db, a))),
-  )
-  const had = group.owners.map(normaliseUuid)
-  const owners = [
-    ...had.filter((k) => !removing.has(k)),
-    ...[...new Set(adding)].filter((k) => !had.includes(k) && !removing.has(k)),
-  ]
-  if (owners.length !== had.length || owners.some((k) => !had.includes(k))) changed.push('owners')
-  const projected = { ...group, startNodes: starts, owners }
+  const { places, changed } = placedAs(group, await findPlaces(ports.db, principal, change))
+  const { startNodes: starts, sharedFields, owners } = places
   if (changed.length === 0 || options.dryRun)
-    return { group: await groupPlaceOf(ports.db, projected), changed }
+    return { group: await groupPlaceOf(ports.db, { ...group, ...places }), changed }
   const input: UserGroupInput = {
     ...(await groupInput(ports, principal, group)),
     hasAccessToInvariantForVariant: sharedFields,

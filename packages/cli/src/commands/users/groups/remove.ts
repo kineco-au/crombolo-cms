@@ -1,24 +1,27 @@
 import { UserGroupRepository, UserRepository } from '@crombolo/data'
+import { groupToRemove } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
-import { BaseCommand } from '../../../base.ts'
-import { CliError } from '../../../errors.ts'
+import { sayEdited } from '../../../support/hosted-groups.ts'
 import { rehearseGroupChange } from '../../../support/people.ts'
+import { profileFlags } from '../../../support/remote.ts'
 import {
-  databaseGroups,
+  decided,
   groupEdit,
+  groupsHere,
   moveUsersAndRemove,
-  ownGroup,
   siteDefinitions,
 } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, editSpec } from '../../../support/type-edit.ts'
+import { onHostedGroups, refuseNoApply, UserCommand } from '../../../support/users.ts'
 
 /** A user group taken out of the site (story 251); refused while users are in it, unless they move. */
-export default class UsersGroupsRemove extends BaseCommand {
+export default class UsersGroupsRemove extends UserCommand {
   static override summary = 'remove a user group, moving its users to another'
   static override description =
-    "Refused while users are in it, unless --move-users-to names the group they go to. A group made in the back office is refused: `crombolo users groups export <alias>` makes it one of the site's first."
+    "Refused while users are in it, unless --move-users-to names the group they go to. A group made in the back office is refused: `crombolo users groups export <alias>` makes it one of the site's first. With --profile it is removed from a hosted site, at once."
   static override examples = [
     '<%= config.bin %> users groups remove reviewers --move-users-to editors',
+    '<%= config.bin %> users groups remove reviewers --move-users-to editors --profile live',
   ]
   static override args = {
     alias: Args.string({ required: true, description: "the group's alias" }),
@@ -31,6 +34,7 @@ export default class UsersGroupsRemove extends BaseCommand {
     }),
     'dry-run': Flags.boolean({ summary: 'say what would change, and change nothing' }),
     'no-apply': Flags.boolean({ summary: 'change it, and leave the database as it is' }),
+    ...profileFlags,
   }
   static override access = 'site' as const
   static override section = 'users' as const
@@ -39,22 +43,25 @@ export default class UsersGroupsRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(UsersGroupsRemove)
-    const { config, loaded } = await siteDefinitions()
-    const group = await ownGroup(config, loaded.set.userGroups ?? [], args.alias)
-    const database = (await databaseGroups(config)) ?? []
-    const users =
-      database.find((d) => d.group.alias.toLowerCase() === group.alias.toLowerCase())?.users ?? 0
     const target = flags['move-users-to']
-    if (users > 0 && !target)
-      throw new CliError(
-        'refused',
-        `"${group.alias}" has ${users} user(s), so it was not removed.`,
-        {
-          hint: 'Name the group they go to with --move-users-to <group>.',
-        },
-      )
-    if (target && !database.some((d) => d.group.alias.toLowerCase() === target.toLowerCase()))
-      throw new CliError('not_found', `There is no group "${target}" to move its users to.`)
+    const gone = (group: { name: string; alias: string }, users: number) => [
+      `The user group "${group.name}" (${group.alias}) is removed${users > 0 ? `, its ${users} user(s) moving to ${target}` : ''}.`,
+    ]
+    const onSite = await onHostedGroups(flags, async (groups, site) => {
+      refuseNoApply(flags)
+      const dryRun = flags['dry-run']
+      const removed = await groups.remove(args.alias, {
+        dryRun,
+        moveUsersTo: target,
+        newOwner: flags['new-owner'],
+      })
+      this.noted(site, removed.key ?? '', !dryRun)
+      return sayEdited(this, removed, gone(removed, removed.users), dryRun)
+    })
+    if (onSite) return onSite
+    const { config, loaded } = await siteDefinitions()
+    const here = await groupsHere(config, loaded)
+    const { group, users } = decided(() => groupToRemove(here, args.alias, target))
     // Story 682: what its people may do in the group they move to is asked first.
     if (users > 0 && target && !flags['dry-run'] && !flags['no-apply'])
       await rehearseGroupChange(
@@ -78,9 +85,7 @@ export default class UsersGroupsRemove extends BaseCommand {
         alias: group.alias,
         ...groupEdit(config, loaded, group.alias, group, null),
       },
-      [
-        `The user group "${group.name}" (${group.alias}) is removed${users > 0 ? `, its ${users} user(s) moving to ${target}` : ''}.`,
-      ],
+      gone(group, users),
       flags,
     )
     // A sync never deletes a group, so this does, once its users have moved.

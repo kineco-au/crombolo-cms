@@ -27,10 +27,8 @@ import {
   verifyPassword,
 } from '@crombolo/auth'
 import {
-  ADMIN_GROUP_ALIAS,
   DEFAULT_PASSWORD_CONFIGURATION,
   generateUserPassword,
-  isRemotePermission,
   isValidEmail,
   isValidPassword,
   normaliseUuid,
@@ -62,6 +60,7 @@ import type { SchemaUserGroup } from '@crombolo/schema'
 import { loadAccess } from '../access.ts'
 import { hasAllThatUserHas } from '../access-compared.ts'
 import { type CromboloConfig, groupsManaged, type UsersSetting } from '../config.ts'
+import { mayBeOwned } from '../group-places.ts'
 import { managedUserPorts } from '../managed-users.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { avatarUrls, createPersonPictures, PictureRefused } from '../person-pictures.ts'
@@ -1178,10 +1177,6 @@ function createUserGroupPort(
   const maySee = async (principal: Principal, key: string) =>
     isMember(principal, key) || (await owns(principal, key))
 
-  /** Only the admin group and a group holding a remote verb may not have owners. */
-  const ownable = (alias: string, permissions: readonly string[]) =>
-    alias.toLowerCase() !== ADMIN_GROUP_ALIAS && !permissions.some(isRemotePermission)
-
   /** Umbraco's `UserGroupService.ValidateAccess` and input rules for create and update. */
   const validate = async (
     principal: Principal,
@@ -1198,7 +1193,7 @@ function createUserGroupPort(
     // Story 302: what a group grants is an administrator's to decide.
     if (!principal.isAdmin) return 'AdministratorsOnly'
     const owners = input.owners ?? existing?.owners ?? []
-    if (owners.length > 0 && !ownable(input.alias, input.fallbackPermissions))
+    if (owners.length > 0 && !mayBeOwned(input.alias, input.fallbackPermissions))
       return 'CannotBeOwned'
     const self = normaliseUuid(existing?.key ?? input.key ?? '')
     const others = [...new Set(input.owners?.map(normaliseUuid) ?? [])].filter((k) => k !== self)

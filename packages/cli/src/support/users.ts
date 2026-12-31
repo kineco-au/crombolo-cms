@@ -45,6 +45,7 @@ import { CliError } from '../errors.ts'
 import { commandActorName } from '../operations/commands.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { signedIn } from './acting.ts'
+import { type HostedGroups, hostedGroups } from './hosted-groups.ts'
 import { readSiteSignIn } from './local-sign-in.ts'
 import {
   actingPrincipal,
@@ -115,6 +116,8 @@ export interface UserSite {
     options: { oldStops: string; dryRun: boolean },
   ): Promise<{ client: ApiClient; secret: string | null }>
   removeApiClient(id: string, dryRun: boolean): Promise<ApiClientRemoved>
+  /** Story 1255: the groups' definitions on a hosted site; a folder's are its files. */
+  groups?: HostedGroups
 }
 
 /** The session this command line's sign-in to the site is, when it has one and uses it. */
@@ -219,6 +222,7 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
   const forPages = () => needs('user-groups-access', 'set what a group may do on a page')
   return {
     hosted: true,
+    groups: hostedGroups(send, needs),
     async list(filter) {
       needs('users-list', 'list its users')
       const query = new URLSearchParams()
@@ -303,6 +307,20 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
       return send(`api-clients/${encodeURIComponent(id)}`, 'DELETE', { dryRun })
     },
   }
+}
+
+/** Runs `work` on a hosted site's groups; undefined where the site chosen is a folder. */
+export async function onHostedGroups<T>(
+  flags: ProfileFlagValues,
+  work: (groups: HostedGroups, site: UserSite) => Promise<T>,
+): Promise<T | undefined> {
+  if (!hostedOrHere(flags)) return undefined
+  return withUsers(flags, (site) => work(site.groups as HostedGroups, site))
+}
+
+/** Refuses --no-apply with a hosted site, where a change is made at once. */
+export function refuseNoApply(flags: { 'no-apply'?: boolean }): void {
+  if (flags['no-apply']) throw new CliError('usage', '--no-apply is for a site folder.')
 }
 
 /** A command that changes one user, audited by their key. */
@@ -508,13 +526,6 @@ export const groupEditSpec = {
   ],
   errors: ['not_found', 'usage', 'refused', 'conflict', 'unavailable'],
 } as const
-
-/** A blueprint start as a group's file names it: `all`, `none`, or a folder's path. */
-export const blueprintsInFile = (ref: string): string => {
-  const plain = ref.trim()
-  if (plain.toLowerCase() === 'root') return 'all'
-  return plain.toLowerCase() === 'none' ? 'none' : plain.replace(/^\/+|\/+$/g, '')
-}
 
 /** Refuses start node and owner flags with --no-apply: they are kept with a group that is not there yet. */
 export function refuseUnapplied(change: GroupPlaceChange, flags: { 'no-apply'?: boolean }): void {
