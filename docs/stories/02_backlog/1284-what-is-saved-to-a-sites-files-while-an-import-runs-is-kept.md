@@ -1,7 +1,7 @@
 # 1284 — What is saved to a site's files while an import runs is kept
 
 **Epic:** R — Architecture and reliability · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1097, 1290
+**Depends on:** 1097, 1290, 1295 (for the refusal in step 5 alone)
 
 Holds `1294`, “Finishing an import keeps what was published since”.
 
@@ -46,10 +46,13 @@ A type saved at the same moment was not lost. It raises the version of the site'
 
 Taking `Schema` before the copy instead was weighed. The lock would be held while media files are put in the store, so every save of a definition or a file and every publish would wait minutes or give up. It keeps no other process out on SQLite (`docs/data-model.md`, “Dialect strategy”), and does nothing for an import finished later.
 
-**Open: definitions published between the content and the files.** By reading. The import's types are then in the database and not in the files, and a publish or a save of a type works from the files, so it would take the import's types for removed or changed back. Comparing files at the swap comes too late for that.
-Proposed: a publish, a save of a definition and a sync finish such an import first, and are refused where it can't be finished from here, as they are for a change of Main that waits (`filesWaiting`, `1097`).
+5. **An unfinished import is finished first.** By reading: between its content and its files the import's types are in the database and not in the files. A publish or a save of a type works from the files, so it would take the import's types for removed or changed back, and comparing files at the swap comes too late for that.
+   So a publish, a save of a definition and a sync finish such an import before they read any file, under `Schema`, where its folder is here.
 
-**Size L** with both: the table and the tests are most of it. The first alone is an M.
+   **Where it can't be finished from here** they are to be refused, as they are for a change of Main that waits (`filesWaiting`, `1097`). **That refusal waits for `1295`.** Some hosts run an import in a container of its own, whose site folder is gone with it, `.crombolo/transfer` too: only `components/`, `css/`, `scripts/` and `public/` are shared, and the schema and media are in a store.
+   No server could finish such an import, and the refusal would stop every publish with no way out. `1295` settles where what is left to do is kept, or how a note is cleared. Until then the rest of this story is built without it.
+
+**Size L:** the table of cases, the import noted in its folder, and the tests of both times.
 
 ## Acceptance criteria
 
@@ -63,6 +66,8 @@ Cut short, and finished later:
 
 - [ ] An import stopped after its content committed, and a page type or a template saved or published before it is finished: the later one is there afterwards, in the files and in the database, and so are the import's own types.
 - [ ] The same where the import lost its lock and its server went on (`1290`).
+- [ ] A publish, a type saved and a sync, each while an import is unfinished and its folder is here: the import is finished first, and its types stay.
+- [ ] Each where its folder isn't here: as `1295` decides, and never a site that can't be published to with no way out.
 - [ ] An import noted by an earlier release, with nothing to compare with, is finished as that release would have.
 - [ ] One stopped after it made its copies again is finished, or taken back whole.
 
