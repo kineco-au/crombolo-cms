@@ -175,7 +175,6 @@ requests, only server-side and build-time front ends can call it.
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
 | `883` | A form entry raises an event (0.120.0) | should | M | ready | — |
-| `1240` | A field of a form with entries is asked about before it goes (0.118.0) | must | S | in progress | 1166 |
 
 ### Epic K — Moving content
 
