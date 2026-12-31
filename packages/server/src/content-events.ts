@@ -57,6 +57,7 @@ import {
   type PageMarkers,
   ReadAhead,
   ReferenceRepository,
+  type RestoredKind,
   readWorkflows,
   removedWith,
 } from '@crombolo/data'
@@ -392,6 +393,35 @@ export const announceChangeClosed = (
   webhooks: Pick<WebhookService, 'factsFor'>,
   actor: Actor,
 ): Promise<void> => changeAnnouncer({ webhooks })(tx, null, closed, actor)
+
+/**
+ * A restore a person made in one step, announced as a move though a change with no workspace did it:
+ * a host that passes changes on hears of it by this event. A large media branch is restored by a
+ * job, for the person whose request it was.
+ */
+export async function announceRestored(
+  tx: Db,
+  restored: { kind: RestoredKind; key: string },
+  change: { key: string; name: string | null },
+  webhooks: Pick<WebhookService, 'factsFor'> | undefined,
+  actor: MediaActor,
+): Promise<void> {
+  const { kind, key } = restored
+  const theirs =
+    actor.kind === 'user'
+      ? !actor.origin.via
+      : kind === 'media' && actor.kind === 'system' && actor.origin.source === 'job'
+  if (!theirs || !actorUserKey(actor)) return
+  const entity = kind === 'document' ? 'Document' : kind === 'media' ? 'Media' : 'Element'
+  await changeAnnouncer({ ...(webhooks ? { webhooks } : {}) })(
+    tx,
+    normaliseUuid(key),
+    { key: normaliseUuid(change.key), name: change.name, kind: 'move' },
+    actor as Actor,
+    new Date(),
+    entity,
+  )
+}
 
 /** What is about to be deleted for good, with all below it, in the open change of whoever's it is. */
 export async function keepRemoved(

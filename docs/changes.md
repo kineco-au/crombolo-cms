@@ -1466,7 +1466,8 @@ way, with `Change.Kind` saying which (story `411`):
   there, so another order is only pages having arrived in another. A site that is not
   locked still answers a conflict.
 - **The recycle bin is the delete.** Emptying it announces nothing more; restoring from it
-  is announced as a move.
+  is announced as a move. The change that restores it has no workspace (story `1151`), so its publish raises
+  `Crombolo.WorkspacePublished` too, with the same `Change.Key`. One published later than it was made raises only that.
 
 
 ### What the served copy holds
