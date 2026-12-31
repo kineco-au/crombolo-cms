@@ -18,6 +18,7 @@ import {
   type ChangeItem,
   ChangeRepository,
   type ChangeSource,
+  ChangeSourceRepository,
   type Db,
   heldSchemaState,
   LanguageRepository,
@@ -352,6 +353,15 @@ export function createChangesApi(
     })
   }
 
+  /** Each with the change it undoes, and the one that undid it, by id and name (story 1119). */
+  async function withUndos<T extends object>(items: readonly T[]): Promise<T[]> {
+    const known = items as ReadonlyArray<T & { id?: string; workspaceKey?: string | null }>
+    const undos = await new ChangeSourceRepository(db).undos(
+      known.flatMap(({ id, workspaceKey }) => (id ? [{ id, workspaceKey }] : [])),
+    )
+    return known.map((one) => ({ ...one, ...(one.id ? undos.get(one.id) : {}) }))
+  }
+
   /** The site's changes, newest first; with a state, those not published yet that stand so. */
   async function listed(
     principal: Principal,
@@ -364,7 +374,7 @@ export function createChangesApi(
   ): Promise<Response> {
     if (state === null) {
       const page = await changes.list(skip, take)
-      return json({ ...page, items: await answered(principal, page.items) })
+      return json({ ...page, items: await withUndos(await answered(principal, page.items)) })
     }
     if (!WAITING_STATES.includes(state as WaitingState))
       return refused(
@@ -372,9 +382,9 @@ export function createChangesApi(
         400,
       )
     const waiting = options.waiting?.()
-    return waiting
-      ? json(await waiting.list(principal, state as WaitingState, skip, take, others))
-      : refused('Workspaces are not turned on for this site.', 404)
+    if (!waiting) return refused('Workspaces are not turned on for this site.', 404)
+    const page = await waiting.list(principal, state as WaitingState, skip, take, others)
+    return json({ ...page, items: await withUndos(page.items) })
   }
 
   /**
@@ -382,6 +392,11 @@ export function createChangesApi(
    * one a workspace or a change from another site was published in.
    */
   async function found(key: string, principal: Principal) {
+    const one = await foundAlone(key, principal)
+    return one && (await withUndos([one]))[0]
+  }
+
+  async function foundAlone(key: string, principal: Principal) {
     const recorded = await detail(key, principal)
     if (recorded) return recorded
     const waiting = options.waiting?.()

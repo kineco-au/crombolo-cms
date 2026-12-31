@@ -13,12 +13,12 @@ import {
 } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { leftByAnEarlierRelease } from './support/earlier-release.ts'
-import { V1 } from './support/harness.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { mediaLanguageSite } from './support/media-languages.ts'
-import { CHANGES, changesOf, reverted } from './support/operation-site.ts'
+import { CHANGES, changesOf } from './support/operation-site.ts'
 import { secondServer } from './support/second-server.ts'
 import { meanwhile, stoppedAt } from './support/stopped-at.ts'
+import { undone } from './support/undone.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
@@ -66,6 +66,10 @@ const nodeOf = (s: OperationsSite, key: string) => new NodeRepository(s.db).byKe
 const there = async (s: OperationsSite, keys: readonly string[]) =>
   Promise.all(keys.map(async (key) => (await nodeOf(s, key)) !== undefined))
 
+/** Main refuses a Library folder with items in it, so only an earlier release left one in the bin. */
+const binWhole = (s: OperationsSite, kind: Kind, key: string) =>
+  kind === 'element/folder' ? folderBinnedWithItems(s.h, key) : bin(s, kind, key)
+
 /** One of a kind with what its kind may have below it, in the bin; `before` it was deleted. */
 async function binned(kind: Kind, s?: OperationsSite) {
   const its = s ?? (await site())
@@ -74,13 +78,7 @@ async function binned(kind: Kind, s?: OperationsSite) {
   if (kind !== 'element')
     keys.push(await make(its, kind === 'element/folder' ? 'element' : kind, 'Below', top))
   const before = await wholeSite(its)
-  // Main refuses a folder with items in it, so only an earlier release left one in the bin.
-  if (kind === 'element/folder')
-    await leftByAnEarlierRelease(its.h, async (earlier) => {
-      const gone = await earlier.put(`${V1}/${kind}/${top}/move-to-recycle-bin`, {})
-      expect(gone.status, await gone.clone().text()).toBe(200)
-    })
-  else await bin(its, kind, top)
+  await binWhole(its, kind, top)
   return { s: its, top, keys, before }
 }
 /** As something deleted by an earlier release, or by the site's own code: in no change. */
@@ -112,8 +110,7 @@ const audited = (s: OperationsSite) =>
     .orderBy('id')
     .execute()
 const undo = async (s: OperationsSite, change: string) => {
-  const done = await reverted(s, change)
-  expect(done.status, await done.text()).toBe(200)
+  await undone(s.h, change)
 }
 
 describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, () => {
@@ -166,7 +163,7 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
         async () => {
           await s.ok('PUT', `/recycle-bin/${kind}/${top}/restore`, { target: null })
           await s.ok('PUT', `/recycle-bin/${kind}/${again.top}/restore`, { target: null })
-          await bin(s, kind, again.top)
+          await binWhole(s, kind, again.top)
           await binnedOn(s, again.top, 5)
         },
         () => run(s.h.server, 31),
@@ -353,7 +350,7 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
     expect(s.stored(src)).toBe(false)
     expect(existsSync(join(s.root, 'media', '.deleted'))).toBe(true)
     const [change] = (await s.h.json<{ items: Array<{ id: string }> }>(CHANGES)).items
-    await s.done(await s.h.post(`${CHANGES}/${change?.id}/revert`, {}))
+    await undone(s.h, change?.id as string)
     expect(s.stored(src)).toBe(true)
     expect((await new NodeRepository(s.db).byKey(key))?.trashed).toBe(true)
   })

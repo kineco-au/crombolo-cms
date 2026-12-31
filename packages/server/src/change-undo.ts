@@ -1815,12 +1815,11 @@ export async function undoInWorkspace(
       await sortBack(own.ofKind(kind), parentKey, before)
     const items = await new ChangeRepository(db).itemsOf(undo.change.id, { pages: true })
     const undone = await new ContentAppliedRepository(db).before(undo.change.id, items)
-    if (Object.keys(undone).length > 0)
-      await new ChangeSourceRepository(db).staged(
-        opened.id,
-        `${UNDO_SOURCE}${undo.change.id}`,
-        JSON.stringify({ undone }),
-      )
+    await new ChangeSourceRepository(db).staged(
+      opened.id,
+      `${UNDO_SOURCE}${undo.change.id}`,
+      JSON.stringify({ undone }),
+    )
     return { key: opened.key, name: opened.name, notBack }
   } catch (error) {
     const problems =

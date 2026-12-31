@@ -4,7 +4,7 @@
  * those that write what the scheduled workspace changes are then made, refused and told to go on.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -17,8 +17,10 @@ import { sharedDictionaryLines } from '../packages/server/src/adapters/workspace
 import { databaseFileText } from '../packages/server/src/database-files.ts'
 import { MANAGEMENT_WRITES } from '../packages/server/src/locked-writes.ts'
 import { listRoutes } from '../packages/server/src/route-table.ts'
+import { ROOT } from '../scripts/packages.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { ASKS_MAIN, askedAgain, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
@@ -42,6 +44,18 @@ const NEVER_IN_THE_WAY: Record<string, RegExp> = {
   'another of its fields, or written as the change of its type is':
     /^(PutDictionaryByIdMove|Put(Document|Media|Member)TypeByIdImport|Put(Media|Member)TypeByIdMove)$/,
 }
+/** Story 1119: what Main still takes where a workspace could change it too, and why. The rest is refused there. */
+const MAIN_TAKES: Record<string, string> = {
+  PutDictionaryById: 'the words are kept in Main until story 918',
+  DeleteDictionaryById: 'the words are kept in Main until story 918',
+  PutLanguageByIsoCode: 'the languages are the site’s',
+  DeleteLanguageByIsoCode: 'the languages are the site’s',
+  PutMemberTypeById: 'no workspace holds a member type',
+  DeleteMemberTypeById: 'no workspace holds a member type',
+  PutDocumentTypeByIdMove: 'it only arranges the types',
+  PutDataTypeByIdMove: 'it only arranges the types',
+}
+
 /**
  * The back office's own routes that write content, by what holds each: `tree` is a page, item or
  * file under its tree's lock, `files` a definition, setting or file of the site's code.
@@ -164,7 +178,6 @@ const holdOf = (id: string): Hold | string | undefined => {
   return undefined
 }
 
-const GO = { 'crombolo-accept': 'scheduled' }
 const CSS = 'body { color: black; }\n'
 const JS = 'export const speed = 1\n'
 const VIEW = 'export default () => <p>One</p>\n'
@@ -372,6 +385,40 @@ const refused = async (answer: Response, what: string) => {
   return body.scheduled ?? []
 }
 
+/** How Main refuses what is made in a workspace, whatever is scheduled. */
+const NOT_IN_MAIN =
+  /Main takes changes only from a workspace|This folder has \w+ in it\. (Delete|Change) them/
+
+type Write = [what: string, method: string, path: string, sent?: unknown]
+
+/**
+ * Each asked of Main as it is: refused outright, or by the scheduled change and then made once
+ * told to go on. `after` are not made, for what follows one that took its item away.
+ */
+async function tried(s: Held, writes: readonly Write[], after = /^$/) {
+  const ask = ([, method, path, sent]: Write, headers: Record<string, string> = {}) =>
+    s.send(method, path, sent, { [ASKS_MAIN]: 'true', ...headers })
+  const taken: Write[] = []
+  const wrong: string[] = []
+  for (const write of writes) {
+    const answer = await ask(write)
+    const text = await answer.clone().text()
+    if (NOT_IN_MAIN.test(text)) continue
+    taken.push(write)
+    await refused(answer, write[0]).catch((error) =>
+      wrong.push(`${write[0]}: ${String(error.message).slice(0, 400)}`),
+    )
+  }
+  for (const write of taken.filter(([what]) => !after.test(what))) {
+    const answer = await ask(write, { 'crombolo-accept': 'scheduled' })
+    if (!answer.ok) wrong.push(`${write[0]}, told: ${answer.status} ${await answer.text()}`)
+  }
+  return { taken: taken.map(([what]) => what), wrong }
+}
+
+const completed = (story: number) =>
+  readdirSync(join(ROOT, 'docs/stories/05_completed')).some((name) => name.startsWith(`${story}-`))
+
 describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
   test('every write of the Management API is held, or exempt for its reason', () => {
     const content = Object.entries(MANAGEMENT_WRITES).flatMap(([id, lock]) =>
@@ -439,10 +486,6 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       variants: s.variant(name),
     })
     const named = (name: string) => ({ values: [], variants: s.variant(name) })
-    // Drafts of Main's that publishing it would publish too, asked about as they are saved (story 817).
-    expect((await s.send('PUT', `document/${s.page}`, page('Fix'))).status).toBe(409)
-    await s.ok(await s.send('PUT', `document/${s.page}`, page('Fix'), GO))
-    await s.ok(await s.send('PUT', `element/${s.element}`, named('Fix'), GO))
     const get = async (path: string) => {
       const { id: _, ...rest } = await s.admin.json<Record<string, unknown>>(`${V1}/${path}`)
       return rest
@@ -461,7 +504,6 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
         `${V1}/tree/template/root?skip=0&take=100`,
       )
     ).items.find((t) => t.name === 'Note')?.id
-    type Write = [string, string, string, unknown?]
     const writes: Write[] = [
       [
         'PutDocumentByIdPublish',
@@ -582,37 +624,31 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       ['DeleteDataTypeById', 'DELETE', `data-type/${s.dataType}?force=true`],
     ]
     // Each write is tried here, or is never in the way for its reason.
-    const tried = new Set(writes.map(([id]) => id))
+    const listed = new Set(writes.map(([id]) => id))
     const untried = Object.entries(MANAGEMENT_WRITES).flatMap(([id, lock]) =>
       lock === 'content' &&
       ['tree', 'files'].includes(holdOf(id) ?? '') &&
-      !tried.has(id) &&
+      !listed.has(id) &&
       !Object.values(NEVER_IN_THE_WAY).some((ids) => ids.test(id))
         ? [id]
         : [],
     )
     expect(untried).toEqual([])
-    const wrong: string[] = []
-    const go = { 'crombolo-accept': 'scheduled' }
-    for (const [id, method, path, sent] of writes)
-      await refused(await s.send(method, path, sent), id).catch((error) =>
-        wrong.push(`${id}: ${String(error.message).slice(0, 400)}`),
-      )
-    expect(wrong).toEqual([])
-    // Told to go on, each is made; what follows one that took its item away is not tried.
     const gone = /RecycleBin$|Rename$|^Delete(Document|Media|Element|Template)ById$/
-    for (const [id, method, path, sent] of writes.filter(([id]) => !gone.test(id))) {
-      const answer = await s.send(method, path, sent, go)
-      if (!answer.ok) wrong.push(`${id}, told: ${answer.status} ${await answer.text()}`)
-    }
+    const { taken, wrong } = await tried(s, writes, gone)
     expect(wrong).toEqual([])
+    expect(taken.filter((id) => !MAIN_TAKES[id])).toEqual([])
+    expect(Object.keys(MAIN_TAKES).filter((id) => !taken.includes(id))).toEqual([])
+    expect(askedAgain(s.admin)).toEqual([])
   })
 
   test("the back office's own routes and the remote protocol are refused the same, then made", async () => {
     const s = await held()
     const space = await scheduled(s)
     const plugin = (path: string) => `${API}/${path}`
-    await s.ok(await s.admin.put(plugin('seo/settings'), { siteName: 'Harbour' }))
+    await inMain(s.admin, async (main) =>
+      s.ok(await main.put(plugin('seo/settings'), { siteName: 'Harbour' })),
+    )
     await space.change('settings/seo.jsonl', 'Harbour', 'Quay')
     const rule = (name: string) => ({
       rule: { publicRead: false, groups: [{ name, read: true, write: false }] },
@@ -646,16 +682,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       "'Friend'",
     )
     const at = (path: string) => `/crombolo/remote/v1/environments/production/${path}`
-    const body = [{ alias: 'body', culture: null, segment: null, value: 'Fix' }]
-    await s.ok(
-      await s.send(
-        'PUT',
-        `document/${s.page}`,
-        { template: null, values: body, variants: s.variant('Fix') },
-        GO,
-      ),
-    )
-    const writes: Array<[string, string, string, unknown?]> = [
+    const writes: Write[] = [
       ['words', 'PUT', plugin('dictionary/words/Greeting'), { words: { 'en-US': 'Good day' } }],
       ['seo settings', 'PUT', plugin('seo/settings'), { siteName: 'Pier' }],
       ['seo of a type', 'PUT', plugin('seo/type'), { contentType: 'note', seo: { title: 'body' } }],
@@ -680,16 +707,16 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
         { edits: { 'member-types/patron.type.ts': patron } },
       ],
     ]
-    const wrong: string[] = []
-    for (const [what, method, path, sent] of writes)
-      await refused(await s.send(method, path, sent), what).catch((error) =>
-        wrong.push(`${what}: ${String(error.message).slice(0, 400)}`),
-      )
+    const { taken, wrong } = await tried(s, writes)
     expect(wrong).toEqual([])
-    for (const [what, method, path, sent] of writes.filter(([w]) => !/deleted/.test(w))) {
-      const answer = await s.send(method, path, sent, { 'crombolo-accept': 'scheduled' })
-      if (!answer.ok) wrong.push(`${what}, told: ${answer.status} ${await answer.text()}`)
-    }
-    expect(wrong).toEqual([])
+    // What the last carries is a member type, which no workspace holds.
+    expect(taken).toEqual(['words', 'a type moved', 'schema edits'])
+    expect(askedAgain(s.admin)).toEqual([])
+  })
+
+  test('the dictionary is changed in Main only until story 918 lets a workspace alone change it', () => {
+    expect(completed(918) && Object.values(MAIN_TAKES).some((why) => why.includes('918'))).toBe(
+      false,
+    )
   })
 })

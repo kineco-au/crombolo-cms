@@ -76,6 +76,17 @@ export function undoDialog(name, preview) {
   }
 }
 
+/**
+ * The change it undoes and the one that undid it, each a link (story 1119).
+ *
+ * @param {{ undoes?: { id: string, name: string | null }, undoneBy?: { id: string, name: string | null } }} change
+ * @returns {Array<{ says: string, id: string, name: string }>}
+ */
+export const undoLinks = ({ undoes, undoneBy }) => [
+  ...(undoes ? [{ says: 'Undoes', id: undoes.id, name: undoes.name || 'A change' }] : []),
+  ...(undoneBy ? [{ says: 'Undone by', id: undoneBy.id, name: undoneBy.name || 'A change' }] : []),
+]
+
 /** The line in place of when it was published, once it is undone. */
 export const undoneLine = (undone, when) =>
   `Undone${undone?.by?.name ? ` by ${undone.by.name}` : ''}${undone ? `, ${when(undone.at)}` : ''}`

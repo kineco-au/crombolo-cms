@@ -12,6 +12,7 @@ import {
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undo, undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -21,9 +22,7 @@ const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 let s: OperationsSite
 
 type Undo = (id: string) => Promise<string>
-const inTheBackOffice: Undo = async (id) =>
-  ((await (await s.ok('POST', `${CHANGES}/${id}/revert`, {})).json()) as { revertId: string })
-    .revertId
+const inTheBackOffice: Undo = async (id) => (await undone(s.h, id)).revertId
 const asSiteRevert: Undo = async (id) => {
   const done = await revertRun(s.db, id, { nodeId: 'test', mayOpen: 'everyone' })
   expect(done.runId, JSON.stringify(done.check.outstanding)).toBeDefined()
@@ -114,6 +113,7 @@ async function thereAndBack(
   undos: readonly Undo[],
   also: (stands: boolean) => Promise<void> = async () => {},
 ) {
+  const marked = undos.every((undo) => undo === asSiteRevert)
   let last = id
   // Undone, what it made waits in the recycle bin: there from the first undo on.
   let undone: Awaited<ReturnType<typeof look>> | undefined
@@ -124,7 +124,8 @@ async function thereAndBack(
     const now = await look()
     undone ??= { ...before, bin: now.bin }
     expect(now, step).toEqual(stands ? after : undone)
-    expect(await statusOf(id), step).toBe(stands ? 'applied' : 'reverted')
+    // An undo that is published leaves the first change as it was, and is named beside it.
+    if (marked) expect(await statusOf(id), step).toBe(stands ? 'applied' : 'reverted')
     expect(await statusOf(last), step).toBe('applied')
     await also(stands)
   }
@@ -161,9 +162,12 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
       const changes = new ChangeRepository(s.db)
       await changes.applied({ key, name: null }, id)
       await thereAndBack(id, { before, after }, undos, async (stands) => {
-        expect((await changes.held([key])).has(key)).toBe(stands)
-        const { undone } = await s.read<{ undone?: { id: string } }>(`${CHANGES}/${id}`)
-        expect(undone !== undefined).toBe(!stands)
+        const { undone, undoneBy } = await s.read<{ undone?: object; undoneBy?: object }>(
+          `${CHANGES}/${id}`,
+        )
+        expect((undone ?? undoneBy) !== undefined).toBe(!stands)
+        if (undos.every((undo) => undo === asSiteRevert))
+          expect((await changes.held([key])).has(key)).toBe(stands)
       })
     })
 
@@ -184,14 +188,48 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
     })
   }
 
-  test('who undid it last is who is named', async () => {
+  test('each names the other, for as long as the undo stands', async () => {
     const key = await page('Named')
     const here = await s.opened()
     await s.change('document', key, s.fresh('Newer'), here)
     await s.publishing(here)
     const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-    const third = await inTheBackOffice(await inTheBackOffice(await inTheBackOffice(id)))
-    expect(await s.read(`${CHANGES}/${id}`)).toMatchObject({ undone: { id: third } })
+    type Named = { id: string; name: string }
+    const said = (one: string) =>
+      s.read<{ stands: string; name: string; undoes?: Named; undoneBy?: Named }>(
+        `${CHANGES}/${one}`,
+      )
+    const { name } = await said(id)
+    const first = await inTheBackOffice(id)
+    expect(await said(id)).toMatchObject({
+      stands: 'published',
+      undoneBy: { id: first, name: `Undo ${name}` },
+    })
+    expect(await said(first)).toMatchObject({ undoes: { id, name } })
+    const second = await inTheBackOffice(first)
+    expect((await said(id)).undoneBy).toBeUndefined()
+    expect(await said(first)).toMatchObject({ undoneBy: { id: second } })
+    const third = await inTheBackOffice(second)
+    // The first undo stands again, as what took it back was itself undone.
+    expect((await said(id)).undoneBy?.id).toBe(first)
+    expect((await said(first)).undoneBy).toBeUndefined()
+    expect((await said(third)).undoes?.id).toBe(second)
+  })
+
+  test('an undo waiting to be published says what it undoes, and marks nothing', async () => {
+    const key = await page('Waiting')
+    const here = await s.opened()
+    await s.change('document', key, s.fresh('Newer'), here)
+    await s.publishing(here)
+    type Said = { id: string; undoes?: { id: string }; undoneBy?: { id: string } }
+    const id = (await s.read<{ items: Said[] }>(CHANGES)).items[0]?.id as string
+    const { change } = await undo(s.h, id)
+    const waiting = await s.read<{ items: Array<Said & { workspaceKey: string }> }>(
+      `${CHANGES}?state=open&take=200`,
+    )
+    expect(waiting.items.find((one) => one.workspaceKey === change?.key)?.undoes?.id).toBe(id)
+    const { items } = await s.read<{ items: Said[] }>(CHANGES)
+    expect(items.find((one) => one.id === id)?.undoneBy).toBeUndefined()
   })
 
   test('a page beneath one an import moved to the bin comes and goes with it', async () => {

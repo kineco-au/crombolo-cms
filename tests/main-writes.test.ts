@@ -111,11 +111,12 @@ test('the ways a test has round the rule are used by no more files than they wer
   const uses = (pattern: RegExp) => all.filter(({ text }) => pattern.test(text)).length
   for (const [what, pattern, most, ends] of [
     ['eachPublished', /eachPublished: true/, 337, 'story 1126'],
+    ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
     ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 90, 'stories 1123 and 1124'],
     [
       'leftByAnEarlierRelease',
-      /leftByAnEarlierRelease\(/,
-      1,
+      /leftByAnEarlierRelease\(|folderBinnedWithItems\(/,
+      3,
       'the end of support for upgrades from before 0.118.0',
     ],
   ] as const)
@@ -144,6 +145,15 @@ test('a test about what Main refuses asks it itself, and never through a workspa
   ).toEqual([])
 })
 
+test('a test about undoing publishes the undo itself', () => {
+  const about = /\/(?:undo-|revert|changes?[-.]|bin-|reopened|operation-)|recycle-bin|-undone/
+  expect(
+    texts(['tests', 'tests/support'])
+      .filter(({ file, text }) => about.test(file) && text.includes('undoesPublished: true'))
+      .map(({ file }) => file),
+  ).toEqual([])
+})
+
 test('nothing a site sets lets Main be written: only the server a test makes', () => {
   const named: string[] = []
   for (const file of new Bun.Glob('packages/*/{src,plugin}/**/*.{ts,js}').scanSync(ROOT))
@@ -157,7 +167,7 @@ test('nothing a site sets lets Main be written: only the server a test makes', (
 
 test('nor does a config that names it', async () => {
   const h = await site({ asksMain: true, config: { mainWritten: () => true } as never })
-  const refused = await h.post(`${V1}/dictionary`, item)
+  const refused = await h.put(`${BACKOFFICE}/crombolo/api/seo/settings`, { siteName: 'Harbour' })
   expect(refused.status).toBe(409)
   expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)
   expect(askedAgain(h)).toEqual([])

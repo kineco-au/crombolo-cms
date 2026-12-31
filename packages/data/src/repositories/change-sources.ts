@@ -4,12 +4,19 @@
  * source holds what it staged until it merges, when that becomes the source's base, or
  * is discarded, when the base stays as it was. docs/changes.md.
  */
+import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import type { BroughtItems } from './content-applied.ts'
 
 /** Story 980: what the source of a workspace an undo is held in begins with; the rest is the change's id. */
 export const UNDO_SOURCE = 'undo:'
+
+/** A change another one names. */
+export interface ChangeNamed {
+  id: string
+  name: string | null
+}
 
 export class ChangeSourceRepository {
   #db: Db
@@ -86,17 +93,115 @@ export class ChangeSourceRepository {
     // Story 877: of an import only that it was published is asked, by its file.
     const snapshot = String(row.snapshot)
     const kept = name.startsWith('import:') && 'staged' in JSON.parse(snapshot) ? '{}' : snapshot
-    if (name.startsWith(UNDO_SOURCE)) {
-      await this.#let(workspaceId)
-      return
-    }
+    // Story 1119: of an undo, the change it is, so that each of the two can name the other.
+    const base = name.startsWith(UNDO_SOURCE) ? await this.#keyOf(workspaceId) : kept
     const now = DbDate.toDb(new Date())
     await this.#db.q.deleteFrom('change_source').where('name', '=', name).execute()
     await this.#db.q
       .insertInto('change_source')
-      .values({ name, snapshot: kept, updated_at: now })
+      .values({ name, snapshot: base, updated_at: now })
       .execute()
     await this.#let(workspaceId)
+  }
+
+  async #keyOf(workspaceId: number): Promise<string> {
+    const { key } = await this.#db.q
+      .selectFrom('workspace')
+      .select('key')
+      .where('id', '=', workspaceId)
+      .executeTakeFirstOrThrow()
+    return normaliseUuid(String(key))
+  }
+
+  /**
+   * Story 1119: the change each undoes, published or not, and the published change that undid it,
+   * for as long as that one stands. docs/changes.md, "An undo is a change to publish".
+   */
+  async undos(
+    list: ReadonlyArray<{ id: string; workspaceKey?: string | null }>,
+  ): Promise<Map<string, { undoes?: ChangeNamed; undoneBy?: ChangeNamed }>> {
+    const out = new Map<string, { undoes?: ChangeNamed; undoneBy?: ChangeNamed }>()
+    const undoes = await this.#undoneFrom(list.flatMap(({ workspaceKey }) => workspaceKey ?? []))
+    const undoneBy = await this.#standing(list.map(({ id }) => id))
+    for (const { id, workspaceKey } of list) {
+      const of = workspaceKey ? undoes.get(normaliseUuid(workspaceKey)) : undefined
+      const by = undoneBy.get(normaliseUuid(id))
+      if (of || by) out.set(id, { ...(of ? { undoes: of } : {}), ...(by ? { undoneBy: by } : {}) })
+    }
+    return out
+  }
+
+  /** By the key of a workspace that is an undo, the change it undoes. */
+  async #undoneFrom(workspaces: string[]): Promise<Map<string, ChangeNamed>> {
+    if (workspaces.length === 0) return new Map()
+    const keys = workspaces.map((key) => normaliseUuid(key))
+    const published = await this.#db.q
+      .selectFrom('change_source')
+      .select(['name as source', 'snapshot as key'])
+      .where('name', 'like', `${UNDO_SOURCE}%`)
+      .where('snapshot', 'in', keys)
+      .execute()
+    const waiting = await this.#db.q
+      .selectFrom('change_source_staged as s')
+      .innerJoin('workspace as w', 'w.id', 's.workspace_id')
+      .select(['s.source', 'w.key'])
+      .where('s.source', 'like', `${UNDO_SOURCE}%`)
+      .where('w.key', 'in', keys)
+      .execute()
+    const made = [...published, ...waiting].map(({ source, key }) => ({
+      key: normaliseUuid(String(key)),
+      id: String(source).slice(UNDO_SOURCE.length),
+    }))
+    if (made.length === 0) return new Map()
+    const runs = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['id', 'name'])
+      .where(
+        'id',
+        'in',
+        made.map(({ id }) => id),
+      )
+      .execute()
+    const names = new Map(runs.map(({ id, name }) => [normaliseUuid(id), name]))
+    return new Map(made.map(({ key, id }) => [key, { id, name: names.get(id) ?? null }]))
+  }
+
+  /** By a change's id, the undo of it that was published and has not itself been undone. */
+  async #standing(changes: string[]): Promise<Map<string, ChangeNamed>> {
+    if (changes.length === 0) return new Map()
+    const rows = await this.#db.q
+      .selectFrom('change_source')
+      .select(['name', 'snapshot'])
+      .where(
+        'name',
+        'in',
+        changes.map((id) => `${UNDO_SOURCE}${normaliseUuid(id)}`),
+      )
+      .execute()
+    if (rows.length === 0) return new Map()
+    const runs = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['id', 'name', 'status', 'workspace_key'])
+      .where(
+        'workspace_key',
+        'in',
+        rows.map(({ snapshot }) => snapshot),
+      )
+      .execute()
+    const undone = await this.#standing(runs.map(({ id }) => id))
+    const byWorkspace = new Map(
+      runs
+        .filter(({ id, status }) => status !== 'reverted' && !undone.has(normaliseUuid(id)))
+        .map((run) => [normaliseUuid(String(run.workspace_key)), run]),
+    )
+    return new Map(
+      rows.flatMap(({ name, snapshot }) => {
+        const run = byWorkspace.get(snapshot)
+        return run
+          ? [[name.slice(UNDO_SOURCE.length), { id: normaliseUuid(run.id), name: run.name }]]
+          : []
+      }),
+    )
   }
 
   async #let(workspaceId: number): Promise<void> {

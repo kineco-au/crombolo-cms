@@ -103,7 +103,7 @@ async function site({ type, files = {}, pages = [], version, config = {} }: Site
     mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, { 'schema/schema.ts': schemaTs(version), ...pageFiles(type), ...files })
   const h = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

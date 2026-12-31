@@ -21,7 +21,9 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undo as undoOf } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -134,7 +136,7 @@ async function site(rule?: Rule, options: { withReason?: boolean; served?: boole
     ...(rule === 'workflow' ? { 'components/workflows/review.ts': REVIEW } : {}),
   })
   const admin = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -189,8 +191,11 @@ async function site(rule?: Rule, options: { withReason?: boolean; served?: boole
     ).json()) as { changeId?: string; request?: { changeKey?: string } }
     return (done.changeId ?? done.request?.changeKey) as string
   }
-  const undo = async (change: string) =>
-    ok(await call('POST', `${PLUGIN}/changes/${change}/revert`, {}))
+  /** Undone, and what that makes published. */
+  const undo = async (change: string) => {
+    const { change: made } = await undoOf(admin, change)
+    if (made) await publishedAsMade(admin, made.key, 'setup')
+  }
   const discard = async (workspace: string) =>
     ok(await call('DELETE', `${WORKSPACES}/${workspace}`), 204)
   const typeNamed = (alias: string, kind: ContentTypeKind = 'document') =>
@@ -863,6 +868,6 @@ describe(`a member type under a workflow (${dialectUnderTest}, story 906)`, () =
       await s.call('DELETE', `${V1}/document-type/${article}`, undefined, undefined, REASON),
     )
     expect(said.covered?.mainOnly).toBeUndefined()
-    expect(said.detail).toContain('make the change in a workspace')
+    expect(said.detail).toContain('make this change in one')
   })
 })

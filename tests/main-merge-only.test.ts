@@ -40,6 +40,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { inMain as throughWorkspace } from './support/in-main.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -128,7 +129,7 @@ async function site(options: { workspaceOnly: boolean; workflow?: boolean; lefto
     ...(options.workflow ? { 'components/workflows/signOff.ts': WORKFLOW } : {}),
   })
   const admin = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -440,17 +441,21 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
       values: [],
       variants: [{ culture: null, segment: null, name }],
     })
-    // Made while the setting is off, then turned on: the walk is of Main as it then stands.
-    const one = await created(await call('POST', `${V1}/media`, folder('One')))
-    const two = await created(await call('POST', `${V1}/media`, folder('Two')))
     const box = await created(
       await call('POST', `${V1}/element/folder`, { name: 'Menus', parent: null }),
     )
     const other = await created(
       await call('POST', `${V1}/element/folder`, { name: 'Old', parent: null }),
     )
-    const element = await created(await call('POST', `${V1}/element`, menu('Main', box)))
-    s.admin.server.config.mainWorkspaceOnly = true
+    const [one, two, element] = await throughWorkspace(s.admin, async (main) => {
+      const make = async (kind: string, body: unknown) =>
+        created(await main.post(`${V1}/${kind}`, body))
+      return [
+        await make('media', folder('One')),
+        await make('media', folder('Two')),
+        await make('element', menu('Main', box)),
+      ] as const
+    })
     const update = (name: string) => ({
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -643,7 +648,7 @@ export const patient = memberType({ name: 'Patient' })
     )
     expect(approved.status, await approved.clone().text()).toBe(200)
     expect(await s.inMain(covered.keys[0] as string)).toBe(true)
-    // A page no workflow covers is refused in Main naming the setting, a covered one too.
+    // A page no workflow covers is refused in Main in the same words as a covered one.
     await refusedAsMergeOnly(
       await s.call(s.admin, 'POST', `${V1}/document`, s.newPage('Loose')),
       'uncovered',
@@ -651,90 +656,7 @@ export const patient = memberType({ name: 'Patient' })
     await refusedAsMergeOnly(
       await s.call(s.admin, 'POST', `${V1}/document`, s.newPage('Policy', s.policyType)),
       'covered',
-      'Sign-off',
     )
-  })
-})
-
-describe(`Publish to Main in one step (${dialectUnderTest}, story 703)`, () => {
-  const direct = (who: Harness, key: string) =>
-    who.json<{ direct: boolean; unpublish?: boolean; page?: string }>(
-      `${WORKSPACES}/publish-to-main/${key}`,
-    )
-
-  test('a page no workflow covers that the person could publish goes; the rest fall back', async () => {
-    const s = await site({ workspaceOnly: true, workflow: true })
-    const editor = await signInAsGroup(s.admin, 'editor')
-    const writer = await signInAsGroup(s.admin, 'writer')
-    const legal = await signInAsGroup(s.admin, 'legal')
-    open.push(editor, writer, legal)
-    expect(
-      (await editor.json<{ mainWorkspaceOnly: boolean }>(`${WORKSPACES}/mine`)).mainWorkspaceOnly,
-    ).toBe(true)
-    const [hours] = (await s.merged({ name: 'Hours' })) as [string]
-    expect(await direct(editor, hours)).toEqual({
-      direct: true,
-      unpublish: true,
-      page: 'Hours',
-    })
-    // Not theirs to merge: a writer may not publish it.
-    expect((await direct(writer, hours)).direct).toBe(false)
-
-    // A page a workflow covers, in Main by its approval.
-    const covered = await s.staged([{ name: 'Privacy', type: s.policyType }], editor)
-    await s.call(editor, 'POST', `${WORKSPACES}/${covered.space}/send`, { accept: [] })
-    const approved = await s.admin.server.fetch(
-      new Request(
-        `${ORIGIN}${REMOTE_API_PATH}/environments/production/approvals/workspaces/${covered.space}/approve`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', cookie: legal.cookie() },
-          body: '{}',
-        },
-      ),
-    )
-    expect(approved.status, await approved.clone().text()).toBe(200)
-    const privacy = covered.keys[0] as string
-    expect((await direct(editor, privacy)).direct).toBe(false)
-    // Its refusal in Main names the workflow, for the prompt's reason.
-    await refusedAsMergeOnly(
-      await s.call(editor, 'PUT', `${V1}/document/${privacy}`, {
-        template: null,
-        values: s.values('changed'),
-        variants: [{ culture: null, segment: null, name: 'Privacy' }],
-      }),
-      'covered save',
-      'Sign-off',
-    )
-
-    // The one step by hand: a workspace named after the page, saved there and merged at once.
-    const space = await s.workspace('Hours', editor)
-    const update = {
-      template: null,
-      values: s.values('Mon–Fri 8:00–20:00'),
-      variants: [{ culture: null, segment: null, name: 'Hours' }],
-    }
-    const saved = await s.call(editor, 'PUT', `${V1}/document/${hours}`, update, s.inside(space))
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    const merged = await s.call(editor, 'POST', `${WORKSPACES}/${space}/publish`, { accept: [] })
-    expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(await s.body(hours)).toBe('Mon–Fri 8:00–20:00')
-  })
-
-  test('whatever mergeChoices the config still has (story 786); off, nothing changes', async () => {
-    const two = await site({ workspaceOnly: true, leftover: { mergeChoices: [{}, {}] } })
-    const [page] = (await two.merged({ name: 'Two' })) as [string]
-    expect((await direct(two.admin, page)).direct).toBe(true)
-
-    const off = await site({ workspaceOnly: false })
-    expect(
-      (await off.admin.json<{ mainWorkspaceOnly: boolean }>(`${WORKSPACES}/mine`))
-        .mainWorkspaceOnly,
-    ).toBe(false)
-    const made = await off.call(off.admin, 'POST', `${V1}/document`, off.newPage('Plain'))
-    expect(made.status, await made.clone().text()).toBe(201)
-    const key = made.headers.get('umb-generated-resource') as string
-    expect((await direct(off.admin, key)).direct).toBe(false)
   })
 })
 
@@ -789,28 +711,9 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     ).toHaveLength(1)
   }, 60_000)
 
-  test('unpublish reaches Main in one merge; who may not is told so', async () => {
+  test('unpublish reaches Main in one merge', async () => {
     const s = await site({ workspaceOnly: true })
     const [hours] = (await s.merged({ name: 'Hours' })) as [string]
-    const groups = new UserGroupRepository(s.admin.server.db)
-    const editors = (await groups.byAlias('editor')) as NonNullable<
-      Awaited<ReturnType<typeof groups.byAlias>>
-    >
-    expect(
-      await groups.save({
-        ...editors,
-        key: crypto.randomUUID(),
-        alias: 'publishers',
-        name: 'publishers',
-        permissions: editors.permissions.filter((p) => p !== 'Umb.Document.Unpublish'),
-      }),
-    ).toBe('saved')
-    const publisher = await signInAsGroup(s.admin, 'publishers')
-    open.push(publisher)
-    expect(
-      await publisher.json<Record<string, unknown>>(`${WORKSPACES}/publish-to-main/${hours}`),
-    ).toMatchObject({ direct: true, unpublish: false })
-
     const space = await s.workspace('Hours')
     await work(s, space, `${hours}/unpublish`, { cultures: null })
     expect(await published(s, hours)).toBe(true)
@@ -870,36 +773,6 @@ describe(`Publish to Main's menu (${dialectUnderTest}, story 778)`, () => {
     expect(await s.inMain(privacy)).toBe(false)
     expect((await s.admin.json<{ state: string }>(`${WORKSPACES}/${covered}`)).state).toBe('open')
   }, 60_000)
-})
-
-describe(`with the setting off (${dialectUnderTest})`, () => {
-  test('pages, media, the Library, types and code and settings are written to Main as before', async () => {
-    const s = await site({ workspaceOnly: false })
-    const page = await s.call(s.admin, 'POST', `${V1}/document`, s.newPage('Direct'))
-    expect(page.status, await page.clone().text()).toBe(201)
-    const media = await s.call(s.admin, 'POST', `${V1}/media`, {
-      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
-      parent: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Logos' }],
-    })
-    expect(media.status, await media.clone().text()).toBe(201)
-    const box = await s.call(s.admin, 'POST', `${V1}/element/folder`, {
-      name: 'Menus',
-      parent: null,
-    })
-    expect(box.status, await box.clone().text()).toBe(201)
-    const css = await s.call(
-      s.admin,
-      'PUT',
-      `${V1}/stylesheet/${encodeURIComponent('/site.css')}`,
-      { content: 'body { color: red; }\n' },
-    )
-    expect(css.status, await css.clone().text()).toBe(200)
-    expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: red; }\n')
-    const seo = await s.call(s.admin, 'PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' })
-    expect(seo.status, await seo.clone().text()).toBe(200)
-  })
 })
 
 describe('at the command line', () => {

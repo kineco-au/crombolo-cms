@@ -30,6 +30,17 @@ export const stateWords = ({
       ? `scheduled for ${goLive.at.slice(0, 16).replace('T', ' ')}`
       : WORDS[state]
 
+interface Named {
+  id: string
+  name: string | null
+}
+
+/** Story 1119: `undoes "Spring"  <id>` and `undone by "Undo Spring"  <id>`, as a site says them. */
+export const undoWords = ({ undoes, undoneBy }: { undoes?: Named; undoneBy?: Named }): string[] =>
+  [['undoes', undoes] as const, ['undone by', undoneBy] as const].flatMap(([says, one]) =>
+    one ? [`${says} "${one.name ?? 'a change'}"  ${one.id}`] : [],
+  )
+
 /** A site on an earlier release answers `--state` with every change, so it isn't asked. */
 export function needsChangeStates(site: Pick<WorkSite, 'offers' | 'site'>): void {
   if (!site.offers('change-states'))

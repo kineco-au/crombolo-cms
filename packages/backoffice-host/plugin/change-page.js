@@ -17,6 +17,7 @@ import {
   PAGE_WORDS as WORDS,
 } from './change-page-model.js'
 import { undoPublished } from './change-undo.js'
+import { undoLinks } from './change-undo-model.js'
 import { changesApi } from './changes-client.js'
 import { CHANGES_WORDS } from './changes-list-model.js'
 import { changesStyles } from './changes-styles.js'
@@ -32,6 +33,7 @@ import './workspace-scheduling.js'
 import { readsAsk } from './workspace-scheduling-model.js'
 import {
   APPROVALS_KEY,
+  changeAddress,
   changeOpenedFrom,
   changesAddress,
   inboxAddress,
@@ -177,6 +179,7 @@ export class CromboloChangePageElement extends UmbLitElement {
         <h1>${head.name}</h1>
         <span class="quiet">${head.line}${by(head.by)}</span>
         ${head.was ? html`<span class="quiet">${head.was.line}${by(head.was.by)}</span>` : nothing}
+        ${undoLinks(change).map(({ says, id, name }) => html`<span class="quiet">${says} <a href=${changeAddress(id)}>${name}</a></span>`)}
       </div>
       ${change.workspaceKey && !waits ? html`<crombolo-workspace-talk .workspaceKey=${change.workspaceKey}></crombolo-workspace-talk>` : nothing}
       ${head.tag ? tagged(head.tag) : nothing}

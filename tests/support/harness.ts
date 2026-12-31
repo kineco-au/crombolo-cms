@@ -117,6 +117,11 @@ export interface HarnessOptions {
    * a test that makes what it needs one request at a time; `inMain` publishes once for them all.
    */
   eachPublished?: boolean
+  /**
+   * Beside `eachPublished`: the change an undo makes is published too, for whoever undid it. Not in
+   * a file about undoing, which publishes it in the open with `undone.ts`.
+   */
+  undoesPublished?: boolean
   /** For a test about what Main refuses: each change is asked of Main as it is, and answered by it. */
   asksMain?: boolean
 }
@@ -195,6 +200,7 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
   if (options.writesMain) askedOfMain.set(server, 'written')
   else if (options.eachPublished) askedOfMain.set(server, 'published')
   else if (options.asksMain) askedOfMain.set(server, 'asked')
+  if (options.undoesPublished) publishesUndoes.add(server)
   // Closing a test's database closes its server first, so its jobs stop with it.
   // Left running, they held locks the next file's schema reset deadlocked on (Postgres).
   const closeDb = server.db.close.bind(server.db)
@@ -263,6 +269,12 @@ const DOCUMENT_SAVE =
 /** Whether a change was refused because it was asked of Main, where nothing was changed. */
 const refusedByMain = async (answer: Response): Promise<boolean> =>
   answer.status === 409 && (await answer.clone().text()).includes(MAIN_MERGE_ONLY_WORDS)
+
+const publishesUndoes = new WeakSet<ServerHandle>()
+const undoes = new WeakMap<ServerHandle, string[]>()
+/** The undos whose change was published for the test, on a site made with `undoesPublished`. */
+export const undoesPublished = ({ server }: Pick<Harness, 'server'>): readonly string[] =>
+  undoes.get(server) ?? []
 
 const secondAsks = new WeakMap<ServerHandle, string[]>()
 /** What a site made with `eachPublished` was asked of Main, refused, and asked again in a workspace. */
@@ -352,7 +364,13 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
       const asked = await changing(path, init, method)
       if (!(await refusedByMain(asked)))
         return watchChange(method, path, async () => {
-          await undoPublished(client, path, init, asked)
+          if (
+            publishesUndoes.has(server) &&
+            (await undoPublished(client, path, init, asked)) === 'published'
+          ) {
+            undoes.set(server, [...undoesPublished(client), path])
+            if (Bun.env.CROMBOLO_COUNT_SECOND_ASKS) console.log(`undo published: ${path}`)
+          }
           return asked
         })
       secondAsks.set(server, [...askedAgain(client), `${method} ${path}`])

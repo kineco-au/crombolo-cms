@@ -78,7 +78,7 @@ async function site() {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -175,7 +175,7 @@ interface Problem {
   title: string
   status: number
   operationStatus?: string
-  covered?: { workflow: string; page: string; key: string | null; mayOverride?: boolean }
+  covered?: { workflow?: string; workspaceOnly?: true; page: string; key: string | null }
 }
 
 describe(`a covered change is made in a workspace (${dialectUnderTest}, story 669)`, () => {
@@ -185,9 +185,9 @@ describe(`a covered change is made in a workspace (${dialectUnderTest}, story 66
       const refused = await s.call(who, 'POST', `${V1}/document`, s.newPage('Privacy'))
       expect(refused.status).toBe(409)
       const problem = (await refused.json()) as Problem
-      expect(problem.title).toBe('Sign-off covers this page')
+      expect(problem.title).toBe('Main takes changes only from a workspace')
       expect(problem.operationStatus).toBe('Covered')
-      expect(problem.covered?.workflow).toBe('Sign-off')
+      expect(problem.covered?.workflow).toBeUndefined()
     }
     const space = await s.workspace('Privacy')
     const made = await s.call(s.editor, 'POST', `${V1}/document`, s.newPage('Privacy'), space)
@@ -205,13 +205,7 @@ describe(`a covered change is made in a workspace (${dialectUnderTest}, story 66
     const refused = await s.call(s.admin, 'PUT', `${V1}/document/${key}`, update)
     expect(refused.status).toBe(409)
     const problem = (await refused.json()) as Problem
-    // Story 672: an administrator may publish without approval, with a reason.
-    expect(problem.covered).toEqual({
-      workflow: 'Sign-off',
-      page: 'Terms',
-      key: key as string,
-      mayOverride: true,
-    })
+    expect(problem.covered).toEqual({ workspaceOnly: true, page: 'Terms', key: key as string })
     expect(await s.body(key as string)).toBe('Terms text')
     const space = await s.workspace('Terms')
     const saved = await s.call(s.editor, 'PUT', `${V1}/document/${key}`, update, space)
@@ -365,7 +359,7 @@ describe('one refusal in one place (story 669)', () => {
       return path.endsWith('.ts') ? [path] : []
     })
 
-  test("Main's document operations are made in one place, and that one asks the workflows", () => {
+  test("Main's document operations are made in one place, and that one takes them from a workspace", () => {
     const makers = sources(join(ROOT, 'packages'))
       .filter((path) => readFileSync(path, 'utf8').includes('createDocumentOperations({'))
       .map((path) => path.slice(ROOT.length + 1))
@@ -377,7 +371,6 @@ describe('one refusal in one place (story 669)', () => {
       'packages/server/src/node-operations.ts',
     ])
     const source = readFileSync(join(ROOT, 'packages/server/src/node-operations.ts'), 'utf8')
-    expect(source).toContain('coveredInMain(db, writes)')
-    expect(source).toContain('mergeOnlyInMain(db, writes)')
+    expect(source).toContain('onlyFromWorkspace(db, writes)')
   }, 30_000)
 })

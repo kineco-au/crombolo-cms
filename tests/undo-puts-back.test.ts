@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { changedInTheBin, deletedOut, takenOut } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -22,22 +24,11 @@ const trashed = async (key: string) => (await new NodeRepository(s.db).byKey(key
 const newest = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)).items[0]
     ?.id as string
-const undo = (id: string, body: object = {}) => s.send('POST', `${CHANGES}/${id}/revert`, body)
-const undone = async (id: string, body: object = {}) => {
-  const answer = await undo(id, body)
-  const text = await answer.text()
-  expect(`${answer.status} ${text}`).toMatch(/^200/)
-  return JSON.parse(text) as { revertId: string; undoWorkspace?: { key: string }; left: string[] }
-}
-/** Undoes a change in Main, or in a workspace that is then published. */
-const undoneBy = async (id: string, inWorkspace: boolean) => {
-  const { undoWorkspace, left } = await undone(id, inWorkspace ? { inWorkspace: true } : {})
-  if (undoWorkspace) await s.publishing(undoWorkspace.key, ['in-recycle-bin'])
-  return left
-}
+const undo = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
+const undoneBy = (id: string) => undone(s.h, id)
 /** Refused before anything is done, saying these; the preview says them too. */
-const refused = async (id: string, says: readonly string[], body: object = {}) => {
-  const answer = await undo(id, body)
+const refused = async (id: string, says: readonly string[]) => {
+  const answer = await undo(id)
   const text = await answer.text()
   expect(`${answer.status} ${text}`).toMatch(/^409/)
   const preview = JSON.stringify(await s.read(`${CHANGES}/${id}/revert`))
@@ -60,73 +51,68 @@ const nameOf = async (kind: string, key: string) =>
   (await s.read<{ variants: Array<{ name: string }> }>(`/${kind}/${key}`)).variants[0]?.name
 
 describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 1023)`, () => {
-  for (const inWorkspace of [false, true]) {
-    const there = inWorkspace ? 'in a workspace' : 'in Main'
+  test(`undoing a publish puts back what it did to a Library item in the bin`, async () => {
+    s = await operationsSite()
+    const [box, other] = [await shelf('Box'), await shelf('Other')]
+    const [moves, changes] = [
+      await live('element', 'Moves', box),
+      await live('element', 'Winter', box),
+    ]
+    await folderBinnedWithItems(s.h, box)
+    const workspace = await s.opened()
+    // As a workspace of 0.117.0 did both.
+    await takenOut(s.db, 'element', moves, other, workspace)
+    await changedInTheBin(s.db, 'element', changes, 'Snow', workspace)
+    await s.publishing(workspace, ['in-recycle-bin'])
+    expect([await where(moves), await nameOf('element', changes)]).toEqual([other, 'Snow'])
+    const { left } = await undoneBy(await newest())
+    expect(await trashed(moves)).toBe(true)
+    expect(await where(moves)).toBe('bin')
+    expect(left.join(' ')).toContain('Moves')
+    expect([await where(changes), await nameOf('element', changes)]).toEqual([box, 'Winter'])
+  })
 
-    test(`undoing a publish ${there} puts back what it did to a Library item in the bin`, async () => {
-      s = await operationsSite()
-      const [box, other] = [await shelf('Box'), await shelf('Other')]
-      const [moves, changes] = [
-        await live('element', 'Moves', box),
-        await live('element', 'Winter', box),
-      ]
-      await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
-      const workspace = await s.opened()
-      // As a workspace of 0.117.0 did both.
-      await takenOut(s.db, 'element', moves, other, workspace)
-      await changedInTheBin(s.db, 'element', changes, 'Snow', workspace)
-      await s.publishing(workspace, ['in-recycle-bin'])
-      expect([await where(moves), await nameOf('element', changes)]).toEqual([other, 'Snow'])
-      const left = await undoneBy(await newest(), inWorkspace)
-      expect(await trashed(moves)).toBe(true)
-      expect(await where(moves)).toBe('bin')
-      expect(left.join(' ')).toContain('Moves')
-      expect([await where(changes), await nameOf('element', changes)]).toEqual([box, 'Winter'])
-    })
+  test(`what was changed in the bin has that undone`, async () => {
+    s = await operationsSite()
+    const page = await live('document', 'Page')
+    await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+    const workspace = await s.opened()
+    await changedInTheBin(s.db, 'document', page, 'Page changed', workspace)
+    await s.publishing(workspace, ['in-recycle-bin'])
+    await undoneBy(await newest())
+    expect(await nameOf('document', page)).toBe('Page')
+    expect(await where(page)).toBe('bin')
+  })
 
-    test(`what was changed in the bin has that undone ${there}`, async () => {
-      s = await operationsSite()
-      const page = await live('document', 'Page')
-      await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
-      const workspace = await s.opened()
-      await changedInTheBin(s.db, 'document', page, 'Page changed', workspace)
-      await s.publishing(workspace, ['in-recycle-bin'])
-      await undoneBy(await newest(), inWorkspace)
-      expect(await nameOf('document', page)).toBe('Page')
-      expect(await where(page)).toBe('bin')
-    })
-
-    test(`where what a page was in is gone, its undo ${there} is refused and says so`, async () => {
-      s = await operationsSite()
-      const body = inWorkspace ? { inWorkspace: true } : {}
-      const [first, second] = [await live('document', 'First'), await live('document', 'Second')]
-      const [page, binned] = [
-        await live('document', 'Page', first),
-        await live('document', 'Gone', first),
-      ]
-      await s.ok('PUT', `/document/${page}/move`, { target: { id: second } })
-      const move = await newest()
-      await s.ok('PUT', `/document/${binned}/move-to-recycle-bin`)
-      const bin = await newest()
-      await s.ok('PUT', `/document/${first}/move-to-recycle-bin`)
-      const above = await newest()
-      await refused(move, ['Page', 'First', 'in the recycle bin'], body)
-      await refused(bin, ['Gone', 'First', 'in the recycle bin'], body)
-      expect([await where(page), await where(binned)]).toEqual([second, 'bin'])
-      await s.ok('DELETE', `/recycle-bin/document/${first}`)
-      await refused(move, ['Page', 'deleted'], body)
-      await refused(bin, ['Gone', 'deleted'], body)
-      expect([await where(page), await where(binned)]).toEqual([second, 'bin'])
-      expect(above).toBeDefined()
-    })
-  }
+  test(`where what a page was in is gone, its undo is refused and says so`, async () => {
+    s = await operationsSite()
+    const [first, second] = [await live('document', 'First'), await live('document', 'Second')]
+    const [page, binned] = [
+      await live('document', 'Page', first),
+      await live('document', 'Gone', first),
+    ]
+    await s.ok('PUT', `/document/${page}/move`, { target: { id: second } })
+    const move = await newest()
+    await s.ok('PUT', `/document/${binned}/move-to-recycle-bin`)
+    const bin = await newest()
+    await s.ok('PUT', `/document/${first}/move-to-recycle-bin`)
+    const above = await newest()
+    await refused(move, ['Page', 'First', 'in the recycle bin'])
+    await refused(bin, ['Gone', 'First', 'in the recycle bin'])
+    expect([await where(page), await where(binned)]).toEqual([second, 'bin'])
+    await s.ok('DELETE', `/recycle-bin/document/${first}`)
+    await refused(move, ['Page', 'deleted'])
+    await refused(bin, ['Gone', 'deleted'])
+    expect([await where(page), await where(binned)]).toEqual([second, 'bin'])
+    expect(above).toBeDefined()
+  })
 
   test('undoing the undo of a binned folder names what was put in it since', async () => {
     s = await operationsSite()
     const box = await shelf('Box')
     await live('element', 'Winter', box)
-    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
-    const { revertId } = await undone(await newest())
+    await folderBinnedWithItems(s.h, box)
+    const { revertId } = await undoneBy(await newest())
     await live('element', 'Later', box)
     await refused(revertId, ['Box'])
     expect(await where(box)).toBe(null)
@@ -139,27 +125,23 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
     const bin = await newest()
     await s.ok('PUT', `/document/${first}/move-to-recycle-bin`)
-    await undone(await newest())
-    await undone(bin)
+    await undoneBy(await newest())
+    await undoneBy(bin)
     expect(await where(page)).toBe(first)
     expect(WORKSPACES).toBeDefined()
   })
 
-  for (const inWorkspace of [false, true])
-    test(`a branch a publish deleted from the bin goes back there whole, undone ${inWorkspace ? 'in a workspace says it is left' : 'in Main'}`, async () => {
-      s = await operationsSite()
-      const page = await live('document', 'Page')
-      const below = await live('document', 'Below', page)
-      await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
-      const workspace = await s.opened()
-      await deletedOut(s.db, 'document', page, workspace)
-      await s.publishing(workspace)
-      const left = await undoneBy(await newest(), inWorkspace)
-      if (inWorkspace) {
-        expect(left.join(' ')).toContain('Page')
-        expect([await where(page), await where(below)]).toEqual([undefined, undefined])
-      } else expect([await where(page), await where(below)]).toEqual(['bin', page])
-    })
+  test('a branch a publish deleted from the bin goes back there whole', async () => {
+    s = await operationsSite()
+    const page = await live('document', 'Page')
+    const below = await live('document', 'Below', page)
+    await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+    const workspace = await s.opened()
+    await deletedOut(s.db, 'document', page, workspace)
+    await s.publishing(workspace)
+    await undoneBy(await newest())
+    expect([await where(page), await where(below)]).toEqual(['bin', page])
+  })
 
   test('a publish that put pages in order is undone after one of them is changed', async () => {
     s = await operationsSite()
@@ -182,7 +164,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     const sorted = await newest()
     expect(await order()).toEqual([two, one])
     await s.change('document', one, 'One changed')
-    await undone(sorted)
+    await undoneBy(sorted)
     expect(await order()).toEqual([one, two])
     expect(await nameOf('document', one)).toBe('One changed')
   })
@@ -191,14 +173,14 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     s = await operationsSite()
     const box = await shelf('Box')
     const [stays, goes] = [await live('element', 'Stays', box), await live('element', 'Goes', box)]
-    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
-    await undone(await newest())
+    await folderBinnedWithItems(s.h, box)
+    await undoneBy(await newest())
     const restored = await newest()
     await s.ok('PUT', `/element/${goes}/move`, { target: null })
     await refused(restored, ['Goes'])
     expect([await where(stays), await where(goes)]).toEqual([box, null])
     await s.ok('PUT', `/element/${goes}/move`, { target: { id: box } })
-    await undone(restored)
+    await undoneBy(restored)
     expect([await where(stays), await where(goes)]).toEqual([box, box])
   })
 
@@ -206,11 +188,11 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     s = await operationsSite()
     const box = await shelf('Box')
     const item = await live('element', 'Winter', box)
-    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
+    await folderBinnedWithItems(s.h, box)
     const binned = await newest()
     await deletedOut(s.db, 'element', item)
     expect(await where(item)).toBeUndefined()
-    expect((await undone(binned)).left).toEqual([])
+    expect((await undoneBy(binned)).left).toEqual([])
     expect([await where(box), await where(item)]).toEqual([null, box])
     expect(await nameOf('element', item)).toBe('Winter')
     const { variants } = await s.read<{ variants: Array<{ state: string }> }>(`/element/${item}`)
