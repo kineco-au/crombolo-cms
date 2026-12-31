@@ -213,6 +213,10 @@ crombolo status
 - `backOffice` (object)
 - `problems` (array of string)
 - `warnings` (array of string)
+- `unopened` (array of object)
+  - `kind` (string)
+  - `name` (string)
+  - `mend` (string)
 - `interceptOnLive` (object)
   - `config` (boolean)
   - `actions` (array of string)
@@ -8019,24 +8023,39 @@ crombolo site import site.tgz --workspace "Deploy" --new --keep-edits
 
 ### `crombolo site key`
 
-This site's public key, which signs the site bundles it makes. Safe to run again: a second run changes nothing more.
+This site's public key, which signs the site bundles it makes. Each run acts again.
 
 ```
-crombolo site key
+crombolo site key [--reseal] [--from-env <from-env>] [--new] [--yes]
 ```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--reseal` | boolean | Seal the key with this site's secret key, given the one it was sealed with. |
+| `--from-env` | string | With --reseal, the variable that holds the other secret key. |
+| `--new` | boolean | Make a new key, which the sites that trust this one must be given. |
+| `-y, --yes` | boolean | With --new, do not ask first. |
 
 For example:
 
 ```
 crombolo site key
+crombolo site key --reseal
+crombolo site key --reseal --from-env OLD_SECRET_KEY
+crombolo site key --new
 ```
 
 **Output** (single, with `-o json`):
 
 - `publicKey` (string)
 - `fingerprint` (string)
+- `changed` (boolean)
+- `trustAgain` (array of object)
+  - `name` (string)
+  - `where` (string)
+  - `command` (string)
 
-**Fails with:** `usage`, `internal`, `refused`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `confirmation_required`.
 
 ### `crombolo site revert`
 
@@ -14663,6 +14682,10 @@ crombolo upgrade check --set article.subtitle=None
   - `culture` (string)
   - `place` (string)
   - `pages` (array of string)
+- `unopened` (array of object)
+  - `kind` (string)
+  - `name` (string)
+  - `mend` (string)
 - `recycleBin` (object)
   - `items` (integer)
   - `from` (string)

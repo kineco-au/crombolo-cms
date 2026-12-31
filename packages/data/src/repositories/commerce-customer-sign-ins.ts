@@ -37,6 +37,19 @@ export class CustomerSignInRepository {
     }
   }
 
+  /** Every sign-in's sealed tokens, for what was sealed with another secret (story 1267). */
+  async sealed(): Promise<{ memberKey: string; tokens: string[] }[]> {
+    const rows = await this.db.q
+      .selectFrom('commerce_customer_sign_in')
+      .select(['member_key', 'access_sealed', 'refresh_sealed', 'id_sealed'])
+      .orderBy('created_at')
+      .execute()
+    return rows.map((row) => ({
+      memberKey: row.member_key,
+      tokens: [row.access_sealed, row.refresh_sealed, row.id_sealed].filter((t) => t !== null),
+    }))
+  }
+
   async create(row: Omit<CustomerSignInRow, 'key' | 'createdAt'>): Promise<string> {
     const key = crypto.randomUUID()
     await this.db.q

@@ -36,3 +36,18 @@ export const workspaceOrEnvironmentArg = orEnvironment(
 
 /** The `where` every command's JSON carries. */
 export const whereField = { name: 'where', type: 'string' } as const
+
+/** What can't be opened with the site's secret key (story 1267). */
+export const unopenedField = {
+  name: 'unopened',
+  type: 'array' as const,
+  description: "what can't be opened with the site's secret key, and what a person does about it",
+  items: {
+    type: 'object' as const,
+    fields: [
+      { name: 'kind', type: 'string' as const },
+      { name: 'name', type: 'string' as const },
+      { name: 'mend', type: 'string' as const },
+    ],
+  },
+}

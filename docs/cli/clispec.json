@@ -22455,7 +22455,7 @@
     {
       "name": "site key",
       "description": "this site's public key, which signs the site bundles it makes",
-      "effects": "idempotent",
+      "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
         {
@@ -22465,9 +22465,60 @@
         {
           "name": "fingerprint",
           "type": "string"
+        },
+        {
+          "name": "changed",
+          "type": "boolean",
+          "description": "whether it was sealed again, or is new"
+        },
+        {
+          "name": "trustAgain",
+          "type": "array",
+          "description": "with --new, the sites known here that may trust the old key, and what each runs",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "where",
+                "type": "string"
+              },
+              {
+                "name": "command",
+                "type": "string"
+              }
+            ]
+          }
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "--reseal",
+          "type": "boolean",
+          "description": "seal the key with this site's secret key, given the one it was sealed with"
+        },
+        {
+          "name": "--from-env",
+          "type": "string",
+          "description": "with --reseal, the variable that holds the other secret key"
+        },
+        {
+          "name": "--new",
+          "type": "boolean",
+          "description": "make a new key, which the sites that trust this one must be given"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "short": "-y",
+          "description": "with --new, do not ask first"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "confirmation_required"]
     },
     {
       "name": "site revert",
@@ -23288,6 +23339,28 @@
           "description": "what is worth fixing but stops nothing, never counted as a problem",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "unopened",
+          "type": "array",
+          "description": "what can't be opened with the site's secret key, and what a person does about it",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "mend",
+                "type": "string"
+              }
+            ]
           }
         },
         {
@@ -29579,6 +29652,28 @@
                 "items": {
                   "type": "string"
                 }
+              }
+            ]
+          }
+        },
+        {
+          "name": "unopened",
+          "type": "array",
+          "description": "what can't be opened with the site's secret key, and what a person does about it",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "mend",
+                "type": "string"
               }
             ]
           }
