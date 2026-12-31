@@ -347,8 +347,8 @@ export const offers = workflow({
 })
 `,
   }
-  const SHELF_NEEDED = `"Customer" here uses "Shelf" (components/data-types/shelf.type.ts), which the file doesn't have.`
-  const OFFER_NEEDED = `"Offers for sale" here uses "Offer" (components/content-types/offer.type.ts), which the file doesn't have.`
+  const SHELF_NEEDED = `The member type "Customer" here uses the data type "Shelf" (components/data-types/shelf.type.ts), which the file doesn't have.`
+  const OFFER_NEEDED = `The workflow "Offers for sale" here uses the page type "Offer" (components/content-types/offer.type.ts), which the file doesn't have.`
   const ONE = 'Change it first, or add that to the file.'
   const MORE = 'Change these first, or add what they use to the file.'
   const UNCHANGED = 'Nothing was changed.'

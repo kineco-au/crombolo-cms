@@ -50,9 +50,23 @@ export function leftHere(
 
 /** Something kept here that uses a definition the file lacks. */
 export interface NeededHere {
+  /** Its kind, in the back office's words. */
+  kind?: string
   /** The name people know it by. */
   name: string
-  needs: { name?: string; path: string }
+  needs: { kind?: string; name?: string; path: string }
+}
+
+const KIND_SAID: Readonly<Record<string, string>> = {
+  pageType: 'page type',
+  blockType: 'block type',
+  composition: 'composition',
+  formType: 'form',
+  dataType: 'data type',
+  mediaType: 'media type',
+  memberType: 'member type',
+  userGroup: 'user group',
+  workflow: 'workflow',
 }
 
 function syntaxOf(text: string): DefinitionSyntax | undefined {
@@ -67,6 +81,11 @@ function syntaxOf(text: string): DefinitionSyntax | undefined {
 const saidName = (syntax: DefinitionSyntax | undefined): string | undefined => {
   const value = syntax?.argument.entries.find((entry) => entry.key === 'name')?.value
   return value?.kind === 'string' && value.value.trim() ? value.value : undefined
+}
+
+const saidKind = (syntax: DefinitionSyntax | undefined) => {
+  const kind = syntax && KIND_SAID[syntax.helper]
+  return kind ? { kind } : {}
 }
 
 const namesIn = (node: ValueNode): string[] =>
@@ -98,10 +117,12 @@ export function neededHere(
         .map(({ from }) => join(dirname(path), from))
         .filter((needed) => /^(schema|components)\//.test(needed) && !stays(needed))
       return [...new Set(lacking)].map((needed) => {
-        const name = saidName(syntaxOf(textHere(needed) ?? ''))
+        const lacked = syntaxOf(textHere(needed) ?? '')
+        const name = saidName(lacked)
         return {
+          ...saidKind(syntax),
           name: saidName(syntax) ?? nameOf(path),
-          needs: { ...(name ? { name } : {}), path: needed },
+          needs: { ...saidKind(lacked), ...(name ? { name } : {}), path: needed },
         }
       })
     })
@@ -109,10 +130,12 @@ export function neededHere(
 
 /** Why a replace is refused for them, a line each where they are several. */
 export function neededSaid(needed: readonly NeededHere[], refused: boolean): string[] {
-  const lines = needed.map(
-    ({ name, needs }) =>
-      `"${name}" here uses ${needs.name ? `"${needs.name}" (${needs.path})` : needs.path}, which the file doesn't have.`,
-  )
+  const named = (name: string, kind?: string) => (kind ? `the ${kind} "${name}"` : `"${name}"`)
+  const lines = needed.map(({ kind, name, needs }) => {
+    const used = needs.name ? `${named(needs.name, needs.kind)} (${needs.path})` : needs.path
+    const uses = `${named(name, kind)} here uses ${used}, which the file doesn't have.`
+    return uses.charAt(0).toUpperCase() + uses.slice(1)
+  })
   const after = refused ? ' Nothing was changed.' : ''
   return lines.length === 0
     ? []
