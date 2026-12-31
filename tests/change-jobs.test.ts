@@ -431,6 +431,37 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
     expect(beats.length).toBeGreaterThan(3)
   })
 
+  test('whose server is alive, and quiet for longer than a beat, runs still for another server', async () => {
+    const beatSeconds = 1
+    const s = await site({ jobBeatSeconds: beatSeconds })
+    const spring = await s.workspace('Spring', 'Spring')
+    const second = await secondServer(s.h.server)
+    closing.push(() => second.close())
+    const there = resumed(second, s.h.cookie())
+    const { beat } = ChangeJobRepository.prototype
+    ChangeJobRepository.prototype.beat = async () => {}
+    closing.push(() => {
+      ChangeJobRepository.prototype.beat = beat
+    })
+    const seen: string[] = []
+    const outside = AsyncLocalStorage.snapshot()
+    closing.push(
+      atStopPoints(async (at) => {
+        if (at !== 'publish:all-written') return
+        const until = Date.now() + 3 * beatSeconds * 1000
+        while (Date.now() < until) {
+          const { items } = await outside(() => there.json<{ items: Job[] }>(`${API}/changes/jobs`))
+          seen.push(...items.map(({ state }) => state))
+          await Bun.sleep(250)
+        }
+      }),
+    )
+    const ended = await s.over(await s.begun(await s.ask(`workspaces/${spring}/publish`)))
+    expect(seen.length).toBeGreaterThan(3)
+    expect(new Set(seen)).toEqual(new Set(['running']))
+    expect([ended.state, ended.answer?.status]).toEqual(['done', 200])
+  })
+
   test('called failed while its server was only slow, it changes nothing', async () => {
     const s = await site()
     const spring = await s.workspace('Spring', 'Spring')
