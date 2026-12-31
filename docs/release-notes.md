@@ -91,6 +91,9 @@ Migrations: none.
 
 - **On SQLite, a deleted language can come back (1097).** Where a development server is reading the site’s files at the moment a command or a second server deletes a language, the language is in the site again and `schema/languages.ts` does not have it. Postgres is spared, by the code. `crombolo languages remove` alone then says the site has no such language, `crombolo types sync` says it is up to date, and a restart changes nothing. Delete it again in *Settings → Languages*, or run `crombolo languages add <code>` and then `crombolo languages remove <code>`. A content type deleted the same way stays deleted. Meant for 0.118.0.
 
+- **Two changes of a site’s definitions made at the same moment can leave the smaller one out of the site (1097).** Where an edit sent to a hosted site by a command is saved at the moment another change raises the definitions’ version further than it does, such as a field’s editor changed where something is filled in, the first is answered as saved and its file is there, and the site does not have it: `schema/schema.ts` then holds an older version than the database. Sending it again answers that nothing changed, and `crombolo types sync` says it is in compatibility mode and names both versions. It needs no second server. Seen on SQLite for an edit; by the code an import applied in the back office goes the same way. Meant for 0.118.0.
+  Raise `version` in `schema/schema.ts` above the database’s and run `crombolo types sync`. It takes everything in the files, so look first that they hold both changes.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
