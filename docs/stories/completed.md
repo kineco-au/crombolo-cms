@@ -365,6 +365,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1223` | The recycle bin names and restores only what its reader may open (0.118.0) | must | S | done | 1154 |
 | `1225` | Media a workspace publishes is for who its folder says (0.118.0) | must | M | done | 1126 |
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
+| `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
