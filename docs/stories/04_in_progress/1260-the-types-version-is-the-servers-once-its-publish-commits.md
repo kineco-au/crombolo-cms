@@ -27,7 +27,7 @@ On Postgres requests are answered during every publish, so this was so on any si
 - [x] A page saved beside the publish is saved, not refused as if the server were behind. *`version-once-committed`.*
 - [x] What the publish itself runs sees the new version, and a request that arrives meanwhile never does: shown for a timer, for work after an await, and for one begun outside. *`version-once-committed`.*
 - [x] Every reader and writer of the version, and each settings file's own `apply`, is read and listed here. *Below.*
-- [ ] The tests of types, definitions and publishing pass on both databases, with the pairs of `938` for types in a workspace, and `test:stops` for five minutes on each.
+- [x] The tests of types, definitions and publishing pass on both databases, with the pairs of `938` for types in a workspace, and `test:stops` for five minutes on each. *102 files on Postgres, 2,404 passed; 130 on SQLite, 2,997 passed. What failed is not this story's: a test that needs the vendored client, on both, and on SQLite the check that no migration names a release that isn't out yet. No fault in the stops on either.*
 - [x] The release notes say it.
 
 ## Implementation
