@@ -202,6 +202,9 @@ describe(`all that two sites should share is compared (${dialectUnderTest}, stor
     [asks('delete', 'German'), /^language de-DE there$/m],
     [asks('addField', 'the rare type'), /^type document rare fields$/m],
     [asks('renameField', 'the rare type'), /^file .*rare.* text$/m],
+    [asks('importFiles', 'the stylesheet'), /^file .*imported.* there$/m],
+    [asks('saveFile', 'the stylesheet'), /^file .*site\.css.* text$/m],
+    [asks('saveAnother', 'the stylesheet'), /^file .*site\.js.* text$/m],
   ]
   for (const [{ operation, on }, says] of SEEN)
     test(`${operation} ${on}`, async () => {

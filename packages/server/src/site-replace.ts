@@ -46,10 +46,11 @@ import {
   keepSiteWorkflows,
   stagedConfig,
   stageSections,
+  withSitesOwn,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
-import { isWorkflowKey } from './definition-tree.ts'
 import { syncOptionsFor } from './schema.ts'
+import { type LeftHere, sitesOwnKind } from './sites-own.ts'
 
 export type ReplaceMode = 'replace' | 'replace-all'
 
@@ -336,6 +337,24 @@ export interface ReplaceSchema {
   refused?: string
 }
 
+/**
+ * What a replace takes of the file: not the member types, user groups or workflows, where the site
+ * is in use (story 1222). A new site still has its first ones from the file, until 1258.
+ */
+export async function replacingWith(
+  db: Db,
+  config: CromboloConfig,
+  carried: CarriedSections,
+  firstContent = false,
+): Promise<{ carried: CarriedSections; left: LeftHere[] }> {
+  const members = await db.q.selectFrom('member').select('node_id').limit(1).execute()
+  const used =
+    members.length > 0 || (!firstContent && (await new ChangeRepository(db).holdsPages()))
+  return used
+    ? withSitesOwn(config, carried)
+    : { carried: keepSiteWorkflows(config, carried), left: [] }
+}
+
 /** Read-only: the file's schema staged apart and synced as a replace would, then undone. */
 export async function replaceSchema(
   db: Db,
@@ -349,7 +368,12 @@ export async function replaceSchema(
   try {
     const staged = stagedConfig(
       config,
-      stageSections(config, keepSiteWorkflows(config, carried), { replace: true }, dir),
+      stageSections(
+        config,
+        (await replacingWith(db, config, carried)).carried,
+        { replace: true },
+        dir,
+      ),
     )
     const loaded = loadSchemaDirectory(staged.schemaDir, {
       componentsDir: staged.componentsDir,
@@ -425,8 +449,7 @@ export async function replaceSummary(
     for (const path of new Bun.Glob('**/*').scanSync({ cwd: dir, onlyFiles: true, dot: true })) {
       if (basename(path) === FOLDER_KEEPER) continue
       const bundlePath = `${section}/${path.split(sep).join('/')}`
-      // Story 689: a replace keeps the site's workflows its file lacks.
-      if (isWorkflowKey(bundlePath)) continue
+      if (sitesOwnKind(bundlePath)) continue
       if (!carriedPaths.has(bundlePath)) filesRemoved.push(join(dir, path))
     }
   }

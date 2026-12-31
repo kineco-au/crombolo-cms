@@ -17,6 +17,7 @@ import {
 } from '../packages/server/src/adapters/schema-files.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -376,6 +377,9 @@ export const article = pageType({
           .status,
       ).toBe(200)
       expect(await (await a.call('/')).text()).toContain('v1')
+      const opened = await a.post('/crombolo/crombolo/api/workspaces', { name: 'From a' })
+      expect(opened.status).toBe(201)
+      const { key: workspace } = (await opened.json()) as { key: string }
 
       // Node B deploys newer files onto the same database
       const newer = site('1.1.0', { [ARTICLE_FILE]: ARTICLE('', true) })
@@ -386,7 +390,7 @@ export const article = pageType({
       // Node A still reads every page it did, but may not write
       expect((await a.call(`${V1}/document/${key}`)).status).toBe(200)
       expect((await a.call('/')).status).toBe(200)
-      const rejected = await a.put(`${V1}/document/${key}`, {
+      const rejected = await inWorkspace(a, workspace).put(`${V1}/document/${key}`, {
         values: [{ alias: 'title', culture: null, segment: null, value: 'from a' }],
         variants: [{ culture: null, segment: null, name: 'Main' }],
       })
