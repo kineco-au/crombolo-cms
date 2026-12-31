@@ -454,7 +454,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `932` | A type file is imported from the back office (0.119.0) | should | M | backlog | 923, 1119, 1120 |
 | `1047` | A site converts a field’s values its own way (0.119.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
-| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
+| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | in progress | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | in progress | — |
