@@ -244,6 +244,14 @@ point at `docs/stories/`.
 
   No migration and no new command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same. `docs/workspaces.md`, "Main in the back office".
 
+- **A publish leaves alone what Main and the workspace agree on (1141).** An item moved to the same place in both keeps the place among the others that Main gave it, where the publish put it last.
+  - A workspace that put items in order is published though Main has deleted one of them since. The rest take the order given, and that one stays in the recycle bin. The publish was refused before. One the workspace also changed is still asked about.
+  - Moving a page to another workspace is refused where other pages were moved into it, and names them. Those moves were dropped before, unsaid. The refusal for a page with pages below it names them too.
+
+  No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

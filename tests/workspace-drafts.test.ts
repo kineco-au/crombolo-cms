@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
-import { ContentTypeRepository, DbDate } from '@crombolo/data'
+import { ContentTypeRepository, DbDate, UserGroupRepository } from '@crombolo/data'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -250,6 +250,52 @@ describe(`an item's own drafts and who else has one (${dialectUnderTest}, story 
       ['editor@example.com', 'unpublished', at],
     ])
     expect(JSON.stringify(told)).not.toContain('Edits')
+  })
+
+  test('someone who may not open the item in Main is told their own, and nobody else’s', async () => {
+    const s = await site()
+    const home = await s.page('Home')
+    const news = await s.page('News')
+    const writer = await signInAsGroup(s.h, 'writer')
+    const editor = await signInAsGroup(s.h, 'editor')
+    open.push(writer, editor)
+    for (const [who, name] of [
+      [writer, 'Theirs'],
+      [editor, 'Mine'],
+    ] as const) {
+      const workspace = await s.opened(who, name, { visibility: 'editors' })
+      await s.save(who, home, name, workspace.key)
+    }
+    for (const who of [s.h, editor]) {
+      const asked = await who.post(`${BACKOFFICE}/crombolo/api/publishing/unpublish`, {
+        page: home,
+        asChange: true,
+      })
+      expect(await asked.json()).toMatchObject({ outcome: 'done' })
+    }
+    const told = async (who: Harness) => {
+      const { mine, items, changes } = await s.drafts(who, home)
+      return {
+        mine: mine.map((d) => d.workspace.name),
+        items: items.map((d) => d.workspace?.name),
+        changes: (changes as Array<{ mine: boolean }>).map((d) => d.mine).sort(),
+      }
+    }
+    const all = { mine: ['Mine'], items: ['Theirs'], changes: [false, true] }
+    expect(await told(editor)).toEqual(all)
+
+    const groups = new UserGroupRepository(s.db)
+    const editors = await groups.byAlias('editor')
+    if (!editors) throw new Error('There is no editor group.')
+    const startNodes = { ...editors.startNodes, document: { root: false, key: news } }
+    expect(await groups.save({ ...editors, startNodes })).toBe('saved')
+    expect((await editor.call(`${V1}/document/${home}`)).status).toBe(403)
+    expect(await told(editor)).toEqual({ mine: ['Mine'], items: [], changes: [true] })
+    expect(await told(s.h)).toEqual({
+      mine: [],
+      items: ['Mine', 'Theirs'],
+      changes: [false, true],
+    })
   })
 
   test('asking opens, renames and merges nothing; one merged or discarded is no longer said', async () => {

@@ -3776,8 +3776,12 @@ export function createWorkspacesApi(
     const rights = await copyRights(principal, found, to, [planned.item, ...planned.along], closed)
     if (rights) return rights
     if (move) {
-      if (isCopiedPage(item) && (await copier.hasPagesBelow(found, item.page)))
-        return refused(`${item.name} has pages below it, so it can only be copied.`, 409)
+      const below = isCopiedPage(item) ? await copier.pagesBelow(found, item.page) : []
+      if (below.length > 0)
+        return refused(
+          `${item.name} has pages below it, so it can only be copied: ${await namesTold(db, principal, below, found.id)}.`,
+          409,
+        )
       const using = isCopiedPage(item) ? [] : await copier.pagesOfType(found, item.path)
       if (using.length > 0)
         return refused(
