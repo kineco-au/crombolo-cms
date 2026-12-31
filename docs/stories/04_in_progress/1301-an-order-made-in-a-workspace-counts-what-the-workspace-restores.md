@@ -28,3 +28,25 @@ A workspace’s tree shows Main’s places and order: moves, orders and what is 
 - [ ] An item moved in from another parent by a taken change stands where it does on the site the change is from, also beside an order.
 - [ ] A publish leaves no two at one number, however the workspace came to give them.
 - [ ] The changed operation is in the pairs and sequences of `938`.
+
+## Implementation
+
+**The tree stays as it is.** `docs/workspaces.md` still says that a workspace’s tree does not show moves, orders and moves to the recycle bin. Showing what is restored alone would make it the one exception. All of it is `1304`.
+
+**An order made by hand.** `sort` (`packages/data/src/repositories/documents.ts`) takes what the workspace moves below the parent, as it takes what is there.
+
+- **What is read:** whether the workspace moves anything there (`movedInto`), and only then all that will be there (`leftBelow`).
+- **What is decided:** `orderWithMovedIn` (`packages/data/src/order-with-moved-in.ts`), pure, by cases in `tests/order-with-moved-in.test.ts`. One that isn’t named goes after the one it follows. One that goes last with no number stays so.
+- **What is written:** the number of what is moved goes with its move, the rest with the order.
+
+Staging a change and undoing one choose exact numbers themselves, with what is moved there in mind, so they say `exact` and are left as they were. A dry run asks the same question (`maySort`). `crombolo content sort` finds what is moved there by name or key.
+
+**Sorted by name or date** (`sortChildrenBy`), what is moved there is not among those sorted: it stays after the one it follows.
+
+**Two at one number at a publish.** A refusal would name what nobody can easily put right, so the publish gives each its own, in the order they are shown: `givingWay` (`packages/data/src/child-order.ts`), which it ran already. Its answer says nothing more than before. Two still reach it from a workspace with places from before this; that is tried. An item made there that Main then has too was expected to, and doesn’t: in one place its order is kept, and in two the publish waits until somebody moves it, which gives it a new number.
+
+**A staged change** takes no order by hand until its workspace is opened to work in, as before.
+
+**An item moved in from another parent by a taken change** stood right already, alone and before or after an order: `1298` had mended it. Now an order by hand may name it.
+
+**The pairs and sequences of `938`.** No pair of `move` then `sort` on one item was tried in a workspace, and the sequences skipped an order beside anything moved, as it was refused. Both exceptions are gone.
