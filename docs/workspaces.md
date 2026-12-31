@@ -2444,21 +2444,17 @@ protocol, with `save-draft`, `publish`, `unpublish`, `bring-back` or `workspace`
 the workspace routes). `@crombolo/crombolo/publishing` uses it. On the remote
 protocol CI is refused each but `workspace` (story `831`).
 
-- **The route is the site's.** In the caller's workspace (`Crombolo-Workspace`, or `into` on a
-  draft) the work is done there, but for `publish`, which is refused (story `793`). In Main a workflow covers, it waits in a workspace named after the
-  page, sent for approval with `note` unless `send` is false; `withoutApproval` is an
-  administrator's reason, checked as story 672's is, and refused for anyone else, without a reason,
-  or where the site has it off. In Main that takes changes only from a workspace, a workspace named after
-  the page is opened, the work done there and published at once, accepting Main's drafts only of the
-  pages below (`publishes-shared-draft`). Otherwise it is done in Main.
+- **The work goes into a workspace:** the caller's (`Crombolo-Workspace`), or `into` on a draft, by
+  `key` or a new one by `name`. A page is not published there (story `793`): `workspace` publishes
+  all of it. With no workspace named each is refused, *Main takes changes only from a workspace:
+  make this change in one.* (story `1119`). What a workflow covers is sent for approval by
+  `workspace`, with `note`, unless `send` is false; `withoutApproval` is an administrator's reason,
+  checked as story 672's is, and refused for anyone else, without a reason, or where the site has it
+  off.
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
   `into`, `workspace` for `publish`, `send`, `note`,
-  `withoutApproval`, `dryRun`, `asChange` ([Main in the back office](#main-in-the-back-office-story-1114)), and `ifCovered: 'refuse'`, which the command line sends so a page
-  a workflow covers is refused rather than sent. One more is the back
-  office's, so its buttons write as Umbraco's did: `includeUnpublished` with `below` publishes the branch as Umbraco's *Publish with
-  descendants* does, its unpublished pages too or not (a covered one left out holds nothing back).
-  Without it `below` publishes each page, as the command line always has.
+  `withoutApproval`, `dryRun` and `asChange` ([Main in the back office](#main-in-the-back-office-story-1114)).
 - **A time for a page** (`publishAt`, `unpublishAt` or `schedules`, or the action `schedule` there was before 0.118.0) is refused with a `409`, *A page has no time of its own.
   Schedule the workspace.*, and nothing is published (story `1122`). `workspace` takes `publishAt`
   (story `788`) and answers `scheduled` with `at`; a site before 0.111.0 refuses it, publishing nothing.
@@ -2475,7 +2471,7 @@ protocol CI is refused each but `workspace` (story `831`).
   Through the remote protocol, which a command line before 0.118.0 asks, the workspace opened and
   each write carry the source `cli`, and the publish and a discard `request`.
 - **Nothing gets round a rule:** `tests/publishing.test.ts` holds each, a person without the
-  permission, a page a workflow covers and one below it, a conflict, a draft in Main, content
+  permission, a page a workflow covers, a conflict, a page asked of Main, content
   locked, and an administrator's and an editor's rights.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
