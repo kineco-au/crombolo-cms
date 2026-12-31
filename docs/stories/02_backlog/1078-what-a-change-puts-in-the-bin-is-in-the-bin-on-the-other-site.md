@@ -58,6 +58,15 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 5. The bundle names the Library folders the change binned or took out. They are kept with `stagedChanges` and done by the publish beside `fileInFolders`, with a row of their own so an undo has them. One with something else in it there stays, and is named (`1023`).
 6. As decided below.
 
+**Seen on 0.117.0** by people who host Crombolo, 2026-12-31, reproduced by them alone, and not run here: the case "changed and deleted by one change", with what follows from it.
+
+1. A Library item named One is published. A workspace renames it Two, then moves it to the recycle bin, and is published. Its bundle's page is `{"action":"delete","before":{"name":"One"},"after":null}`: Two is nowhere in it.
+2. Somebody restores it in Main. That change's page has before and after both `{"name":"Two"}`, `restored: true`, and `foundAs [{"name":"One"}]`.
+3. The second site takes both, with no conflict, and has the item back as One where the first has Two.
+4. A later workspace on the first renames it Three; the second site refuses it, "@name was changed here since".
+
+They tried only a Library item's name. Pages, media and fields are to be covered. The decision below mends the first step; the restore bringing the item to its `after`, and not only to its place, is `1153`'s.
+
 **Decided by the maintainer, 2026-12-30:** the second site's bin holds the item as it was last changed. The deletion also carries the state that was binned, laid over the item before it is binned. What the second site had in it before stays in the item's versions there. An item changed there since is asked about before the publish, as now.
 
 **Tests.** The kept sequences, taken off the list, and the four seeds, each failing first (`operation-sequences-kept.ts`), and `tests/change-deletions-carried.test.ts` for the folder and the answer's names. Both databases, and between the two.
@@ -82,6 +91,7 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.
 - [ ] A test shows each fault first, committed failing.
+- [ ] An item changed and then binned by one workspace is in the second site's bin as it was binned, for a page, media and a Library item, a name and a field; restored on the first and taken by the second, it is the same on both, and a later change to it is taken.
 - [ ] After any change is taken, what is in the bin on one site is in the bin on the other, by itself or within what it was binned with, except as `430` says.
 - [ ] Nothing that is binned or deleted on the first site is live on the second without the answer naming it.
 - [ ] Each sequence kept for these passes and is off the list, and stays as a test.

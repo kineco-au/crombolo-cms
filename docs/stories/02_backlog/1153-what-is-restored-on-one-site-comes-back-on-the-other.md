@@ -40,6 +40,7 @@ As an editor with two copies of a site, I want something I restore on the first 
 
 ## Acceptance criteria
 
+- [ ] A restore taken by another site brings the item to what the change says it is after, not only to its place: an item the second site holds as it was before a change it never got (`1078`, seen on 0.117.0) ends the same on both.
 - [ ] What is restored and published on one site is on the other once the change is taken, with all below it, live in the same languages and open to the same people, whether the other’s bin still has it, has part of it or has none.
 - [ ] What can’t come back there is named, and nothing is live there that isn’t on the first.
 - [ ] A deletion that is taken goes by itself there after that site’s own days, counted from its publish there, and tells the first site nothing.
