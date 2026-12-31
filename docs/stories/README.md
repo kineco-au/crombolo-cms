@@ -419,7 +419,7 @@ it.
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | backlog | 1220, 1221 |
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
-| `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
+| `1214` | A loss with a long title can be approved (0.118.0) | should | S | in progress | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
 | `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | ready | — |
 
