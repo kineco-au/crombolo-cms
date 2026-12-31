@@ -51,6 +51,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A place that somebody may not open isn't named to them when something can't go there (1292).** Making or restoring a media item with a page's id as the place, or making or copying a page with a media item's id, was refused with the name of what has that id, also to somebody who may not open it. A page that a person may make pages in and not open was named where the new page's type isn't allowed. And restoring a page to one closed to the person was refused in other words than to an id of nothing, which told that a page of that id exists. Each is now answered without a name, and as for an id of nothing.
+  **Affected:** sites where some editors may open only part of the content. The person had to have the item's id and the right to create or restore, and learnt its name or that it exists, no more. The name since 0.27.0 and the restore of a page since 0.117.0, both by the code; seen on 0.117.1. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
   **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
 
@@ -67,6 +72,8 @@ point at `docs/stories/`.
   *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
 
 ### Changes and workspaces
+
+- **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
   *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266).
