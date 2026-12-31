@@ -31,6 +31,8 @@ The conflict check is made once the publish has its lock, so keeping the lock is
 5. **Work that puts files in place, or takes them away, asks just before**, as no commit does it for it: `finishWork` before each step, an import's files and those of its undo, definitions sent from another site, and media.
 6. **A lock held for ten minutes is told of once in the log**, with what holds it.
 
+Not closed here: an import whose lock is lost once its content is in is finished later by moving whole folders, so a file saved or published in between is replaced then. Story 1284 closes that.
+
 ## Acceptance criteria
 
 - [ ] On Postgres, work of longer than the limit keeps its lock, and another server waits for it.
