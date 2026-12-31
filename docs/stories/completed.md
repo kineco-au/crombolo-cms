@@ -691,6 +691,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | done | 1136 |
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
+| `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 
 ### Epic S — Workspaces and changes
 
