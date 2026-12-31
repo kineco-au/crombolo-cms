@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { templateKeyFor } from '@crombolo/core'
+import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, DataTypeRepository, type Db, seedContent } from '@crombolo/data'
-import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
+import { loadSchemaDirectory, type SyncOptions, syncSchema } from '@crombolo/schema'
+import { namesTaken } from '../packages/schema/src/names-taken.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
@@ -24,7 +25,7 @@ const FROM = "from '@crombolo/crombolo/schema'"
 const defined = (make: string, alias: string) => `import { ${make}, textstring } ${FROM}
 
 export const ${alias} = ${make}({
-  name: '${alias}',
+  name: '${alias}',${make === 'pageType' ? '\n  allowAtRoot: true,' : ''}
   properties: { ${alias}Words: { type: textstring, name: 'Words' } },
 })
 `
@@ -119,16 +120,11 @@ describe(`a type takes the name another leaves (${dialectUnderTest})`, () => {
 
       test(`the ${what} type ${one} renamed to ${other}, which is deleted`, async () => {
         const s = await site(make, kind)
-        await s.said(await s.send('DELETE', `${kind.path}/${s.keyOf(other)}`, undefined, s.w))
         if (make === 'pageType') {
-          // The deleted type's template is there still, and nothing writes over it.
-          const path = `${kind.path}/${s.keyOf(one)}`
-          const model = await s.said<object>(await s.send('GET', path, undefined, s.w))
-          const refused = await s.send('PUT', path, { ...model, alias: other }, s.w)
-          expect(refused.status).toBe(409)
-          expect(await refused.text()).toContain(`There is already a template named \\"${other}\\"`)
-          await s.said(await s.send('DELETE', `template/${templateKeyFor(other)}`, undefined, s.w))
+          const itsTemplate = typeTemplateKey(s.keyOf(other))
+          await s.said(await s.send('DELETE', `template/${itsTemplate}`, undefined, s.w))
         }
+        await s.said(await s.send('DELETE', `${kind.path}/${s.keyOf(other)}`, undefined, s.w))
         await s.rename(one, other)
         await s.publish()
         expect(await s.now(other, one)).toEqual({ [other]: s.own(one), [one]: 'not there' })
@@ -145,6 +141,61 @@ describe(`a type takes the name another leaves (${dialectUnderTest})`, () => {
         expect(s.problems()).toEqual([])
       })
     }
+
+  test('the pages of two that change names stay with their types, and an undo gives the names back', async () => {
+    const s = await site('pageType', PAGE)
+    const pages: Array<[string, string]> = []
+    for (const alias of ['first', 'last']) {
+      const id = crypto.randomUUID()
+      const body = {
+        id,
+        documentType: { id: s.keyOf(alias) },
+        parent: null,
+        template: null,
+        values: [{ alias: `${alias}Words`, culture: null, segment: null, value: alias }],
+        variants: [{ culture: null, segment: null, name: alias }],
+      }
+      await s.said(await s.send('POST', 'document', body), 201)
+      pages.push([alias, id])
+    }
+    const kept = async () => {
+      for (const [alias, id] of pages) {
+        const page = await s.said<{
+          documentType: { id: string }
+          values: Array<{ alias: string; value: unknown }>
+        }>(await s.send('GET', `document/${id}`))
+        expect(page.documentType.id).toBe(s.keyOf(alias))
+        expect(page.values).toMatchObject([{ alias: `${alias}Words`, value: alias }])
+      }
+    }
+    await s.rename('first', 'zulu')
+    await s.rename('last', 'first')
+    await s.rename('first', 'last')
+    await s.publish()
+    expect(await s.now('first', 'last')).toEqual({ first: s.own('last'), last: s.own('first') })
+    await kept()
+    const changes = `${BACKOFFICE}/crombolo/api/changes`
+    const { items } = await s.said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
+    await s.said(await s.send('POST', `${changes}/${items[0]?.id}/revert`, {}))
+    expect(await s.now('first', 'last')).toEqual({ first: s.own('first'), last: s.own('last') })
+    await kept()
+  })
+
+  for (const where of ['Main', 'a workspace'] as const)
+    test(`a template a deleted type left is not written over in ${where}`, async () => {
+      const s = await site('pageType', PAGE)
+      const at = where === 'Main' ? undefined : s.w
+      const { files } = await s.kept()
+      const path = (alias: string) => `${PAGE.path}/${s.keyOf(alias)}`
+      await s.said(await s.send('DELETE', path('last'), undefined, at))
+      const model = await s.said<object>(await s.send('GET', path('first'), undefined, at))
+      const refused = await s.send('PUT', path('first'), { ...model, alias: 'last' }, at)
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('there is already a template named \\"last\\"')
+      const left = (await s.kept()).files
+      expect(left[`${PAGE.dir}/last.tsx`]).toBe(files[`${PAGE.dir}/last.tsx`] as string)
+      expect(left[`${PAGE.dir}/first.type.ts`]).toBe(files[`${PAGE.dir}/first.type.ts`] as string)
+    })
 })
 
 const KEYS = [1, 2, 3].map((n) => `0b1c8e3a-1251-4a5b-9c1d-00000000125${n}`)
@@ -152,23 +203,27 @@ const KEYS = [1, 2, 3].map((n) => `0b1c8e3a-1251-4a5b-9c1d-00000000125${n}`)
 type Named = Record<string, number>
 
 /** A site synced from files that name the keys one way, then another. */
-async function synced(filesOf: (named: Named) => Record<string, string>, ...steps: Named[]) {
+async function fromFiles(filesOf: (named: Named) => Record<string, string>) {
   const db = await migratedDb()
   open.push(db)
   await seedContent(db)
-  for (const [n, named] of steps.entries()) {
+  let n = 0
+  const sync = (named: Named, options: Partial<SyncOptions> = {}) => {
     const root = mkdtempSync(join(tmpdir(), 'crombolo-names-'))
     dirs.push(root)
-    const version = `1.${n}.0`
+    const version = `1.${n++}.0`
     writeFiles(root, { 'schema/schema.ts': schemaTs(version), ...filesOf(named) })
     const loaded = loadSchemaDirectory(join(root, 'schema'))
     expect(loaded.problems).toEqual([])
-    const report = await syncSchema(
-      db,
-      loaded,
-      { nodeId: 'a', version, revision: '1' },
-      { mode: 'production' },
-    )
+    const node = { nodeId: 'a', version, revision: '1' }
+    return syncSchema(db, loaded, node, { mode: 'production', ...options })
+  }
+  return { db, sync }
+}
+async function synced(filesOf: (named: Named) => Record<string, string>, ...steps: Named[]) {
+  const { db, sync } = await fromFiles(filesOf)
+  for (const named of steps) {
+    const report = await sync(named)
     expect(report.action, report.reason).toBe('applied')
     expect(report.assignedKeys).toEqual([])
   }
@@ -195,20 +250,40 @@ const named = (rows: ReadonlyArray<{ alias?: string | null | undefined; key: str
     }),
   )
 
+test.each(STEPS)('which types let go of a name: %s', (_, before, after) => {
+  const at = (all: Named) =>
+    Object.entries(all).map(([alias, n]) => ({ alias, key: KEYS[n] as string }))
+  const { going, yielding } = namesTaken(at(before), at(after))
+  const kept = new Set(Object.values(after))
+  const taken = Object.entries(before).filter(([alias, n]) => alias in after && after[alias] !== n)
+  expect(named(going)).toEqual(Object.fromEntries(taken.filter(([, n]) => !kept.has(n))))
+  expect(named(yielding)).toEqual(Object.fromEntries(taken.filter(([, n]) => kept.has(n))))
+})
+
+const pageTypes = (all: Named) =>
+  Object.fromEntries(
+    Object.entries(all).map(([alias, n]) => [
+      `components/content-types/${alias}.type.ts`,
+      `import { pageType } ${FROM}\n\nexport const ${alias} = pageType({ key: '${KEYS[n]}', name: 'A' })\n`,
+    ]),
+  )
+
 describe(`names in one sync of the files (${dialectUnderTest})`, () => {
   test.each(STEPS)('types: %s', async (_, before, after) => {
-    const db = await synced(
-      (all) =>
-        Object.fromEntries(
-          Object.entries(all).map(([alias, n]) => [
-            `components/content-types/${alias}.type.ts`,
-            `import { pageType } ${FROM}\n\nexport const ${alias} = pageType({ key: '${KEYS[n]}', name: 'A' })\n`,
-          ]),
-        ),
-      before,
-      after,
-    )
+    const db = await synced(pageTypes, before, after)
     expect(named(await new ContentTypeRepository(db).all())).toEqual(after)
+  })
+
+  test('prepared ahead of a cut-over, a type is not taken away for its name', async () => {
+    const { db, sync } = await fromFiles(pageTypes)
+    await sync({ alpha: 0, bravo: 1 })
+    const refused = await sync({ alpha: 1 }, { status: 'prepared' })
+    expect(refused.action).toBe('refused')
+    expect(refused.reason).toContain('"alpha" is a content type on the site and another type')
+    const all = async () => named(await new ContentTypeRepository(db).all())
+    expect(await all()).toEqual({ alpha: 0, bravo: 1 })
+    const prepared = await sync({ alpha: 1, bravo: 0 }, { status: 'prepared' })
+    expect(prepared.action, prepared.reason).toBe('applied')
   })
 
   test.each(STEPS)('types of two kinds: %s', async (_, before, after) => {

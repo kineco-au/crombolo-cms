@@ -21,11 +21,31 @@ No command and no operation is added. What a publish takes in is as it was, but 
 
 ## Acceptance criteria
 
-- [ ] A type renamed in a workspace with another made under its old name is published: page, form, block and media types, whatever the names are.
-- [ ] So is one renamed to the name of a type deleted there, and two that change names.
-- [ ] So is a type of one kind that takes the name a type of another kind leaves.
-- [ ] Each keeps its key, its fields, its items and its template.
-- [ ] Fields and data types that take each other’s names in one change are saved as the files have them.
-- [ ] The doc says since when it has been so, and what a failed publish left behind.
-- [ ] The three tests of `1242` publish again.
-- [ ] The tests fail before the change, and pass after it on SQLite and Postgres.
+- [x] A type renamed in a workspace with another made under its old name is published: page, form, block and media types, whatever the names are.
+- [x] So is one renamed to the name of a type deleted there, and two that change names.
+- [x] So is a type of one kind that takes the name a type of another kind leaves.
+- [x] Each keeps its key, its fields, its items and its template.
+- [x] Fields and data types that take each other’s names in one change are saved as the files have them.
+- [x] The doc says since when it has been so, and what a failed publish left behind.
+- [x] The three tests of `1242` publish again.
+- [x] The tests fail before the change, and pass after it on SQLite and Postgres.
+
+## Implementation
+
+**What failed first** (SQLite, `tests/names-taken-over.test.ts`): 20 of the 24 publishes, and 10 of the 24 syncs of files. The four publishes that passed made a new type under a name that comes after the renamed one’s new name. Of the page types renamed to a deleted one’s name, the workspace had stopped at the rename itself: see *Templates* below.
+
+**Since when:** the same publishes were tried on land-118 before `1242` (`2241a68ae`) and on 0.117.1. Both answer 500 each time, so it isn’t new in 0.118.0.
+
+**What a failed publish left behind:** nothing. The site’s definition files and every row of every table (164 on land-118, 162 on 0.117.1) were read before and after each failed publish, and were the same. The workspace stays open with its changes, and can be published after the upgrade.
+
+- `namesTaken` (`packages/schema/src/names-taken.ts`) says, of the types a site has, which have an alias that the files give to another: those that go, and those that only change their name. It looks at every kind together, as an alias is one type’s whatever its kind.
+- The sync retires the first and has the second let go of their aliases (`letGoOfAlias`), before it saves any type. Each then gets the alias its file has. A type removed that still has items is refused as before.
+- Prepared ahead of a cut-over, a removed type stays for the servers on the old files, so files that give its name to another are refused with that reason, as `1013` does for another kind.
+
+**The same collision elsewhere:**
+
+- **Fields** of a type were right already, in each case tried.
+- **Data types** had a fault with no error. One made under the old name of a renamed one was saved over it, where its file was read first, and the renamed one’s key was written into its file. One renamed to the name of a removed one left both, with the same alias. The back office keeps a data type’s alias as it is renamed, so this was only by files changed by hand, `crombolo types rename`, or an import. A data type is now the one with its key, those renamed are saved first (`renamedFirst`), and one is retired by its key.
+- **Templates:** a type deleted leaves its template, and another page type renamed to its name was a server error, in Main and in a workspace. It is now refused, 409, “Nothing was changed: there is already a template named "last".”, as `crombolo types rename` says it. With the template deleted too, it is renamed.
+
+No operation is new, and none does another thing than before where it worked, so the pairs and sequences are as they were.
