@@ -1535,5 +1535,10 @@ export const KEPT: readonly Kept[] = [
       'Main: restore Deep',
     ],
   },
+  {
+    name: 'copied in a workspace once what was below is moved out (1265)',
+    trees: ['pages'],
+    steps: ['one workspace: move Below', 'one workspace: copy Item'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
