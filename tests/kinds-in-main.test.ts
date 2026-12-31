@@ -346,13 +346,26 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
 
   test('a workflow file is not a covered change to types and code (story 674)', async () => {
     const s = await site(WORKFLOWS)
-    const answer = await s.call('POST', `${PLUGIN}/workflows`, {
-      alias: 'another',
-      name: 'Another',
-      appliesTo: { kinds: ['media'] },
-      stages: [{ alias: 'review', approvers: ['editor'] }],
+    const at = `${PLUGIN}/approvals/workflows`
+    const put = (alias: string, workflow: object) => s.call('PUT', `${at}/${alias}`, { workflow })
+    const file = (alias: string) =>
+      readFileSync(join(s.root, 'components', 'workflows', `${alias}.ts`), 'utf8')
+    const { items } = await s.admin.json<{ items: Array<{ alias: string }> }>(at)
+    const listed = (alias: string) => items.find((w) => w.alias === alias)
+    const added = await put('another', { ...listed('brand'), alias: 'another', name: 'Another' })
+    expect(added.status, await added.clone().text()).toBe(200)
+    expect(file('another')).toContain("name: 'Another'")
+    // The one that covers Types and code is changed in the same way.
+    const renamed = await put('codeReview', { ...listed('codeReview'), name: 'Types review' })
+    expect(renamed.status, await renamed.clone().text()).toBe(200)
+    expect(file('codeReview')).toContain("name: 'Types review'")
+    expect(await s.audit('Without approval')).toEqual([])
+    // Beside them, a file that is covered is refused.
+    const css = await s.call('PUT', `${V1}/stylesheet/${encodeURIComponent('/site.css')}`, {
+      content: 'body { color: red; }\n',
     })
-    expect(answer.status).not.toBe(409)
+    expect(css.status).toBe(409)
+    expect(((await css.json()) as Problem).title).toBe('Types review covers Types and code')
   })
 })
 
