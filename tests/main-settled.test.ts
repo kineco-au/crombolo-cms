@@ -13,6 +13,7 @@ import {
   UserRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { pageHistory, pageVersion } from '@crombolo/server'
 import { draftsToMove, type SettledMain, settleMain } from '../packages/server/src/main-settled.ts'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -245,6 +246,32 @@ describe(`a draft in Main at the upgrade (${dialectUnderTest}, story 1121)`, () 
     expect(await settle(s.admin)).toMatchObject({ moved: 0, left: [] })
     expect([await says(db, down), await says(db, binned)]).toEqual(before)
     expect(await moved(db)).toEqual([])
+  })
+
+  test('of one in the bin comes back with it: live nowhere, with what was live among its versions', async () => {
+    const s = await site({ writesMain: '1123' })
+    const db = s.db
+    const binned = await s.page('note', 'Binned')
+    const was = await says(db, binned)
+    await save(s, binned, s.people.editor, { name: 'Binned', body: 'the draft' })
+    const draft = await says(db, binned)
+    // As an earlier release bins one: its rows alone, and no draft moved first.
+    await (await docs(db)).moveToRecycleBin(binned)
+    expect(await settle(s.admin)).toMatchObject({ moved: 0, left: [] })
+
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/recycle-bin/document/${binned}/restore`, {
+        target: null,
+      }),
+    )
+    expect((await (await docs(db)).loadPublished()).some((p) => p.key === binned)).toBe(false)
+    expect(await says(db, binned)).toEqual(draft)
+    expect(draft).not.toEqual(was)
+    const versions = (await pageHistory(db, binned))?.versions ?? []
+    const texts = await Promise.all(versions.map(({ id }) => pageVersion(db, id)))
+    expect(JSON.stringify(texts)).toContain('Binned first')
+    expect(await settle(s.admin)).toMatchObject({ moved: 0, left: [] })
+    await expectUndamaged(s.admin)
   })
 
   test('of someone no longer there goes to an administrator, saying whose it was', async () => {
