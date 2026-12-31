@@ -102,7 +102,7 @@ docker compose run --rm -v /tmp/timings:/timings \
 bun run ci:weights /tmp/timings/postgres.json
 ```
 
-**The compose `db` allows 400 connections** (story 231). Six shards side by side,
+**The compose `db` allows 400 connections** (story 231), and CI's test jobs set the same. Six shards side by side,
 each with its test sites' pools, their LISTEN connections and the jobs', reached
 Postgres's default of 100 and failed in waves with "too many clients". Raising
 the server's limit keeps the sites as they are in production and the shard count
