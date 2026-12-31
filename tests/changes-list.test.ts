@@ -7,6 +7,7 @@ import type { ListedRow } from '../packages/server/src/releases-list.ts'
 import { inOne, staged } from './support/change-only.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
+import { DA, EN, languageSite } from './support/language-site.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 import { closeSites as closeOthers, workspaceSite } from './support/workspace-site.ts'
 
@@ -33,6 +34,7 @@ interface Page {
   items: Row[]
 }
 interface Shown extends Row {
+  passedOver?: string[]
   pageChanges: Array<{ name: string; did: string; path: string[]; forGood?: true }>
 }
 
@@ -320,5 +322,90 @@ describe(`what is scheduled (${dialectUnderTest}, story 1149)`, () => {
     ])
     await s.approve(s.people.legal, terms)
     expect((await coming(editor)).map((r) => r.state)).toEqual(['scheduled', 'scheduled'])
+  })
+})
+
+describe(`with a time to unpublish (${dialectUnderTest}, stories 1117 and 1149)`, () => {
+  const UNTIL = '2090-02-02T09:00:00.000Z'
+  const rowsOf = async (who: Harness) =>
+    (await coming(who)).map((r) => [r.name, r.does, r.state, r.until])
+  const doing = async (who: Harness, state: string) =>
+    said((await list(who, `?state=${state}`)).items)
+
+  test('both changes say what they do, and the second what it passes over', async () => {
+    const s = await site()
+    const { editor } = s.people
+    const offer = await s.workspace('Offer', [])
+    await made(s, 'Summer', offer)
+    await made(s, 'Winter', offer)
+    await s.ok(await s.merge(editor, offer, { at: AT, until: UNTIL }))
+    expect(await rowsOf(editor)).toEqual([['Offer', '2 pages new', 'scheduled', UNTIL]])
+    expect(await doing(editor, 'scheduled')).toEqual([['Offer', '2 pages new', 'scheduled']])
+
+    await s.ok(await s.merge(editor, offer, {}))
+    expect((await list(editor, '?take=1')).items[0]).toMatchObject({ does: '2 pages new' })
+    const down = '2 pages unpublished'
+    expect(await rowsOf(editor)).toEqual([['Offer, until', down, 'scheduled', undefined]])
+    expect(await doing(editor, 'scheduled')).toEqual([['Offer, until', down, 'scheduled']])
+
+    const [second] = (await list(editor, '?state=scheduled')).items
+    const { pageChanges } = await shown(editor, String(second?.id))
+    expect(pageChanges.map((p) => [p.name, p.did]).toSorted()).toEqual([
+      ['Summer', 'unpublished'],
+      ['Winter', 'unpublished'],
+    ])
+    const winter = (pageChanges as unknown as Array<{ name: string; key: string }>).find(
+      (p) => p.name === 'Winter',
+    )?.key
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/document/${winter}/move-to-recycle-bin`, {}, undefined),
+    )
+    expect(await shown(editor, String(second?.id))).toMatchObject({
+      does: '1 page unpublished',
+      passedOver: ['Winter'],
+      pageChanges: [{ name: 'Summer', did: 'unpublished' }],
+    })
+    expect(await rowsOf(editor)).toEqual([
+      ['Offer, until', '1 page unpublished', 'scheduled', undefined],
+    ])
+    await s.admin.server.runScheduledWorkspaces(new Date(Date.parse(UNTIL) + 1000))
+    expect((await list(editor, '?take=1')).items[0]).toMatchObject({
+      name: 'Offer, until',
+      does: '1 page unpublished',
+      stands: 'published',
+    })
+  })
+
+  test('a page put back up is brought back, and one waiting for approval says until when', async () => {
+    const s = await site()
+    const { editor } = s.people
+    const page = await s.page('policy', 'Terms')
+    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${page}/unpublish`, { cultures: null }))
+    const key = await s.workspace('Back', [])
+    await s.ok(await s.call(editor, 'POST', `${API}/publishing/bring-back`, { page }, key))
+    expect(await doing(editor, 'open')).toEqual([['Back', '1 page brought back', 'open']])
+    await s.send(key, { at: AT, until: UNTIL })
+    expect(await rowsOf(editor)).toEqual([['Back', '1 page brought back', 'for-approval', UNTIL]])
+  })
+
+  test('one language taken down is unpublished, before and after', async () => {
+    const s = await languageSite({ varies: true, workspaces: true })
+    try {
+      const page = await s.page({ [EN]: 'Offer', [DA]: 'Tilbud' }, { [EN]: 'One', [DA]: 'En' })
+      const opened = await s.h.post(WORKSPACES, { name: 'Down' })
+      const { key } = (await opened.json()) as { key: string }
+      const down = await s.h.call(`${V1}/document/${page}/unpublish`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+        body: JSON.stringify({ cultures: [DA] }),
+      })
+      expect(down.status, await down.text()).toBe(200)
+      expect(await doing(s.h, 'open')).toEqual([['Down', '1 page unpublished', 'open']])
+      const done = await s.h.post(`${WORKSPACES}/${key}/publish`, {})
+      expect(done.status, await done.text()).toBe(200)
+      expect((await list(s.h, '?take=1')).items[0]).toMatchObject({ does: '1 page unpublished' })
+    } finally {
+      await s.close()
+    }
   })
 })

@@ -5,10 +5,14 @@ import {
   changeHead,
   itemRow,
   placeOf,
+  publishedTimes,
   savedForApproval,
 } from '../packages/backoffice-host/plugin/change-page-model.js'
 import { aboutChange } from '../packages/backoffice-host/plugin/screen-words.js'
-import { SCHEDULING_WORDS } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
+import {
+  SCHEDULING_WORDS,
+  schedulingLines,
+} from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
 
 const NOW = Date.parse('2026-12-30T12:00:00Z')
 const at = { me: 'me', timeZone: 'UTC', now: NOW }
@@ -179,5 +183,44 @@ describe('what the server says of a workspace', () => {
       'No workflow covers this change: publish it instead.',
     )
     expect(aboutChange(undefined)).toBeUndefined()
+  })
+})
+
+describe('when it was published, in Scheduling (stories 1117 and 1149)', () => {
+  const by = { key: 'tom', name: 'Tom Reyes' }
+  const published = change({
+    state: 'published',
+    stands: 'published',
+    finishedAt: '2026-12-28T09:00:00Z',
+    publishedBy: by,
+  })
+  const until = '2027-01-31T18:00:00Z'
+  const lines = (view: object) =>
+    schedulingLines({ published: publishedTimes(published, view) }, { now: NOW, timeZone: 'UTC' })
+
+  test('says until when it is up, published at a time or not', () => {
+    expect(lines({ until })).toEqual({
+      says: 'Published 28 Dec, 09:00',
+      until: '31 Jan, 18:00',
+      by,
+    })
+    const wentLive = { at: '2026-12-28T09:00:00Z', by: { key: 'p', name: 'Priya Nair' } }
+    expect(lines({ until, wentLive })).toMatchObject({
+      until: '31 Jan, 18:00',
+      by: { name: 'Priya Nair' },
+    })
+  })
+
+  test('has the pages it passed over', () => {
+    expect(publishedTimes(published, { passedOver: ['Winter'] })).toMatchObject({
+      at: '2026-12-28T09:00:00Z',
+      passedOver: ['Winter'],
+    })
+  })
+
+  test('is left out of any other, and once undone', () => {
+    expect(publishedTimes(published, {})).toBeUndefined()
+    expect(publishedTimes(published, undefined)).toBeUndefined()
+    expect(publishedTimes({ ...published, stands: 'undone' }, { until })).toBeUndefined()
   })
 })
