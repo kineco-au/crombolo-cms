@@ -170,6 +170,7 @@ import { logger } from './logging.ts'
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
 import { databaseId, openJournal, recoverPublishes } from './publish-journal.ts'
+import { publishedCode, restartReason } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -2001,6 +2002,8 @@ export function createWorkspaceSchema(
           .filter((id) => importedBySite(config, id))
         if (extensions.length > 0)
           markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
+        const { restarts } = publishedCode(plan.writes, plan.befores)
+        if (restarts.length > 0) markRestartPending(config.siteDir, restartReason(restarts))
         if (publish && config.schemaStore)
           await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
         // This node's views before it answers, then every other's. It hears of it too,

@@ -48,7 +48,7 @@ import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
 import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
-import { restartPending } from '../restart-pending.ts'
+import { restartPending, restartPendingSays } from '../restart-pending.ts'
 import { needsRestart } from '../servers-to-restart.ts'
 import { MEMORY_WORDS } from '../site-memory.ts'
 import { filesLost } from '../staged-media.ts'
@@ -704,13 +704,7 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
           ),
         )
       const pending = restartPending(config.siteDir)
-      if (pending)
-        results.push(
-          result(
-            'Warning',
-            `Code installed since ${new Date(pending.since).toLocaleString('en-GB')} runs once the site restarts: ${pending.reasons.join('; ')}.`,
-          ),
-        )
+      if (pending) results.push(result('Warning', restartPendingSays(pending)))
       return results
     },
     [CHECKS.outgoing.id]: async () =>

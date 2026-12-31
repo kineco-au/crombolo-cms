@@ -4023,6 +4023,7 @@ export async function createServer(
     passedOver: workspacesApi.passedOver,
   })
   const changesApi = createChangesApi(db, {
+    installs: () => config.runtimeInstalls,
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,

@@ -37,7 +37,7 @@ const imported = async (workspace: string, code: Record<string, string>) => {
   const bytes = await deployment(site.h, (files) => {
     for (const [path, text] of Object.entries(code)) files.set(`code/${path}`, text)
   })
-  const { status, body } = await site.apply(bytes, { workspace })
+  const { status, body } = await site.apply(bytes, { workspace, aside: true })
   expect(status, JSON.stringify(body)).toBe(200)
   return body as typeof body & { notStaged: string[]; staged?: boolean }
 }

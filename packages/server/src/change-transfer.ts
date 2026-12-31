@@ -127,6 +127,7 @@ import {
   type ChangePageState,
   type ChangeRule,
   type ChangeValue,
+  CODE_DIR,
   type ContentSet,
   type CoveredPages,
   checkedBlob,
@@ -198,6 +199,7 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import { isPackageFile } from './published-code.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -216,7 +218,12 @@ import {
 } from './staging-unavailable.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
-import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
+import {
+  changeFileProblem,
+  MEMBER_TYPE_PLACE,
+  SITE_FILES,
+  WORKFLOW_PLACE,
+} from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -418,7 +425,10 @@ export function siteFileKey(path: string): string | undefined {
   if (path.startsWith('schema/') || path.startsWith('components/') || path.startsWith('scripts/'))
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
-  return undefined
+  if (!path.startsWith(`${CODE_DIR}/`)) return undefined
+  // The files packages are installed from stay out until a publish installs them (story 1220).
+  const own = path.slice(CODE_DIR.length + 1)
+  return SITE_FILES.test(own) && !isPackageFile(own) ? `site/${own}` : undefined
 }
 
 /** Where a whole site's bundle carries its dictionary. */

@@ -92,6 +92,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
+import { codeWaits, installRefused, publishedCode } from './published-code.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
@@ -611,6 +612,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         const kept = await Promise.all(
           (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
         )
+        const code = publishedCode(planned.writes, planned.befores)
+        const refused = installRefused(code, options.config.runtimeInstalls)
         return {
           conflicts: [
             ...planned.conflicts.map((c) =>
@@ -623,6 +626,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ...[...planned.refusals, ...kept].map(
               (r) => `Main's definitions would not take the workspace's: ${r}`,
             ),
+            ...(refused ? [refused] : []),
           ],
           // Story 382: what loses data, removes or renames, each accepted by name or kind.
           findings: planned.items
@@ -634,7 +638,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
               ...(countsOf(i) ? { counts: countsOf(i) as LossCounts } : {}),
             })),
           ready: planned,
-          says: planned.items.filter((i) => i.kind === 'gone-from-main').map((i) => i.says),
+          says: [
+            ...planned.items.filter((i) => i.kind === 'gone-from-main').map((i) => i.says),
+            ...codeWaits(code),
+          ],
         }
       },
       async apply(tx, ready, undo) {
