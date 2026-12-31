@@ -189,14 +189,9 @@ export function createChangeJobs(options: {
 
   const beats = (id: string) =>
     outside(() => {
-      let said = true
-      const beat = async () => {
-        if (!said) return
-        said = false
-        await jobs.beat(id).catch(() => {})
-        said = true
-      }
-      const timer = setInterval(() => void beat(), Math.max(1, beatSeconds * 1000))
+      // Each is asked though one still waits, so that the last to be written is never an old one.
+      const beat = () => void jobs.beat(id, new Date()).catch(() => {})
+      const timer = setInterval(beat, Math.max(1, beatSeconds * 1000))
       here.set(id, timer)
     })
 

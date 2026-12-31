@@ -13,6 +13,7 @@ import {
   DbDate,
   workBegins,
 } from '@crombolo/data'
+import type { ServerOptions } from '@crombolo/server'
 import { createChangeJobs } from '../packages/server/src/change-jobs.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -50,8 +51,8 @@ const saved = (name: string) => ({
 })
 
 /** A site with one page, Home, and a way to change it in a workspace and to ask for jobs. */
-async function site() {
-  const { h, close } = await contentSite()
+async function site(server: ServerOptions = {}) {
+  const { h, close } = await contentSite({}, {}, server)
   closing.push(close)
   const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
   const made = await h.post(`${V1}/document`, {
@@ -382,6 +383,52 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
     const happened = await elsewhere(s, 70, true)
     expect(happened).toMatchObject({ state: 'done', change: 'a-change' })
     expect(happened.answer).toBeUndefined()
+  })
+
+  test('whose beats were all held is not taken for one that stopped once its work is committed', async () => {
+    const beatSeconds = 0.5
+    const s = await site({ jobBeatSeconds: beatSeconds })
+    const spring = await s.workspace('Spring', 'Spring')
+    const second = await secondServer(s.h.server)
+    closing.push(() => second.close())
+    const there = resumed(second, s.h.cookie())
+    // As they are behind a long transaction, for three times as long as a server may be silent.
+    const { beat } = ChangeJobRepository.prototype
+    const held = Promise.withResolvers<void>()
+    const beats: Array<Promise<void>> = []
+    ChangeJobRepository.prototype.beat = function (...asked) {
+      const written = held.promise.then(() => beat.apply(this, asked))
+      beats.push(written)
+      return written
+    }
+    closing.push(() => {
+      ChangeJobRepository.prototype.beat = beat
+    })
+    const seen: string[] = []
+    const look = async () => {
+      const { items } = await there.json<{ items: Job[] }>(`${API}/changes/jobs`)
+      seen.push(...items.map(({ state }) => state))
+    }
+    const outside = AsyncLocalStorage.snapshot()
+    closing.push(
+      atStopPoints(async (at) => {
+        if (at === 'publish:all-written') await Bun.sleep(3 * 6 * beatSeconds * 1000)
+        if (at !== 'publish:committed') return
+        await outside(async () => {
+          await look()
+          held.resolve()
+          for (const written of [...beats]) {
+            await written
+            await look()
+          }
+        })
+      }),
+    )
+    const job = await s.begun(await s.ask(`workspaces/${spring}/publish`))
+    const ended = await s.over(job)
+    expect(beats.length).toBeGreaterThan(3)
+    expect(new Set(seen)).toEqual(new Set(['running']))
+    expect([ended.state, ended.answer?.status]).toEqual(['done', 200])
   })
 
   test('called failed while its server was only slow, it changes nothing', async () => {
