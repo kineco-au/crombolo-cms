@@ -317,8 +317,19 @@ test.each(STEPS)('which types let go of a name: %s', (_, before, after) => {
   const { going, yielding } = namesTaken(at(before), at(after))
   const kept = new Set(Object.values(after))
   const taken = Object.entries(before).filter(([alias, n]) => alias in after && after[alias] !== n)
-  expect(named(going)).toEqual(Object.fromEntries(taken.filter(([, n]) => !kept.has(n))))
+  expect(named(going.map(({ type }) => type))).toEqual(
+    Object.fromEntries(taken.filter(([, n]) => !kept.has(n))),
+  )
   expect(named(yielding)).toEqual(Object.fromEntries(taken.filter(([, n]) => kept.has(n))))
+})
+
+test('one that goes may join what takes its name, unless that leaves another name for it', () => {
+  const [a, b] = KEYS as [string, string]
+  const joins = (...before: Array<{ alias: string; key: string }>) =>
+    namesTaken(before, [{ alias: 'alpha', key: b }]).going.map((one) => [one.by, one.joins])
+  expect(joins({ alias: 'alpha', key: a })).toEqual([[b, true]])
+  expect(joins({ alias: 'alpha', key: a }, { alias: 'alpha', key: b })).toEqual([[b, true]])
+  expect(joins({ alias: 'alpha', key: a }, { alias: 'bravo', key: b })).toEqual([[b, false]])
 })
 
 const pageTypes = (all: Named) =>
