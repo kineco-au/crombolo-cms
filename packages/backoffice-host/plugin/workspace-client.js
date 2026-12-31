@@ -549,56 +549,6 @@ export function whoSees(view, groups = [], people = []) {
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
 }
 
-/**
- * What a merge did, as its summary shows it: the pages it touched grouped by how it left them
- * (live, taken down, kept as drafts by its undo, still down, sent for approval, deleted), then the media and files it
- * changed. `items` are the pages as the back office knows them now, by key: their name,
- * whether they are published, whether they are in the recycle bin; `forApproval` the
- * keys the merge sent for approval, known only in the tab that merged. Pure.
- */
-export function mergeSections(change, items, forApproval = []) {
-  const waiting = new Set(forApproval.map((k) => String(k).toLowerCase()))
-  const sections = [
-    { kind: 'published', title: 'Live', rows: [] },
-    { kind: 'down', title: 'Taken down', rows: [] },
-    { kind: 'draft', title: 'Kept as drafts', rows: [] },
-    { kind: 'still', title: 'Still down', rows: [] },
-    { kind: 'approval', title: 'Sent for approval', rows: [] },
-    { kind: 'deleted', title: 'Deleted', rows: [] },
-  ]
-  const drafts = new Set((change.undone?.drafts ?? []).map((k) => String(k).toLowerCase()))
-  const into = (kind, row) => sections.find((x) => x.kind === kind).rows.push(row)
-  const media = []
-  const seen = new Set()
-  for (const page of change.pageChanges ?? []) {
-    const key = String(page.key).toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    const item = items.get(key)
-    const row = {
-      key,
-      name: item?.name ?? page.name ?? 'A page',
-      made: page.action === 'create',
-      ...(page.below ? { below: page.below } : {}),
-      ...(item?.trashed || page.trashed ? { inBin: true } : {}),
-      ...(page.kind && page.kind !== 'document' ? { of: page.kind } : {}),
-    }
-    if (page.action === 'recycle' || item?.trashed || page.trashed) into('deleted', row)
-    else if (page.kind === 'media') media.push({ ...row, image: page.image === true })
-    else if (waiting.has(key)) into('approval', row)
-    else if (item?.published ?? page.live) into('published', row)
-    else if (drafts.has(key)) into('draft', row)
-    else into(page.wasLive ? 'down' : 'still', row)
-  }
-  const files = (change.files ?? []).map((f) => ({ path: f.path, kind: f.kind }))
-  return [
-    ...sections.filter((x) => x.rows.length > 0),
-    ...(media.length + files.length > 0
-      ? [{ kind: 'files', title: 'Also', rows: [...media, ...files] }]
-      : []),
-  ]
-}
-
 const BINS = {
   document: [
     'Crombolo.Section.Pages',
@@ -613,7 +563,7 @@ const BINS = {
   ],
 }
 
-/** The recycle bin a deleted row of a summary is in; undefined where it is in none, or `user` may not open it. Pure. */
+/** The recycle bin a deleted item is in; undefined where it is in none, or `user` may not open it. Pure. */
 export function binLink(row, user) {
   const [section, root, path] = BINS[row.of ?? 'document'] ?? []
   const opens = row.inBin && user?.allowedSections?.includes(section) && user[root]
@@ -629,17 +579,6 @@ export function fileLink(path) {
     )}`
   if (/^schema\//.test(path)) return 'section/content/structure'
   return 'section/content/code'
-}
-
-/** How far back the list's Merged section looks, in days: the choices, the first the default. */
-export const MERGED_DAYS = [30, 60, 90, 180]
-
-/** The merges among `changes` made within the last `days`, newest first. Pure. */
-export function mergedWithin(changes, days, now = Date.now()) {
-  const since = now - days * 24 * 60 * 60 * 1000
-  return changes
-    .filter((c) => c.kind === 'published-workspace' && new Date(c.startedAt).getTime() >= since)
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
 }
 
 /** The workspaces the list's filter shows: every one (`all`), or those the person is in. Pure. */
@@ -837,6 +776,10 @@ export async function workspaceCallsDone(settleMs = 2000) {
   await Promise.all(changing)
   await new Promise((resolve) => setTimeout(resolve, settleMs))
 }
+
+/** The change one with no workspace of its own is, by which its page is opened; else undefined. Pure. */
+export const changeOf = (view) =>
+  view.changeOnly || view.staged ? (view.change?.id ?? view.key) : undefined
 
 /** Story 1148: those there is work in, without the changes that have no workspace. Pure. */
 export const workspacesOnly = (items) => items.filter((w) => !w.changeOnly)

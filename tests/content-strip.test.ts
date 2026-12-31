@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   activeItem,
+  CHANGES,
   movedPath,
   stripItems,
 } from '../packages/backoffice-host/plugin/content-strip-items.js'
@@ -76,6 +77,12 @@ describe('what the menu offers', () => {
     const one = { allowedSections: [CONTENT, PAGES], isAdmin: false }
     expect(stripItems(one, true).map((item) => item.label)).toEqual(['Content'])
     expect(stripItems({ allowedSections: [], isAdmin: false }, true)).toEqual([])
+  })
+
+  test('Changes is a place of its own beside Workspaces (story 1149)', () => {
+    expect(CHANGES).toEqual({ label: 'Changes', path: 'section/content/changes' })
+    expect(activeItem(CHANGES.path)).toBe('Changes')
+    expect(activeItem('section/content/workspaces')).toBe('Workspaces')
   })
 })
 

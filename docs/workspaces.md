@@ -117,6 +117,7 @@ keeps its id, its versions, the order of what is below it and its comments, and 
   a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
   the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
   `@crombolo/content`), before anything is written and again under the lock.
+- **Restoring makes a change with no workspace,** published at once, that can be undone (story 1151, [changes](changes.md#restoring-is-a-change-story-1151)).
 - **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
   sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
 - **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).
@@ -790,6 +791,7 @@ approved publish is made as its sender, so *by* is its last approver.
   ([`comments.md`](comments.md)). Restoring brings back the page as it was just after it.
 - **One language** lists the publishes that changed that language or what all languages share.
 - **A Library item's** history lists its versions alone.
+- ***See the change*** on an entry a publish made opens that change's page, in the History of a page, a media item and a Library item (story `1149`).
 - `crombolo content history` names each version's publish, who published it and who sent it.
 
 ## Every operation is tried (story 892)
@@ -1327,7 +1329,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member who may open all it holds (story 902) |
 | `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
 | `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
-| `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
+| `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); in one staged from another site and not opened to work in, for whoever may apply it (403), and refused (409) while it is sent, scheduled or in a release (story 1149) |
 | `POST /{key}/editable` | *Edit in workspace*: makes a change with no workspace, or one staged, a workspace to work in, for good, for someone who may act on it, who is then in it. It answers the workspace, with the name it was given. 409 where it is scheduled, sent, in a release or a workspace already. Nothing more is staged into it (stories 457, 1148) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go; asks the right to change the page, as undoing it on the page does (403), and is refused in a staged workspace not opened to work in (409) (story 971) |
@@ -1907,14 +1909,15 @@ The *Releases* tab lists the releases, what has a time and what went live.
 
 - **Releases:** those not published yet, each with its time where it has one, what is in it and what it waits for.
 - **Scheduled** (`?scheduled=1`, story `1116`): every release and workspace with a time in one list, soonest first, with
-  its time, what it does (*12 changes*, or *Release of 3 workspaces*), who set it and its tag, those not published or stuck too.
+  its time, what it does (*1 page unpublished*, or *Release of 3 workspaces*), who set it and its tag, those not published or stuck too.
   A workspace in a release is in that release's row and has none of its own. One with no time and in no release stays on the
-  Workspaces page. *Publish* and *Change time* open its own page at *Scheduling*; *Unschedule* is done from the list.
+  Workspaces page. One waiting for approval with a time asked for is there too, tagged *Waiting for approval*, with nothing to do
+  from the list (story `1149`). *Publish* and *Change time* open its own page at *Scheduling*; *Unschedule* is done from the list.
 - **Each row** has its state, how many changes it holds, its time, who set it and the reason it is stuck, with `mayPublish` and
   `mayUnschedule`. A release still waiting, in conflict or empty has neither.
 - **The count** is the stuck ones the person may publish or unschedule. The tab shows none at nought.
 - **Published:** releases, and workspaces published by schedule alone, newest first, 25 to a page and at most 100. A workspace
-  published by hand is on the Workspaces page only. The number of changes is read from the recorded change.
+  published by hand is in [*Changes*](changes.md#in-the-back-office-story-1149) only. The number of changes is read from the recorded change.
 - **A workspace the person may not open** has its `owner`, `changes`, state and time. It has no `key`, `name` or `change`, and its
   `reason` is null, as a reason names what is changed.
 - **What it costs.** A scheduled one is not looked at again to list it: the reason is the one the timer last found, up to five
@@ -2677,10 +2680,10 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
     it is.
   - Scheduled, it says when and who set it, with *Change times* (*Change time* for a release) and *Unschedule*. One that was
     missed says *Not published* with *Publish now* and *New time*. One whose setter may no longer publish says so, and *Make it
-    mine* gives it the same time again as whoever presses it. One published late says when it was due, in its summary.
+    mine* gives it the same time again as whoever presses it. One published late says when it was due, on the change's page.
   - A workspace in a release says which, as it is published with it. A change from another site has *Apply*, *Reject*, *Reject
-    and send back* and *Open to work in*.
-  - Afterwards the summary has *Live*, *Taken down*, *Still down* and *Also* (`mergeSections`).
+    and send back*, on the change's page, which has *Edit in workspace* too.
+  - Afterwards the tab shows the change's page, which says what it changed ([changes](changes.md#in-the-back-office-story-1149)).
 - **In the way** (story `789`, artboard 44): a change in Main the server refuses for a scheduled workspace is asked about
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
   extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a

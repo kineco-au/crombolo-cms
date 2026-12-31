@@ -72,6 +72,16 @@ describe('changes <id>', () => {
     ok('workspace', 'publish', 'Autumn', '--yes')
     expect(names('scheduled')).toEqual([])
     expect(ok('changes', change.id)).toContain('published-workspace  Autumn: 0 file(s), 1 page(s)')
+    // Story 1149: the ones before the latest, a page at a time.
+    const some = (...more: string[]) =>
+      json<{ items: Array<{ id: string }> }>('changes', '--take', '1', ...more).items.map(
+        (c) => c.id,
+      )
+    const [latest] = some()
+    expect(latest).toBe(change.id)
+    expect(some('--skip', '1')).not.toContain(change.id)
+    expect(some('--skip', '1')).toHaveLength(1)
+    expect(ok('changes')).toContain('Autumn  1 page new')
     ok('revert', change.id, '--yes')
     expect(ok('changes', change.id)).toContain('undone')
     expect(cli(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)

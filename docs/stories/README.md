@@ -95,6 +95,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `941` | A release is tried by others before it is out | must | M | backlog | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
 | `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | in progress | — |
+| `1172` | Help for sites older than 0.116.0 goes (0.119.0) | should | L | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -187,6 +188,7 @@ requests, only server-side and build-time front ends can call it.
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
+| `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
 
 ### Epic L — Routing
 
@@ -200,6 +202,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
 | `884` | A site says when something goes wrong (0.119.0) | should | L | ready | — |
+| `1182` | Each server is told what to forget in one way (0.119.0) | should | M | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -237,6 +240,8 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
 | `1169` | A command a site doesn’t offer says so, and not that the site is too old (0.119.0) | should | S | ready | — |
+| `1177` | A command works the same in a folder and on a hosted site (0.119.0) | should | L | backlog | 1120 |
+| `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091 |
 
 ### Epic Q — A site from the command line
 
@@ -301,6 +306,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | ready | 1136 |
+| `1178` | What only Main keeps in files is saved by one function (0.119.0) | should | L | backlog | 1097, 946 |
+| `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157 |
 
 ### Epic S — Workspaces and changes
 
@@ -364,7 +371,7 @@ it.
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
-| `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | backlog | 1114, 1116, 1117, 1149 |
+| `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | ready | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | in progress | 1114 |
@@ -372,24 +379,26 @@ it.
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
-| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | backlog | 1116, 1117, 1148, 1149 |
+| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | ready | 1116, 1117, 1148, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
-| `1170` | A change the other site has undone isn’t brought as new (0.118.0) | must | S | in progress | — |
-| `1171` | Media published from a workspace is announced as media (0.118.0) | must | S | in progress | 1165 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
-| `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | in progress | 1116, 1147, 1148 |
-| `1151` | Restoring something is a change (0.118.0) | must | L | in progress | 1148, 1150 |
-| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | backlog | 1150, 1151 |
+| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | ready | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
+| `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138 |
+| `1174` | A time belongs to a release alone (0.119.0) | should | L | backlog | 1122 |
+| `1175` | Whether two workspaces clash is asked one way (0.119.0) | should | L | backlog | 1088, 1174 |
+| `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
+| `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091 |
+| `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088 |
 
 ### Epic T — Types and templates
 
@@ -424,6 +433,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
+| `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 

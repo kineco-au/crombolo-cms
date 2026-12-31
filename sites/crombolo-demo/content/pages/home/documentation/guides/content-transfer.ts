@@ -75,7 +75,7 @@ export default page(contentPage, {
 bunx crombolo site apply bundles/campaign --dry-run --resolve 9a1f3c2e-…/title=keep-local
 bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --save
 </code></pre>
-<p><code>--save</code> writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the <strong>Changes</strong> dashboard.</p>
+<p><code>--save</code> writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the <strong>Upgrades and imports</strong> dashboard.</p>
 <p><code>site apply --dry-run</code> exits with code 21 while anything needs a person, so it can gate a pipeline.</p>
 <h2 id="importing">Importing</h2>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign
@@ -181,7 +181,7 @@ bunx crombolo site import site.tgz --replace        # or replace an existing sit
 bunx crombolo site apply bundles/campaign --dry-run --resolve 9a1f3c2e-…/title=keep-local
 bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --save
 </code></pre>
-<p><code>--save</code> writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the <strong>Changes</strong> dashboard.</p>
+<p><code>--save</code> writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the <strong>Upgrades and imports</strong> dashboard.</p>
 <p><code>site apply --dry-run</code> exits with code 21 while anything needs a person, so it can gate a pipeline.</p>
 <h2 id="importing">Importing</h2>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign

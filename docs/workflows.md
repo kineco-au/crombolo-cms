@@ -320,7 +320,7 @@ workflow let through where it was made is not asked again
 An import that carries a page, media or Library item or file a workflow covers is staged **whole**
 into a workspace, uncovered changes included, and sent for approval; Main is unchanged until the
 last approval publishes it. Every import comes this way: `crombolo site import`, `site apply` (here
-and `--profile`), the Changes dashboard's import, `start --bundle` on a site that is not starting
+and `--profile`), the Upgrades and imports dashboard's import, `start --bundle` on a site that is not starting
 for the first time, and a change applied as it came (`PUT changes`) that a workflow here covers
 and none let through where it was made. One that carries nothing covered is written to Main as
 before.
@@ -376,7 +376,7 @@ in `Crombolo-Options` on the remote's `bundles` route; `toMain: true` to `import
 staged as above, then, when nothing in its workspace is covered, published at once as its importer,
 with *Publish* in the audit log
 ("as it was imported"). When anything is covered it is sent for approval exactly as without
-`--to-main`. Off workspace-only `--to-main` is taken and ignored. The Changes dashboard does not offer it.
+`--to-main`. Off workspace-only `--to-main` is taken and ignored. The Upgrades and imports dashboard does not offer it.
 
 - **The import's rights.** The publish needs what staging needed (decision 4 above): "Apply
   changes", and "Install code on this site" where it carries code; no administrator. It is

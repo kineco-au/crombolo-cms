@@ -7,6 +7,7 @@
 
 import type { Principal } from '@crombolo/api-management/domain'
 import {
+  type ActorOrigin,
   actorUserKey,
   type CoveredBy,
   coveredWords,
@@ -31,6 +32,7 @@ import {
   notesTold,
   type ProtectedAction,
   previewWorkspaceMerge,
+  type RestoreAsChange,
   runWorkspaceMerge,
   SILENT,
   schedulesChanged,
@@ -92,6 +94,7 @@ import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
+import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { mediaToldSince } from './schema.ts'
 import {
@@ -158,6 +161,8 @@ export interface NodeOperations {
   media: MediaOperations
   /** Every Library write (story 361). */
   elements: ElementOperations
+  /** Story 1151: restores something in Main by a change of its own, or makes one that waits. */
+  restoring: RestoreAsChange
   /** Merging a workspace into Main (story 380). */
   merge: WorkspaceMerging
   /** Comments on pages (story 583). */
@@ -207,6 +212,8 @@ export interface WorkspaceMerging {
       until?: WorkspaceUntil | null
       /** Story 790: the release these are published as. */
       release?: { id: number; name: string }
+      /** Story 1151: where it was asked from, for its events. */
+      origin?: Partial<ActorOrigin>
       /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
       told?: Principal | null
     },
@@ -422,7 +429,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           draftInMain: (principal) => mayDraftInMain(db, principal),
         }),
   }
-  const documents = createDocumentOperations(documentOptions)
+  // Story 1151: what restores something in Main makes a change of its own.
+  const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)
+  const documents = createDocumentOperations({ ...documentOptions, restoring })
   // Story 726: a scratch write is checked as the real one is, and nothing written.
   const checks = createDocumentOperations({
     ...documentOptions,
@@ -456,6 +465,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     onChange: (change) => cache?.media?.apply(change),
     refusalReason,
     background: options.background,
+    restoring,
     ...kindGated('media'),
   })
   const elements = createElementOperations({
@@ -475,6 +485,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }),
     ),
     onChange: () => cache?.invalidate(),
+    restoring,
     ...kindGated('library'),
   })
   const tried = (workspace?: Workspace): TriedOperations => {
@@ -792,6 +803,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     if (topLevel) return tracker.captureChildren(null)
     return moves.size > 0 ? tracker.capture([...moves]) : []
   }
+  // Story 1151: what a restore is told as, its change being the publish's own.
+  const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
+  const libraryTold = createElementEventSink({ webhooks: options.webhooks })
   const merge: WorkspaceMerging = {
     async stateRefusals(workspaces, _plan, principal) {
       const list: readonly Workspace[] = Array.isArray(workspaces)
@@ -879,6 +893,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const before = run.rehearse ? [] : await addressesBefore(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false
+      let nudge = false
       const after = async (work: () => Promise<void>) => {
         const done = await follow(names, work)
         late ||= !done
@@ -891,6 +906,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         convert: convertValue,
         events: contentEvents,
         actor: userActor(principal, {
+          ...run.origin,
           via: `publishing ${run.release ? `the release "${run.release.name}"` : `${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
         }),
         userId: run.userId,
@@ -922,6 +938,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.answers ? { answers: run.answers } : {}),
         ...(run.release ? { release: run.release } : {}),
+        restored: async (tx, { kind, key, binnedFrom }) => {
+          const actor = userActor(principal, run.origin)
+          if (kind === 'media')
+            await mediaTold.record(tx, { type: 'restored', key, binnedFrom }, actor)
+          else {
+            const type = kind === 'folder' ? 'folderRestored' : 'restored'
+            await libraryTold.record(tx, { type, key, binnedFrom }, actor)
+          }
+          const merging = list.map(({ id }) => id)
+          await conflicts.itemsWritten(tx, [key], normaliseUuid(principal.id), merging)
+          nudge = true
+        },
         // Story 669: what a workflow covers goes to Main only on its approval, whoever merges.
         publishRefusal: async (key, action) =>
           run.approved || (contentLocked(options.config) && decidedElsewhere(list, key, action))
@@ -943,6 +971,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       })
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
       if (outcome.rehearsed) return outcome
+      if (nudge) options.nudgeEvents?.()
       // Story 676: who let its staged changes through where they were made, unless approved here.
       const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
       const { changeId } = outcome
@@ -998,6 +1027,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       cache?.invalidate()
     },
   }
+  const restoreOne = createRestoring({
+    db,
+    repository,
+    merge: () => merge,
+    snapshot: async (id) => workspaceSchema?.snapshot(id),
+  })
   return {
     valueIntake: repository.valueIntake,
     tracker,
@@ -1015,6 +1050,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     tried,
     media,
     elements,
+    restoring,
     conflicts,
     fileWinners(next) {
       winners = next

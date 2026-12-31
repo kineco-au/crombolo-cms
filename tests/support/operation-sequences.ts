@@ -31,7 +31,7 @@ import {
   writesOf,
 } from './operation-site.ts'
 import { takenDown, timeComes, type Untils, untils } from './operation-until.ts'
-import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
+import { NOT_RECORDED, OPERATIONS, type Operation, RESTORES } from './operations.ts'
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 
@@ -208,8 +208,8 @@ export function sequenceOf(seed: number): Sequence {
       continue
     }
     let to = thing
-    if (operation === 'restore' && binned.length > 0) to = one(binned)
-    else if (operation === 'restore' && next() < 0.9) operation = 'bin'
+    if (RESTORES.has(operation) && binned.length > 0) to = one(binned)
+    else if (RESTORES.has(operation) && next() < 0.9) operation = 'bin'
     const held = tree === 'media' && PICTURES.includes(String(to.on))
     if (held && (operation === 'make' || operation === 'import')) continue
     const doing = OPERATIONS[operation] as Operation

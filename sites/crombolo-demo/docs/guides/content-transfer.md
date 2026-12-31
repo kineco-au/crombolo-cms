@@ -80,7 +80,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve 9a1f3c2e-…/title
 bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --save
 ```
 
-`--save` writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the **Changes** dashboard.
+`--save` writes the answers into the bundle, so a decision made once on staging goes with the bundle to production rather than being made again. The findings also appear in the back office, on the **Upgrades and imports** dashboard.
 
 `site apply --dry-run` exits with code 21 while anything needs a person, so it can gate a pipeline.
 

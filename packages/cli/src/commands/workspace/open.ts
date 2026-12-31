@@ -88,12 +88,16 @@ export default class WorkspaceOpen extends BaseCommand {
         this.say(`  ← ${there.where()}`)
         const lacked = await changesLacked(here, there)
         await mayOpenFrom(here, there, name, source)
-        sayLacked(this, lacked)
+        sayLacked(this, lacked, there.link.name, flags)
         const answer = {
           key: null as string | null,
           name,
           from: there.where(),
-          changes: lacked.map(({ key, kind, name: called }) => ({ key, kind, name: called })),
+          changes: lacked.changes.map(({ key, kind, name: called }) => ({
+            key,
+            kind,
+            name: called,
+          })),
           applied: [] as string[],
           workspace: null as string | null,
           conflicts: [] as Array<{ says: string }>,
@@ -103,12 +107,12 @@ export default class WorkspaceOpen extends BaseCommand {
         if (!flags.yes) {
           this.say(`  would open "${name}" here, and an empty "${name}" there, linked to it`)
           this.say(
-            `  Nothing was ${lacked.length > 0 ? 'brought or ' : ''}opened: --yes ${lacked.length > 0 ? 'brings them and ' : ''}opens it.`,
+            `  Nothing was ${lacked.changes.length > 0 ? 'brought or ' : ''}opened: --yes ${lacked.changes.length > 0 ? 'brings them and ' : ''}opens it.`,
           )
           this.changedNothing = true
           return answer
         }
-        const brought = await bringChanges(this, here, there, lacked)
+        const brought = await bringChanges(this, here, there, lacked.changes)
         const { applied, workspace, conflicts } = brought
         if (brought.error) throw notOpened(brought.error, name, there, applied)
         if (applied.length > 0) this.say(`  brought ${applied.length} change(s)`)

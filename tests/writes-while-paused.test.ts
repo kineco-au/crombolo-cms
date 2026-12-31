@@ -20,7 +20,7 @@ import {
   type TypeSite,
   typeSite,
 } from './support/operation-type-pairs.ts'
-import { OPERATIONS, type Place } from './support/operations.ts'
+import { OPERATIONS, type Place, RESTORES } from './support/operations.ts'
 import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
 import { until } from './support/workspace-routes.ts'
 
@@ -123,18 +123,17 @@ for (const tree of TREES)
           if (operation.not?.(kind, place, true)) continue
           if (name === 'undo' && tree === 'media' && place === 'Main') continue
           if (name === 'undo' && subject === 'leaf' && place === 'Main') continue
-          if (name === 'restore' && subject === 'leaf') continue
+          if (RESTORES.has(name) && subject === 'leaf') continue
           test(`${kind}: ${operation.says}`, async () => {
             const { item, spare, deep, below } = s.keys
             const leaf = subject === 'leaf' || (name === 'publish' && place === 'a workspace')
-            const key =
-              name === 'restore'
-                ? spare
-                : leaf
-                  ? deep
-                  : name === 'undo' && place === 'a workspace'
-                    ? below
-                    : item
+            const key = RESTORES.has(name)
+              ? spare
+              : leaf
+                ? deep
+                : name === 'undo' && place === 'a workspace'
+                  ? below
+                  : item
             const main = await stateOf(s)
             const now = workspace ? await stateOf(s, workspace) : main
             await pauseWrites(s.db, { reason: 'a restore' })

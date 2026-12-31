@@ -139,7 +139,7 @@ test('what is scheduled is listed, and changed from the list', async ({ page, di
   await expect(row(alone)).toHaveCount(0)
   await tab('Scheduled')
   await expect(row(alone)).toContainText('1 Mar 2090, 09:00', { timeout: 30_000 })
-  await expect(row(alone)).toContainText('1 change')
+  await expect(row(alone)).toContainText('1 page ')
   await expect(row(NAME)).toHaveCount(0)
 
   await tab('Releases')

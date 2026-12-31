@@ -6,7 +6,7 @@ import { expect, signIn, test } from './fixtures.ts'
 
 const DASHBOARDS = {
   addresses: 'crombolo-addresses-dashboard',
-  changes: 'crombolo-changes-dashboard',
+  'upgrades-and-imports': 'crombolo-changes-dashboard',
   'audit-log': 'crombolo-audit-dashboard',
   'background-jobs': 'crombolo-jobs-dashboard',
   commerce: 'crombolo-commerce-dashboard',

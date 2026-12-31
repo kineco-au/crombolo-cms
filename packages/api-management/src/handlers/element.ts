@@ -15,7 +15,7 @@
  * Every write goes through the Library operations (story 361) as the signed-in
  * user, so it is checked and audited as one from the command line is.
  */
-import type { ElementOperations } from '@crombolo/content'
+import type { ElementOperations, MadeChange } from '@crombolo/content'
 import { SCHEDULE_SAID, scheduleDid } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
 import {
@@ -176,9 +176,9 @@ export function registerElementHandlers(
   const failed = (title: string, result: PortFailure) =>
     coveredResponse(result) ??
     problemResponse(problemDetails({ title, status: result.status ?? 400, detail: result.reason }))
-  const done = (ctx: RequestContext, message: string) => {
+  const done = (ctx: RequestContext, message: string, change?: MadeChange) => {
     ctx.notifications.push({ message, category: 'Element', type: 'Success' })
-    return new Response(null, { status: 200 })
+    return change ? Response.json({ change }) : new Response(null, { status: 200 })
   }
 
   /** The signed-in user, as the operations know them: their Library verbs apply. */
@@ -575,7 +575,7 @@ export function registerElementHandlers(
         'target' in body ? refId(body.target) : undefined,
       )
       return result.ok
-        ? done(ctx, folder ? 'Folder restored' : 'Element restored')
+        ? done(ctx, folder ? 'Folder restored' : 'Element restored', result.change)
         : failed(folder ? 'Could not restore the folder' : 'Could not restore the element', result)
     })
 

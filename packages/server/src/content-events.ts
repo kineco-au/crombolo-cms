@@ -384,6 +384,109 @@ export async function announceFinished(
   )
 }
 
+interface Announcing {
+  webhooks?: Pick<WebhookService, 'factsFor'> | undefined
+}
+
+/** What a media write says to webhooks and the site's handlers, as the outbox holds it. */
+async function mediaAnnounced(
+  { webhooks }: Announcing,
+  tx: Db,
+  event: MediaEvent,
+  actor: MediaActor,
+  pages?: ReadAhead,
+): Promise<NewContentEvent | undefined> {
+  const hook = mediaWebhookFor(event)
+  if (!hook || !webhooks) return undefined
+  return {
+    kind:
+      event.type === 'deleted'
+        ? 'mediaDeleted'
+        : event.type === 'created' || event.type === 'saved'
+          ? 'mediaSaved'
+          : `media:${event.type}`,
+    entityType: 'Media',
+    // A bin emptied is about no one item (story 440).
+    entityKey: hook.key || null,
+    facts: { v: 1, webhook: await webhooks.factsFor(tx, hook, pages) },
+    actor: outboxActor(actor),
+  }
+}
+
+/** The same of a Library write, with the published pages that show the item (story 440). */
+async function elementAnnounced(
+  { webhooks }: Announcing,
+  tx: Db,
+  event: ElementEvent,
+  actor: Actor,
+  pages?: ReadAhead,
+): Promise<NewContentEvent | undefined> {
+  const hook = elementWebhookFor(event)
+  if (!hook || !webhooks) return undefined
+  const facts = await webhooks.factsFor(tx, hook, pages)
+  const used =
+    hook.key === ''
+      ? undefined
+      : (await new ReferenceRepository(tx).referencedBy(hook.key, 0, 100_000)).items.filter(
+          (n) => n.objectType === ObjectTypes.Document && n.published === true,
+        )
+  return {
+    kind: `element:${event.type}`,
+    entityType: 'Element',
+    entityKey: hook.key || null,
+    facts: {
+      v: 1,
+      webhook: {
+        ...facts,
+        ...(used
+          ? {
+              usedBy: used.slice(0, USED_BY_LIMIT).map((n) => n.key),
+              ...(used.length > USED_BY_LIMIT ? { usedByMore: used.length - USED_BY_LIMIT } : {}),
+            }
+          : {}),
+      },
+    },
+    actor: outboxActor(actor),
+  }
+}
+
+/** Story 1171: what a publish did to an item, as a direct change of media would say it. Pure. */
+function asMediaEvent(event: DocumentEvent): MediaEvent | undefined {
+  switch (event.type) {
+    case 'created':
+    case 'saved':
+    case 'trashed':
+      return { type: event.type, key: event.key }
+    case 'moved':
+    case 'restored':
+      return { type: event.type, key: event.key }
+    case 'deleted':
+      return { type: 'deleted', key: event.key, name: event.name }
+    case 'sorted':
+      return { type: 'sorted', parentKey: event.parentKey }
+    default:
+      return undefined
+  }
+}
+
+/** The same of a Library item. Pure. */
+function asElementEvent(event: DocumentEvent): ElementEvent | undefined {
+  switch (event.type) {
+    case 'created':
+    case 'saved':
+    case 'published':
+    case 'unpublished':
+    case 'trashed':
+    case 'moved':
+    case 'restored':
+      return { type: event.type, key: event.key }
+    case 'deleted':
+      return { type: 'deleted', key: event.key, name: event.name }
+    default:
+      return undefined
+  }
+}
+
 export function createContentEventSink(options: ContentEventSinkOptions): EventSink {
   let publishedSoon = false
   const announceChange = changeAnnouncer(options)
@@ -599,6 +702,14 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       entityType: subject?.entityType ?? entry.entityType,
       entityKey: subject?.entityKey ?? entry.entityKey,
       entityName: subject?.entityName ?? null,
+    }
+    if (kind === 'media' || kind === 'element') {
+      const media = kind === 'media' ? asMediaEvent(event) : undefined
+      const element = kind === 'element' ? asElementEvent(event) : undefined
+      const outbox = media
+        ? await mediaAnnounced(options, tx, media, actor, pages)
+        : element && (await elementAnnounced(options, tx, element, actor, pages))
+      return { entry: named, ...(outbox ? { outbox } : {}) }
     }
     const hook = webhookFor(event)
     const change = notificationFor(event)
@@ -816,23 +927,8 @@ export function createMediaEventSink(options: {
         entityKey: subject?.entityKey ?? entry.entityKey,
         entityName: subject?.entityName ?? null,
       })
-      const hook = mediaWebhookFor(event)
-      const webhook =
-        hook && options.webhooks ? await options.webhooks.factsFor(tx, hook) : undefined
-      if (!webhook || !hook) return
-      await new ContentEventRepository(tx).record({
-        kind:
-          event.type === 'deleted'
-            ? 'mediaDeleted'
-            : event.type === 'created' || event.type === 'saved'
-              ? 'mediaSaved'
-              : `media:${event.type}`,
-        entityType: 'Media',
-        // A bin emptied is about no one item (story 440).
-        entityKey: hook.key || null,
-        facts: { v: 1, webhook },
-        actor: outboxActor(actor),
-      })
+      const outbox = await mediaAnnounced(options, tx, event, actor)
+      if (outbox) await new ContentEventRepository(tx).record(outbox)
     },
     afterCommit(event) {
       if (mediaWebhookFor(event)) options.nudge?.()
@@ -953,35 +1049,8 @@ export function createElementEventSink(
         entityKey: subject.entityKey,
         entityName: subject.entityName ?? (event.type === 'deleted' ? (event.name ?? null) : null),
       })
-      const hook = elementWebhookFor(event)
-      if (!hook || !options.webhooks) return
-      const facts = await options.webhooks.factsFor(tx, hook)
-      const used =
-        hook.key === ''
-          ? undefined
-          : (await new ReferenceRepository(tx).referencedBy(hook.key, 0, 100_000)).items.filter(
-              (n) => n.objectType === ObjectTypes.Document && n.published === true,
-            )
-      await new ContentEventRepository(tx).record({
-        kind: `element:${event.type}`,
-        entityType: 'Element',
-        entityKey: hook.key || null,
-        facts: {
-          v: 1,
-          webhook: {
-            ...facts,
-            ...(used
-              ? {
-                  usedBy: used.slice(0, USED_BY_LIMIT).map((n) => n.key),
-                  ...(used.length > USED_BY_LIMIT
-                    ? { usedByMore: used.length - USED_BY_LIMIT }
-                    : {}),
-                }
-              : {}),
-          },
-        },
-        actor: outboxActor(actor),
-      })
+      const outbox = await elementAnnounced(options, tx, event, actor)
+      if (outbox) await new ContentEventRepository(tx).record(outbox)
     },
     afterCommit(event) {
       if (elementWebhookFor(event)) options.nudge?.()

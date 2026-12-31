@@ -3,7 +3,7 @@
  * and members, sealed, in the site file's format marked `members`; `members import` is the
  * only thing that applies one, creating by default and updating only when asked. Its runs
  * are kept with the imports, as kind `members`, so they revert as people always have, and
- * neither `site runs` nor the Changes dashboard lists them.
+ * neither `site runs` nor the Upgrades and imports dashboard lists them.
  */
 import {
   ContentTypeRepository,

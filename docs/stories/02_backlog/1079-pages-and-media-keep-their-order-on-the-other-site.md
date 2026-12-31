@@ -46,6 +46,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Size:** M.
 
+**Found while building `1151`, 2026-12-31:** a page moved in Main, and the move undone, goes last on another site that takes both changes. `placeAmong` (`packages/server/src/change-transfer.ts`) leaves early, because the workspace's list of children lacks a page of Main's that is waiting to move. To see it: a kept sequence with `carried: true`, trees `['pages']` and the steps `Main: move Before`, `Main: undo step 1`, which says "in Above the order is Item, After, Before, not Before, Item, After". Media passes. The `leavesBin` path that `1151` added for a restore shows a way.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -55,3 +57,4 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [ ] A page moved in Main and the move undone is in its place on a site that takes both, with the kept sequence above.

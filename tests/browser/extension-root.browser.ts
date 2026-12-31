@@ -146,7 +146,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
   await expect(scheduling(page)).toContainText('shop')
   await publishNow(page)
-  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')
 
   // A visitor's write to its public route here, read back from the node serving the site alone.

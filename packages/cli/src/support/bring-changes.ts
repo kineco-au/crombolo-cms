@@ -25,22 +25,82 @@ export interface Brought {
   error?: unknown
 }
 
-/** The changes made there that this site lacks, oldest first. */
-export async function changesLacked(here: WorkSite, there: WorkSite): Promise<ComingChange[]> {
-  const { items } = await there.json<{ items: ComingChange[] }>('GET', 'changes?skip=0&take=500')
-  const candidates = items
-    .filter((c) => c.kind === 'published-workspace' || c.kind === 'edit' || c.kind === 'approval')
-    .reverse()
+/** A change undone there that this site still holds. */
+export interface UndoneThere {
+  key: string
+  name: string | null
+  /** Its id here, to revert it by; null where it came with a copy of the whole site. */
+  here: string | null
+}
+
+export interface Lacked {
+  /** What stands there and is not here, oldest first. */
+  changes: ComingChange[]
+  undoneThere: UndoneThere[]
+  /** The site has more changes than it lists, and this one may lack some of those. */
+  older: boolean
+}
+
+/** How many changes a site lists at once, the newest. */
+export const LISTED = 500
+
+const BROUGHT = new Set(['published-workspace', 'edit', 'approval'])
+/** A run of a whole site or a bundle, which isn't undone for one change in it. */
+const WHOLE = new Set(['replace', 'bundle'])
+
+/** The changes made there that this site lacks, but for those undone there (story 1170). */
+export async function changesLacked(here: WorkSite, there: WorkSite): Promise<Lacked> {
+  const { items, total } = await there.json<{
+    items: Array<ComingChange & { status?: string }>
+    total?: number
+  }>('GET', `changes?skip=0&take=${LISTED}`)
+  const candidates = items.filter((c) => BROUGHT.has(c.kind)).reverse()
   const { held } = await here.json<{ held: string[] }>(
     'GET',
     `changes/held?keys=${candidates.map((c) => c.key).join(',')}`,
   )
-  return candidates.filter((c) => !held.includes(c.key))
+  const undone = candidates.filter((c) => c.status === 'reverted')
+  const standing = candidates.filter((c) => c.status !== 'reverted')
+  const undoneThere: UndoneThere[] = []
+  for (const { key, name } of undone.filter((c) => held.includes(c.key))) {
+    const answered = await here.call('GET', `changes/${key}`)
+    const mine = answered.ok
+      ? ((await answered.json()) as { id: string; kind: string; status?: string })
+      : undefined
+    if (mine?.status !== 'reverted')
+      undoneThere.push({ key, name, here: mine && !WHOLE.has(mine.kind) ? mine.id : null })
+  }
+  return {
+    changes: standing.filter((c) => !held.includes(c.key)),
+    undoneThere,
+    older: (total ?? 0) > LISTED && !(standing[0] && held.includes(standing[0].key)),
+  }
 }
 
-export function sayLacked(io: Io, lacked: readonly ComingChange[]): void {
-  for (const c of lacked) io.say(`  ${c.kind.padEnd(19)} ${c.name ?? c.key}`)
-  if (lacked.length === 0) io.say('  Nothing to bring: this site holds every change there.')
+/** `from` names the other site; `at` is this one, where it is reached by a profile. */
+export function sayLacked(
+  io: Pick<Io, 'say'>,
+  { changes, undoneThere, older }: Lacked,
+  from: string,
+  at: { profile?: string; env?: string } = {},
+): void {
+  const where = [at.profile && ` --profile ${at.profile}`, at.env && ` --env ${at.env}`]
+    .filter(Boolean)
+    .join('')
+  for (const c of changes) io.say(`  ${c.kind.padEnd(19)} ${c.name ?? c.key}`)
+  if (older)
+    io.say(
+      `  These are only the newest ${LISTED} changes on ${from}: this site may lack older ones. A new copy has them all: crombolo pull`,
+    )
+  else if (changes.length === 0) io.say('  Nothing to bring: this site holds every change there.')
+  for (const { key, name, here } of undoneThere) {
+    io.say(`  undone on ${from}, still here: "${name ?? key}"`)
+    io.say(
+      here
+        ? `    to undo it here: crombolo revert ${here}${where}`
+        : '    it came with a copy of the site, so it can’t be undone here by itself',
+    )
+  }
 }
 
 /** Brings each in turn, stopping at the first this site does not take. */

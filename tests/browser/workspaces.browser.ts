@@ -209,20 +209,24 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await place.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page).not.toHaveURL(/view=/)
   await publishNow(page)
-  // Merged, it stays on the workspace: what it merged, each page with a link to it.
-  await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
-  const summary = page.locator('crombolo-workspaces-page .summary')
-  await expect(summary.locator('.merged-badge')).toHaveText('Published')
-  await summary.locator('summary', { hasText: 'Live' }).click()
-  const merged = summary.locator('.merged-list li', { hasText: `${NAME} sale` })
+  // Published, it goes to the change's page: what it changed, each page with a link to it.
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 15_000 })
+  const change = page.locator('crombolo-change-page')
+  await expect(change.getByText('Published', { exact: true })).toBeVisible()
+  const merged = change.getByRole('listitem').filter({ hasText: `${NAME} sale` })
   await expect(merged).toBeVisible()
   await expect(merged.getByRole('link', { name: 'Open' })).toHaveAttribute(
     'href',
     new RegExp(`/document/edit/${key}`, 'i'),
   )
-  // And it is there again from the list's Merged entries.
-  await list.locator('.row.gone').first().click()
-  await expect(summary.locator('.merged-badge')).toBeVisible()
+  // And it is there again from the list of changes.
+  await change.getByRole('link', { name: 'Back to Changes' }).click()
+  await page
+    .getByRole('region', { name: 'Published', exact: true })
+    .getByRole('link', { name: 'Spring offers' })
+    .first()
+    .click()
+  await expect(merged).toBeVisible()
   await expect.poll(() => sharedName(page, key), { timeout: 10_000 }).toBe(`${NAME} sale`)
   await expect(switchButton(page)).toContainText('Main', { timeout: 15_000 })
 })

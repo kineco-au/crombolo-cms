@@ -657,13 +657,6 @@ export const part = composition({ name: 'Part', properties: {} })
     }
     expect(body.conflicts.map((c) => c.says).join(' ')).toContain('title')
     expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
-    // Story 457: left locked, settled only once someone opens it to work in.
-    const locked = await target.send('POST', `${WORKSPACES}/${body.workspace}/conflicts`, {
-      page: HOME,
-      answers: { 'title||': 'mine' },
-    })
-    expect(locked.status).toBe(409)
-    expect(((await locked.json()) as { message: string }).message).toContain('applied whole')
     const opened = await target.send('POST', `${WORKSPACES}/${body.workspace}/editable`)
     expect(opened.status, await opened.clone().text()).toBe(200)
     expect(((await opened.json()) as { staged: boolean }).staged).toBe(false)
@@ -753,12 +746,7 @@ export const part = composition({ name: 'Part', properties: {} })
       expect(refused.status).toBe(409)
       expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
 
-      // Story 457: answered only once opened to work in.
-      const locked = { page: HOME, answers: { 'title||': answer } }
-      expect(
-        (await target.send('POST', `${WORKSPACES}/${workspace}/conflicts`, locked)).status,
-      ).toBe(409)
-      expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
+      // Story 1149: answered while it is only a change.
       const answered = await target.send('POST', `${WORKSPACES}/${workspace}/conflicts`, {
         page: HOME,
         answers: { 'title||': answer },
