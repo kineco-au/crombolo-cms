@@ -713,7 +713,7 @@ What visitors search for (story `603`).
 A language and everything in it (story `839`, `docs/data-model.md`, "Deleting a language"). Both are for administrators.
 
 - `GET <api>/environments/{id}/languages/{iso}/deletion` → `{ isoCode, name, inUse, use, seen, heldBy }`. `use` is
-  `{ pages, pagesLive, libraryItems, libraryItemsLive, media, files, words, hostNames, schedules, groups, takenDown,
+  `{ pages, pagesLive, libraryItems, libraryItemsLive, media, files, words, hostNames, groups, takenDown,
   leftWithout }`: the last three are names. `heldBy` is the workspaces that keep it, `{ key, name, state }` each, `state`
   being `waiting`, `approved` or `scheduled`.
 - `DELETE <api>/environments/{id}/languages/{iso}?seen=` → `{ inFiles }`, true where the site's files still name it and the
@@ -830,9 +830,9 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 | | `POST content-changes/copy` | `{ key?, ref, to, descendants?, dryRun?, workspace? }` |
 | | `POST content-changes/move`, `/delete` | `{ refs, to, dryRun?, workspace? }`; `/delete` without `to` |
 | | `POST content-changes/sort` | `{ parent, children, dryRun?, workspace? }` |
-| `content-publish` | `POST content-changes/publish`, `/unpublish` | `{ ref, descendants?, cultures?, at?, until?, workspace? }`, the times ISO 8601 → `{ pages, scheduled, cultures, workspace, … }`. `dryRun` is for a Library item: a page's is `publishing/{action}`'s |
+| `content-publish` | `POST content-changes/publish`, `/unpublish` | `{ ref, descendants?, cultures?, workspace? }` → `{ pages, cultures, workspace, … }`. `at` or `until` is refused with 409: a page has no time of its own (story 1122). `dryRun` is for a Library item: a page's is `publishing/{action}`'s |
 | | `POST content-changes/bring-back` | `{ ref, cultures?, workspace }` |
-| | `POST content-changes/unschedule` | `{ ref, descendants?, cultures?, only?, dryRun?, workspace? }`, `only` being `publish` or `unpublish`. Answers `pages`, each with what was `cleared`, and `scheduledInMain` (story 865): in a workspace, the pages with a time in Main and none there, each with what is `scheduled`, left as it is |
+| | `POST content-changes/unschedule` | refused with 409 from 0.118.0 (story 1122), saying to schedule the workspace |
 | `content-blocks` | `POST content-blocks/add` | `{ key?, page, property, type, alias?, sets, settings, place, culture?, publish?, dryRun?, workspace? }` → `{ key, path, changed, published, cultures, workspace, … }` |
 | | `POST content-blocks/move`, `/remove`, `/update` | the same page and property, with `block`, an alias or key, and `place`, nothing, or `alias`, `sets`, `unset` and `settings` |
 | `content-menus` | `GET menus/{alias}` | the menu and its items |

@@ -8,12 +8,15 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import type { ChangeBundle } from '@crombolo/transfer'
+import { packChange } from '../packages/server/src/remote-changes.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
+import { timesLeft } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { untar } from './support/tar.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -230,19 +233,16 @@ async function site() {
 type Site = Awaited<ReturnType<typeof site>>
 const said = (staged: Staged) => (staged.notes ?? []).map((n) => n.says).join('\n')
 
-/** Every page of a site: live, down, live with a newer draft, in languages, and scheduled. */
+/** Every page of a site: live, down, live with a newer draft, and in languages. */
 async function filled(s: Site) {
   const keys = {
     home: await s.page('Home'),
     down: await s.page('Down', []),
     newer: await s.page('Newer'),
     words: await s.page({ [EN]: 'Words', [DA]: 'Ord' }, [EN]),
-    soon: await s.page('Soon', []),
   }
   await s.save(keys.newer, 'Not yet')
-  const publishTime = new Date(Date.now() + 3_600_000)
-  await s.docs().setSchedule(keys.soon, [{ culture: null, publishTime, unpublishTime: null }])
-  return { keys, publishTime }
+  return { keys }
 }
 
 const STAGE = '?source=live&into=Restore&base=now'
@@ -252,7 +252,7 @@ describe(`a whole site through a workspace (${dialectUnderTest}, story 793)`, ()
     test(`each page arrives as it was, none dropped, in each language${prune ? ', in place of the site here' : ''}`, async () => {
       aboutMain('1123')
       const source = await site()
-      const { keys, publishTime } = await filled(source)
+      const { keys } = await filled(source)
       const bytes = await source.whole()
       const target = await site()
       const own = await target.page('Own')
@@ -275,11 +275,6 @@ describe(`a whole site through a workspace (${dialectUnderTest}, story 793)`, ()
       expect(await target.live(keys.words)).toEqual({ [EN]: 'Words' })
       expect(await target.saved(keys.words)).toEqual({ [EN]: 'Words', [DA]: 'Ord' })
       expect((await target.live(own)) === undefined).toBe(prune)
-
-      expect(await target.live(keys.soon)).toBeUndefined()
-      expect((await target.docs().schedules(keys.soon)).map((e) => e.date)).toEqual([publishTime])
-      await target.h.server.jobs.runScheduledPublishing(new Date(publishTime.getTime() + 1000))
-      expect(await target.live(keys.soon)).toEqual({ all: 'Soon' })
     }, 90_000)
 
   test('a file of drafts carries what is live beside them, and never puts a draft live', async () => {
@@ -356,22 +351,36 @@ describe(`a change from another site (${dialectUnderTest}, story 793)`, () => {
     expect(await target.live(news)).toBeUndefined()
   }, 90_000)
 
-  test('a new page with a time to come goes live here at it, the site it came from stopped', async () => {
+  test('a time a change of 0.117.0 carries is left out and said, to come or passed (story 1122)', async () => {
     const source = await site()
     const ws = await source.opened('Launch')
     const launch = await source.page('Launch', [], ws)
-    const publishTime = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
-    await timeHeldInWorkspace(source.h.server.db, ws, launch, publishTime)
     await source.merge(ws)
-    const bytes = await source.change()
-    open.splice(open.indexOf(source.h), 1)
-    await source.h.db.close()
-
+    const json = untar(await source.change()).get('change.json')
+    const carried = JSON.parse(new TextDecoder().decode(json)) as ChangeBundle
+    const page = carried.pages.find((p) => p.key === launch)
+    expect(page?.after && 'schedule' in page.after).toBe(false)
+    if (page?.after)
+      page.after.schedule = [
+        {
+          culture: null,
+          publishTime: '2020-03-01T09:00:00.000Z',
+          unpublishTime: '2031-03-01T09:00:00.000Z',
+        },
+      ]
     const target = await site()
-    const staged = await target.put(`${CHANGES}?stage=true`, bytes)
+    const staged = await target.put(
+      `${CHANGES}?stage=true`,
+      new Uint8Array(packChange(carried, new Map())) as Bytes,
+    )
+    expect(said(staged)).toContain(
+      '“Launch” was to go live on 2020-03-01 09:00 UTC. That has passed, so the time was left out.',
+    )
+    expect(said(staged)).toContain(
+      '“Launch” was to come down on 2031-03-01 09:00 UTC. Schedule this change to keep that time.',
+    )
     await target.merge(staged.workspace)
-    expect(await target.live(launch)).toBeUndefined()
-    await target.h.server.jobs.runScheduledPublishing(new Date(publishTime.getTime() + 1000))
     expect(await target.live(launch)).toEqual({ all: 'Launch' })
+    expect(await timesLeft(target.h.server.db)).toBe(0)
   }, 90_000)
 })

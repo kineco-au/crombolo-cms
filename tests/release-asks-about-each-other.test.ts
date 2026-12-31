@@ -3,10 +3,9 @@
  * till its time, and publishes blocks changed in different languages of one field together.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { ContentTypeRepository, DocumentRepository, LanguageRepository } from '@crombolo/data'
+import { ContentTypeRepository, LanguageRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
-import { timeHeldInWorkspace } from './support/page-times.ts'
 import { make, releaseCall, show } from './support/releases.ts'
 import { BULLETIN, bulletinInput, DE, EN, quote } from './support/two-languages.ts'
 import { closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -46,18 +45,31 @@ const send = async (s: Site, method: string, path: string, body: unknown, worksp
 /** What publishing it now asks and says, changing nothing. */
 const tried = (s: Site, key: string, accept: string[] = []) =>
   publish(s, key, { rehearse: true, accept })
-const timesOf = async (s: Site, page: string) =>
-  (await new DocumentRepository(s.db).scheduleEntries(page)).length
 
-/** Two workspaces with a time each for one page. */
-async function twoTimes(s: Site) {
-  const memo = await s.page('note', 'Memo')
-  const [spring, sale] = [await s.workspace('Spring', []), await s.workspace('Sale', [])]
-  await timeHeldInWorkspace(s.db, spring, memo, inHours(50), null, 'unpublish')
-  await timeHeldInWorkspace(s.db, sale, memo, inHours(60), null, 'unpublish')
-  const { key } = await make(s, s.people.editor, 'Launch', [spring, sale])
-  return { memo, spring, sale, key }
+/** Someone's page, made in `spring` below one that `sale` deletes. */
+async function deletedAbove(s: Site, spring: string, sale: string) {
+  const home = await s.page('note', 'Home')
+  const type = (await new ContentTypeRepository(s.db).byAlias('note'))?.key
+  await s.ok(
+    await s.call(
+      s.people.editor,
+      'POST',
+      `${V1}/document`,
+      {
+        documentType: { id: type },
+        parent: { id: home },
+        template: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Below' }],
+      },
+      spring,
+    ),
+    201,
+  )
+  await send(s, 'DELETE', `/document/${home}`, undefined, sale)
 }
+
+const NESTED = { files: { 'components/content-types/note.type.ts': NESTING } }
 
 const order = (s: Site, pages: string[], workspace?: string) =>
   send(
@@ -69,49 +81,41 @@ const order = (s: Site, pages: string[], workspace?: string) =>
   )
 
 describe(`what the workspaces of a release do to each other (${dialectUnderTest}, story 1027)`, () => {
-  test('two times for one page are in its list to accept, naming both, and accepted there', async () => {
-    const s = await site()
-    const { memo, sale, key } = await twoTimes(s)
+  test('a page made below one another deletes is in its list to accept, and holds at its time', async () => {
+    const s = await site(NESTED)
+    const [spring, sale] = [await s.workspace('Spring', []), await s.workspace('Sale', [])]
+    await deletedAbove(s, spring, sale)
+    const { key } = await make(s, s.people.editor, 'Launch', [spring, sale])
     const { status, body } = await tried(s, key)
     expect(status, JSON.stringify(body)).toBe(409)
-    expect(body.blockers).toHaveLength(1)
-    expect(body.toAccept).toMatchObject([
-      { id: 'schedule-changed', accept: 'schedule-changed', workspace: sale },
-    ])
-    const title = body.toAccept?.[0]?.title ?? ''
-    for (const name of ['Sale', 'Spring', 'Memo']) expect(title).toContain(name)
+    const plans = await Promise.all(
+      [spring, sale].map((one) => s.people.editor.json<Answer>(`${WORKSPACES}/${one}/publish`)),
+    )
+    const own = plans.flatMap((p) => p.toAccept ?? []).map((l) => l.accept)
+    const more = body.toAccept ?? []
+    expect(own).toHaveLength(1)
+    expect(more).toMatchObject([{ workspace: sale }])
+    for (const name of ['Sale', 'Spring', 'Home']) expect(more[0]?.title).toContain(name)
 
-    // Agreed to, it goes; not agreed to, nothing does.
-    expect((await publish(s, key, {})).status).toBe(409)
-    expect(await timesOf(s, memo)).toBe(0)
-    expect((await tried(s, key, ['schedule-changed'])).status).toBe(200)
-    const done = await publish(s, key, { accept: ['schedule-changed'] })
-    expect(done.status, JSON.stringify(done.body)).toBe(200)
-    expect(await timesOf(s, memo)).toBe(1)
-  })
-
-  test('agreed to as it is scheduled, it holds at its time', async () => {
-    const s = await site()
-    const { memo, key } = await twoTimes(s)
+    // What it asks by itself is not what comes of the others; both agreed to, it is scheduled.
+    expect((await tried(s, key, own)).status).toBe(409)
     const at = inHours(3)
-    const refused = await publish(s, key, { at: at.toISOString() })
-    expect(refused.status).toBe(409)
-    expect(refused.body.toAccept?.map((l) => l.id)).toEqual(['schedule-changed'])
-    const set = await publish(s, key, { at: at.toISOString(), accept: ['schedule-changed'] })
+    const accept = [...own, ...more.map((l) => l.accept)]
+    expect((await publish(s, key, { at: at.toISOString(), accept: own })).status).toBe(409)
+    const set = await publish(s, key, { at: at.toISOString(), accept })
     expect(set.status, JSON.stringify(set.body)).toBe(200)
     const ran = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
     expect(ran.published).toEqual([key])
     expect(await show(s, s.people.editor, key)).toMatchObject({ state: 'published' })
-    expect(await timesOf(s, memo)).toBe(1)
   })
 
   test('so it does for workspaces approved before', async () => {
-    const s = await site()
+    const s = await site(NESTED)
     const terms = await s.page('policy', 'Terms')
+    const privacy = await s.page('policy', 'Privacy')
     const spring = await s.workspace('Spring', [[terms, 'Terms new']])
-    const sale = await s.workspace('Sale', [])
-    await timeHeldInWorkspace(s.db, spring, terms, inHours(50), null, 'unpublish')
-    await timeHeldInWorkspace(s.db, sale, terms, inHours(60), null, 'unpublish')
+    const sale = await s.workspace('Sale', [[privacy, 'Privacy new']])
+    await deletedAbove(s, spring, sale)
     // In the release first, so that neither is published by its approval.
     const { key } = await make(s, s.people.editor, 'Launch', [spring, sale])
     for (const each of [spring, sale]) {
@@ -119,42 +123,10 @@ describe(`what the workspaces of a release do to each other (${dialectUnderTest}
       await s.approve(s.people.legal, each)
     }
     const at = inHours(3)
-    const set = await publish(s, key, { at: at.toISOString(), accept: ['schedule-changed'] })
+    const set = await publish(s, key, { at: at.toISOString(), accept: ['page-deleted'] })
     expect(set.status, JSON.stringify(set.body)).toBe(200)
     const ran = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
     expect(ran.published).toEqual([key])
-  })
-
-  test('all of it is asked at once, what each asks by itself and what comes of the others', async () => {
-    const s = await site({ files: { 'components/content-types/note.type.ts': NESTING } })
-    const { memo, spring, sale, key } = await twoTimes(s)
-    const home = await s.page('note', 'Home')
-    const type = (await new ContentTypeRepository(s.db).byAlias('note'))?.key
-    await s.ok(
-      await s.call(
-        ...([s.people.editor, 'POST', `${V1}/document`] as const),
-        {
-          ...{ documentType: { id: type }, parent: { id: home }, template: null, values: [] },
-          variants: [{ culture: null, segment: null, name: 'Below' }],
-        },
-        spring,
-      ),
-      201,
-    )
-    await send(s, 'DELETE', `/document/${home}`, undefined, sale)
-    const { status, body } = await tried(s, key)
-    expect(status).toBe(409)
-    const plans = await Promise.all(
-      [spring, sale].map((one) => s.people.editor.json<Answer>(`${WORKSPACES}/${one}/publish`)),
-    )
-    const own = plans.flatMap((p) => p.toAccept ?? []).map((l) => l.accept)
-    const more = (body.toAccept ?? []).map((l) => l.accept)
-    expect(own).toHaveLength(1)
-    expect(more).toHaveLength(2)
-    expect((await tried(s, key, own)).status).toBe(409)
-    const whole = await publish(s, key, { accept: [...own, ...more] })
-    expect(whole.status, JSON.stringify([own, more, whole.body])).toBe(200)
-    expect(await timesOf(s, memo)).toBe(1)
   })
 
   test('blocks changed in different languages of one field are published together', async () => {

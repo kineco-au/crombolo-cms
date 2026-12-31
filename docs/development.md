@@ -501,7 +501,7 @@ What the commands that make, change and publish content do is in `packages/serve
 | --- | --- |
 | `content.ts` | `content new`, `update` |
 | `tree.ts` | `content move`, `copy`, `sort`, `delete`; `media move`, `delete` |
-| `publish.ts` | `content publish`, `unpublish`, `unschedule`, `bring-back` |
+| `publish.ts` | `content publish`, `unpublish`, `bring-back` |
 | `library-items.ts` | the same, on a Library item |
 | `blocks.ts`, `menus.ts`, `blueprints.ts` | `content block`, `content menu`, `content blueprint` |
 | `dictionary.ts` | `dictionary` |

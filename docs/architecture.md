@@ -64,18 +64,18 @@ which is what makes the packages consumable outside this repo.
 
 ## Content writes
 
-Every change to a page — create, save, publish, unpublish, schedule, publish a
+Every change to a page — create, save, publish, unpublish, publish a
 branch, trash, delete, empty the bin, restore, move, copy, sort, roll back,
 domains and public access — is a method on `DocumentOperations`
 (`packages/content/src/operations.ts`, story 170). The backoffice handlers, the
-command line, scheduled publishing, approvals and a site's own code all call it, so
+command line, approvals and a site's own code all call it, so
 the rules do not depend on what started the change.
 
 - **An actor is passed to every operation.** A `user` is checked against their
   permissions, start nodes, languages and property writes, and gated by
   approvals. An `operator` (the command line) is not checked — they hold the
   database — but approvals still apply unless they say `skipApproval`, which is
-  recorded. `system` (the schedule, an approved request, a form) acts on what
+  recorded. `system` (an approved request, a form) acts on what
   was already decided: no checks, no gate.
 - **One change is one transaction.** `DocumentRepository.atomically` takes the
   tree lock and a transaction; create-and-publish, save-and-publish,
@@ -294,7 +294,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and
     key set 10s, each schema store call 30s.
 - **Background jobs** (`core/jobs`): interval scheduler for version cleanup,
-  scheduled publishing, temporary-file cleanup, log scrubbing, keep-alive.
+  publishing scheduled changes, temporary-file cleanup, log scrubbing, keep-alive.
 - **Problem details**: RFC 7807 responses and the `Umb-Notifications` header
   convention the backoffice reads for toast messages.
 

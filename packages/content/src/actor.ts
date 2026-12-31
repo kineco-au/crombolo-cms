@@ -118,7 +118,7 @@ export type Actor =
       origin: ActorOrigin
     }
   /**
-   * The site acting on what was already decided — a schedule, an approved
+   * The site acting on what was already decided — an approved
    * request: no permission checks and no approval gate.
    */
   | {
@@ -129,8 +129,6 @@ export type Actor =
       user?: { id: string; name: string }
       /** Said with what it did, in notifications and the audit: `approved through "Legal"`. */
       note?: string
-      /** Story 414: the change whose schedule it carries out. */
-      change?: { key: string; name: string | null }
       /** Story 413: the approval it carries out: the editor who asked, and the workflow. */
       approval?: { editorKey: string; workflow: string }
     }
@@ -197,7 +195,6 @@ export const systemActor = (
     source?: ActorOrigin['source']
     user?: { id: string; name: string }
     note?: string
-    change?: { key: string; name: string | null }
     approval?: { editorKey: string; workflow: string }
   } = {},
 ): Actor => ({
@@ -206,7 +203,6 @@ export const systemActor = (
   origin: { source: options.source ?? 'job' },
   user: options.user,
   note: options.note,
-  ...(options.change ? { change: options.change } : {}),
   ...(options.approval ? { approval: options.approval } : {}),
 })
 

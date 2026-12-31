@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { DocumentPermissions } from '@crombolo/core'
 import {
-  DocumentRepository,
   pauseWrites,
   readWorkflows,
   resumeWrites,
@@ -106,21 +105,9 @@ describe(`what was agreed to is what is published (${dialectUnderTest}, story 97
   })
 
   describe('an item marked is to be looked at again', () => {
-    /** A time of its own, as a change staged from another site brings one. */
-    const timed = async (s: Site, workspace: string, page: string, hours: number) => {
-      const id = (await new WorkspaceRepository(s.db).byKey(workspace))?.id as number
-      await new DocumentRepository(s.db).inWorkspace(id).setSchedule(page, [
-        {
-          culture: null,
-          publishTime: new Date(Date.UTC(2031, 0, 1) + hours * 3_600_000),
-          unpublishTime: null,
-        },
-      ])
-    }
     const marked = async (s: Site, change: (key: string, page: string) => Promise<unknown>) => {
       const terms = await s.page('policy', 'Terms')
       const key = await s.workspace('Legal terms', [[terms, 'Terms new']])
-      await timed(s, key, terms, 24)
       await s.send(key)
       await s.ok(
         await s.remote(s.people.legal, 'POST', `approvals/workspaces/${key}/mark`, {
@@ -137,9 +124,11 @@ describe(`what was agreed to is what is published (${dialectUnderTest}, story 97
       return review.items.find((i) => i.key === terms)?.mark
     }
 
-    test('once its times change', async () => {
+    test('once it is changed', async () => {
       const s = await site()
-      const mark = await marked(s, (workspace, page) => timed(s, workspace, page, 48))
+      const mark = await marked(s, async (workspace, page) =>
+        s.ok(await s.edit(page, 'Terms again', workspace)),
+      )
       expect(mark).toMatchObject({ changedSince: true })
     })
 

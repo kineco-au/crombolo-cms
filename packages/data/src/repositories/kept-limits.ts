@@ -46,8 +46,6 @@ export interface KeptLimits {
     creator: string | null
   }
   domains?: KeptDomain[]
-  /** It was to be published or taken down by itself, which no undo puts back. */
-  scheduled?: true
 }
 
 export const mediaRuleOf = (entry: MediaAccessEntry): KeptMediaRule => ({
@@ -96,7 +94,6 @@ export async function keptLimits(
       for (const [id, rule] of await new PublicAccessRepository(db).rulesOfNodes(ids))
         rules.set(id, rule)
     const domains = await new DomainRepository(db).keptOf(pages.map(({ id }) => id))
-    const scheduled = await scheduledAmong(db, pages)
     for (const node of pages) {
       const own = domains.get(node.id)
       out.set(normaliseUuid(node.key), {
@@ -105,7 +102,6 @@ export async function keptLimits(
           above: nearest(node, rules, beyond?.access?.above),
         },
         ...(own ? { domains: own } : {}),
-        ...(scheduled.has(node.id) ? { scheduled: true } : {}),
       })
     }
   }
@@ -128,19 +124,6 @@ export async function keptLimits(
       })
     }
   }
-  return out
-}
-
-async function scheduledAmong(db: Db, nodes: readonly NodeRow[]): Promise<Set<number>> {
-  const out = new Set<number>()
-  for (const ids of inChunks(new Set(nodes.map(({ id }) => id))))
-    for (const row of await db.q
-      .selectFrom('content_schedule')
-      .select('node_id')
-      .where('node_id', 'in', ids)
-      .where('workspace_id', 'is', null)
-      .execute())
-      out.add(Number(row.node_id))
   return out
 }
 

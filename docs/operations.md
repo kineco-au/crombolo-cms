@@ -137,7 +137,7 @@ container count, it is the server's resident memory and that of the processes it
 activity, notifications, uploads and kept analytics figures) and translation services' jobs.
 
 **What never waits:** published pages, which are served from a cache that is kept, and edits.
-Neither do scheduled publishing, approvals, webhooks and events, the site's and its
+Neither do scheduled changes, approvals, webhooks and events, the site's and its
 extensions' own jobs, or an import, install, backup or export somebody asks for.
 
 **A type check** by a site in development starts only with 700 MB of the limit free (story `1058`,
@@ -1359,7 +1359,7 @@ and `update` with `--culture` change that language and leave the others as they 
   language is refused. A value every language shares is refused
   where their groups leave those alone, and another language's words in a shared block always.
 - **A mandatory language** not yet published has to be published first, as in the back office.
-- **`content publish`, `unpublish`, `unschedule` and `bring-back`** without `--culture` act on every
+- **`content publish`, `unpublish` and `bring-back`** without `--culture` act on every
   language too, so someone limited to some has to name one (story 887).
 - **`content rollback`** is refused where it would change a field you may not, naming it, `--dry-run` too. The rest goes back alone (story 991).
 
@@ -1383,8 +1383,8 @@ and isn't counted by `content find`. With nobody signed in, the command line in 
 - Someone with the site's folder can read its database anyway: this is one answer everywhere, not a barrier.
 
 **Changing a hosted site's content** (story 831): every command that makes, changes, publishes or
-removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`,
-`unschedule` and `bring-back`, those above, blocks, menus, blueprints, `content check`, the
+removes content takes `--profile` and `--env`: `content new`, `update`, `publish`, `unpublish`
+and `bring-back`, those above, blocks, menus, blueprints, `content check`, the
 `dictionary` commands and `recycle-bin empty`. `--workspace` names a workspace there. Each does what
 it does in a site's own folder, and says the same.
 
@@ -2298,7 +2298,7 @@ any data:
   from `@crombolo/server/worker` in a host process. A worker never migrates or
   seeds, and refuses a database with migrations pending, as a `web` node does:
   `crombolo upgrade` runs them, once. It needs Postgres.
-- **What it runs.** Scheduled publishing, the event outbox, webhooks, form
+- **What it runs.** Publishing scheduled changes, the event outbox, webhooks, form
   workflows, notifications, search indexing, the hourly upkeep, and the site's
   and its bundles' own jobs and schedules (story 187). It builds the published
   cache only when a job asks for it, and renders e-mails through the site's
@@ -2398,10 +2398,8 @@ contract (a framework contract, or `types purge`) is ledgered as one, and a
 A node that is behind keeps the pages it has rather than rebuilding them on the
 newer schema's say-so (story 636).
 
-**Scheduled times and jobs meanwhile** (story `962`). While editing is paused, and on a server behind the database, no time to publish or unpublish a page or Library
-item is acted on. Each is kept and tried again every minute, so it is done within a minute of editing resuming, or by a server that is current. So is one whose page is
-busy, or that fails for a reason of the server's own, which is an error in the log; the rest of that minute's are done. The time goes in the transaction that publishes
-or unpublishes, so a server that stops leaves the time or the thing done. One refused for good, such as a page that can't be published as it is, is given up. A server
+**Scheduled times and jobs meanwhile** (story `962`). While editing is paused, and on a server behind the database, no scheduled change is
+published. Each is kept and tried again every minute, so it is done within a minute of editing resuming, or by a server that is current. A server
 behind the database, whatever its role, takes none of the site's, its bundles' or Crombolo's own background jobs either. It still sends e-mails and webhooks.
 
 ### Types published on one of several servers

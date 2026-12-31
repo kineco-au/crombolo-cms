@@ -37,7 +37,7 @@ async function undo(id: string, where: Where = 'Main') {
   }
   if (done.undoWorkspace) await s.publishing(done.undoWorkspace.key)
 }
-const documents = () => new DocumentRepository(s.db)
+const _documents = () => new DocumentRepository(s.db)
 const refused = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
 /** It is refused, naming the item. */
 async function inTheWay(id: string, name: string) {
@@ -167,21 +167,6 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
       )
     })
     await published((here) => s.change('document', page.key, name, here))
-    await inTheWay(first, name)
-  })
-
-  test('only the text was put back in a workspace, not a time: the one before is refused', async () => {
-    aboutMain('1122')
-    const { key } = await made('document')
-    const name = s.fresh('Second')
-    const first = await published((here) => s.change('document', key, name, here))
-    const unpublishTime = new Date(Date.now() + 86_400_000).toISOString()
-    await published((here) => s.change('document', key, s.fresh('Third'), here))
-    const publishSchedules = [{ culture: null, schedule: { publishTime: null, unpublishTime } }]
-    await s.ok('PUT', `/document/${key}/publish`, { publishSchedules })
-    await published((here) => s.change('document', key, name, here))
-    const [times] = await documents().scheduleEntries(key)
-    expect(times?.unpublishTime).not.toBeNull()
     await inTheWay(first, name)
   })
 

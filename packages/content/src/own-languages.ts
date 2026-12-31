@@ -26,24 +26,17 @@ export type LanguageAct = 'publish' | 'unpublish'
 /** What an act says of languages: those it names, or `every` where one part of it names none. */
 export interface LanguagesAsked {
   named: readonly string[] | 'every'
-  /** Those it takes down now, and later. */
+  /** Those it takes down. */
   down: readonly string[]
-  downLater: readonly string[]
 }
 
-export function languagesAsked(
+export const languagesAsked = (
   act: LanguageAct,
   cultures: readonly string[] | null,
-  schedules: ReadonlyArray<{ culture: string | null; unpublishTime: Date | null }> = [],
-): LanguagesAsked {
-  const named = [...(cultures ?? []), ...schedules.flatMap((s) => s.culture || [])]
-  const every = named.length === 0 || schedules.some((s) => !s.culture)
-  return {
-    named: every ? 'every' : named,
-    down: act === 'unpublish' ? (cultures ?? []) : [],
-    downLater: schedules.flatMap((s) => (s.unpublishTime && s.culture) || []),
-  }
-}
+): LanguagesAsked => ({
+  named: cultures && cultures.length > 0 ? cultures : 'every',
+  down: act === 'unpublish' ? (cultures ?? []) : [],
+})
 
 /** Why an act on an item is refused: for a language it names, or in words. */
 export interface LanguageRefusal {
@@ -59,7 +52,7 @@ export interface LanguageRefusal {
 export function languageRefusal(
   principal: ContentPrincipal,
   item: ItemLanguages & { name: string },
-  { named, down, downLater }: LanguagesAsked,
+  { named, down }: LanguagesAsked,
 ): LanguageRefusal | undefined {
   if (named === 'every') {
     if (mayUseCultures(principal, item.has)) return undefined
@@ -73,11 +66,9 @@ export function languageRefusal(
   }
   if (!mayUseCultures(principal, named)) return {}
   const required = new Set(item.mandatory.map((iso) => iso.toLowerCase()))
-  const takesAll = (cultures: readonly string[], all: readonly string[]) =>
-    mayUseCultures(principal, all)
-      ? undefined
-      : cultures.find((iso) => required.has(iso.toLowerCase()))
-  const whole = takesAll(down, item.live) ?? takesAll(downLater, item.has)
+  const whole = mayUseCultures(principal, item.live)
+    ? undefined
+    : down.find((iso) => required.has(iso.toLowerCase()))
   return whole
     ? {
         reason: `Taking "${item.name}" down in ${whole} takes down every language, and you do not work in all of them.`,

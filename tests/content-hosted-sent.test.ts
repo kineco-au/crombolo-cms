@@ -41,7 +41,6 @@ const CHANGES: string[][] = [
   ['content', 'publish', '/Home'],
   ['content', 'publish', '/Home', '--dry-run'],
   ['content', 'unpublish', '/Home'],
-  ['content', 'unschedule', '/Home'],
   ['content', 'bring-back', '/Home', '--workspace', 'W'],
   ['content', 'block', 'add', ...block, '--type', 'highlight'],
   ['content', 'block', 'move', ...block, 'one', '--first'],

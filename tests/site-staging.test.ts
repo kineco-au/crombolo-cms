@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  DocumentRepository,
   PublicAccessRepository,
   UserGroupRepository,
   WorkspaceRepository,
@@ -285,16 +284,13 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(said.body.pages).toContainEqual({ key: gone, name: 'Gone', action: 'delete' })
   }, 60_000)
 
-  test('carries who may see a page and when it comes down, set and taken away (story 604)', async () => {
+  test('carries who may see a page, set and taken away (story 604)', async () => {
     const s = await site()
     const home = await s.page('Home', 'Welcome')
     const login = await s.page('Login', 'Sign in')
     const access = new PublicAccessRepository(s.h.server.db)
-    const docs = new DocumentRepository(s.h.server.db)
     const rule = { loginNode: login, errorNode: login, memberGroups: ['Gold'], memberUserNames: [] }
-    const down = new Date('2031-05-01T09:00:00Z')
     await access.put(home, rule)
-    await docs.setSchedule(home, [{ culture: null, publishTime: null, unpublishTime: down }])
     await s.edit(login, { name: 'Members' })
     const closed = await s.checkout()
     const same = await s.stage(closed, 'source=ci&into=CI&base=now&check=true')
@@ -302,20 +298,17 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(same.body.leftOut).toContain('earlier addresses of "Members"')
 
     await access.put(home, null)
-    await docs.setSchedule(home, [{ culture: null, publishTime: null, unpublishTime: null }])
     const open = await s.checkout()
     const staged = await s.stage(closed, 'source=ci&into=CI&base=now')
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
     await s.merge(staged.body.workspace as string)
     expect(await access.ruleOf(home)).toEqual(rule)
-    expect((await docs.schedules(home)).map((e) => [e.action, e.date])).toEqual([['Expire', down]])
 
-    // The source's next one has neither: both are taken away here too.
+    // The source's next one has none: it is taken away here too.
     const next = await s.stage(open, 'source=ci&into=CI')
     expect(next.status, JSON.stringify(next.body)).toBe(200)
     await s.merge(next.body.workspace as string)
     expect(await access.ruleOf(home)).toBeNull()
-    expect(await docs.schedules(home)).toEqual([])
   }, 60_000)
 
   test('a checkout with no database is staged as its files: a definition changed, no page touched', async () => {

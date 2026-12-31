@@ -593,6 +593,11 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
             ? html`<ul>${outcome.publishFailures.map((f) => html`<li>${f.name} was not published: ${f.reason}</li>`)}</ul>`
             : nothing
         }
+        ${
+          outcome.timesLeft?.length
+            ? html`<ul>${outcome.timesLeft.map((says) => html`<li>${says}</li>`)}</ul>`
+            : nothing
+        }
       </p>`
     }
     if (outcome.needsBackup)

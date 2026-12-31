@@ -21,7 +21,6 @@ const PUBLISHING: ReadonlyArray<readonly [string, (page: string) => Record<strin
   ['publish', (page) => ({ page })],
   ['publish', (page) => ({ page, below: true })],
   ['publish', (page) => ({ pages: [page] })],
-  ['schedule', (page) => ({ page, publishAt: '2999-01-01T00:00:00.000Z' })],
   ['unpublish', (page) => ({ page })],
   ['save-draft', (page) => ({ page, values: { values: [], variants: [] } })],
   ['save-draft', (page) => ({ page, values: { values: [], variants: [] }, into: { key: ':key' } })],

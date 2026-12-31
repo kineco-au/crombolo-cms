@@ -58,7 +58,6 @@ export function languageDeletion({ name, inUse, use, heldBy }) {
     ),
     ...count('Dictionary words', use.words),
     ...count('Host names', use.hostNames),
-    ...count('Scheduled publishes', use.schedules),
     ...count('User groups', use.groups.length - use.leftWithout.length),
   ]
   return {

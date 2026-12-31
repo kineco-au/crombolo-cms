@@ -12,7 +12,6 @@ import {
   PublicAccessRepository,
   UserGroupRepository,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import { EN } from './support/language-site.ts'
@@ -439,8 +438,7 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     expect(await s.read<unknown>(`/document/${top.key}/domains`)).toMatchObject({ domains: [] })
   })
 
-  test('hostnames are back, but for one another page has now; a schedule is not, and is said', async () => {
-    aboutMain('1122')
+  test('hostnames are back, but for one another page has now', async () => {
     const top = await page('Top')
     const below = await page('Below', top.key)
     const hosts = [1, 2, 3].map(() => `${s.fresh('site').replace(' ', '')}.example.com`)
@@ -449,17 +447,13 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
       s.ok('PUT', `/document/${key}/domains`, { defaultIsoCode, domains: names.map(host) })
     await put(top.key, [hosts[0], hosts[1]], EN)
     await put(below.key, [hosts[2]], null)
-    const unpublishTime = new Date(Date.now() + 86_400_000).toISOString()
-    await s.ok('PUT', `/document/${below.key}/publish`, {
-      publishSchedules: [{ culture: null, schedule: { unpublishTime } }],
-    })
     const change = await deleted(top.key)
     const other = await page('Other')
     await put(other.key, [hosts[1]], null)
     const taken = `Hostnames another page has now, so not put back: "${hosts[1]}".`
     const said = await preview(change)
     expect(said.left).toEqual([taken])
-    expect(said.notBack).toEqual([{ name: below.name, what: 'schedule' }])
+    expect(said.notBack).toEqual([])
     const held = await preview(change, 'in a workspace')
     expect(held.left).toEqual([
       `A workspace holds no hostnames, so these are not put back: "${hosts[0]}", "${hosts[1]}" and "${hosts[2]}".`,
@@ -473,11 +467,6 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
     expect(await s.read(`/document/${below.key}/domains`)).toMatchObject({
       domains: [host(hosts[2])],
     })
-    expect(
-      await new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState }).schedules(
-        below.key,
-      ),
-    ).toEqual([])
   })
 
   test('no answer about the change names who may see it', async () => {

@@ -47,17 +47,37 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 
 ## Acceptance criteria
 
-- [ ] No page has a time: the fields are gone from the back office in Main and in a workspace, the API refuses them saying where a time is set now, and the job that kept them is gone.
-- [ ] `crombolo content unschedule` is gone, and says to use `crombolo workspace unschedule`.
-- [ ] The upgrade makes, for each time waiting on a page or a Library item, a change with no workspace (`1148`) scheduled for that time, named after it, once however often it is stopped and run again.
-- [ ] A time to publish takes the page's draft with it. A time to unpublish takes the page down. A page with both gets one change with a time to unpublish (`1117`), or, where it is live already, a second change that takes it down.
-- [ ] Each is scheduled by whoever set the time where that is recorded, and otherwise by whoever saved the page last. Where that person may no longer publish, the change says so on its page and can be taken over (`1116`, `1149`).
-- [ ] A time already past when the upgrade runs is kept to the rule of a scheduled workspace: up to an hour late it is published, later it is not and says so.
-- [ ] A time set on a page in a workspace is taken off, once, and the workspace's owner is told the page and the time. The page doesn't go live by it. `crombolo upgrade check` lists each, with its workspace, before the upgrade, and the release notes say so.
-- [ ] Each person who had times is told once, with their drafts (`1121`).
-- [ ] `crombolo upgrade check` says how many times become scheduled changes.
-- [ ] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both.
-- [ ] No operation added: setting and clearing a page's time are taken out of the pairs and sequences of `938`, with the kept sequences that used them.
-- [ ] Release notes, heading *Upgrading*: where a page's times went, and that a site passing changes to another sees a scheduled page go live there once the change is carried over, not at the same minute. `bun run generate`.
-- [ ] A time still to come, in a file or in a change from a site on 0.117.0, is left out, and the report names its page and the time, from the back office and the command line.
-- [ ] A time in an imported file is never acted on because it has passed: today an import without `--publish` writes a passed *publish at* as it is and the scheduler publishes the page at its next look, and a passed *unpublish at* takes a live page down (found by a review, 2026-12-30; `takeTimes`, `packages/transfer/src/import.ts`). The import says which times it left out.
+- [x] No page has a time: the fields are gone from the back office in Main and in a workspace, the API refuses them saying where a time is set now, and the job that kept them is gone. *Seen in:* The requests with a `schedule` answer 409 (`tests/publishing.test.ts`, `content-editing`, `elements`, `workspace-go-live`), `scheduledPublishDate` is always null, and `runScheduledPublishing` is deleted.
+- [x] `crombolo content unschedule` is gone, and says to use `crombolo workspace unschedule`. *Seen in:* `tests/content-pages.test.ts`, and through a remote in `tests/remote-content.test.ts`.
+- [x] The upgrade makes, for each time waiting on a page or a Library item, a change with no workspace (`1148`) scheduled for that time, named after it, once however often it is stopped and run again. *Seen in:* `tests/times-settled.test.ts`: each kind, a Library item, languages apart, and *is moved once however often it is stopped and run again*.
+- [x] A time to publish takes the page's draft with it. A time to unpublish takes the page down. A page with both gets one change with a time to unpublish (`1117`), or, where it is live already, a second change that takes it down. *Seen in:* `tests/times-settled.test.ts`.
+- [x] Each is scheduled by whoever set the time where that is recorded, and otherwise by whoever saved the page last. Where that person may no longer publish, the change says so on its page and can be taken over (`1116`, `1149`). *Seen in:* `tests/times-settled.test.ts`: set by the last who saved it, and by someone who has left, taken over by an administrator.
+- [x] A time already past when the upgrade runs is kept to the rule of a scheduled workspace: up to an hour late it is published, later it is not and says so. *Seen in:* `tests/times-settled.test.ts`: *up to an hour ago is published late, and one before that is not and says so*.
+- [x] A time set on a page in a workspace is taken off, once, and the workspace's owner is told the page and the time. The page doesn't go live by it. `crombolo upgrade check` lists each, with its workspace, before the upgrade, and the release notes say so. *Seen in:* `tests/times-settled.test.ts`: *is taken off once, its owner told, and nothing goes live by it*. `tests/main-settled-cli.test.ts` has what `upgrade check` lists, and the release notes say so.
+- [x] Each person who had times is told once, with their drafts (`1121`). *Seen in:* `tests/times-settled.test.ts`, *is told of once, with the drafts*, and `tests/browser/drafts-moved.browser.ts`.
+- [x] `crombolo upgrade check` says how many times become scheduled changes. *Seen in:* `tests/main-settled-cli.test.ts`: `upgrade check` and `upgrade --plan`, in `drafts.scheduled`.
+- [x] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both. *Seen in:* `leaveTimes` and `timesMoved` (`scripts/lived-in-site.ts`, `scripts/release-lived-in.ts`). Written and type-checked. The trial itself is run at the end of the release.
+- [x] No operation added: setting and clearing a page's time are taken out of the pairs and sequences of `938`, with the kept sequences that used them. *Seen in:* `time` is out of `operation-mixed.ts`, with the kept sequences that used it.
+- [x] Release notes, heading *Upgrading*: where a page's times went, and that a site passing changes to another sees a scheduled page go live there once the change is carried over, not at the same minute. `bun run generate`. *Seen in:* `docs/release-notes.md`.
+- [x] A time still to come, in a file or in a change from a site on 0.117.0, is left out, and the report names its page and the time, from the back office and the command line. *Seen in:* `tests/workspace-from-another-site.test.ts` for a change, `tests/content-import.test.ts` for a file. The back office shows it where the import's answer is shown.
+- [x] A time in an imported file is never acted on because it has passed: today an import without `--publish` writes a passed *publish at* as it is and the scheduler publishes the page at its next look, and a passed *unpublish at* takes a live page down (found by a review, 2026-12-30; `takeTimes`, `packages/transfer/src/import.ts`). The import says which times it left out. *Seen in:* `tests/content-import.test.ts`, passed and to come, and `timesLeft` in the answer.
+
+## Implementation
+
+- **The upgrade:** `packages/server/src/times-settled.ts`, called by `settleMain` item by item, in the transaction that settles the item's draft. The rows are read and deleted by `packages/data/src/repositories/page-times.ts`. `docs/workspaces.md`, "Times moved at the upgrade".
+- **Told:** the dialog of `1121` lists the scheduled changes too. A time taken off is a notice of the kind `time-removed`, which the Inbox shows with its page and time.
+- **Refused:** *A page has no time of its own. Schedule the workspace.*, from the Management API, the publishing request, the remote protocol and the command line. `schedule()` of `@crombolo/crombolo/publishing` is still there, as a site's code may import it, and is refused.
+- **Left out of a file or a change:** `packages/transfer/src/times-left.ts` has the words, and the import answers `timesLeft`.
+- **No migration.** The two tables stay, empty. `moved_from_main` of `184` holds what a change was made of.
+
+What the plan didn't settle, and was done:
+
+- A time that would do nothing makes no change: one to publish what is live with no draft, or to unpublish what is down.
+- An item in the recycle bin, or one that lacks what it needs to go live, has its time taken off, and whoever set it, or the administrators, are told.
+- An item with a time to unpublish before its time to publish gets two changes.
+- A workspace already approved or scheduled whose page loses its time counts as changed since, and is asked about again.
+- Undoing or reverting an older change puts no time back.
+
+**Left for `1125`:** the guide *Content transfer* and the walkthrough *Go back, and plan ahead*, English and Spanish, still say to schedule a page. `1125` has the maintainer approve those words first. The picture `publish-options.jpg` shows the old menu.
+
+**Left for `1119`,** as `1114` says: `publishing.browser.ts` types in Main and stops there, so its new steps, a time refused, haven't been reached.

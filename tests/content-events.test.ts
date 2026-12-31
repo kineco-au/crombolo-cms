@@ -155,7 +155,6 @@ describe('an open back office told something went live or came down (story 829)'
     const not = [
       { type: 'created', key: 'a' },
       { type: 'saved', key: 'a' },
-      { type: 'scheduled', key: 'a' },
       { type: 'branchPublished', key: 'a', published: [] },
       { type: 'broughtBack', key: 'a', cultures: null },
       { type: 'moved', key: 'a' },

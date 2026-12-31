@@ -600,7 +600,7 @@ describe('content transfer, end to end through the CLI', () => {
     expect((await read('target', offerA as string)).published).toBe(true)
   }, 60_000)
 
-  test('refuses a page it cannot find, and a date it cannot read', async () => {
+  test('refuses a page it cannot find, and a time of its own', async () => {
     const missing = await cli('target', 'content', 'publish', '/Nowhere')
     expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(missing.out).toContain('Nowhere')

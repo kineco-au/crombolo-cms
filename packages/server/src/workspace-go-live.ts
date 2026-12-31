@@ -19,6 +19,7 @@ import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
 import {
   ApprovalNoticeRepository,
   asMainWriter,
+  asTimed,
   ContentBusyError,
   type Db,
   ensureKeyValue,
@@ -363,6 +364,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     workspace: Workspace,
     approval: ScheduledApproval | undefined,
   ): Promise<string | undefined> => {
+    // Story 1122: as the time its page had would have done.
+    if (asTimed(workspace)) return undefined
     const approvedIt = new Set(approval?.approvedBy.map((w) => workflowIdentity(w.workflow)))
     const come = (await options.covering(workspace)).filter(
       (w) => !approvedIt.has(workflowIdentity(w)),
@@ -957,6 +960,12 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const setter = principal.ci ? undefined : await requests.senderOf(principal.id)
       if (!setter) throw new ApprovalRefused(GO_LIVE_SAID.signedIn, 403)
       const approval = await requests.approvalOf(workspace)
+      // Story 1122: with no approval at the time its page had, and at no other.
+      const come =
+        asTimed(workspace) && asked.at.getTime() !== workspace.goLive?.at.getTime()
+          ? await comeToCover({ ...workspace, movedFromMain: undefined }, approval)
+          : undefined
+      if (come) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [`${come}.`])
       const lost = await new WorkspaceFileRepository(db).lostIn(workspace.id)
       if (lost.length > 0)
         throw new RequestRefused(

@@ -14,7 +14,7 @@ import { commitDefinitionEdit, editSpec } from '../../support/type-edit.ts'
 export default class LanguagesRemove extends BaseCommand {
   static override summary = 'remove a language, and what is in it'
   static override description =
-    'One in use is deleted for good with all it holds: its pages, Library items, media and files, dictionary words, host names and schedules, earlier versions and the recycle bin among them. It says how many, and only an administrator may go on, with --accept deleted. Refused while a workspace waiting for approval or scheduled has changes in it, for the default language, and for one another falls back to.'
+    'One in use is deleted for good with all it holds: its pages, Library items, media and files, dictionary words and host names, earlier versions and the recycle bin among them. It says how many, and only an administrator may go on, with --accept deleted. Refused while a workspace waiting for approval or scheduled has changes in it, for the default language, and for one another falls back to.'
   static override examples = [
     '<%= config.bin %> languages remove de-DE --dry-run',
     '<%= config.bin %> languages remove de-DE --accept deleted',

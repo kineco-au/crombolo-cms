@@ -14,7 +14,6 @@ test('stop waits for a run in progress, and starts no more', async () => {
   const jobs = createBackgroundJobs({
     db,
     cache: undefined as never,
-    operations: undefined as never,
     nodeState: { version: '1.0.0', revision: '0' },
     nodeId: 'node',
     versionCleanup: {
@@ -22,7 +21,6 @@ test('stop waits for a run in progress, and starts no more', async () => {
       keepAllVersionsNewerThanDays: 0,
       keepLatestVersionPerDayForDays: 0,
     },
-    scheduledPublishingMs: 3_600_000,
     searchIndexingMs: 3_600_000,
     webhooksMs: 10,
     webhooks: {

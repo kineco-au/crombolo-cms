@@ -57,16 +57,14 @@ actors and sources as the table below. The router leaves them out too
 judged by (`movedFrom` on the entry, `withFrom` in `packages/data/src/repositories/binned-from.ts`). Nobody who reads the log is given it, as they may
 not open what it names: `AuditLog` takes it off, and so does whatever else reads `detail` from the table.
 
-**Times** (story 911): a page or Library item set to go live is a `Publish` entry, as before. Clearing its times,
-or setting only one to come down, publishes nothing and is a `Schedule` entry, with *Schedule cleared* or
-*Unpublishing scheduled* as its detail.
+**Times.** A page's own times went with story 1122. Entries from before are kept: *Schedule cleared* and *Unpublishing scheduled* on a `Schedule` entry, and `The schedule` as who
+published. The change made of each at the upgrade is a `Scheduled` entry, whose detail names the item and the time.
 
 | Actor | `user_name` | `source` | `detail` |
 | --- | --- | --- | --- |
 | a backoffice user | the user | `request` | — |
 | the command line | `CROMBOLO_ACTOR`, else the account that ran it | `cli` | — |
 | an administrator publishing without approval (story 672) | the administrator | as they came | `Without the approval of "<workflow>": <reason>` |
-| scheduled publishing | `The schedule` | `job` | `Scheduled`, with the culture when it is one |
 | an approved request | the approver | `request` | `Approved through "<workflow>"` |
 | a publisher who skipped a workflow in Main (story 671) | the person | `request` or `cli` | `Skipped "<workflow>"` |
 

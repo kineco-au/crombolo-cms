@@ -68,7 +68,6 @@ import {
   putLimits,
   putOwnMediaLimits,
   type RemovedTop,
-  SCHEDULE_PREFIX,
   type ServedLanguage,
   SIBLINGS_PREFIX,
   settleStanding,
@@ -903,16 +902,7 @@ async function openedSince(
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db)
   const rowOf = new Map(rows.map((c) => [normaliseUuid(c.nodeKey), c]))
-  const at = new Date()
-  const timed = new Map(
-    (await new ChangeRepository(db).itemsOf(runId, { pages: true })).flatMap((item) =>
-      item.path.startsWith(SCHEDULE_PREFIX)
-        ? [[normaliseUuid(item.path.slice(SCHEDULE_PREFIX.length)), item.before] as const]
-        : [],
-    ),
-  )
-  const publishes = (times: Times) => ahead(times, at).some((each) => each.publishTime !== null)
-  /** Whether it serves something it doesn't now, or something is to be published by itself. */
+  /** Whether it serves something it doesn't now. */
   const shows = async (key: string): Promise<boolean> => {
     const row = rowOf.get(key) as TransferChange
     const pages = documents.ofKind(row.kind as 'document' | 'media')
@@ -926,10 +916,7 @@ async function openedSince(
         eventId !== null &&
         !now?.served.some((s) => s.languageId === languageId && s.eventId === eventId),
     )
-    if (other) return true
-    const back = JSON.parse(timed.get(key) ?? 'null') as Times | null
-    if (back && publishes(back)) return true
-    return now?.head !== row.beforeEventId && publishes(await pages.scheduleEntries(key))
+    return other
   }
   const { mayOpen } = options
   const findings: Finding[] = []
@@ -960,69 +947,6 @@ async function openedSince(
     })
   }
   return findings
-}
-
-type Times = Array<{
-  culture: string | null
-  publishTime: string | null
-  unpublishTime: string | null
-}>
-
-/** The times still to come, each language's together, those with none left out. Pure. */
-const ahead = (times: Times, now: Date): Times => {
-  const waits = (at: string | null) => (at && new Date(at) > now ? at : null)
-  return times
-    .map(({ culture, publishTime, unpublishTime }) => ({
-      culture,
-      publishTime: waits(publishTime),
-      unpublishTime: waits(unpublishTime),
-    }))
-    .filter((each) => each.publishTime ?? each.unpublishTime)
-    .sort((a, b) => (a.culture ?? '').localeCompare(b.culture ?? ''))
-}
-
-/**
- * Story 836: the times a run set or cleared, as it found them. One changed since stays, one
- * that has passed is not set again, and a run from before 0.117.0 doesn't say what it found.
- */
-async function timesPutBack(
-  tx: Db,
-  runId: string,
-  newRunId: string,
-  pagesOf: (key: string) => DocumentRepository | undefined,
-): Promise<void> {
-  const changes = new ChangeRepository(tx)
-  const at = new Date()
-  for (const item of await changes.itemsOf(runId, { pages: true })) {
-    if (!item.path.startsWith(SCHEDULE_PREFIX)) continue
-    const found = JSON.parse(item.before ?? 'null') as Times | null
-    const key = normaliseUuid(item.path.slice(SCHEDULE_PREFIX.length))
-    const pages = pagesOf(key)
-    if (!found || !pages) continue
-    const now = await pages.scheduleEntries(key)
-    const left = JSON.parse(item.after ?? '[]') as Times
-    if (JSON.stringify(ahead(now, at)) !== JSON.stringify(ahead(left, at))) continue
-    const back = ahead(found, at)
-    const cleared = now
-      .filter(({ culture }) => !back.some((each) => each.culture === culture))
-      .map(({ culture }) => ({ culture, publishTime: null, unpublishTime: null }))
-    if (back.length + cleared.length === 0) continue
-    await pages.setSchedule(
-      key,
-      [...back, ...cleared].map(({ culture, publishTime, unpublishTime }) => ({
-        culture,
-        publishTime: publishTime ? new Date(publishTime) : null,
-        unpublishTime: unpublishTime ? new Date(unpublishTime) : null,
-      })),
-    )
-    await changes.item(newRunId, {
-      path: item.path,
-      kind: 'page',
-      class: 'none',
-      before: JSON.stringify(now),
-      after: JSON.stringify([...back, ...cleared]),
-    })
-  }
 }
 
 /** Story 957: what came out of the recycle bin at its own place among those beside it, as the run kept it. */
@@ -1884,16 +1808,6 @@ export async function revertRun(
           after: JSON.stringify(await ownMediaLimits(tx, key)),
         })
       }
-
-      const timed = new Map(
-        todo
-          .filter((c) => c.action !== 'create' && c.action !== 'unrecycle')
-          .map((c) => [normaliseUuid(c.nodeKey), c.kind]),
-      )
-      await timesPutBack(tx, runId, newRunId, (key) => {
-        const kind = held({ nodeKey: key }) ? undefined : timed.get(key)
-        return kind === 'document' || kind === 'element' ? repo(kind) : undefined
-      })
 
       if (!options.limits) await placesInOrder(todo, wasAt, check.moves, repo)
       await ordersPutBack(tx, runId, newRunId, repo)

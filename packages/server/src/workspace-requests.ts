@@ -35,7 +35,6 @@ import {
   type ChangeApproval,
   ChangeRepository,
   type Db,
-  DocumentRepository,
   goingAhead,
   hasSide,
   isWorkspaceMember,
@@ -255,16 +254,8 @@ export async function workspaceCoverage(
 ): Promise<WorkspaceCoverage> {
   // Story 1151: nothing goes live by a restore, so none is asked.
   if (await onlyRestores(db, workspace, plan)) workflows = []
-  const pages = new DocumentRepository(db).inWorkspace(workspace.id)
-  const scheduled = await Promise.all(
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).map(async (row) => ({
-      ...row,
-      entries: await pages.scheduleEntries(row.key),
-    })),
-  )
   return coverageOf(db, plan, {
     workspace: workspace.id,
-    scheduled,
     files: await new WorkspaceFileRepository(db).changes(workspace.id),
     workflows,
   })
@@ -276,7 +267,6 @@ export async function coverageOf(
   plan: Pick<MergePlan, 'pages' | 'pending'>,
   held: {
     workspace?: number
-    scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number; entries?: unknown }>
     files: ReadonlyArray<{
       path: string
       base: string | null
@@ -358,18 +348,6 @@ export async function coverageOf(
         key,
       ])
     where.set(key, held)
-  }
-
-  // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
-  for (const row of held.scheduled ?? []) {
-    const { entries, ...facts } = row
-    fact(row.key, entries ? [facts, entries] : facts, facts)
-    note({ kind: 'page', key: row.key, name: row.name }, 'publish')
-    if (!where.has(row.key))
-      where.set(row.key, {
-        chains: [await chainOfNode(row.nodeId)],
-        typeAlias: await aliasOfNode(row.nodeId),
-      })
   }
 
   // Story 673: its files of types and code, and of settings; an action module among them (story 722).

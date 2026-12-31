@@ -39,9 +39,6 @@ export interface DocumentVariant {
   createDate: Date
   updateDate: Date
   publishDate: Date | null
-  /** When a scheduled publish of this variant will run. */
-  scheduledPublishDate?: Date | null
-  scheduledUnpublishDate?: Date | null
 }
 
 export interface DocumentAggregate {
@@ -137,8 +134,6 @@ export interface DocumentTreeItem {
     culture: string | null
     name: string
     state: VariantState
-    /** A publish is scheduled for this variant and has not run yet. */
-    scheduledForPublish?: boolean
   }>
 }
 

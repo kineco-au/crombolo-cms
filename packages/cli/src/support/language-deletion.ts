@@ -43,7 +43,6 @@ export function deletionLines({ name, use }: Pick<LanguageDeletionView, 'name' |
     ),
     ...line('Dictionary words', use.words),
     ...line('Host names', use.hostNames),
-    ...line('Scheduled publishes', use.schedules),
     ...line('User groups', use.groups.length - use.leftWithout.length),
     ...list(`Only in ${own}, so taken down`, use.takenDown),
     ...list('Left with no language', use.leftWithout),

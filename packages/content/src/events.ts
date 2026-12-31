@@ -18,7 +18,6 @@ import {
   type PageMarkers,
 } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
-import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
 
 /** `stood`: where the page stood before the write, for its change to keep (story 594). */
 export type DocumentEvent = DocumentWrite & { stood?: PageMarkers }
@@ -28,10 +27,7 @@ type DocumentWrite =
   | { type: 'saved'; key: string }
   | { type: 'createdAndPublished'; key: string; cultures: readonly string[] | null }
   | { type: 'savedAndPublished'; key: string; cultures: readonly string[] | null }
-  /** `scheduled`: it set or cleared a time as well (story 417). */
-  | { type: 'published'; key: string; cultures: readonly string[] | null; scheduled?: true }
-  /** Only scheduled: nothing is published until the schedule fires. */
-  | { type: 'scheduled'; key: string; did?: ScheduleDid }
+  | { type: 'published'; key: string; cultures: readonly string[] | null }
   /** A page and the pages below it: `published` names each one that went live. */
   | { type: 'branchPublished'; key: string; published: readonly string[] }
   | { type: 'unpublished'; key: string; cultures: readonly string[] | null }
@@ -120,12 +116,6 @@ export const both = (...sinks: EventSink[]): EventSink => ({
   },
 })
 
-/** One set to go live is logged as a publish, as it always was; nothing else said to publish is. */
-const scheduledAs = (did: ScheduleDid | undefined): { action: string; detail?: string } =>
-  did === undefined || did === 'publish'
-    ? { action: 'Publish' }
-    : { action: 'Schedule', detail: SCHEDULE_SAID[did] }
-
 /** The audit entry an event writes: the same whichever transport started it. Pure. */
 export function auditFor(event: DocumentEvent): {
   category: 'content' | 'permission'
@@ -152,8 +142,6 @@ export function auditFor(event: DocumentEvent): {
       return doc('SaveAndPublish', event.key)
     case 'published':
       return doc('Publish', event.key)
-    case 'scheduled':
-      return { ...doc('Schedule', event.key), ...scheduledAs(event.did) }
     case 'branchPublished':
       return doc('PublishWithDescendants', event.key)
     case 'unpublished':
@@ -232,8 +220,6 @@ export function webhookFor(
       return event.keys.length > 0
         ? { alias: 'Crombolo.ContentEmptiedRecycleBin', key: '', keys: event.keys }
         : undefined
-    // A schedule publishes nothing yet: the job raises it when it fires.
-    case 'scheduled':
     case 'broughtBack':
     case 'domainsAssigned':
     case 'publicAccessChanged':
@@ -280,7 +266,6 @@ export function notificationFor(event: DocumentEvent):
       return of(['Umb.DocumentRecycleBin.Restore'], event.key)
     case 'publicAccessChanged':
       return of(['Umb.Document.PublicAccess'], event.key)
-    case 'scheduled':
     case 'unpublished':
     case 'broughtBack':
     case 'deleted':
@@ -390,8 +375,6 @@ export type ElementEvent =
   | { type: 'createdAndPublished'; key: string }
   | { type: 'savedAndPublished'; key: string }
   | { type: 'published'; key: string }
-  /** Only its times were set or cleared. */
-  | { type: 'scheduled'; key: string; did: ScheduleDid }
   | { type: 'unpublished'; key: string }
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string }
@@ -482,8 +465,6 @@ export function elementAuditFor(event: ElementEvent): {
       return element('SaveAndPublish')
     case 'published':
       return element('Publish')
-    case 'scheduled':
-      return { ...element('Schedule'), ...scheduledAs(event.did) }
     case 'unpublished':
       return element('Unpublish')
     case 'broughtBack':

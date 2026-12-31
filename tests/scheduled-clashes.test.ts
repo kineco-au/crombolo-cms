@@ -394,7 +394,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await publish(s, page, s.admin))
   })
 
-  test('its publish time, an unpublish, a move and a delete are refused, then allowed', async () => {
+  test('an unpublish, a move and a delete are refused, then allowed', async () => {
     aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
@@ -406,15 +406,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
     const json = { 'content-type': 'application/json' }
     const writes: Array<[string, string, unknown]> = [
-      [
-        'PUT',
-        `document/${page}/publish`,
-        {
-          publishSchedules: [
-            { culture: null, schedule: { publishTime: inHours(2).toISOString() } },
-          ],
-        },
-      ],
       ['PUT', `document/${page}/unpublish`, { cultures: null }],
       ['PUT', `document/${page}/move-to-recycle-bin`, undefined],
     ]
@@ -605,27 +596,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     })
     await s.ok(await write(GO))
     expect(await values(s, page)).toMatchObject({ body: 'imported' })
-    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-  })
-
-  test('a page of Main’s going live at its own time is let through, and the scheduler told', async () => {
-    aboutMain('1119')
-    const s = await site()
-    const { page, key } = await sale(s)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
-    const timed = {
-      publishSchedules: [{ culture: null, schedule: { publishTime: inHours(2).toISOString() } }],
-    }
-    const set = (headers = {}) =>
-      s.admin.call(`${V1}/document/${page}/publish`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify(timed),
-      })
-    await inTheWay(await set())
-    await s.ok(await set(GO))
-    await s.admin.server.jobs.runScheduledPublishing(after(inHours(2)))
-    expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
   })
 

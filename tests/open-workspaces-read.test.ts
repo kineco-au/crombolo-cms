@@ -56,8 +56,9 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'data/src/repositories/main-drafts.ts': [1, 'sees them', 'it began from a draft in Main'],
   'data/src/repositories/media-access.ts': [2, 'sees them', 'it may change who sees a file'],
   'data/src/repositories/page-comments.ts': [1, 'sees them', 'the notes on one sent for approval'],
+  'data/src/repositories/page-times.ts': [1, 'sees them', 'its pages may have times of their own'],
   'data/src/repositories/recast-fields.ts': [1, 'sees them', 'its values change with a field'],
-  'data/src/repositories/stored-damage.ts': [3, 'sees them', 'what is damaged in one'],
+  'data/src/repositories/stored-damage.ts': [2, 'sees them', 'what is damaged in one'],
   'data/src/repositories/type-uses.ts': [2, 'sees them', 'it may use a type that goes'],
   'data/src/repositories/workspace-files.ts': [2, 'sees them', 'the files it changes'],
   'data/src/repositories/workspace-go-live.ts': [
@@ -109,6 +110,7 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
     'one scheduled is in the way of what it changes',
   ],
   'server/src/server.ts': [2, 'leaves them out', 'for a name; a preview link opens one by its id'],
+  'server/src/times-settled.ts': [1, 'sees them', 'the times of its pages are taken off'],
   'server/src/waiting-changes.ts': [1, 'sees them', 'the changes not published yet'],
   'server/src/workspace-conflicts.ts': [2, 'sees them', 'it may conflict with Main'],
   'server/src/workspace-handover.ts': [2, 'sees them', 'it is handed over'],

@@ -20,7 +20,6 @@ import {
   listedShort,
   saidOf,
 } from '../packages/server/src/workspace-go-live.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import {
@@ -649,7 +648,6 @@ describe(`a server on 0.110.0 beside this one (${dialectUnderTest}, story 788)`,
 
 describe(`a page in a workspace has no time of its own (${dialectUnderTest}, story 788)`, () => {
   test('refused by the API and the publishing request, saying what to use', async () => {
-    aboutMain('1122')
     const s = await site()
     const memo = await s.page('note', 'Memo')
     const key = await s.workspace('Sale', [[memo, 'Memo new']])
@@ -662,24 +660,16 @@ describe(`a page in a workspace has no time of its own (${dialectUnderTest}, sto
       key,
     )
     expect(byApi.status).toBe(409)
-    expect(await byApi.text()).toContain('Schedule the workspace instead.')
-    const byRequest = (await (
-      await s.call(
-        s.people.editor,
-        'POST',
-        `${API}/publishing/schedule`,
-        { page: memo, publishAt: time },
-        key,
-      )
-    ).json()) as { outcome: string; reasons: string[] }
-    expect(byRequest.outcome).toBe('refused')
-    expect(byRequest.reasons.join()).toContain('Schedule the workspace instead.')
-    // Main's own is as it was.
-    await s.ok(
-      await s.call(s.people.editor, 'PUT', `${V1}/document/${memo}/publish`, {
-        publishSchedules: [{ culture: null, schedule: { publishTime: time } }],
-      }),
+    expect(await byApi.text()).toContain('Schedule the workspace.')
+    const byRequest = await s.call(
+      s.people.editor,
+      'POST',
+      `${API}/publishing/schedule`,
+      { page: memo, publishAt: time },
+      key,
     )
+    expect(byRequest.status).toBe(409)
+    expect(await byRequest.text()).toContain('Schedule the workspace.')
   })
 
   test('publishing a workspace by request takes a time', async () => {

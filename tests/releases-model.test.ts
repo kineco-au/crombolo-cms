@@ -352,8 +352,8 @@ describe('the releases, and what is scheduled (stories 791 and 1116)', () => {
 
 test('what is asked of two is ticked once, saying both, and nothing agreed to already (story 1027)', () => {
   const [one, two] = [
-    { id: 'schedule-changed', title: 'One' },
-    { id: 'schedule-changed', title: 'Two' },
+    { id: 'page-deleted', title: 'One' },
+    { id: 'page-deleted', title: 'Two' },
   ]
   expect(
     leftToAccept([
@@ -361,6 +361,6 @@ test('what is asked of two is ticked once, saying both, and nothing agreed to al
       {},
       { toAccept: [two] },
     ]),
-  ).toEqual([{ id: 'schedule-changed', title: 'One · Two' }])
+  ).toEqual([{ id: 'page-deleted', title: 'One · Two' }])
   expect(leftToAccept([{ toAccept: [one] }, { toAccept: [one] }])).toEqual([one])
 })
