@@ -77,6 +77,11 @@ Migrations: none.
 
   Tried with plain text fields, which came over the same; a members-only page kept its rule.
 
+- **A file of the site saved while an import runs can be missing after it (1284).** Where a language is added, or a file is put into a folder such as `components/`, while an import or a push that carries that folder is running, the import reports no problem and the file is gone: a language so added is still in the site, with no file in `schema/`. One server is enough. Seen on SQLite for an import; by the code a push does the same, on Postgres too, since 0.110.0 at least. Meant for 0.118.0.
+  The file is kept in `.crombolo/transfer/<run>/previous/`, under the same folder names, on the machine the import ran on, until somebody removes it; where the import ran in a container that has since ended, it went with it. Copy back what is missing and run `crombolo types sync`. Where the site has a file of that name again, compare the two first: the kept one lacks what the import brought.
+
+- **On SQLite, a deleted language can come back (1097).** Where a development server is reading the site’s files at the moment a command or a second server deletes a language, the language is in the site again and `schema/languages.ts` does not have it. Postgres is spared, by the code. `crombolo languages remove` alone then says the site has no such language, `crombolo types sync` says it is up to date, and a restart changes nothing. Delete it again in *Settings → Languages*, or run `crombolo languages add <code>` and then `crombolo languages remove <code>`. A content type deleted the same way stays deleted. Meant for 0.118.0.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
