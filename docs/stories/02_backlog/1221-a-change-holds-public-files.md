@@ -13,11 +13,11 @@ As someone who moves a site's work between sites, I want its public files to tra
 
 Read in the code 2026-12-31, nothing run: staged media is kept in the media store under the workspace's own key, and never overwrites, since new bytes get a new address. A public file's address is fixed, so the bytes it replaces must be kept for the undo. Servers are already told when `public/` changes (`public-files`).
 
-**To be decided by the maintainer:**
+**Decided by the maintainer:**
 
 1. **Who may publish a public file. Decided 2026-12-31:** whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
 2. **The largest file. Decided 2026-12-31:** the limit of what is transferred (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`), for a file and for a whole change, and not the 32 MB of an ordinary request (`CROMBOLO_MAX_REQUEST_BODY_MB`), which would refuse deploys that work today. Its default goes from 50 to 8: 50 GB is far more than anyone needs. It is one setting, so a push, a media file and a change are held to 8 GB too unless a site sets more. The release's upgrade notes say so, with what to set.
-3. **Whether the back office can add or replace one in a workspace,** or only an import, a push and the command line bring them in 0.118.0. Proposed: the command line and imports only; a screen is a later story with a design board.
+3. **Whether the back office can add or replace one in a workspace. Decided 2026-12-31:** not in 0.118.0, where the command line, an import and a push bring them; the screen is `1241`, for 0.119.0. The back office shows one among a workspace's changes.
 
 **From people who host Crombolo** (asked 2026-12-31; from reading their code, nothing run):
 
