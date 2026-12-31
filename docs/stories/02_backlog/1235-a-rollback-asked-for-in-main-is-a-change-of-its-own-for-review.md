@@ -85,6 +85,7 @@ Provisional: written for the recommended options above; it is settled with the m
 - [ ] It is sent, approved where a workflow covers it, published and undone as any other, and *Edit in workspace* makes it a workspace.
 - [ ] One language, or chosen fields, can be rolled back from the History tab in Main as now.
 - [ ] A rollback that changes nothing, or is refused, leaves no change behind.
+- [ ] The list a rollback is chosen from shows a publish once. Seen on 2027-01-01 by the browser suite: a publish writes the save and then the publish, two versions, and a Library item's History and the Rollback dialog list both, with the same time, person and “Main” and nothing to tell them apart, where a page's History tab folds them into one. From `1119` every change to Main is such a publish.
 - [ ] A rollback in a workspace works as before.
 - [ ] Somebody without *Rollback* is refused, in words, by the back office, the API and the command line.
 - [ ] No screen says *draft* of a version, and Umbraco's rollback dialog is not offered.
