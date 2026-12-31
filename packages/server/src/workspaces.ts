@@ -34,6 +34,7 @@ import {
   fieldsNamed,
   fieldWords,
   inReleaseWords,
+  lackedBelow,
   type MergePlan,
   mergeBlockers,
   putUpBy,
@@ -1579,6 +1580,38 @@ export const cannotPublish = (names: readonly string[]) => {
   return `You can’t publish ${each.length > 1 ? `${each.slice(0, -1).join(', ')} or ${last}` : last}`
 }
 
+/** The pages of a plan that go, or stand elsewhere, by themselves and not with one above them. Pure. */
+const placedApart = (pending: MergePlan['pending'], workspace?: number): ReadonlySet<string> =>
+  new Set(
+    pending.flatMap(({ pending: { kind, key } }) =>
+      // What a workspace has moved is read where it has it; an undo's moves are in its plan alone.
+      key && (kind === 'trash' || kind === 'delete' || (kind === 'move' && workspace === undefined))
+        ? [normaliseUuid(key)]
+        : [],
+    ),
+  )
+
+/** What a plan deletes along with a page that the person may not (story 1250). */
+async function belowRefusals(
+  db: Db,
+  principal: Principal,
+  { pending }: MergePlan,
+  workspace?: number,
+): Promise<string[]> {
+  const apart = placedApart(pending, workspace)
+  const out: string[] = []
+  for (const { pending: gone } of pending) {
+    if ((gone.kind !== 'trash' && gone.kind !== 'delete') || gone.key === null) continue
+    if ((asKind(gone.objectKind) ?? 'document') !== 'document') continue
+    const lacked = await lackedBelow(db, principal, gone.key, { workspace, apart })
+    if (lacked > 0)
+      out.push(
+        `You may not delete ${lacked} ${lacked === 1 ? 'page' : 'pages'} below "${gone.name}".`,
+      )
+  }
+  return out
+}
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
@@ -1674,6 +1707,8 @@ export async function mergeRefusals(
         `You may not ${pending.kind === 'sort' ? 'reorder' : pending.kind} the ${KIND_WORDS[kind]} "${pending.name}".`,
       )
   }
+
+  out.push(...(await belowRefusals(db, principal, plan, workspace?.id)))
 
   // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
   for (const draft of drafts) {
