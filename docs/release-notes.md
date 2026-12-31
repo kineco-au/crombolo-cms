@@ -193,6 +193,16 @@ point at `docs/stories/`.
 
   *Upgrading:* the other site can stay on an earlier release. If either command brought a change here that the other site had undone, it is named the next time you run it.
 
+- **Types are changed in a workspace as they were in Main (1166).**
+  - A type that an earlier release left with no file, as its alias can't name one, can be given another alias or deleted in a workspace. It was a 404 there. Publishing other types no longer takes it away, or stops at it.
+  - A field given another data type, on a type that nothing is made of, is published with nothing to accept. `crombolo types check` no longer calls it breaking.
+  - A component with `?` in its path no longer stops the publishes that don't touch it. Such a file can't be loaded, and `crombolo components check` says so.
+  - A folder where a type's file should go is refused by its name. It was an error with no reason.
+
+  No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
+  *Upgrading:* nothing to do.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

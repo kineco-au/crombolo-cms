@@ -397,6 +397,8 @@ wrote it.
   conflict to answer. A type's file is code (story 527), so the command line's schema
   edits (`schema/edits`) never reach it; another workspace's publish removing it is refused
   until the work changing it is published or discarded.
+- **A type with no file** (story `1166`, `unfiled-types.ts`). An earlier release could leave a type whose alias no file can be named for (`has space`). A workspace reads Main's, and no publish of other types takes it away. Given an alias that can be used, it has its file there, and the
+  publish renames Main's. Deleted there, the workspace notes it by the type's key (`components/content-types/<key>.type.ts`), and the publish deletes Main's. That deletion can't be undone once it is published, as there is no file to put back; *Undo change* takes it back until then.
 - **A type that pages, media or members are made of is never deleted,** wherever they
   are: in Main, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or publishing** removes the workspace's copies, its file list, and every
@@ -465,6 +467,9 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   workspace, as any other file of it (story 498). A component that does not compile is refused on save,
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
+- **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
+- **A folder where a file goes** (`article.type.ts` is a folder) stops the publish, and a save in Main, by its name (story `1166`).
+- **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
   follows Main's, as its types do (story 558, below): `follow` brings each such module to Main's
