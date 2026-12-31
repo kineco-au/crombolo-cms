@@ -83,6 +83,20 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that changes something in the bin, or takes one item out of a deleted branch, gets a 409 that says what to restore. A workspace that had already changed something in the bin, or moved it out, is published as it stands.
 
+- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
+  - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
+  - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
+  - Who may see it is as it was when it was deleted: a rule taken off or widened while it was in the bin is put back, on it and on what is below it. Where it would still be open to more people than before, that is said.
+  - It needs the right to restore and no right to publish, as before, and no approval.
+  - `crombolo recycle-bin restore` names the change it made, here and with `--profile`, and `-o json` has it as `change`. The Management API and the remote protocol answer it too.
+
+  No migration and no new command. `docs/changes.md`, "Restoring is a change", `docs/workspaces.md` and `docs/permissions.md`.
+
+  *Upgrading:*
+  - Where no place is named, an item whose place has gone is refused through the Management API, as it was from the command line. It went to the top level.
+  - A webhook hears of a restore as its change is published.
+  - A server on an earlier release beside this one still restores straight into Main.
+
 - **A workspace is published, or given a time, on its own page (1116).** The page has a section named *Scheduling*, which says what publishing does, such as *3 pages go live, 1 comes down*, and offers *Now* or *At a time*. The dialog *Publish <name>?* is gone, for a release too.
   - Conflicts, what must be accepted and clashes with another scheduled workspace are answered in the section. An address nothing will answer any more is now ticked there; it was only said before.
   - It is sent for approval there as well, with its note, and *Hold once approved* where approval is needed.

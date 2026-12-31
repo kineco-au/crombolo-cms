@@ -50,15 +50,15 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 ## Acceptance criteria
 
 - [x] The trial was made first, and what it found is written here. ("The trial", below.)
-- [ ] One item is restored out of a change that deleted several, with all that was below it, and nothing else that change did is touched.
-- [ ] It comes back where it was among its siblings, or in the place that was named, with its id, its versions, its comments and who may see it.
-- [ ] It is unpublished in every language, with the text it had, and *Publish…* puts it live.
-- [ ] What is restored is open to nobody it was closed to.
-- [ ] Nothing in Main changes until the change is published. It is listed with the changes. While it waits it can be scheduled, sent and discarded, and once published it can be undone.
-- [ ] Someone with the *Restore* right and no right to publish restores, and nothing else reaches Main by it. Someone without it is refused. It is the same from the back office, the API and the command line.
-- [ ] `crombolo recycle-bin restore`, with `--to`, does it here and with `--profile`, and has its MCP tool.
-- [ ] Restoring as a change, to the old place and to another, joins the pairs and sequences of `938`, on one site and with the second site of `1049`.
-- [ ] Tested on SQLite and Postgres. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md` say it. Release notes, and `bun run generate`.
+- [x] One item is restored out of a change that deleted several, with all that was below it, and nothing else that change did is touched. (`restore-is-a-change.test.ts`: “one of three comes back where it was”, for each kind, and “one of several deleted pages comes back”.)
+- [x] It comes back where it was among its siblings, or in the place that was named, with its id, its versions, its comments and who may see it. (The same, with “to a place that is named, last in it” and “one put in its place since gives way to it”. Media deleted by hand in Main is last: below.)
+- [x] It is unpublished in every language, with the text it had, and *Publish…* puts it live. (“put live again by itself, with the text it had”.)
+- [x] What is restored is open to nobody it was closed to. (`restore-opens-nothing.test.ts`.)
+- [x] Nothing in Main changes until the change is published. It is listed with the changes. While it waits it can be scheduled, sent and discarded, and once published it can be undone. (“a restore that waits”, for each kind: scheduled, discarded, refused where it is out already. Once published it is undone in every test of the first criterion. No approval is asked, so there is nothing to send.)
+- [x] Someone with the *Restore* right and no right to publish restores, and nothing else reaches Main by it. Someone without it is refused. It is the same from the back office, the API and the command line. (`restore-rights.test.ts`, each way.)
+- [x] `crombolo recycle-bin restore`, with `--to`, does it here and with `--profile`, and has its MCP tool. (`restore-is-a-change-cli.test.ts`, both ways round; the tool was there and says the change now, `mcp-tools.test.ts`.)
+- [x] Restoring as a change, to the old place and to another, joins the pairs and sequences of `938`, on one site and with the second site of `1049`. (`restore` and `restoreTo` in `tests/support/operations.ts`, and the kept sequences named “(1151)”.)
+- [x] Tested on SQLite and Postgres. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md` say it. Release notes, and `bun run generate`.
 
 ## The trial
 
@@ -75,3 +75,24 @@ It did not try media, Library items or folders, an item no change says anything 
 ## The tests before the build
 
 Made on 2026-12-31 and run on SQLite: 17 pass, 31 fail. What fails is that no change is made: nothing is listed, named or undone, nothing can wait, and the item comes back last. Two that were not about the change failed as well: a page’s own rule and that of a page below it, lost since the deletion, are not put back, and one whose place was opened to more people since comes back open to them, with nothing said. Going to a place that is named, two at once, the refusals and *Publish…* after it are as they should be already.
+
+## Implementation
+
+`docs/changes.md`, "Restoring is a change", says how it behaves. No migration.
+
+- **What comes back** is read by `restoreOf` (`packages/data/src/repositories/restore-of.ts`). It is in the data package and not in `packages/server`, as the publish in `packages/content` reads it too.
+- **The change** is made by `createRestoring` (`packages/server/src/restore-one.ts`) with `1148`’s `inOneStep`. Every way of restoring goes through `operations.restore`, its media and Library twins, and this. Whether editing is paused is asked first, so nothing is begun that has to be taken away.
+- **A change is known for a restore by what it holds** (`restoreHeld`, `packages/content/src/restore-change.ts`): one move out of the bin, and nothing else. Nothing is stored to mark it, and one more thing in it makes it any other change.
+- **The publish** (`workspace-merge-run.ts`) takes the item out of the bin, a Library folder before what is in it, and puts back who might see it (`limitsBack`). It does that for every publish that takes something out of the bin, a workspace’s too, as the gap was the same. A change from another site says itself who may see what it brings.
+- **A second restore** is refused by what is open: `movingOutOfBin` in `workspaces.ts`.
+- **On another site** what is restored now has its place among its siblings (`placeAmong`, `change-transfer.ts`). It went last there, as it did here before.
+
+**Chosen while building**
+
+- Where no place is named and the old one is gone, the restore is refused on the Management API as well. It went to the top level there and was refused from the command line. An explicit top level, which the back office sends, still goes there. A test of `930` says so now.
+- Media deleted by hand in Main comes back last: such a deletion is in no change, so nothing has its place.
+- A large media branch is restored by its job, so the answer has the job and no change.
+- A restore can be kept waiting by code only (`restoring(…, { wait: true })`). No screen or command asks for it, as *Restore* publishes at once. It is how the tests show one that is scheduled, discarded and refused.
+- “Sent” needs nothing: no workflow covers a change that only restores. Made a workspace, it is sent as any is.
+
+**In the pairs and sequences of `938`:** `restore` now makes a change on every tree, and `restoreTo` is new, to a place that is named. Both are tried with everything else in Main, and with the second site, where sequences named “(1151)” are kept. A Library folder’s deletion isn’t taken by another site until `1078`, so neither is its restore. The new operation changes what a random seed stands for.
