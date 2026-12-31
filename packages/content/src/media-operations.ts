@@ -1117,9 +1117,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         const write = async (tx: DocumentRepository, txDb: Db) => {
           const saved = await inLanguages(tx, actor, { typeKey: input.contentTypeKey }, fields)
           const doc = await tx.create({ ...fields, ...saved, componentKey: null, userId })
-          // What the folder above says files created in it get.
-          const access = new MediaAccessRepository(txDb)
-          if (
+          // What the folder above says files created in it get: in a workspace, as it is published.
+          const workspace = options.repository?.workspace
+          const access = new MediaAccessRepository(txDb, { workspace })
+          if (workspace !== undefined) {
+            if (stamp === false)
+              await access.setItemAccess(doc.key, { readPolicy: 'inherit', writePolicy: 'inherit' })
+            await access.setCreator(doc.key, creator)
+          } else if (
             stamp === false ||
             input.contentTypeKey.toLowerCase() === SYSTEM_MEDIA_TYPE_KEYS.Folder
           )

@@ -3800,6 +3800,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       step.at = 'make'
       await onPage(async (made) => {
+        // Media's own settings aren't in a change: it is published as one uploaded where it goes.
         await made.make({
           key: page.key,
           contentTypeKey,
