@@ -428,6 +428,7 @@ way and a file's own diff all ask there.
 - **A type Main moved** is published where Main has it, with what the workspace changed, whether it was moved by itself,
   with its folder, or by its folder's rename. One the workspace deleted is deleted there. A file that imports it is made to
   import it from where it is; so is one that uses a member type, which is Main's alone.
+  Its template goes with it, also in a workspace that has changed nothing yet (story 1205).
 - **One the workspace moved** takes what Main changed in it since. Nothing is asked in either case.
 - **Moved or renamed on both sides** differently, it goes where the workspace put it, under the name the workspace gave it. The
   publish shows the move.

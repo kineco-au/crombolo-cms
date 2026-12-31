@@ -266,6 +266,11 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+- **A template deleted in a workspace is deleted where Main has moved it (1205).** Where a page type was moved to a folder in Main after a workspace was opened, and the workspace had changed no file yet, its template was left at the old place there. Deleting it was then published as *already gone from Main*, and the template stayed; changing it was asked about as a conflict. It now moves with its type, and the publish asks about the deletion and names the file where it is.
+  **Affected:** sites whose types have moved to another folder while a workspace was open. No migration and no new command.
+
+  *Upgrading:* a workspace that says a template is *already gone from Main* before the upgrade goes on saying so. Delete the template in a new workspace.
+
 ### Content files and imports
 
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
