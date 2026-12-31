@@ -596,7 +596,7 @@ sender sends the workspace without accepting it; a conflict or a refusal still s
 `packages/server/src/workspace-acceptance.ts` weighs it.
 
 - **What is listed.** Each has an `id` (`property-retired:page.subtitle`), a `title` ("Subtitle removed from Article")
-  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", or "No pages"). A page or media item
+  and what goes with it, `loses` ("12 pages lose their subtitle, 2 edited, 2 deleted", "3 entries have an answer to it", or "No pages"). A page or media item
   the workspace deletes is decided with its own row where a workflow asked covers it ([below](#a-deletion-its-workflow-decides-story-925)),
   and is listed here where none does. A type's
   template deleted, with nothing left to draw the type, says "12 pages lose their template, 9 live" (story `837`).

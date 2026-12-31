@@ -455,6 +455,30 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     })
   }, 30_000)
 
+  test('and a type removed says how many were sent with it (1244)', async () => {
+    const { h, send, opened, file } = await site()
+    const types = new ContentTypeRepository(h.server.db)
+    const news = await types.byAlias('news')
+    await new FormEntryRepository(h.server.db).create({
+      formKey: String(news?.key),
+      formAlias: 'news',
+      culture: null,
+      pageKey: null,
+      ipHash: null,
+      userAgent: null,
+      values: [],
+    })
+    const sale = await opened('Spring sale')
+    const gone = await send('DELETE', `${V1}/document-type/${news?.key}`, undefined, sale.key)
+    expect(gone.status, await gone.clone().text()).toBe(200)
+    const refused = await send('POST', `${WORKSPACES}/${sale.key}/publish`, {})
+    expect(refused.status).toBe(409)
+    const said = await blockers(refused)
+    expect(said).toContain('can be brought back. 1 entry was sent with it.')
+    expect(said).not.toContain('No pages')
+    expect(existsSync(file('content-types', 'news.type.ts'))).toBe(true)
+  }, 20_000)
+
   test('a workflow with a request waiting is accepted first', async () => {
     const { h, send, file } = await site()
     await h.server.db.q

@@ -4596,6 +4596,7 @@ crombolo approvals mark "Spring campaign" "Our story" --reject --note "The openi
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
@@ -4689,6 +4690,7 @@ crombolo approvals show "Spring campaign" -o json
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `stillToAccept` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
@@ -9982,6 +9984,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -10360,6 +10363,7 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -10481,6 +10485,7 @@ crombolo workspace status "Spring sale"
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `notes` (array of string)
 - `changedInMain` (array of object)
 - `approvals` (object)
@@ -11289,6 +11294,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 - `routes` (array of object)
 - `middleware` (array of object)
 - `actions` (array of object)
@@ -11409,6 +11415,7 @@ crombolo changes send "Spring offer" --dry-run
   - `members` (integer)
   - `libraryItems` (integer)
   - `liveLibraryItems` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 

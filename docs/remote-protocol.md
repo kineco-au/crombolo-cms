@@ -1813,7 +1813,7 @@ level is `content`:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832) |
+| `GET <api>/environments/{id}/workspaces/{key}/publish` | what the publish would do: `{ pages, pending, conflicts, findings, files, mayPublish, refusals }`; each page says `publish`, `unpublish`, `stays` or `scheduled` (story 793). `files.items` is each change to the types and files, `{ id, kind, class, subject, accept, says }`; one that takes something from items has `pages`, `livePages`, `media`, `members`, `libraryItems` and `liveLibraryItems` as well, absent where not counted (story 832). One that renames or removes a field of a form with entries, or its type, has `entries` (story 1244) |
 | `POST <api>/environments/{id}/workspaces/{key}/publish` `{ accept?, rehearse? }` | publishes it, all or nothing: `{ published, forApproval, done, rehearsed, nothingToDo? }` |
 
 - **By the same rules as the back office's** (story 650): the person must own or be a

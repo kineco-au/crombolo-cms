@@ -1842,6 +1842,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -2142,6 +2147,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -3367,6 +3377,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -3766,6 +3781,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -34868,6 +34888,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -35810,6 +35835,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
@@ -36181,6 +36211,11 @@
                 "name": "liveLibraryItems",
                 "type": "integer",
                 "description": "how many of them are live"
+              },
+              {
+                "name": "entries",
+                "type": "integer",
+                "description": "the form entries with an answer to the field, or sent with the form's type"
               }
             ]
           }
