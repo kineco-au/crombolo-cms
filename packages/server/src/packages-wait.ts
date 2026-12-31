@@ -6,6 +6,11 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from './atomic-write.ts'
 
+export const UNTIL_THEN = 'Don’t restart the site until they are, or undo the change.'
+
+/** What a publish or an undo says where its packages aren't installed. */
+export const NOT_INSTALLED_YET = `Its packages aren’t installed yet. The site tries again every minute. ${UNTIL_THEN}`
+
 export const waitFile = (siteDir: string) => join(siteDir, '.crombolo', 'packages-wait.json')
 
 export interface PackagesWait {

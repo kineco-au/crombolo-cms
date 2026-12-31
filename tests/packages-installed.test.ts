@@ -92,6 +92,8 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(line).toContain('aren’t installed yet')
     expect(line).toContain(word.name)
     expect(line).toContain('Don’t restart the site')
+    const status = await siteStatus(site.h.server.config)
+    expect(status.warnings.join()).toContain('aren’t installed yet')
     watching()
     await undo(done.changeId)
     expect(site.text('package.json')).toBe(before.json)
