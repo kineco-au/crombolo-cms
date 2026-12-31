@@ -68,7 +68,7 @@ export async function sortedBack(
   // One that is not there keeps none of the others from its place.
   if ((await repo.sort(parentKey, places)) === 'notFound')
     for (const place of places) await repo.sort(parentKey, [place])
-  const { items } = await repo.children(parentKey, 0, 1_000_000)
+  const items = await repo.everyChild(parentKey)
   const order = givingWay(
     items,
     new Map(places.map(({ key, sortOrder }) => [normaliseUuid(key), sortOrder])),

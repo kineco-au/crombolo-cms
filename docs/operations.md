@@ -2418,6 +2418,7 @@ end with *Restart these servers: …*, and with `servers` in `-o json`. They wai
 syncs first and then replaces its servers, those are the ones about to be replaced.
 
 - **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
+- **The site's config, packages and server code** are not published from the CMS unless the servers share a folder: it is refused, saying why ([`workspaces.md`](workspaces.md), story `1220`). Put them on each server the way you deploy the site. `crombolo site deploy` publishes the rest there, and names what it leaves out.
 - **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
 - **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.
 

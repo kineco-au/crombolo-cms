@@ -1389,11 +1389,7 @@ export async function runWorkspaceMerge(
               kind: 'page',
               class: 'none',
               before: null,
-              after: JSON.stringify(
-                (await shared.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
-                  normaliseUuid(n.key),
-                ),
-              ),
+              after: JSON.stringify(await shared.ofKind(kind).childOrder(parentKey)),
             })
           }
           Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
@@ -2057,14 +2053,8 @@ async function apply(
   }
   let madeAndBinned = false
   /** What is directly below one, in order: in the bin where that is in the bin (story 1011). */
-  const childKeys = async (kind: ContentKind, parentKey: string | null) => {
-    const shared = sharedAll.ofKind(kind)
-    const parent = parentKey ? await shared.nodes.byKey(parentKey) : undefined
-    const { items } = parent?.trashed
-      ? await shared.nodes.children(parent.id, shared.objectType, 0, 10_000, true)
-      : await shared.children(parentKey, 0, 10_000)
-    return items.map((n) => normaliseUuid(n.key))
-  }
+  const childKeys = (kind: ContentKind, parentKey: string | null) =>
+    sharedAll.ofKind(kind).childOrder(parentKey, { inBin: true })
   /** Puts pages in their new places, a parent's together, and records each. */
   const reorder = async (sorts: ReadonlyArray<MergePlan['pending'][number]['pending']>) => {
     const ahead = new ReadAhead()
@@ -2299,7 +2289,7 @@ async function apply(
   )
   for (const { kind, parentKey, at } of ordered.values()) {
     if (!isOrdered(kind)) continue
-    const { items } = await sharedAll.ofKind(kind).children(parentKey, 0, Number.MAX_SAFE_INTEGER)
+    const items = await sharedAll.ofKind(kind).everyChild(parentKey)
     const given = new Map(
       items.flatMap(({ key, sortOrder }) => {
         const own = normaliseUuid(key)

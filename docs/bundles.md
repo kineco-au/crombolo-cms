@@ -1008,6 +1008,35 @@ without a restart.
   on the node fails in the browser. The import map covers the vendored client
   (`@umbraco-cms/backoffice/*`), and nothing else is promised.
 
+### Where the host delivers the code
+
+A host that builds and installs a site's config, packages and server code itself says so in
+`crombolo.config.ts` (story `1220`):
+
+```ts
+export default defineConfig({ codeFromHost: true })
+```
+
+It is about the site's own code: `crombolo.config.ts`, `package.json`, the lockfile and server code outside
+`components/`. Templates, components, routes and actions in `components/` travel and are published as on any site.
+
+- An import and a deploy leave the code out and name each file that differs from the site's
+  (`notStaged`), and write none of it beside their change. Neither is refused for `runtimeInstalls` being off
+  on account of that code. `crombolo push`, which replaces a site, writes none of it on any site.
+- `PUT workspaces/{key}/site-files` is refused.
+- A change sent from another site, or a workspace pushed from one, that holds one of these files is refused before it
+  is staged, naming them.
+- A workspace that held one before the setting was turned on is refused at its publish, naming what to undo in it. So is
+  undoing a published change that holds one.
+
+**Servers that share no folder** (story `1220`). Where the servers seen in the last minute run in more than one folder,
+an import, an apply and a deploy leave the code out in the same way and publish the rest, whatever `codeFromHost` says:
+each file that differs from the one on the server taking it is named, with why. The deploy still ends with success, as
+it does with `codeFromHost`; `-o json` has the files in `notStaged` and the reason in `notes`. Beside a server of an
+earlier release nothing is left out, and the publish is refused until that server has stopped.
+
+`installsElsewhere` is only a message and a link, and `installsThrough` is about extensions: neither says this.
+
 ### The Marketplace through the host
 
 A host can keep the Marketplace and Installed working on a site of several servers, or one whose
@@ -1138,7 +1167,7 @@ bundle is that artifact (story 192).
   (`server/src/bundle-code-install.ts`). Code the site already has is not a
   change. An overwrite needs `--replace-files`, as for a view; where runtime
   installs are off (`CROMBOLO_RUNTIME_INSTALLS`) it is refused, with the
-  host's message. `site revert` puts the files back and installs again.
+  host's message. `site revert` puts the files back and installs again, in each extension's own folder too.
   The server loads code at boot, so installed code waits for `crombolo
   restart`, and the health check "Installing code" says so.
 - **What a site package always carries.** Once the site has a `bun.lock`, a

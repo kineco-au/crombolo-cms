@@ -24,6 +24,7 @@ import { removeEmptied } from './file-moves.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
+import { restartReason } from './published-code.ts'
 import type { SchemaStore } from './schema-store.ts'
 import type { ConflictWatch } from './workspace-conflicts.ts'
 
@@ -48,6 +49,8 @@ export interface MainFiles {
   settings?: string[]
   /** Extensions the site's code imports, whose settings are read only as it starts. */
   restart?: string[]
+  /** The site's own code, by path in the site, which is read only as it starts. */
+  code?: string[]
   /** Templates or definitions changed, so each server looks at them again. */
   views?: true
   /** Files the open workspaces are told of. */
@@ -55,6 +58,12 @@ export interface MainFiles {
   /** Media files that nothing names any more, by address. */
   media?: string[]
 }
+
+/** Why the site waits for a restart after this work, if it does. */
+export const restartReasonsOf = ({ restart = [], code = [] }: Partial<MainFiles>): string[] => [
+  ...(restart.length > 0 ? [`Settings of ${restart.join(', ')} changed`] : []),
+  ...(code.length > 0 ? [restartReason(code)] : []),
+]
 
 export const MAIN_FILES: WorkKind<MainFiles> = {
   kind: 'main-files',
@@ -65,7 +74,7 @@ export const MAIN_FILES: WorkKind<MainFiles> = {
       : []),
     ...(work.emptied?.length ? ['emptied'] : []),
     ...(work.settings?.length ? ['settings'] : []),
-    ...(work.restart?.length ? ['restart'] : []),
+    ...(restartReasonsOf(work).length > 0 ? ['restart'] : []),
     ...(work.files.some(({ key }) => key.startsWith('schema/')) ? ['store'] : []),
     ...(work.views ? ['views'] : []),
     ...(work.told?.length ? ['told'] : []),
@@ -251,7 +260,7 @@ export interface AfterFilesHost {
   settingsPublished?(): void
   /** Brings this server to the templates as they are now, answering what they are at. */
   takeViews?(): Promise<string | undefined>
-  restartPending(extensions: readonly string[]): void
+  restartPending(reason: string): void
 }
 
 /** What a server that is up does besides. */
@@ -262,7 +271,7 @@ export const afterFilesHands = (host: AfterFilesHost): WorkHands<MainFiles> => (
       host.settingsPublished?.()
     },
     async restart(work) {
-      host.restartPending(work.restart ?? [])
+      for (const reason of restartReasonsOf(work)) host.restartPending(reason)
     },
     // This server's views before it answers, then every other's. It hears of it too, for what else
     // it keeps of the site's files.

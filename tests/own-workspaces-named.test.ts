@@ -33,7 +33,7 @@ import {
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   seedIdentity,
-  unfinishedWorkMigration,
+  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceRepository,
@@ -154,7 +154,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        unfinishedWorkMigration.to,
+        serverPlaceMigration.to,
       ],
     )
     await db.q

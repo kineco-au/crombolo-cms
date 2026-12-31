@@ -41,10 +41,36 @@ point at `docs/stories/`.
   - **Finish the upgrade on every server before you publish templates, types or stylesheets.** A server of 0.117 that shares the site's folder can't finish a publish that one of 0.118 was stopped in, and as it starts it may record the old files as a change made outside the back office.
   - What a server of 0.117 was stopped in is finished after the upgrade.
 
+- **A site's config and server code go in the change an import makes (1220).** `crombolo site import`, `site apply` and `site deploy` put `crombolo.config.ts` and what is in `routes/`, `jobs/`, `middleware/` and `handlers/` in the change, with the pages. Publishing it puts them in place, and undoing it takes them back. `package.json`, the lockfile and server code in other folders are still left out and named.
+  - A publish or an undo of these files says that the code takes effect once the site restarts, and `crombolo status` and `crombolo health` say so until it has. This is so for a file put into a workspace too.
+  - **More people may change a site's own code.** It was an administrator's alone in a workspace. Now whoever has *Install code on this site* can also put such a file into a workspace, publish it with the rights the publish itself asks, and undo it. An administrator can as before, without that permission. `docs/permissions.md`.
+  - On a site that installs nothing while it runs (`CROMBOLO_RUNTIME_INSTALLS=false`), publishing or undoing a change to its packages is refused, with nothing written. It wrote the files before, and installed nothing. An import that goes into a workspace or a change is no longer refused there for the code it brings.
+  - `codeFromHost: true` in `crombolo.config.ts` is for a site whose host delivers its config, packages and server code. They stay out of every change there: an import and a deploy name what they leave out. `docs/bundles.md`, "Where the host delivers the code".
+
+  - **On several servers that don't share a folder, `crombolo site import`, `site apply` and `site deploy` leave the site's code out and publish the rest.** Each file left out is named with the reason, in the output and in `-o json` (`notStaged` and `notes`), and the command still ends with success. Code that is already the same on the server taking it is not named. Put the code on each server the way you deploy it.
+  - **There, publishing or undoing any other change that holds these files is refused**, saying why, and nothing of it is published, its pages included: a file put into a workspace, or a change sent from another copy of the site. In 0.117.0 publishing a config or a route there worked, and put it on one server only. Undo the change to those files in the workspace and publish the rest. Pages, templates and components are published as before.
+  - A deploy that publishes says which of the site's code it left out where `codeFromHost` is set, too.
+  - `crombolo workspace push` without `--yes`, to a workspace it is linked to, says so when the other site would refuse the push for user groups or code that are held outside it. It said nothing before, and the push was then refused.
+
+  Migration 187, `AddServerPlace`, adds a column to `server` and rewrites nothing. No new command. `docs/workspaces.md`, `docs/content-transfer.md`.
+
+  *Upgrading:*
+  - Until every server is on this release, and for a minute after the last one of the earlier release has stopped, publishing the site's own code is refused, and so is a deploy that changes any of it.
+  - Look at which groups have *Install code on this site*: their people can now change the site's own code from a workspace.
+  - With `codeFromHost` turned on, a workspace that already holds one of these files can't be published until its change to them is undone there; the refusal names them. A change sent from another site, or a workspace pushed from one, that holds one is refused before it is staged, naming them: undo them in the workspace it comes from, and send it again.
+
+- **Undoing an import puts an extension's packages back too (1220).** `crombolo site revert` put back the `package.json` and lockfile of an extension's own folder and left the packages the import had installed there, so the extension went on with those. It installs the earlier ones again now. This was so in releases from 0.61.0.
+
+  No migration and no new command.
+
+  *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
 - **A type saved in Main no longer stops the other servers (1229).** On a site with several servers, a page, media or member type was saved in Main, and later one server started again. Every other then refused each change with *This server has to be restarted to take the types that were published*, until it was. Nothing was lost. They now go on.
   **Affected:** sites on more than one server, 0.117.0 included. No migration and no new command. `docs/schema-as-code.md`, “Raised by a server”.
 
   *Upgrading:* nothing to do. While servers of 0.117 and 0.118 run together, one of 0.117 that starts again can still stop the others; upgrade them all.
+- **A workspace whose losses have long titles can be approved (1214).** On Postgres, approving one failed where the title of something it loses was over 255 characters, as for a deleted page with a very long name. The approver's mark now keeps the first 255 characters of the title. No migration and no new command.
+
+  *Upgrading:* nothing to do. Approve such a workspace again.
 
 - **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
   - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
@@ -162,6 +188,10 @@ point at `docs/stories/`.
 
   No migration and no new command. *Upgrading:* nothing to do.
 
+- **A change that holds a member type or a workflow reaches another site without it (1204).** Before, a page type moved in Main and a member type changed soon after went as one change, which the other site refused whole ("is a member type, which is the site's own setting…"), and later changes of the moved type with it. The member type or workflow is now left out and named, and the rest is taken. A site on this release takes such a change from one on 0.117.0 too. A change of nothing else is taken as done.
+
+  No migration and no new command. *Upgrading:* where a site refused such a change, upgrade the site that refused it and take the change again: `crombolo workspace pull --from <site> --yes` brings what is missing, oldest first.
+
 - **Drafts in Main move into a workspace of whoever saved them (1121).** What was saved over a live page or Library item and not published is moved at the upgrade into a workspace of its own person, such as *Priya Nair's drafts, 5 Jan 2027*. Nothing goes live, and what is live stays as it was.
   Each person publishes theirs, goes on with it or discards it.
   - Whoever saved an item last has the whole of its draft. Drafts of someone deleted or disabled, of an API client or of the site itself go into *Drafts of people who have left*, shared with *Administrators*, which says whose each was.
@@ -240,7 +270,7 @@ point at `docs/stories/`.
   - **A CI job that runs `site deploy` still goes live** by the rights its rule has: `push`, `push-protected`, `apply-types` and `install-code`. To publish any other change it needs *Apply changes*.
   - Several commands in a script: set `CROMBOLO_WORKSPACE` once, give the first `--new`, and end with `crombolo workspace publish --yes`.
   - **An import is undone with `crombolo revert <change>`.** `site revert` and `site runs` have only those an earlier release wrote, and a new site's first content. `site revert --last` would undo the last of those.
-  - **Code goes with a deploy.** `site apply` and `site import` of a site with other code no longer write that code, or public files: they name what they leave out. That is so only until `1220` and `1221`, which put them in the change.
+  - **Packages and public files go with a deploy.** `site apply` and `site import` no longer write `package.json`, the lockfile, server code outside `routes/`, `jobs/`, `middleware/` and `handlers/`, or public files: they name what they leave out. The config and those four folders are in the change (1220, above).
   - The JSON of the `content` commands no longer has `published`, `publishedToMain`, `cultures` or `scheduled`. It has `workspace`.
   - `types remove --retire` of a type that items are made of can't be done in a workspace: `types remove <type> --retire --no-apply`, then `types sync --force-retire-types`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
@@ -281,6 +311,23 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+- **A language unpublished in Main comes down on the other site too (1216).** Edits since a time, taken by another site, left live there what had been unpublished here: one language of a page or a Library item, with an edit or without, and a whole Library item. It now comes down there, and the other languages stay.
+  - The audit log doesn't say which language of a Library item was unpublished by hand. Where that can't be worked out, the item is named in `leftOut`, and in `notes` where the change is staged, to be done there by hand.
+
+  No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* what stayed live is not taken down by the upgrade. If a site took edits since a time (`changes/since`) from a site on 0.117 or before, look on it for pages and Library items live in a language that is unpublished on the site they came from, and unpublish them. The site that gives the edits is the one that needs this release.
+
+- **A template deleted in a workspace is deleted where Main has moved it (1205).** Where a page type was moved to a folder in Main after a workspace was opened, and the workspace had changed no file yet, its template was left at the old place there. Deleting it was then published as *already gone from Main*, and the template stayed; changing it was asked about as a conflict. It now moves with its type, and the publish asks about the deletion and names the file where it is.
+  **Affected:** sites whose types have moved to another folder while a workspace was open. No migration and no new command.
+
+  *Upgrading:* a workspace that says a template is *already gone from Main* before the upgrade goes on saying so. Delete the template in a new workspace.
+
+- **The order of a very large folder is recorded whole (1215).** A change recorded the order of only the first 10,000 items below a page or folder, so undoing it, or taking it to another site, put the rest in their places by guess. It records and puts back all of them now, and undoing a change to a very large order is faster.
+  No migration and no new command.
+
+  *Upgrading:* nothing to do. A change made before the upgrade still holds the first 10,000 alone.
+
 ### Content files and imports
 
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
@@ -300,6 +347,13 @@ point at `docs/stories/`.
   *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
 
 ### Hosting and upgrades
+
+- **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.
+
+  *Upgrading:*
+  - **A site with a mistyped number no longer starts.** Run `crombolo upgrade check` first: it names each such setting, and its JSON lists them in `refusedSettings`.
+  - Look at every setting that holds a unit (`10s`, `32MB`) or a word (`never`, `off`).
+  - Look for a 0 or a negative number where a setting takes a number above 0, and a negative number or a fraction where it takes whole days. These used the default until now. The settings: `CROMBOLO_LOCK_TIMEOUT_SECONDS`, `CROMBOLO_CLI_TOKEN_MAX_DAYS`, `CROMBOLO_BOOT_ATTEMPTS`, `CROMBOLO_MEDIA_CACHE_MB`, `CROMBOLO_PURGE_AFTER_DAYS`, `CROMBOLO_LINK_MAX_DAYS`, `CROMBOLO_KEEP_SEARCHES_MONTHS`, `CROMBOLO_HEAP_INTERVAL_SECONDS`, `CROMBOLO_COMMERCE_CACHE_SECONDS`, those beginning `CROMBOLO_WORKSPACE_`, `CROMBOLO_MEMORY_` and `CROMBOLO_CACHE_`, those ending `_RETENTION_DAYS`, `_ACTIVITY_DAYS`, `_MEDIA_DAYS` and `_BIN_DAYS`, `OTEL_METRIC_EXPORT_INTERVAL` and `OTEL_TRACES_SAMPLER_ARG`.
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
   They now name servers only. A command that is still running is held by an upgrade or a pause of editing as before. On SQLite, `crombolo restore` no longer replaces the database file beneath a command that has it open: it is put back in place, as it is under a running server. No migration and no new command. `docs/operations.md`.
@@ -383,6 +437,37 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do.
 - **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are made, renamed and
   deleted in Main: a folder of forms made in a workspace was answered as made and not kept, and is now refused. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
+- **`crombolo media import --dry-run` says what the import would do** (story `1128`), also where files of one kind are made
+  as one media type at the top and as another in folders. It was refused at the first such file in a folder not made yet.
+- **A field renamed in an upgrade keeps its old name for the servers still running** (story `1127`), also where the new files
+  use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
+  because a renamed one took its name is now reported.
+- **A field given another editor converts every value once (1142).** Three cases were missed. What a workspace typed in a field it gave another editor could be read wrongly there once Main gained the same item, by an import for one. A block in a field only a workspace has was left out when Main changed a field of its type: the change is now refused, naming the item, where the block has a value that can’t be converted. And after `crombolo upgrade --force`, a value that couldn’t be converted was still shown in its old form where both editors store values alike, as formatted text made a text area does: the field now reads empty, as the guide says, and the old value is in the item’s history. A value forced by 0.117.0 stays as it is: clear it, or type it again.
+
+## v0.117.1 — 2026-12-31
+
+Tried beside 0.117.0 and 0.116.0.
+
+Migrations: none.
+
+- **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
+  It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+- **A draft saved in Main isn’t made live on the other site (1207).** Where one change made a page and a later one was a draft of it that nobody had published, and both were staged into one workspace on another site, the draft was live there once that was published.
+  The draft is now left where it was written, and the answer says so, as it does where the changes are published one at a time. 0.116.0 had the same fault. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+  *Upgrading, for 1203 and 1207:* if you staged several changes into one workspace on 0.117.0 or before, look on the other site for a page or Library item that is live there and is down, or a draft, on the first. Unpublish it there, or publish there the text that is live on the first.
+
+- **A site in production starts again after a workflow is changed in Settings (1224).** Where a site in production lets its definitions be changed on it, saving, turning on or off, or deleting a workflow was taken, and the next start was refused: *the definitions changed without a new version*. By the code, every release since 0.13.0 did so.
+  The site now starts. A type changed by hand without a new version is still refused. No migration and no new command. `docs/workflows.md`, “Where workflows are set”.
+
+  *Upgrading, for 1224:* a site whose start is refused this way already is still refused after the upgrade, as it can’t tell a workflow from another change. Check that nothing but workflows was changed in its files, raise `version` in the site’s `schema/schema.ts`, from `1.0.0` to `1.0.1` say, and start it. A deployment with a newer `CROMBOLO_SCHEMA_REVISION` does the same. If a workflow was changed on a site that hasn’t been started since, do this as you upgrade it, as that is its next start. A deployment of files from before a workflow was changed in Settings still starts, at the same version and revision, and the workflow in Settings still applies: the log warns and names the file to bring in. Bring it into the site’s code before you change another workflow there or deploy a new version, as either removes it without the file. Once the site has started on files that have it, the older files are refused.
+
+### Known faults, not fixed in this release
+
+- **A language or a Library item unpublished in Main can stay live on another site (1216).** This touches a site that takes from another what was done there since a time, rather than its changes one by one: `changes/since` in the remote protocol, which no command uses. Meant for 0.118.0.
+  What stays live there: a page’s language unpublished while another stayed live, and a Library item unpublished in one language or in all, edited as well or not. A page unpublished whole comes down. By the code, 0.116.0 had this too, and for a page unpublished whole as well.
+  After taking changes this way, look on the receiving site at each language and Library item that was unpublished in Main on the first, and unpublish by hand what should be down.
 
 ## v0.117.0 — 2026-12-31
 

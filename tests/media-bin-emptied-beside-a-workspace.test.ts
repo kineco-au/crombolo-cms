@@ -6,7 +6,7 @@ import { createMediaOperations, type MediaOperations, systemActor } from '@cromb
 import { emptyBin } from '@crombolo/server/content-commands'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { picture, type SequenceSite } from './support/operation-site.ts'
+import { CHANGES, changesOf, picture, type SequenceSite } from './support/operation-site.ts'
 import { using } from './support/placed-in-a-workspace.ts'
 
 setDefaultTimeout(60_000)
@@ -55,34 +55,72 @@ const WAYS: Record<string, (s: SequenceSite, key: string, then: Then) => Promise
   'by the job, a part at a time': byJob(1),
 }
 
+type Trying = Parameters<Parameters<typeof using>[1]>[0]
+/** The workspace that has the folder out of Main's bin, the folder, and one that is in it. */
+interface Out {
+  workspace: string
+  item: string
+  below: string
+}
+
+/** How a workspace comes to have a folder that is in Main's bin somewhere else (story 1150). */
+const OUT: Record<string, (t: Trying) => Promise<Out>> = {
+  'moved there before Main deleted it': async ({ s, main, there, here }) => {
+    await there.move('item', 'target')
+    await main.bin('item')
+    return { workspace: here, ...s.keys }
+  },
+  'taken out of the bin there on 0.117.0': async ({ s, main, earlier, here }) => {
+    await main.bin('item')
+    await earlier.out('item', 'target')
+    return { workspace: here, ...s.keys }
+  },
+  'brought back there by undoing its deletion': async ({ s, there, publish }) => {
+    await there.bin('item')
+    await publish()
+    const change = (await changesOf(s))[0] as string
+    const undone = await s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
+    const { undoWorkspace } = (await undone.json()) as { undoWorkspace: { key: string } }
+    return { workspace: undoWorkspace.key, item: s.keys.item, below: s.keys.below }
+  },
+}
+
 describe(`the media bin emptied beside a workspace (${dialectUnderTest}, story 1132)`, () => {
-  for (const [way, empty] of Object.entries(WAYS))
-    test(`${way}: what the workspace put in a folder it took out is at its top level`, () =>
-      using('media', async ({ s, main, there, here, isIn, changes }) => {
-        await main.bin('item')
-        await there.move('item', 'target')
-        const folder = await there.make('Made', 'item')
-        const inside = await picture(s, 'Inside', folder, here)
-        const deeper = await picture(s, 'Deeper', s.keys.below, here)
-        const srcOf = async (key: string) => {
-          const { values } = await s.read<{
-            values: Array<{ alias: string; value: { src: string } }>
-          }>(`/media/${key}`, here)
-          return values.find(({ alias }) => alias === 'umbracoFile')?.value.src as string
-        }
-        const files = [await srcOf(inside), await srcOf(deeper)]
-        let late: string | undefined
+  for (const [out, taken] of Object.entries(OUT))
+    describe(`a folder ${out}`, () => {
+      for (const [way, empty] of Object.entries(WAYS))
+        test(`${way}: what the workspace put in it is at its top level`, () =>
+          using('media', async (t) => {
+            const { s, isIn } = t
+            const { workspace, item, below } = await taken(t)
+            expect(await isIn(item)).toBe('bin')
+            expect(await isIn(item, workspace)).not.toBe('bin')
+            const folder = await s.make('media', 'Made', item, workspace)
+            const inside = await picture(s, 'Inside', folder, workspace)
+            const deeper = await picture(s, 'Deeper', below, workspace)
+            const srcOf = async (key: string) => {
+              const { values } = await s.read<{
+                values: Array<{ alias: string; value: { src: string } }>
+              }>(`/media/${key}`, workspace)
+              return values.find(({ alias }) => alias === 'umbracoFile')?.value.src as string
+            }
+            const files = [await srcOf(inside), await srcOf(deeper)]
+            let late: string | undefined
 
-        await empty(s, s.keys.item, async () => {
-          if (way.endsWith('part at a time')) late = await picture(s, 'Late', s.keys.item, here)
-        })
+            await empty(s, item, async () => {
+              if (way.endsWith('part at a time')) late = await picture(s, 'Late', item, workspace)
+            })
 
-        expect(await isIn('item')).toBe('gone')
-        const tops = [folder, deeper, ...(late ? [late] : [])]
-        for (const key of tops) expect(await isIn(key, here)).toBe('top')
-        expect(await isIn(inside, here)).toBe(folder)
-        const lost = (await changes()).flatMap(({ key, kind }) => (kind === 'orphaned' ? key : []))
-        expect(lost.sort()).toEqual(tops.sort())
-        expect(files.map((src) => existsSync(fileOf(s, src)))).toEqual([true, true])
-      }))
+            expect(await isIn(item)).toBe('gone')
+            const tops = [folder, deeper, ...(late ? [late] : [])]
+            for (const key of tops) expect(await isIn(key, workspace)).toBe('top')
+            expect(await isIn(inside, workspace)).toBe(folder)
+            const { items } = await s.read<{ items: Array<{ key: string; kind: string }> }>(
+              `${s.workspaces}/${workspace}/changes`,
+            )
+            const lost = items.flatMap(({ key, kind }) => (kind === 'orphaned' ? key : []))
+            expect(lost.sort()).toEqual(tops.sort())
+            expect(files.map((src) => existsSync(fileOf(s, src)))).toEqual([true, true])
+          }))
+    })
 })

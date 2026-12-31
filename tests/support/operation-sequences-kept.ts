@@ -1432,5 +1432,16 @@ export const KEPT: readonly Kept[] = [
       'Main: change what step 3 made',
     ],
   },
+  {
+    name: 'carried: a field added beside a member type, and one after it, then the first undone (1204)',
+    trees: ['mixed'],
+    carried: true,
+    steps: [
+      'Main: addFieldBesideMemberType the rare type',
+      'Main: renameField the rare type',
+      'Main: addFieldBesideMemberType the varied type',
+      'Main: undo step 3',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

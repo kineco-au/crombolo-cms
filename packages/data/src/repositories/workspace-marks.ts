@@ -18,7 +18,7 @@ export interface WorkspaceMark {
   stage: string
   itemKind: string
   itemKey: string
-  /** The item's name as it was when marked. */
+  /** The item's name as it was when marked, cut to 255 characters. */
   itemName: string
   mark: WorkspaceMarkKind
   note: string | null
@@ -94,7 +94,7 @@ export class WorkspaceMarkRepository {
           stage: at.stage,
           item_kind: at.itemKind,
           item_key: at.itemKey,
-          item_name: mark.itemName,
+          item_name: mark.itemName.slice(0, 255),
           mark: mark.mark,
           note: mark.note,
           comment_id: mark.commentId ?? null,

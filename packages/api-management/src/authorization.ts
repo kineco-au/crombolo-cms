@@ -18,6 +18,7 @@ import {
   hasPathAccess,
   MediaPermissions as M,
   permissionsForPath,
+  RemotePermissions,
   type StartNodes,
   sectionKey,
 } from '@crombolo/core'
@@ -149,7 +150,7 @@ const TREES: Record<string, Sections> = {
 /**
  * What changing each kind of definition, setting or file needs, by area, every set by any
  * one of its areas: what a direct write asks, and a workspace's merge (story 650).
- * `admin` is an administrator's alone.
+ * `admin` is an administrator's alone, and `install-code` theirs or whoever's holds that permission.
  */
 export const CHANGE_NEEDS = {
   /** Page, block and data types, and media types: a type is changed with its file. */
@@ -168,9 +169,11 @@ export const CHANGE_NEEDS = {
   settings: [SETTINGS],
   /** Who may see each media folder. */
   mediaAccess: [MEDIA],
-  /** User groups, the site's own settings file, the site's own code and its table rows. */
+  /** The site's config, packages and server code (story 1220). */
+  siteCode: 'install-code',
+  /** User groups, the site's own settings file and its table rows. */
   admin: 'admin',
-} as const satisfies Record<string, readonly Sections[] | 'admin'>
+} as const satisfies Record<string, readonly Sections[] | 'admin' | 'install-code'>
 
 export type ChangeArea = keyof typeof CHANGE_NEEDS
 
@@ -178,6 +181,8 @@ export type ChangeArea = keyof typeof CHANGE_NEEDS
 export function mayChangeArea(principal: Principal, area: ChangeArea): boolean {
   const needs = CHANGE_NEEDS[area]
   if (needs === 'admin') return principal.isAdmin
+  if (needs === 'install-code')
+    return principal.isAdmin || principal.permissions.includes(RemotePermissions.InstallCode)
   return needs.every((set) => set.some((s) => hasSection(principal, s)))
 }
 

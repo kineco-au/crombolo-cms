@@ -21,8 +21,8 @@ import {
   migrate,
   pauseWrites,
   resumeWrites,
+  serverPlaceMigration,
   UserGroupRepository,
-  unfinishedWorkMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   WriteRejectedError,
@@ -440,7 +440,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        unfinishedWorkMigration.to,
+        serverPlaceMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })
@@ -859,6 +859,25 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
       expect(items.map(({ text }) => text)).toEqual(['A', 'C', 'B', 'D'])
     }, 120_000)
 
+  test('a page made at one end and edited at either has the edit at both (stories 1203 and 1207)', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const news = crypto.randomUUID()
+    await here.make(news, 'News', { title: 'News' }, mine)
+    await exchange(here, mine, there)
+    const both = async (alias: string) => [
+      await here.field(alias, mine, news),
+      await there.field(alias, theirs, news),
+    ]
+    await there.edit({ intro: 'Written there' }, theirs, news)
+    expect(await exchange(there, theirs, here)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await both('intro')).toEqual(['Written there', 'Written there'])
+    await here.edit({ title: 'Written here' }, mine, news)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await both('title')).toEqual(['Written here', 'Written here'])
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+  }, 60_000)
+
   test('a page made at one end is live at the other once that publishes it (story 1083)', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     const news = crypto.randomUUID()
@@ -1164,6 +1183,33 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     ).json()) as { capabilities: string[] }
     expect(discovery.capabilities).toContain('workspace-links')
   }, 120_000)
+
+  test.each([
+    ['its own code', 'site/routes/a.ts', { codeFromHost: true }, 'installed elsewhere'],
+    [
+      'a user group',
+      'schema/user-groups/desk.ts',
+      { groups: { managedBy: ['a-client'] } },
+      'defined outside it',
+    ],
+  ])(
+    'a check refuses %s, held elsewhere there, as a push does (story 1220)',
+    async (_what, path, held, says) => {
+      const { here, there, mine, theirs } = await linkedPair()
+      await here.write(mine, path, 'export default {}\n')
+      await here.edit({ title: 'Later' }, mine)
+      Object.assign(there.h.server.config, held)
+      const checked = await exchange(here, mine, there, { query: 'check=true' })
+      const pushed = await exchange(here, mine, there)
+      for (const one of [pushed, checked]) {
+        expect(one, JSON.stringify(one)).toMatchObject({ status: 409, refused: true })
+        expect(one.conflicts).toMatchObject([{ says: expect.stringContaining(says) }])
+      }
+      expect(await there.field('title', theirs)).toBe('Spring')
+      expect(await there.text(theirs, path)).toBeUndefined()
+    },
+    120_000,
+  )
 })
 
 describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, story 999)`, () => {

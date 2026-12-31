@@ -102,7 +102,7 @@ function scan(): { named: Map<string, string>; read: Map<string, string> } {
         const name = (match[1] ?? match[2]) as string
         if (!name.startsWith('CROMBOLO_')) read.set(name, where)
       }
-      for (const [, name] of text.matchAll(/\bsetting\('([A-Z][A-Z0-9_]+)'\)/g))
+      for (const [, name] of text.matchAll(/\b(?:setting|numberSetting)\('([A-Z][A-Z0-9_]+)'\)/g))
         if (!name?.startsWith('CROMBOLO_')) read.set(name as string, where)
     }
   }

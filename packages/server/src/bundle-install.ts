@@ -146,6 +146,7 @@ import {
   typesAfter,
 } from './bundle-sections.ts'
 import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
+import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
@@ -885,10 +886,11 @@ const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.
 /** Read-only: what installing a bundle here would do. Its findings go to the Upgrades and imports dashboard. */
 export async function checkBundleContent(
   db: Db,
-  config: CromboloConfig,
+  site: CromboloConfig,
   input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
+  const config = await importingConfig(db, site)
   const read = await bundleHere(
     db,
     config,
@@ -1096,6 +1098,8 @@ export interface ContentImportResult {
   staged?: StagedImport | null
   /** Story 978: what is left as it is here, where staging it changed nothing. */
   notes?: string[]
+  /** What it carries that no change holds, where staging it changed nothing. */
+  notStaged?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1207,26 +1211,30 @@ export async function installBundleContent(
 }
 
 /** Whether a change holds a file a bundle carries, by its path there. */
-function heldByChange(path: string): boolean {
+export function heldByChange(path: string): boolean {
   if (path === SITE_DICTIONARY) return true
   const key = siteFileKey(path)
   const problem = key ? changeFileProblem(key) : undefined
   return key !== undefined && problem !== MEMBER_TYPE_PLACE && problem !== WORKFLOW_PLACE
 }
 
+/** What a deploy writes beside its change: nothing of the code a host delivers (story 1220). */
+const besideChange = (path: string, { codeFromHost }: Pick<CromboloConfig, 'codeFromHost'>) =>
+  !heldByChange(path) && !(codeFromHost && path.startsWith(`${BUNDLE_SECTIONS.code}/`))
+
 /** Whether a bundle has something no change holds, so a deploy writes it once its change is published. */
-export const carriesUnheld = (carried: CarriedSections): boolean =>
-  Object.values(carried.carries).some((paths) => paths.some((path) => !heldByChange(path)))
+export const carriesUnheld = (carried: CarriedSections, config: CromboloConfig): boolean =>
+  Object.values(carried.carries).some((paths) => paths.some((path) => besideChange(path, config)))
 
 /** What of a bundle no change holds. */
-function unheldOf(bundle: ResolvedBundle): ResolvedBundle {
+function unheldOf(bundle: ResolvedBundle, config: CromboloConfig): ResolvedBundle {
   const carries = Object.fromEntries(
     Object.entries(bundle.carried.carries).flatMap(([section, paths]) => {
-      const left = paths.filter((path) => !heldByChange(path))
+      const left = paths.filter((path) => besideChange(path, config))
       return left.length > 0 ? [[section, left]] : []
     }),
   )
-  const files = new Map([...bundle.carried.files].filter(([path]) => !heldByChange(path)))
+  const files = new Map([...bundle.carried.files].filter(([path]) => besideChange(path, config)))
   return {
     ...bundle,
     blobs: new Map(),
@@ -1237,10 +1245,12 @@ function unheldOf(bundle: ResolvedBundle): ResolvedBundle {
 
 async function installBundleContentAs(
   db: Db,
-  config: CromboloConfig,
+  site: CromboloConfig,
   asked: ContentImportInput,
   vouch?: Vouch,
 ): Promise<ContentImportResult> {
+  // A new site's first content brings its code with it.
+  const config = asked.firstContent ? site : await importingConfig(db, site)
   const input = asked.unheld ? { ...asked, allowMissingBlobs: true } : asked
   const read = await bundleHere(
     db,
@@ -1250,7 +1260,7 @@ async function installBundleContentAs(
       before: input.read,
     }),
   )
-  const bundle = input.unheld ? unheldOf(read) : read
+  const bundle = input.unheld ? unheldOf(read, config) : read
   const { blobs } = bundle
   let carried = bundle.carried
   const set = bundle.set
@@ -1418,6 +1428,7 @@ async function installBundleContentAs(
         check,
         staged: staged?.workspace ? staged : null,
         ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
+        ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
         ...(staged?.edits ? { edits: staged.edits } : {}),
         covered: coveredAll,

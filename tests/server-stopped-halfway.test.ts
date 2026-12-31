@@ -598,12 +598,21 @@ for (const beside of [false, true])
         await open('First', 'export const Heading = () => <h1>First</h1>\n'),
         await open('Second', 'export const Heading = () => <h2>Second</h2>\n'),
       ]
-      const raised = (h: Harness) =>
-        h.server.db.q
+      // Story 1220: with one of the site's own code beside it.
+      const carried = await s.h.call(`${WORKSPACES}/${first}/site-files`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: 'routes/hello.ts', text: 'export default {}\n' }),
+      })
+      expect(carried.status, await carried.clone().text()).toBe(200)
+      const after = async (h: Harness) => ({
+        raised: await h.server.db.q
           .selectFrom('workspace_conflict_raised')
           .innerJoin('workspace', 'workspace.id', 'workspace_conflict_raised.workspace_id')
           .select('workspace.key')
-          .execute()
+          .execute(),
+        noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
+      })
       expect(
         await s.killed({
           point: 'publish:to-place',
@@ -611,8 +620,10 @@ for (const beside of [false, true])
         }),
         s.answered(),
       ).toBe(true)
-      const seen = await s.started(raised)
-      expect(seen.map(({ key }) => String(key).toLowerCase())).toEqual([second])
+      const seen = await s.started(after)
+      expect(seen.raised.map(({ key }) => String(key).toLowerCase())).toEqual([second])
+      expect(seen.noted).toBe(0)
+      expect(s.text('routes/hello.ts')).toBe('export default {}\n')
     })
   })
 

@@ -84,8 +84,9 @@ async function site(editor: string, value: unknown, place: Place = 'a page', dan
   }
   const type = await makeType(s, of, undefined, { variesByCulture: varies, properties: fields })
   let itemType = type
+  let list = ''
   if (inBlock) {
-    const list = await makeData(BLOCKS, 'List', [
+    list = await makeData(BLOCKS, 'List', [
       { alias: 'blocks', value: [{ contentElementTypeKey: type }] },
     ])
     itemType = await makeType(s, PAGE, undefined, {
@@ -124,15 +125,28 @@ async function site(editor: string, value: unknown, place: Place = 'a page', dan
           segment: null,
           value: culture === 'da-DK' ? danish : value,
         }))
-  const key = s.keyOf(
-    await s.ok('POST', `/${item}`, {
-      [ref]: { id: itemType },
-      parent: null,
-      ...(item === 'document' ? { template: null } : {}),
-      values: [...words('Some'), ...held(value, editor)],
-      variants: cultures.map((culture) => ({ culture, segment: null, name: 'One' })),
-    }),
-  )
+  const make = async (
+    values: Value[],
+    name: string,
+    id: string = crypto.randomUUID(),
+    here?: string,
+  ) =>
+    s.keyOf(
+      await s.ok(
+        'POST',
+        `/${item}`,
+        {
+          id,
+          [ref]: { id: itemType },
+          parent: null,
+          ...(item === 'document' ? { template: null } : {}),
+          values,
+          variants: cultures.map((culture) => ({ culture, segment: null, name })),
+        },
+        here,
+      ),
+    )
+  const key = await make([...words('Some'), ...held(value, editor)], 'One')
   const path = `/${item}/${key}`
   const put = async (next: (now: Value[]) => Value[], here?: string) => {
     const now = await s.read<Item>(path, here)
@@ -147,6 +161,28 @@ async function site(editor: string, value: unknown, place: Place = 'a page', dan
     s,
     kept,
     makeData,
+    /** An item under a key of its own, with `held` alone: there, or in Main. */
+    twin: (id: string, value: unknown, by: string, here?: string) =>
+      make(held(value, by), 'Twin', id, here),
+    heldBy: async (id: string, here?: string) =>
+      (await s.read<Item>(`/${item}/${id}`, here)).values.find((v) => v.alias === 'held')?.value,
+    /** The page's type is given a list of blocks there, called `own`, with one that holds `value`. */
+    ownBlocks: async (value: unknown, by: string, here: string) => {
+      const now = await s.read<Type>(`/document-type/${itemType}`, here)
+      const properties = [...now.properties, { ...property('own', 'Own', list), sortOrder: 2 }]
+      await s.ok('PUT', `/document-type/${itemType}`, { ...now, properties }, here)
+      await put(
+        (values) => [...values, ...held(value, by).map((v) => ({ ...v, alias: 'own' }))],
+        here,
+      )
+    },
+    ownHeld: async (here?: string) => {
+      const { values } = await s.read<Item>(path, here)
+      const own = values.find((v) => v.alias === 'own')?.value as
+        | { contentData: Array<{ values: Array<{ value: unknown }> }> }
+        | undefined
+      return own?.contentData[0]?.values[0]?.value
+    },
     /** What `held` is; of the second language too where it has one. */
     held: async (here?: string) => {
       const { values } = await s.read<Item>(path, here)
@@ -391,5 +427,67 @@ describe(`a field Main gave another editor, published from a workspace that has 
     const answer = await t.publish(t.here)
     expect(answer.status, await answer.clone().text()).toBe(409)
     expect(await t.held()).toEqual(['a', 'b'])
+  })
+})
+
+describe(`converted once, wherever a workspace keeps it (${dialectUnderTest}, story 1142)`, () => {
+  for (const place of ['a page', 'a media item', 'a Library item'] as const)
+    for (const [from, was, typed] of [
+      [LINES, ['a', 'b'], ['c', 'd']],
+      [ONE_OF, 'a', ['c']],
+    ] as const)
+      test(`${place} made there and then in Main under one key, ${from} given ${TAGS}`, async () => {
+        const t = await site(from, was, place)
+        const here = await t.s.opened('Here')
+        await t.editor(TAGS, here)
+        const id = crypto.randomUUID()
+        await t.twin(id, typed, TAGS, here)
+        await t.twin(id, was, from)
+        expect(await t.heldBy(id)).toEqual(was as never)
+        expect(await t.heldBy(id, here)).toEqual(typed as never)
+        await t.editor(TAGS)
+        expect(await t.heldBy(id, here)).toEqual(typed as never)
+      })
+
+  test('a block in a field only the workspace has, whose own field Main gives another editor', async () => {
+    const t = await site(ONE_OF, 'a', 'a block')
+    const here = await t.s.opened('Here')
+    await t.ownBlocks('b', ONE_OF, here)
+    await t.editor(TAGS)
+    expect([await t.held(here), await t.ownHeld(here)]).toEqual([['a'], ['b']])
+    await t.published(here)
+    expect([await t.held(), await t.ownHeld()]).toEqual([['a'], ['b']])
+  })
+
+  test('and one that nobody reads there before it is published', async () => {
+    const t = await site(ONE_OF, 'a', 'a block')
+    const here = await t.s.opened('Here')
+    await t.ownBlocks('b', ONE_OF, here)
+    await t.editor(TAGS)
+    await t.published(here)
+    expect([await t.held(), await t.ownHeld()]).toEqual([['a'], ['b']])
+  })
+
+  test('one there that can’t be converted refuses Main’s change, naming the page', async () => {
+    const t = await site(TEXT, '5', 'a block')
+    const here = await t.s.opened('Here')
+    await t.ownBlocks('seven', TEXT, here)
+    const answer = await t.s.send('PUT', `/data-type/${t.kept}`, dataType(NUMBER, 'Kept'))
+    const said = await answer.text()
+    expect(answer.status, said).toBe(409)
+    expect(said).toContain('One')
+    expect([await t.held(), await t.ownHeld(here)]).toEqual(['5', 'seven'])
+  })
+
+  test('one there whose type the workspace has its own copy of is converted by the publish', async () => {
+    const t = await site(ONE_OF, 'a', 'a block')
+    const tags = await t.makeData(TAGS, 'Tags')
+    const here = await t.s.opened('Here')
+    await t.more(here)
+    await t.ownBlocks('b', ONE_OF, here)
+    await t.given(tags)
+    expect([await t.held(here), await t.ownHeld(here)]).toEqual(['a', 'b'])
+    await t.published(here)
+    expect([await t.held(), await t.ownHeld()]).toEqual([['a'], ['b']])
   })
 })

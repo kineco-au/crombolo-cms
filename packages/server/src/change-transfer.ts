@@ -68,7 +68,10 @@ import {
   LanguageRepository,
   LEFT_OUT_PREFIX,
   type LinkedState,
+  type LiveLanguage,
   Locks,
+  liveAt,
+  liveEvidenceSince,
   MEDIA_ACCESS_PREFIX,
   MediaAccessRepository,
   type MediaTypesHere,
@@ -131,6 +134,7 @@ import {
   type ChangePageState,
   type ChangeRule,
   type ChangeValue,
+  CODE_DIR,
   type ContentSet,
   type CoveredPages,
   checkedBlob,
@@ -172,6 +176,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
@@ -204,6 +209,13 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import {
+  CODE_LEFT_OUT,
+  type CodeLeftOut,
+  isPackageFile,
+  sentCodeRefused,
+  siteCodeIn,
+} from './published-code.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
@@ -223,7 +235,12 @@ import {
 } from './staging-unavailable.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 import { fileName } from './workspace-marks.ts'
-import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
+import {
+  changeFileProblem,
+  MEMBER_TYPE_PLACE,
+  SITE_FILES,
+  WORKFLOW_PLACE,
+} from './workspace-schema.ts'
 import { fileRefusals, mergeRefusals } from './workspaces.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
@@ -344,6 +361,8 @@ export type SiteStageOutcome =
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Why the site's own code is among them. */
+      codeLeftOut?: string
       /** Story 981: how many items an import left for a draft of them in Main. */
       draftsLeft: number
       /** Story 680: the member types it carries, by name, which a change never stages. */
@@ -425,7 +444,10 @@ export function siteFileKey(path: string): string | undefined {
   if (path.startsWith('schema/') || path.startsWith('components/') || path.startsWith('scripts/'))
     return path
   if (path.startsWith('styles/')) return `stylesheets/${path.slice('styles/'.length)}`
-  return undefined
+  if (!path.startsWith(`${CODE_DIR}/`)) return undefined
+  // The files packages are installed from stay out until a publish installs them (story 1220).
+  const own = path.slice(CODE_DIR.length + 1)
+  return SITE_FILES.test(own) && !isPackageFile(own) ? `site/${own}` : undefined
 }
 
 /** Where a whole site's bundle carries its dictionary. */
@@ -555,6 +577,13 @@ function servedAs(state: ChangePageState, { served }: Pick<PageMarkers, 'served'
   else delete state.live
 }
 
+/** A language as served, by an event nothing asks after. Pure. */
+const servedIn = (culture: LiveLanguage): ServedLanguage => ({
+  languageId: null,
+  culture,
+  eventId: 0,
+})
+
 /** What a page served as a change found it; one before story 594 kept no languages. Pure. */
 const foundServed = (row: TransferChange): PageMarkers => ({
   head: row.beforeEventId ?? undefined,
@@ -681,7 +710,12 @@ const cultureOf = (field: string) =>
  * Story 793: what a change does to whether a page here is live, each language by itself. A
  * page or language it carries that was not live there never changes one that is live here.
  */
-export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
+export function liveOn(
+  page: ChangeBundlePage,
+  now: DocumentAggregate,
+  /** Stories 1203 and 1207: how one made in the same workspace is to go live with it. */
+  made?: Awaited<ReturnType<DocumentRepository['workspaceLiveness']>>,
+) {
   const after = page.after as ChangePageState
   const none = {
     kept: false,
@@ -694,12 +728,16 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   const goes = after.published && !page.draft
   const was = page.before?.published === true
   const here = stateOf(now)
+  const isLive = made?.live ?? here.published
+  const goesLive = made
+    ? new Set(made.cultures.flatMap((c) => (c.live ? [c.culture.toLowerCase()] : [])))
+    : liveIn(here)
   if (!goes) {
     // Taken down by the change, it comes down with what the change leaves.
-    if (here.published && was && !page.draft) return { ...none, off: null }
-    if (!here.published) return none
+    if (isLive && was && !page.draft) return { ...none, off: null }
+    if (!isLive) return none
     // Story 1044: what isn't live in either is the change's; the rest stays as it is here.
-    const [there, before, live] = [liveIn(after), liveIn(page.before), liveIn(here)]
+    const [there, before, live] = [liveIn(after), liveIn(page.before), goesLive]
     const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
     const languages = Object.keys(after.names ?? {})
     const off = languages.filter((culture) => {
@@ -733,7 +771,7 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
       if (!liveThere.has(c)) arrives.push(culture)
     } else if (liveThere.has(c)) {
       if (!liveHere.has(c) && !wasThere.has(c)) back.push(culture)
-    } else if (liveHere.has(c)) {
+    } else if (goesLive.has(c)) {
       if (wasThere.has(c)) off.push(culture)
       else keep.add(c)
     }
@@ -894,6 +932,10 @@ export interface ChangeTransferOptions {
   locked?: () => boolean
   /** Story 405: whether user groups are defined outside the site, so a change carrying one is refused. */
   groupsManaged?: () => boolean
+  /** Story 1220: whether the host delivers the site's own code, so no change holds any. */
+  codeFromHost?: () => boolean
+  /** Why an import leaves the site's own code out, or undefined where it takes it. */
+  codeLeftOut?: () => Promise<CodeLeftOut | undefined>
   /** Story 460: the member groups a rule here may name; by default the site's own. */
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
@@ -1718,7 +1760,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 1076: a draft here may never have been sent, whatever `before` names.
       for (const url of carriedFilesIn(page.draftAfter ?? null)) added.add(url)
     }
-    return {
+    return withoutSetInMain({
       key: normaliseUuid(input.key),
       name: input.name,
       kind: input.kind,
@@ -1741,7 +1783,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       media: [...added].sort(),
       ...(input.orders && input.orders.length > 0 ? { orders: input.orders } : {}),
       ...(input.rules && input.rules.length > 0 ? { rules: input.rules } : {}),
-    }
+    })
   }
 
   /** Story 1077: the rules a change set on pages it doesn't leave standing. */
@@ -2057,7 +2099,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         change.key,
       )),
     )
-    for (const f of files) if (f.lastChange) depends.push(f.lastChange)
+    for (const f of files) if (f.lastChange && !setInMainAlone(f.path)) depends.push(f.lastChange)
     const bundle = bundleOf({
       key: change.key,
       name: change.name,
@@ -2338,12 +2380,32 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...rows.map((row) => normaliseUuid(String(row.key))),
       ...recorded.keys(),
     ])
-    return { at, keys: new Set([...edited, ...since.stood.keys()]), edited, recorded, since }
+    const live = await stoodLive(at)
+    const keys = new Set([...edited, ...since.stood.keys(), ...live.keys()])
+    return { at, keys, edited, recorded, since, live }
+  }
+
+  /** Story 1216: the items something took down since, or brought back, by key: what each had live. */
+  async function stoodLive(at: Date): Promise<Map<string, LiveLanguage[] | 'unsure'>> {
+    const evidence = await liveEvidenceSince(db, at)
+    const reads = expecting([...evidence.keys()])
+    const out = new Map<string, LiveLanguage[] | 'unsure'>()
+    for (const [key, said] of evidence)
+      for (const kind of ['document', 'element'] as const) {
+        const stands = await repo(kind, undefined, reads).eventMarkers(key)
+        if (!stands) continue
+        const live = stands.served.flatMap((s) => (s.eventId === null ? [] : [s.culture]))
+        const then = liveAt(at, { ...said, live })
+        if (then === 'unsure' || (then && [...then].sort().join() !== [...live].sort().join()))
+          out.set(key, then)
+        break
+      }
+    return out
   }
 
   /** Everything touched since a point, as one change: each as it stood then, and now. */
   async function exportSince(
-    { at, keys: touched, edited, recorded, since }: Awaited<ReturnType<typeof touchedSince>>,
+    { at, keys: touched, edited, recorded, since, live }: Awaited<ReturnType<typeof touchedSince>>,
     /** Whether one gone for good is named, though nothing says who might open it. */
     namesGone = true,
   ) {
@@ -2385,7 +2447,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (before && stood && !stood.trashed && stood.parentKey === undefined)
           if (since.logged.get(key)?.moved)
             leftOut.push(`the move of ${JSON.stringify(head.variants[0]?.name ?? key)}`)
-        if (before && !placed && !edited.has(key)) break
+        const wasLive = live.get(key)
+        if (before && wasLive === 'unsure')
+          leftOut.push(
+            `the unpublishing of some languages of ${JSON.stringify(head.variants[0]?.name ?? key)}`,
+          )
+        const turned = Array.isArray(wasLive)
+        if (before && !placed && !edited.has(key) && !turned) break
+        // Nothing of it was edited, so it differs in what is live alone.
+        if (turned && !edited.has(key) && page.after) page.before = structuredClone(page.after)
         if (isOrdered(kind) && (!before || page.beforeParentKey !== undefined)) {
           const among = since.siblings.get(orderedUnder(kind, page.parentKey) ?? 'root')
           if (among) page.siblings = among
@@ -2409,6 +2479,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             await draftLeft(page, Number(then.id), reads)
           }
         }
+        if (turned && page.before) servedAs(page.before, { served: wasLive.map(servedIn) })
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
           const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
@@ -2549,6 +2620,29 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** What of these changes is held outside this site, so that it takes none that carries it. */
+  function heldElsewhere(changes: readonly ChangeBundle[]): ChangeConflict[] {
+    return changes.flatMap((change) => {
+      const name = change.name ?? change.key
+      const keys = change.files.map((f) => f.path)
+      // Story 405: a group's definition is the directory's, never a change's.
+      const groups = options.groupsManaged?.() === true && keys.some(isGroupFile)
+      const code = options.codeFromHost?.() ? sentCodeRefused(name, keys) : undefined
+      return [
+        ...(groups
+          ? [
+              {
+                change: change.key,
+                item: 'user groups',
+                says: `"${name}": this site's user groups are defined outside it, so the change cannot carry one.`,
+              },
+            ]
+          : []),
+        ...(code ? [{ change: change.key, item: siteCodeIn(keys).join(', '), says: code }] : []),
+      ]
+    })
+  }
+
   async function stageInto(
     made: { undo?: () => Promise<void> },
     bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
@@ -2598,21 +2692,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const accept: string[] = []
     if (todo.length === 0) return { workspace: into, skipped, conflicts }
 
-    // Story 405: a group's definition is the directory's, never a change's.
-    if (options.groupsManaged?.()) {
-      const carrying = todo.filter((b) => b.change.files.some((f) => isGroupFile(f.path)))
-      if (carrying.length > 0)
-        return {
-          workspace: undefined,
-          skipped,
-          refused: true,
-          conflicts: carrying.map((b) => ({
-            change: b.change.key,
-            item: 'user groups',
-            says: `"${b.change.name ?? b.change.key}": this site's user groups are defined outside it, so the change cannot carry one.`,
-          })),
-        }
-    }
+    const elsewhere = heldElsewhere(todo.map(({ change }) => change))
+    if (elsewhere.length > 0)
+      return { workspace: undefined, skipped, refused: true, conflicts: elsewhere }
     // Story 674: workflows are set in Main, so no change brings one into a workspace.
     const workflowFiles = todo.flatMap((b) =>
       b.change.files
@@ -2882,7 +2964,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
-      const job = stagingJob(workspace, change, madeHere, principal)
+      const job = stagingJob(workspace, change, madeHere, principal, linked)
       const ordered =
         change.kind === 'site'
           ? [
@@ -3120,8 +3202,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         (change.leftOut ?? []).map((item) => ({
           change: change.key,
           item,
-          says:
-            change.kind === EDITS_SINCE
+          says: setInMainAlone(item)
+            ? `"${change.name ?? change.key}": its file "${item}" ${setInMainAlone(item)}.`
+            : change.kind === EDITS_SINCE
               ? `"${change.name ?? change.key}": ${item} is not part of it. Do the same here by hand.`
               : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
         })),
@@ -3433,6 +3516,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     change: ChangeBundle,
     madeHere: Set<string>,
     person: Principal,
+    /** What it takes was weighed against this workspace, so nothing of it is left behind. */
+    linked: boolean,
   ) {
     const settled = new ReadAhead()
     const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
@@ -3471,6 +3556,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const keptBack = new Set<string>()
     const job = {
       person,
+      linked,
       settled,
       keptBack,
       notLive,
@@ -3926,7 +4012,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const fields of [nowFields, beforeFields]) fields.delete('@name')
     const drafted = fieldsOf(page.draftAfter ?? null)
     const taken = new Map<string, unknown>()
-    const live = liveOn(page, now)
+    const madeHere = own?.workspaceId === workspace.id
+    const live = liveOn(
+      page,
+      now,
+      madeHere && !job.linked && isPublished(page.kind)
+        ? await here.workspaceLiveness(page.key)
+        : undefined,
+    )
     let kept = 0
     const goesUp = after.published && !page.draft
     const published = page.publishes?.cultures
@@ -4037,7 +4130,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     if (!isPublished(page.kind)) return
-    const madeHere = own?.workspaceId === workspace.id
     // Story 593: published by the change and nothing else, as an approval publishes: what
     // is here is published, when it is what the change published.
     const goes = after.published && !page.draft
@@ -4073,8 +4165,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 411: unpublished by the change, and published here, it is unpublished here too.
     if (live.off !== undefined)
       await doing('unpublish', async () => {
+        // Brought back by a change before this one, it is published in the workspace too.
+        if (!madeHere || now.published) await here.unpublish(page.key, live.off ?? null)
         if (madeHere) await here.arrivesDown(page.key, live.off)
-        else await here.unpublish(page.key, live.off ?? null)
       })
     if (live.arrives.length > 0) await here.arrivesDown(page.key, live.arrives)
     if (!now.published && (await here.workspaceLiveness(page.key))?.live === false) job.down(page)
@@ -4204,7 +4297,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     here: DocumentRepository,
     parentKey: string | null,
   ): Promise<NodeRow[]> {
-    const { items } = await here.children(parentKey, 0, 10_000)
+    const items = await here.everyChild(parentKey)
     const placed = await here.placedChildren(parentKey)
     const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
     return items
@@ -4972,6 +5065,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       orders: [...orders.values()],
       rules: rulesOfGone([...pages.values()], rules.values()),
       includes: [...keys],
+      leftOut: parts.flatMap((p) => p.leftOut ?? []).filter(setInMainAlone),
       extensions: [...extensions.values()].sort((a, b) => a.id.localeCompare(b.id)),
     })
   }
@@ -5195,8 +5289,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const memberTypes = new Set<string>()
     const workflows = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
+    const leavesCode = await options.codeLeftOut?.()
+    let codeLeft = false
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
+      if (leavesCode && path.startsWith(`${CODE_DIR}/`)) {
+        const own = `site/${path.slice(CODE_DIR.length + 1)}`
+        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text())) {
+          leftOut.push(path)
+          codeLeft = true
+        }
+        continue
+      }
       // Story 657: held to what any change may carry, or the whole site is refused.
       const problem = key ? changeFileProblem(key) : undefined
       // Story 680: but a site's own member types are left out, as a workspace's change leaves them.
@@ -5430,6 +5534,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const versioned = await atVersion()
     const versionSays = versionNotTaken(after.files[SITE_SETTINGS_FILE] ?? null, versioned.main)
     versioned.record(after.files)
+    // Staged from its source before its code was left out, it would be deleted.
+    if (leavesCode)
+      for (const own of siteCodeIn(Object.keys(base.files))) delete base.files[`site/${own}`]
     versioned.record(base.files)
 
     // Story 402: the dictionary as this site holds one, then measured item by item. The
@@ -5743,6 +5850,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(brought ? { brought } : {}),
       actions: changedActions(change.files),
       leftOut,
+      ...(leavesCode && codeLeft ? { codeLeftOut: CODE_LEFT_OUT[leavesCode] } : {}),
       draftsLeft: draftsHere.length,
       ...(staysDown.length > 0 ? { staysDown } : {}),
       memberTypes: [...memberTypes].sort(),
@@ -6221,6 +6329,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     touchedSince,
     exportSince,
     assertWritable,
+    heldElsewhere,
     wholly,
     stage,
     stageSite,

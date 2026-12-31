@@ -202,8 +202,16 @@ members) and *Command line* (tokens).
 
 An administrator holds every area and every permission, but two: `remote:install-code`
 and `tokens:create`, which they hold only while a group of theirs names them, so
-installing code or making a token is always a choice somebody made. A few things are an
-administrator's alone, whatever a group holds: a site's own code (`site/`), its
+installing code or making a token is always a choice somebody made.
+
+A site's own code (`site/`: its config, packages and server code) is changed by an
+administrator, with that permission or without, or by whoever holds
+`remote:install-code` (story `1220`). It is asked where a file is put into a workspace,
+where the workspace or an import's change is published, and where a published change is
+undone, beside what each of those asks anyway. Before 0.118.0 a workspace and an undo
+asked for an administrator.
+
+A few things are an administrator's alone, whatever a group holds: the site's
 `schema/schema.ts`, user groups declared in `schema/user-groups/`, and the rows of the
 site's own tables outside a staged change. A CI job is never an administrator: its trust
 rule may not name Administrators (story `655`).

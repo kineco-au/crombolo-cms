@@ -3,11 +3,17 @@
  * a workspace, or where it cannot be published, it stops with that waiting and nothing live.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
-import { changeKeyOf, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
-import { seedKey } from '@crombolo/server'
+import {
+  ChangeRepository,
+  changeKeyOf,
+  DocumentRepository,
+  touchServer,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { seedKey, VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { signInAsGroup } from './support/harness.ts'
@@ -29,6 +35,12 @@ export const signOff = workflow({
   stages: [{ alias: 'editors', approvers: ['editor'] }],
 })
 `
+
+/** The same on both sides, so that a deploy installs nothing. */
+const PACKAGES = {
+  'package.json': '{ "name": "site" }\n',
+  'bun.lock': '{ "lockfileVersion": 1, "workspaces": { "": { "name": "site" } } }\n',
+}
 
 type Deployed = { change: string | null; workspace: string | null; restarted: boolean }
 
@@ -84,7 +96,7 @@ const live = async () => {
 }
 
 beforeAll(async () => {
-  site = await hostedContent({ runtimeInstalls: true }, { access: 'all' })
+  site = await hostedContent({ runtimeInstalls: true }, { access: 'all', files: PACKAGES })
   laptop = mkdtempSync(join(process.cwd(), 'output', 'site-deploy-'))
   for (const part of ['schema', 'components'])
     cpSync(join(site.root, part), join(laptop, part), { recursive: true })
@@ -105,6 +117,67 @@ describe('site deploy (story 1120)', () => {
     expect(workspace).toBeNull()
     expect(await live(), ran.out + ran.err).toBe('From CI')
   }, 60_000)
+
+  test('a CI job’s change holds the site’s config, and its undo puts it back (story 1220)', async () => {
+    commit('With its config', {
+      'crombolo.config.ts': "export default { siteName: 'Deployed' }\n",
+      ...PACKAGES,
+    })
+    const ran = await deploy(await site.ci('config', {}, DEPLOYS))
+    expect(ran.code, ran.out + ran.err).toBe(0)
+    const { change } = JSON.parse(ran.out) as Deployed
+    const config = join(site.root, 'crombolo.config.ts')
+    expect(readFileSync(config, 'utf8')).toContain('Deployed')
+    const items = await new ChangeRepository(site.db).itemsOf(change as string)
+    expect(items.map((item) => item.path)).toContain('site/crombolo.config.ts')
+    const undone = await run(site.token, ['revert', change as string, '--yes'])
+    expect(undone.code, undone.out + undone.err).toBe(0)
+    expect(undone.out).toContain('Its code takes effect once the site restarts.')
+    expect(existsSync(config)).toBe(false)
+    git('rm', '--quiet', 'crombolo.config.ts', 'package.json', 'bun.lock')
+    commit('From CI')
+    const back = await deploy(site.token)
+    expect(back.code, back.out + back.err).toBe(0)
+  }, 120_000)
+
+  test('to servers that share no folder it says which code it left out (story 1220)', async () => {
+    await touchServer(site.db, {
+      nodeId: 'in-another-folder',
+      version: '1',
+      revision: '1',
+      role: 'all',
+      cromboloVersion: VERSION,
+      place: crypto.randomUUID(),
+    })
+    const left =
+      'This site’s servers don’t share a folder, so its code was left out. Put it on each server.'
+    try {
+      commit('Without its code', {
+        'crombolo.config.ts': "export default { siteName: 'Deployed' }\n",
+        ...PACKAGES,
+      })
+      const ran = await deploy(site.token)
+      expect(ran.code, ran.out + ran.err).toBe(0)
+      const said = JSON.parse(ran.out) as Deployed & { notStaged: string[]; notes: string[] }
+      expect(said.change).toBeTruthy()
+      expect(said.notStaged).toEqual(['code/crombolo.config.ts'])
+      expect(said.notes).toContain(left)
+      expect(await live()).toBe('Without its code')
+      expect(existsSync(join(site.root, 'crombolo.config.ts'))).toBe(false)
+
+      commit('Said in words')
+      const read = await run(site.token, ['site', 'deploy', '--yes', '--no-restart'])
+      expect(read.code, read.out + read.err).toBe(0)
+      expect(read.out + read.err).toContain('code/crombolo.config.ts')
+      expect(read.out + read.err).toContain(left)
+    } finally {
+      await site.db.q.deleteFrom('server').where('node_id', '=', 'in-another-folder').execute()
+      git('rm', '--quiet', 'crombolo.config.ts', 'package.json', 'bun.lock')
+      commit('From CI')
+      const back = await deploy(site.token)
+      expect(back.code, back.out + back.err).toBe(0)
+    }
+  }, 120_000)
 
   test('a CI job whose rule lacks one of them publishes nothing', async () => {
     commit('Not published')

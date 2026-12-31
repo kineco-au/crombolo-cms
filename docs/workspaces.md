@@ -428,6 +428,7 @@ way and a file's own diff all ask there.
 - **A type Main moved** is published where Main has it, with what the workspace changed, whether it was moved by itself,
   with its folder, or by its folder's rename. One the workspace deleted is deleted there. A file that imports it is made to
   import it from where it is; so is one that uses a member type, which is Main's alone.
+  Its template goes with it, also in a workspace that has changed nothing yet (story 1205).
 - **One the workspace moved** takes what Main changed in it since. Nothing is asked in either case.
 - **Moved or renamed on both sides** differently, it goes where the workspace put it, under the name the workspace gave it. The
   publish shows the move.
@@ -486,7 +487,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
 - **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
-- **A folder where a file goes** (`article.type.ts` is a folder) stops the publish, and a save in Main, by its name (story `1166`).
+- **A folder where a file goes** (`article.type.ts` is a folder), or a file where a folder goes (`css/shop` for `css/shop/new.css`), stops the publish, its rehearsal, and a save in Main, by its name (story `1166`).
 - **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
@@ -752,14 +753,28 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   page the path resolves to: one they may not read is 404, however the path is written
   (story `662`).
 - **Files the site reads only as it starts** (its `package.json` and lockfile,
-  `crombolo.config.ts`, jobs, and middleware that is not in `components/middleware/`) are carried by an administrator with
-  `PUT /{key}/site-files { path, text }` and listed as taking effect at publish.
+  `crombolo.config.ts`, routes, jobs, handlers, and middleware that is not in `components/middleware/`) are carried by an
+  administrator, or whoever holds *Install code on this site*, with `PUT /{key}/site-files { path, text }`, and listed as
+  taking effect at publish. An import puts them in its change too, but for `package.json` and the lockfile, which it names
+  (story `1220`, [`content-transfer.md`](content-transfer.md)).
+  - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
+    status` and `/health` list the files until it has started again. Nothing is restarted by itself.
+  - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
+    scripts and the like) is refused, with nothing written, as it is published, tried or undone. Where it is on, the files are
+    written and nothing is installed yet: run `bun install` before the restart.
+  - Where the host delivers the code (`codeFromHost`, [`bundles.md`](bundles.md#where-the-host-delivers-the-code)), no workspace
+    is given one, and one that holds some from before is refused at its publish, naming them.
+  - **On servers that don't share a folder** a publish, or an undo, that holds one of these files is refused, saying why, as it
+    would write them on one server only. Pages, templates and components are published there as on any site. Put the code on
+    each server with a deploy of the site's code. A server counts for a minute after it was last seen; each records the id of
+    its folder (`.crombolo/place`, `server.place`). While one of an earlier release runs, which records none, it is refused too.
+  - What each asks is decided in `server/src/published-code.ts`.
 - **Merging** merges each file three ways as for definitions, then compiles and imports
   Main's components with the published ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the publish is
   undone, and tells every node to take a new generation of the views. Publishing
-  templates, actions, routes, middleware, stylesheets or scripts needs Code; a file the site reads at start, an
-  administrator.
+  templates, actions, routes, middleware, stylesheets or scripts needs Code; a file the site reads at start,
+  *Install code on this site*, or an administrator.
 
 ## Rolling back in a workspace (story 691)
 
@@ -1365,7 +1380,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
 | `POST /{key}/files/resolve` `{ path, side \| text, against?, linked? }` | answers a file's conflict; `against` as for `conflicts` (story 999); with `linked: true` one with its copy on another site |
-| `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the publish (an administrator) |
+| `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the publish (an administrator, or *Install code on this site*); 409 where the host delivers the site's code |
 | `GET /{key}/render?path=/` | one page as the workspace's site renders it |
 | `POST /{key}/open` `{ path }` | a member's link to the workspace's site, used once (story 379); `path` is on that site, or 400 (story 410) |
 | `GET /{key}/links` · `POST /{key}/links` `{ days }` · `DELETE /{key}/links/{id}` | links for someone else to look |

@@ -76,11 +76,19 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/data/src/content-query.ts': { count: 1, why: "Main's object types only" },
   'packages/data/src/overview.ts': { count: 1, why: "Main's document type only" },
+  'packages/data/src/repositories/bin-expiry.ts': {
+    count: 1,
+    why: "Main's bins only, workspace_id IS NULL",
+  },
   'packages/data/src/repositories/binned-from.ts': {
     count: 1,
     why: 'filters workspace_id IS NULL',
   },
   'packages/data/src/repositories/changes.ts': { count: 2, why: 'filters workspace_id IS NULL' },
+  'packages/data/src/repositories/live-since.ts': {
+    count: 1,
+    why: "Main's versions only: filters workspace_id IS NULL",
+  },
   'packages/data/src/repositories/commerce-references.ts': {
     count: 1,
     why: "the types of Main's pages: the document object type only, whose type is Main's",

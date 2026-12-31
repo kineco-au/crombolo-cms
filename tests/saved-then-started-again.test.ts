@@ -166,6 +166,26 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
           fallbackIsoCode: null,
         }),
     },
+    'a workflow': {
+      save: (h) =>
+        send(h, 'PUT', `${API}/approvals/workflows/signOff`, {
+          workflow: {
+            alias: 'signOff',
+            name: 'Sign off',
+            appliesTo: { branches: [], contentTypes: ['contentPage'] },
+            onChange: 'restart',
+            stages: [
+              {
+                alias: 'edit',
+                name: 'Edit',
+                approvers: ['editor'],
+                next: [],
+                position: { x: 0, y: 0 },
+              },
+            ],
+          },
+        }),
+    },
     'a page type put in a folder, after another save': {
       async save(h) {
         await send(h, 'POST', `${V1}/member-type`, plain('visitor'))

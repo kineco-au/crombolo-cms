@@ -33,6 +33,7 @@ export * from './generate-delivery.ts'
 export * from './kind-change.ts'
 export * from './locate.ts'
 export * from './new-site-form.ts'
+export * from './older-files.ts'
 export * from './presets.ts'
 export * from './reading.ts'
 export {

@@ -1729,7 +1729,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           },
           mark
             ? {
-                itemName: loss.title.slice(0, 255),
+                itemName: loss.title,
                 mark,
                 ...said,
                 version: loss.version,

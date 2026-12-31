@@ -8,6 +8,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
 import { type ContentKind, type DocumentRepository, deleteNodeRows } from './documents.ts'
 import { NodeRepository, type NodeRow, SHARED_OBJECT_TYPES } from './nodes.ts'
+import { keptApart } from './recast-fields.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 const KIND_OF: Record<string, ContentKind> = {
@@ -110,7 +111,7 @@ export async function settleTwins(
   }
 }
 
-/** Values written on a property only the workspace had are on Main's of it, where that is stored alike. */
+/** Values written on a property only the workspace had are on Main's of it, where that is kept alike. */
 async function valuesToMains(db: Db, workspace: number, nodeId: number): Promise<void> {
   const rows = await db.q
     .selectFrom('property_value as v')
@@ -125,7 +126,8 @@ async function valuesToMains(db: Db, workspace: number, nodeId: number): Promise
     .whereRef('d.db_type', '=', 'sd.db_type')
     .whereRef('p.variations', '=', 'sp.variations')
     .execute()
-  for (const row of rows)
+  const apart = rows.length > 0 ? await keptApart(db, workspace) : new Set()
+  for (const row of rows.filter(({ id }) => !apart.has(Number(id))))
     await db.q
       .updateTable('property_value')
       .set({ property_type_id: Number(row.main_id) })

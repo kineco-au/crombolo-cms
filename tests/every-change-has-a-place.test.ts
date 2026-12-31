@@ -10,7 +10,6 @@ import {
   ChangeRepository,
   type ContentTypeKind,
   ContentTypeRepository,
-  type Db,
 } from '@crombolo/data'
 import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -34,15 +33,19 @@ afterEach(async () => {
   while (open.length > 0) {
     const site = open.pop() as Harness
     try {
-      await eachFinishedIsAnnounced(site.server.db)
+      await eachFinishedIsAnnounced(site)
     } finally {
       await site.db.close().catch(() => {})
     }
   }
 })
 
-/** Story 1025: whatever a test here did in Main, each change it finished was announced once. */
-async function eachFinishedIsAnnounced(db: Db) {
+/**
+ * Story 1025: whatever a test here did in Main, each change it finished was announced once, and so
+ * was each restore, which a change with no workspace does (story 1151). Each can be opened.
+ */
+async function eachFinishedIsAnnounced(site: Harness) {
+  const { db } = site.server
   const events = await db.q
     .selectFrom('content_event')
     .select('facts')
@@ -52,10 +55,17 @@ async function eachFinishedIsAnnounced(db: Db) {
     ({ facts }) =>
       (JSON.parse(String(facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
   )
-  const edits = await new ChangeRepository(db).list(0, 500)
-  const finished = edits.items.filter((c) => c.kind === 'edit' && c.closedAt !== null)
-  expect(edits.items.filter((c) => c.kind === 'outside')).toEqual([])
+  const { items } = await new ChangeRepository(db).list(0, 500)
+  const finished = items.filter(
+    ({ kind, name, closedAt }) =>
+      (kind === 'edit' && closedAt !== null) || (kind === 'merge' && /^Restore /.test(name ?? '')),
+  )
+  expect(items.filter((c) => c.kind === 'outside')).toEqual([])
   expect(told.sort()).toEqual(finished.map((c) => c.key).sort())
+  for (const { id } of finished) {
+    const opened = await site.call(`${BACKOFFICE}/crombolo/api/changes/${id}`)
+    expect(opened.status).toBe(200)
+  }
 }
 afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })

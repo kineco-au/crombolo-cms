@@ -33,6 +33,10 @@ export function restartPending(siteDir: string): RestartPending | undefined {
   }
 }
 
+/** What is waiting, as a person is told of it. */
+export const restartPendingSays = ({ since, reasons }: RestartPending): string =>
+  `Code installed since ${new Date(since).toLocaleString('en-GB')} runs once the site restarts: ${reasons.join('; ')}.`
+
 /** Records that installed code waits for a restart. */
 export function markRestartPending(siteDir: string, reason: string): RestartPending {
   const now = restartPending(siteDir)

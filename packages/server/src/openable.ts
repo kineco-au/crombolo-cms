@@ -1,5 +1,6 @@
 /** Of what a list or a refusal names, what the person asking may open; the rest is counted (stories 894 and 905). */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { mayInLibrary } from '@crombolo/content'
 import {
   ElementPermissions,
   fallbackPermissions,
@@ -119,6 +120,20 @@ export async function readableNodes(
     return !verb || verbs.has(verb)
   })
   return openableNodes(db, person, read)
+}
+
+/** Of these nodes in the recycle bin, those a person may open, by id. */
+export async function opensInBin(
+  db: Db,
+  person: Principal,
+  nodes: readonly NodeRow[],
+): Promise<ReadonlySet<number>> {
+  const library = mayInLibrary(person, 'read')
+  return readableNodes(
+    db,
+    person,
+    nodes.filter((node) => library || node.objectType !== ObjectTypes.ElementContainer),
+  )
 }
 
 /** `A`, `A and B`, `A, B and C`; with some not named, `A and 2 you may not open`. Pure. */

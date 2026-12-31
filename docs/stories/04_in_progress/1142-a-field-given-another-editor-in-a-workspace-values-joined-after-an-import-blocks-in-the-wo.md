@@ -39,7 +39,26 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 
 ## Acceptance criteria
 
-- [ ] A test for each shows it, or shows it can't happen; the story says which.
-- [ ] Each one shown is mended: values converted once, blocks in a workspace's own fields converted or the change refused naming them, and a forced upgrade leaving the field reading empty as the doc says.
-- [ ] No new `crombolo` command. A change of editor in a workspace beside one in Main joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A test for each shows it, or shows it can't happen; the story says which.
+- [x] Each one shown is mended: values converted once, blocks in a workspace's own fields converted or the change refused naming them, and a forced upgrade leaving the field reading empty as the doc says.
+- [x] No new `crombolo` command. A change of editor in a workspace beside one in Main joins the pairs and sequences of `938`.
+- [x] Release notes.
+
+The change of editor joins the pairs. The mixed sequences have operations on items only and none on a type, so there is nothing there for it to join.
+
+## Implementation
+
+**All three were shown** by a test that failed first.
+
+1. **Joined.** A page, a media item and a Library item made in a workspace, then in Main under the same id: one of a list, `c`, typed there as tags, was read back as the one tag `["c"]`. Lines made tags came through unharmed, as the two are kept in the same form. Tried with an item made by its id and not with an import, as both go through `settleTwins`.
+2. **Blocks in the workspace's own field.** Main's change went ahead over a block there that can't be converted, and the workspace was left with the old editor. One that can be was not lost: the workspace converted it when it next took Main's types in. Both are now part of Main's change.
+3. **Forced.** Formatted text made a text area was shown as the JSON it was stored as, live, in a draft and in a workspace, and in a block it kept its old editor.
+
+**What was built**
+
+- `valuesToMains` leaves the fields `keptApart` names under the workspace's own copy.
+- `Plan` also goes through the fields with blocks of each open workspace, but for the types' fields that workspace keeps otherwise than Main did.
+- With `keepLost`, a lost value that is shown is written again as empty, after the old row. In a block only the field that is lost is emptied. Rows of the same value that come after it are written again too, as the last row is the one a version shows.
+- What is done with each row is `rowWritten` in `packages/data/src/repositories/recast-decisions.ts`, tried in `tests/recast-decisions.test.ts`.
+
+**In the pairs,** `another editor` is tried on a page's own field and on one it is built with, in each place and across. The rest of the kinds are converted by the same code.

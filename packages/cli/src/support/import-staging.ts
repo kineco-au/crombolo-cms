@@ -218,6 +218,12 @@ export const stagedFields = [
     },
     description: 'the pages live in it that are down here, and stay down',
   },
+  {
+    name: 'notStaged',
+    type: 'array',
+    items: { type: 'string' },
+    description: 'the files it carries that were left out, by their path in it',
+  },
   { name: 'notes', type: 'array', items: { type: 'string' } },
 ] as const
 
@@ -321,12 +327,14 @@ export const stagedResult = (
   staged: StagedAnswer | null | undefined,
   /** Where nothing was staged. */
   notes: string[] = [],
+  notStaged: string[] = [],
 ) => ({
   workspace: staged?.workspace ?? null,
   request: staged?.request ?? null,
   notSent: staged?.notSent ?? null,
   change: staged?.change ?? null,
   staysDown: staged?.staysDown ?? [],
+  notStaged: staged?.notStaged ?? notStaged,
   notes: staged?.notes ?? notes,
 })
 

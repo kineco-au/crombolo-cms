@@ -311,6 +311,7 @@ import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from '
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { CHANGE_REQUEST_IDLE_SECONDS, movesChange } from './change-requests.ts'
+import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
@@ -3589,6 +3590,7 @@ export async function createServer(
     workspacesApi.requests.involves(principal)
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
+    codeFromHost: () => config.codeFromHost === true,
     personal,
     previewGone: async (request) => {
       const place = await previewPlaceOf(request)
@@ -3803,6 +3805,8 @@ export async function createServer(
     schema: () => workspaceSchema,
     merge: () => core.operations.merge,
     groupsManaged: () => groupsManaged(config),
+    codeFromHost: () => config.codeFromHost === true,
+    codeLeftOut: () => codeLeftOut(db, config),
     locked: () => contentLocked(config),
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
@@ -4025,6 +4029,7 @@ export async function createServer(
     passedOver: workspacesApi.passedOver,
   })
   const changesApi = createChangesApi(db, {
+    codeNotTaken: (code) => codeNotTaken(db, code, config),
     personal,
     waiting: () => waitingChanges,
     schema: () => workspaceSchema,

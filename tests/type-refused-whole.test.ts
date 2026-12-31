@@ -160,10 +160,10 @@ describe('a file that can’t be written', () => {
     test(`leaves no ${kind.what} type, no folder and no new version`, async () => {
       aboutMain('1119')
       const s = await typeSite()
-      expectServerError(kind.path)
       const before = await s.kept()
       const response = await s.make(kind, 'stopped', { crombolo: { folder: 'blocked' } })
-      expect(response.status).toBe(500)
+      expect(response.status).toBe(400)
+      expect(await response.text()).toContain(`${kind.dir}/blocked is a file`)
       expect(await s.kept()).toEqual(before)
       const again = await s.make(kind, 'stopped')
       expect(again.status, await again.clone().text()).toBe(201)
@@ -173,13 +173,13 @@ describe('a file that can’t be written', () => {
   test('leaves no data type', async () => {
     aboutMain('1119')
     const s = await typeSite()
-    expectServerError('data-type')
     const before = await s.kept()
     const response = await s.send('POST', 'data-type', {
       ...DATA,
       crombolo: { folder: 'blocked' },
     })
-    expect(response.status).toBe(500)
+    expect(response.status).toBe(400)
+    expect(await response.text()).toContain('components/data-types/blocked is a file')
     expect(await s.kept()).toEqual(before)
     const again = await s.send('POST', 'data-type', DATA)
     expect(again.status, await again.clone().text()).toBe(201)

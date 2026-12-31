@@ -101,6 +101,18 @@ export default class SiteDeploy extends BaseCommand {
       { name: 'workspace', type: 'string', nullable: true },
       { name: 'remote', type: 'string' },
       { name: 'restarted', type: 'boolean' },
+      {
+        name: 'notStaged',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'the files of the site’s code it left out, by their path in the package',
+      },
+      {
+        name: 'notes',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'why, and what else it says of the deploy',
+      },
       { name: 'counts', type: 'object' },
     ],
     errors: ['usage', 'auth', 'refused', 'not_found', 'unavailable', 'confirmation_required'],
@@ -194,6 +206,8 @@ export default class SiteDeploy extends BaseCommand {
         remote: to,
         restarted: false,
         counts: checked.result.counts,
+        notStaged: checked.result.notStaged,
+        notes: checked.result.notes,
       }
     }
     if (!flags.yes)
@@ -208,9 +222,9 @@ export default class SiteDeploy extends BaseCommand {
 
     this.say(into.workspace !== undefined ? '\nSending…' : '\nPublishing…')
     const applied = await applyToRemote(this, remote, dir, base, bytes)
-    const { result, published, unwritten } = applied
-    const { counts, runId } = result
-    const said = { change: published, runId, workspace: null, remote: to, counts }
+    const { result, published, unwritten, codeLeft } = applied
+    const { counts, runId, notStaged, notes } = result
+    const said = { change: published, runId, workspace: null, remote: to, counts, notStaged, notes }
     if (into.workspace !== undefined)
       return { ...said, workspace: result.workspace?.name ?? null, restarted: false }
     const waiting = result.change ?? result.workspace
@@ -250,7 +264,10 @@ export default class SiteDeploy extends BaseCommand {
         undo ? { hint: undo } : undefined,
       )
     const what = published ? `the change ${published}` : runId ? `run ${runId}` : 'nothing new'
-    this.say(`\nDeployed: ${what} is live on ${to}.${undo ? ` ${undo}` : ''}`)
+    const without = codeLeft
+      ? `, without ${codeLeft === 1 ? 'one file' : `${codeLeft} files`} of the site’s code`
+      : ''
+    this.say(`\nDeployed: ${what} is live on ${to}${without}.${undo ? ` ${undo}` : ''}`)
     return { ...said, restarted: true }
   }
 }

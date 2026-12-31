@@ -43,6 +43,7 @@ import {
 } from './identity-providers.ts'
 import type { MediaStore } from './media-store.ts'
 import { containerMemory, workspaceProcessShare } from './memory-limit.ts'
+import { numberSetting, numberSettingProblems } from './number-settings.ts'
 import type { JobSchedule } from './owner-jobs.ts'
 import type { ProvenancePolicy, SignaturePolicy } from './provenance.ts'
 import type { SchemaStore } from './schema-store.ts'
@@ -1105,6 +1106,11 @@ export interface CromboloConfig {
    */
   installsThrough?: ExtensionHost
   /**
+   * The host delivers the site's own code (story 1220): its config, `package.json`, lockfile and
+   * server code stay out of every change, and an import names what it left out. In code only.
+   */
+  codeFromHost?: boolean
+  /**
    * What this site takes of a bundle's signature (story 060):
    * `CROMBOLO_BUNDLE_SIGNATURES` and `CROMBOLO_BUNDLE_SOURCES`.
    */
@@ -1339,7 +1345,12 @@ export async function loadSiteConfig(
   dir: string,
   options: {
     /** Told what stops the site from starting, for `upgrade check` to say. */
-    stops?: (settings: { removed: string[]; renamed: RenamedSetting[] }) => void
+    stops?: (settings: {
+      removed: string[]
+      renamed: RenamedSetting[]
+      /** Story 1212: a sentence for each number setting given what it does not take. */
+      refused: string[]
+    }) => void
   } = {},
 ): Promise<CromboloConfig> {
   const file = join(dir, 'crombolo.config.ts')
@@ -1347,7 +1358,11 @@ export async function loadSiteConfig(
     ? ((await import(file)).default as Partial<CromboloConfig>)
     : {}
   if (!options.stops) return loadConfig(overrides, dir)
-  options.stops({ removed: removedSettings(overrides), renamed: renamedSettings(overrides) })
+  options.stops({
+    removed: removedSettings(overrides),
+    renamed: renamedSettings(overrides),
+    refused: numberSettingProblems(overrides),
+  })
   return configFrom(
     Object.fromEntries(
       Object.entries(overrides).filter(
@@ -1412,6 +1427,8 @@ export function loadConfig(
     throw new Error(
       `${renamed.map(renamedSettingWords).join(' ')} Rename ${renamed.length === 1 ? 'it' : 'them'} to start.`,
     )
+  const refused = numberSettingProblems(overrides)
+  if (refused.length > 0) throw new Error(refused.join(' '))
   return configFrom(overrides, cwd)
 }
 
@@ -1419,9 +1436,9 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
   const memory = memorySettings()
   const share = workspaceProcessShare(memory.limitMb)
   const fromEnv: CromboloConfig = {
-    port: Number(setting('PORT') ?? DEFAULTS.port),
+    port: numberSetting('PORT') ?? DEFAULTS.port,
     maxRequestBodyBytes: setting('CROMBOLO_MAX_REQUEST_BODY_MB')
-      ? Number(setting('CROMBOLO_MAX_REQUEST_BODY_MB')) * 1024 * 1024
+      ? (numberSetting('CROMBOLO_MAX_REQUEST_BODY_MB') ?? 32) * 1024 * 1024
       : DEFAULTS.maxRequestBodyBytes,
     backOfficePath: setting('CROMBOLO_BACKOFFICE_PATH') ?? DEFAULTS.backOfficePath,
     defaultUiLanguage: DEFAULTS.defaultUiLanguage,
@@ -1454,29 +1471,27 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
     componentsCacheDir: setting('CROMBOLO_COMPONENTS_CACHE_DIR') ?? DEFAULTS.componentsCacheDir,
     componentsSnapshot: {
       ...(setting('CROMBOLO_COMPONENTS_GATE_MS')
-        ? { gateTtlMs: Number(setting('CROMBOLO_COMPONENTS_GATE_MS')) }
+        ? { gateTtlMs: numberSetting('CROMBOLO_COMPONENTS_GATE_MS') }
         : {}),
       ...(setting('CROMBOLO_COMPONENTS_GENERATION_LIMIT')
-        ? { maxGenerations: Number(setting('CROMBOLO_COMPONENTS_GENERATION_LIMIT')) }
+        ? { maxGenerations: numberSetting('CROMBOLO_COMPONENTS_GENERATION_LIMIT') }
         : {}),
       ...(setting('CROMBOLO_COMPONENTS_KEEP')
-        ? { keep: Number(setting('CROMBOLO_COMPONENTS_KEEP')) }
+        ? { keep: numberSetting('CROMBOLO_COMPONENTS_KEEP') }
         : {}),
       ...(setting('CROMBOLO_COMPONENTS_SWAP_MS')
-        ? { minSwapIntervalMs: Number(setting('CROMBOLO_COMPONENTS_SWAP_MS')) }
+        ? { minSwapIntervalMs: numberSetting('CROMBOLO_COMPONENTS_SWAP_MS') }
         : {}),
     },
-    renderTimeoutMs: Number(setting('CROMBOLO_RENDER_TIMEOUT_MS') ?? DEFAULTS.renderTimeoutMs),
+    renderTimeoutMs: numberSetting('CROMBOLO_RENDER_TIMEOUT_MS') ?? DEFAULTS.renderTimeoutMs,
     componentMiddleware: componentMiddlewareSetting(),
-    middlewareTimeoutMs: Number(
-      setting('CROMBOLO_MIDDLEWARE_TIMEOUT_MS') ?? DEFAULTS.middlewareTimeoutMs,
-    ),
-    routeTimeoutMs: Number(setting('CROMBOLO_ROUTE_TIMEOUT_MS') ?? DEFAULTS.routeTimeoutMs),
-    afterTimeoutMs: Number(setting('CROMBOLO_AFTER_TIMEOUT_MS') ?? DEFAULTS.afterTimeoutMs),
-    afterLimit: Number(setting('CROMBOLO_AFTER_LIMIT') ?? DEFAULTS.afterLimit),
-    routeRateLimitPerMinute: Number(
-      setting('CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE') ?? DEFAULTS.routeRateLimitPerMinute,
-    ),
+    middlewareTimeoutMs:
+      numberSetting('CROMBOLO_MIDDLEWARE_TIMEOUT_MS') ?? DEFAULTS.middlewareTimeoutMs,
+    routeTimeoutMs: numberSetting('CROMBOLO_ROUTE_TIMEOUT_MS') ?? DEFAULTS.routeTimeoutMs,
+    afterTimeoutMs: numberSetting('CROMBOLO_AFTER_TIMEOUT_MS') ?? DEFAULTS.afterTimeoutMs,
+    afterLimit: numberSetting('CROMBOLO_AFTER_LIMIT') ?? DEFAULTS.afterLimit,
+    routeRateLimitPerMinute:
+      numberSetting('CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE') ?? DEFAULTS.routeRateLimitPerMinute,
     schemaDir: setting('CROMBOLO_SCHEMA_DIR') ?? DEFAULTS.schemaDir,
     schemaRevision: setting('CROMBOLO_SCHEMA_REVISION') ?? DEFAULTS.schemaRevision,
     nodeId: setting('CROMBOLO_NODE_ID') ?? `${hostname()}:${process.pid}`,
@@ -1511,37 +1526,33 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
         .filter(Boolean),
       managedAt: setting('CROMBOLO_GROUPS_MANAGED_AT') || undefined,
     },
-    cliTokenMaxDays: Math.floor(positiveNumber(setting('CROMBOLO_CLI_TOKEN_MAX_DAYS'), 90)),
+    cliTokenMaxDays: Math.floor(numberSetting('CROMBOLO_CLI_TOKEN_MAX_DAYS') ?? 90),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     publishWithoutApproval: setting('CROMBOLO_PUBLISH_WITHOUT_APPROVAL') !== 'false',
     mainWorkspaceOnly: envFlag(setting('CROMBOLO_MAIN_WORKSPACE_ONLY')) === true,
     ...(setting('CROMBOLO_WORKFLOWS')
       ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
       : {}),
-    purgeAfterDays: Math.floor(nonNegativeNumber(setting('CROMBOLO_PURGE_AFTER_DAYS'), 0)),
+    purgeAfterDays: Math.floor(numberSetting('CROMBOLO_PURGE_AFTER_DAYS') ?? 0),
     workspacesHost: setting('CROMBOLO_WORKSPACES_HOST') || undefined,
     links: {
       maxDays: Math.floor(
-        nonNegativeNumber(
-          setting('CROMBOLO_LINK_MAX_DAYS') ?? setting('CROMBOLO_WORKSPACE_LINK_MAX_DAYS'),
-          0,
-        ),
+        numberSetting(
+          setting('CROMBOLO_LINK_MAX_DAYS') === undefined
+            ? 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS'
+            : 'CROMBOLO_LINK_MAX_DAYS',
+        ) ?? 0,
       ),
     },
-    workspaceSites: Math.floor(positiveNumber(setting('CROMBOLO_WORKSPACE_SITES'), 3)),
-    workspaceSiteIdleMinutes: positiveNumber(setting('CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES'), 15),
+    workspaceSites: Math.floor(numberSetting('CROMBOLO_WORKSPACE_SITES') ?? 3),
+    workspaceSiteIdleMinutes: numberSetting('CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES') ?? 15,
     workspaceProcesses: Math.floor(
-      positiveNumber(setting('CROMBOLO_WORKSPACE_PROCESSES'), share.processes),
+      numberSetting('CROMBOLO_WORKSPACE_PROCESSES') ?? share.processes,
     ),
-    workspaceProcessIdleMinutes: positiveNumber(
-      setting('CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES'),
-      30,
-    ),
-    workspaceProcessMemoryMb: positiveNumber(
-      setting('CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB'),
-      share.memoryMb,
-    ),
-    workspaceRenderSeconds: positiveNumber(setting('CROMBOLO_WORKSPACE_RENDER_SECONDS'), 30),
+    workspaceProcessIdleMinutes: numberSetting('CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES') ?? 30,
+    workspaceProcessMemoryMb:
+      numberSetting('CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB') ?? share.memoryMb,
+    workspaceRenderSeconds: numberSetting('CROMBOLO_WORKSPACE_RENDER_SECONDS') ?? 30,
     dialect: setting('CROMBOLO_DB') === 'postgres' ? 'postgres' : 'sqlite',
     pgDump: setting('CROMBOLO_PG_DUMP'),
     backupsDir: setting('CROMBOLO_BACKUPS_DIR') ?? DEFAULTS.backupsDir,
@@ -1552,36 +1563,23 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
         : 'strict',
     versionCleanup: {
       enabled: setting('CROMBOLO_VERSION_CLEANUP') === 'true',
-      keepAllVersionsNewerThanDays: Number(
-        setting('CROMBOLO_VERSION_CLEANUP_KEEP_ALL_DAYS') ?? DEFAULTS.keepAllVersionsNewerThanDays,
-      ),
-      keepLatestVersionPerDayForDays: Number(
-        setting('CROMBOLO_VERSION_CLEANUP_KEEP_LATEST_DAYS') ??
-          DEFAULTS.keepLatestVersionPerDayForDays,
-      ),
+      keepAllVersionsNewerThanDays:
+        numberSetting('CROMBOLO_VERSION_CLEANUP_KEEP_ALL_DAYS') ??
+        DEFAULTS.keepAllVersionsNewerThanDays,
+      keepLatestVersionPerDayForDays:
+        numberSetting('CROMBOLO_VERSION_CLEANUP_KEEP_LATEST_DAYS') ??
+        DEFAULTS.keepLatestVersionPerDayForDays,
     },
-    auditRetentionDays: nonNegative(
-      setting('CROMBOLO_AUDIT_RETENTION_DAYS'),
-      DEFAULTS.auditRetentionDays,
-    ),
-    extensionActivityDays: nonNegative(
-      setting('CROMBOLO_EXTENSION_ACTIVITY_DAYS'),
-      DEFAULTS.extensionActivityDays,
-    ),
-    deletedMediaDays: nonNegative(
-      setting('CROMBOLO_DELETED_MEDIA_DAYS'),
-      DEFAULTS.deletedMediaDays,
-    ),
-    recycleBinDays: nonNegative(setting('CROMBOLO_RECYCLE_BIN_DAYS'), DEFAULTS.recycleBinDays),
-    eventRetentionDays: nonNegative(
-      setting('CROMBOLO_EVENT_RETENTION_DAYS'),
-      DEFAULTS.eventRetentionDays,
-    ),
+    auditRetentionDays:
+      numberSetting('CROMBOLO_AUDIT_RETENTION_DAYS') ?? DEFAULTS.auditRetentionDays,
+    extensionActivityDays:
+      numberSetting('CROMBOLO_EXTENSION_ACTIVITY_DAYS') ?? DEFAULTS.extensionActivityDays,
+    deletedMediaDays: numberSetting('CROMBOLO_DELETED_MEDIA_DAYS') ?? DEFAULTS.deletedMediaDays,
+    recycleBinDays: numberSetting('CROMBOLO_RECYCLE_BIN_DAYS') ?? DEFAULTS.recycleBinDays,
+    eventRetentionDays:
+      numberSetting('CROMBOLO_EVENT_RETENTION_DAYS') ?? DEFAULTS.eventRetentionDays,
     mediaDir: setting('CROMBOLO_MEDIA_DIR') ?? DEFAULTS.mediaDir,
-    mediaCacheMegabytes: positiveNumber(
-      setting('CROMBOLO_MEDIA_CACHE_MB'),
-      DEFAULTS.mediaCacheMegabytes,
-    ),
+    mediaCacheMegabytes: numberSetting('CROMBOLO_MEDIA_CACHE_MB') ?? DEFAULTS.mediaCacheMegabytes,
     mediaStore: undefined,
     search: {},
     siteSearch: siteSearchesFromEnv(),
@@ -1592,7 +1590,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       setting('CROMBOLO_LOG_CONSOLE_FORMAT')?.toLowerCase() === 'json' ? 'json' : 'text',
     diagnostics: {
       traceRequests: setting('CROMBOLO_TRACE_REQUESTS') === 'true',
-      heapIntervalSeconds: Math.max(0, Number(setting('CROMBOLO_HEAP_INTERVAL_SECONDS') ?? 0) || 0),
+      heapIntervalSeconds: numberSetting('CROMBOLO_HEAP_INTERVAL_SECONDS') ?? 0,
     },
     memory,
     stylesheetsDir: setting('CROMBOLO_CSS_DIR') ?? DEFAULTS.stylesheetsDir,
@@ -1617,12 +1615,10 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean),
-    memberSessionMinutes: Number(
-      setting('CROMBOLO_MEMBER_SESSION_MINUTES') ?? DEFAULTS.memberSessionMinutes,
-    ),
-    maxFailedPasswordAttempts: Number(
-      setting('CROMBOLO_MAX_FAILED_PASSWORD_ATTEMPTS') ?? DEFAULTS.maxFailedPasswordAttempts,
-    ),
+    memberSessionMinutes:
+      numberSetting('CROMBOLO_MEMBER_SESSION_MINUTES') ?? DEFAULTS.memberSessionMinutes,
+    maxFailedPasswordAttempts:
+      numberSetting('CROMBOLO_MAX_FAILED_PASSWORD_ATTEMPTS') ?? DEFAULTS.maxFailedPasswordAttempts,
     // No environment variable: a provider is a preset, which is code.
     memberIdentityProviders: [],
     backofficeIdentityProviders: [],
@@ -1632,7 +1628,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       environment: setting('CROMBOLO_REMOTE_ENVIRONMENT') || environmentName(),
       protected: setting('CROMBOLO_REMOTE_PROTECTED') !== 'false',
       approvals: setting('CROMBOLO_REMOTE_APPROVALS') === 'true',
-      maxUploadBytes: Number(setting('CROMBOLO_REMOTE_MAX_UPLOAD_GB') ?? 50) * 1024 ** 3,
+      maxUploadBytes: (numberSetting('CROMBOLO_REMOTE_MAX_UPLOAD_GB') ?? 50) * 1024 ** 3,
       oidcIssuers: (setting('CROMBOLO_REMOTE_OIDC_ISSUERS') ?? '')
         .split(',')
         .map((issuer) => issuer.trim())
@@ -1686,10 +1682,7 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
             },
       preview: stripUndefined({
         url: setting('CROMBOLO_DELIVERY_API_PREVIEW_URL') || undefined,
-        tokenMinutes:
-          setting('CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES') === undefined
-            ? undefined
-            : Number(setting('CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES')),
+        tokenMinutes: numberSetting('CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES'),
       }),
     }),
     telemetry: {},
@@ -1953,7 +1946,6 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
 }
 
 /** `true`/`false` from the environment; undefined when unset, so a default applies. */
-/** A whole number of at least 0; anything else falls back, rather than ageing the log out by accident. */
 /** The config's analytics, each tool checked to be one and named once. */
 function analyticsOf(given: Partial<AnalyticsConfig> | undefined): AnalyticsConfig {
   const consent = given?.consent ?? 'banner'
@@ -1979,16 +1971,10 @@ function analyticsOf(given: Partial<AnalyticsConfig> | undefined): AnalyticsConf
 }
 
 function siteSearchesFromEnv(): SiteSearchesConfig {
-  const months = setting('CROMBOLO_KEEP_SEARCHES_MONTHS')
   return stripUndefined({
     countSearches: envFlag(setting('CROMBOLO_COUNT_SEARCHES')),
-    keepSearchesMonths: months === undefined ? undefined : nonNegative(months, 12),
+    keepSearchesMonths: numberSetting('CROMBOLO_KEEP_SEARCHES_MONTHS'),
   })
-}
-
-function nonNegative(value: string | undefined, fallback: number): number {
-  const parsed = value === undefined ? Number.NaN : Number(value)
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback
 }
 
 function lockedProviders(value: string | undefined): LockedIdentityProviders {
@@ -2034,44 +2020,22 @@ export function describeDatabase(
   }
 }
 
-/** A whole number of seconds from the environment; undefined when unset or not one. */
-/** A positive number from a setting, else the default. */
-function positiveNumber(raw: string | undefined, fallback: number): number {
-  const value = Number(raw)
-  return raw !== undefined && raw !== '' && Number.isFinite(value) && value > 0 ? value : fallback
-}
-
 /** A container's own limit wins over the setting, which is for where there is none to read. */
 function memorySettings(): MemorySettings {
-  const given = positiveNumber(setting('CROMBOLO_MEMORY_LIMIT_MB'), 0)
-  const percent = (raw: string | undefined, fallback: number) =>
-    Math.min(100, positiveNumber(raw, fallback))
+  const given = numberSetting('CROMBOLO_MEMORY_LIMIT_MB') ?? 0
   return {
     limitMb: containerMemory()?.limitMb ?? (given > 0 ? given : undefined),
-    warnPercent: percent(setting('CROMBOLO_MEMORY_WARN_PERCENT'), 80),
-    shedPercent: percent(setting('CROMBOLO_MEMORY_SHED_PERCENT'), 90),
+    warnPercent: Math.min(100, numberSetting('CROMBOLO_MEMORY_WARN_PERCENT') ?? 80),
+    shedPercent: Math.min(100, numberSetting('CROMBOLO_MEMORY_SHED_PERCENT') ?? 90),
     supervised: envFlag(setting('CROMBOLO_SUPERVISED')) === true,
-    restartMinutes: positiveNumber(setting('CROMBOLO_MEMORY_RESTART_MINUTES'), 5),
-    restartEveryMinutes: positiveNumber(setting('CROMBOLO_MEMORY_RESTART_EVERY_MINUTES'), 60),
+    restartMinutes: numberSetting('CROMBOLO_MEMORY_RESTART_MINUTES') ?? 5,
+    restartEveryMinutes: numberSetting('CROMBOLO_MEMORY_RESTART_EVERY_MINUTES') ?? 60,
   }
-}
-
-/** Zero or more from a setting, else the default. */
-function nonNegativeNumber(raw: string | undefined, fallback: number): number {
-  const value = Number(raw)
-  return raw !== undefined && raw !== '' && Number.isFinite(value) && value >= 0 ? value : fallback
 }
 
 function validatorSetting(name: Parameters<typeof setting>[0]): Validator | undefined {
   const raw = setting(name)?.trim()
   return raw === 'published' || raw === 'body' ? raw : undefined
-}
-
-function numberSetting(name: Parameters<typeof setting>[0]): number | undefined {
-  const raw = setting(name)
-  if (raw === undefined || raw.trim() === '') return undefined
-  const value = Number(raw)
-  return Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 const clientIds = (value: string | undefined): string[] =>
@@ -2221,11 +2185,11 @@ function loadLiveSite(given: LiveSiteSetting | undefined): LiveSite | undefined 
     throw new Error(
       `liveSite.address is ${address}, but no service account there is named: set liveSite.client, or CROMBOLO_LIVE_SITE_CLIENT_ID and CROMBOLO_LIVE_SITE_CLIENT_SECRET.`,
     )
-  const fromEnv = setting('CROMBOLO_LIVE_SITE_TIMEOUT_MS')
-  const timeoutMs = given?.timeoutMs ?? (fromEnv?.trim() ? Number(fromEnv) : LIVE_SITE_TIMEOUT_MS)
+  const timeoutMs =
+    given?.timeoutMs ?? numberSetting('CROMBOLO_LIVE_SITE_TIMEOUT_MS') ?? LIVE_SITE_TIMEOUT_MS
   if (!(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
     throw new Error(
-      `liveSite.timeoutMs is ${String(given?.timeoutMs ?? fromEnv)}: it is a whole number of milliseconds, at least 1.`,
+      `liveSite.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
     )
   const names = sideNames(given?.names)
   return { address: address.replace(/\/+$/, ''), client: { id, secret }, timeoutMs, names }

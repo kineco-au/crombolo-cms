@@ -96,7 +96,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
 | `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | in progress | — |
 | `1172` | Help for sites older than 0.116.0 goes (0.119.0) | should | L | ready | — |
-| `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -187,7 +186,6 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.119.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
-| `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
@@ -311,6 +309,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | ready | — |
 | `1178` | What only Main keeps in files is saved by one function (0.119.0) | should | L | backlog | 1097, 946 |
 | `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157, 1188 |
+| `1234` | Nobody follows a page by e-mail: Umbraco’s page notifications go (0.119.0) | should | S | ready | — |
 | `1186` | A long function can’t grow, or arrive, unnoticed (0.119.0) | should | S | backlog | 1100 |
 | `1187` | A remote import is received, read, refused, installed and answered, each apart (0.119.0) | should | M | backlog | 1186 |
 | `1188` | A site’s settings are read, merged, checked and resolved, each apart (0.119.0) | should | M | backlog | 1186 |
@@ -411,9 +410,11 @@ it.
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
-| `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
+| `1232` | Who may see a page is kept with the page (0.119.0) | should | L | backlog | 1088, 1119, 1123 |
+| `1233` | Hostnames are set in one place, for the whole site (0.119.0) | should | M | backlog | 946 |
+| `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
 | `1221` | A change holds public files (0.118.0) | must | L | backlog | 1098 |
@@ -421,9 +422,6 @@ it.
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
 | `1229` | A type saved in Main stops no other server (0.118.0) | must | S | in progress | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
-| `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
-| `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
-| `1216` | A language taken down in Main comes down on the other site (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -456,10 +454,9 @@ locked where the code is locked. The stories record decisions to settle before e
 | `932` | A type file is imported from the back office (0.119.0) | should | M | backlog | 923, 1119, 1120 |
 | `1047` | A site converts a field’s values its own way (0.119.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
-| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
-| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
+| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | in progress | 1130, 1131 |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
-| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | in progress | — |
+| `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
 
 ### Epic U — The Components tab
 

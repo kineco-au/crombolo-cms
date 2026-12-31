@@ -3,9 +3,12 @@
  * the type deleted and made again, and what was done undone, with an item of it to lose text from.
  */
 import { describe, expect, test } from 'bun:test'
-import { WorkspaceRepository } from '@crombolo/data'
+import { dirname, join } from 'node:path'
+import { typeTemplateKey } from '@crombolo/core'
+import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { dialectUnderTest } from './db.ts'
+import { BACKOFFICE } from './harness.ts'
 import { settled, type Where } from './operation-pairs.ts'
 import { breaks, type Fault, type Rule, readOnce, reasonOf } from './operation-rules.ts'
 import { changesOf, closeChanges, reverted, savedStart } from './operation-site.ts'
@@ -30,6 +33,8 @@ const TYPES = {
   'in blocks': ELEMENT,
   /** With nothing made of it yet, so that it can be deleted. */
   unused: PAGE,
+  /** With a template beside it, and nothing made of it (story 1205). */
+  'with a template': PAGE,
 } as const
 export type Of = keyof typeof TYPES
 const itemKind = (of: Of) =>
@@ -63,6 +68,8 @@ interface Model {
 
 const at = (t: TypeSite) => `/${TYPES[t.of].path}`
 const EXTRA = /^(extra|renamed)/
+/** A data type whose editor keeps a line of text otherwise than a text box does (story 1142). */
+const AS_LINES = '5d0b8a51-6a0e-4a0b-9d0c-7f1142000001'
 
 /** An item's text by field, or nothing where there is none. */
 async function valuesAt(s: OperationsSite, path: string, workspace: string | undefined) {
@@ -88,6 +95,23 @@ export const linesOf = (t: TypeSite, workspace?: string): Promise<Lines> =>
     readLines(t, workspace),
   )
 
+/** Which folder the type is in, and whether its template is beside it. */
+async function placesOf(s: OperationsSite, workspace?: number): Promise<Lines> {
+  const under = 'components/content-types/'
+  const files = workspace
+    ? [...(await new WorkspaceFileRepository(s.db).files(workspace, (p) => p.startsWith(under)))]
+        .map(([path]) => path.slice(under.length))
+        .filter((path) => /(^|\/)kept\.(type\.ts|tsx)$/.test(path))
+    : [...new Bun.Glob('**/kept.{type.ts,tsx}').scanSync(join(s.h.server.config.siteDir, under))]
+  const lines = new Map<string, string>()
+  const type = files.find((path) => path.endsWith('.type.ts'))
+  if (type) lines.set('the folder', dirname(type))
+  const template = files.find((path) => path.endsWith('.tsx'))
+  if (template)
+    lines.set('the template', type && dirname(type) === dirname(template) ? 'beside it' : template)
+  return lines
+}
+
 async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   const { s } = t
   const lines = new Map<string, string>()
@@ -109,14 +133,17 @@ async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   else if (answer.ok) {
     const model = (await answer.json()) as Model
     lines.set('the type', 'there')
-    for (const { alias, name, container } of model.properties) {
+    for (const { alias, name, container, dataType } of model.properties) {
       const group =
         model.containers.find((c) => c.id === (container as { id: string } | null)?.id)?.name ??
         'none'
       lines.set(`field ${alias}`, `${name} in ${group}`)
+      if (dataType.id === AS_LINES) lines.set(`field editor ${alias}`, 'lines')
     }
   } else if (answer.status !== 404) throw new Error(`The type was answered ${answer.status}.`)
   else await answer.text()
+  if (t.of === 'with a template')
+    for (const [line, says] of await placesOf(s, own || undefined)) lines.set(line, says)
   for (const [n, key] of t.items.entries()) {
     const path = `/${itemKind(t.of)}/${key}`
     const has = await valuesAt(s, path, workspace)
@@ -183,6 +210,8 @@ interface TypeOperation {
 }
 const NO_TYPE = 'the type is gone'
 const NO_FIELD = 'the field is gone'
+const NO_TEMPLATE = 'the template is gone'
+const TEMPLATED = ['move to a folder', 'delete the template']
 
 /** The lines of one field, under another name or none. */
 function fieldTo(now: Lines, from: string, to: string | undefined): Map<string, string> {
@@ -286,6 +315,28 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
       return new Map(now).set(`field ${alias}`, `${name} in Group ${Number(group ?? 0) + 1}`)
     },
   },
+  'another editor': {
+    says: 'the field given another editor',
+    async run(t, now, workspace) {
+      const whole = await model(t, workspace)
+      const alias = fieldOf(now)
+      const { dataType } = property('extra', 'Extra')
+      const properties = whole.properties.map((p) =>
+        p.alias === alias
+          ? { ...p, dataType: p.dataType.id === AS_LINES ? dataType : { id: AS_LINES } }
+          : p,
+      )
+      return save(t, { ...whole, properties }, workspace)
+    },
+    meant: (_t, now) => {
+      if (!now.has('the type')) return NO_TYPE
+      const alias = fieldOf(now)
+      if (!alias) return NO_FIELD
+      const next = new Map(now)
+      if (!next.delete(`field editor ${alias}`)) next.set(`field editor ${alias}`, 'lines')
+      return next
+    },
+  },
   delete: {
     says: 'the type deleted',
     run: (t, _now, workspace) => t.s.send('DELETE', `${at(t)}/${t.type}`, undefined, workspace),
@@ -337,6 +388,26 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
       ])
     },
   },
+  'move to a folder': {
+    says: 'the type moved to a folder',
+    run: (t, now, workspace) =>
+      t.s.send(
+        'POST',
+        `${BACKOFFICE}/crombolo/api/types/tree-move`,
+        { kind: 'pages', alias: t.alias, folder: folderAfter(now) },
+        workspace,
+      ),
+    meant: (_t, now) => new Map(now).set('the folder', folderAfter(now)),
+  },
+  'delete the template': {
+    says: 'its template deleted',
+    run: (t, _now, workspace) =>
+      t.s.send('DELETE', `/template/${typeTemplateKey(t.type)}`, undefined, workspace),
+    meant: (_t, now) =>
+      now.has('the template')
+        ? new Map([...now].filter(([line]) => line !== 'the template'))
+        : NO_TEMPLATE,
+  },
   undo: {
     says: 'what was done to it undone',
     // Asked by the runner, which knows what is undone.
@@ -344,6 +415,7 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
     meant: (_t, now) => now,
   },
 }
+const folderAfter = (now: Lines) => (now.get('the folder') === 'Deep' ? 'Deeper' : 'Deep')
 const renamedOf = (alias?: string) =>
   alias === 'extra' || !alias ? 'renamed' : `renamed${Number(alias.slice(7) || 1) + 1}`
 const FIELDS = () => [property('words', 'Words'), { ...property('extra', 'Extra'), sortOrder: 1 }]
@@ -379,6 +451,10 @@ export function typePairs(where: Where): TypePair[] {
 
 /** Why a pair isn't tried; undefined for one that is. */
 export function whyNotTyped({ of, where, first, then }: TypePair): string | undefined {
+  if ([first, then].some((name) => (of === 'with a template') !== TEMPLATED.includes(name)))
+    return 'a type is moved with its template, and that deleted, on one that has one'
+  if ([first, then].includes('another editor') && of !== 'page' && of !== 'composition')
+    return 'what a field holds is converted alike for each, so a page’s own and one it is built with'
   const across = where !== 'in Main' && where !== 'in a workspace'
   if (first === 'make again' && of !== 'unused') return 'a type with items is not deleted'
   if (then === 'make again' && of !== 'unused') return 'a type with items is not deleted'
@@ -430,6 +506,14 @@ export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
     const s = await operationsSite({ writesMain: '1124' })
     const kind = TYPES[of]
+    await s.ok('POST', '/data-type', {
+      id: AS_LINES,
+      name: 'As lines',
+      parent: null,
+      editorAlias: 'Umbraco.MultipleTextstring',
+      editorUiAlias: 'Umb.PropertyEditorUi.MultipleTextString',
+      values: [],
+    })
     const composed = of === 'composition'
     const type = await makeType(s, kind, undefined, {
       alias: 'kept',
@@ -443,7 +527,10 @@ export async function typeSite(of: Of): Promise<TypeSite> {
       : type
     const t = { s, of, type, made } as TypeSite
     if (of === 'in blocks') await pageWithBlock(s, type)
-    const items = of === 'unused' || of === 'in blocks' ? [] : [await item(t, 'Kept')]
+    if (of === 'with a template') await s.ok('POST', '/template', { name: 'kept', alias: 'kept' })
+    const items = ['unused', 'in blocks', 'with a template'].includes(of)
+      ? []
+      : [await item(t, 'Kept')]
     const other = await s.opened('Other')
     await makeType(s, PAGE, other)
     await closeChanges(s)
@@ -529,7 +616,12 @@ async function step(
         ? 'a workspace is changing it (376)'
         : operation.meant(t, now, kept)
   // One that can't be made has nothing to send: the type or the field is gone.
-  if (expected === NO_TYPE || expected === NO_FIELD || expected === 'it is there') {
+  if (
+    expected === NO_TYPE ||
+    expected === NO_FIELD ||
+    expected === NO_TEMPLATE ||
+    expected === 'it is there'
+  ) {
     t.steps.push(`${where}, ${name}: ${expected}`)
     return { before: now, after: now }
   }
@@ -610,8 +702,11 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
   ]
   // One field changed in both is asked (998): answered with the workspace's, its fields and text are.
   const answered = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.type\.ts$/.test(path))
+  const keptTemplate = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.tsx$/.test(path))
   const inBoth = [...began.keys()].some((line) => {
-    const [b, m, o] = [began, here, main].map((l) => l.get(line))
+    const [b, m, o] = [began, here, main].map(
+      (l) => `${l.get(line)} ${l.get(line.replace('field ', 'field editor '))}`,
+    )
     return line.startsWith('field ') && m !== b && o !== b && m !== o
   })
   // One deleted on a side, or made on both, is asked about whole.
@@ -641,7 +736,10 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
     // A type deleted there goes whole, though Main changed it since, where that was asked.
     const whole = asked.length > 0 && began.has('the type') && !here.has('the type')
     if (whole && n === m) continue
-    const mine = answered && /^(field|item)/.test(line) && here.has('the type')
+    const mine =
+      line === 'the template'
+        ? keptTemplate
+        : answered && /^(field|item)/.test(line) && here.has('the type')
     const right = mine
       ? n === m
       : m === o

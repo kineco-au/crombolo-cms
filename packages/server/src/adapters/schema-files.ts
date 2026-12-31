@@ -371,11 +371,26 @@ class NotKept extends Error {
 const NOT_SAVED =
   "Nothing was changed, because the site's files couldn't be saved. The disk or the store they are kept in may be full, or closed to changes."
 
-export const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory()
-
-/** Why a file can't be written where a folder is, `shown` as the site has it (story 1166). */
-export const folderInTheWay = (shown: string): string =>
-  `${shown} is a folder, where a file of that name goes. Rename or remove the folder.`
+/**
+ * Why a file can't be written where a folder is, or below a file; undefined where it can. `shown`:
+ * the file as the site has it, from its root (story 1166).
+ */
+export function inTheWay(file: string, shown: string): string | undefined {
+  // Asked first of the path, as `statSync` throws for one below a file.
+  if (existsSync(file))
+    return statSync(file).isDirectory()
+      ? `${shown} is a folder, where a file of that name goes. Rename or remove the folder.`
+      : undefined
+  let above = shown
+  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
+    above = dirname(above)
+    if (!existsSync(dir)) continue
+    return statSync(dir).isDirectory()
+      ? undefined
+      : `${above} is a file, where the folder of ${shown} goes. Rename or remove the file.`
+  }
+  return undefined
+}
 
 /** The store the files are kept in, or a workspace's copy of them, would not take a change. */
 export class FilesNotSaved extends Error {
@@ -466,10 +481,9 @@ export async function savedWhole<T extends { ok: true }>(
         ...files,
         ...dirs,
         changing(file) {
-          if (isFolder(file))
-            throw new DefinitionWriteError(
-              `Nothing was written: ${folderInTheWay(relative(dirname(dirs.schemaDir), file).split(sep).join('/'))}`,
-            )
+          const shown = relative(dirname(dirs.schemaDir), file).split(sep).join('/')
+          const why = inTheWay(file, shown)
+          if (why) throw new DefinitionWriteError(`Nothing was changed: ${why}`)
         },
         onChanged: async () => {
           sends = true

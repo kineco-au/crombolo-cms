@@ -1,2 +1,2 @@
 /** The release this is, set by `bun run release:version`. */
-export const VERSION = '0.117.0'
+export const VERSION = '0.117.1'

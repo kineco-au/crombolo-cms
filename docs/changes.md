@@ -1041,6 +1041,8 @@ Management API's (above, "Moving a change without the remote").
   imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
 - **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
   is left where it was written, as before (story `793`).
+- **Several changes staged into one workspace** end the same as staged and published one at a time (stories `1203` and `1207`). A page or Library item that one of them made is weighed as it goes live with the workspace, in each language: a later change that takes it down
+  has it arrive down, and a later draft of it is left where it was written, and named in `notes`. A linked workspace's change was weighed against the other end's already, so nothing of it is left behind.
 - **What the other site may have instead** goes as `foundAs`: the draft that stood beside `before`, or what was live where `before` is the draft, as in a deletion; for one that is down, how it was last published; each draft that a change found or left here since the last publish, the newest 10; and for an item in the bin, how it was when it was put there. A field there that is as any of them has it was left so by an earlier change, so it
   is no conflict. One that somebody wrote there still is.
 - **An undo that puts an earlier version live again** sends what is live, and the draft it leaves beside it as `draftAfter` (story `1076`). The other site publishes the one and then saves the other over it, as part of the same publish, so its change undoes both. The draft
@@ -1116,6 +1118,9 @@ Management API's (above, "Moving a change without the remote").
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
   in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
+- **Which languages were live then** (story `1216`) comes from the first change to the item since, which keeps what it found live. An item only taken down since, in one language or all, is part of it.
+  A Library item unpublished by hand in Main makes no change, and the audit log says that it was unpublished and not in which language. A language published by then and down now was live then, unless the log also has an unpublish between the two or doesn't go back that far. Then
+  *the unpublishing of some languages of* the item is named in `leftOut`, and the other site keeps what it has live. With nothing left live it was taken down whole, and comes down whole there. A page is read the same way where no change says, as when a site's own code took it down.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
 - **A copy holds the changes its source holds** (story `731`). A site export lists, in
@@ -1255,7 +1260,13 @@ the site. The site works out the change itself, measured from a base.
   Main, so each one its export carries is left out, whether or not it differs here, and the
   rest is staged. They are named by name in `memberTypes` and in a note, "Member types can't
   be staged, so these were left out: Fan, Patron." Nothing is written under this site's
-  member types. A packed change (`PUT changes`) carrying one is still refused (400).
+  member types.
+- **A packed change is without them too** (story `1204`): a member type or a workflow changed in Main
+  beside something else is left out of `GET changes/{id}/bundle`, its file named in `leftOut`. A site
+  that receives one from a release before 0.118.0, which carries them, leaves them out itself, names
+  each in `notes`, and takes the rest. A change of nothing else is taken as done, with `nothingToDo`:
+  it is held from then on, and no workspace is opened for it. Any other file no change may carry still
+  refuses the whole (400). `withoutSetInMain` (`change-left-out.ts`) does this on both sides.
 - **Into a workspace of the person's own** (story `658`): `into` by key names one they
   are in, or it is staged into a new one. A workspace staged from the same source before
   is replaced only by its owner or an administrator; anyone else's staging is put beside
