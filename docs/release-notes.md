@@ -91,6 +91,8 @@ Migrations: none.
   Set `CROMBOLO_DB=postgres` in the site’s environment, delete the `crombolo.sqlite` that was made in the site’s folder, and run the command again.
 - **On Postgres, `crombolo workspace publish` of a workspace that holds an extension’s setting publishes and then doesn’t end (1287).** It says “published” and the setting is live; the prompt comes back after about five minutes for an extension with no routes of its own, and not at all for one with routes. Since 0.112.0. On SQLite it ends at once, and a publish of pages ends on both. Meant for 0.118.0.
   Stop the command with Ctrl+C once it has said “published”: nothing is lost. In a script, give it a time limit.
+- **On a site with its content locked, a command run in the site’s own folder still changes content (1277).** With `CROMBOLO_CONTENT=locked` the back office is read only and a command given `--profile` is refused, but `crombolo content new … --publish`, `media folder new`, `dictionary set` and `languages add` run in the site’s folder do what they say, in Main. Seen on 0.117.1. Meant for 0.118.0, where each is refused as the back office refuses it.
+  Change content where it is made and let it reach the locked site from there; on the locked site keep to the commands that read.
 
 ## v0.117.0 — 2026-12-31
 
