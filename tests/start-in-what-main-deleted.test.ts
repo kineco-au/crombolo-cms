@@ -84,9 +84,15 @@ async function meets(s: Site, { who, start }: { who: Harness; start?: string }, 
     const answer = await s.send(who, 'GET', path, undefined, own)
     if (answer.status === 200) read(as, await answer.text())
   }
+  /** A lookup answers for one it may not name too, with none of its words (story 1274). */
+  const named = async (as: string, path: string) => {
+    const answer = await s.send(who, 'GET', path, undefined, own)
+    const text = await answer.text()
+    if (WORDS.some((word) => text.includes(word))) read(as, text)
+  }
   await ask('open', `${V1}/${kind}/${key}`)
-  await ask('by id', `${V1}/item/${kind}?id=${key}`)
-  await ask('ancestors', `${V1}/item/${kind}/ancestors?id=${key}`)
+  await named('by id', `${V1}/item/${kind}?id=${key}`)
+  await named('ancestors', `${V1}/item/${kind}/ancestors?id=${key}`)
   for (const word of WORDS)
     await ask(
       `search ${word}`,

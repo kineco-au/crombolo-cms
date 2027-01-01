@@ -12,7 +12,7 @@ import {
 import { join } from 'node:path'
 import { contentImport } from '@crombolo/cli'
 import { atStopPoints } from '@crombolo/core'
-import { ContentTypeRepository, TransferRunRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, TransferRunRepository } from '@crombolo/data'
 import { configureLogging, exportSite } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import {
@@ -46,7 +46,7 @@ type How = 'merge' | 'replace'
 async function ready() {
   const { h, root, close } = await contentSite()
   closing.push(close)
-  const { db, config } = h.server
+  const { db, config, schema } = h.server
   const file = join(root, TEMPLATE)
   const image = join(config.mediaDir, await photo(h))
   const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key
@@ -59,7 +59,7 @@ async function ready() {
     parent: null,
     ...saved('First'),
   })
-  const page = made.headers.get('umb-generated-resource')
+  const page = made.headers.get('umb-generated-resource') as string
   const named = async (name: string) =>
     h.put(`${V1}/document/${page}/update-and-publish`, {
       ...saved(name),
@@ -82,6 +82,7 @@ async function ready() {
     rmSync(image, { force: true })
   }
   await ours()
+  /** A merge is a site's first content: Main takes no other (story 1119). */
   const brings = (bundle: string, how: How = 'replace', replaceFiles = true) =>
     contentImport(config, {
       bundle,
@@ -89,7 +90,7 @@ async function ready() {
       server: h.server,
       ...(how === 'replace'
         ? { replace: 'replace' as const }
-        : { resolveAll: 'take-bundle' as const, replaceFiles }),
+        : { resolveAll: 'take-bundle' as const, replaceFiles, firstContent: true }),
     })
   /** An import that ends once its content is in; answers its run. */
   const killed = async (bundle: string, how: How = 'replace') => {
@@ -113,6 +114,8 @@ async function ready() {
     first,
     second,
     ours,
+    /** As a site whose first content is still to come. */
+    empty: () => new DocumentRepository(db, { nodeState: schema.nodeState }).delete(page),
     brings,
     killed,
     transfers,
@@ -178,6 +181,7 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
   for (const how of ['merge', 'replace'] as const)
     test(`its folder gone, the same bundle again (${how}) puts all in and clears it, naming it`, async () => {
       const s = await ready()
+      if (how === 'merge') await s.empty()
       const { run } = await s.killed(s.first, how)
       s.folderGone()
       expect(await s.stands()).toEqual({ ...all('First'), template: template('Ours') })
@@ -209,7 +213,11 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
     const s = await ready()
     const { run } = await s.killed(s.first)
     s.folderGone()
-    expect((await s.brings(s.second, 'merge')).problems.join()).not.toContain(run)
+    const merged = await s.brings(s.second, 'merge')
+    expect(merged.runId).toBeString()
+    expect(merged.problems.join()).not.toContain(run)
+    // What it has of a page that is live waits in a workspace (1121); its files are in.
+    expect(await s.stands()).toEqual({ ...all('Second'), page: 'First' })
     expect(await s.waiting()).toEqual([run])
     expect((await s.brings(s.second, 'replace')).problems.join()).toContain(run)
     expect(await s.waiting()).toEqual([])

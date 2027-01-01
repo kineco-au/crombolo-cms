@@ -11,6 +11,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { openToFill } from './filling-workspaces.ts'
 import { runInWorkspace } from './workspaces.ts'
 
 export interface OneStep {
@@ -44,12 +45,14 @@ export async function inOneStep<T>(
 ): Promise<{ value: T; change?: Workspace }> {
   const { db } = deps
   const workspaces = new WorkspaceRepository(db)
-  const opened = await workspaces.open({
-    name: await workspaces.freeName(step.name),
-    ownerKey: step.owner.key,
-    description: step.description ?? null,
-    quiet: true,
-  })
+  const opened = await openToFill(db, async (on) =>
+    on.open({
+      name: await on.freeName(step.name),
+      ownerKey: step.owner.key,
+      description: step.description ?? null,
+      quiet: true,
+    }),
+  )
   const takeAway = async () => {
     await asServer(() => workspaces.discard(opened.id, step.owner.key, { quiet: true }))
     deps.onClosed?.(opened.key)

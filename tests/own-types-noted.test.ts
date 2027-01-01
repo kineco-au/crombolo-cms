@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertNodeMayWrite, TransferRunRepository } from '@crombolo/data'
+import { assertNodeMayWrite, ChangeRepository } from '@crombolo/data'
 import { importSchema, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges } from './support/operation-site.ts'
@@ -89,7 +89,7 @@ test(`an undo is taken though the types move on while it runs (${dialectUnderTes
     const { answer: undone, meanwhile } = await typesSavedAt(
       s.db,
       s.h.server.schema.nodeState,
-      [TransferRunRepository.prototype, 'start'],
+      [ChangeRepository.prototype, 'items'],
       () => s.send('POST', `${WORKSPACES}/${undoing?.key}/publish`, {}),
     )
     expect(`${undone.status} ${await undone.text()}`).toStartWith('200')

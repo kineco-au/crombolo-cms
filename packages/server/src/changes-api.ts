@@ -36,6 +36,8 @@ import {
   UserRepository,
   type Workspace,
   WorkspaceRefusedError,
+  workBegins,
+  workHappened,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -65,6 +67,7 @@ import {
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
 import type { DeletedMedia } from './deleted-media.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
+import { fillingWorkspaces } from './filling-workspaces.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { mediaHands } from './main-files.ts'
 import { openPageSaid } from './members-remote.ts'
@@ -531,6 +534,8 @@ export function createChangesApi(
     const { undoneBy: by } =
       (await new ChangeSourceRepository(db).undos([change])).get(change.id) ?? {}
     if (by) return { no: refused(undoneAlready(by), 409) }
+    // Reading a large one takes a while itself.
+    await workBegins()
     const undo = await readUndo(db, change, principal, holds)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
@@ -623,19 +628,21 @@ export function createChangesApi(
     const files = filesBack(undo)
     try {
       await options.media?.bringBack(files)
-      const step = await inOneStep(
-        {
-          db,
-          snapshot: async (id, handle) => {
-            await options.schema()?.snapshot(id, handle)
+      const step = await fillingWorkspaces(db, principal.id, () =>
+        inOneStep(
+          {
+            db,
+            snapshot: async (id, handle) => {
+              await options.schema()?.snapshot(id, handle)
+            },
           },
-        },
-        {
-          name: undoName(undo.change).slice(0, 255),
-          owner: { key: principal.id, name: principal.name },
-          from: { source: 'request', ...client },
-        },
-        (into) => undoInWorkspace(db, undo, principal, options.schema(), { into }),
+          {
+            name: undoName(undo.change).slice(0, 255),
+            owner: { key: principal.id, name: principal.name },
+            from: { source: 'request', ...client },
+          },
+          (into) => undoInWorkspace(db, undo, principal, options.schema(), { into }),
+        ),
       )
       change = step.change
       if (!change) throw new UndoRefused([NOTHING_LEFT, ...leftSaid(undo.left, true)].join(' '))
@@ -881,6 +888,7 @@ export function createChangesApi(
         await settleStanding(tx, reverting)
         await record.closeEditsHolding(reverting)
         await reached('publish:all-written')
+        await workHappened(tx, { change: reverting })
         written = true
       }
       const undoing = (ready?: ReadyPublicFiles) => {

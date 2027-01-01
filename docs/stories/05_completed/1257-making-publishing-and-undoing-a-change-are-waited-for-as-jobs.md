@@ -1,7 +1,7 @@
 # 1257 — Making, publishing and undoing a change are waited for as jobs
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1098
+**Depends on:** 1098, 1260
 
 ## Story
 
@@ -115,18 +115,60 @@ A host that passes requests on lets `Prefer`, `Crombolo-Job` and `changes/jobs/*
 
 ## Acceptance criteria
 
-- [ ] A push with one step longer than the limit is never shown as failed while it runs. The test fails first.
-- [ ] Each of the writes, asked with the header, is answered 202 within 5 seconds of its last byte, and its job ends with what the request alone would have been answered, a refusal and a question included.
-- [ ] Without the header each is answered as before.
-- [ ] The job is read from a second server, on Postgres; by whoever started it, and nobody else.
-- [ ] A server stopped at each stop point of a publish and an undo: the job is `done` where the change is in Main, and `failed` within a minute, with nothing changed, where it isn't. The same for a staging, as decided in step 4.
-- [ ] A job called failed while its server was only slow doesn't commit.
-- [ ] The same request sent twice with one key does its work once.
-- [ ] On SQLite, a poll is answered within 5 seconds while the undo of `1215` with 50,000 items runs.
-- [ ] Behind a proxy that closes after 60 silent seconds and reads bodies whole, the command and the back office each say how a longer publish and undo ended.
-- [ ] The command goes on through a poll that isn't answered and a restart. `crombolo jobs show` shows the job; `retry` and `drop` refuse it.
-- [ ] Against a site without `change-jobs`, an undo that is cut off says that it may still be going on.
-- [ ] A migration for what the row gains, with its undo in every rewind.
-- [ ] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
+- [x] A push with one step longer than the limit is never shown as failed while it runs. The test fails first. *`remote`: "one whose step takes longer than a job may be silent is never shown as failed". Failed first.*
+- [x] Each of the writes, asked with the header, is answered 202 within 5 seconds of its last byte, and its job ends with what the request alone would have been answered, a refusal and a question included. *`change-jobs`, `change-jobs-cli`, `site-staging`; the page pairs and kept sequences with every change as a job.*
+- [x] Without the header each is answered as before. *`change-jobs`, and the statements of a publish and an undo compared with those before: the same in the same order, but for `returning` on one delete and a second read of the types' state after the commit (`1260`).*
+- [x] The job is read from a second server, on Postgres; by whoever started it, and nobody else. *`change-jobs`, "another server of the site shows it, and to nobody else".*
+- [x] A server stopped at each stop point of a publish and an undo: the job is `done` where the change is in Main, and `failed` within a minute, with nothing changed, where it isn't. The same for a staging, as decided in step 4. *`change-jobs-stopped` and `staging-stopped`, on both databases, alone and beside another server.*
+- [x] A job called failed while its server was only slow doesn't commit. *`change-jobs`, "called failed while its server was only slow, it changes nothing".*
+- [x] The same request sent twice with one key does its work once. *`change-jobs`, two cases.*
+- [x] On SQLite, a poll is answered within 5 seconds while the undo of `1215` with 50,000 items runs. *50,000 items on a database file: the longest poll took 37 ms in the publish (12.8 s) and 46 ms in the undo (110.7 s). In memory a poll waits.*
+- [x] Behind a proxy that closes after 60 silent seconds and reads bodies whole, the command and the back office each say how a longer publish and undo ended. *The command: `change-jobs-cli`, behind a proxy that reads bodies whole and gives up after 2.5 seconds, not 60. The back office: `change-jobs-plugin`, by its waiting alone; not tried in a browser.*
+- [x] The command goes on through a poll that isn't answered and a restart. `crombolo jobs show` shows the job; `retry` and `drop` refuse it. *`change-jobs-cli`.*
+- [x] Against a site without `change-jobs`, an undo that is cut off says that it may still be going on. *`change-jobs-cli`.*
+- [x] A migration for what the row gains, with its undo in every rewind. *189; `migrations` and `upgrade-from-release` on both databases.*
+- [x] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
 
 **The pairs of `938`:** no operation is added, and none does anything else than before. The kept sequences are run once with every publish and undo asked for as a job, on both databases, to show it.
+
+## Implementation
+
+What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for changes". This is how it is built, and what the plan left open.
+
+**A job** (`change-jobs.ts`; what it decides is in `job-decisions.ts`). A request that asks for one is run with a `ChangeWork` around it (`packages/data/src/change-work.ts`), which the work itself tells two things:
+
+- `workBegins()`, once all that can be refused at once has been. The row is written there, and the 202 goes out. A request refused before it, or with nothing to wait for, is answered as it always was.
+- `workHappened(tx, made)`, last in the work's own transaction. It marks the row only while that says `running`, and throws where it doesn't, so the work is rolled back.
+
+**Which requests.** The three of the story, publishing a release and applying a change's file as decided, and two more that are the same work: several workspaces published at once (`workspaces/publish`) and publishing without approval. A publish for a later time is answered at once, as it does nothing long.
+
+**Whether a job lives** is judged when it is looked at, by any server: from the row's last sign of life, and first by whether this very process has it in hand. Nothing sweeps for silent ones.
+
+**A staging was several transactions** where it made a workspace, and so was an undo made in one. A server stopped between them left an open workspace with a part of the change, job or no job. Now its opening is noted in the journal of `1097` (`filling-workspaces.ts`, kind `filling-workspace`), and the next server takes the workspace away. The job's mark goes with the last transaction, which takes the note away. Shown failing first by `staging-stopped`.
+
+**SQLite, measured before building:** the undo of 50,000 items took 108 seconds there and the publish 14, and in all of it no timer ran and no request was answered. So a job's work lets go of the thread between two statements once it has held it for 200 ms (`giving-way.ts`), in the SQLite driver alone.
+
+- **The queue of `1263` does the holding** (`connection-queue.ts`): every statement of another chain waits in the driver from a transaction's `BEGIN` to its `COMMIT`, giving way or not. This story adds the turn itself, each 200 ms of a job's own statements and before its `BEGIN`; being told that one waits, by that queue; the look, whose statements go to its own connection before any queue is asked; and a database that closes once what looks left is written. Between two transactions of a job nobody is held.
+- Nobody gets at its connection then. Every statement, another job's too, waits until the work has ended: it neither reads half of it nor is undone with it.
+- A look at a job reads on a read-only connection of its own (`looking.ts`; `docs/data-model.md`, "Looking on"). At first its whole request, sign-in included, was let through on the shared one. That could have put a token's last use inside the publish and lost it with a rollback, and a look was still held where another statement waited before it in the query builder: up to 56 seconds with 50,000 items.
+- **A beat may wait behind a long transaction,** and says when it was asked, by the server's clock, as the beats of imports and background jobs do. So each is asked though one still waits, as theirs are; none takes a job back to an earlier time; and the last statement of the work's transaction is a beat too. Another server that looks as that commits finds the job alive. Before this it called the running job done, without its answer, seen on SQLite (`change-jobs`, "whose beats were all held").
+- **The beats of tests are whole seconds.** The tests, and the random stops (`test:stops`), had a server beat every half second. `beat_seconds` is a whole number, and Postgres kept 0 for it, so there every job looked silent at once. The Postgres runs of `test:stops` before this never tried a server that is alive and quiet between two beats. A server beats every 10 seconds, so no site is affected. They beat every second now, and `change-jobs`, "whose server is alive, and quiet for longer than a beat", asks it of both databases.
+- **A job may end with nothing said,** as a request answered 500 with no body does. The command then broke on the empty answer (*null is not an object*) instead of saying *The job failed*, seen on Postgres in the test of a proxy that gives up. What that publish failed with isn't known: it was only in the server's log, which a test run doesn't keep. It says so now, and any other empty answer is read as an empty one (`change-jobs-cli`). The back office did already.
+- A request sent again with its key looks for its job in the same way, and is given it however far that has got.
+- A request that waits so isn't cut off at the server's idle limit, whoever it is from.
+- Work that isn't waited for as a job never lets go, and sends the statements that it did.
+- What a request sees in memory meanwhile is the state from before. The version of the types was the one thing that wasn't, which is `1260`.
+
+**A server that is told to stop** waits for the changes it has in hand.
+
+**The command** (`packages/cli/src/support/change-jobs.ts`) sends the request again with its key where the connection closed before the answer, and asks on for a minute where a server knows of no such job. `jobs list` on a hosted site has your own changes first, and shows them also to somebody who may not see the background jobs.
+
+**The back office** (`change-jobs.js`). *Publish* of a workspace, a change and a release, *Publish without approval* and *Undo* wait in the same way. What was begun is remembered in the tab until it ends, by the workspace or the change, so its page finds it again after a reload.
+
+**Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). The approval is committed before the publish begins, so a job that said "Nothing was changed. Try again." of a server stopped in between would be wrong. Both are `1262`, with the mend.
+
+**How long the locks are held is worked out, not measured.** A large publish or undo keeps its locks from the beginning of its transaction to the end, for as long as the timings in the criteria below say, and the bound of two minutes stays. The measurement, for 250, 1,000 and 4,000 pages on both databases, runs with the whole suites at the end of the release.
+
+***Publish without approval* is a job,** and had the same fault where a request was waiting: its approvals were set aside in a transaction of their own, before the publish. Stopped in between, nobody could approve the request or withdraw it, and trying again published it without a record of who had gone past whom. All of that is now written in the publish's own transaction, under the request's lock. Shown failing first by `change-jobs-stopped`.
+
+**Tests:** `change-jobs`, `change-jobs-look`, `looking`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.

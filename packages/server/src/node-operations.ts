@@ -406,8 +406,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         merging,
       )
     },
-    afterCommit(event, actor) {
-      watchedEvents.afterCommit?.(event, actor)
+    afterCommit(event, actor, kind) {
+      watchedEvents.afterCommit?.(event, actor, kind)
       if (event.type === 'binEmptied' || event.type === 'deleted') sweepTypes()
     },
   }

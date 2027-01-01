@@ -18,7 +18,7 @@ import {
   settingValueProblem,
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
-import type { SiteForms } from '@crombolo/core'
+import { type SiteForms, saidOnce } from '@crombolo/core'
 import {
   AccessPageError,
   appendCacheInstruction,
@@ -478,7 +478,7 @@ export function createBundleAdmin(options: {
         outcome: {
           status: place.status,
           ok: false,
-          message: [body.title, body.detail].filter(Boolean).join('. ') || 'Not saved.',
+          message: saidOnce(body.title, body.detail) || 'Not saved.',
         },
       }
     }

@@ -358,7 +358,7 @@ export const OPERATIONS: Record<string, Operation> = {
         workspace,
       ),
     }),
-    meant({ s, key, now }) {
+    meant({ s, key, now, main = now }) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const to = goesTo(s, now, key)
@@ -366,10 +366,11 @@ export const OPERATIONS: Record<string, Operation> = {
       if (!into) return { refused: 'where it goes is gone' }
       if (into.binned) return { refused: 'where it goes is in the bin' }
       if (to === key || below(now, key).includes(to)) return { refused: 'it goes into itself' }
+      const stays = [item, main.get(key)].every((each) => each?.parent === to && !each.binned)
       const next = changing(now)
       change(next, key, {
         parent: to,
-        at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
+        at: stays ? item.at : ORDERED.has(item.kind) ? last(now, to) : 0,
       })
       return inBin(item, next)
     },
