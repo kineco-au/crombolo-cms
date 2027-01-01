@@ -113,6 +113,7 @@ export class StagingFiles implements FilesHeld {
       const as = holdingOf(each, keys.get(workspaceKey)?.has(key) === true)
       if (as === 'left') continue
       const bytes = await bytesOf(each.file)
+      await assertLocksStand()
       if (as === 'new') {
         this.#done.set(stagedKey(workspaceKey, key), {
           undo: () => this.#store.delete(stagedKey(workspaceKey, key)),
