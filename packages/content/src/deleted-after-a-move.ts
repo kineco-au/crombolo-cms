@@ -49,20 +49,26 @@ export function folderGoesWords(
 ): string | undefined {
   const said = [
     ...(now.name === undefined || now.name === was ? [] : [`is now called "${now.name}"`]),
-    ...(now.moved ? [`was moved ${whereTo(now.movedTo)}`] : []),
+    ...(now.moved ? [`was moved ${whereTo(now.movedTo).replaceAll('"', '')}`] : []),
   ]
   return said.length > 0 ? `The folder "${was}" ${said.join(', and ')}.` : undefined
 }
 
-/** A note of a folder as one person reads it: its name now and its place, where they may open them. */
+/** A note of a folder as one person reads it: its name now and its place, where they may open them, and that it goes. */
 export async function folderNoteTold(
   note: MergeNote,
-  { in: parent, named, unnamed }: NonNullable<MergeNote['folder']>,
+  { in: parent, named, unnamed, goes }: NonNullable<MergeNote['folder']>,
   mayOpen: (key: string) => Promise<boolean>,
+  done = false,
 ): Promise<MergeNote> {
+  const whole = (says: string) =>
+    goes ? `${says} ${done ? 'It was deleted.' : 'It will still be deleted.'}` : says
   if (note.key === null || !(await mayOpen(note.key)))
-    return { key: null, name: note.name, says: unnamed }
-  return parent === null || (await mayOpen(parent)) ? { ...note, says: named } : note
+    return { key: null, name: note.name, says: whole(unnamed) }
+  return {
+    ...note,
+    says: whole(parent === null || (await mayOpen(parent)) ? named : note.says),
+  }
 }
 
 /** Findings as one person reads them: where an item went, named where they may open that. */
