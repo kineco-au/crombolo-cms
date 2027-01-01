@@ -36,16 +36,16 @@ Not closed here: an import whose lock is lost once its content is in is finished
 
 ## Acceptance criteria
 
-- [ ] On Postgres, work of longer than the limit keeps its lock, and another server waits for it.
-- [ ] Work whose lock was lost before its commit writes nothing, and says so.
-- [ ] A server that stood still for longer than the limit writes nothing when it goes on.
-- [ ] Work that committed is never reported as failed because its lock's connection closed.
-- [ ] Two publishes of the same page, the first slow: the second is refused with the conflict.
-- [ ] An import whose lock is lost between its commit and its files takes it again, puts them in and is a success.
-- [ ] Where it can't, it puts none in place, says that its content is in and how it is finished, and keeps its staged files and its media. A server with its folder finishes it.
-- [ ] A media file isn't put live by work whose lock is lost.
-- [ ] A lock held for over ten minutes is in the log once, with what holds it.
-- [ ] The cases above are tried again on this branch and are right: an import of over a minute with nobody else writing and with an editor saving, a publish, and a migration step with a second server starting.
-- [ ] `docs/architecture.md` says what is held, what another server sees meanwhile and what frees it, and which work isn't covered.
+- [x] On Postgres, work of longer than the limit keeps its lock, and another server waits for it. *`locks-lost`, and work of 75 seconds: another server had the lock after 74 s.*
+- [x] Work whose lock was lost before its commit writes nothing, and says so. *`locks-lost`, `locks-lost-files`.*
+- [x] A server that stood still for longer than the limit writes nothing when it goes on. *`locks-lost`.*
+- [x] Work that committed is never reported as failed because its lock's connection closed. *`locks-lost`.*
+- [x] Two publishes of the same page, the first slow: the second is refused with the conflict. *`locks-lost-files`; after 75 s: 200, and 409 for the second.*
+- [x] An import whose lock is lost between its commit and its files takes it again, puts them in and is a success. *`locks-lost-files`.*
+- [x] Where it can't, it puts none in place, says that its content is in and how it is finished, and keeps its staged files and its media. A server with its folder finishes it. *`locks-lost-files`.*
+- [x] A media file isn't put live by work whose lock is lost. *`locks-lost-files`.*
+- [x] A lock held for over ten minutes is in the log once, with what holds it. *`locks-lost`.*
+- [x] The cases above are tried again on this branch and are right: an import of over a minute with nobody else writing and with an editor saving, a publish, and a migration step with a second server starting. *on Postgres, each import of 75 s ended as done with its template and image in and nothing in `crombolo health`. An editor's save waited and was kept, a publish was answered 200 after 75 s, and each migration step ran once.*
+- [x] `docs/architecture.md` says what is held, what another server sees meanwhile and what frees it, and which work isn't covered. *“Bounded holds and waits”.*
 
 No command: nothing is added that a person asks for. The pairs of operations have none to add either, as it is each operation that takes long.
