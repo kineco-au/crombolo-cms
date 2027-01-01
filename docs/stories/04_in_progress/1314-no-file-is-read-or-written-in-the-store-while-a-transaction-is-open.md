@@ -17,7 +17,17 @@ Tried on Postgres with a store that takes 5 seconds for each call, before the ch
 
 The same on SQLite, before the change: both went in, in 80 seconds each, and for all that time everybody else on the site was answered busy after 15 seconds. Into a new workspace nobody was kept waiting.
 
-By the code 0.117.1 has 1, 2, 3 and 6 of the list below. That a staging is undone there is still being tried.
+By the code 0.117.1 has 1, 2, 3 and 6 of the list below. Tried on it, on Postgres with the same store and 16 files:
+
+- Into a new workspace the import was staged, in 160 seconds.
+- The same package staged into that workspace again was refused after 90 seconds, and again when tried again. The workspace was as before: no row of its content differed, and it held the same 16 files. A package that brings other files was not tried there, and may leave some of them held, as the three above.
+
+With the change, and the same store with eight files, it goes in:
+
+| | Into a workspace that is there | Into a new one |
+| --- | --- | --- |
+| Postgres | 40 seconds, twice | 80 seconds |
+| SQLite | 40 seconds, twice | 80 seconds |
 
 ## What waits
 
