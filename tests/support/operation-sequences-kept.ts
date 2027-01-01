@@ -1997,6 +1997,12 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: a Library item deleted, another made beside it, and the deletion undone (1059)',
+    trees: ['library'],
+    carried: true,
+    steps: ['published: delete Down', 'published: make Item', 'published: undo step 1'],
+  },
+  {
     name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
     trees: ['media', 'pages'],
     steps: [

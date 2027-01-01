@@ -1560,7 +1560,7 @@ way, with `Change.Kind` saying which (story `411`):
   it is published, moved where it is still where the change found it, put back from the
   recycle bin (or made again, if deleted there for good), moved to the recycle bin once
   `page-deleted` is accepted; the parent's children it has are put in the change's order, the rest after.
-  A parent reordered there since the change began is a conflict, as a moved page is.
+  A parent reordered there since the change began is a conflict, as a moved page is, but for a Library folder, whose items nobody puts in order.
 - **A delete of a page only the workspace has waits for the publish** (story `606`), its branch
   with it, as the change that deletes a branch names only its top page. One that restores a
   branch is sent with every page of it (story `1279`). See

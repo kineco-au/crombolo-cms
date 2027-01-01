@@ -4646,6 +4646,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (seq(now, both) === seq(wanted, both)) return
     const ordered = both.filter((k) => placed.has(k))
     if (
+      // Nobody puts the Library in order: where it stands otherwise, its items came in another.
+      kind !== 'element' &&
       !options.locked?.() &&
       seq(now, ordered) !== seq(order.before.map(normaliseUuid), ordered)
     ) {
