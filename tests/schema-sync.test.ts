@@ -229,7 +229,7 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
       schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
     )
     expect(older.action).toBe('skipped-older')
-    expect(older.reason).toContain('compatibility mode')
+    expect(older.reason).toContain('are older than the site')
     // Nothing from the older files landed
     const type = await new ContentTypeRepository(db).byAlias('article')
     expect(type?.properties.map((p) => p.alias)).toEqual(['title'])
@@ -691,10 +691,10 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
   test('a refusal is said once, with one full stop (story 1097)', () => {
     const says = (reason: string) => notApplied(emptySyncReport('refused', { reason }))
     expect(says('the files were being changed')).toBe(
-      'The schema was not applied: the files were being changed.',
+      "The schema wasn't applied: the files were being changed.",
     )
     expect(says('it isn’t in the files yet. Try again in a minute.')).toBe(
-      'The schema was not applied: it isn’t in the files yet. Try again in a minute.',
+      "The schema wasn't applied: it isn’t in the files yet. Try again in a minute.",
     )
   })
 
