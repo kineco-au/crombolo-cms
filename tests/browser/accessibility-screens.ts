@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, settle } from './fixtures.ts'
+import { contentSiteAccount, onContentSite, signInToContentSite } from './content-site.ts'
+import { BLOCK_ONLY_ELEMENT_TYPE, CONTENT_SITE_URL, expect, settle } from './fixtures.ts'
 
 export const API = '/umbraco/management/api/v1'
 
@@ -346,6 +347,86 @@ export default ({ model }) => (
         values: [],
         variants: [{ culture: null, segment: null, name: 'Sweep member' }],
       })
+    })
+  }
+
+  /** A member of a type the content site has with one field more than the suite's server, which holds them. */
+  memberFieldLacking(): Promise<string> {
+    return this.#once('member-field-lacking', async () => {
+      const type = 'b0d3a5c2-61f7-4c1e-9a48-2e7c5f90d1a6'
+      const box = {
+        id: crypto.randomUUID(),
+        parent: null,
+        name: 'Sweep',
+        type: 'Group',
+        sortOrder: 0,
+      }
+      const typeWith = (fields: unknown[]) => ({
+        id: type,
+        alias: 'sweepMember',
+        name: 'Sweep member type',
+        description: null,
+        icon: 'icon-user',
+        allowedAsRoot: false,
+        variesByCulture: false,
+        variesBySegment: false,
+        isElement: false,
+        containers: [box],
+        compositions: [],
+        properties: fields,
+      })
+      const held = await this.page.request.get(`${API}/member-type/${type}`)
+      if (!held.ok()) await this.#made('/member-type', typeWith([]))
+      if ((await onContentSite(this.page, 'GET', `/member-type/${type}`)).status !== 200) {
+        const texts = await onContentSite(
+          this.page,
+          'GET',
+          '/item/data-type/search?query=Textstring&take=1',
+        )
+        const made = await onContentSite(
+          this.page,
+          'POST',
+          '/member-type',
+          typeWith([
+            {
+              id: crypto.randomUUID(),
+              container: { id: box.id },
+              sortOrder: 0,
+              alias: 'berth',
+              name: 'Berth',
+              description: null,
+              dataType: { id: JSON.parse(texts.text).items[0]?.id },
+              variesByCulture: false,
+              variesBySegment: false,
+              validation: {
+                mandatory: false,
+                mandatoryMessage: null,
+                regEx: null,
+                regExMessage: null,
+              },
+              appearance: { labelOnTop: false },
+              isSensitive: false,
+              visibility: { memberCanView: false, memberCanEdit: false },
+            },
+          ]),
+        )
+        if (made.status !== 201) throw new Error(`the content site's type: ${made.text}`)
+      }
+      const found = await this.#json<{ items: Array<{ id: string }> }>(
+        '/filter/member?filter=sweep-berth%40example.com&skip=0&take=1',
+      )
+      return (
+        found.items[0]?.id ??
+        this.#made('/member', {
+          email: 'sweep-berth@example.com',
+          username: 'sweep-berth@example.com',
+          password: 'a-long-sweep-password-1',
+          memberType: { id: type },
+          isApproved: true,
+          values: [],
+          variants: [{ culture: null, segment: null, name: 'Sweep berth' }],
+        })
+      )
     })
   }
 
@@ -818,6 +899,24 @@ export const SCREENS: Screen[] = [
         `/crombolo/section/member-management/workspace/member/edit/${await find.member()}`,
         'umb-workspace-editor',
       ),
+  },
+  {
+    name: "A member's fields the live site lacks",
+    covers: ['Crombolo.WorkspaceFooterApp.MemberFieldsLacking'],
+    open: async (page, find) => {
+      const theme = await page.evaluate(() => localStorage.getItem('umb-theme-alias'))
+      await contentSiteAccount(page)
+      await signInToContentSite(page)
+      const member = await find.memberFieldLacking()
+      await page.evaluate((alias) => {
+        if (alias) localStorage.setItem('umb-theme-alias', alias)
+      }, theme)
+      await page.goto(
+        `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member/edit/${member}`,
+      )
+      await expect(page.locator('crombolo-members-lacking-line')).toContainText('"Berth"')
+      return 'umb-workspace-editor'
+    },
   },
   {
     name: 'A member group',
