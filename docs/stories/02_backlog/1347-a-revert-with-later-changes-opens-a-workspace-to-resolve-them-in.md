@@ -19,7 +19,7 @@ The maintainer asked for it on 2027-01-01, as git does it: "Can we have somethin
 
 ## Plan
 
-1. **Three sides for each item:** how the change left it, how it was before the change, and how Main has it now. What Main still has as the change left it goes back by itself. What was changed since is a conflict. Where both come to the same there is nothing to do. This is the compare that a workspace has with Main already, with how the change left the item as its base.
+1. **Three sides for each item:** how the change left it, how it was before the change, and how Main has it now. What Main still has as the change left it goes back by itself. What was changed since is a conflict. Where both come to the same there is nothing to do. This is the compare that a workspace has with Main already, with how the change left the item as its base. What the change didn't touch is left as Main has it and is in nobody's way (the maintainer, 2027-01-01: "Can we offer to revert the content and retain the new path?").
 2. **With no conflict** *Revert* does what it does in 0.118.0.
 3. **With a conflict** it opens a workspace that starts from Main as it is now, holding the revert, with its conflicts to resolve where a workspace's are. It belongs to whoever pressed *Revert*. They can edit anything else in it before they publish.
 4. **What is compared:** each field in each language, name, place, order, who may see it, whether it is live, and the files of a change, by line where a workspace's files are.
@@ -41,6 +41,8 @@ The maintainer asked for it on 2027-01-01, as git does it: "Can we have somethin
 ## Acceptance criteria
 
 - [ ] A title changed by a change and a price changed by it and again since: the revert puts the title back, and the price is a conflict with both sides to choose. Published, Main is as chosen and the later change's other fields are untouched.
+- [ ] A change edited only a page's text, and the page was moved since: the text goes back, the page stays at its new path, and nothing is asked. The same for its name, who may see it and whether it is live, where the change touched none of them.
+- [ ] A change moved a page, and it was moved again since: which path to keep is asked, and its text goes back either way.
 - [ ] With nothing changed since, a revert is as in 0.118.0, with no workspace.
 - [ ] A later change that was reverted, with something left different, is a conflict on that alone.
 - [ ] A page made members only since is never opened to more people unless somebody chose that side.
