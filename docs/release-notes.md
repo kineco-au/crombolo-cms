@@ -650,8 +650,6 @@ point at `docs/stories/`.
 
   **Affected:** 0.117.0 and later. No migration and no new command. `docs/content-transfer.md`, "Cut short".
 
-  *Upgrading:* an import reverted before the upgrade that a server had still to finish is ended as the site starts.
-
 - **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.
   **Affected:** only a site set up so, on every release up to 0.117.1. One with `CROMBOLO_DB=postgres` in its environment, as the documents have it, was right throughout.
 
