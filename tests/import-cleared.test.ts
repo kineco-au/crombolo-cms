@@ -12,10 +12,14 @@ import {
 import { join } from 'node:path'
 import { contentImport } from '@crombolo/cli'
 import { atStopPoints } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
-import { exportSite } from '@crombolo/server'
+import { ContentTypeRepository, TransferRunRepository } from '@crombolo/data'
+import { configureLogging, exportSite } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
-import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
+import {
+  finishImports,
+  importCleared,
+  importsToFinish,
+} from '../packages/server/src/import-finish.ts'
 import {
   type NotedImport,
   overtakenBy,
@@ -29,7 +33,9 @@ import { photo } from './support/photo.ts'
 
 setDefaultTimeout(60_000)
 const closing: Array<() => unknown> = []
+const logged = (logsDir: string) => configureLogging({ logsDir, level: 'info', console: false })
 afterEach(async () => {
+  logged(join(process.cwd(), 'logs'))
   while (closing.length > 0) await closing.pop()?.()
 })
 const TEMPLATE = 'components/content-types/contentPage.tsx'
@@ -182,6 +188,22 @@ describe(`an import that was cut short, and one after it (${dialectUnderTest}, s
       expect(await s.waiting()).toEqual([])
       expect(await s.said()).toEqual([])
     })
+
+  test('the log names the import it clears, and the one that cleared it', async () => {
+    const s = await ready()
+    const { run } = await s.killed(s.first)
+    s.folderGone()
+    const logs = mkdtempSync(join(process.cwd(), 'output', 'cleared-logs-'))
+    closing.push(() => rmSync(logs, { recursive: true, force: true }))
+    logged(logs)
+    await s.brings(s.first)
+    const [last] = await new TransferRunRepository(s.db).recent(1)
+    const lines = readdirSync(logs)
+      .flatMap((name) => readFileSync(join(logs, name), 'utf8').split('\n'))
+      .filter((line) => line.includes(importCleared(run)))
+      .map((line) => JSON.parse(line))
+    expect(lines).toEqual([expect.objectContaining({ '@l': 'Warning', run, by: last?.id })])
+  })
 
   test('another bundle doesn’t clear it, and a whole replace does', async () => {
     const s = await ready()
