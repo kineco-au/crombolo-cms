@@ -8,7 +8,6 @@ import {
   editInWorkspace,
   expect,
   expectSavedIn,
-  inMain,
   publishNow,
   saveInWorkspace,
   settle,
@@ -28,20 +27,22 @@ async function livePage(page: Page, name: string): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
-  return inMain(page, async (headers) => {
-    const made = await page.request.post(`${API}/document`, {
-      headers,
-      data: {
-        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
-        template: null,
-        parent: null,
-        values: [{ alias: 'title', culture: null, segment: null, value: 'Before' }],
-        variants: [{ culture: null, segment: null, name }],
-      },
-    })
-    expect(made.status(), await made.text()).toBe(201)
-    return made.headers()['umb-generated-resource'] as string
+  const made = await page.request.post(`${API}/document`, {
+    data: {
+      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Before' }],
+      variants: [{ culture: null, segment: null, name }],
+    },
   })
+  expect(made.status(), await made.text()).toBe(201)
+  const key = made.headers()['umb-generated-resource'] as string
+  const live = await page.request.put(`${API}/document/${key}/publish`, {
+    data: { publishSchedules: [{ culture: null }] },
+  })
+  expect(live.status()).toBeLessThan(300)
+  return key
 }
 
 interface Read {
