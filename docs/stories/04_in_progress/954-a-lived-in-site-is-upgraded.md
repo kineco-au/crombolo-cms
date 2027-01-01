@@ -101,7 +101,7 @@ Tried on a site made on 0.116.0 and upgraded, by a script used once, but for wha
 | `836`, `947` | a replace with a file from before | names what it takes away before it is told to, and then does that |
 | `1012` | a page made in a workspace opened before | goes live among the pages it was made with |
 | `972`, `1007`, `1024` | deleting types in use, an id in use, a folder made in a Library item | 409, 400 and 400, each saying why |
-| `993` | a group with Publish and without Update | is as it was |
+| `993`, `1340` | a group with Publish and without Update | is as it was, and publishes what others wrote in a workspace |
 | `942` | `content check` | nothing |
 | `975` | `upgrade check` on a site with a number made in the back office | nothing to list |
 | `983`, `987`, `1038` | content files, a users file and a whole-site file from before | in each run of the trial |

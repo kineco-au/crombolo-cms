@@ -188,6 +188,25 @@ describe(`who may write and publish at once (${dialectUnderTest})`, () => {
     for (const kind of ['document', 'element'] as const)
       expect(await nameOf(at(kind))).toBe('Saved')
 
+    const typed = await site.h.post(WORKSPACES, { name: 'Typed', visibility: 'members' })
+    const { key: second } = (await typed.json()) as { key: string }
+    await site.h.post(`${WORKSPACES}/${second}/members`, { email: 'publisher-2@example.com' })
+    await site.h.post(`${WORKSPACES}/${second}/members`, { email: 'publisher@example.com' })
+    for (const kind of ['document', 'element'] as const) {
+      const body = await written(kind, 'By the command')
+      const saved = await send(site.h, 'PUT', at(kind), body, { 'crombolo-workspace': second })
+      expect(saved.status, saved.said).toBe(200)
+    }
+    for (const more of [['--dry-run'], ['--yes']]) {
+      const ran = await site.runAs(
+        people.publisher.token,
+        ...['workspace', 'publish', 'Typed', ...more],
+      )
+      expect(ran.code, `${ran.out}${ran.err}`).toBe(0)
+    }
+    for (const kind of ['document', 'element'] as const)
+      expect(await nameOf(at(kind))).toBe('By the command')
+
     const down = await who.post(WORKSPACES, { name: 'Down' })
     const { key: own } = (await down.json()) as { key: string }
     for (const kind of ['document', 'element'] as const) {

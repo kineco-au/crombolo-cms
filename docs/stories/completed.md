@@ -1056,6 +1056,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1283` | A publish is stopped by what it breaks, not by a file that was broken before it (0.118.0) | must | S | done | 1119 |
 | `1343` | The command line says why a publish or a revert was refused (0.118.0) | must | S | done | 1325 |
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | done | 1119 |
+| `1340` | Publish alone publishes what others wrote in a workspace (0.118.0) | must | S | done | 1119 |
 
 ### Epic T — Types and templates
 

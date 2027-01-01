@@ -646,6 +646,13 @@ workspace: one made there, a live one changed there, and one brought back. Someo
 update works there, and someone who may publish its pages publishes it. Refused, it names them: "You can’t
 publish News or Events". A page that stays down needs Update alone.
 
+**What others wrote needs Publish and not Create or Update** (story 1340), for the content of pages and Library items
+alone: one they made, one they edited, and with Unpublish one they take down. Create or Update is still asked where
+any version of it in the workspace is the person's own, or has no known writer, and where an import, another site or a
+revert brought it. So nobody publishes what they wrote and couldn't save. Who may see a page, its languages, moves,
+deletions, media, types and files ask what they did. In code: `writingAsked` and `othersWrote`
+(`packages/server/src/written-by-others.ts`).
+
 A workspace a workflow covers is not published: it is sent for approval
 ([workspaces](workspaces.md#sent-for-approval-story-664)).
 
