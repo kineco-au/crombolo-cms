@@ -791,7 +791,7 @@ export const STAGED_READ_ONLY =
 
 /** Story 1148: why what was done in one step is not edited. */
 export const CHANGE_READ_ONLY =
-  'This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.'
+  'This change can’t be edited as it is. Use "Edit in workspace" to go on with it.'
 
 /** Why one that is read only as it was made takes no edit. Pure. */
 export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -928,6 +928,14 @@ export const STAGED_WHOLE =
 /** Why one that is read only as it was made is not settled a part at a time. Pure. */
 export const takenWhole = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
   workspace.stagedChanges ? STAGED_WHOLE : CHANGE_READ_ONLY
+
+/** The same as the command line is told it, which has no such button. Pure. */
+export const takenWholeByCommand = (
+  workspace: Pick<Workspace, 'stagedChanges' | 'name'>,
+): string =>
+  workspace.stagedChanges
+    ? STAGED_WHOLE
+    : `This change can’t be edited as it is. Run \`crombolo changes edit "${workspace.name}"\` to make it a workspace.`
 
 /** What a locked site says of a write it refuses (story 388), in the API and the back office. */
 /**

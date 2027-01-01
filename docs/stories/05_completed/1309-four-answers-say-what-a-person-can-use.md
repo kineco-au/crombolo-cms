@@ -9,7 +9,7 @@ As someone who is refused something, I want the answer to say what I can do, in 
 
 ## Context
 
-Found while `1119` was built, none of them mended there. The new words are provisional, for the maintainer.
+Found while `1119` was built, none of them mended there. The words the maintainer approved are under *Built*.
 
 | Where | Today | Instead |
 |---|---|---|
@@ -24,13 +24,12 @@ The name `Crombolo.Remote.InstallCode` is in other answers too, in `remote.ts` a
 
 ## Built
 
-The four as in the table. **Their words are still provisional**, for the maintainer.
+The four as in the table, in shorter words, approved by the maintainer on 2027-01-01.
 
 - **A change made in one step:** `CHANGE_READ_ONLY`, with the button's name in quotation marks, as an answer is plain text.
-  The command line gives the same answer and has no such button. A pair, provisional too, and only the first is built:
-  - on a screen: This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.
-  - from a command: This change was made in one step, so it can’t be edited as it is. `crombolo changes edit "<its name>"` makes it a workspace to go on with.
-- **Templates or the site's own code:** `CODE_IN_SITE_REFUSED` in `change-transfer.ts`.
+  - on a screen: This change can’t be edited as it is. Use "Edit in workspace" to go on with it.
+  - from a command (`takenWholeByCommand`, asked by the remote protocol): This change can’t be edited as it is. Run `crombolo changes edit "Unpublish Offers"` to make it a workspace.
+- **Templates or the site's own code:** `CODE_IN_SITE_REFUSED` in `change-transfer.ts`: It contains templates or site code. You need the permission "Install code on this site" to bring it in. Ask an administrator.
 - **Said once:** `saidOnce(title, detail, between)` in `packages/core/src/problem-details.ts`. A detail that begins with the title, as whole words, is given alone. It is used wherever an answer's title and detail are put together as they come: an extension's settings, an import that can't be staged, a workspace that may not be taken elsewhere, and in the command line a hosted site's refusals, `workspace open --from`, `changes stage`, `remote job` and `entries add`. `changes stage` and `entries add` put only a space between the two, so a title without a full stop ran into its detail; they have one now.
 - **`site deploy -o json`** has `findings` and `problems` each time, empty where there is nothing to say. Stopped at its check, it ends with 21 as before.
 
