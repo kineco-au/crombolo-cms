@@ -54,3 +54,15 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
 - [ ] The upgrade notes say what a site with such a type sees and does.
 
 **As first written,** the first two criteria were: "A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there", and "Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published". They were changed because a problem in the definitions stops a start on purpose, and because a file written at a start could bring back a type that was deleted (2 and 3 above).
+
+## What was built
+
+- **The rule** is `besideBroken` (`packages/server/src/definitions-beside.ts`), which uses `1283`'s `brokenBefore`. `beside` (`workspace-schema.ts`) reads for it, and is asked by a workspace's build, a publish's plan and the publish itself.
+- **Left out** means that the type is taken as the database has it. Leaving it out altogether would have broken every type composed of it. Only types and data types are left out: a broken file of languages, settings, user groups or workflows refuses as before, since leaving one out could take away what it says.
+- **A workspace opened before the mend** kept its own copy of the broken file. A file that it hasn't changed is now read as Main has it.
+- **Mending** needs only a save of the broken type, in the back office too. A file that can't be read is written afresh in the same folder, as the kind of type its text says it is. Comments in it are lost.
+- **A type with no file** that is deleted in a workspace is noted by its key, as `1166` does for one whose alias can't name a file.
+- **The start** is unchanged: `SchemaBootError` in `schema.ts` is the one place that decides it.
+- **The command line** reads the site's files as a start does, so a command in the site's folder is refused while a file is broken, naming it. With a type that has no file, its commands work.
+
+**The pairs of `938`:** none is added, for the reason `1283` gives.

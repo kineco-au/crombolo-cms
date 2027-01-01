@@ -1595,6 +1595,12 @@ An earlier release could leave a type in the database with no file, under an ali
 have. It can be deleted, or given another alias, which writes its file. Until then it is
 left out when every file is rewritten, and the log says so.
 
+It could also leave one with no file though its alias can name one. Such a type stays as it is, and is
+given its file when it is next saved and published. `crombolo upgrade check` names it, and `--fix` writes
+the file where the site's other files are what the database has (story 1285, `types-given-files.ts`). A
+file that is broken stops the site starting; while it runs, other types are saved and published beside
+it (`workspaces.md`, "A type that was broken before").
+
 A site with no `schema/` directory keeps its definitions in the database alone.
 
 - Writing is enabled in development. In production the definitions are read only
