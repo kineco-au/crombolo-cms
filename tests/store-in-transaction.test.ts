@@ -51,10 +51,12 @@ describe(`a file store asked inside a transaction (${dialectUnderTest}, story 13
   })
 
   test('those that wait for a story are known by the function that asks', () => {
-    for (const name of Object.keys(KNOWN)) {
-      expect(isKnown(`Error\n    at async ${name} (/app/a.ts:1:1)`)).toBe(true)
-      expect(isKnown(`Error\n    at ${name} (/app/a.ts:1:1)`)).toBe(true)
-      expect(isKnown(`Error\n    at async ${name}Other (/app/a.ts:1:1)`)).toBe(false)
-    }
+    const at = (who: string, file: string) =>
+      isKnown(`Error\n    at delete (/app/media-store.ts:1:1)\n    at ${who} (/app/${file}:1:1)`)
+    expect(Object.keys(KNOWN)).toEqual(['removeUnsavedMedia', 'sweepStaged'])
+    expect(at('<anonymous>', 'placed-media.ts')).toBe(true)
+    expect(at('<anonymous>', 'staged-media.ts')).toBe(true)
+    expect(at('undo', 'staged-media.ts')).toBe(false)
+    expect(at('<anonymous>', 'staging-again.ts')).toBe(false)
   })
 })

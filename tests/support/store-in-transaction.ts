@@ -6,16 +6,21 @@ import type { StoreWatch } from '../../packages/data/src/ambient.ts'
 
 const WATCH = Symbol.for('crombolo.store.transactions')
 
-/** What does so still, by the function that asks, and the story that will mend it. */
-export const KNOWN: Readonly<Record<string, string>> = {
-  sweepStaged: '1315',
-  removeUnsavedMedia: '1315',
+/**
+ * What does so still, by its function, until story 1315 mends it: the line of the call's stack it
+ * is known by, as an unnamed function inside it asks and the stack often ends there.
+ */
+export const KNOWN: Readonly<Record<string, RegExp>> = {
+  removeUnsavedMedia: /at [^\n]*\/placed-media\.ts:/,
+  sweepStaged: /at (async )?<anonymous> \([^\n]*\/staged-media\.ts:/,
 }
 
-/** Whether the call or the transaction it is in belongs to one of those. Pure. */
-export function isKnown(stacks: string, known: Readonly<Record<string, string>> = KNOWN): boolean {
-  return Object.keys(known).some((name) => new RegExp(`\\bat (async )?${name}\\b`).test(stacks))
-}
+/** Whether a call, by its stack, is one of those. Pure. */
+export const isKnown = (stack: string): boolean =>
+  Object.values(KNOWN).some((line) => line.test(stack))
+
+// Ten lines end before who opened the transaction is named.
+Error.stackTraceLimit = Math.max(Error.stackTraceLimit ?? 0, 40)
 
 const problems: string[] = []
 
@@ -26,6 +31,6 @@ const at = globalThis as { [WATCH]?: StoreWatch }
 at[WATCH] = {
   asked(call, began) {
     const said = `${call.stack}\n${began?.stack ?? 'The transaction began where nothing says.'}`
-    if (!isKnown(said)) problems.push(said)
+    if (!isKnown(call.stack ?? '')) problems.push(said)
   },
 }
