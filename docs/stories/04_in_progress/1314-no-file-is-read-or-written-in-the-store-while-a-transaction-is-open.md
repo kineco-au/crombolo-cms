@@ -15,6 +15,8 @@ On Postgres a transaction that runs no statement for 60 seconds is ended (story 
 
 Tried on Postgres with a store that takes 5 seconds for each call, before the change: an import with eight media files into a workspace that is there was refused after 60 seconds, and again when tried again. Nothing of it was lost, and it can't go in while its files take so long. Three of its files stayed held for the workspace, named by nothing. Into a new workspace it went in, in 80 seconds.
 
+The same on SQLite, before the change: both went in, in 80 seconds each, and for all that time everybody else on the site was answered busy after 15 seconds. Into a new workspace nobody was kept waiting.
+
 By the code 0.117.1 has 1, 2, 3 and 6 of the list below. That a staging is undone there is still being tried.
 
 ## What waits
