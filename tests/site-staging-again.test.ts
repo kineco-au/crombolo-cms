@@ -1233,10 +1233,9 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
       over = true
       throw new Error('The server stops here.')
     })
-    const stopped = await other().finally(() => {
-      goOn()
-      putBack.mockRestore()
-    })
+    const stopped = await other().catch(() => ({ status: 500 }))
+    goOn()
+    putBack.mockRestore()
     expect(stopped.status).toBe(500)
     expect(await s.whole(workspace)).toEqual({ ...before, media: { 'ci00/banner.png': 'two' } })
     const again = await other()

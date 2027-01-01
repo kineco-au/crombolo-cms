@@ -15,7 +15,7 @@ On Postgres a transaction that runs no statement for 60 seconds is ended (story 
 
 Tried on Postgres with a store that takes 5 seconds for each call, before the change: an import with eight media files into a workspace that is there was refused after 60 seconds, and again when tried again. Nothing of it was lost, and it can't go in while its files take so long. Three of its files stayed held for the workspace, named by nothing. Into a new workspace it went in, in 80 seconds.
 
-By the code 0.117.1 has 1, 2 and 3 of the list below. That a staging is undone there is still being tried.
+By the code 0.117.1 has 1, 2, 3 and 6 of the list below. That a staging is undone there is still being tried.
 
 ## What waits
 
@@ -26,10 +26,11 @@ Found with a probe that recorded every call of the store, request, started proce
 3. **Undoing a change that deleted media.** The files are copied back before the transaction. Each is looked up again inside it, with two reads a file, one file after another (`changes-api.ts`).
 4. **A publish** lists the media store once for each workspace (`noteToPutLive`).
 5. **A save of definitions that are kept in a store** lists that store once, to learn that it answers (`adapters/schema-files.ts`; by reading, and not released yet).
+6. **Staging a source again into a workspace** also clears the files held for workspaces that are gone, for each of its changes. That lists the store, inside its transaction. Found later, by the check on every test (`import-again`, `site-staging-again`).
 
 Nothing of webhooks, mail, search services, git, started processes or calls of an extension was seen.
 
-**Since:** the limit of 60 seconds, 0.98.0; 1, 0.113.0 and 0.115.0; 2, before 0.98.0; 3, 0.117.0.
+**Since:** the limit of 60 seconds, 0.98.0; 1, 0.113.0 and 0.115.0; 6, 0.113.0; 2, before 0.98.0; 3, 0.117.0.
 
 ## What is built
 
@@ -47,7 +48,7 @@ Each is read, decide, write: the decision is a function of what was read, in a f
   - One that takes another's place does so before the transaction and is put back where the staging fails. Where a source is staged again it does so after the commit, as before.
   - **A server stopped after a file has taken another's place, before the commit:** the workspace keeps what its items were, and holds the new file in the old one's place. That is so today and stays so. Staging the same again puts it right, as nothing of it counts as staged yet. Where nobody does, publishing the workspace puts the new file live, and nothing says so. That half is for the work on what was cut short (story 1295), not for this story.
   - The locks are kept for two minutes at most, as today: a staging whose files take longer than that is refused and leaves nothing.
-  - Files held for workspaces that are gone are cleared once the staging has committed. A source staged again cleared them inside its transaction, which listed the store once for each (since 0.113.0). `site-staging-again` and `import-again` found it, by the check on every test.
+  - Files held for workspaces that are gone are cleared once the staging has committed.
 - **An undo's second look** is taken under the undo's locks, before its transaction opens.
 - **A publish** lists the store under its locks, before its transaction opens. **A save of definitions** asks its store before its own.
 
