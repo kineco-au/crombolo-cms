@@ -44,3 +44,28 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 - [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
 - [ ] No new `crombolo` command and no operation added: it moves those there are.
 - [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them.
+
+## Implementation
+
+**The places.** `PLACES` (`tests/support/operation-pairs.ts`) has the four of the plan, and a step is worded `published: bin Item`. What is published at once goes by the requests a person makes: most in a workspace that is then published (`publishedAtOnce`), the rest as a change with no workspace (`publishedForPage`, a restore, an undo, an import). Two things are still done in Main itself, as no workspace takes them: deleting for good from the recycle bin, and the Library's folders.
+
+**How many, and how long.** The numbers before and since are in `docs/testing.md`. The pairs of pages, media and the Library took 380 seconds of test time on SQLite, and 343 before: a tenth more, so none is left to the night.
+
+**What can no longer happen, and is dropped**
+
+- A draft saved in Main and left there, and an item made in Main and never published. 16 kept sequences began so and are gone. Those that only used a draft to have something changed are kept, with the change published.
+- Media moved or put in order by hand, recorded in no change. Each is a change now, so its undo is tried: 107 more pairs.
+- What waited for `1145` and `1326`, and the pages' part of `1081`, needed a draft in Main. They are off the list of what waits. The stories stay open, as a site that was upgraded may still hold such a draft until `1123`.
+
+A site that an earlier release left with drafts is still tried, in `tests/change-same-live.test.ts`, by `twoCopies(…, { drafts: true })` under `1123`.
+
+**What other tests expected, and why it changed.** No product code was changed.
+
+| Test | What it expects now | The rule |
+|---|---|---|
+| `workspace-keeps-its-text` (8 cases) | A workspace takes an item down, Main publishes a change to it, and the workspace brings it back: the workspace has its own text, and what is live stays Main's | `1051`: where only Main changed the text, the publish is right to leave Main's. Before, Main's text was a draft, so nothing of it could be live. A text the workspace did change is still asked about, in the same test |
+| `undo-in-the-bin` (1) | The undo says that the page isn't live again, as it is in the recycle bin | Decided 2027-01-01: the change was live, its undo puts the text back, and the page stays down |
+| `imports-beside-a-workspace` (2) | An import into what only a workspace has says that the place isn't here | `1052` and `1119`: an import waits in a workspace of its own, which doesn't have it |
+| `kept-at-the-top`, `workspace-nothing-lost` (4) | As before | What Main has in its bin is deleted there by the bin's own request |
+
+**Found by the random runs, 2027-01-01.** Ten minutes on SQLite (1,382 sequences) and five on Postgres (97), with the second site. One fault was new: media stand in another order on the other site after an undo. It waits for `1079`, where it is written down, and the random runs know it by where it comes.
