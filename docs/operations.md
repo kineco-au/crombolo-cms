@@ -1685,6 +1685,16 @@ as a child process, and a restart is a new child rather than an outage:
    stopped. The old one keeps serving, and the failure says why: the last lines
    the new server wrote.
 
+The new server deletes nothing that the old one uses, so the old one answers every page as before until
+it is replaced, and goes on doing so when the new one fails (story 1339; [`rendering.md`](rendering.md)).
+
+**What that takes on disk.** `.crombolo/components` holds a copy of `components/` for each version of it
+taken in the last hour, and the three newest (`CROMBOLO_COMPONENTS_KEEP`) whatever their age. A restart
+with the same components adds none. A copy is 20 MB at the most by default, with its islands' browser code beside it, so ten restarts in an hour,
+each with changed components of that size, would hold about 200 MB. What is older goes when a server
+starts or takes a new version. If no server starts again, nothing clears it: the folder is safe to delete
+by hand with no server of the site running.
+
 **On an instance of 1 GB or less** (story 718) there is no room for two servers. The size is the
 container's limit, else `CROMBOLO_MEMORY_LIMIT_MB`. There:
 1. The old server takes no more requests, and gets ten seconds to finish those in hand.

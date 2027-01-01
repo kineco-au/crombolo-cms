@@ -1,6 +1,6 @@
 # 1303 — A member type made on the screen is offered under Create member
 
-**Epic:** D — Members and identity · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** D — Members and identity · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story

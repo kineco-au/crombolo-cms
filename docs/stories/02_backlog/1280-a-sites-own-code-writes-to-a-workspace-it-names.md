@@ -1,6 +1,6 @@
 # 1280 — A site's own code writes to a workspace it names
 
-**Epic:** O — Building a site · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** O — Building a site · **Priority:** must · **Size:** M · **Release:** 0.119.0
 **Depends on:** 1119
 
 ## Story
