@@ -3,6 +3,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
 import { problemOf } from '../../remote/client.ts'
+import { jobTimeoutFlag } from '../../support/change-jobs.ts'
 import { notStagedNow } from '../../support/not-staged-now.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
@@ -27,6 +28,7 @@ export default class ChangesStage extends BaseCommand {
   }
   static override flags = {
     ...siteFlags,
+    ...jobTimeoutFlag,
     into: Flags.string({
       summary: 'the workspace it goes into, by name or key; one by that name is opened if none is',
       required: true,
@@ -76,7 +78,7 @@ export default class ChangesStage extends BaseCommand {
       { name: 'notes', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
-    errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable'],
+    errors: ['usage', 'auth', 'not_found', 'refused', 'unavailable', 'timeout'],
   } as const
 
   async run() {

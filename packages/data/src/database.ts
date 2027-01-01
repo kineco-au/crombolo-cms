@@ -22,6 +22,7 @@ import {
   type LockManager,
   locksHeld,
 } from './locks.ts'
+import { asLook, type Look, lookNow } from './looking.ts'
 import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
 
@@ -115,6 +116,9 @@ export function resolveLockTimeoutMs(options: ConnectOptions = {}): number {
 /** Handles opened read-only, which cannot take the write lock a transaction begins with. */
 const readOnlyHandles = new WeakSet<BunSqlite>()
 
+/** How long a look waits for the file, which is held only as it is opened for the first time. */
+const LOOK_WAITS_MS = 2000
+
 class SqliteDb implements Db {
   readonly dialect = dialectFor('sqlite')
   get readOnly(): boolean {
@@ -122,7 +126,7 @@ class SqliteDb implements Db {
   }
   readonly locks: LockManager
   get q(): Query {
-    return queryFor(this)
+    return queryFor(this.#looking ?? this)
   }
   #db: BunSqlite
   #inTransaction: boolean
@@ -132,6 +136,8 @@ class SqliteDb implements Db {
   #reader: { db: BunSqlite; queue: ConnectionQueue } | undefined
   /** A transaction's handle refuses statements once it has ended (story 559). */
   #ended: { ended: boolean } | undefined
+  /** What looks have still to write (`looking.ts`). */
+  readonly #pending: Look['pending'] = new Map()
 
   constructor(
     db: BunSqlite,
@@ -148,8 +154,39 @@ class SqliteDb implements Db {
     this.#file = file
   }
 
+  /** Where a look reads: a connection of its own (story 1257). */
+  get #looking(): Db | undefined {
+    const look = this.#inTransaction ? undefined : lookNow()
+    return look?.owner === this.#db ? look.reader : undefined
+  }
+
+  /** Runs what only looks. In memory there is no second connection, so it waits like the rest. */
+  async look<T>(run: () => Promise<T>, failed: Look['failed']): Promise<T> {
+    if (this.#inTransaction || !this.#file || this.#file === ':memory:' || lookNow()) return run()
+    const connection = new BunSqlite(this.#file, { readonly: true })
+    readOnlyHandles.add(connection)
+    const look: Look = {
+      owner: this.#db,
+      reader: new SqliteDb(connection, this.locks),
+      over: false,
+      later: [],
+      pending: this.#pending,
+      failed,
+    }
+    try {
+      connection.exec(`PRAGMA busy_timeout = ${LOOK_WAITS_MS}`)
+      return await asLook(look, run)
+    } finally {
+      look.over = true
+      connection.close()
+      for (const write of look.later) setImmediate(write)
+    }
+  }
+
   /** Runs one statement once the connection is this chain's: at once, unless another's is open. */
   async #alone<T>(sql: string, run: () => T): Promise<T> {
+    const given = this.#queue.turns.before()
+    if (given) await given
     if (this.#ended?.ended) throw new Error(TRANSACTION_ENDED)
     const turn = this.#queue.turn(sql, this.#inTransaction)
     if (!turn) return run()
@@ -164,6 +201,8 @@ class SqliteDb implements Db {
   }
 
   query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const looking = this.#looking
+    if (looking) return looking.query<T>(sql, params)
     return this.#alone(
       sql,
       () => this.#db.query(this.dialect.render(sql)).all(...(params as never[])) as T[],
@@ -216,12 +255,16 @@ class SqliteDb implements Db {
   }
 
   exec(sql: string, params: unknown[] = []): Promise<void> {
+    const looking = this.#looking
+    if (looking) return looking.exec(sql, params)
     return this.#alone(sql, () => {
       this.#db.query(this.dialect.render(sql)).run(...(params as never[]))
     })
   }
 
   run(sql: string, params: unknown[] = []): Promise<number> {
+    const looking = this.#looking
+    if (looking) return looking.run(sql, params)
     return this.#alone(
       sql,
       () => this.#db.query(this.dialect.render(sql)).run(...(params as never[])).changes,
@@ -230,6 +273,8 @@ class SqliteDb implements Db {
 
   async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
     if (this.#inTransaction) return fn(this)
+    const looking = this.#looking
+    if (looking) return looking.transaction(fn)
     const joined = ambientFor<Db>(this.#db)
     if (joined) return fn(joined)
     const signal = cutOffs.getStore()
@@ -238,6 +283,8 @@ class SqliteDb implements Db {
     const ended = { ended: false }
     tx.#ended = ended
     const began = beganHere()
+    const given = this.#queue.turns.before()
+    if (given) await given
     const release = await this.#queue.next()
     const store: AmbientTransaction<unknown> = {
       owner: this.#db,
@@ -305,6 +352,7 @@ class SqliteDb implements Db {
   }
 
   async close(): Promise<void> {
+    await Promise.all(this.#pending.values())
     this.#reader?.db.close()
     this.#db.close()
   }
@@ -654,6 +702,16 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     options.file,
   )
 }
+
+/**
+ * Runs what only looks at the site, which a long write on SQLite doesn't hold up (`looking.ts`).
+ * On Postgres it runs as it is.
+ */
+export const onlyLooking = <T>(
+  db: Db,
+  run: () => Promise<T>,
+  failed: (error: unknown) => void,
+): Promise<T> => (db instanceof SqliteDb ? db.look(run, failed) : run())
 
 /**
  * Makes the SQLite database at `to` what `from` holds, in one transaction (story 1001), so that
