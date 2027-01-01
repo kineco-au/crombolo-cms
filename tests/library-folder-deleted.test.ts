@@ -246,6 +246,33 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect(await s.waiting()).toEqual([])
   })
 
+  test('nor does it go for someone who may not delete all in it, or one item moved out of their reach since', async () => {
+    const s = await library(COVERED)
+    const { shelf, box, inner, autumn, all } = await s.stocked()
+    const startsIn = (name: string, id: string) =>
+      s.person(name, Object.values(E), { elementRootAccess: false, elementStartNode: { id } })
+    const within = await startsIn('Within', inner)
+    expect((await s.bin(box, within)).ok).toBe(false)
+    expect(await s.waiting()).toEqual([])
+
+    const shelver = await startsIn('Shelver', shelf)
+    await s.ok(await s.bin(box, shelver))
+    const [change] = await s.waiting()
+    const other = await s.folder('Other')
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/element/${autumn}/move`, { target: { id: other } }),
+    )
+    const refused = await s.call(shelver, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+      reason: 'Tidying',
+      accept: ['page-deleted'],
+    })
+    expect([refused.status, await refused.text()]).toEqual([
+      403,
+      expect.stringContaining('the Library item \\"Autumn\\"'),
+    ])
+    expect(await all()).toEqual({ ...OUT, Autumn: 'out: Other, live' })
+  })
+
   test('a workflow that covers the Library has it wait, and one used since stops its publish', async () => {
     const s = await library(COVERED)
     const { box, winter, all } = await s.stocked()
