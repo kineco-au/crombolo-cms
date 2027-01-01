@@ -372,6 +372,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
 | `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
 | `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
+| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 
 ### Epic J — Forms
 
@@ -651,6 +652,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | done | — |
 | `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
 | `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
+| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | done | — |
+| `1278` | A command on a site that was never started says so (0.118.0) | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 
@@ -1018,6 +1021,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
 | `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
+| `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
+| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
+| `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
 
 ### Epic T — Types and templates
 

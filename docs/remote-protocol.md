@@ -394,6 +394,12 @@ told. An earlier site ignores the header.
 A push, which answers with a job, sends the header too: without it the job ends `refused`, its `problem` the same `409`. As
 others read the site's jobs, a job names no workspace.
 
+### On a site whose content is locked
+
+A request that would change content is refused and writes nothing: 409, with the `title` "This site takes its content by
+change", a `detail` that says where it is edited, and that address as `editedAt` where the site knows it. From 0.118.0
+(story 1277) its `code` is `content-locked`, for opening or publishing a workspace too.
+
 ## Jobs
 
 Pulls and pushes are **jobs**. Starting one answers `202` with the job.
@@ -788,7 +794,7 @@ the workspace header.
 - `GET …/synonyms/check` → `{ provider, same, missing, extra }`: the groups the search service does not
   hold as they are, and how many it has besides.
 - **Errors:** 400 `bad-query` or `no-synonyms`; 409 `word-taken`, saying which group has the word, or
-  that the site's content is locked; 503 `search-unavailable` from `check`.
+  `content-locked`; 503 `search-unavailable` from `check`.
 
 ## Webhooks (`webhooks`, optional)
 
@@ -1161,6 +1167,9 @@ and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, r
 delete). Bodies and answers are the Management API's member and member group shapes; writes
 need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
 above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
+`member-types-held` beside it (story 1282) says that `GET members-held/member-types` answers
+`{ items: [{ key, properties }] }`: each member type here by its key, and the aliases of its
+fields, its compositions' included.
 `member-groups-followed` beside it (story 850) says that a group renamed here is renamed in
 this site's own rules too.
 

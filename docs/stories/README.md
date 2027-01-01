@@ -111,7 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | ready | 444 |
+| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | in progress | 444 |
 | `1303` | A member type made on the screen is offered under Create member (0.118.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
@@ -192,6 +192,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
+| `1295` | An import left to finish can be finished, or cleared (0.118.0) | must | M | in progress | 1290 |
 
 ### Epic L — Routing
 
@@ -268,8 +269,6 @@ files kept as the committed record nobody has to open.
 | `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | ready | 1264 |
 | `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | ready | 1267 |
-| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | ready | — |
-| `1278` | A command on a site that was never started says so (0.118.0) | should | S | ready | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 
 ### Epic R — Architecture and reliability
@@ -335,6 +334,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
+| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -431,8 +431,8 @@ it.
 | `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | backlog | 1098 |
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
-| `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | in progress | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
+| `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates
 

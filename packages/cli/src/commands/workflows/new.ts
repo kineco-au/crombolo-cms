@@ -73,7 +73,7 @@ export default class WorkflowsNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsNew)
-    refuseWorkflowChange(flags)
+    await refuseWorkflowChange(flags)
     const config: TypesConfig = (await workflowsThere(flags)) ?? (await siteConfig())
     needSchemaDir(config)
     const loaded = loadTypes(config)

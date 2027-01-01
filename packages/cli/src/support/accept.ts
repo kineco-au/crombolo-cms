@@ -38,6 +38,9 @@ export function readAccept(argv: readonly string[]): boolean {
 export const acceptHeaders = (): Record<string, string> =>
   accepted ? { 'crombolo-accept': SCHEDULED } : {}
 
+/** The code of a site's refusal because its content is changed elsewhere (story 1277). */
+export const LOCKED_CODE = 'content-locked'
+
 /** What a refusal's problem is called, and what a person does about it. */
 export const SCHEDULED_CHANGE = 'ScheduledChange'
 export const SCHEDULED_HINT = 'Add --accept scheduled to go ahead.'

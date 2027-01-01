@@ -121,7 +121,7 @@ export abstract class TypesCommand extends BaseCommand {
     try {
       const workspace: Workspace | undefined = options.reading
         ? await workspaceHere(db, main, named, { reading: true })
-        : (await workspaceUnopened(db, named)).workspace
+        : (await workspaceUnopened(db, main, named)).workspace
       if (!workspace) return main
       const made = laidOut(main, await workspaceChangedOverMain(db, main, workspace))
       this.#root = made.root

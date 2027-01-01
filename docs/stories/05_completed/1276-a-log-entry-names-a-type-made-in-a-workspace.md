@@ -24,13 +24,14 @@ Found by the builder of `1119`, 2026-12-31. A data type made in a workspace is i
 1. Tests that fail: each kind made, renamed and deleted in a workspace, and `crombolo audit list`.
 2. The log is given what the request itself sees: where it is in a workspace, the name comes from the same port the request is answered by.
 
-Nothing is migrated: entries already written stay as they are, unless the maintainer decides otherwise (below).
+Nothing is migrated: entries already written stay as they are (below).
 
-## To be decided by the maintainer: entries already written with no name
+## Entries already written with no name
+
+Built as A, and put to the maintainer as a ruling they can overturn.
 
 - **A. They stay as they are,** and show the key, as built. *For:* the log says what was known when it was written, and nobody edits an entry. *Against:* those from 0.70.0 to 0.117.x for work in workspaces stay hard to read.
 - **B. The reader looks the key up as it shows an entry with no name.** *For:* no migration, and what is still there is named: a published item is in Main under the same key, and an open workspace's is in its record. *Against:* it is today's name, not the one the thing had, so it has to be shown as such. What was deleted, or discarded with its workspace, still has none, and each page of the log costs more reads.
-- **Recommended: A.**
 
 ## Acceptance criteria
 

@@ -6,6 +6,7 @@ import { mediaFiles, ObjectTypes } from '@crombolo/core'
 import {
   allFilesKept,
   asServer,
+  assertLocksStand,
   ChangeRepository,
   type Db,
   type FileKept,
@@ -28,11 +29,16 @@ const BATCH = 200
 /** How many of those the store moves at once, so a batch in a bucket takes a second or two. */
 const AT_ONCE = 10
 
-/** Does this for each, `AT_ONCE` together. One that fails stops the rest, once those begun have ended. */
+/**
+ * Does this for each, `AT_ONCE` together, as long as the lock it is done under stands. One that
+ * fails stops the rest, once those begun have ended.
+ */
 async function each<T>(all: readonly T[], work: (one: T) => Promise<unknown>): Promise<void> {
-  for (let n = 0; n < all.length; n += AT_ONCE)
+  for (let n = 0; n < all.length; n += AT_ONCE) {
+    await assertLocksStand()
     for (const done of await Promise.allSettled(all.slice(n, n + AT_ONCE).map(work)))
       if (done.status === 'rejected') throw done.reason
+  }
 }
 
 export type DeletedMedia = ReturnType<typeof deletedMedia>

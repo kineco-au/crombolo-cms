@@ -107,7 +107,7 @@ export default class WorkflowsUpdate extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
     if (flags['on-edit'] !== undefined) throw new CliError('usage', ON_EDIT_GONE)
-    refuseWorkflowChange(flags)
+    await refuseWorkflowChange(flags)
     const found = await findWorkflow(args.alias, flags)
     const result = updateWorkflow(found.workflow, {
       name: flags.name,

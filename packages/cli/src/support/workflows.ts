@@ -15,7 +15,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { DefinitionWriteError, setupPlacesOf, setupText, WORKFLOWS_DIR } from '@crombolo/schema'
-import type { CromboloConfig } from '@crombolo/server'
+import { type CromboloConfig, refuseWhereLocked } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
@@ -264,7 +264,10 @@ export const workflowEditFlags = {
  * Story 674: a workflow is changed in Main, never a workspace, by someone with Settings
  * (the command's section) and Code.
  */
-export function refuseWorkflowChange(flags: { workspace?: string; profile?: string }): void {
+export async function refuseWorkflowChange(flags: {
+  workspace?: string
+  profile?: string
+}): Promise<void> {
   if (flags.workspace !== undefined)
     throw new CliError(
       'refused',
@@ -273,6 +276,7 @@ export function refuseWorkflowChange(flags: { workspace?: string; profile?: stri
     )
   // The hosted site says who may.
   if (flags.profile !== undefined) return
+  refuseWhereLocked(await siteConfig())
   const person = signedInPerson()
   if (person && !person.isAdmin && !hasSection(person, 'code'))
     throw new CliError(

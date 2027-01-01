@@ -5,6 +5,7 @@
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
+import { orderWithMovedIn } from './order-with-moved-in.ts'
 import { inChunks } from './read-ahead.ts'
 import type { ContentKind } from './repositories/documents.ts'
 import { NodeRepository, type NodeRow, SHARED_OBJECT_TYPES } from './repositories/nodes.ts'
@@ -199,18 +200,68 @@ export async function allPlaces(
     .map(({ key }, sortOrder) => ({ key, sortOrder }))
 }
 
+/** Of Main's items, those a workspace moves below a parent, or brings back there from the recycle bin. */
+export async function movedInto(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+): Promise<Set<number>> {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select('p.node_id')
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'move')
+    .where('p.target_parent_id', '=', parentId)
+    .where('n.node_object_type', '=', objectType)
+    .execute()
+  return new Set(rows.map((row) => Number(row.node_id)))
+}
+
+/** An order given in a workspace where it moves something there: all that will be below the parent. */
+export async function placesWithMovedIn(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+  sorting: ReadonlyArray<{ key: string; sortOrder: number }>,
+): Promise<ReadonlyArray<{ key: string; sortOrder: number }>> {
+  const nodes = new NodeRepository(db, { workspace })
+  const { items } = await nodes.children(
+    parentId,
+    objectType,
+    0,
+    Number.MAX_SAFE_INTEGER,
+    false,
+    [],
+    workspace,
+  )
+  const below = await leftBelow(db, workspace, parentId, objectType, items)
+  return orderWithMovedIn(
+    below.map(({ node, as, at }) => ({ key: node.key, moved: as === 'moved', at })),
+    new Map(sorting.map(({ key, sortOrder }) => [normaliseUuid(key), sortOrder])),
+  )
+}
+
 /**
  * `items` with those going back, `at` their numbers, each at its own among the rest: what has taken
- * that number since comes after it (story 1059). Undefined where nothing has. Pure.
+ * that number since comes after it (story 1059), and of two going back to one number, the later as
+ * they are listed (story 1301). Undefined where nothing has. Pure.
  */
 export function givingWay<T extends { key: string; sortOrder: number }>(
   items: readonly T[],
   at: ReadonlyMap<string, number>,
 ): Array<{ item: T; sortOrder: number }> | undefined {
   const back = (item: T) => at.has(normaliseUuid(item.key))
-  const taken = new Set(at.values())
-  if (!items.some((item) => !back(item) && taken.has(item.sortOrder))) return undefined
   const place = (item: T) => at.get(normaliseUuid(item.key)) ?? item.sortOrder
+  const returning = items.filter(back).map(place)
+  const taken = new Set(at.values())
+  if (
+    new Set(returning).size === returning.length &&
+    !items.some((item) => !back(item) && taken.has(item.sortOrder))
+  )
+    return undefined
   let last = Number.NEGATIVE_INFINITY
   return [...items]
     .sort((a, b) => place(a) - place(b) || Number(back(b)) - Number(back(a)))

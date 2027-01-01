@@ -66,6 +66,8 @@ type Answer = {
   kind?: string
   workflow?: { name: string }
   takes?: Array<{ key: string; name: string }>
+  blocked?: Array<{ name: string; reasons: string[] }>
+  covered?: { workflow: string; page: string }
   changeId?: string | null
   dryRun?: true
 }
@@ -895,4 +897,101 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     }
     expect(await s.openWorkspaces()).toEqual([])
   }, 120_000)
+})
+
+const CLOSED = 'A page you may not open'
+
+/** Team with Secret below it, and somebody who has all but *Read* at Secret. */
+async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
+  const s = await site({ workspaceOnly: true })
+  const team = await s.page('Team')
+  const secret = await s.page('Secret', s[type], team)
+  const groups = new UserGroupRepository(s.db)
+  const like = await groups.byAlias('editor')
+  if (!like) throw new Error('There is no editor group.')
+  const { id: _, ...editors } = like
+  const saved = await groups.save({
+    ...editors,
+    key: crypto.randomUUID(),
+    alias: 'narrow',
+    name: 'narrow',
+    granular: ['Umb.Document.Update', 'Umb.Document.Publish', 'Umb.Document.Unpublish'].map(
+      (permission) => ({ key: secret, permission, context: 'Document' as const }),
+    ),
+  })
+  expect(saved).toBe('saved')
+  const narrow = await signInAsGroup(s.admin, 'narrow')
+  expect((await narrow.call(`${V1}/document/${secret}`)).status).toBe(403)
+  /** What this person is answered, once nothing in it names the page. */
+  const asked = async (
+    action: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) => {
+    const answer = await s.ask(narrow, action, { page: team, below: true, ...body }, headers)
+    expect(JSON.stringify(answer)).not.toContain('Secret')
+    return answer
+  }
+  return { ...s, team, secret, narrow, asked }
+}
+
+describe('with the pages below, one of them closed to the person (story 1272)', () => {
+  for (const action of ['publish', 'unpublish'] as const)
+    test(`${action}: done as before, and the page isn’t named`, async () => {
+      const s = await closedBelow()
+      const tried = await s.asked(action, { dryRun: true })
+      expect(tried).toMatchObject({ outcome: 'done', dryRun: true })
+      expect(tried.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+      const done = await s.asked(action, {})
+      expect(done).toMatchObject({ outcome: 'done', route: 'to-main' })
+      expect(done.pages?.map(({ name, changed }) => [name, changed])).toEqual([
+        ['Team', true],
+        [CLOSED, true],
+      ])
+      expect((await s.doc(s.secret))?.published).toBe(action === 'publish')
+      const told = await s.ask(s.admin, action, { page: s.team, below: true, dryRun: true })
+      expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
+    }, 60_000)
+
+  test('unpublish in a workspace', async () => {
+    const s = await closedBelow()
+    const spring = await s.workspace('Spring', s.narrow)
+    const inside = { 'crombolo-workspace': spring.key }
+    for (const dryRun of [true, false]) {
+      const answer = await s.asked('unpublish', { dryRun }, inside)
+      expect(answer).toMatchObject({ outcome: 'done', route: 'workspace' })
+      expect(answer.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+    }
+  }, 60_000)
+
+  test('publish, with a draft of it in Main taken too', async () => {
+    const s = await closedBelow()
+    await s.ask(s.admin, 'save-draft', { page: s.secret, values: s.values('Draft', 'Secret') })
+    for (const dryRun of [true, false])
+      expect((await s.asked('publish', { dryRun })).takes).toEqual([
+        { key: s.secret, name: CLOSED },
+      ])
+    expect(await s.body(s.secret)).toBe('Draft')
+  }, 60_000)
+
+  test('publish, with what it can’t be published for', async () => {
+    const s = await closedBelow()
+    await s.ask(s.admin, 'save-draft', { page: s.secret, values: s.values('', 'Secret') })
+    const answer = await s.asked('publish', {})
+    expect(answer).toMatchObject({ outcome: 'refused', blocked: [{ name: CLOSED }] })
+  }, 60_000)
+
+  test('publish, with a workflow covering it', async () => {
+    const s = await closedBelow('policyType')
+    const refused = await s.asked('publish', { ifCovered: 'refuse' })
+    expect(refused).toMatchObject({
+      reasons: [`Sign-off covers "${CLOSED}".`],
+      covered: { workflow: 'Sign-off', page: CLOSED },
+    })
+    for (const dryRun of [true, false]) {
+      const sent = await s.asked('publish', { dryRun })
+      expect(sent.outcome).toBe('sent')
+      expect(sent.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+    }
+  }, 60_000)
 })

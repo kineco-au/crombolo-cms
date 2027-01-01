@@ -3,9 +3,11 @@
  * the tree, marked `orphaned`, where it can be moved, deleted or, back in its place, published.
  * docs/workspaces.md, "Where a workspace has an item".
  */
-import { SystemNodes } from '@crombolo/core'
+import { keyInChain, normaliseUuid, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { nodePlaces } from '../node-places.ts'
+import { inChunks } from '../read-ahead.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { placeInMain, placesIn, type WorkspacePlaces } from './workspace-places.ts'
 
@@ -108,6 +110,7 @@ export async function markTrashed(db: Db, id: number, is: boolean): Promise<void
 }
 
 async function toTheTop(db: Db, made: Made, was: number | null): Promise<void> {
+  const keys = was === null ? await keysAbove(db, made.workspace, [made.id]) : undefined
   await new NodeRepository(db).move(made.id, SystemNodes.Root)
   await markTrashed(db, made.id, false)
   await db.q
@@ -123,6 +126,7 @@ async function toTheTop(db: Db, made: Made, was: number | null): Promise<void> {
       node_id: made.id,
       kind: 'orphaned',
       target_parent_id: was,
+      target_keys: keys?.get(made.id) ?? null,
       sort_order: made.sortOrder,
       user_id: null,
       recorded_at: DbDate.toDb(new Date()),
@@ -179,9 +183,11 @@ export async function putBackMade(db: Db, branch: Pick<NodeRow, 'id'>): Promise<
     if (at.binned && !at.binnedHere) continue
     if (at.gone || at.binned) {
       // The workspace has done away with it meanwhile: it is not to go with it.
+      const node = Number(row.node_id)
+      const keys = await keysAbove(db, Number(row.workspace_id), [node])
       await db.q
         .updateTable('workspace_pending')
-        .set({ target_parent_id: SystemNodes.Root })
+        .set({ target_parent_id: SystemNodes.Root, target_keys: keys.get(node) ?? null })
         .where('id', '=', Number(row.id))
         .execute()
       continue
@@ -197,11 +203,71 @@ export async function putBackMade(db: Db, branch: Pick<NodeRow, 'id'>): Promise<
   }
 }
 
+/** What each of these is in for permissions, as `target_keys` holds it, outermost first. */
+async function keysAbove(
+  db: Db,
+  workspace: number,
+  ids: readonly number[],
+): Promise<Map<number, string>> {
+  const nodes: NodeRow[] = []
+  for (const some of inChunks(new Set(ids)))
+    nodes.push(...(await new NodeRepository(db).byIds(some)))
+  const places = await nodePlaces(db, nodes, workspace)
+  return new Map(
+    nodes.flatMap((node) => {
+      const keys = placeAbove(places.get(node.id)?.chain ?? [], node.key)
+      return keys.length > 0 ? [[node.id, keys.join(',')] as const] : []
+    }),
+  )
+}
+
+/**
+ * Before Main deletes a branch, or some items: what a workspace moved into one, or made in it, keeps
+ * where that was, so that the permissions there hold until it is moved again (story 1272).
+ */
+async function keepPlaces(db: Db, among: Branch | { ids: readonly number[] }): Promise<void> {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as t', 't.id', 'p.target_parent_id')
+    .select(['p.id', 'p.workspace_id', 'p.node_id'])
+    .where('p.kind', 'in', ['move', 'orphaned'])
+    .where('p.target_keys', 'is', null)
+    .where((eb) =>
+      'ids' in among
+        ? eb('t.id', 'in', [...among.ids])
+        : eb.or([eb('t.id', '=', among.id), eb('t.path', 'like', `${among.path},%`)]),
+    )
+    .execute()
+  for (const [workspace, moves] of Map.groupBy(rows, (row) => Number(row.workspace_id))) {
+    const kept = await keysAbove(
+      db,
+      workspace,
+      moves.map((row) => Number(row.node_id)),
+    )
+    for (const row of moves) {
+      const keys = kept.get(Number(row.node_id))
+      if (keys)
+        await db.q
+          .updateTable('workspace_pending')
+          .set({ target_keys: keys })
+          .where('id', '=', Number(row.id))
+          .execute()
+    }
+  }
+}
+
+/** The keys above an item in its chain, outermost first. */
+export function placeAbove(chain: readonly string[], key: string): string[] {
+  const keys = chain.map(keyInChain)
+  return keys.slice(0, Math.max(keys.lastIndexOf(normaliseUuid(key)), 0))
+}
+
 /** Before Main deletes a branch, or some items: what a workspace made in it goes to the top. */
 export async function keepFromDelete(
   db: Db,
   among: Branch | { ids: readonly number[] },
 ): Promise<void> {
+  await keepPlaces(db, among)
   for (const made of await madeIn(db, among)) await toTheTop(db, made, null)
   await db.q
     .updateTable('workspace_pending')

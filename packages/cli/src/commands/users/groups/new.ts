@@ -1,4 +1,4 @@
-import { groupToMake } from '@crombolo/server'
+import { groupToMake, refuseGroupWhereLocked } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { sayEdited } from '../../../support/hosted-groups.ts'
 import { permissionVerbs, sectionNames } from '../../../support/names.ts'
@@ -99,6 +99,7 @@ export default class UsersGroupsNew extends UserCommand {
     if (onSite) return onSite
     refuseUnapplied(place, flags)
     const { config, loaded } = await siteDefinitions()
+    refuseGroupWhereLocked(config)
     const here = await groupsHere(config, loaded)
     const group = decided(() => groupToMake(here, asked))
     const outcome = await commitDefinitionEditUnnamed(
