@@ -112,10 +112,13 @@ export function createBinExpiry(options: BinExpiryOptions): BinExpiry {
   const stillDue = (from: Date, now: Date) => async (tx: Db, key: string) => {
     const [top] = await topsInBin(tx, key)
     if (!top || goesFromBin(top.trashedAt, from, days) > now) throw new Stays()
-    if ((await new WorkspaceRepository(tx).movingOutOfBin(top.id)).length > 0)
+    const workspaces = new WorkspaceRepository(tx)
+    if ((await workspaces.movingOutOfBin(top.id)).length > 0)
       throw new Stays('a change that is open restores it')
     const nodes = new NodeRepository(tx)
     const node = await nodes.byId(top.id)
+    if (node && (await workspaces.worksOn(node)))
+      throw new Stays('a workspace that is open has edited it, or something below it')
     if (!node || (await changeThatBinned(tx, nodes, node))) return
     const kind = KIND.get(top.objectType)
     if (kind === 'folder') await keepRemovedFolder(tx, RECYCLE_BIN_KEY, node)
