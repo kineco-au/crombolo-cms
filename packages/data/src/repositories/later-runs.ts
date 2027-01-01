@@ -21,6 +21,9 @@ import { keptServed, type ServedLanguage } from './served-before.ts'
 const byTime = (a: FamilyRun, b: FamilyRun) =>
   a.startedAt.getTime() - b.startedAt.getTime() || a.depth - b.depth
 
+/** What holds an item that is in nothing. */
+const ROOT_ID = -1
+
 type PagesOf = (kind: string) => DocumentRepository | undefined
 
 /**
@@ -111,7 +114,7 @@ async function putBackSince(
   const rows = await db.q
     .selectFrom('content_transfer_change as c')
     .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-    .select(['c.id', 'c.run_id', 'c.kind', 'c.event_id', 'c.before_event_id'])
+    .select(['c.id', 'c.run_id', 'c.kind', 'c.action', 'c.event_id', 'c.before_event_id'])
     .where('c.node_key', '=', key)
     .where('r.status', 'in', ['applied', 'reverted'])
     .orderBy('r.started_at')
@@ -120,43 +123,51 @@ async function putBackSince(
   const own = rows.findIndex((row) => String(row.run_id) === runId)
   const [mine, next] = [rows[own], rows[own + 1]]
   const pages = mine && pagesOf(String(mine.kind))
-  if (!pages || !mine || !next || mine.event_id === null) return false
-  const left = Number(mine.event_id)
+  const binned = mine?.action === 'recycle'
+  const version = binned ? mine.before_event_id : mine?.event_id
+  if (!pages || !mine || !next || version == null) return false
+  const left = Number(version)
   if (Number(next.before_event_id) !== left) return false
   const node = await pages.nodes.byKey(key)
   const now = await pages.eventMarkers(key)
-  if (!node || node.trashed || !now?.head) return false
+  if (!node || !now?.head) return false
   if (!(await isAsLeft(db, key, now.head, left, pages))) return false
   const was = (await keptServed(db, [Number(next.id)])).get(Number(next.id))
   if (mine.kind !== 'media' && (!was || !(await servedAlike(pages, was, now.served)))) return false
 
-  const paths = SAID.map(([prefix, read]) => [`${prefix}${key}`, read] as const)
-  const items = (
-    await new ChangeRepository(db).itemsSince(
-      runId,
-      paths.map(([path]) => path),
-    )
-  ).filter((item) => item.changeId !== runId)
-  return paths.every(([path, read]) => {
-    const said = items.filter((item) => item.path === path)
-    return read(said[0]?.before ?? null) === read(said.at(-1)?.after ?? null)
+  const paths = [ACCESS_PREFIX, MEDIA_ACCESS_PREFIX, PLACE_PREFIX].map(
+    (prefix) => `${prefix}${key}`,
+  )
+  const items = (await new ChangeRepository(db).itemsSince(runId, paths)).filter(
+    (item) => item.changeId !== runId,
+  )
+  const [placed, ...rules] = paths.toReversed().map((path) => items.filter((i) => i.path === path))
+  // Who may see it is as it was.
+  if (rules.some((said) => (said[0]?.before ?? 'null') !== (said.at(-1)?.after ?? 'null')))
+    return false
+  const place = placed?.[0]
+  const parent = node.parentId === ROOT_ID ? undefined : await pages.nodes.byId(node.parentId)
+  return standsAsLeft(binned, place && (JSON.parse(place.before ?? 'null') as PagePlace | null), {
+    parentKey: parent ? normaliseUuid(parent.key) : null,
+    trashed: node.trashed,
   })
 }
 
-const asSaid = (text: string | null) => text ?? 'null'
-
-/** What a change keeps of an item beside its versions, and what of it must be the same again. */
-const SAID: ReadonlyArray<readonly [prefix: string, read: (text: string | null) => string]> = [
-  [ACCESS_PREFIX, asSaid],
-  [MEDIA_ACCESS_PREFIX, asSaid],
-  [
-    PLACE_PREFIX,
-    (text) => {
-      const place = JSON.parse(asSaid(text)) as PagePlace | null
-      return JSON.stringify(place && [place.parentKey, place.trashed === true])
-    },
-  ],
-]
+/**
+ * Whether an item is where a run left it: in the recycle bin where the run `binned` it. `first` is
+ * what the first change since to say where it was says of that. One that says it was in the bin,
+ * where the run left it out, has it binned between them: what it was binned from is where it was.
+ * Pure.
+ */
+export function standsAsLeft(
+  binned: boolean,
+  first: PagePlace | null | undefined,
+  now: Pick<PagePlace, 'parentKey'> & { trashed: boolean },
+): boolean {
+  if (first === undefined) return !binned && !now.trashed
+  if (first === null || now.trashed !== binned || (binned && first.trashed !== true)) return false
+  return now.parentKey === (first.trashed && !binned ? first.binnedFrom : first.parentKey)
+}
 
 /** Whether each language serves what it did: the same version, or one that says the same. */
 async function servedAlike(

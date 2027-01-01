@@ -670,7 +670,7 @@ The changes made to one page, media item or Library item are undone one after th
 
 - a later change and the undo of it changed nothing between them, so neither counts;
 - one undone by a change to publish still stands, beside that change. The item is free again once what is published and what is saved, where it is, who may see it and its times are all as the
-  earlier change left them. If only its text went back, the later change is still in the way;
+  earlier change left them, in the recycle bin where that change put it there (story `1302`). If only its text went back, the later change is still in the way;
 - a save by hand always counts, whatever it says.
 
 A person's open edit closes when somebody else's change takes a page it holds: a publish, an import, an undo or another person's save. What they save next is a change of its own, and so is their save of a page

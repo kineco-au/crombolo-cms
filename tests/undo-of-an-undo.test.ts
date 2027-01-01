@@ -1,6 +1,6 @@
 /** Story 1119: the undo of an undo, published, brings back exactly what the first change made. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { DocumentRepository, NodeRepository } from '@crombolo/data'
+import { DocumentRepository, NodeRepository, standsAsLeft } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { EN } from './support/language-site.ts'
@@ -163,6 +163,21 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
       ...(kind === 'element'
         ? {}
         : {
+            'in another, binned': async () => {
+              const into = await s.make(kind, s.fresh('Into'), null)
+              const key = await s.make(kind, s.fresh('Binned'), into)
+              const bin = `/${kind}/${key}/move-to-recycle-bin`
+              return [key, () => changed((here) => s.ok('PUT', bin, undefined, here))]
+            },
+            'made in another': async () => {
+              const into = await s.make(kind, s.fresh('Into'), null)
+              const key = crypto.randomUUID()
+              const make = () =>
+                changed(async (here) => {
+                  keys.set(key, await s.make(kind, s.fresh('Made'), into, here))
+                })
+              return [key, make]
+            },
             moved: async () => {
               const [key, into] = [
                 await s.make(kind, s.fresh('Moved'), null),
@@ -192,8 +207,37 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
         expect(await state()).toEqual(before)
         await undone(s.h, undo.revertId)
         expect(await state()).toEqual(after)
-        await undone(s.h, first)
+        const last = await undone(s.h, first)
         expect(await state()).toEqual(before)
+        const { undoneBy } = await s.read<{ undoneBy?: { id: string } }>(`${CHANGES}/${first}`)
+        expect(undoneBy?.id).toBe(last.revertId)
       })
   }
+})
+
+describe('whether an item stands where a change left it', () => {
+  const at = (parentKey: string | null, trashed = false) => ({ parentKey, trashed })
+  const said = (parentKey: string | null, more: object = {}) => ({
+    parentKey,
+    published: true,
+    ...more,
+  })
+  const wasBinned = (binnedFrom?: string | null) => said('bin', { trashed: true, binnedFrom })
+  test.each([
+    ['nothing said where it was: it has not moved', false, undefined, at('a'), true],
+    ['nor in the bin, where nothing says what it was in', true, undefined, at('bin', true), false],
+    ['moved and back', false, said('a'), at('a'), true],
+    ['moved', false, said('a'), at('b'), false],
+    ['binned, and out again where it was', false, wasBinned('a'), at('a'), true],
+    ['to the top, where it was', false, wasBinned(null), at(null), true],
+    ['into another', false, wasBinned('a'), at('b'), false],
+    ['from where nothing says', false, wasBinned(), at(null), false],
+    ['moved, and binned since', false, said('a'), at('a', true), false],
+    ['taken out of the bin, and binned again', true, wasBinned('a'), at('bin', true), true],
+    ['binned again with what it is in', true, wasBinned('a'), at('b', true), false],
+    ['taken out of the bin', true, wasBinned('a'), at('a'), false],
+    ['where it was before is not kept', false, null, at(null), false],
+  ] as const)('%s', (_, binned, first, now, stands) => {
+    expect(standsAsLeft(binned, first, now)).toBe(stands)
+  })
 })
