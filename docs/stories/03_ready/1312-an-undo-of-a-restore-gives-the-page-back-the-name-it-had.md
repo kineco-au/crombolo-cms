@@ -21,6 +21,6 @@ A page restored to a place where its name is taken is given another: *Members* b
 - [ ] A page restored under another name, and that restore undone, has the name it had, in the bin and once it is restored again.
 - [ ] A name changed since the restore is left, and the undo's answer says so.
 - [ ] It is tried for what is restored so: a page, a media item, a Library item and a Library folder.
-- [ ] `crombolo changes` says the same of the name as the back office. No new command.
+- [ ] The command line's undo says the same of the name as the back office. No new command.
 - [ ] The kept sequence *restored under another name, and that undone* passes, and its entry is off the waiting list (`tests/support/operation-pairs-waiting.ts`).
 - [ ] The same tests pass on Postgres.

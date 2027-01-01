@@ -1,6 +1,7 @@
 /** Story 1274: what a picker is told of something picked outside a person's start folders. */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DocumentPermissions as D } from '@crombolo/core'
+import { kindsNamed, kindsPicked } from '../packages/api-management/src/named-items.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { closeSites, type Kind, workspaceSite } from './support/workspace-site.ts'
@@ -157,4 +158,29 @@ test(`a page inside them with Read refused is named, as its tree names it (${dia
     ],
   })
   expect(await s.names(closed, [s.mine, s.theirs])).toEqual(['Mine', 'A page you may not open'])
+})
+
+describe('the kinds a picker names whatever the start folders', () => {
+  const on = { alias: 'ignoreUserStartNodes', value: true }
+  for (const [editorAlias, startNode, kinds] of [
+    ['Umbraco.ContentPicker', undefined, ['document']],
+    ['Umbraco.DocumentPicker.Multiple', undefined, ['document']],
+    ['Umbraco.ElementPicker', undefined, ['element']],
+    ['Umbraco.MediaPicker3', undefined, ['media']],
+    ['Umbraco.MediaPicker.Single', undefined, ['media']],
+    ['Umbraco.MultiUrlPicker', undefined, ['document', 'media']],
+    ['Umbraco.UrlPicker.Single', undefined, ['document', 'media']],
+    ['Umbraco.RichText', undefined, ['document', 'media']],
+    ['Umbraco.MultiNodeTreePicker', undefined, ['document']],
+    ['Umbraco.MultiNodeTreePicker', { type: 'content' }, ['document']],
+    ['Umbraco.MultiNodeTreePicker', { type: 'media' }, ['media']],
+    ['Umbraco.MultiNodeTreePicker', { type: 'member' }, []],
+    ['Umbraco.TextBox', undefined, []],
+  ] as const)
+    test(`${editorAlias}${startNode ? `, ${startNode.type}` : ''}: ${kinds.join(' and ') || 'none'}`, () => {
+      const values = startNode ? [{ alias: 'startNode', value: startNode }] : []
+      expect(kindsPicked({ editorAlias, values })).toEqual([...kinds])
+      expect([...kindsNamed([{ editorAlias, values }])]).toEqual([])
+      expect([...kindsNamed([{ editorAlias, values: [...values, on] }])]).toEqual([...kinds])
+    })
 })

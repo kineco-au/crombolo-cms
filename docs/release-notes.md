@@ -54,6 +54,13 @@ point at `docs/stories/`.
 
   **Affected:** sites with permissions set on pages themselves that take *Read* away and leave *Publish* or *Unpublish*. Nothing has to be done when upgrading.
 
+- **A picker doesn't name what is outside a person's start folders (1274).** Somebody signed in to the back office who asked for a page, a media item or a Library item by its id was told its name and type, what it is under, its address, and the address of a media item's file and picture, whatever their start folders. So a link in a page they edit told them of what they may not open. Nothing else of what is on an item was given, and nobody could change one. It has been so since 0.3.0, the first release, by the code, and was seen on 0.117.1. The picker now says *A page you may not open*, or *An item you may not open* for media and the Library, and the link is kept.
+  A file set to be seen in the back office only was not opened by this: its address was given, and asking for it was refused.
+
+  **Affected:** sites that give editors start folders. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* where a picker is set to *Ignore user start nodes*, the names of the kind it picks are still given to everybody signed in, as the picker shows them already. Turn the setting off to end that. A script that signs in as a user with start folders gets the same words in place of a name.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.

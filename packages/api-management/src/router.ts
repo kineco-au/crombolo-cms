@@ -33,6 +33,7 @@ import {
   ELEMENT_WRITE_OPERATIONS,
   MEDIA_WRITE_OPERATIONS,
 } from './document-writes.ts'
+import type { PickedKind } from './named-items.ts'
 import {
   changeReadsBody,
   contentChangeFor,
@@ -116,6 +117,8 @@ export interface RequestContext {
   principal: Principal | undefined
   /** Node positions, for a handler that filters what it returns per node. */
   nodes?: NodeLookup
+  /** For a picker's lookup, the kinds named whatever a person's start folders. */
+  kindsNamed?: ReadonlySet<PickedKind>
   /** Where the request came from, for an operation's audit entry. */
   client?: ClientAddress
 }
@@ -141,6 +144,23 @@ const PICKER_OPERATIONS = new Set([
   'GetTreeElementRoot',
   'GetTreeElementChildren',
   'GetTreeElementSiblings',
+])
+
+/** The operations that name items by the ids given, or say where they are. */
+const NAMING_OPERATIONS = new Set([
+  'GetItemDocument',
+  'GetItemDocumentAncestors',
+  'GetDocumentUrls',
+  'GetItemMedia',
+  'GetItemMediaAncestors',
+  'GetMediaUrls',
+  'GetImagingResizeUrls',
+  'GetItemElement',
+  'GetItemElementAncestors',
+  'GetItemElementFolder',
+  'GetTreeDocumentAncestors',
+  'GetTreeMediaAncestors',
+  'GetTreeElementAncestors',
 ])
 
 /**
@@ -184,6 +204,8 @@ export interface RouterOptions {
   onError?: (error: unknown) => Response | undefined
   /** Whether a data type's picker ignores the user's start nodes. */
   ignoresStartNodes?: (dataTypeId: string) => Promise<boolean>
+  /** The kinds that a picker of the site names whatever a person's start folders (story 1274). */
+  kindsNamed?: () => Promise<ReadonlySet<PickedKind>>
   /** A change to a page that people can subscribe to, and who made it (story 045). */
   onContentChange?: (change: RaisedContentChange, principal: Principal | undefined) => void
 }
@@ -218,6 +240,7 @@ export class ManagementApiRouter {
   readonly #onServerEvent: RouterOptions['onServerEvent']
   readonly #nodes: NodeLookup | undefined
   readonly #ignoresStartNodes: RouterOptions['ignoresStartNodes']
+  readonly #kindsNamed: RouterOptions['kindsNamed']
   readonly #allowLocalLogin: boolean
   readonly #audit: AuditSink | undefined
   readonly #clientAddress: (request: Request) => ClientAddress
@@ -238,6 +261,7 @@ export class ManagementApiRouter {
     this.#clientAddress = options.clientAddress ?? forwardedOnly
     this.#onError = options.onError
     this.#ignoresStartNodes = options.ignoresStartNodes
+    this.#kindsNamed = options.kindsNamed
     this.#onContentChange = options.onContentChange
     this.#scope = options.scope
     this.#onRewritten = options.onRewritten
@@ -363,6 +387,11 @@ export class ManagementApiRouter {
     if (principal && !(await authorize(operation, params, request, principal, this.#nodes)))
       return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
 
+    // Asked of Main's data types, as a picker's own request is.
+    const kindsNamed =
+      principal && NAMING_OPERATIONS.has(operation.operationId)
+        ? await this.#kindsNamed?.()
+        : undefined
     const scope = await this.#scope?.(request, principal, operation)
     if (scope instanceof Response) return scope
     const handler = this.#handlers.get(operation.operationId)
@@ -392,6 +421,7 @@ export class ManagementApiRouter {
       notifications,
       principal,
       nodes: this.#nodes,
+      kindsNamed,
       client: this.#clientAddress(request),
     }
     const response = !handler
