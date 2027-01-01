@@ -171,7 +171,9 @@ const workspacesOf = async (page: Page) =>
     }
   ).items.filter((w) => w.mine)
 
-async function leave(ana: Page) {
+/** Each screen is left first, as one still open asks for the workspace that is deleted. */
+async function leave(ana: Page, ...others: Page[]) {
+  for (const screen of [ana, ...others]) await screen.goto('about:blank')
   for (const { key } of await workspacesOf(ana)) await ana.request.delete(`${WORKSPACES}/${key}`)
   await ana.context().close()
 }
@@ -245,7 +247,11 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   browser,
   diagnostics,
 }) => {
-  diagnostics.allowed.push(...NOISE, 'status of 400')
+  diagnostics.allowed.push(
+    ...NOISE,
+    'status of 400',
+    '400 PATCH /crombolo/crombolo/api/workspaces/',
+  )
   const name = unique('Winter offer')
   const ana = await someoneNew(page, browser, diagnostics)
   const key = await livePage(page, name)
@@ -310,5 +316,5 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   await expect(workspaceSwitch(page)).toContainText(renamed, { timeout: 30_000 })
   await expect(workspaceControl(page, 'Delete this workspace')).toBeVisible()
   await expect(workspaceControl(page, 'Rename this workspace')).toHaveCount(0)
-  await leave(ana)
+  await leave(ana, page)
 })
