@@ -293,20 +293,15 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
     await act('answer', { nodeKey: key, handle: 'title', resolution: 'keep-local' })
     await act('answer', { nodeKey: key, handle: 'summary', resolution: 'take-bundle' })
 
+    // With nothing here to take a backup with: Main is left as it is, so none is asked for.
+    const path = process.env.PATH
+    process.env.PATH = join(mkdtempSync(join(tmpdir(), 'no-tools-')), 'nothing-here')
     let imported: Response
-    if (dialectUnderTest === 'postgres') {
-      // Neither pg_dump nor Docker to take a backup with, so a person has to confirm one was taken.
-      const path = process.env.PATH
-      process.env.PATH = join(mkdtempSync(join(tmpdir(), 'no-tools-')), 'nothing-here')
-      try {
-        imported = await act('import')
-      } finally {
-        process.env.PATH = path
-      }
-      expect(imported.status).toBe(409)
-      expect(await imported.json()).toMatchObject({ needsBackup: true })
-      imported = await act('import', { backupTaken: true })
-    } else imported = await act('import')
+    try {
+      imported = await act('import')
+    } finally {
+      process.env.PATH = path
+    }
     expect(imported.status).toBe(200)
     expect(await value('summary')).toBe('Local summary')
     await publishes(imported)
