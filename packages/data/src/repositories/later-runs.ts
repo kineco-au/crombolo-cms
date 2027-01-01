@@ -15,6 +15,7 @@ import {
   PLACE_PREFIX,
 } from './changes.ts'
 import type { DocumentRepository } from './documents.ts'
+import { NodeRepository } from './nodes.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
 import { keptServed, type ServedLanguage } from './served-before.ts'
 
@@ -23,6 +24,9 @@ const byTime = (a: FamilyRun, b: FamilyRun) =>
 
 /** What holds an item that is in nothing. */
 const ROOT_ID = -1
+
+/** The kinds a run records folders as. */
+const FOLDERS = new Set(['element-folder', 'blueprint-folder'])
 
 type PagesOf = (kind: string) => DocumentRepository | undefined
 
@@ -128,6 +132,7 @@ export async function putBackSince(
   const [mine, next] = [rows[own], rows[own + 1]]
   const pages = mine && pagesOf(String(mine.kind))
   const binned = mine?.action === 'recycle'
+  if (mine && FOLDERS.has(String(mine.kind))) return folderPutBack(db, runId, key, binned)
   const version = binned ? mine.before_event_id : mine?.event_id
   if (!pages || !mine || !next || version == null) return false
   const left = Number(version)
@@ -156,6 +161,32 @@ export async function putBackSince(
     parentKey: parent ? normaliseUuid(parent.key) : null,
     trashed: node.trashed,
   })
+}
+
+/** The same of a folder, which has no versions: what the first change to take it since kept of it says how it was left. */
+async function folderPutBack(
+  db: Db,
+  runId: string,
+  key: string,
+  binned: boolean,
+): Promise<boolean> {
+  const nodes = new NodeRepository(db)
+  const node = await nodes.byKey(key)
+  if (!node || node.trashed !== binned) return false
+  if (binned) return true
+  const kept = (await new ChangeRepository(db).itemsSince(runId, [`pages/${key}`])).find(
+    (item) => item.changeId !== runId && item.before,
+  )
+  if (!kept?.before) return false
+  const was = JSON.parse(kept.before) as {
+    parentKey: string | null
+    variants: Array<{ name: string }>
+  }
+  const parent = node.parentId === ROOT_ID ? undefined : await nodes.byId(node.parentId)
+  return (
+    was.variants[0]?.name === node.text &&
+    (was.parentKey && normaliseUuid(was.parentKey)) === (parent ? normaliseUuid(parent.key) : null)
+  )
 }
 
 /**
