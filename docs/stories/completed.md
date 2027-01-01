@@ -652,6 +652,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
 | `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
 | `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | done | — |
+| `1278` | A command on a site that was never started says so (0.118.0) | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 

@@ -1,7 +1,7 @@
 /** Story 1278: a command on a site that was never started says so, and makes no database. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cromboloPlan, MIGRATION_STATE_KEY } from '@crombolo/data'
 import { commands, least, nameOf } from './support/changing-commands.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -21,7 +21,7 @@ describe('a site that was never started', () => {
     ['workspace', 'list'],
     ['workspace', 'open', 'Spring'],
     ['changes'],
-    ['changes', 'check', 'made-up'],
+    ['changes', 'check'],
     ['release', 'list'],
     ['webhooks', 'list'],
     ['search', 'Home'],
@@ -66,6 +66,18 @@ export const join = interceptable(async (form: FormData, { site }: any) => {
     await sites.ok('a', 'types', 'sync')
     await sites.ok('a', 'workspace', 'list')
     await sites.ok('a', 'changes')
+  }, 30_000)
+
+  test('one that waits for an upgrade is still said to', async () => {
+    const before = cromboloPlan.migrations.at(-2)?.to
+    await sites.rows(
+      'a',
+      `UPDATE key_value SET value = '${before}' WHERE key = '${MIGRATION_STATE_KEY}' RETURNING key`,
+    )
+    const ran = await sites.run('a', ['workspace', 'list'])
+    expect(ran.all).toContain('1 migration(s) pending')
+    expect(ran.all).not.toContain(SAYS)
+    expect(ran.code).not.toBe(0)
   }, 30_000)
 })
 

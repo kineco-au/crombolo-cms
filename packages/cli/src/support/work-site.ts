@@ -7,7 +7,13 @@
 
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
-import { createServer, principalOf, REMOTE_API_PATH, type ServerHandle } from '@crombolo/server'
+import {
+  createServer,
+  neverStarted,
+  principalOf,
+  REMOTE_API_PATH,
+  type ServerHandle,
+} from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import {
   chooseSite,
@@ -235,6 +241,10 @@ export async function workSite(
   if (options.needsPerson && !signedInPerson())
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
+  if (await neverStarted(config))
+    throw new CliError('not_found', "This site hasn't been started yet.", {
+      hint: 'Start it with `crombolo start`.',
+    })
   const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },
