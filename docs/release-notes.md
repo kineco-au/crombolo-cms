@@ -566,6 +566,8 @@ point at `docs/stories/`.
 
   *Upgrading:* a program that changes types and is refused should read the type again and use an id it has, or send the group with the field. No migration.
 
+- **`crombolo workspace publish` names what is in conflict with Main (1343).** Where the workspace and Main had changed the same thing, it ended with *undefined is not an object* and exit code 1. It names each conflict and says how to resolve it, and ends with exit code 22, as it did for other conflicts. 0.117.1 has the same fault: `crombolo workspace conflicts <workspace>` lists them there. No migration.
+
 ### Content files and imports
 
 - **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `crombolo push`, `pull` and `site import` name those that differ before they start, and `contentImport()` in its answer, all as `left`. Where one it leaves uses something the other site doesn't have, such as a workflow for a page type, the replace is refused, naming both, and nothing is changed. A site before 0.118.0 doesn't name them, as a push still replaces them there.
