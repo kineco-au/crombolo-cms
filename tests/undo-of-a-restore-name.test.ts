@@ -31,11 +31,15 @@ const restore = (s: OperationsSite, kind: Kind, key: string) =>
 const newest = async (s: OperationsSite) =>
   (await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)).items[0]
     ?.id as string
+/** Undoes it and publishes what that makes, if anything waits; what the undo answered. */
 const undo = async (s: OperationsSite, change: string) => {
   const answer = await reverted(s, change)
-  const said = await answer.text()
-  expect(answer.status, said).toBe(200)
-  return JSON.parse(said) as { left: string[] }
+  const text = await answer.text()
+  expect(answer.status, text).toBe(200)
+  const said = JSON.parse(text) as { left: string[]; change?: { key: string } }
+  if (said.change)
+    await s.ok('POST', `${WORKSPACES}/${said.change.key}/publish`, { accept: ['page-deleted'] })
+  return said
 }
 
 /** One deleted, and restored beside another that has taken its name. */

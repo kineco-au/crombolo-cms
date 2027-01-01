@@ -15,6 +15,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
 import { workingFor } from './support/slow-work.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(180_000)
 
@@ -65,10 +66,14 @@ async function site() {
   return { ...s, workspace, title, changeId }
 }
 
-/** Each publish and undo stays this long before it commits. */
+/** Each publish stays this long before it commits, and each undo while its change is filled. */
 const slow = (s: HostedContent, ms: number) =>
   closing.push(
-    atStopPoints((at) => (at === 'publish:all-written' ? workingFor(s.db, ms) : undefined)),
+    atStopPoints((at) =>
+      at === 'publish:all-written' || at === 'staging:part-written'
+        ? workingFor(s.db, ms)
+        : undefined,
+    ),
   )
 
 const isLook = (request: Request) => request.url.includes('/changes/jobs/')
@@ -109,7 +114,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     const s = await site()
     await s.workspace('Spring')
     const plain = await s.ok('workspace', 'publish', 'Spring', '--yes')
-    await s.ok('revert', await s.changeId('Spring'), '--yes')
+    await undoneByCommand((args) => s.run(...args), await s.changeId('Spring'))
     expect(await s.title()).toBe('Home')
 
     await s.workspace('Summer')
@@ -120,9 +125,14 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(ran.out).toBe(plain.out.replaceAll('Spring', 'Summer'))
     expect(ran.err).toContain('publishing…')
     expect(await s.title()).toBe('Summer')
-    const undone = await s.run('revert', await s.changeId('Summer'), '--yes')
+    const undone = await s.run('revert', await s.changeId('Summer'), '--yes', ...json)
     expect(undone.code, undone.err).toBe(0)
     expect(undone.err).toContain('reverting…')
+    expect(await s.title()).toBe('Summer')
+    const { undoWorkspace } = JSON.parse(undone.out) as { undoWorkspace: string }
+    const back = await s.run('changes', 'publish', undoWorkspace, '--yes')
+    expect(back.code, back.err).toBe(0)
+    expect(back.err).toContain('publishing…')
     expect(await s.title()).toBe('Home')
     expect(gaveUp()).toBe(0)
   })

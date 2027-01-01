@@ -115,7 +115,10 @@ describe('what a site keeps under its secret key', () => {
     mkdirSync(join(root, 'src', 'server'), { recursive: true })
     writeFileSync(join(root, 'package.json'), JSON.stringify(EXTENSION))
     writeFileSync(join(root, 'src', 'server', 'index.js'), SERVER)
-    await sites.ok('a', 'extension', 'settings', '@acme/crm', 'token=abc123', '--profile', 'b')
+    const there = ['--profile', 'b']
+    const into = ['--workspace', 'Token', '--new']
+    await sites.ok('a', 'extension', 'settings', '@acme/crm', 'token=abc123', ...into, ...there)
+    await sites.ok('a', 'workspace', 'publish', 'Token', '--yes', ...there)
     const [row] = await sites.rows('b', 'SELECT * FROM extension_setting')
     const { sealed } = JSON.parse(String(row?.value))
     expect(openSecret(sealed, SECRET('b').CROMBOLO_SECRET_KEY)).toBe('abc123')

@@ -985,7 +985,7 @@ does that too, before it looks for a run to revert.
 - **Stopped after,** the next start finishes it. A server that is running does the same within a minute, for a command that was stopped beside it.
 - **Its folder is needed for that.** An import run in a container of its own has to keep `.crombolo/transfer` of the site's folder until it has ended. Killed before that, with the
   folder gone, it can't be finished.
-- **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
+- **An import that replaces the whole site clears what it left** (story `1295`). So does the same bundle again, where that goes straight into Main as a site's first content does. An ordinary import goes into a workspace since 0.118.0, and publishing that clears nothing. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
 - **An older import never puts its files over those of a later one that clears it,** though its folder comes back. It waits while the later one is still to finish.

@@ -79,7 +79,7 @@ import {
   type WorkspacePending,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
-  whyNotOutOfBin,
+  whyNotOutOfBinTold,
   workHappened,
 } from '@crombolo/data'
 import {
@@ -91,6 +91,7 @@ import {
   ofAccessPages,
 } from './access-pages.ts'
 import type { Actor } from './actor.ts'
+import { ofPage, Telling, type TellingBlocker, type Tells } from './blockers-told.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { folderUseFindings, folderUsesTold, type MayOpen } from './folder-in-use.ts'
 import { binFolders, folderStaysWords } from './folders-binned.ts'
@@ -111,7 +112,6 @@ import {
   type MergeFinding,
   type MergeNote,
   type MergePlan,
-  mergeBlockers,
   mergeBlockersOf,
   mergedField,
   type PageMergePlan,
@@ -185,6 +185,8 @@ export interface WorkspaceMergeOptions {
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
   /** Story 1273: which of these nodes whoever is told of a refusal may open; none by default. */
   mayOpen?(tx: Db, ids: readonly number[]): ReturnType<MayOpen>
+  /** The same of a page, by its key; what the actor may open by default. */
+  mayOpenPage?(tx: Db): (key: string) => Promise<boolean>
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
@@ -365,7 +367,14 @@ export type WorkspaceMergeOutcome =
       /** Story 1027: what was accepted that comes of those published before it. */
       inTurn?: AskedInTurn[]
     }
-  | { ok: false; blockers: string[]; plan: MergePlan; inTurn?: AskedInTurn[] }
+  | {
+      ok: false
+      blockers: string[]
+      /** Those of `blockers` that not everybody is told: `blockersTold`. */
+      telling?: TellingBlocker[]
+      plan: MergePlan
+      inTurn?: AskedInTurn[]
+    }
 
 /**
  * Story 1027: what a workspace is asked about only once those before it are published, accepted or
@@ -874,6 +883,9 @@ function itsOwnDoing(
   return turned(owner, property) ?? (owner === type ? undefined : turned(type, owner))
 }
 
+const madeUnderBinned = (name: string, parent: string) =>
+  `"${name}" is made under ${parent}, which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`
+
 /**
  * What Main changed under a workspace's pages since: a parent it sent to the recycle
  * bin, which blocks a page made beneath it, and a property it retired that the workspace
@@ -901,7 +913,8 @@ async function sharedNoLongerFits(
           key: page.key,
           name,
           blocking: true,
-          says: `"${name}" is made under "${parent.text ?? page.parentKey}", which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`,
+          says: madeUnderBinned(name, `"${parent.text ?? page.parentKey}"`),
+          tells: { keys: [parent.key], untold: madeUnderBinned(name, 'a page you may not open') },
         })
     }
     const asked = new Set<string>()
@@ -1170,15 +1183,16 @@ export async function runWorkspaceMerge(
             plan.pages.filter((p) => p.page.made).map((p) => normaliseUuid(p.page.key)),
           ),
         )
-        const mayOpen = mayOpenPage(tx, options.actor)
+        const mayOpen = options.mayOpenPage?.(tx) ?? mayOpenPage(tx, options.actor)
+        const telling = new Telling()
         const accessBlockers = async (findings: readonly MergeFinding[]) =>
-          (
-            await findingsFor(
-              findings.filter((f) => ofAccessPages(f) && !madeHere.has(accessPageGone(f) ?? '')),
-              mayOpen,
-            )
-          ).map((f) => f.says)
-        const accessNow = await accessBlockers(first[0]?.plan.findings ?? [])
+          findingsFor(
+            findings.filter((f) => ofAccessPages(f) && !madeHere.has(accessPageGone(f) ?? '')),
+            mayOpen,
+          )
+        const accessNow = (await accessBlockers(first[0]?.plan.findings ?? [])).map((f) =>
+          telling.say(f, (list[0] as Workspace).id),
+        )
         // Story 705: two merges of one workspace at once, the second finds it merged.
         const mergedAlready: string[] = []
         for (const workspace of list)
@@ -1191,10 +1205,14 @@ export async function runWorkspaceMerge(
         const stopped = mergedAlready.length === 0 ? await options.still?.(tx) : undefined
         const firstBlockers = (which: (f: MergeFinding) => boolean) =>
           first.flatMap(({ workspace, plan }) =>
-            mergeBlockers(
+            mergeBlockersOf(
               { ...plan, findings: plan.findings.filter((f) => !ofAccessPages(f) && which(f)) },
               options.accepted ?? [],
-            ).map((b) => (list.length > 1 ? `In "${workspace.name}": ${b}` : b)),
+            ).map((blocker) =>
+              telling.say(blocker, workspace.id, (b) =>
+                list.length > 1 ? `In "${workspace.name}": ${b}` : b,
+              ),
+            ),
           )
         const never = [
           ...mergedAlready,
@@ -1210,7 +1228,12 @@ export async function runWorkspaceMerge(
         const unagreed: string[] = []
         if (blockers.length > 0 && goesOn && !hard) unagreed.push(...blockers)
         else if (blockers.length > 0) {
-          outcome = { ok: false, blockers, plan: first[0]?.plan as MergePlan }
+          outcome = {
+            ok: false,
+            blockers,
+            telling: telling.all,
+            plan: first[0]?.plan as MergePlan,
+          }
           return
         }
         const merging = list.map((w) => w.id)
@@ -1239,7 +1262,6 @@ export async function runWorkspaceMerge(
         const undoneAgain: Array<{ undoes: string; binned: BinBack[]; name: string }> = []
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
-        const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
         const done: Done['done'] = []
         const named: NameTaken[] = []
         const pages: PageChange[] = []
@@ -1312,18 +1334,18 @@ export async function runWorkspaceMerge(
             if (turn.plan.findings.length + turn.files.length > 0) inTurn.push(turn)
             const accepted = options.accepted ?? []
             const found = [
-              ...(await accessBlockers(plan.findings)).map((says) => ({ says, key: null })),
+              ...(await accessBlockers(plan.findings)).map((f) => ({ ...f, key: null })),
               ...mergeBlockersOf(
                 { ...plan, findings: goesOn ? findings.filter((f) => f.blocking) : findings },
                 accepted,
               ),
             ]
-            refusals.push(...found.map(inIts))
+            const told = (b: MergeBlocker) =>
+              telling.say(b, workspace.id, (says) => inIts({ ...b, says }))
+            refusals.push(...found.map(told))
             if (goesOn)
               unagreed.push(
-                ...[...mergeBlockersOf({ ...turn.plan, pending: [], linked: [] }, accepted)].map(
-                  inIts,
-                ),
+                ...mergeBlockersOf({ ...turn.plan, pending: [], linked: [] }, accepted).map(told),
               )
           }
           if (refusals.length > 0) break
@@ -1335,6 +1357,7 @@ export async function runWorkspaceMerge(
             settled: new ReadAhead(),
             transaction: new PagesInHand(),
           })
+          const here = (says: string) => inIts({ says, key: null })
           await apply(writer, tx, plan, record, options, {
             later,
             async written() {
@@ -1353,7 +1376,8 @@ export async function runWorkspaceMerge(
             workspace: workspace.id,
             pages,
             removed: items,
-            refuse,
+            refuse: (says, tells) =>
+              refusals.push(telling.say({ says, tells }, workspace.id, here)),
             misplacedAccepted: () =>
               Boolean(workspace.stagedChanges?.length) &&
               (goesOn || (options.accepted ?? []).includes(MISPLACED_PAGES)),
@@ -1451,6 +1475,7 @@ export async function runWorkspaceMerge(
           outcome = {
             ok: false,
             blockers: [...refusals, ...unagreed],
+            telling: telling.all,
             plan: first[0]?.plan as MergePlan,
             ...(inTurn.length > 0 ? { inTurn } : {}),
           }
@@ -1740,7 +1765,7 @@ async function apply(
     /** The pages are written: what was recorded of them, and what is to be indexed, goes in. */
     written(): Promise<void>
     /** What Main's definitions refuse of a page as it is written: the merge is undone. */
-    refuse(says: string): void
+    refuse(says: string, tells?: Tells): void
     /** Story 492: whether a page standing where its type is not allowed was accepted there. */
     misplacedAccepted?(): boolean
   },
@@ -1776,9 +1801,9 @@ async function apply(
     const to = await keyOf(targetParentId)
     const shared = sharedAll.ofKind(objectKind ?? 'document')
     const node = await shared.nodes.byKey(key as string)
-    const why = node?.trashed ? await whyNotOutOfBin(tx, node) : undefined
+    const why = node?.trashed ? await whyNotOutOfBinTold(tx, node) : undefined
     if (why) {
-      out.refuse(why)
+      out.refuse(why.says, why.tells)
       return undefined
     }
     const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
@@ -1981,6 +2006,7 @@ async function apply(
           if (!(error instanceof NotKeptInMain)) throw error
           out.refuse(
             `"${pagePlan.name}": "${error.field}" has another editor in Main now, and what the workspace has in it ${error.message}. Change it in the workspace first.`,
+            ofPage(page.key, pagePlan.name),
           )
           continue
         }
@@ -1989,7 +2015,10 @@ async function apply(
         for (const error of await shared.validate(save, null, 'blocks'))
           if (page.made || taken.has(error.alias)) {
             invalid = true
-            out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
+            out.refuse(
+              `"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`,
+              ofPage(page.key, pagePlan.name),
+            )
           }
         const earlier = page.made ? earlierOf.get(normaliseUuid(page.key)) : undefined
         if (earlier) await shared.earlierVersionsBack(save, earlier)
@@ -2013,7 +2042,10 @@ async function apply(
             })
           } catch (error) {
             if (!(error instanceof PublishBlockedError)) throw error
-            out.refuse(`"${pagePlan.name}": ${error.message}`)
+            out.refuse(
+              `"${pagePlan.name}": ${error.message}`,
+              error.errors.length > 0 ? ofPage(page.key, pagePlan.name) : undefined,
+            )
             continue
           }
           await out.later({ type: 'published', key: page.key, cultures }, page.kind)
@@ -2114,7 +2146,10 @@ async function apply(
     const before = await rules.ruleOf(key)
     if (JSON.stringify(before) === JSON.stringify(after)) continue
     if (!(await rules.put(key, after))) {
-      out.refuse(`"${pagePlan.name}": who may see it names a page Main does not have.`)
+      out.refuse(
+        `"${pagePlan.name}": who may see it names a page Main does not have.`,
+        ofPage(key, pagePlan.name),
+      )
       continue
     }
     rulesChanged = true
