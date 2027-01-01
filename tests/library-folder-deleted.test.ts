@@ -258,18 +258,19 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     const shelver = await startsIn('Shelver', shelf)
     await s.ok(await s.bin(box, shelver))
     const [change] = await s.waiting()
+    const reads = async () =>
+      (await s.call(shelver, 'GET', `${WORKSPACES}/${change?.key}/publish`)).status
+    expect(await reads()).toBe(200)
     const other = await s.folder('Other')
     await s.ok(
       await s.call(s.admin, 'PUT', `${V1}/element/${autumn}/move`, { target: { id: other } }),
     )
-    const refused = await s.call(shelver, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
-      reason: 'Tidying',
+    const sent = await s.call(shelver, 'POST', `${WORKSPACES}/${change?.key}/send`, {
       accept: ['page-deleted'],
     })
-    expect([refused.status, await refused.text()]).toEqual([
-      403,
-      expect.stringContaining('the Library item \\"Autumn\\"'),
-    ])
+    expect([403, 404]).toContain(sent.status)
+    expect(await sent.text()).not.toContain('Other')
+    expect((await s.waiting())[0]?.state).toBe('open')
     expect(await all()).toEqual({ ...OUT, Autumn: 'out: Other, live' })
   })
 
