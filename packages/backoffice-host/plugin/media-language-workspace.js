@@ -10,10 +10,12 @@ import { UmbVariantId } from '@umbraco-cms/backoffice/variant'
 import { UMB_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/workspace'
 import { editedOnly, takenAway } from './language-model.js'
 import { languageEditor } from './media-language-split-view.js'
+import { UploadsUnderWay } from './uploads-under-way.js'
 
 export const languageWorkspace = (Base) =>
   class CromboloMediaWorkspaceContext extends Base {
     #leaving = []
+    uploads = new UploadsUnderWay()
 
     constructor(host) {
       super(host)
@@ -34,6 +36,19 @@ export const languageWorkspace = (Base) =>
       return this.structure.getVariesByCulture()
         ? { ...read, variants: read.variants.filter((variant) => variant.culture) }
         : read
+    }
+
+    _handleSave(options) {
+      const unique = this.getUnique()
+      let waited = false
+      const saved = this.uploads.save(() => {
+        // Left while it waited: another item is open here by now, or none is.
+        if (waited && !(this.getUnique() === unique && this.getHostElement().isConnected))
+          return Promise.reject('The item was left before its file had arrived.')
+        return super._handleSave(options)
+      })
+      waited = true
+      return saved
     }
 
     async _determineVariantOptions() {
