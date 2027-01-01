@@ -104,6 +104,8 @@ Migrations: none.
   Change content where it is made and let it reach the locked site from there; on the locked site keep to the commands that read.
 - **Publishing a workspace that made, renamed or deleted a blueprint sends a page’s webhooks (1311).** `Crombolo.ContentSaved` goes out for a blueprint made or renamed and `Crombolo.ContentDelete` for one deleted, each with the blueprint’s key as `Id` and nothing to say it is a blueprint. Nobody is e-mailed, and a blueprint saved in Main sends nothing. Since 0.70.0. Meant for 0.118.0, where a blueprint sends none of them.
   A program that takes these webhooks should look the `Id` up before acting on it: a blueprint’s key isn’t a page’s.
+- **A change that a stopped server cut short while it was being staged can put a newer file live under the older change (1318).** If the server stops after a media file of the change has taken the place of the one the workspace held, and before the staging is saved, the workspace keeps the older change and holds the newer file. Publishing that workspace then puts the newer file live, names the item under the older change, and says nothing of it. Since 0.105.0 by the code, seen on 0.117.1. Meant for 0.118.0.
+  After a server stops during `crombolo changes stage` or a pull into a workspace, run the same command again before that workspace is published: the second run puts it right.
 
 ## v0.117.0 — 2026-12-31
 
