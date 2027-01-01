@@ -15,9 +15,9 @@ As someone who hosts a site that was upgraded, I want an import that was cut sho
 
 **What no longer helps, and why:** story 1295 lets an import of the same package clear the note, as its files are in with the later import's. Only an import that is written to Main does so. Since story 1119 an ordinary import goes into a workspace. It leaves no note and clears none, and neither does publishing that workspace (by reading).
 
-**What is left:** replacing the whole site, which takes everything else on it too.
+**What is left:** replacing the whole site, which takes everything else on it too. Once story 1322 is in, undoing the import clears its note as well, and takes its content back.
 
-**Undoing the import** doesn't clear its note either, and can have its files put in place later. That half is story 1322, in 0.118.0.
+**Undoing the import** doesn't clear its note in 0.117.1, and can have its files put in place later. That half is story 1322, in 0.118.0.
 
 **Read with story 1295.** Its part D is undecided: a command that clears such a note, if the maintainer takes it. That would be one more way out, for someone who doesn't want to import again. The two are to be read together.
 
@@ -49,4 +49,4 @@ As someone who hosts a site that was upgraded, I want an import that was cut sho
 
 The docs and 0.118.0's upgrade note name the way there is. Provisional words for the release notes, under *Upgrading*:
 
-> If `crombolo health` names an import that was cut short before the upgrade, and the folder it names is gone, importing the same package again no longer clears it, as an import goes into a workspace now. Importing it again and publishing the workspace puts its files in, but `crombolo health` goes on naming it. Only replacing the whole site clears it (1319).
+> If `crombolo health` names an import that was cut short before the upgrade, and the folder it names is gone, importing the same package again no longer clears it, as an import goes into a workspace now. Importing it again and publishing the workspace puts its files in, but `crombolo health` goes on naming it. Undoing that import clears it, and so does replacing the whole site (1319).

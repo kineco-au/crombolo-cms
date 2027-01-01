@@ -1,7 +1,7 @@
 # 1322 — An import that was undone is never finished afterwards
 
 **Epic:** I — Hardening · **Priority:** must · **Size:** S · **Release:** 0.118.0
-**Depends on:** 1257
+**Depends on:** —
 
 ## Story
 
