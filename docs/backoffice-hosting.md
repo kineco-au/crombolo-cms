@@ -830,8 +830,9 @@ editor asks as it opens. In three parts:
 - **The types are served, not guessed.** `GET
   <backoffice>/crombolo/api/editor-types` (signed in) returns the sources of
   `@crombolo/crombolo` and of the three packages it re-exports to a site's code, `render`, `core` and
-  `common` (story 760), with React's and CSS's types under them, and the site's type files, read fresh
-  on every request. The packages ship their sources, so they cannot drift. Each is laid out as it is
+  `common` (story 760), with React's and CSS's types under them, and the site's type files and components,
+  read fresh on every request. The call names the tab's workspace: in one, the types and components are
+  the workspace's (story 1357). The packages ship their sources, so they cannot drift. Each is laid out as it is
   installed, `file:///node_modules/@crombolo/<name>/`, which is where TypeScript's own
   directory-index lookup arrives from a bare `import … from '@crombolo/crombolo'` or
   `'@crombolo/crombolo/server'`: no import map, and no `paths` entry, because the
