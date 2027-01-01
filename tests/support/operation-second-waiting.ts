@@ -240,7 +240,6 @@ export const CARRIED: readonly Carried[] = [
     after: [
       /^library in a workspace: import/,
       /^library published: import/,
-      /^library published: undo/,
       /^library published: delete/,
     ],
     kept: [
@@ -252,6 +251,17 @@ export const CARRIED: readonly Carried[] = [
           'another: import Spare',
           'published: import Spare',
           'published: undo step 2',
+          'published: delete what step 2 made',
+        ],
+      },
+      {
+        name: 'carried: a Library folder imported twice, binned and deleted for good',
+        trees: ['library'],
+        once: true,
+        steps: [
+          'another: import Target',
+          'published: import Target',
+          'published: bin what step 2 made',
           'published: delete what step 2 made',
         ],
       },
