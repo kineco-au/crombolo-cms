@@ -119,7 +119,7 @@ Each row ends in one of three:
 - **Both stand:** each is done, and nothing is asked.
 - **Asked:** nothing is published until somebody answers, or puts right what stands in the way. Where there is no answer to choose yet, only something to do, the row says what. Story 1088 makes the rows that name it a question, with both places by name.
 
-*To be decided* is a row the maintainer has yet to answer, with what can be chosen.
+*To be decided* is a row the maintainer has yet to answer, with what can be chosen. There is none now.
 
 ### In one workspace, one after the other
 
@@ -163,7 +163,7 @@ Each row ends in one of three:
 | M3 | Moved | Moved to the same place | Both stand: it keeps the place among the others that it has there, unless it was given one here | `workspace-same-move.test.ts` “it keeps the place Main gave it, and nothing is said to have moved”, “given a place there, it takes that one” |
 | M4 | Moved | Moved somewhere else | Asked: which place. Until 1088 it is refused, and is moved again here or that is undone | `workspace-merge-two.test.ts` “a page the first moved: the second’s move cannot go, and dropped, the rest merges”, `published-together.test.ts` “move, then move” |
 | M5 | Moved | Binned | Asked: whether it stays in the bin. Until 1088 it is refused, and the move is undone here or the item restored | `workspace-same-move.test.ts` “moved there too, it is refused as before”, `published-together.test.ts` “bin, then move” |
-| M6 | Moved or changed | Deleted for good | To be decided. Today it is accepted by name, and the work here is not published. It can stay so; or be refused until the work is undone; or ask, with making the item again as the other answer | `workspace-merge-two.test.ts` “a page the first deleted: the second names it, and accepted, its edits are not merged”, `published-together.test.ts` “delete, then move” |
+| M6 | Moved or changed | Deleted for good | Asked, with both answers. Theirs: it stays deleted, and the work here on it is not published. Mine: it is made again, with the work here. In 0.118.0 only the first can be given: it is accepted by name, and the second is story 1088’s | `workspace-merge-two.test.ts` “a page the first deleted: the second names it, and accepted, its edits are not merged”, `published-together.test.ts` “delete, then move” |
 | M7 | Changed | Binned, by itself or with what it is in | Asked: accepted by name, the change is kept with the item in the bin | `publish-says-what-goes.test.ts` “asked about by name, and kept there once accepted” |
 | M8 | Binned or deleted | Moved | Asked: one question, which says where it went. Yes, and it goes from where it is now. No, and it stays there, and the binning or deletion here is given up. Today it goes from where it went, and where that is isn’t said | Not yet held: story 1088 |
 | M9 | Binned or deleted | Changed | Asked: whether it goes. Until 1088 it is refused, and is binned or deleted again here | `workspace-merge-two.test.ts` “a page the first edited: the second’s delete cannot go”, `published-together.test.ts` “edit, then bin” |
@@ -188,7 +188,7 @@ Each row ends in one of three:
 | M28 | An undo that waits, and bins it | It was changed, or something was put in it | Asked: as M9 and M24 | `beside-a-branch-that-goes.test.ts` “an undo that bins it is refused where it was changed”, “an undo that bins it asks again where something was put in it” |
 | M29 | An undo that waits, and brings it back | What it goes back into was binned or deleted | Asked: refused, naming it, until that is restored | `beside-a-branch-that-goes.test.ts` “an undo that puts it back is refused where what it was in was binned” |
 | M30 | The deletion of a Library folder that waits for approval | Something was put in it | Both stand: the folder stays with that, and is named. What it held goes | `library-folder-deleted.test.ts` “it is kept, and named, where something was put in it since” |
-| M31 | The deletion of a Library folder that waits for approval | The folder was moved or renamed | To be decided. It can go from where it is, as it is now called, and say so; or ask, as M8 does; or the move can be refused while the deletion waits | Not yet held |
+| M31 | The deletion of a Library folder that waits for approval | The folder was moved or renamed | It goes from where it is now, under the name it has now, and the answer says so. It isn’t asked about, as a page, media or a Library item is (M8). It stays, and is named, where something was put in it since | Not yet held: story 1302 |
 | M32 | Changed, moved or restored | The days of the recycle bin passed | Asked as M6, where it was changed here. What a change restores stays while that is open | `bin-expires.test.ts` “a workspace that had changed it is asked at its publish, as when the bin is emptied”, “an open change restores stays while it is open” |
 | M33 | Set for a time | Anything above that is asked about, in another set for a time or about to be published | Asked as it is set, or before the other is written: *mine* or *theirs* for a field, a place, a deletion, and live or not | `scheduled-clash.test.ts` “clash by the field both take differently, a delete, a place, and live or not”, “deleted, moved elsewhere or taken down is; the same done by both is not” |
 
@@ -238,7 +238,7 @@ Of the 20 rows of the first table none goes. `delete` keeps its half in the recy
 
 ## For the maintainer
 
-**To be decided:** M6 and M31, each with what can be chosen. M8 was decided on 2027-01-01.
+**To be decided:** nothing. M6, M8 and M31 were decided on 2027-01-01.
 
 **The three differ for no reason of their own.** A binned branch is undone after one item of it was moved out, or binned by itself, since. For pages and media the undo goes on, leaves that item and names it (U30). For a Library folder it is refused (U31). It comes of how each is kept: what goes to the bin with a page has no row of its own in the change, and an item of a Library folder has one, so its later change counts as one in the way. Either can be made as the other:
 
