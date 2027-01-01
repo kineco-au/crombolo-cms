@@ -4,11 +4,19 @@
  * author unticks. docs/bundles.md, "The Bundle Editor".
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ACTION_FORM_FIELD } from '@crombolo/common'
 import type { SiteForm } from '@crombolo/core'
-import { FormEntryRepository, UserGroupRepository } from '@crombolo/data'
+import { FormEntryRepository, readWorkflows, UserGroupRepository } from '@crombolo/data'
 import {
   carriedPicks,
   formSigningSecret,
@@ -144,7 +152,7 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
     if (root) rmSync(root, { recursive: true, force: true })
   })
 
-  const create = async (name: string) => {
+  const create = async (name: string, languages: string[] = []) => {
     const response = await h.post(`${V1}/package/created`, {
       name,
       contentNodeId: null,
@@ -158,12 +166,14 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
       partialViews: [],
       stylesheets: [],
       scripts: [],
-      languages: [],
+      languages,
       dictionaryItems: [],
     })
     expect(response.status).toBe(201)
     return response.headers.get('umb-generated-resource') as string
   }
+
+  const signOff = () => join(root, 'sign-off')
 
   const asSiteBundle = async (id: string) =>
     expect((await h.put(`${PLUGIN}/created/${id}/package`, { kind: 'site' })).status).toBe(200)
@@ -249,6 +259,19 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
     const gone = crypto.randomUUID()
     expect((await h.call(`${PLUGIN}/created/${gone}/schema`)).status).toBe(404)
     expect((await h.put(`${PLUGIN}/created/${gone}/schema`, NONE)).status).toBe(404)
+  })
+
+  test('made as an extension with its groups and a language, it downloads', async () => {
+    const id = await create('Sign-off', ['en-US'])
+    await h.put(`${PLUGIN}/created/${id}/schema`, { workflows: ['articleApproval'] })
+    const response = await h.call(`${PLUGIN}/created/${id}/download`)
+    expect(response.status, await response.clone().text()).toBe(200)
+    const dir = signOff()
+    for (const [path, bytes] of untar(new Uint8Array(await response.arrayBuffer()))) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), bytes)
+    }
+    expect(existsSync(join(dir, 'schema', 'user-groups', 'subEditors.ts'))).toBe(true)
   })
 
   test('installed on another site, its form takes an entry and its workflow covers the pages', async () => {
@@ -349,4 +372,45 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
     expect(paths).toContain('schema/user-groups/writers.ts')
     expect(paths.filter((path) => !path.startsWith('schema/'))).toEqual([])
   })
+
+  // After what reads this site: on Postgres the next one empties it.
+  test('that extension installs elsewhere, its groups and language named as left out (story 1372)', async () => {
+    const other = mkdtempSync(join(process.cwd(), 'output', 'schema-picks-other-'))
+    try {
+      mkdirSync(join(other, 'schema'))
+      cpSync(join(SITE, 'schema', 'schema.ts'), join(other, 'schema', 'schema.ts'))
+      const b = await signedInServer({
+        config: {
+          siteDir: other,
+          schemaDir: join(other, 'schema'),
+          componentsDir: join(other, 'components'),
+          componentsCacheDir: join(other, '.crombolo'),
+        },
+      })
+      try {
+        const installed = await installBundleContent(b.server.db, b.server.config, {
+          bundle: signOff(),
+          expects: 'extension',
+          backupTaken: true,
+          installTemplates: true,
+          mayChangeGroups: false,
+        })
+        expect(installed.problems).toEqual([])
+        expect(installed.runId).toBeDefined()
+        expect(installed.extensionLeftOut).toEqual([
+          expect.stringContaining('(editors)'),
+          expect.stringContaining('(subEditors)'),
+          expect.stringContaining('(en-US)'),
+        ])
+        expect(await new UserGroupRepository(b.server.db).byAlias('subEditors')).toBeUndefined()
+        expect((await readWorkflows(b.server.db)).map(({ workflow }) => workflow.alias)).toEqual([
+          'articleApproval',
+        ])
+      } finally {
+        await b.db.close().catch(() => {})
+      }
+    } finally {
+      rmSync(other, { recursive: true, force: true })
+    }
+  }, 60_000)
 })

@@ -23,6 +23,7 @@ import {
   pendingResolutionsFile,
 } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
+import { extensionLeftOutSaid } from './extension-left-out.ts'
 import {
   type ImportAsked,
   type ImportStageOutcome,
@@ -245,6 +246,8 @@ async function transferAction(
           }
         : {}),
     })
+    const leftOut = extensionLeftOutSaid(result.extensionLeftOut)
+    const leftOutNotes = leftOut ? [leftOut] : []
     // Story 695: staged and sent for approval; Main is unchanged.
     if (result.staged !== undefined)
       return Response.json({
@@ -254,13 +257,16 @@ async function transferAction(
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent ?? null,
         notStaged: result.staged?.notStaged ?? [],
-        notes: result.staged?.notes ?? result.notes ?? [],
+        notes: [...(result.staged?.notes ?? result.notes ?? []), ...leftOutNotes],
         ...(result.staged
           ? {}
           : {
-              message: result.notes?.length
-                ? 'Nothing else to import.'
-                : 'Nothing to import: this site has it already.',
+              message: [
+                result.notes?.length
+                  ? 'Nothing else to import.'
+                  : 'Nothing to import: this site has it already.',
+                ...leftOutNotes,
+              ].join(' '),
             }),
       })
     if (result.runId) ctx.onApplied()
@@ -276,6 +282,7 @@ async function transferAction(
           reason: failure.reason,
         })),
         timesLeft: result.timesLeft ?? [],
+        notes: leftOutNotes,
         outstanding: result.check.outstanding.length,
         problems: result.problems,
         withoutApproval: result.withoutApproval ?? [],

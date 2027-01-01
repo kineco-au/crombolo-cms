@@ -180,6 +180,7 @@ export {
   hostText,
   jobsIn,
 } from './extension-jobs.ts'
+export { extensionLeftOut, extensionLeftOutSaid } from './extension-left-out.ts'
 export {
   type ExtensionOffer,
   extensionFieldFindings,

@@ -12916,6 +12916,13 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "leftOut",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [

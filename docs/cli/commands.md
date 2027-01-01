@@ -8836,6 +8836,7 @@ crombolo extension check ./acme-kit-1.0.0.tgz
 
 - `name` (string)
 - `problems` (array of string)
+- `leftOut` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 

@@ -576,6 +576,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
             ? html`<ul>${outcome.timesLeft.map((says) => html`<li>${says}</li>`)}</ul>`
             : nothing
         }
+        ${outcome.notes ?? []}
       </p>`
     }
     if (outcome.needsBackup)
