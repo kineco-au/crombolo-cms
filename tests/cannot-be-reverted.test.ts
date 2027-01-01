@@ -1,7 +1,7 @@
 /** Story 1302: an item that isn't as a change left it, though what came after is undone, is named with what is different. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { undo } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -55,6 +55,7 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     const first = await changed((here) => s.change(kind, key, name, here))
     const second = await changed((here) => s.change(kind, key, s.fresh('Then'), here))
     const { change } = await undo(s.h, second)
+    await s.ok('POST', `${BACKOFFICE}/crombolo/api/workspaces/${change?.key}/editable`, {})
     await more(key, change?.key as string)
     await s.publishing(change?.key as string)
     return { key, first, name }
