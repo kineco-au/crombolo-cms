@@ -15,6 +15,8 @@ import {
   test,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
 
@@ -121,7 +123,8 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
     const dialog = page.locator('dialog.crombolo-rollback-dialog')
     await expect(dialog).toHaveAttribute('aria-label', `Roll back ${NAME}`)
     const rows = dialog.locator('.versions label')
-    await expect(rows).toHaveCount(2)
+    // Main's two publishes, each the save and its publish.
+    await expect(rows).toHaveCount(4)
     await expect(rows.first()).toContainText('Main')
     await rows.last().locator('input').check()
     await expect(dialog.getByRole('heading', { name: 'Rolls back' })).toBeVisible()
@@ -132,7 +135,7 @@ test('Rollback in a workspace lists both histories and rolls the whole version b
 
     await dialog.getByRole('button', { name: 'Roll back', exact: true }).click()
     await expect(dialog.getByRole('status')).toContainText('Rolled back to')
-    await expect(rows).toHaveCount(3)
+    await expect(rows).toHaveCount(5)
     await expect(rows.first()).toContainText('This workspace')
     await expect(rows.first()).toContainText('rolled back to')
     await dialog.getByRole('button', { name: 'Cancel' }).click()

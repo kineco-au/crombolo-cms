@@ -5,6 +5,8 @@
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/crombolo/api/comments'
 
 /** A page of the suite's Home Page type, by its key. */
@@ -21,7 +23,7 @@ async function newPage(page: Page): Promise<string> {
       documentType: { id: type },
       template: null,
       parent: null,
-      values: [],
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
       variants: [{ culture: null, segment: null, name }],
     },
   })
