@@ -347,6 +347,7 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
 
     // One that has something else in it now stays, as it is called now.
+    await s.item('Live', shelf)
     await s.ok(await s.bin(shelf))
     await changed(shelf, { name: 'Ledge' })
     await s.item('Late', shelf)
