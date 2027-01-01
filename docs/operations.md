@@ -934,7 +934,7 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
-**A large change can take minutes to answer.** Publishing, undoing, staging, importing, deleting and
+**A large change can take minutes to answer.** Publishing, reverting, staging, importing, deleting and
 what each of them would do send nothing until they are done. The server doesn't close such a connection
 first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
 for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
@@ -1467,7 +1467,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 - **The Library's items and folders** are listed and restored too (story 930), a folder with all in it. A hosted site needs the
   `library-recycle-bin` capability for them: asked with `--library`, one without it says it needs a newer crombolo, and
   a plain `list` leaves them out. `recycle-bin empty` empties theirs too (story 944), with `--library` theirs alone. What it
-  deletes comes back with the change that put it in the bin undone, as when the back office empties it. A hosted site needs `recycle-bin-empty-library`: one without it is left as it is unless `--content` or
+  deletes comes back with the change that put it in the bin reverted, as when the back office empties it. A hosted site needs `recycle-bin-empty-library`: one without it is left as it is unless `--content` or
   `--media` is named. Someone who may empty the others and not the Library’s is told that it stays.
 - **Where it goes back to** is where it came from. When that place has been
   deleted, or is in the bin itself, restoring is refused, saying so, unless
@@ -2457,7 +2457,7 @@ behind the database, whatever its role, takes none of the site's, its bundles' o
 
 ### Types published on one of several servers
 
-Story 1066: a type or field published, saved, imported or undone on one server is taken up by every other within seconds, with no restart. Each shows
+Story 1066: a type or field published, saved, imported or reverted on one server is taken up by every other within seconds, with no restart. Each shows
 the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
 been deployed yet leaves its fields out and takes no saves until it is.
 
@@ -2569,7 +2569,7 @@ crombolo maintenance resume
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
 poll. Everything an editor does to pages, media, the Library, types, templates, code
-and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
+and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and reverting
 too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A command
 that changes types, components or settings (`types update`, `components new`, `seo set`) goes ahead too, so that what keeps a site
 from starting can be put right; what it saves while a backup is put back may be lost. A refused save is a 409 like any other, naming the reason; a change staged, or

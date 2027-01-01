@@ -357,7 +357,7 @@ not carry it.
   the bundle by name instead.
 - **What is left out:** dotfiles, except under `.well-known/` and a `.gitkeep`,
   which travels so that git keeps the folder. It is never served.
-- **An import puts its files in a change** (story 1221), published and undone with the pages
+- **An import puts its files in a change** (story 1221), published and reverted with the pages
   ([workspaces](workspaces.md#public-files-story-1221)).
 - **Installing it straight into Main,** as a new site's first content, follows the other file sections, as bytes: a file that
   differs is not replaced without being asked, a revert puts it back, and a
@@ -1029,7 +1029,7 @@ It is about the site's own code: `crombolo.config.ts`, `package.json`, the lockf
 - A change sent from another site, or a workspace pushed from one, that holds one of these files is refused before it
   is staged, naming them.
 - A workspace that held one before the setting was turned on is refused at its publish, naming what to undo in it. So is
-  undoing a published change that holds one.
+  reverting a published change that holds one.
 
 **Servers that share no folder** (story `1220`). Where the servers seen in the last minute run in more than one folder,
 an import, an apply and a deploy leave the code out in the same way and publish the rest, whatever `codeFromHost` says:
@@ -1657,7 +1657,7 @@ A file under `content/media/` becomes a media item:
 
 `site apply` with this site's own files builds them and imports the result
 as it would any bundle, content only: it backs up, checks, applies in one
-transaction and records a run that `site revert` undoes.
+transaction and records a run that `site revert` takes back.
 
 **Applying again is three-way.** The import records what it applied to each
 node (`content_applied`, `content-transfer.md`, "The import"). On the next

@@ -222,7 +222,7 @@ was made, which tells one added since from one that was there and empty. It is n
 from before the column. For those, and for one a type takes from a composition, a property counts as
 having been there if any item of the type held a value for it by then.
 
-Undoing a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
+Reverting a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
 was added since.
 
 ## Out of the recycle bin
@@ -232,7 +232,7 @@ one language publishes that one alone.
 
 - `document.published` is the item's own flag, and `document_culture_variation.published` each language's. Moving an item to the bin
   clears both, as unpublishing does, and so does taking it out (`languagesDown`): an older server beside this one leaves the languages'.
-- What was live is kept by the change that deleted it (`servedBefore`), read before the move, so undoing it publishes the same languages.
+- What was live is kept by the change that deleted it (`servedBefore`), read before the move, so reverting it publishes the same languages.
 - Migration 178 (`RestoredAsDrafts`) clears the languages of each page and Library item that is not live itself, and those a workspace took from
   one. It changes nothing that is live. A page restored earlier and published since is live, and is left alone.
 - Media is published in no language, and comes back as it was.
@@ -251,7 +251,7 @@ two of its parts comes back with what was not deleted yet.
 
 What a workspace made in a folder it took out of the bin is not Main's to delete (story `1132`). It goes to the workspace's top level, having lost its place, as [workspaces](workspaces.md) says of pages.
 
-The files are dealt with once their items' deletion has committed: kept for a time where an undo may bring them back ([changes](changes.md#the-files-of-deleted-media-story-943), story 943), or deleted (`Crombolo.MediaFilesToDeleteNow:<id>`). They are noted in that transaction (`Crombolo.MediaFilesToDelete:<id>` in `key_value`, `files-to-delete.ts`), so those a stopped server left are dealt with when
+The files are dealt with once their items' deletion has committed: kept for a time where a revert may bring them back ([changes](changes.md#the-files-of-deleted-media-story-943), story 943), or deleted (`Crombolo.MediaFilesToDeleteNow:<id>`). They are noted in that transaction (`Crombolo.MediaFilesToDelete:<id>` in `key_value`, `files-to-delete.ts`), so those a stopped server left are dealt with when
 its job goes on, at the next deletion from the bin, or within the hour.
 
 ## What a type is composed of, in order
@@ -283,7 +283,7 @@ restored or deleted for good.
 - **One version is deleted** in Main by someone who may delete the item. The current version stays, as
   does one an open workspace started from. The values later versions still read from it move to the next.
 - **Clean-up** covers media when it is on, by the same days as pages. A version a recorded change needs
-  to be undone stays, as a page's does. The files left with nothing naming them then go, 200 at a time.
+  to be reverted stays, as a page's does. The files left with nothing naming them then go, 200 at a time.
 - **A workspace keeps its current file alone**: one replaced inside it goes at once, and its own earlier
   version shows no file. Selections, site exports and staging carry current files alone.
 

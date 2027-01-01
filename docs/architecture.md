@@ -256,7 +256,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   3. `ContentTree`;
   4. `MemberTree`;
   5. in the transaction, the row of the current schema state: shared by a page's save
-     (`assertNodeMayWrite`) and by what works on a copy of the version (`heldSchemaState`: an import, an undo,
+     (`assertNodeMayWrite`) and by what works on a copy of the version (`heldSchemaState`: an import, a revert,
      a members or users file, an extension's root page), and alone by a sync, before it writes any type.
 
   What writes in many transactions, such as an import of media or a script, can hold none of these throughout. It has
@@ -268,7 +268,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   transaction holds `ContentTree`. `crombolo upgrade` takes the first four for all of its check and cut-over, so
   nothing is saved in between. Whoever holds the row may still ask for `MemberTree` if it holds `ContentTree`, as
   undoing a members file does: a sync that wants the members holds the pages first. On Postgres a lock taken
-  under another is held until the outermost is let go, so undoing an import that brings types back takes the
+  under another is held until the outermost is let go, so reverting an import that brings types back takes the
   first four from its start (`sectionsAfter`). `KeyValues`, the migrations' lock, is taken last or alone: nothing holding it
   takes another.
 - **A statement whose table was made again** (story `1073`). Postgres refuses a statement prepared before a restore
@@ -316,9 +316,9 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     told as failed because the lock's connection closed after. A machine that is gone loses its locks
     within the 60s, whatever the database's own keepalive is.
   - *Work that puts files in place, or takes them away, once its rows are in* asks the same just
-    before each step: the journal's, those of an import and its undo, definitions sent from another
+    before each step: the journal's, those of an import and its revert, definitions sent from another
     site, and media. An import that lost its lock there takes it again and finishes, as it may run in
-    a folder no server has. Where it can't, and for an undo, it says that its content is in, and
+    a folder no server has. Where it can't, and for a revert, it says that its content is in, and
     leaves its folder and media: a server with that folder finishes it within a minute, or as it starts.
   - *What that doesn't cover:* a server that stands still for over a minute between asking and
     writing one file; files written back after a sync, one definition file saved directly, and a
@@ -350,7 +350,7 @@ journal below, as a publish is since `1098`; `1099` moves the older notes there.
 2. Note it. Where the database comes first, call `noteWork` in the work's own transaction; it throws outside one, and under a lock alone. Where the files have to come first, call `noteWorkFirst` before the
    first is touched and `madeWork` in the transaction; what isn't made is taken back (`takeBack`), once its server is gone or has said `leftWork`. Work that takes minutes outside a lock calls `atWork` as it goes.
 3. Once it has committed, call `finishWork` with what this process can do. The row goes with the last step.
-4. Register the same steps with the server's `journal` (`core.ts`). It finishes what is there as a server starts, once before the definitions are read and again when all is up, then each minute and before a publish or an undo.
+4. Register the same steps with the server's `journal` (`core.ts`). It finishes what is there as a server starts, once before the definitions are read and again when all is up, then each minute and before a publish or a revert.
    A step nobody registered waits for a server that has it.
 
 What is done about a row, and about a file that isn't as either text has it, is in `journal-decisions.ts`. A mark left on another machine counts as work going on for two minutes (`AT_WORK_ELSEWHERE_MS`).
@@ -360,25 +360,25 @@ The first kind, `main-files` (`main-files.ts`), is the files of a change of Main
 `savedWhole` runs a change against a copy of the site's definitions (`definition-copy.ts`), notes what it changed there, and touches the site's own files only once the rows are in. A disk that can't be written, or a store that doesn't answer, still refuses the
 change beforehand. One that fails after it leaves the change saved and its note waiting.
 
-The second, `site-packages` (`site-packages.ts`), is the packages a publish or an undo changed, by folder. It takes minutes and reaches the network, so `finishWork` never does it: `installPackages` does, under no lock of the database, after the publish has let its locks go,
+The second, `site-packages` (`site-packages.ts`), is the packages a publish or a revert changed, by folder. It takes minutes and reaches the network, so `finishWork` never does it: `installPackages` does, under no lock of the database, after the publish has let its locks go,
 at a start and each minute. A lock file in the folder, `.crombolo/installing.json`, keeps two processes from installing at once (`folder-install.ts`). `.crombolo/packages-wait.json` says the same for `crombolo start`, which installs before a server reads the code and has no database open.
 
 **With a note that outlasts the server.** Each step of these bears being done twice.
 
 | Work | Its note, and what that holds | Steps after the database | Finished by, and when | Under | A server without its files | `crombolo health` |
 | --- | --- | --- | --- | --- | --- | --- |
-| A publish and the undo of a change (`workspace-schema.ts`, `prepared-files.ts`) | A row of `unfinished_work`, in the publish's transaction: each file's text before and after, and the name it is prepared under beside its place | Files renamed into place, emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | `journal`: at a start, each minute, before the next publish or undo, and by the command line's type commands. Prepared files no note names: `endPrepared`, at a start and before the files are compared with the site's list | `Schema` | Puts them in its own folder | “Work cut short” |
-| The packages a publish or an undo of a change alters (`site-packages.ts`) | A row of `unfinished_work`, in the publish's transaction: the folders. And `.crombolo/packages-wait.json`, before the files are put in place | `bun install` from the lockfile in each folder; the mark of a restart, where none is there; the row and the file removed | `installPackages`: after the publish, at a start and each minute; `crombolo start`, before a server reads the code | `.crombolo/installing.json` in the folder; no lock of the database | It is one folder's: publishes of the site's code need one that is shared | “Work cut short”, and not to restart yet |
+| A publish and the revert of a change (`workspace-schema.ts`, `prepared-files.ts`) | A row of `unfinished_work`, in the publish's transaction: each file's text before and after, and the name it is prepared under beside its place | Files renamed into place, emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | `journal`: at a start, each minute, before the next publish or revert, and by the command line's type commands. Prepared files no note names: `endPrepared`, at a start and before the files are compared with the site's list | `Schema` | Puts them in its own folder | “Work cut short” |
+| The packages a publish or a revert of a change alters (`site-packages.ts`) | A row of `unfinished_work`, in the publish's transaction: the folders. And `.crombolo/packages-wait.json`, before the files are put in place | `bun install` from the lockfile in each folder; the mark of a restart, where none is there; the row and the file removed | `installPackages`: after the publish, at a start and each minute; `crombolo start`, before a server reads the code | `.crombolo/installing.json` in the folder; no lock of the database | It is one folder's: publishes of the site's code need one that is shared | “Work cut short”, and not to restart yet |
 | Media files of a published change (`staged-media.ts`) | `Crombolo.MediaToPutLive:<workspace>` in `key_value`, in the publish's transaction: each file, and whether it is live or lost | Each held file copied to where it is served from; the held copies removed | `finishPuttingLive`: at a start and each minute | `MediaTree`, for each file | Finishes it, where the media store is shared | A file that is lost, under “Media storage” |
 | Files of deleted media (`files-to-delete.ts`) | `Crombolo.MediaFilesToDelete:` and `Crombolo.MediaFilesToDeleteNow:`, in the deletion's transaction: the paths | Each file nothing names any more kept for some days, or removed | `finishDeletingFiles`: at a start, each hour, after the next deletion or publish | `MediaTree`, for 200 at a time | Finishes it, where the media store is shared | Nothing |
 | Redirects after a rename, a move or a publish (`redirects.ts`) | `Crombolo.RedirectsToRecord:`, in the change's transaction: the addresses before it | Each redirect stored, and the instruction | `finishRedirects`: **at a start only** | No lock | Needs none | Nothing |
 | Redirects after the address settings change (`url-options.ts`) | `Crombolo.AddressesToRedirect`, in the change's transaction: the settings before it | As above, for every address | `redirectAfterUrlChange`: **at a start only** | No lock | Needs none | Nothing |
 | An upload not yet saved (`placed-media.ts`) | A JSON file beside the upload in the media store, before anything is saved: who is at it | The file removed, if nothing names it | `removeUnsavedMedia`: at a start and each hour, once its owner is gone | `MediaTree`, `ContentTree` | Finishes it, where the media store is shared | Nothing |
 | An import or a replace (`import-finish.ts`) | `Crombolo.ImportToFinish:<run>`, in the content's transaction: the folder. The plan is in it (`importing.json`), with the site data sealed | Folders and definitions swapped, the list of the site's files, then code and its packages installed, site data, hostnames | `finishImports`: at a start and each minute, once its owner is gone. One whose content never went in is taken back | `Schema` for the files and types; none for the code, which can take minutes | Says so in its log, and leaves it | “Work cut short”, with the folder |
-| The undo of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
+| The revert of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
-| A definition Main still takes (`savedWhole`: a member type, a type moved, a folder of types), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
+| A definition Main still takes (`savedWhole`: a member type, a type moved, a folder of types), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or revert | `Schema` | Puts them in its own folder | “Work cut short” |
 | A publish 0.117.0 or before was stopped in (`publish-journal.ts`) | `.crombolo/publishing/<id>.json`, on disk; nothing writes one any more | Each file put as it was after, or before where the publish wasn't made; the schema store; the `components` instruction | `recoverPublishes`: with the journal | `Schema` | Doesn't know of it: the note is in the folder it is about | Nothing |
 
 **No note at all.**

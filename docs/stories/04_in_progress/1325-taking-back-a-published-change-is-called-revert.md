@@ -28,9 +28,20 @@ Asked for by the maintainer, 2027-01-01: "maybe we need to rename the publish un
 
 ## Acceptance criteria
 
-- [ ] No screen, email or notice says *Undo* of a published change. A test reads the back office's words for it.
-- [ ] `crombolo revert` and its help say *revert* throughout. The commands, their flags, their exit codes and their JSON are as they were.
-- [ ] The API, the webhooks and what an extension reads are as they were.
+- [x] No screen, email or notice says *Undo* of a published change. A test reads the back office's words for it. `tests/published-change-is-reverted.test.ts` reads every string of the code and the packages' screens, and lists the sentences that may still say *undo*, each with what it is about.
+- [x] `crombolo revert` and its help say *revert* throughout. The commands, their flags, their exit codes and their JSON are as they were.
+- [x] The API, the webhooks and what an extension reads are as they were. Field names, states, codes and routes are untouched; the sentences in a refusal changed.
 - [ ] The guides, the walkthroughs in both languages and the docs say *revert* of a published change, in words approved by the maintainer.
-- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] The release notes say that *Undo* is now *Revert*.
+- [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
+- [x] The release notes say that *Undo* is now *Revert*.
+
+## Implementation
+
+- **The test first.** `wordsIn` (`tests/support/words-in-code.ts`) reads the strings and templates of a source file, without its comments and code. Before the change the test found 65 sentences that say *undo* of something published: the back office's, the command line's, the server's refusals, *Health* and the settings' descriptions. A sentence added since with *undo* in it fails until it says *revert* or is listed.
+- **The back office:** *Revert*, *Revert now*, *Reverted*, *Reverts* and *Reverted by* (`change-undo-model.js`, `change-page-model.js`, `changes-list-model.js`).
+- **The change a revert makes** is named *Revert of <name>* (`undoName`). One of a revert is *Revert of Revert of <name>*, as *Undo Undo <name>* was. Nothing reads the name, so those kept before stay as they are.
+- **The command line:** `crombolo changes` says *reverted*, *reverts* and *reverted by* in its lines, and `state` in the JSON is still `undone`.
+- **An import taken back** with `crombolo site revert` is a published change too, and is reverted. **Left as they were:** a members or users file (`crombolo members revert`, `users revert`), `domains undo`, a restore, *This can't be undone* of a deletion for good, and a workspace's own *Undo change* until `1324`.
+- **What an agent may do** is described in Settings as *You can see everything it does and take it back*, as it is of both a workspace and what is published.
+- **The docs** at the root of `docs/` say *revert*, and the test counts where each still says *undo*. The guides and the walkthroughs wait for the maintainer's approval, with `1125`'s.
+- **Left for when `1119` lands:** `tests/browser/change-undo.browser.ts` looks for *Undo*, *Undone by* and *can't be undone*. It is changed on `story-1119-browser` too, so it is mended after that is merged.

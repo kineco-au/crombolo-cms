@@ -475,7 +475,7 @@ ledger row then (`ledger`), and a count the upgrade moves on every ten seconds (
 - *With none*, a server that has seen the count stand still for three minutes by its own clock drops it for every
   server, and what stood before it (`before`) stands again. Any server on 0.117.0 or later does so,
   holding or not.
-- *On SQLite, behind a transaction of minutes* in a server (a large undo), the upgrade can write neither its count nor
+- *On SQLite, behind a transaction of minutes* in a server (a large revert), the upgrade can write neither its count nor
   its steps. It fails as busy with nothing changed, and is run again once that has ended. The count that stood still
   can have its announcement dropped too, which starts no upgrade: only `crombolo upgrade` does.
 - *Who is running* is judged by whether a server's row in `server` moves on while the upgrade watches, and an
@@ -1146,7 +1146,7 @@ each of the last two releases, on SQLite and on Postgres.
    workspaces open, waiting for approval, approved, scheduled, and due while the upgrade runs. It notes what the site held before each change. A release before 0.118.0 leaves drafts in Main too, of two people and of one who then left (story `1121`), and pages with a time to publish, a time to unpublish and both (story `1122`).
 2. **The candidate is installed over it** from its packed packages, in the same folder and on the same database, and `crombolo upgrade` is run.
 3. **What it must keep:** `crombolo content check` finds nothing, the site holds what it held, what waits still waits, what was due is live, people keep their limits, and each draft that was in Main is in a workspace of whoever saved it, and each time a page had is one scheduled change.
-4. **What was open is finished:** each workspace is published, or says why not. On a copy of the upgraded site each earlier change is undone, newest first, or
+4. **What was open is finished:** each workspace is published, or says why not. On a copy of the upgraded site each earlier change is reverted, newest first, or
    names what it can't bring back. The damage check is run after each.
 5. **Files from before the upgrade are used after it:** the site's users file, its content files and its whole-site file, each written by the
    earlier release, are applied to another copy, which then holds what it held. Its content files must be taken, uploads and all: a refusal of what the

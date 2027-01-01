@@ -208,7 +208,7 @@ A site's own code (`site/`: its config, packages and server code) is changed by 
 administrator, with that permission or without, or by whoever holds
 `remote:install-code` (story `1220`). It is asked where a file is put into a workspace,
 where the workspace or an import's change is published, and where a published change is
-undone, beside what each of those asks anyway. Before 0.118.0 a workspace and an undo
+reverted, beside what each of those asks anyway. Before 0.118.0 a workspace and a revert
 asked for an administrator.
 
 A few things are an administrator's alone, whatever a group holds: the site's
@@ -391,17 +391,17 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   that the recycle bin asks. A permission set on the page itself isn't asked for the move. That holds only while the change has the one restore in it, no edit, no file, no time to publish a page and nothing else (`restoreHeld`, `@crombolo/content`). Publishing it asks the same again.
 - **Made a workspace,** it has a workspace's rules: with more in it than the restore, a change that restores is asked what any change is.
 
-### Undoing a change (story 833)
+### Reverting a change (story 833)
 
-- **Whoever may publish everything in a change may undo it,** on the rights they hold now: each page,
+- **Whoever may publish everything in a change may revert it,** on the rights they hold now: each page,
   file and definition is asked as the table below says. Lacking one, they are refused and told which.
-- **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, or without it is unpublished and stays as a draft,
+- **What reverting does is asked too:** a page the change made goes to the recycle bin, which needs Delete, or without it is unpublished and stays as a draft,
   which needs Unpublish, and
   one it moved needs Move at both places.
-- **The undo is a change to publish** (story `1119`), an administrator's too, and publishing it asks what publishing any change asks. A page
+- **The revert is a change to publish** (story `1119`), an administrator's too, and publishing it asks what publishing any change asks. A page
   that comes back with the rule it had, whole, about who may see it doesn't ask for the right to set one; with another it does.
-- **What no workspace holds,** such as a member type or a whole site brought over, is undone in Main at once, by an administrator only.
-- **What was deleted from the recycle bin** goes back there as the undo is published, which asks for *Create* and *Delete* where it was.
+- **What no workspace holds,** such as a member type or a whole site brought over, is reverted in Main at once, by an administrator only.
+- **What was deleted from the recycle bin** goes back there as the revert is published, which asks for *Create* and *Delete* where it was.
 - **An agent** needs its own grants as well as its person's.
 
 [Changes](changes.md#who-may-revert-story-833) has the rest.
@@ -451,7 +451,7 @@ the command line with `--profile` and MCP. No command was added for it.
 - **What can't be named is counted:** clearing the times of a page and those below is refused with how many pages are in the way, and
   emptying the recycle bin leaves what the person may not open in it, and says how many (`hidden`).
 - **Deleting a page asks *Delete* of every page below it too** (story `1250`), as they go with it. That is so for moving it to the recycle bin and for deleting it, in Main and in a workspace, and is asked again of whoever publishes that workspace or
-  undoes a change that made the page. Where one isn't theirs to delete, nothing goes and the refusal has a count and no names: *You may not delete 1 page below it, so nothing was deleted.*
+  reverts a change that made the page. Where one isn't theirs to delete, nothing goes and the refusal has a count and no names: *You may not delete 1 page below it, so nothing was deleted.*
   - One in the recycle bin is theirs to delete for good only where they may open and delete every page that went with it. *Empty*, and `crombolo recycle-bin empty`, leave the others and count them as staying.
 - **A members-only page** is drawn from a visit's temporary store, or round a temporary order, only for a member who may see it, or for
   someone previewing who may read it.
@@ -556,7 +556,7 @@ Story 893:
   table's rows included (`closedIn`). Anyone else is refused before anything is read, with the names of up to five things
   they may not open. This holds for its export, a push or pull either way, what a linked pair agreed, and sending a staged one back.
 - **What a recorded change says it touched** (story 1147) is judged as taking it is: a page, media item or Library item the reader
-  may not open is left out, unless they may open it where it stands now. `pages` still counts them all (`hiddenInChange`). An undo they
+  may not open is left out, unless they may open it where it stands now. `pages` still counts them all (`hiddenInChange`). A revert they
   may not make names what they lack only of what they may open, and says that it holds something they may not.
 - **Taking a recorded change, or the pages edited since a time,** is held to the same (story 908): *Pull* gives only what the person
   may open. Each item of a change is judged where it stands in Main now, and where the change found and left it, so a page moved

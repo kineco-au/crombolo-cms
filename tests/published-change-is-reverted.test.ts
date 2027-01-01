@@ -3,7 +3,7 @@
  * the code that says *undo* is listed here with what it is about: one that is not fails.
  */
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stateWords, undoWords } from '../packages/cli/src/support/change-states.ts'
 import { wordsIn } from './support/words-in-code.ts'
@@ -175,4 +175,41 @@ test('the words are read from strings, templates and markup, and not from commen
     '/b',
     '',
   ])
+})
+
+/** How often each doc says *undo* outside its code, each time of a workspace or of work cut off. */
+const IN_DOCS: Record<string, number> = {
+  'content-transfer.md': 3,
+  'workflows.md': 3,
+  'permissions.md': 2,
+  'architecture.md': 3,
+  'operations.md': 3,
+  'extensions.md': 1,
+  'mcp.md': 3,
+  'workspaces.md': 63,
+  'comments.md': 1,
+  'remote-protocol.md': 3,
+  'schema-as-code.md': 2,
+  'bundles.md': 5,
+  'rendering.md': 4,
+  'packaging-and-upgrades.md': 1,
+  'data-model.md': 1,
+  'changes.md': 5,
+  'features.md': 1,
+}
+
+test('the docs say revert of a published change', () => {
+  const counted = Object.fromEntries(
+    readdirSync(join(ROOT, 'docs'))
+      .filter((file) => file.endsWith('.md') && !/^(?:release-notes|testing)\.md$/.test(file))
+      .map((file) => {
+        const text = readFileSync(join(ROOT, 'docs', file), 'utf8').replace(
+          /^ *```[\s\S]*?^ *```|`[^`\n]*`/gm,
+          '',
+        )
+        return [file, [...text.matchAll(new RegExp(UNDO, 'gi'))].length] as const
+      })
+      .filter(([, times]) => times > 0),
+  )
+  expect(counted, 'say revert, or count one that is about a workspace').toEqual(IN_DOCS)
 })
