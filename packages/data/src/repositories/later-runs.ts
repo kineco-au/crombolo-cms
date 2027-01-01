@@ -14,7 +14,7 @@ import {
   type PagePlace,
   PLACE_PREFIX,
 } from './changes.ts'
-import { type Difference, differencesOf, type SinceLeft } from './differs-since.ts'
+import { type Difference, differencesOf, type SinceLeft, stateSince } from './differs-since.ts'
 import type { DocumentRepository } from './documents.ts'
 import { NodeRepository } from './nodes.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
@@ -166,6 +166,14 @@ async function sinceLeft(
     Number(next.before_event_id) === Number(left) &&
     (await isAsLeft(db, key, now.head, Number(left), pages))
   const was = (await keptServed(db, [Number(next.id)])).get(Number(next.id))
+  const served = async (): Promise<SinceLeft['served']> => {
+    if (mine.kind === 'media') return 'same'
+    if (!was) return 'another'
+    // Nothing in the recycle bin is published: that is where it is.
+    const state = node.trashed === binned ? stateSince(was, now.served) : undefined
+    if (state) return state
+    return asLeft && (await servedAlike(pages, was, now.served)) ? 'same' : 'another'
+  }
 
   const paths = [ACCESS_PREFIX, MEDIA_ACCESS_PREFIX, PLACE_PREFIX].map(
     (prefix) => `${prefix}${key}`,
@@ -178,9 +186,7 @@ async function sinceLeft(
   const parent = node.parentId === ROOT_ID ? undefined : await pages.nodes.byId(node.parentId)
   return {
     version: asLeft ? undefined : await pages.changedBetween(Number(left), now.head),
-    served:
-      mine.kind === 'media' ||
-      (was !== undefined && (!asLeft || (await servedAlike(pages, was, now.served)))),
+    served: await served(),
     access: rules.every((said) => (said[0]?.before ?? 'null') === (said.at(-1)?.after ?? 'null')),
     place: standsAsLeft(binned, place && (JSON.parse(place.before ?? 'null') as PagePlace | null), {
       parentKey: parent ? normaliseUuid(parent.key) : null,
@@ -202,7 +208,7 @@ async function folderSinceLeft(
   if (!node) return undefined
   const since = (name: boolean, place: boolean) => ({
     version: name ? undefined : { name: true, text: false },
-    served: true,
+    served: 'same' as const,
     access: true,
     place,
     placeSaid: true,

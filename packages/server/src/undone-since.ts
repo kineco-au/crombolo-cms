@@ -29,6 +29,9 @@ const SAYS: Record<Difference, (name: string) => string> = {
   access: (name) => `who can see "${name}" has changed since. Put that back first, then revert.`,
   name: (name) => `the name of "${name}" has changed since. Put it back first, then revert.`,
   place: (name) => `"${name}" has been moved since. Move it back first, then revert.`,
+  unpublished: (name) =>
+    `"${name}" has been unpublished since. Publish it again first, then revert.`,
+  published: (name) => `"${name}" has been published since. Unpublish it first, then revert.`,
   text: (name) => `"${name}" has changed since. Put it back first, then revert.`,
 }
 

@@ -1,6 +1,6 @@
 /** Story 1302: what an undo leaves in the recycle bin, and what is said where one was undone since: cases, no site. */
 import { describe, expect, test } from 'bun:test'
-import { type Difference, differencesOf, type SinceLeft } from '@crombolo/data'
+import { type Difference, differencesOf, type SinceLeft, stateSince } from '@crombolo/data'
 import {
   binnedApart,
   goneAgain,
@@ -135,14 +135,14 @@ describe('later changes in the way of an undo', () => {
 })
 
 describe('what is different where a change can’t be reverted', () => {
-  const same: SinceLeft = { version: undefined, served: true, access: true, place: true }
+  const same: SinceLeft = { version: undefined, served: 'same', access: true, place: true }
   test.each([
     ['nothing', {}, []],
     ['who may see it', { access: false }, ['access']],
     ['its name', { version: { name: true, text: false } }, ['name']],
     [
       'its name, and so what is served',
-      { version: { name: true, text: false }, served: false },
+      { version: { name: true, text: false }, served: 'another' },
       ['name'],
     ],
     ['where it is', { place: false }, ['place']],
@@ -153,20 +153,44 @@ describe('what is different where a change can’t be reverted', () => {
       { version: { name: false, text: false } },
       ['text'],
     ],
-    ['only what is served', { served: false }, ['text']],
+    ['only which version is served', { served: 'another' }, ['text']],
+    ['only unpublished', { served: 'unpublished' }, ['unpublished']],
+    ['only published', { served: 'published' }, ['published']],
+    [
+      'its name, and unpublished',
+      { version: { name: true, text: false }, served: 'unpublished' },
+      ['name', 'unpublished'],
+    ],
     [
       'all of them, in this order',
-      { version: { name: true, text: true }, served: false, access: false, place: false },
-      ['access', 'name', 'place', 'text'],
+      { version: { name: true, text: true }, served: 'unpublished', access: false, place: false },
+      ['access', 'name', 'place', 'unpublished', 'text'],
     ],
   ] as Array<[string, Partial<SinceLeft>, Difference[]]>)('%s', (_, since, expected) => {
     expect(differencesOf({ ...same, ...since })).toEqual(expected)
   })
+  test('is its being published only where no language was, or none is now', () => {
+    const served = (...events: Array<number | null>) =>
+      events.map((eventId, languageId) => ({ languageId, culture: `${languageId}`, eventId }))
+    for (const [was, now, expected] of [
+      [[1], [1], undefined],
+      [[1], [2], undefined],
+      [[1], [null], 'unpublished'],
+      [[null], [1], 'published'],
+      [[1, 1], [1, null], undefined],
+      [[1, null], [null, null], 'unpublished'],
+      [[null, null], [1, null], 'published'],
+    ] as const)
+      expect(stateSince(served(...was), served(...now))).toBe(expected)
+  })
   test('has a sentence for each', () => {
-    expect(cannotBeReverted('Offers', ['access', 'name', 'place', 'text'])).toEqual([
+    const all = ['access', 'name', 'place', 'unpublished', 'published', 'text'] as const
+    expect(cannotBeReverted('Offers', all)).toEqual([
       'Can\'t be reverted: who can see "Offers" has changed since. Put that back first, then revert.',
       'Can\'t be reverted: the name of "Offers" has changed since. Put it back first, then revert.',
       'Can\'t be reverted: "Offers" has been moved since. Move it back first, then revert.',
+      'Can\'t be reverted: "Offers" has been unpublished since. Publish it again first, then revert.',
+      'Can\'t be reverted: "Offers" has been published since. Unpublish it first, then revert.',
       'Can\'t be reverted: "Offers" has changed since. Put it back first, then revert.',
     ])
     expect(cannotBeReverted('Offers', [])).toEqual([])
