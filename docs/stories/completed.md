@@ -372,6 +372,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
 | `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
 | `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
+| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 
 ### Epic J — Forms
 
