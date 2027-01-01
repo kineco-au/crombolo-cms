@@ -677,6 +677,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ready: planned,
           says: [
             ...planned.items.filter((i) => i.kind === 'gone-from-main').map((i) => i.says),
+            ...planned.brokenBefore,
             ...codeWaits(code),
           ],
         }

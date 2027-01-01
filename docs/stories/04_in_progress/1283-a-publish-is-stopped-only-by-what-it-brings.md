@@ -32,3 +32,20 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 - [ ] `routes-backoffice.test.ts`' case is turned back to what it said of a save in Main, for a publish.
 - [ ] A `crombolo` command: `crombolo workspace publish` shows the same, with a test.
 - [ ] The pairs of `938`: a publish beside a broken file in Main, or the doc says why not.
+
+## What was built
+
+`brokenBefore` (`packages/server/src/broken-before.ts`) decides which problems are the publish's own, and `componentProblems` (`workspace-schema.ts`) asks it. Main's components are checked a second time only where the merged ones have a problem. `docs/workspaces.md` says the rule in full.
+
+- **Worse** means a problem more than the file had. One whose words alone changed counts as there before, as the plan has it.
+- **What the broken file answered is not said to go.** The running site still answers a route whose file was broken on disk, and its files no longer hold it, so any publish would have asked to take the address away. Beside a broken file the comparison is with Main's files.
+- **The live site waits.** It takes no components anew while an action, a route or a middleware file is broken. So the publish is kept, and its components show once that file is put right. The warning says so.
+- **The paths in a problem** are the site's now, and no longer those of the folder the check copies it to.
+
+**The other checks a publish makes of files it doesn't write:**
+
+- Main's definitions, all taken in again with each publish of a type: `1285`, which has the same rule.
+- A definitions file in a folder whose name can't be read stops a publish of types (story `1004`), so that it is never taken for deleted. That is by design and left.
+- A component with a `?` in its path stops no publish but the one that writes it, and is not warned of (story `1166`). Left.
+
+**The pairs of `938`:** none is added. They pair operations of the back office and the command line on a sound site, and a file broken on disk in Main is neither. The tests named here hold it.
