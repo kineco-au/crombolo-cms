@@ -32,9 +32,9 @@ A file that parses and then fails as it runs is another case: oclif warns with t
 
 ## Acceptance criteria
 
-- [ ] With a command's file cut short so that it can't be parsed, `crombolo` says what is wrong in it and names the file.
-- [ ] The same where the file can't be read, and where it is a file that a command imports.
-- [ ] The JSON error says the same.
-- [ ] An error of another kind is said as before, and a whole command line loads as before.
-- [ ] No new command, and no operation for the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] With a command's file cut short so that it can't be parsed, `crombolo` says what is wrong in it and names the file. `tests/command-not-loaded.test.ts`.
+- [x] The same where the file can't be read, and where it is a file that a command imports. The imported file is in the same test. The unreadable one is in its table, and was tried by hand.
+- [x] The JSON error says the same.
+- [x] An error of another kind is said as before, and a whole command line loads as before. `cli-plugin`, `cli`, `cli-access` and `command` pass.
+- [x] No new command, and no operation for the pairs and sequences of `938`.
+- [x] Release notes.
