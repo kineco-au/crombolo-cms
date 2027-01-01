@@ -83,9 +83,14 @@ for (const [where, place] of [
         [mediaTop, BINNED],
         [media, `${WITH} Restore "Top" first.`],
       ] as const) {
-        await refused(says, 'media', 'update', key, '--name', 'Changed')
+        // A hosted site's answer names the command in the same sentence.
+        const told =
+          place === folderSite
+            ? says
+            : `${says.slice(0, -1)}: \`crombolo recycle-bin restore\` brings it back.`
+        await refused(told, 'media', 'update', key, '--name', 'Changed')
         await refused(says, 'media', 'move', key, '--to', '/')
-        await refused(says, 'media', 'access', 'set', key, '--inherit')
+        await refused(told, 'media', 'access', 'set', key, '--inherit')
       }
       for (const key of [within, box, media])
         await refused(WITH, 'recycle-bin', 'restore', key, '--to', '/')
