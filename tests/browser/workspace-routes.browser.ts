@@ -15,6 +15,8 @@ import {
   treeRow,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const FILES = '/crombolo/management/api/v1/partial-view'
 const SCRIPTS = '/crombolo/management/api/v1/script'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'

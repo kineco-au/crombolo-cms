@@ -4,7 +4,7 @@
  * then inserted.
  */
 import type { Page } from '@playwright/test'
-import { expect, publishWorkspace, signIn, test, workInWorkspace } from './fixtures.ts'
+import { expect, inMain, publishWorkspace, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -43,22 +43,20 @@ test('a class saved in a view in the template editor styles the page once publis
   await signIn(page)
   const { type, id, template } = await homeTemplate(page)
   const name = `Styled ${crypto.randomUUID().slice(0, 8)}`
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: type },
-      template: { id },
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: type },
+        template: { id },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
-  expect(
-    (
-      await page.request.put(`${API}/document/${key}/publish`, { data: { publishSchedules: [] } })
-    ).status(),
-  ).toBe(200)
   const urls = (await (await page.request.get(`${API}/document/urls?id=${key}`)).json()) as Array<{
     urlInfos: Array<{ url: string }>
   }>
@@ -98,7 +96,9 @@ test('a class saved in a view in the template editor styles the page once publis
       before,
     )
   } finally {
-    await page.request.put(`${API}/template/${id}`, { data: template })
+    await inMain(page, (headers) =>
+      page.request.put(`${API}/template/${id}`, { headers, data: template }),
+    )
     await visitor.close()
   }
 })

@@ -617,6 +617,10 @@ point at `docs/stories/`.
 
   *Upgrading:* upgrade the site that holds the members to have a missing type or field named before anything is sent. Until then its refusals name what it may lack.
 
+### The back office
+
+- **The link to GitHub on *Home* can be read in Dark (1332).** It was dark blue on dark brown. The links on a workspace's approval have the same colour as the others there. No migration.
+
 ### Hosting and upgrades
 
 - **Coming in 0.119.0: `crombolo start` only starts a site, and a new site's database is made first by `crombolo database create` (1348).** In 0.118.0 `start` still makes it. In 0.119.0 it stops on an empty database and says what to run. Sites that have a database are not affected.
