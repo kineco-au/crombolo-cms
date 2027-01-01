@@ -503,7 +503,7 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
-- **A site with its content locked refuses a change from its own command line (1277).** With `CROMBOLO_CONTENT=locked` the back office and the API refused to change content, and a command run in the site's folder didn't: `crombolo content new --publish` published a page. Such a command is refused now before it does anything, and says where the content is edited. So are changes to the dictionary, languages, workflows and hostnames, and a restore from the recycle bin.
+- **A site with its content locked refuses a change from its own command line (1277).** With `CROMBOLO_CONTENT=locked` the back office and the API refused to change content, and a command run in the site's folder didn't: `crombolo content new --publish` published a page. Such a command is refused now before it does anything, and says where the content is edited. So are changes to the dictionary, languages, workflows, hostnames and user groups, a version kept from cleanup, and a restore from the recycle bin.
   **Affected:** sites with `CROMBOLO_CONTENT=locked`, on every release that has it. No migration.
 
   *Upgrading:* a script that changes content on a locked site has to do it where the content is made. With `--profile` it was refused already, and ends with 8 now and not 6.

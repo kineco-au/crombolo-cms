@@ -51,8 +51,10 @@ With no `CROMBOLO_CONTENT_EDITED_AT` it says instead: "Its pages, media, types a
   - `media access set`, `media delete`, `folder new`, `import`, `move`, `rollback` and `update`
   - `seo set` and `unset`, `synonyms add`, `remove` and `update`
   - `types new`, `remove`, `rename` and `update`, and each of `types property` and `types tab`
-- with none: `dictionary import`, `move`, `remove`, `rename` and `set`; `languages add`, `remove` and `update`; `workflows new`, `remove` and `update`, and `workflows stage add`, `remove` and `update`; `domains set`, `clear` and `undo`; `recycle-bin restore`
+- with none: `dictionary import`, `move`, `remove`, `rename` and `set`; `languages add`, `remove` and `update`; `workflows new`, `remove` and `update`, and `workflows stage add`, `remove` and `update`; `domains set`, `clear` and `undo`; `recycle-bin restore`; `content history keep`; `users groups new`, `remove` and `update`, and `users groups access set` and `clear`
 - by the site's own routes, which refused them already and now say why: `workspace open`, `workspace publish` of one opened before the site was locked, and `revert`
+
+**User groups** are content to the back office too, unless `groups.managedBy` names who keeps them outside the site (story 552). Then nobody changes one here, and the command says what the back office does: "This site's user groups are defined outside it: create, change or remove them there."
 
 A command given something wrong is told that first, such as a page with no type.
 
@@ -62,7 +64,9 @@ A command given something wrong is told that first, such as a page with no type.
 - `release new`, `workflows on` and `off`, `recycle-bin empty`, `types sync`, `domains apply`, and a setting that is the site's own, such as `seo set indexable false`.
 - Everything that only reads.
 
-The failing test: `tests/locked-site-cli.test.ts`, which takes its list from the commands themselves, so a new one that takes `--workspace` and `--new` is held to this. All 56 opened their workspace or weren't refused, and so did the 15 beside them.
+**Not in this story:** `pull` into a locked site, which replaces it. `1222` asks the maintainer what it does.
+
+The failing test: `tests/locked-site-cli.test.ts`, which takes its list from the commands themselves, so a new one that takes `--workspace` and `--new` is held to this. All 56 opened their workspace or weren't refused, and so did the 15 beside them. The user groups' commands and `content history keep` were added after, each tried on a page first: they made their change before, and are refused now.
 
 ## Acceptance criteria
 

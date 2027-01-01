@@ -13,9 +13,10 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { CommandRefusal } from './command-refusal.ts'
-import { type CromboloConfig, contentLocked } from './config.ts'
+import { type CromboloConfig, contentLocked, groupsManaged } from './config.ts'
 import { openWorkspaceFor } from './content-operations.ts'
 import { kindCoveredInMain, recordKindPassed } from './kinds-in-main.ts'
+import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import type { TellOptions } from './without-approval.ts'
 import {
   LEFT_BEHIND,
@@ -117,6 +118,18 @@ export function refuseWhereLocked(
 ): void {
   if (!contentLocked(config)) return
   throw new CommandRefusal('refused', lockedSays(config.contentEditedAt))
+}
+
+/**
+ * The same for a user group, which the back office holds as content, unless groups are defined
+ * outside the site: then nobody changes one here.
+ */
+export function refuseGroupWhereLocked(
+  config: Pick<CromboloConfig, 'contentEditing' | 'contentEditedAt' | 'groups'>,
+): void {
+  if (contentLocked(config) && groupsManaged(config))
+    throw new CommandRefusal('refused', GROUPS_DEFINED_OUTSIDE)
+  refuseWhereLocked(config)
 }
 
 /** A change to a Settings value, as a command asks for it. */
