@@ -3355,7 +3355,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             : change.kind === EDITS_SINCE
               ? `"${change.name ?? change.key}": ${item} is not part of it. Do the same here by hand.`
               : item.startsWith('"')
-                ? `"${change.name ?? change.key}": ${item} couldn’t be read where this change was made, and is not part of it.`
+                ? `${item} isn’t in "${change.name ?? change.key}": it couldn’t be read on the site the change came from.`
                 : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
         })),
       ),
