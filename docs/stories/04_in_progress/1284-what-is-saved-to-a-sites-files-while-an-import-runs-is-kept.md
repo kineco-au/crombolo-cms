@@ -94,6 +94,14 @@ Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed
 - **A page of the import that the undo is told to leave** keeps its type, and the answer says so (`typesKept`). Importing the package again is then the way out, on a server that has moved on too (`beforeLeftOut`).
 - **A workspace's types built from Main's files meanwhile** lack the import's. Where that makes it refuse, it says why and no longer that the type can't be removed.
 
+**Approved by the maintainer, 2027-01-01,** in these words:
+
+- *Nothing was imported: the site’s files are being changed right now. Try again in a moment.*
+- *Nothing was changed: the files of the import <run> are still being put in place. Try again in a moment.*
+- *Nothing was changed: the import <run> was cut short, and its files aren’t on this server. Import the same package again, or revert the import.*
+
+The last two begin *Nothing was published:* for a publish. What is said of files that stayed, and of a type that something uses, is provisional.
+
 ### Limits
 
 - The dashboard's page of a change doesn't show what stayed. `crombolo changes <id>`, the answer and the log do.

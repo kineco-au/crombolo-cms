@@ -252,7 +252,9 @@ describe(`saved while an import runs (${dialectUnderTest}, story 1284)`, () => {
       if (at === 'import:settled') s.type(`changing${++times}`)
     })
     const before = s.files()
-    await expect(s.imports()).rejects.toThrow('nothing was imported')
+    await expect(s.imports()).rejects.toThrow(
+      'Nothing was imported: the site’s files are being changed right now. Try again in a moment.',
+    )
     over()
     expect(times).toBe(5)
     expect(s.files().filter((path) => !path.includes('changing'))).toEqual(before)
@@ -343,7 +345,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
   })
 
   test('one of an earlier release, which noted nothing to compare with, goes in as it was staged', async () => {
-    const s = await ready()
+    const s = await ready({ raised: false })
     await s.killed()
     const [folder] = readdirSync(s.transfers)
     const file = join(s.transfers, folder as string, 'importing.json')
@@ -434,7 +436,8 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     test('files that differ in more than that are left alone', async () => {
       const { s } = await cut('gone')
       s.type('other')
-      await expect(s.imports()).rejects.toThrow('being updated')
+      // In whose words depends on whether the server has looked at its files since.
+      await expect(s.imports()).rejects.toThrow(/being updated|Changed by hand on this server/)
     })
   })
 
@@ -461,7 +464,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     })
 
   test.skipIf(dialectUnderTest !== 'postgres')(
-    'an import that lost its lock is finished by the save that has it, and ends',
+    'an import that lost its lock is finished by the sync of a server that has it, and ends',
     async () => {
       const s = await ready({ raised: false })
       const other = await connect()
@@ -470,7 +473,11 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
         'import:committed',
         async () => {
           expect(await closeLock(other, Locks.Schema)).toBe(1)
-          await s.savesType()
+          s.type('mine')
+          const { nodeId, schemaRevision: revision } = s.config
+          expect((await syncSchemaDirectory(other, s.config, { nodeId, revision })).action).toBe(
+            'applied',
+          )
         },
         s.imports,
       )

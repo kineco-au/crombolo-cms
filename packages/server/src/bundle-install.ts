@@ -1239,7 +1239,7 @@ type Overtaken = (tx: Db) => Promise<boolean>
 class DefinitionsMoving extends Error {}
 const SETTLE_TRIES = 5
 const STILL_MOVING =
-  'The site’s files are being changed by someone or something else, so nothing was imported. Try again in a moment.'
+  'Nothing was imported: the site’s files are being changed right now. Try again in a moment.'
 
 /**
  * Story 1284: puts an import's content in with its copies as the site's own definitions are now, and

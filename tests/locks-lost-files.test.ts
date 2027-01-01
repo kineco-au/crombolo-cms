@@ -32,11 +32,15 @@ afterEach(async () => {
 })
 const onPostgres = test.skipIf(dialectUnderTest !== 'postgres')
 const TEMPLATE = 'components/content-types/contentPage.tsx'
+const PART = 'components/parts/brought.tsx'
 
 describe(`files put in place by work whose lock was lost (${dialectUnderTest}, story 1290)`, () => {
-  /** A site whose template changed since it was exported. */
+  /** A site whose template and a part of it changed since it was exported. */
   const ready = async () => {
-    const { h, root, close } = await contentSite()
+    const { h, root, close } = await contentSite(
+      {},
+      { [PART]: 'export default () => <p>Theirs</p>\n' },
+    )
     closing.push(close)
     const file = join(root, TEMPLATE)
     const image = join(h.server.config.mediaDir, await photo(h))
@@ -49,6 +53,9 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     rmSync(image)
     const ours = 'export default () => <main>Ours</main>\n'
     writeFileSync(file, ours)
+    const part = join(root, PART)
+    const brought = readFileSync(part, 'utf8')
+    writeFileSync(part, ours)
     const other = await connect()
     closing.push(() => other.close())
     /** The lock goes, and another server has it, and writes the template unless told not to. */
@@ -64,6 +71,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
       image: () => existsSync(image),
       other,
       text: () => (existsSync(file) ? readFileSync(file, 'utf8') : undefined),
+      partIn: () => readFileSync(part, 'utf8') === brought,
       ...{ theirs, ours, lost },
       brings: () =>
         contentImport(h.server.config, { bundle, replace: 'replace', backupTaken: true }),
@@ -71,12 +79,13 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
   }
 
   onPostgres(
-    'an import whose content is in takes the lock again, puts them in and is done',
+    'an import whose content is in takes the lock again, puts them in and is done, but for one changed meanwhile',
     async () => {
-      const { db, text, theirs, image, lost, brings } = await ready()
+      const { db, text, partIn, image, lost, brings } = await ready()
       const done = await meanwhile('import:committed', () => lost(), brings)
       expect(done.runId).toBeString()
-      expect([text(), image()]).toEqual([theirs, true])
+      expect([text(), partIn(), image()]).toEqual(['another server’s', true, true])
+      expect(done.problems.join()).toContain(TEMPLATE)
       expect(await importsToFinish(db)).toEqual([])
     },
     60_000,
@@ -85,7 +94,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
   onPostgres(
     'an import that can’t have it again puts none, says its content is in, and keeps all a finish needs',
     async () => {
-      const { db, config, text, theirs, image, other, lost, brings } = await ready()
+      const { db, config, text, partIn, image, other, lost, brings } = await ready()
       const waits = Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
       closing.push(() => {
         if (waits === undefined) delete Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
@@ -105,10 +114,10 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
       )
       over.resolve()
       await holding
-      expect([text(), image()]).toEqual(['another server’s', true])
+      expect([text(), partIn(), image()]).toEqual(['another server’s', false, true])
       expect(await importsToFinish(db)).toHaveLength(1)
       expect(await finishImports(db, config)).toHaveLength(1)
-      expect([text(), image()]).toEqual([theirs, true])
+      expect([text(), partIn(), image()]).toEqual(['another server’s', true, true])
       expect(await importsToFinish(db)).toEqual([])
     },
     60_000,
