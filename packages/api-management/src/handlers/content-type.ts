@@ -35,6 +35,7 @@ import {
 } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { sentFormField, sentFormType } from './form-type-wire.ts'
+import { fieldInNoGroup } from './type-groups.ts'
 
 type DocumentTypeResponse = ResponseOf<'GetDocumentTypeById'>
 
@@ -546,8 +547,14 @@ export function registerContentTypeHandlers(
   handle(`Post${T}`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
     const asked = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
+    const aggregate = fromContentTypeRequest(asked, body, kind)
+    const lost = fieldInNoGroup(aggregate)
+    if (lost)
+      return problemResponse(
+        problemDetails({ title: `Could not create the ${noun}`, status: 400, detail: lost }),
+      )
     const result = await port.create(
-      fromContentTypeRequest(asked, body, kind),
+      aggregate,
       ctx.principal as NonNullable<typeof ctx.principal>,
       newTypePlace(body),
     )
@@ -595,6 +602,11 @@ export function registerContentTypeHandlers(
           detail: violation,
           operationStatus: 'NotAllowed',
         }),
+      )
+    const lost = fieldInNoGroup(aggregate, existing.containers)
+    if (lost)
+      return problemResponse(
+        problemDetails({ title: `Could not save the ${noun}`, status: 400, detail: lost }),
       )
     const result = await port.update(
       key,

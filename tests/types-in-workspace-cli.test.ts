@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
@@ -137,6 +137,28 @@ describe(`types only a workspace has, from the command line (${dialectUnderTest}
     writeFiles(here.dir, { [PAGE]: PAGE_TEXT })
     ok('types', 'sync')
     for (const said of ["name: 'Later'", 'Said first', 'From Main']) expect(text).toContain(said)
+  }, 180_000)
+
+  test('a field added to a tab the type does not have brings the tab (story 1337)', async () => {
+    ok('workspace', 'open', 'Tabs')
+    const into = ['--type', 'textstring', '--tab', 'Nowhere yet']
+    ok('types', 'property', 'add', 'contentPage', 'told', ...into, '--workspace', 'Tabs')
+    ok('workspace', 'publish', 'Tabs', '--yes')
+    ok('types', 'new', 'member-type', 'reader')
+    ok('types', 'property', 'add', 'reader', 'told', ...into)
+    const tabs = await withSiteDb(here, async (db) => {
+      const all = [new ContentTypeRepository(db), new ContentTypeRepository(db, { kind: 'member' })]
+      const [page, reader] = await Promise.all([
+        all[0]?.byAlias('contentPage'),
+        all[1]?.byAlias('reader'),
+      ])
+      return [page, reader].map((type) => {
+        const at = type?.properties.find((p) => p.alias === 'told')?.containerKey
+        return type?.containers.find((c) => c.key === at)?.name
+      })
+    })
+    expect(tabs).toEqual(['Nowhere yet', 'Nowhere yet'])
+    ok('types', 'property', 'remove', 'contentPage', 'told')
   }, 180_000)
 
   test('a data type only it has is used, updated and removed', async () => {

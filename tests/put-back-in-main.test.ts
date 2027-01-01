@@ -128,8 +128,12 @@ const acting = (s: SequenceSite, tree: Tree) => {
     async apply(change: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }) {
       const answer = await remote('changes?accept=page-deleted', { method: 'PUT', ...change })
       expect(answer.status, await answer.clone().text()).toBe(200)
-      const { workspace } = (await answer.json()) as { workspace: string }
+      const { notes, workspace } = (await answer.json()) as {
+        notes?: Array<{ says: string }>
+        workspace: string
+      }
       await publishedAsMade(s.h, workspace)
+      return notes ?? []
     },
   }
 }
@@ -151,6 +155,36 @@ const branch = (state: State, key: string) =>
     .flatMap((each) => state.get(each) ?? [])
     .map((item) => [item.name, item.parent, item.binned, item.live !== null])
     .sort(([one], [other]) => String(one).localeCompare(String(other)))
+
+/** What is at an item and below it, as both of two sites should have it. */
+const whole = (state: State, name: string, { key }: { key: (name: string) => string }) =>
+  [key(name), ...below(state, key(name))]
+    .flatMap((each) => state.get(each) ?? [])
+    .map(({ name: called, title, parent, binned, rule, file }) => ({
+      called,
+      title,
+      in: state.get(parent ?? '')?.name ?? null,
+      binned,
+      closed: rule !== null,
+      file: file?.replace(/^.*\//, '') ?? null,
+    }))
+    .sort((one, other) => one.called.localeCompare(other.called))
+
+/** Two sites that began alike, the second taking what the first did. */
+async function onTwo(
+  tree: Tree,
+  act: (here: ReturnType<typeof acting>, there: ReturnType<typeof acting>) => Promise<void>,
+) {
+  const here = acting(await sequenceSite(tree, REMOTE), tree)
+  const there = acting(await sequenceSite(tree, REMOTE), tree)
+  try {
+    await act(here, there)
+    await expectUndamaged(there.s.h)
+  } finally {
+    await here.s.close()
+    await there.s.close()
+  }
+}
 
 describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   describe('copied', () => {
@@ -276,30 +310,69 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }
       })
 
-      // Fails for `item` until story 1279: what is in it isn't sent with it.
-      if (tree !== 'pages')
-        test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, async () => {
-          const here = acting(await sequenceSite(tree, REMOTE), tree)
-          const there = acting(await sequenceSite(tree, REMOTE), tree)
-          try {
-            await here.bin(name)
-            await there.bin(name)
-            await there.emptyBin()
-            const change = await here.changeOf(() => here.restore(name, from))
-            await there.apply(await here.take(change.id))
-            const [mine, theirs] = [await here.state(), await there.state()]
-            const names = (state: State, key: string) =>
-              branch(state, key)
-                .map((item) => item?.[0])
-                .sort()
-            expect(names(theirs, there.key(name))).toEqual(names(mine, here.key(name)))
-            await expectUndamaged(there.s.h)
-          } finally {
-            await here.s.close()
-            await there.s.close()
-          }
-        })
+      test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(change.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+          // Undone here, it is in the bin whole on both.
+          expect(await here.undo(change.id)).toBe('')
+          const [undone] = await here.changes()
+          await there.apply(await here.take(undone?.id as string))
+          const inBin = whole(await here.state(), name, here)
+          expect(inBin.every(({ binned }) => binned)).toBe(true)
+          expect(whole(await there.state(), name, there)).toEqual(inBin)
+        }))
+
+      test(`${tree}: ${name} taken without what is below it is whole once it is restored again`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(change.id))
+          // As a site that took it before story 1279 has it.
+          const had = await there.state()
+          for (const { key, kind } of children(had, there.key(name)))
+            await there.s.ok(
+              'PUT',
+              `/${kind === 'folder' ? 'element/folder' : kind}/${key}/move-to-recycle-bin`,
+            )
+          await there.emptyBin()
+          const binned = await here.binned(name)
+          if (binned) await there.apply(await here.take(binned))
+          else await there.bin(name)
+          const again = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(again.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+        }))
     }
+
+    test('what a change holds and cannot read is named where it is taken', () =>
+      onTwo('media', async (here, there) => {
+        await here.bin('item')
+        await there.bin('item')
+        await there.emptyBin()
+        const change = await here.changeOf(() => here.restore('item', 'above'))
+        await here.s.db.q
+          .updateTable('content_transfer_change')
+          .set({ before_event_id: null, event_id: null })
+          .where('run_id', '=', change.id)
+          .where('node_key', '!=', here.key('item'))
+          .execute()
+        const notes = (await there.apply(await here.take(change.id))).map(({ says }) => says)
+        for (const name of ['Below', 'Deep'])
+          expect(notes).toContain(
+            `"Restore Item": "${name}" couldn’t be read where this change was made, and is not part of it.`,
+          )
+      }))
 
     for (const tree of ['media', 'library'] as const)
       test(`${tree}: something made in it since stops the undo`, () =>
