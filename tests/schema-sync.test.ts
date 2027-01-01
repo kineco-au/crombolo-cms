@@ -277,7 +277,7 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 
     const refused = await sync(db, changed, NODE, prod)
     expect(refused.action).toBe('refused')
-    expect(refused.reason).toContain('without a new version')
+    expect(refused.reason).toContain('but their version is still')
 
     const applied = await sync(db, changed, NODE, dev)
     expect(applied.action).toBe('applied')
