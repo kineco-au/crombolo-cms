@@ -703,6 +703,8 @@ workspace, which sends only the languages edited (`media-language-workspace.js`)
 list (`media-language-split-view.js`), its file (`media-language-file.js`), the picker on a page
 (`media-language-picker.js`) and a media type's *Languages* settings (`media-language-type.js`).
 An item missing from the language shows its default language's name in brackets.
+*Save* waits for a file that is on its way (story 1355): the file's field tells the item's workspace, which holds the save until the upload has
+ended, however it ended (`uploads-under-way.js`). Umbraco's own upload fields don't tell it yet (story `1356`).
 
 **A member type's sensitive field (story 854)** is drawn read only for whoever is outside the *Sensitive data* group.
 The fork's design editor asks `umbCromboloHooks.keptPropertyTypes` (`sensitive-fields.js`) which fields and why; they are

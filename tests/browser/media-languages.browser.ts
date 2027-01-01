@@ -256,19 +256,27 @@ test('Save pressed while a file is on its way waits for it, and saves once (stor
 
 test('Save pressed while a file is on its way goes on without it where it fails (story 1355)', async ({
   page,
+  diagnostics,
 }) => {
+  diagnostics.allowed.push('/temporary-file')
   await signIn(page)
   const workspace = await workInWorkspace(page)
   const key = await brochure(page, workspace, another())
   const { early, saves, letGo, danish } = await savedEarly(page, workspace.headers, key)
   expect(early).toBe(0)
   letGo((route) => route.fulfill({ status: 500, json: { title: 'No room', status: 500 } }))
+  await expect(page.getByText('No room').first()).toBeVisible()
   await expect.poll(async () => (await danish()).there).toBe(true)
   expect(await danish()).toEqual({ there: true, file: undefined })
   expect(saves).toHaveLength(1)
 })
 
-test('an item left while Save waits for its file is not saved (story 1355)', async ({ page }) => {
+test('an item left while Save waits for its file is not saved (story 1355)', async ({
+  page,
+  diagnostics,
+}) => {
+  // The upload is stopped as its field goes.
+  diagnostics.allowed.push('/temporary-file')
   await signIn(page)
   const workspace = await workInWorkspace(page)
   const key = await brochure(page, workspace, another())
