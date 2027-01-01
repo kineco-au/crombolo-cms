@@ -1,6 +1,7 @@
 /** Story 1277: a site with its content locked refuses a command in its own folder, and says why. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { connect, WorkspaceRepository } from '@crombolo/data'
 import { changing, least, nameOf, takes } from './support/changing-commands.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -16,6 +17,29 @@ const WHERE = 'https://edit.example.test/crombolo'
 /** What a locked site takes: a package's change, staged as one sent from another site is. */
 const TAKES = new Set(['site apply', 'site import', 'site deploy'])
 
+/** What a command asks for beside what it cannot do without, looked at before the site is. */
+const GIVEN: Record<string, string[]> = {
+  'content access set': ['--group', 'made-up'],
+  'content block move': ['--first'],
+  'content block update': ['--set', 'heading=Spring'],
+  'content menu move': ['--first'],
+  'content new': ['--type', 'made-up'],
+  'content update': ['--name', 'Spring'],
+  'media access set': ['--anyone'],
+  'media update': ['--name', 'Spring'],
+  'synonyms add': ['another'],
+  'synonyms update': ['--add', 'another'],
+}
+/** The same for those whose arguments have to be there. */
+const INSTEAD: Record<string, string[]> = {
+  'media import': ['media', 'import', 'crombolo.config.ts'],
+  'media rollback': ['media', 'rollback', '/notes.txt', 'previous'],
+  'seo set': ['seo', 'set', 'siteName', 'Spring'],
+  'seo unset': ['seo', 'unset', 'siteName'],
+}
+/** Refused here for want of a shop, and of an extension, before any workspace is looked for. */
+const WANTS_MORE = new Set(['commerce match', 'extension settings'])
+
 let here: LocalSite
 const open = async () => {
   const db = await connect({ dialect: 'sqlite', file: here.config.sqliteFile })
@@ -30,7 +54,10 @@ describe('a site with its content locked', () => {
   beforeAll(() => {
     here = localSite('locked-site')
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    expect(cli(here, ['content', 'find']).code).toBe(0)
+    writeFileSync(join(here.dir, 'notes.txt'), 'Notes')
+    const media = ['media', 'import', 'notes.txt', '--workspace', 'Media', '--new']
+    expect(cli(here, media).code).toBe(0)
+    expect(cli(here, ['workspace', 'publish', 'Media', '--yes']).code).toBe(0)
   })
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
@@ -38,12 +65,15 @@ describe('a site with its content locked', () => {
 
   for (const one of asked)
     test(`${nameOf(one)} is refused before it opens a workspace`, async () => {
-      const args = [...least(one), '--workspace', nameOf(one), '--new']
+      const name = nameOf(one)
+      const words = INSTEAD[name] ?? [...least(one), ...(GIVEN[name] ?? [])]
+      const args = [...words, '--workspace', name, '--new']
       const ran = cli(here, args, LOCKED)
-      expect(await open()).not.toContain(nameOf(one))
+      expect(await open()).not.toContain(name)
+      if (WANTS_MORE.has(name)) return
       expect(ran.err).toContain(REASON)
       expect(ran.err).toContain(WHERE)
-      expect(ran.code).toBe(8)
+      expect(ran.code, ran.err).toBe(8)
     }, 30_000)
 
   for (const args of [
@@ -91,6 +121,7 @@ describe('a site with its content locked', () => {
       ['languages', 'list'],
       ['workspace', 'list'],
       ['types', 'sync'],
+      ['seo', 'set', 'indexable', 'false'],
       ['release', 'new', 'Spring'],
       ['maintenance', 'status'],
     ]) {
