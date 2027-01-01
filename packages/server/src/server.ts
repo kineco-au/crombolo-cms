@@ -443,6 +443,7 @@ import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from
 import { MANAGEMENT_WRITES } from './locked-writes.ts'
 import { configureLogging, logger } from './logging.ts'
 import { lostTextResponse } from './lost-text.ts'
+import { mainWrittenOn } from './main-written.ts'
 import { type ContentOutcome, createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
@@ -1038,11 +1039,6 @@ export interface ServerOptions {
   openDatabase?: () => Promise<Db>
   /** Runs the MCP endpoint's `crombolo` calls (story 643); a test gives its own. */
   mcpRunner?: McpRunner
-  /**
-   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
-   * Nothing a site sets gives it.
-   */
-  mainWritten?: () => boolean
   /** Story 699: how it leaves for a supervisor to start it again; a test gives the memory too. */
   memory?: MemoryHooks
 }
@@ -1094,9 +1090,10 @@ export async function createServer(
       }),
     )
   const pageStylesheet = () => tailwind?.current()?.address
+  const mainWritten = mainWrittenOn(config)
   const core = await createCore(config, {
     openDatabase: serverOptions.openDatabase,
-    mainWritten: serverOptions.mainWritten,
+    mainWritten,
     besideSite: serverOptions.besideSite,
     memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
@@ -1404,7 +1401,6 @@ export async function createServer(
     })
   }
   const tellOptions = { email, backOfficeUrl: backOfficeUrl(config) }
-  const mainWritten = () => serverOptions.mainWritten?.() === true
   /** The kinds' gate, for a route writing files of these kinds in Main. */
   const gateFiles = (
     request: Request,

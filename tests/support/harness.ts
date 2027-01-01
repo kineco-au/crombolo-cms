@@ -22,6 +22,7 @@ import {
   type ServerHandle,
   type ServerOptions,
 } from '@crombolo/server'
+import { writeMainDirectly } from '../../packages/server/src/main-written.ts'
 import { isAboutMain, mainWritten } from './about-main.ts'
 import { watchChange, watchServer } from './answers.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
@@ -113,6 +114,8 @@ export interface HarnessOptions {
    * puts what it needs there with `in-main.ts`, and is stopped where it writes to Main itself.
    */
   writesMain?: string
+  /** Whether Main is written directly now, in place of what `writesMain` says. */
+  mainWritten?: () => boolean
   /**
    * Each change asked of Main is made in a workspace of its own and published, whoever asks. For
    * a test that makes what it needs one request at a time; `inMain` publishes once for them all.
@@ -192,10 +195,10 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
     ...siteComponents(options.config),
     ...options.config,
   })
+  writeMainDirectly(config, options.mainWritten ?? mainWritten(options.writesMain))
   const inMemory = config.dialect === 'sqlite' && config.sqliteFile === ':memory:'
   const server = await createServer(config, {
     ...(inMemory ? { openDatabase: migratedSqlite } : {}),
-    mainWritten: mainWritten(options.writesMain),
     ...options.server,
   })
   if (options.writesMain) askedOfMain.set(server, 'written')

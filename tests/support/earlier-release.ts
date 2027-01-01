@@ -13,7 +13,12 @@ export async function leftByAnEarlierRelease<T>(
   h: Harness,
   make: (earlier: Harness) => Promise<T>,
 ): Promise<T> {
-  const server = await secondServer(h.server, { nodeId: 'earlier' }, { mainWritten: () => true })
+  const server = await secondServer(
+    h.server,
+    { nodeId: 'earlier' },
+    {},
+    { mainWritten: () => true },
+  )
   writesDirectly(server)
   try {
     return await make(resumed(server, h.cookie()))
