@@ -143,6 +143,7 @@ import {
 } from './extension-fields.ts'
 import type { ExtensionProcess } from './extension-process.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
+import { FILLING, fillingHands } from './filling-workspaces.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
@@ -284,6 +285,8 @@ export interface CoreHooks {
   onExtensionsChanged?: () => void
   /** A job the site's host carries out moved, on another server (story 824). */
   onExtensionJobs?: () => void
+  /** How many changes this server makes, publishes or undoes with no request open (story 1257). */
+  changesInHand?: () => number
   /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
   memory?: MemoryHooks
 }
@@ -648,6 +651,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       store: config.schemaStore,
       bytes: publicBytesFor(db, config),
     })
+    journal.register(FILLING, fillingHands(db))
     // One that is starting reads the settings its code imports as they are now. Its config it has
     // read already, so the code it puts in place itself waits for the next start.
     const putHere = new WeakSet<object>()
@@ -1969,7 +1973,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     config,
     nodeId: schema.nodeId,
     holding: () => poller.holding,
-    busy: () => diagnostics.busy(),
+    busy: () => diagnostics.busy() || (hooks.changesInHand?.() ?? 0) > 0,
     extensions: () => extensionProcesses,
     dropCaches: () => mediaCache.clear(),
     resumeJobs: () => {

@@ -103,6 +103,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
+| `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
@@ -168,7 +169,7 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | in progress | — |
+| `1320` | An open back office is told of published media and Library items as what they are (0.119.0) | should | S | ready | 1311 |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
@@ -336,7 +337,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
 | `1284` | What is saved to a site's files while an import runs is kept, with `1294` (0.118.0) | must | L | backlog | 1097, 1290, 1295 |
-| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -395,6 +395,9 @@ it.
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
+| `1325` | Taking back a published change is called Revert (0.118.0) | should | M | backlog | 1119 |
+| `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
+| `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
@@ -430,11 +433,10 @@ it.
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | in progress | — |
-| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | backlog | 1098 |
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
+| `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | backlog | 1257 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
-| `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 

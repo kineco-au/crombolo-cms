@@ -10,6 +10,9 @@ import { type Harness, signedInServer } from './harness.ts'
 import type { Cleanup } from './one-language-sites.ts'
 import { expectUndamaged } from './undamaged.ts'
 
+/** How often a server that is to be killed says that it is at a job: one is silent after six. */
+export const JOB_BEAT_SECONDS = 1
+
 export const BEGINS = 'It begins.'
 
 export interface WhatStops {
@@ -17,7 +20,16 @@ export interface WhatStops {
   /** Where it dies; with none, it is killed from outside. */
   point?: StopPoint
   nth: number
-  requests?: Array<{ method: string; path: string; body?: unknown; workspace?: string }>
+  /** `file` is sent as it is, with its hash, as a token's own call. */
+  requests?: Array<{
+    method: string
+    path: string
+    body?: unknown
+    workspace?: string
+    file?: string
+    /** Asked for as the job of this key, and waited for (story 1257). */
+    job?: string
+  }>
   /** Uploaded first, before it says that it begins. */
   upload?: { id: string; name: string; text: string }
   job?: { name: string; payload: unknown }

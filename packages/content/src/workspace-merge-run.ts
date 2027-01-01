@@ -78,6 +78,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   whyNotOutOfBin,
+  workHappened,
 } from '@crombolo/data'
 import {
   accessFindings,
@@ -1050,7 +1051,7 @@ export async function runWorkspaceMerge(
 ): Promise<WorkspaceMergeOutcome> {
   const list = Array.isArray(chosen) ? chosen : [chosen as Workspace]
   const documents = new DocumentRepository(options.db, options.repository)
-  const events: DocumentEvent[] = []
+  const events: Array<{ event: DocumentEvent; kind?: ContentKind }> = []
   let outcome: WorkspaceMergeOutcome | undefined
   const written: Array<{ after(): Promise<void>; atEnd?(): Promise<void> }> = []
   const undo = new MergeUndo(options.rehearse === true)
@@ -1196,8 +1197,9 @@ export async function runWorkspaceMerge(
           else for (const { event } of some) await options.events.record(tx, event, options.actor)
         }
         const later = async (event: DocumentEvent, kind?: ContentKind) => {
-          events.push(event)
-          waiting.push({ event, at: new Date(), ...(kind ? { kind } : {}) })
+          const said = { event, ...(kind ? { kind } : {}) }
+          events.push(said)
+          waiting.push({ ...said, at: new Date() })
         }
         const record = async (event: DocumentEvent, kind?: ContentKind) => {
           await later(event, kind)
@@ -1450,7 +1452,10 @@ export async function runWorkspaceMerge(
             await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
         }
         for (const each of written) await each.atEnd?.()
-        if (!options.rehearse) await reached('publish:all-written')
+        if (!options.rehearse) {
+          await reached('publish:all-written')
+          await workHappened(tx, { change: changeId })
+        }
         outcome = {
           ok: true,
           merged,
@@ -1482,7 +1487,7 @@ export async function runWorkspaceMerge(
   await reached('publish:committed')
   if (outcome?.ok)
     await follow(async () => {
-      for (const event of events) options.events.afterCommit?.(event, options.actor)
+      for (const { event, kind } of events) options.events.afterCommit?.(event, options.actor, kind)
     })
   return outcome as WorkspaceMergeOutcome
 }

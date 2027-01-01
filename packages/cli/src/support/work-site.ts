@@ -8,6 +8,8 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
 import {
+  CHANGE_JOBS,
+  changeJobKind,
   createServer,
   neverStarted,
   principalOf,
@@ -24,6 +26,7 @@ import {
 import { problemOf } from '../remote/client.ts'
 import { acceptHeaders, LOCKED_CODE, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
+import { throughJob } from './change-jobs.ts'
 import { databaseNamed, refuseOneDatabase } from './database-named.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
 import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
@@ -57,6 +60,8 @@ export interface WorkSite {
   stopped?(): Promise<boolean>
   /** For this folder's own site: names the servers that wait for a restart (story 1109). */
   sayToRestart?(io: Io): Promise<unknown>
+  /** On a hosted site: where what a long request is doing is said. */
+  tellsTo?(io: Io): void
   /** What the site offers; this folder's own site offers everything this CLI knows. */
   offers(capability: string): boolean
   close(): Promise<void>
@@ -149,8 +154,20 @@ export const isCutOff = (answer: unknown): boolean =>
     ? GATEWAY_TIMEOUTS.has(answer.status)
     : ['ECONNRESET', 'ConnectionClosed'].includes(String((answer as { code?: string }).code))
 
+/** What a request makes that may take long, by its path with its query. */
+const jobKindOf = (method: string, asked: string) => {
+  const [path = '', query] = asked.split('?')
+  return changeJobKind(method, path, new URLSearchParams(query))
+}
+
+const CUT_OFF = {
+  publish: 'It may still be publishing',
+  stage: 'The change may still be going in',
+  undo: 'It may still be undoing the change',
+}
+
 /**
- * Story 607: staging and publishing go on at the site after the connection closes, so one cut
+ * Story 607: staging, publishing and undoing go on at the site after the connection closes, so one cut
  * off says it may still be running, and how to see, rather than that it failed.
  */
 export async function orCutOff(
@@ -160,15 +177,14 @@ export async function orCutOff(
   flag: string,
   send: () => Promise<Response>,
 ): Promise<Response> {
-  const publishing = method === 'POST' && /^(workspaces|releases)\/(.+\/)?publish$/.test(path)
-  const staging = method === 'PUT' && /^changes(\/from-site)?(\?|$)/.test(path)
-  if (!publishing && !staging) return send()
+  const kind = jobKindOf(method, path)
+  if (!kind) return send()
   const cutOff = () =>
     new CliError(
       'timeout',
-      `The connection to ${where} closed before it answered. ${publishing ? 'It may still be publishing' : 'The change may still be going in'} there.`,
+      `The connection to ${where} closed before it answered. ${CUT_OFF[kind]} there.`,
       {
-        hint: `See whether it finished before trying again: crombolo ${publishing ? (path.startsWith('releases') ? 'release list' : 'changes') : 'workspace list'}${flag}`,
+        hint: `See whether it finished before trying again: crombolo ${kind === 'stage' ? 'workspace list' : path.startsWith('releases') ? 'release list' : 'changes'}${flag}`,
       },
     )
   let answered: Response
@@ -189,27 +205,47 @@ export async function hostedWorkSite(
 ): Promise<WorkSite> {
   const { site, discovery, client, environment } = await connectSite(chosen)
   const env = needEnvironment(flags.env ?? environment, discovery)
+  const offers = (capability: string) => discovery.capabilities?.includes(capability) ?? false
+  const where = whereOf(site.name, env)()
+  let tell = (line: string): void => {
+    process.stderr.write(`${line}\n`)
+  }
   const asked = (
     method: string,
     path: string,
     body?: unknown,
     headers: Record<string, string> = {},
-  ) =>
-    orCutOff(method, path, whereOf(site.name, env)(), sameSite(flags), () =>
+  ) => {
+    const send = (also: Record<string, string> = {}) =>
       client.call(`${discovery.api}/environments/${env}/${path}`, {
         method,
         headers: {
           ...(isBytes(body) ? {} : { 'content-type': 'application/json' }),
           ...headers,
+          ...also,
         },
         ...(body === undefined
           ? {}
           : {
               body: isBytes(body) ? body : JSON.stringify(body),
             }),
-      }),
-    )
-  const offers = (capability: string) => discovery.capabilities?.includes(capability) ?? false
+      })
+    const look = (at: string) => client.call(`${discovery.api}/environments/${env}/${at}`)
+    if (jobKindOf(method, path) && offers(CHANGE_JOBS))
+      return throughJob({
+        begin: send,
+        look: (id) => look(`changes/jobs/${id}`),
+        nameOf: async (key) => {
+          const found = await look(`workspaces/${key}`)
+          return found.ok ? ((await found.json()) as { name: string }).name : key
+        },
+        where,
+        flags: sameSite(flags),
+        tell: (line) => tell(line),
+        timeout: flags.timeout,
+      })
+    return orCutOff(method, path, where, sameSite(flags), send)
+  }
   const call = offers(SAYS_PUBLISH) ? asked : throughNamesBefore(asked, site.name)
   return {
     kind: 'hosted',
@@ -224,6 +260,9 @@ export async function hostedWorkSite(
     call,
     json: async (method, path, body) => jsonOf(await call(method, path, body)),
     offers,
+    tellsTo(io) {
+      tell = (line) => io.progress(line)
+    },
     close: async () => {},
   }
 }

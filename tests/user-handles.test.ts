@@ -137,6 +137,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     expect(await readState(db)).toBe(keptPlacesMigration.to)

@@ -593,6 +593,28 @@ again, by reading alone, so on SQLite another process could change the files bet
   `hosted-groups.ts`, `releases.ts`, `node-operations.ts`, `server.ts`, `import-finish.ts`,
   `adapters/change-recording.ts`, `adapters/workspace-file-port.ts`, `languages.ts` and `older-files.ts`
 
+### Looking on
+
+SQLite has one connection that writes, and a publish waited for as a job lets go of the thread between two of its
+statements with its transaction open (story 1257, `giving-way.ts`). Whatever else is sent to that connection waits
+until the work has ended. A look at a job doesn't go there (`onlyLooking`, `looking.ts`):
+
+- It has a **read-only connection of its own**, opened for it and closed with it. So it sees what is committed and
+  nothing else, and a write tried through it fails.
+- Signing in is part of a look, and is checked against what is committed: a token revoked or a person disabled is
+  refused from the commit on. One revoked inside a transaction that is still open isn't known of yet.
+- The file is in WAL mode: a reader isn't held up by the write, nor the commit by a reader. Each read of a look ends by
+  itself, so it holds back no checkpoint.
+- What its request would write is given to `besideLook`. That is written on the site's connection once the look is
+  answered, waits as any write does, and is written once however many looks ask for it. Closing the database waits for
+  it. It has to be a transaction, as those wait for one that is open. There are two such writes: a command-line token's
+  use, with the audit line of its first; and a job whose server stopped, below.
+- **A job is called failed only once that is written,** as its server may only be slow and could still commit. The look
+  waits a second for it, says `running` where it takes longer, and is told the next time.
+
+In memory there is no second connection, so there a look waits like the rest. On Postgres it is a request like any
+other, on a connection of the pool.
+
 ## Building queries
 
 SQL is built with [Kysely](https://kysely.dev) (story `221`). Kysely compiles;
