@@ -127,4 +127,18 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
         () => deletedFromBin(act),
       )
     })
+
+  test('a Library folder that went from the bin: in the bin again, and out of it', async () => {
+    const answer = await s.ok('POST', '/element/folder', { name: s.fresh('Folder'), parent: null })
+    const folder = decodeURIComponent(answer.headers.get('umb-generated-resource') as string)
+    const inside = await s.make('element', s.fresh('Inside'), folder)
+    await s.ok('PUT', `/element/folder/${folder}/move-to-recycle-bin`, {})
+    // As one binned before 0.118.0, which is in no change.
+    for (const table of ['change_item', 'content_transfer_change', 'content_transfer_run'] as const)
+      await s.db.q.deleteFrom(table).execute()
+    await thereAndBack(
+      async () => [(await at(folder))?.trashed, (await at(inside))?.trashed],
+      () => deletedFromBin(() => daysPass(s)),
+    )
+  })
 })
