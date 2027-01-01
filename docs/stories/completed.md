@@ -1057,6 +1057,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1343` | The command line says why a publish or a revert was refused (0.118.0) | must | S | done | 1325 |
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | done | 1119 |
 | `1340` | Publish alone publishes what others wrote in a workspace (0.118.0) | must | S | done | 1119 |
+| `1354` | What is in the recycle bin doesn't keep a Library folder from being deleted (0.118.0) | must | S | done | 1273 |
 
 ### Epic T — Types and templates
 

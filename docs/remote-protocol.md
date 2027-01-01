@@ -2308,7 +2308,8 @@ names it, administrators included, and no group has it until someone gives it.
   `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Those are for the site
   whose folder, or a folder inside it, the command is run in; another site uses its own
   `.env`. Run in a folder that is in no site, as a deploy script may be, the command uses
-  them for the site it names. A hosted-only command refuses one.
+  them for the site it names. Where it names two site folders there, each one's `.env` wins
+  and the shell's fills in what it doesn't say. A hosted-only command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder
