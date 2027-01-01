@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { join, relative } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import type { CromboloConfig } from '@crombolo/server'
 import { besideBroken, keyedProblems } from '../packages/server/src/definitions-beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -57,7 +58,7 @@ const BROKEN: Record<string, string> = {
   )[fileOf('asked')] as string,
 }
 
-async function site() {
+async function site(more: Partial<CromboloConfig> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'types-broken-'))
   made.push(root)
@@ -70,6 +71,7 @@ async function site() {
       componentsCacheDir: join(root, '.cache', 'components'),
       schemaWritable: true,
       workspaces: true,
+      ...more,
     },
   })
   open.push(h)
@@ -257,7 +259,8 @@ test('what is taken in beside a type that was broken, and what stops it (story 1
 describe(`a type with no file (${dialectUnderTest}, story 1285)`, () => {
   /** `story`, as an earlier release could leave it: used or not, its row and no file. */
   const unfiled = async (used: boolean) => {
-    const s = await site()
+    // In development a file deleted while the site runs takes its type with it.
+    const s = await site({ development: false })
     if (used) {
       const pages = await s.opened('Pages')
       const story = await s.keyOf('story')
