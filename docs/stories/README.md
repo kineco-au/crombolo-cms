@@ -112,7 +112,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | in progress | 444 |
 | `1303` | A member type made on the screen is offered under Create member (0.119.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
