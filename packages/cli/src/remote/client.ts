@@ -7,6 +7,7 @@
 
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
+import { saidOnce } from '@crombolo/core'
 import type { AnswersLost } from '@crombolo/data'
 import {
   freshAccessToken,
@@ -96,7 +97,7 @@ export interface Problem {
 export class RemoteError extends Error {
   constructor(readonly problem: Problem) {
     const { title, detail } = problem
-    super(detail ? (detail.startsWith(title) ? detail : `${title}: ${detail}`) : title)
+    super(saidOnce(title, detail, ': '))
   }
 }
 

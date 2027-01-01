@@ -55,6 +55,7 @@ import {
   problemResponse,
   RemotePermissions,
   reached,
+  saidOnce,
   sameValue,
   type WorkflowKind,
 } from '@crombolo/core'
@@ -789,7 +790,7 @@ export const STAGED_READ_ONLY =
 
 /** Story 1148: why what was done in one step is not edited. */
 export const CHANGE_READ_ONLY =
-  'This change was made in one step, so it can’t be edited as it is. Make it a workspace to go on with it.'
+  'This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.'
 
 /** Why one that is read only as it was made takes no edit. Pure. */
 export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -2883,7 +2884,7 @@ export function createWorkspacesApi(
     const closed = await closedIn(db, principal, one, options.personal?.mayWrite)
     if (closed.length === 0) return undefined
     const { title, detail } = takeRefused(`"${one.name}"`, closed)
-    return json({ message: `${title}. ${detail}`, refusals: closed }, 403)
+    return json({ message: saidOnce(title, detail), refusals: closed }, 403)
   }
 
   /** Story 893: those of these items whose values someone is not given in a workspace. */
