@@ -4,6 +4,7 @@
  * `publishing/unpublish` and `bring-back`), and `GET workspaces/in-main` says which is offered.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -193,18 +194,21 @@ describe(`by someone who may change a page and not publish it (${dialectUnderTes
     }
   })
 
-  test('is refused in Main and in a workspace as before', async () => {
+  test('without `asChange` is refused in Main and in a workspace, each in its own words', async () => {
     const s = await site()
     const { writer } = s.people
     const note = await s.page('note', 'Note')
     const made = await s.ok(await s.call(writer, 'POST', WORKSPACES, { name: 'Sale' }), 201)
     const { key } = (await made.json()) as { key: string }
-    for (const workspace of [undefined, key]) {
+    for (const [workspace, reason] of [
+      [undefined, MAIN_MERGE_ONLY_WORDS],
+      [key, 'You may not do that to this page.'],
+    ] as const) {
       const body = { page: note }
       const answer = await s.call(writer, 'POST', `${API}/publishing/unpublish`, body, workspace)
       expect(await answer.json()).toMatchObject({
         outcome: 'refused',
-        reasons: ['You may not do that to this page.'],
+        reasons: [reason],
       })
     }
     expect((await s.inMain(note)).state).toBe(LIVE)
