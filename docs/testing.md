@@ -1759,6 +1759,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/block-types-in-use.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
+| `tests/blueprint-announced.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/change-transfer.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/change-without-member-types.test.ts` | `1119` | A page type moved and a member type changed in Main, gathered in one change (9 tests) |
 | `tests/change-transfer.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |

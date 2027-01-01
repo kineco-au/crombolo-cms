@@ -165,7 +165,7 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **The back office** (`change-jobs.js`). *Publish* of a workspace, a change and a release, *Publish without approval* and *Undo* wait in the same way. What was begun is remembered in the tab until it ends, by the workspace or the change, so its page finds it again after a reload.
 
-**Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). The approval is committed before the publish begins, so a job that said "Nothing was changed. Try again." of a server stopped in between would be wrong. Both are `1262`, with the mend.
+**A workspace sent with every approval skipped, and the last approval of one,** publish it too. Both approve in one transaction and publish in the next, so they came with `1262`.
 
 **How long the locks are held is worked out, not measured.** A large publish or undo keeps its locks from the beginning of its transaction to the end, for as long as the timings in the criteria below say, and the bound of two minutes stays. The measurement, for 250, 1,000 and 4,000 pages on both databases, runs with the whole suites at the end of the release.
 

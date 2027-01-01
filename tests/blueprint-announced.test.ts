@@ -146,7 +146,7 @@ const NOBODY = { kept: [], webhooks: [], people: [], code: [] }
 
 describe(`a blueprint published (${dialectUnderTest})`, () => {
   test('nobody is told of it as of a page: made, renamed and deleted', async () => {
-    aboutMain('1311')
+    aboutMain('1119')
     const { h, send, ok, body, inWorkspace, told, keyOf } = await site()
     let page = ''
     let blueprint = ''
@@ -196,7 +196,7 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
   })
 
   test('an open back office is told of it as a blueprint, and of a page as a page', async () => {
-    aboutMain('1311')
+    aboutMain('1119')
     const { ok, body, inWorkspace, keyOf } = await site()
     let page = ''
     let blueprint = ''

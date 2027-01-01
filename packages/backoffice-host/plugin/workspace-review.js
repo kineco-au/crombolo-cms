@@ -12,6 +12,8 @@ import { base as backOffice } from './api.js'
 import { TalkController, talkLink, talkStyles } from './comments-count.js'
 import { commentsState } from './comments-state.js'
 import {
+  approvalReturned,
+  approveWorkspace,
   decideWorkspace,
   losingInRequest,
   markWorkspaceItem,
@@ -43,6 +45,7 @@ export class CromboloWorkspaceReview extends LitElement {
     _full: { state: true },
     _said: { state: true },
     _busy: { state: true },
+    _waits: { state: true },
     _hold: { state: true },
     _open: { state: true },
     _diffs: { state: true },
@@ -54,6 +57,7 @@ export class CromboloWorkspaceReview extends LitElement {
   constructor() {
     super()
     this._said = ''
+    this._waits = ''
     this._busy = false
     this._hold = false
     this._open = new Set()
@@ -69,6 +73,8 @@ export class CromboloWorkspaceReview extends LitElement {
     this._open = new Set()
     this._diffs = new Map()
     this._hold = false
+    this._busy = false
+    this._waits = ''
     this.#note = ''
     this.#load()
   }
@@ -79,6 +85,8 @@ export class CromboloWorkspaceReview extends LitElement {
     if (key !== this.#key) return
     if (!answer.ok) this._said = answer.message ?? 'This request could not be read.'
     else this._full = answer
+    const ending = approvalReturned(key, this.#tells(key))
+    if (ending) await this.#decided(key, ending, 'Approved')
   }
 
   /** An item marked in its workflow, or something to accept, in every one the reader decides. */
@@ -105,14 +113,31 @@ export class CromboloWorkspaceReview extends LitElement {
     }
   }
 
-  async #decide(verb, said) {
+  #decide(verb, said) {
+    const key = this.#key
+    const note = this.#note
+    if (verb !== 'approve') return this.#decided(key, decideWorkspace(key, verb, { note }), said)
+    const asked = {
+      note,
+      accept: reviewModel(this._full).agreed,
+      ...(this._hold ? { hold: true } : {}),
+    }
+    return this.#decided(key, approveWorkspace(key, asked, this.#tells(key)), said)
+  }
+
+  /** Says a line of the request it is of, while that is the one shown. */
+  #tells(key) {
+    return (line) => {
+      if (key === this.#key) this._waits = line
+    }
+  }
+
+  async #decided(key, deciding, said) {
     this._busy = true
     this._said = ''
-    const answer = await decideWorkspace(this.#key, verb, {
-      note: this.#note,
-      ...(verb === 'approve' ? { accept: reviewModel(this._full).agreed } : {}),
-      ...(verb === 'approve' && this._hold ? { hold: true } : {}),
-    })
+    const answer = await deciding
+    // Another was opened while this one was published.
+    if (key !== this.#key) return
     this._busy = false
     if (!answer.ok) {
       this._said = answer.message ?? 'That did not work.'
@@ -297,6 +322,7 @@ export class CromboloWorkspaceReview extends LitElement {
           : nothing
       }
       ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
+      ${this._waits ? html`<p class="hint" role="status">${this._waits}</p>` : nothing}
       ${shown.mayApprove || shown.maySendBack ? this.#footer(shown) : nothing}`
   }
 

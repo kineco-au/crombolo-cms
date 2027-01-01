@@ -937,7 +937,8 @@ export const workspacesApi = {
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
   /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
-  send: (key, body, ahead) => call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead) }),
+  send: (key, body, ahead, headers = {}) =>
+    call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead, headers) }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
   /** Story 1138: the groups that may publish it, `{ groups: [{ key, name, chosen }] }`. */
   publishGroups: (key) => call(`/${key}/request-publish`),
