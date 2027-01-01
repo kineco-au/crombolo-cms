@@ -1793,6 +1793,30 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: moved and put first in a workspace, and moved there in Main meanwhile (1141)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: sort Target',
+      'published: move Within',
+      'published: move Target',
+    ],
+  },
+  {
+    name: 'carried: moved and put first in a workspace, moved there in Main meanwhile, and that undone (1141)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: sort Target',
+      'published: move Within',
+      'published: move Target',
+      'one workspace: go live',
+      'published: undo step 5',
+    ],
+  },
+  {
     name: 'carried: binned in a workspace taken while open, then what it is in, and that undone (1298)',
     carried: true,
     trees: ['media'],

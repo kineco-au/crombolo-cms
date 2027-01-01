@@ -68,3 +68,5 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 - The note on two orders (`1027`) already left out what is in the bin.
 
 **Pairs and sequences (`938`):** three kept sequences, and the rules now hold an item both moved to the place Main gave it. *Move* to another workspace is no operation there; it has its own tests. One that waited for `1079`, *two moved into one, one of them in Main too*, no longer shows its fault and is kept as one that passes. No new command: `workspace publish` and `workspace copy --move` do as said.
+
+**Found by a random run before 0.118.0, 2027-01-01** (seed 254964068). Where the workspace also gave the item a place in the order, the publish took it, but its change kept no order, so another site left the item where Main had put it. The change now keeps the order before and after, as for any item put in order. Kept sequences marked `(1141)` have it for pages and media, and its revert.
