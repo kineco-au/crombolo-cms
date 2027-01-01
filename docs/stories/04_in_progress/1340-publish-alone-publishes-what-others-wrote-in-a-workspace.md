@@ -44,13 +44,13 @@ Everything else a workspace holds is asked for as before: opening the page, move
 
 ## Acceptance criteria
 
-- [ ] Somebody with Publish and neither Create nor Update publishes a workspace with a page others edited and one they made, and the same for a Library item, now, at a time and in a release.
-- [ ] A workspace held once approved is published by its approver.
-- [ ] Each refusal in "What is asked" stays, by a test: their own writing, no Publish, a language, who may see a page, media, a deletion, a file, an import or an undo, and no known writer.
-- [ ] The publish plan refuses what the publish refuses, in the same words, and `crombolo workspace publish` and its `--dry-run` the same.
-- [ ] What is asked is a function of what was read, in its own file, with a table of cases.
-- [ ] `docs/permissions.md`, the trial of an upgraded site (`954`) and the release notes say it. No operation is added, so nothing joins the pairs of `938`, which pass.
-- [ ] Tested on SQLite and Postgres.
+- [x] Somebody with Publish and neither Create nor Update publishes a workspace with a page others edited and one they made, and the same for a Library item, now, at a time and in a release.
+- [x] A workspace held once approved is published by its approver.
+- [x] Each refusal in "What is asked" stays, by a test: their own writing, no Publish, a language, who may see a page, media, a deletion, a file, an import or an undo, and no known writer.
+- [x] The publish plan refuses what the publish refuses, in the same words, and `crombolo workspace publish` and its `--dry-run` the same.
+- [x] What is asked is a function of what was read, in its own file, with a table of cases.
+- [x] `docs/permissions.md`, the trial of an upgraded site (`954`) and the release notes say it. No operation is added, so nothing joins the pairs of `938`, which pass.
+- [x] Tested on SQLite and Postgres.
 
 ## Implementation
 
@@ -58,3 +58,4 @@ Everything else a workspace holds is asked for as before: opening the page, move
 - **The groups asked to publish** (`1138`) now include those with Publish alone, as they may publish it.
 - **`mergeRefusals` is shorter:** who may see a page and the languages of it are functions of their own.
 - **No migration, no new command and no new words.**
+- **Tests.** `reviewed-in-a-workspace.test.ts`, with the two tables of cases, `language-permission.test.ts` for a language, `publish-alone.test.ts` for who is asked, and `reviewed-in-a-workspace-cli.test.ts` for `crombolo workspace publish` and its `--dry-run`. The last runs on SQLite only, as every test of the command line does.
