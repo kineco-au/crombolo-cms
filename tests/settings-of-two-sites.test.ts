@@ -125,8 +125,8 @@ describe('whose a variable is', () => {
     // Of the two addresses one goes before the other, so neither of the shell's may stand.
     ['an address', { DATABASE_URL: 'x' }, ['DB', 'FILE', 'KEY']],
     ['the other address', { URL: 'x' }, ['DB', 'FILE', 'KEY']],
-    // Without an address, a site that names a file is on it.
-    ['a file', { FILE: 'x' }, ['KEY']],
+    // With no dialect of its own it is on that file, and the shell's may not turn it from it.
+    ['a file', { FILE: 'x' }, ['URL', 'DATABASE_URL', 'KEY']],
   ] as const)('two are named, and a site’s own says %s', (_name, says, filled) => {
     const full = (name: string) =>
       ({

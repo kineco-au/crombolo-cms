@@ -41,6 +41,24 @@ export const shellFor = (shell: Env, dir: string, ranIn: string | undefined): En
     : Object.fromEntries(Object.entries(shell).filter(([name]) => !ONE_SITES.has(name)))
 
 /**
+ * What the shell gives one of two sites that are named where the command is run in none: only what
+ * the site's own files, `theirs`, don't say. Of a database no half is taken: a shell's address
+ * could go before the site's own, and its `CROMBOLO_DB` could turn a site from the file it names.
+ */
+export function shellFillsIn(shell: Env, theirs: Env): Env {
+  const address = theirs.CROMBOLO_POSTGRES_URL || theirs.DATABASE_URL
+  const file = theirs.CROMBOLO_SQLITE_FILE
+  const said: Env = {
+    CROMBOLO_DB: theirs.CROMBOLO_DB || (address ? undefined : file),
+    CROMBOLO_POSTGRES_URL: address,
+    DATABASE_URL: address,
+    CROMBOLO_SQLITE_FILE: file,
+    CROMBOLO_SECRET_KEY: theirs.CROMBOLO_SECRET_KEY,
+  }
+  return Object.fromEntries(Object.entries(shell).filter(([name]) => !said[name]))
+}
+
+/**
  * What the shell alone gave: `env` without each value that is as this folder's files give it.
  * `named` is what those files give by themselves, `given` what they and the shell give together.
  */
@@ -84,12 +102,18 @@ const environments = new Map<string, Env>()
 const startedIn = real(process.cwd())
 let current = startedIn
 let actsHere = false
+const named = new Set<string>()
 /** Found once another folder is asked for: the shell's own, and what the command started with. */
 let started: { shell: Env; env: Env; ranIn: string | undefined } | undefined
 
 /** For a command that acts on this folder beside another, whether or not a site is here yet. */
 export function thisFolderToo(): void {
   actsHere = true
+}
+
+/** Each site folder a command names, told before any is read: two can't both be meant by the shell. */
+export function siteNamed(dir: string): void {
+  named.add(real(dir))
 }
 
 /** What a folder's files give by themselves. */
@@ -117,14 +141,21 @@ const asStarted = () => {
   return started
 }
 
+/** What the shell gives the site in `dir`, by where the command is run and how many it names. */
+function shellsFor(dir: string): Env {
+  const { shell, ranIn } = asStarted()
+  return ranIn === undefined && named.size > 1
+    ? shellFillsIn(shell, filesGive(dir, shell))
+    : shellFor(shell, dir, ranIn)
+}
+
 /** Makes the environment what it is in the site's folder, until another's is asked for. */
 export function useSettingsOf(site: string): void {
   const dir = real(site)
   if (dir === current) return
   const now: Env = { ...process.env }
-  const { shell, env: first, ranIn } = asStarted()
-  const env =
-    environments.get(dir) ?? environmentFor(readIn(dir, shellFor(shell, dir, ranIn)), first)
+  const { env: first } = asStarted()
+  const env = environments.get(dir) ?? environmentFor(readIn(dir, shellsFor(dir)), first)
   environments.set(current, now)
   for (const name of Object.keys(process.env)) if (env[name] === undefined) delete process.env[name]
   for (const [name, value] of Object.entries(env))
