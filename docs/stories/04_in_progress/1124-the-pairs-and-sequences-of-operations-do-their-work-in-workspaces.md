@@ -83,3 +83,5 @@ A site that an earlier release left with drafts is still tried, in `tests/change
 **Both fixes of `1141`** pass every kept sequence when taken out, as they did before this story for the first of them. They are held by `workspace-same-move.test.ts`: without the first, five of its tests fail; without the second, the two written here, “binned with what they are in, none is put in order there, nor said to be”.
 
 **Four more that no kept sequence notices** when taken out: `1055`, `956` and `957` together, `1048`, and `1279`. Each is held by its own tests, which fail without it: `workspace-brought-back-in-both.test.ts` (3), `undo-one-after-another.test.ts` (5), `change-transfer.test.ts` (8), and `put-back-in-main.test.ts` with `change-deletions-carried.test.ts` (5).
+
+**Run on both databases, 2027-01-01:** the 75 test files that changed or that try operations. 5,377 pass on each.
