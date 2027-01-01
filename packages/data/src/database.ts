@@ -4,7 +4,14 @@ import { Database as BunSqlite } from 'bun:sqlite'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync } from 'node:fs'
 import { doAfter } from './after-commit.ts'
-import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
+import {
+  type AmbientTransaction,
+  ambient,
+  ambientFor,
+  cutOffs,
+  untilCutOff,
+  writingIn,
+} from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { ConnectionQueue } from './connection-queue.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
@@ -18,6 +25,7 @@ import {
 import { asLook, type Look, lookNow } from './looking.ts'
 import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
+import { assertOpen, toLookAt } from './workspace-open.ts'
 
 export interface Db {
   readonly dialect: Dialect
@@ -176,6 +184,14 @@ class SqliteDb implements Db {
     }
   }
 
+  /** Runs what writes to a workspace once that is seen to be open; undefined where nothing is to be seen to. */
+  #looked<T>(sql: string, run: (db: Db) => Promise<T>): Promise<T> | undefined {
+    const tx = this.#inTransaction ? this : ambientFor<Db>(this.#db)
+    const ids = toLookAt(sql, tx)
+    if (ids.length === 0) return undefined
+    return tx ? assertOpen(tx, ids).then(() => run(tx)) : this.transaction(run)
+  }
+
   /** Runs one statement once the connection is this chain's: at once, unless another's is open. */
   async #alone<T>(sql: string, run: () => T): Promise<T> {
     const given = this.#queue.turns.before()
@@ -196,6 +212,8 @@ class SqliteDb implements Db {
   query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     const looking = this.#looking
     if (looking) return looking.query<T>(sql, params)
+    const looked = this.#looked(sql, (db) => db.query<T>(sql, params))
+    if (looked) return looked
     return this.#alone(
       sql,
       () => this.#db.query(this.dialect.render(sql)).all(...(params as never[])) as T[],
@@ -250,6 +268,8 @@ class SqliteDb implements Db {
   exec(sql: string, params: unknown[] = []): Promise<void> {
     const looking = this.#looking
     if (looking) return looking.exec(sql, params)
+    const looked = this.#looked(sql, (db) => db.exec(sql, params))
+    if (looked) return looked
     return this.#alone(sql, () => {
       this.#db.query(this.dialect.render(sql)).run(...(params as never[]))
     })
@@ -258,6 +278,8 @@ class SqliteDb implements Db {
   run(sql: string, params: unknown[] = []): Promise<number> {
     const looking = this.#looking
     if (looking) return looking.run(sql, params)
+    const looked = this.#looked(sql, (db) => db.run(sql, params))
+    if (looked) return looked
     return this.#alone(
       sql,
       () => this.#db.query(this.dialect.render(sql)).run(...(params as never[])).changes,
@@ -465,6 +487,19 @@ class PostgresDb implements Db {
   }
 
   /**
+   * Sees to it that a workspace is open before it is written to, or answers that the statement
+   * needs a transaction to hold it so. Beside a transaction of this chain's it is only looked at,
+   * as it can't wait for what that holds.
+   */
+  async #standsAlone(sql: string): Promise<boolean> {
+    const ids = toLookAt(sql, this)
+    if (ids.length === 0) return false
+    if (!this.#inTransaction && !writingIn(this)) return true
+    await assertOpen(this, ids, this.#inTransaction ? 'key share' : 'none')
+    return false
+  }
+
+  /**
    * Runs `work` on a connection of the pool's own (story 559): one waited for at most
    * `#waitMs`, then answered busy, rather than queued for as long as the pool stays full.
    * Inside a transaction, on the transaction's.
@@ -495,17 +530,20 @@ class PostgresDb implements Db {
   }
 
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-    if (this.#wraps) return this.transaction((tx) => tx.query<T>(sql, params))
+    if (this.#wraps || (await this.#standsAlone(sql)))
+      return this.transaction((tx) => tx.query<T>(sql, params))
     return (await this.#asked(sql, params)) as T[]
   }
 
   async exec(sql: string, params: unknown[] = []): Promise<void> {
-    if (this.#wraps) return this.transaction((tx) => tx.exec(sql, params))
+    if (this.#wraps || (await this.#standsAlone(sql)))
+      return this.transaction((tx) => tx.exec(sql, params))
     await this.#asked(sql, params)
   }
 
   async run(sql: string, params: unknown[] = []): Promise<number> {
-    if (this.#wraps) return this.transaction((tx) => tx.run(sql, params))
+    if (this.#wraps || (await this.#standsAlone(sql)))
+      return this.transaction((tx) => tx.run(sql, params))
     const result = (await this.#asked(sql, params)) as { count?: number }
     return Number(result.count ?? 0)
   }

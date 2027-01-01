@@ -708,6 +708,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
 | `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 | `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
+| `1339` | A restart leaves the running site whole until the new server takes over (0.118.0) | must | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -1037,6 +1038,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1329` | The recycle bin doesn't clear what an open workspace has edited (0.118.0) | must | S | done | 1152 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | done | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | done | — |
+| `1330` | A workspace that has been published takes nothing more (0.118.0) | must | S | done | — |
 
 ### Epic T — Types and templates
 

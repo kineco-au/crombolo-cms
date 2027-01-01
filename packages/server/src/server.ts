@@ -146,6 +146,7 @@ import {
   mainWriter,
   memoryStandings,
   NodeRepository,
+  namingWorkspaces,
   noEdit,
   onlyLooking,
   PublicAccessRepository,
@@ -532,6 +533,7 @@ import { finishPuttingLive, openStaged } from './staged-media.ts'
 import {
   assertMayStage,
   mayNotWriteResponse,
+  publishedResponse,
   restartField,
   StagingUnavailable,
 } from './staging-unavailable.ts'
@@ -1441,7 +1443,7 @@ export async function createServer(
     chain: config.middleware,
     site: core.siteMiddleware,
     workspaceFor: async (key, principal) => {
-      const found = await new WorkspaceRepository(db).byKey(key).catch(() => undefined)
+      const found = await new WorkspaceRepository(db).asked(key).catch(() => undefined)
       if (!found || !mayUse(found, principal))
         return { status: 404, message: 'There is no such workspace.' }
       if (found.state === 'merged') return { status: 409, message: 'This workspace was published.' }
@@ -3268,7 +3270,7 @@ export async function createServer(
         const named = workspaceHeaderOf(request)
         const workspace =
           named && UUID_PATTERN.test(named)
-            ? await new WorkspaceRepository(db).byKey(named)
+            ? await new WorkspaceRepository(db).asked(named)
             : undefined
         return workspace ? workflowApproves(db, workspace, principal, key, act) : false
       },
@@ -3286,6 +3288,7 @@ export async function createServer(
       return (
         answered ??
         inTheWayResponse(error) ??
+        publishedResponse(error) ??
         lostTextResponse(error) ??
         mayNotWriteResponse(error) ??
         membersSourceResponse(error)
@@ -4237,7 +4240,7 @@ export async function createServer(
           withConflictWatch(core.operations.conflicts, db, () =>
             request.method === 'GET' || request.method === 'HEAD'
               ? traced(request)
-              : asEdit(mayWriteNow, () => traced(request)),
+              : namingWorkspaces(() => asEdit(mayWriteNow, () => traced(request))),
           ),
         ),
       )
@@ -4272,6 +4275,7 @@ export async function createServer(
         ).catch((error: unknown) => {
           const inTheWay =
             inTheWayResponse(error) ??
+            publishedResponse(error) ??
             definitionsRefusedResponse(error) ??
             lostTextResponse(error) ??
             mayNotWriteResponse(error)
@@ -8088,7 +8092,7 @@ export async function createServer(
     if (!named) return answer()
     const said = (status: number, message: string) => Response.json({ message }, { status })
     const found = /^[0-9a-f-]{36}$/i.test(named)
-      ? await new WorkspaceRepository(db).byKey(named)
+      ? await new WorkspaceRepository(db).asked(named)
       : undefined
     if (!found || !mayUse(found, principal)) return said(404, 'There is no such workspace.')
     if (found.state === 'merged') return said(409, 'This workspace was published.')
@@ -11391,7 +11395,10 @@ export async function createServer(
         )
       } catch (error) {
         const refused =
-          inTheWayResponse(error) ?? lostTextResponse(error) ?? mayNotWriteResponse(error)
+          inTheWayResponse(error) ??
+          publishedResponse(error) ??
+          lostTextResponse(error) ??
+          mayNotWriteResponse(error)
         if (refused) return refused
         throw error
       }
