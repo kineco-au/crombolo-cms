@@ -70,7 +70,7 @@ The undo put the content back each time, and its answer said nothing of the file
 
 **Shown by,** on SQLite and Postgres but for the commands, which are tried on SQLite:
 
-- `tests/import-undone-unfinished.test.ts`: the undo with the import's folder gone, there, and away and back; a finish at the same moment; each step of its files; the undo of the undo; one undone on 0.117. Without the change 19 of its first 21 cases failed.
+- `tests/import-undone-unfinished.test.ts`: the undo with the import's folder gone, there, and away and back; a finish at the same moment; each step of its files; the undo of the undo; one undone on 0.117. Without the change 21 of the 40 cases there were then, of this and the next file, failed.
 - `tests/import-undone-unfinished-cli.test.ts`: `crombolo site revert` and `crombolo health`, here and on a hosted site.
 - `tests/import-ended-carried.test.ts` and `tests/import-undone-carried.test.ts`: what another site takes, with the import stopped before its files and at every second step of them, its folder there and gone.
 - `tests/operation-sequences.test.ts`, "an import cut short and undone", before and after a file is saved.
