@@ -182,6 +182,7 @@ export default class ExtensionInstall extends BaseCommand {
       })
       if (outcome.provenance) this.say(`  signed   ${describeProvenance(outcome.provenance)}`)
       this.say(`  ${outcome.message}`)
+      if (outcome.content) this.say(`  ${outcome.content.message}`)
       const job = outcome.job && (await followExtensionJob(this, site, outcome.job, flags.timeout))
       if (outcome.restartPending) this.say(`  ${RESTART}${profileArg(remote.site)}\`.`)
       return {

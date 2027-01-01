@@ -83,6 +83,9 @@ const saidName = (syntax: DefinitionSyntax | undefined): string | undefined => {
   return value?.kind === 'string' && value.value.trim() ? value.value : undefined
 }
 
+/** The name a definition's file gives it; undefined where it gives none or doesn't read. */
+export const definitionName = (text: string): string | undefined => saidName(syntaxOf(text))
+
 const saidKind = (syntax: DefinitionSyntax | undefined) => {
   const kind = syntax && KIND_SAID[syntax.helper]
   return kind ? { kind } : {}

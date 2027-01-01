@@ -72,7 +72,7 @@ oldest read. Formats 8 and 9 carried each page's template, which 0.92 was the la
 read, and say so (story 505).
 
 **A package carrying the layout before 0.94** is refused by its paths, not its version
-(story 521): a bundle, change or extension holding any of `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/member-types/`, `schema/forms/` and `schema/workflows/` is refused, each
+(story 521): a bundle, change or extension holding any of `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/forms/` and `schema/workflows/` is refused, each
 folder named, with a message to make it again with 0.94. Those folders' definitions are in
 `components/content-types/`, `components/data-types/`, `components/media-types/`,
 `components/member-types/`, `components/forms/` and `components/workflows/` now. One
@@ -243,7 +243,10 @@ bundle alone carries it** (story 752): its file and each module of `components/`
 which the site that takes it installs as code. The Forms tab offers the site's forms for a site bundle alone: for an extension it says "Forms go in a site
 bundle.", and one picked before the bundle was made an extension is left out of it, its type carried;
 a brought document type goes through the same path as a picked one. Installing
-copies them into `schema/` and syncs them, as any schema file. A site-directory
+copies them into `schema/` and syncs them, as any schema file. **An extension's user
+groups and languages are left out and named** (story 1372, [`extensions.md`](extensions.md),
+"What it can't bring"): the tab may offer a group, and the site that installs the extension
+makes it. A site-directory
 bundle (`crombolo site build`) carries every file under `schema/` anyway.
 
 The npm *identifier* keeps the name npm gives it — the Installed table's column
