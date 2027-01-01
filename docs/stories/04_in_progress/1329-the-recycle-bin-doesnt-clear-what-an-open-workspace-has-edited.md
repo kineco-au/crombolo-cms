@@ -23,6 +23,14 @@ A person who deletes from the recycle bin decides that. Since `1152`, which is n
 
 Otherwise *Delete*, *Empty* and their commands are as they were: what they name of this is `1088`'s.
 
+**Before the mend** (SQLite, 2027-01-01): seven tests of `tests/bin-expires.test.ts` failed. A page, a media folder and a Library item that an open workspace had edited went on their day, and so did a page, a media folder and a Library folder that held one. The eighth failure was the tag, in `tests/recycle-bin-list-model.test.ts`.
+
+## How it was built
+
+- `worksOn` (`packages/data/src/repositories/workspaces.ts`) is one query: whether an open workspace has a copy of the item, or of anything below it, or moves one without deleting it there too. The list asks the same, so it says what the clearing does.
+- An item that an open change restores is tagged *Being restored* only, as before.
+- The sequences of `938` know what stays (`keptByWork`, `tests/support/operation-days.ts`), worked out apart from `worksOn`. While something stays on the first site, the second site's days don't pass: it has no such workspace.
+
 ## Acceptance criteria
 
 - [ ] A page, a media item and a Library item that an open workspace has edited stay in the recycle bin past their days, with the edits, and so does a page, a media folder or a Library folder that holds one. (`tests/bin-expires.test.ts`)
