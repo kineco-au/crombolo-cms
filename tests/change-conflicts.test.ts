@@ -155,8 +155,7 @@ describe(`conflicts of a change with no workspace (${dialectUnderTest}, story 13
     await s.send(key)
     await mainChanges(s, note, 'Note of Main again')
     expect(await refused()).toEqual([409, 'Waiting for approval. Withdraw it to resolve this.'])
-    await s.share(key, s.people.other)
-    expect(await said(await settle(s, s.people.other, key, note, 'mine'))).toEqual([
+    expect(await said(await settle(s, s.admin, key, note, 'mine'))).toEqual([
       409,
       'Waiting for approval.',
     ])
