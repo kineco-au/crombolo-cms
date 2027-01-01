@@ -1103,6 +1103,10 @@ export async function createServer(
       drafts = undefined
       workspaceDrafts.clear()
       live?.changed('content')
+      // As an instruction may be heard before the search settings are kept anywhere.
+      try {
+        seo.changed()
+      } catch {}
     },
     onViewsSwap: () => {
       live?.changed('views')
