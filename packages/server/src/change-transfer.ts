@@ -2137,9 +2137,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const binnedAt = await new TransferRunRepository(db).binnedAt(
       rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
     )
+    const reverts =
+      change.revertsId !== null ||
+      (await new ChangeSourceRepository(db).undos([change])).get(change.id)?.undoes !== undefined
     const inBin = await binnedAfter(
       change,
-      rows.flatMap((row) => (row.action === 'update' ? [row.nodeKey] : [])),
+      rows.flatMap((row) =>
+        row.action === 'update' || (row.action === 'create' && reverts) ? [row.nodeKey] : [],
+      ),
     )
     for (const row of rows) {
       if (!isPageKind(row.kind)) continue
@@ -4176,7 +4181,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
-    const comesOut = page.restored === true || page.action === 'create' || !page.binned
+    const comesOut = page.restored === true || !page.binned
     let takenOut = false
     if (comesOut)
       for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
@@ -4641,6 +4646,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (seq(now, both) === seq(wanted, both)) return
     const ordered = both.filter((k) => placed.has(k))
     if (
+      // Nobody puts the Library in order: where it stands otherwise, its items came in another.
+      kind !== 'element' &&
       !options.locked?.() &&
       seq(now, ordered) !== seq(order.before.map(normaliseUuid), ordered)
     ) {

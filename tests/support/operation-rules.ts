@@ -239,8 +239,9 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
         state.set(item.key, { ...item, at: placed(sortOrder, nodeId) ?? item.at })
     } else if (kind === 'move') {
       const parent = keys.get(targetParentId ?? -1) ?? null
+      // Where it went is deleted in Main since, or in its bin: it stands where Main has it (story 1247).
+      if (parent === null && (targetParentId ?? -1) > 0) continue
       const binned = parent !== null && state.get(parent)?.binned === true
-      // Where it went is in Main's bin since: it stands where Main has it (story 1247).
       if (binned && !chain(state, parent).some((each) => binsItself.has(each.key))) continue
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
       // Where Main has it there already, it keeps the place Main gave it (story 1141).

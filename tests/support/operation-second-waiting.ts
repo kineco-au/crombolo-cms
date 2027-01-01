@@ -205,7 +205,7 @@ export const CARRIED: readonly Carried[] = [
   {
     // An empty Library folder gone for good there isn't made again as its deletion is undone; the answer names it.
     story: 1078,
-    fault: /^carried: (Before|After|Within|Spare) is not there$/,
+    fault: /^carried: (Above|Before|Item|Below|After|Target|Within|Spare|Theirs) is not there$/,
     at: /^(undo|ask to undo|publish the undo of)$/,
     after: [/^library .*: (bin|delete)/, /^library published: the days pass$/],
     kept: [
@@ -213,6 +213,57 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: a Library folder binned, gone after its days, and that undone',
         trees: ['library'],
         steps: ['published: bin Above', 'published: the days pass', 'published: undo step 1'],
+      },
+      {
+        name: 'carried: a Library folder with a folder in it binned, gone after its days, and that undone',
+        trees: ['library'],
+        once: true,
+        steps: ['published: bin Target', 'published: the days pass', 'published: undo step 1'],
+      },
+      {
+        name: 'carried: a Library folder emptied first, binned with what it is in, gone after its days, and that undone',
+        trees: ['library'],
+        steps: [
+          'published: delete Deep',
+          'published: bin Item',
+          'published: the days pass',
+          'published: undo step 2',
+        ],
+      },
+    ],
+  },
+  {
+    // A Library folder an import makes stays in the bin there, and the answer names it.
+    story: 1078,
+    fault:
+      /^carried: Imported: (in is “the top”, not “<.*>”|bin is “in the bin”, not “out of the bin”)$/,
+    after: [
+      /^library in a workspace: import/,
+      /^library published: import/,
+      /^library published: delete/,
+    ],
+    kept: [
+      {
+        name: 'carried: a Library folder imported twice, one undone and deleted for good',
+        trees: ['library'],
+        ahead: true,
+        steps: [
+          'another: import Spare',
+          'published: import Spare',
+          'published: undo step 2',
+          'published: delete what step 2 made',
+        ],
+      },
+      {
+        name: 'carried: a Library folder imported twice, binned and deleted for good',
+        trees: ['library'],
+        once: true,
+        steps: [
+          'another: import Target',
+          'published: import Target',
+          'published: bin what step 2 made',
+          'published: delete what step 2 made',
+        ],
       },
     ],
   },

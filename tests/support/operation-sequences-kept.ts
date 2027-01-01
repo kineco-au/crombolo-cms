@@ -1793,6 +1793,29 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'put up until a time, deleted for good before then, and that undone (1117)',
+    trees: ['pages'],
+    until: true,
+    steps: [
+      'one workspace: import Item',
+      'one workspace: go live',
+      'published: delete Item',
+      'published: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: deleted for good from the bin by a workspace, and that undone (1018)',
+    trees: ['library', 'pages', 'media'],
+    carried: true,
+    steps: [
+      'published: make Item',
+      'one workspace: delete what step 1 made',
+      'published: bin what step 1 made',
+      'one workspace: go live',
+      'published: undo step 4',
+    ],
+  },
+  {
     name: 'a folder deleted from before a file, another come there while its undo waits, and that published (1302)',
     trees: ['media'],
     steps: [
@@ -1949,6 +1972,76 @@ export const KEPT: readonly Kept[] = [
       'published: bin Members',
       'published: restoreTo Members',
       'published: undo step 3',
+    ],
+  },
+  {
+    name: 'moved into what Main then deletes for good, and put in order where Main has it (1247)',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Item',
+      'one workspace: move Item',
+      'published: delete Spare',
+      'one workspace: sort Item',
+    ],
+  },
+  {
+    name: 'carried: deleted for good from the bin beside another change, and that undone (1018)',
+    trees: ['mixed'],
+    carried: true,
+    steps: [
+      'one workspace: delete Section',
+      'published: bin Section',
+      'one workspace: rename Photo',
+      'one workspace: go live',
+      'published: undo step 4',
+    ],
+  },
+  {
+    name: 'carried: a Library item deleted, another made beside it, and the deletion undone (1059)',
+    trees: ['library'],
+    carried: true,
+    steps: ['published: delete Down', 'published: make Item', 'published: undo step 1'],
+  },
+  {
+    name: 'carried: moved and published as it is, beside a copy made there since (739)',
+    trees: ['pages'],
+    carried: true,
+    steps: [
+      'another: move Item',
+      'another: publish Item',
+      'one workspace: copy Item',
+      'one workspace: go live',
+    ],
+  },
+  {
+    name: 'copied with what is for members in Main below it (1010)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: import Below',
+      'published: import Members',
+      'one workspace: copy Below',
+    ],
+  },
+  {
+    name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
+    trees: ['media', 'pages'],
+    steps: [
+      'another: move Item',
+      'one workspace: move Item',
+      'one workspace: sort Item',
+      'one workspace: undo Item',
+      'one workspace: bin Target',
+    ],
+  },
+  {
+    name: 'put in order beside one made there, one binned in Main, and the order undone (1159)',
+    trees: ['pages'],
+    once: true,
+    steps: [
+      'one workspace: import Item',
+      'published: bin Never',
+      'one workspace: sort Below',
+      'one workspace: undo Below',
     ],
   },
   {

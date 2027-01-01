@@ -7,6 +7,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { rowLock } from '../query.ts'
+import { inChunks } from '../read-ahead.ts'
 
 export interface WorkspaceUntil {
   at: Date
@@ -213,6 +214,55 @@ export class WorkspaceUntilRepository {
       .set({ until_of: first.key, until_pages: JSON.stringify({ pages: second.pages }) })
       .where('id', '=', second.id)
       .execute()
+  }
+
+  /**
+   * What open changes are to take down that was deleted for good and is live in Main again under its
+   * key: deleting it took it out of the change too.
+   */
+  async madeAgain(only?: number): Promise<Array<{ id: number; pages: PutUp[] }>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace as w')
+      .select(['w.id', 'w.until_of', 'w.until_pages'])
+      .where('w.state', '=', 'open')
+      .where('w.change_only', '=', this.#db.dialect.boolValue(true) as boolean)
+      .where('w.until_of', 'is not', null)
+      .$if(only !== undefined, (q) => q.where('w.id', '=', only as number))
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('workspace_pending as p')
+            .select('p.id')
+            .whereRef('p.workspace_id', '=', 'w.id')
+            .where('p.kind', '=', 'gone'),
+        ),
+      )
+      .orderBy('w.id')
+      .execute()
+    const out: Array<{ id: number; pages: PutUp[] }> = []
+    for (const row of rows) {
+      const id = Number(row.id)
+      const listed = takesDownOf(row)?.pages ?? []
+      const back = new Set<string>()
+      for (const keys of inChunks(listed.map(({ key }) => normaliseUuid(key))))
+        for (const { unique_id } of await this.#db.q
+          .selectFrom('node as n')
+          .innerJoin('document as d', 'd.node_id', 'n.id')
+          .leftJoin('workspace_document as wd', (join) =>
+            join.onRef('wd.node_id', '=', 'n.id').on('wd.workspace_id', '=', id),
+          )
+          .select('n.unique_id')
+          .where('n.unique_id', 'in', keys)
+          .where('n.workspace_id', 'is', null)
+          .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
+          .where('wd.node_id', 'is', null)
+          .where('d.published', '=', this.#db.dialect.boolValue(true) as boolean)
+          .execute())
+          back.add(normaliseUuid(String(unique_id)))
+      const pages = listed.filter(({ key }) => back.has(normaliseUuid(key)))
+      if (pages.length > 0) out.push({ id, pages })
+    }
+    return out
   }
 
   /** Says the second change of `first` is made: `second`, which takes down `pages`. */

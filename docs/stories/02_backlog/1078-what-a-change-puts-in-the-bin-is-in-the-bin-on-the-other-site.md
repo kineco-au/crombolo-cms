@@ -34,6 +34,12 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - Seed 995635344: put in order in a workspace, what it is in binned in Main, and moved in the workspace.
 - Seed 995637027: one page written in two workspaces, one of which bins the page above it.
 
+**Found 2027-01-02** by the release check of 0.118.0, each kept under this story's number but for the one mended:
+
+- **Mended:** what a workspace deleted for good out of the bin, and a revert put back there, came out of the bin on the other site (seed 508791608). A `create` row of a revert says `binned`, and staging leaves the item in the bin. Pages, media and Library items.
+- A Library folder in a folder, both with nothing in them, gone after their days: neither is made again there as the deletion is reverted (seed 282608793). So is one emptied first, then binned with what it is in (seed 611024138).
+- A Library folder that an import makes, in the bin there, stays there and is named (seeds 282609020 and 612020761), as `1293` has it. An item that the change makes comes out.
+
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Plan

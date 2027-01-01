@@ -395,10 +395,21 @@ export function backAmong(
     ...(hasRoom ? [[...numbered(ahead, 0), back, ...numbered(behind, node.sortOrder + 1)]] : []),
     numbered([...ahead, { ...back, as: 'ordered' }, ...behind], 0),
   ]
-  return (
+  return madeAfter(
     ways.find((way) => oncePublished(way).every((item, n) => item.node === order[n]?.node)) ??
-    numbered(order, 0, true)
+      numbered(order, 0, true),
   )
+}
+
+/** What goes last has a number past those before it, so the workspace lists it where its publish puts it. Pure. */
+function madeAfter(order: readonly Placed[]): Placed[] {
+  const goes = goesLast(order)
+  let last = -1
+  return order.map((item) => {
+    const at = goes(item) ? Math.max(item.at, last + 1) : item.at
+    last = Math.max(last, at)
+    return at === item.at ? item : { ...item, at }
+  })
 }
 
 /**

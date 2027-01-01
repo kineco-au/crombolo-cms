@@ -1984,10 +1984,14 @@ async function apply(
     )
     return undefined
   }
+  /** Whether the plan writes nothing of a page: one only moved, or published as it is. */
+  const asItIs = ({ page, take, publish, unpublish }: MergePlan['pages'][number]) =>
+    !page.made && !publish && !unpublish && take.every((f) => f.field === '@access')
   /** A moved page's name where it goes, live with it where the page is and may be. */
   const nameWhere = async (key: string) => {
     const names = given.names.get(normaliseUuid(key))
-    if (!names || plan.pages.some((p) => normaliseUuid(p.page.key) === normaliseUuid(key))) return
+    const own = plan.pages.find((p) => normaliseUuid(p.page.key) === normaliseUuid(key))
+    if (!names || (own && !asItIs(own))) return
     await sharedAll.rename(key, names, {
       userId: options.userId,
       publishName: (await options.publishRefusal?.(key, 'publish')) === undefined,
@@ -2155,8 +2159,9 @@ async function apply(
       // Each kind through its own repository: pages, media, Library items (story 390).
       const shared = writer.ofKind(page.kind)
       const before = page.made ? undefined : await start.ofKind(page.kind).eventMarkers(page.key)
-      const names = given.names.get(normaliseUuid(page.key))
-      const called = names?.[0]?.name ?? pagePlan.name
+      const own = given.names.get(normaliseUuid(page.key))
+      const names = asItIs(pagePlan) ? undefined : own
+      const called = own?.[0]?.name ?? pagePlan.name
       const say = (did: PageOutcome['did'], cultures: string[] | null) => {
         if (page.kind !== 'document') return
         for (const culture of cultures ?? [null])
@@ -2624,7 +2629,7 @@ async function apply(
   )
   for (const { kind, parentKey, at } of ordered.values()) {
     if (!isOrdered(kind)) continue
-    const items = await sharedAll.ofKind(kind).everyChild(parentKey)
+    const items = await sharedAll.ofKind(kind).everyChild(parentKey, { inBin: true })
     const given = new Map(
       items.flatMap(({ key, sortOrder }) => {
         const own = normaliseUuid(key)
