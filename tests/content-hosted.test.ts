@@ -71,7 +71,12 @@ async function twice(config: Record<string, unknown> = {}, files: Record<string,
   await menus(hosted.db)
   await withSiteDb(here, menus)
 
-  const [there, own] = [plain([hosted.dir, hosted.root]), plain([here.dir])]
+  const [told, own] = [plain([hosted.dir, hosted.root]), plain([here.dir])]
+  // A hosted site's publish is waited for as a job, which says how far it is (story 1257).
+  const there = (ran: Ran) => {
+    const { err, ...rest } = told(ran)
+    return { ...rest, err: err.replace(/^ {2}(publishing|finishing)…\n/gm, '') }
+  }
   const ran = new Set<string>()
   const alike = async (commands: string[][]) => {
     for (const args of commands) {
