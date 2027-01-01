@@ -1,0 +1,164 @@
+/** Story 1311: what a site tells others as a blueprint is published, set beside a page. */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  ContentEventRepository,
+  ContentNotificationRepository,
+  ContentTypeRepository,
+  WebhookDeliveryRepository,
+} from '@crombolo/data'
+import { dialectUnderTest } from './support/db.ts'
+import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { WORKSPACES } from './support/workspace-site.ts'
+
+setDefaultTimeout(60_000)
+
+const open: Harness[] = []
+const dirs: string[] = []
+afterEach(async () => {
+  while (open.length > 0)
+    await open
+      .pop()
+      ?.db.close()
+      .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+})
+
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true, properties: {} })
+`
+
+/** A site with a webhook for what happens to pages, and a person told of them. */
+async function site() {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'blueprint-announced-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+  })
+  const h = await signedInServer({
+    config: {
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      mediaDir: join(root, 'media'),
+      workspaces: true,
+      secretKey: 'k'.repeat(40),
+      applicationUrl: 'https://site.example',
+      email: {
+        description: 'test',
+        provider: 'custom',
+        send: async () => ({ ok: true, id: 'x' }),
+      },
+    },
+  })
+  open.push(h)
+  const db = h.server.db
+  const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const send = (method: string, path: string, body: unknown, workspace?: string) =>
+    h.call(path, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+  const ok = async (...asked: Parameters<typeof send>) => {
+    const answer = await send(...asked)
+    expect(answer.status, `${asked[1]}: ${await answer.clone().text()}`).toBeLessThan(300)
+    return answer
+  }
+  await ok('POST', `${V1}/webhook`, {
+    enabled: true,
+    contentTypeKeys: [],
+    headers: {},
+    events: ['Crombolo.ContentSaved', 'Crombolo.ContentPublish', 'Crombolo.ContentDelete'],
+    url: 'http://127.0.0.1:9/hook',
+  })
+  const body = (name: string, values: Record<string, unknown> = {}) => ({
+    documentType: { id: type },
+    parent: null,
+    values: [],
+    variants: [{ culture: null, segment: null, name }],
+    ...values,
+  })
+  const inWorkspace = async (
+    name: string,
+    work: (workspace: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) => {
+    const { key } = (await (await ok('POST', WORKSPACES, { name })).json()) as { key: string }
+    await work(key)
+    await ok('POST', `${WORKSPACES}/${key}/publish`, { accept })
+  }
+  /** What was sent of one item: the events kept for it, and what was queued from them. */
+  const told = async (key: string) => {
+    await h.server.jobs.runEvents()
+    return {
+      kept: (await new ContentEventRepository(db).all())
+        .filter((event) => event.entityKey === key)
+        .map((event) => [event.kind, event.entityType]),
+      webhooks: (await new WebhookDeliveryRepository(db).all())
+        .filter((delivery) => JSON.stringify(delivery).includes(key))
+        .map((delivery) => delivery.eventAlias),
+      people: (await new ContentNotificationRepository(db).all())
+        .filter((row) => row.nodeKey === key)
+        .map((row) => row.actionId),
+    }
+  }
+  const keyOf = (answer: Response) => answer.headers.get('umb-generated-resource') as string
+  return { h, send, ok, body, inWorkspace, told, keyOf }
+}
+const NOBODY = { kept: [], webhooks: [], people: [] }
+
+describe(`a blueprint published (${dialectUnderTest})`, () => {
+  test('nobody is told of it as of a page: made, renamed and deleted', async () => {
+    const { h, send, ok, body, inWorkspace, told, keyOf } = await site()
+    let page = ''
+    let blueprint = ''
+    await inWorkspace('Spring', async (where) => {
+      page = keyOf(await ok('POST', `${V1}/document`, body('Home'), where))
+      blueprint = keyOf(await ok('POST', `${V1}/document-blueprint`, body('Landing'), where))
+    })
+    expect((await told(page)).webhooks).toContain('Crombolo.ContentPublish')
+    const made = await told(blueprint)
+
+    const editor = await signInAsGroup(h, 'editor')
+    open.push(editor)
+    const asks = async (key: string) =>
+      (
+        await editor.put(`${V1}/document/${key}/notifications`, {
+          subscribedActionIds: ['Umb.Document.Update', 'Umb.Document.Publish'],
+        })
+      ).status
+    expect(await asks(page)).toBe(200)
+    const asked = await asks(blueprint)
+    await inWorkspace('Summer', async (where) => {
+      await ok('PUT', `${V1}/document/${page}`, body('House'), where)
+      await ok('PUT', `${V1}/document-blueprint/${blueprint}`, body('Landing page'), where)
+    })
+    expect((await told(page)).people).not.toEqual([])
+    const renamed = await told(blueprint)
+    await inWorkspace(
+      'Autumn',
+      (where) => ok('DELETE', `${V1}/document-blueprint/${blueprint}`, undefined, where),
+      ['page-deleted'],
+    )
+    const gone = await told(blueprint)
+    const main = await send('POST', `${V1}/document-blueprint`, body('Straight in'))
+    const straight = main.ok ? await told(keyOf(main)) : main.status
+    expect({ made, asked, renamed, gone, straight }).toEqual({
+      made: NOBODY,
+      asked: 404,
+      renamed: NOBODY,
+      gone: NOBODY,
+      straight: main.ok ? NOBODY : 409,
+    })
+  })
+})
