@@ -306,7 +306,8 @@ page, or restoring one whose own is in the bin, is a 409 whose `detail` names th
 From 0.118.0 on they answer what 0.117.1 did, for pages, media, Library items and Library folders, with these differences
 (story `1155`, `tests/bin-contract.test.ts`):
 
-- A restore is a change of its own, and its answer is `{ "change": { "id", "key", "name" } }` where it was empty.
+- A restore is a change of its own, and its answer is `{ "change": { "id", "key", "name" } }` where it was empty. The status is
+  200 as before. A large media branch is restored by a job, and that answer is still empty.
 - `{ "target": null }` puts a page or media item back where it was, or at the top level where that is gone, as before. `{ "top": true }` beside
   it is the top level. With no `target` and the place gone, the restore is refused, where it went to the top level.
 - Restoring or deleting one item that was deleted with what it was in is a 409, and so is changing anything in the bin (story `1150`).
