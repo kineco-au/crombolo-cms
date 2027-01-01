@@ -92,6 +92,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
 
+- **A workspace is approved by who the workflow names as it is sent (1306).** Where a workflow was added or changed in the same moment as a workspace was sent, the workspace went to the workflows as they were before: the group named before could approve it and the new one was never asked, and one whose sender skipped the only other workflow was published at once. What covers it is now worked out again.
+  **Affected:** sites with workflows, from 0.106.0 to 0.117.1 by the code. Low: a workflow had to be changed in the same moment as a send. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* nothing to do.
+
 ### Member types, workflows and languages
 
 - **A switch pressed twice quickly ends as you pressed it last (1300).** In *Settings → Workflows*, a workflow turned off and pressed again before the site had answered stayed off, since 0.106.0. Meanwhile the switch looked off, and a screen reader was told that it was on. In *Components → Middleware* the second press was ignored, since 0.110.0. The last press now counts, and the switch says one thing. The switch that lets an import go on without its missing media files also goes back now if the site refuses it. No migration.
@@ -102,9 +107,9 @@ point at `docs/stories/`.
   No migration. An older site can't be changed with `--profile`, and the command says so.
 
   *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
-- **A workspace sent for approval as somebody changes the workflows goes to the ones there are (1306).** Where a workflow was added, changed or removed in Settings in the moment a workspace was sent, the workspace waited on the workflows as they were before, and on one that was removed it waited under nothing. Who is asked is now worked out again, and the answer says who. No migration and no new command. `docs/workflows.md`.
+- **A workspace sent for approval as somebody removes a workflow, or turns it off, doesn't wait under it (1306).** In the moment of a send, the workspace could be left waiting under a workflow that was gone or off; whoever sent it could withdraw it. It now goes to the workflows there are. Turning workflows off is refused, naming the workspace, where one was sent since you decided the others. No migration and no new command. `docs/workflows.md`.
 
-  *Upgrading:* a workspace that waits under a workflow you removed can be withdrawn by whoever sent it, and sent again or published.
+  *Upgrading:* a workspace that waits under a workflow you removed or turned off can be withdrawn by whoever sent it.
 
 ### Changes and workspaces
 

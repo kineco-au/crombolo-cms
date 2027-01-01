@@ -235,6 +235,9 @@ off at once.
   turned off.*), with its blockers. Then each is decided, the switch turns or the file is
   written, and the audit log says so (*Workflows turned off*, *Workflow turned off*, *… turned
   on*).
+- **One sent meanwhile** (story 1306) is asked for too: in the transaction that turns them off, with the
+  workflows held, anything that waits since is refused as an unnamed one is, and nothing is turned off. What
+  was decided stays decided. Removing the files withdraws it instead.
 - **On again,** kept workflows apply from then on; nothing decided is revived. A workspace sent
   back is listed again the next time its workflow is turned off.
 - **Routes:** `<backoffice>/crombolo/api/approvals/switch` and `…/switch/{workflow}` (GET: the

@@ -7,14 +7,18 @@
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { Principal } from '@crombolo/api-management/domain'
+import { reached } from '@crombolo/core'
 import {
+  ApprovalRepository,
   type Db,
+  holdWorkflows,
   readAllWorkflows,
   readWorkflowsSwitch,
   setWorkflowsToggle,
   type WorkflowSyncReport,
   type WorkflowsSwitch,
   WorkspaceRepository,
+  WorkspaceRequestRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory, setupPlacesOf, setupText } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
@@ -110,8 +114,27 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
     return principal
   }
 
+  /**
+   * Story 1306: refuses turning off while something waits on it that was sent since each was
+   * decided. A send waits for this transaction, and then finds the workflows off.
+   */
+  async function refuseSentSince(tx: Db, alias?: string): Promise<void> {
+    await holdWorkflows(tx, 'update')
+    const [parts, workspaces] = [new ApprovalRepository(tx), new WorkspaceRepository(tx)]
+    const names: string[] = []
+    for (const request of await new WorkspaceRequestRepository(tx).waiting()) {
+      const workspace = await workspaces.byId(request.workspaceId)
+      if (workspace?.state !== 'open') continue
+      const waits = (await parts.ofWorkspaceRequest(request.id)).some(
+        (p) => p.state === 'waiting' && (alias === undefined || p.workflow.alias === alias),
+      )
+      if (waits) names.push(workspace.name)
+    }
+    if (names.length > 0) throw new ApprovalRefused(SWITCH_WORDS.undecided(names), 409)
+  }
+
   /** A workflow's file written again with `enabled` as asked. */
-  const writeEnabled = (alias: string, enabled: boolean) =>
+  const writeEnabled = (alias: string, enabled: boolean, kept?: (tx: Db) => Promise<unknown>) =>
     options.change((copy) => {
       const set = loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir })
       const workflow = (set.set.workflows ?? []).find((w) => w.alias === alias)
@@ -128,7 +151,7 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
         setupPlacesOf(set),
       )
       writeFileSync(file, text, 'utf8')
-    })
+    }, kept)
 
   /** Workflows turned off with every workflow's file removed, and the store synced to none. */
   const removeAll = () =>
@@ -231,8 +254,13 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
       }
       const listed = now.on ? await waiting(principal) : []
       const done = await decideEach(principal, listed, asked, undefined, SWITCH_WORDS.reasonAll)
+      await reached('workflows:decided')
       if (asked.configuration === 'remove') await removeAll()
-      else await setWorkflowsToggle(db, false)
+      else
+        await db.transaction(async (tx) => {
+          if (now.on) await refuseSentSince(tx)
+          await setWorkflowsToggle(tx, false)
+        })
       await audit(
         principal,
         'Workflows turned off',
@@ -272,7 +300,8 @@ export function createWorkflowsSwitch(options: WorkflowsSwitchOptions) {
         [workflow.alias],
         SWITCH_WORDS.reasonOne(workflow.name),
       )
-      await writeEnabled(workflow.alias, false)
+      await reached('workflows:decided')
+      await writeEnabled(workflow.alias, false, (tx) => refuseSentSince(tx, workflow.alias))
       await audit(principal, 'Workflow turned off', `Turned off "${workflow.name}"`)
       return done
     },

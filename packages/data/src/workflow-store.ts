@@ -52,18 +52,23 @@ export async function readWorkflows(db: Db): Promise<StoredWorkflow[]> {
   return (await readAllWorkflows(db)).filter((s) => s.workflow.enabled !== false)
 }
 
-/**
- * The same, held in this transaction, so that whoever changes the workflows or turns them off
- * waits for it to end (story 1306).
- */
-export async function readWorkflowsHeld(tx: Db): Promise<StoredWorkflow[]> {
+/** Holds the workflows and their switch in this transaction: `update` to change them, or `share`. */
+export async function holdWorkflows(tx: Db, mode: 'share' | 'update'): Promise<void> {
   await tx.q
     .selectFrom('key_value')
     .select('key')
     .where('key', 'in', [WORKFLOWS_KEY, WORKFLOWS_SWITCH_KEY])
     .orderBy('key')
-    .$call(rowLock(tx, 'share'))
+    .$call(rowLock(tx, mode))
     .execute()
+}
+
+/**
+ * The same, held in this transaction, so that whoever changes the workflows or turns them off
+ * waits for it to end (story 1306).
+ */
+export async function readWorkflowsHeld(tx: Db): Promise<StoredWorkflow[]> {
+  await holdWorkflows(tx, 'share')
   return readWorkflows(tx)
 }
 
