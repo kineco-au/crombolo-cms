@@ -127,7 +127,8 @@ import {
   WORKSPACE_LANGUAGES,
   writeLanguagesFile,
 } from './adapters/workspace-languages.ts'
-import { checkComponents } from './components.ts'
+import { brokenBefore, brokenBeforeWords } from './broken-before.ts'
+import { type ComponentCheckReport, checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
   applyDatabaseFile,
@@ -255,6 +256,8 @@ export interface FileMergePlan {
   conflicts: FileConflict[]
   /** What the merged components would break (story 377), each saying where. */
   problems: string[]
+  /** What was broken before it, in files it doesn't write: said, and stops nothing (story 1283). */
+  brokenBefore: string[]
   /** Story 769: the addresses the merge adds, takes away or changes. */
   routes: RouteChange[]
   /** Story 771: the middleware it adds, takes away or changes, with what stays off. */
@@ -477,6 +480,7 @@ export function createWorkspaceSchema(
 ) {
   const publicBytes = publicBytesFor(db, config)
   const areas = fileAreasOf(config)
+  const componentsArea = areas.find((a) => a.prefix === 'components/') as FileArea
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
   const shown = (key: string) =>
@@ -794,20 +798,14 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * What Main's components would be with the merge's laid over them: compiled
-   * and imported, as a render does, so a component that no longer works with
-   * Main's is found before anything is written (story 377). Story 769: and what of the site's
-   * routes would change; and its middleware as merged (story 771), where a component is written.
+   * Main's components with these files laid over them, checked in a folder of their own, which is
+   * gone once `use` is done with it.
    */
-  async function componentProblems(writes: Record<string, string | null>): Promise<{
-    problems: string[]
-    routes: RouteChange[]
-    lost: string[]
-    middleware?: readonly LoadedMiddleware[]
-  }> {
-    const area = areas.find((a) => a.prefix === 'components/') as FileArea
-    const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
-    if (own.length === 0) return { problems: [], routes: [], lost: [] }
+  async function checkedWith<T>(
+    files: ReadonlyArray<readonly [string, string | null]>,
+    use: (report: ComponentCheckReport, components: string) => T | Promise<T>,
+  ): Promise<T> {
+    const area = componentsArea
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const dir = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-views-'))
     try {
@@ -824,8 +822,7 @@ export function createWorkspaceSchema(
           ? []
           : [[WORKSPACE_SCHEMA_PREFIX, join(dir, beside)] as [string, string]]),
       ]
-      const under = [...(laid.getStore() ?? [])]
-      for (const [key, text] of [...under, ...own]) {
+      for (const [key, text] of files) {
         const [prefix, place] = places.find(([start]) => key.startsWith(start)) ?? []
         if (prefix === undefined || place === undefined) continue
         const target = join(place, ...key.slice(prefix.length).split('/'))
@@ -845,6 +842,38 @@ export function createWorkspaceSchema(
         backOfficePath: config.backOfficePath,
         types: false,
       })
+      // A message names a file by where this copy of it is.
+      const problems = report.problems.map((p) => ({
+        ...p,
+        message: p.message.replaceAll(`${dir}/`, ''),
+      }))
+      return await use({ ...report, problems }, components)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  /**
+   * What Main's components would be with the merge's laid over them: compiled
+   * and imported, as a render does, so a component that no longer works with
+   * Main's is found before anything is written (story 377). Story 769: and what of the site's
+   * routes would change; and its middleware as merged (story 771), where a component is written.
+   */
+  async function componentProblems(writes: Record<string, string | null>): Promise<{
+    problems: string[]
+    /** What was broken before it, in files it doesn't write (story 1283). */
+    brokenBefore: string[]
+    routes: RouteChange[]
+    lost: string[]
+    middleware?: readonly LoadedMiddleware[]
+    /** Main's, as its files have it, where one of those is broken. */
+    middlewareBefore?: readonly LoadedMiddleware[]
+  }> {
+    const area = componentsArea
+    const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
+    if (own.length === 0) return { problems: [], brokenBefore: [], routes: [], lost: [] }
+    const under = [...(laid.getStore() ?? [])]
+    return checkedWith([...under, ...own], async (report, components) => {
       // Story 723: a component still importing an action the merge removes, said as that.
       const removed = own.filter(([key, text]) => text === null && isActionPath(key))
       const orphans =
@@ -860,12 +889,18 @@ export function createWorkspaceSchema(
       const named = new Set(orphans.map((o) => o.file))
       // One Main has already that no module is loaded from: nothing this publish does.
       const beyond = (file: string) => file.includes('?') && !(file in writes)
-      const problems = [
-        ...orphans,
-        ...report.problems.filter((p) => !named.has(p.file) && !beyond(p.file)),
-      ].map((p) => `${p.file}: ${p.message}`)
-      if (problems.length > 0) return { problems, routes: [], lost: [] }
-      const before = await siteRoutesNow(config)
+      const found = report.problems.filter((p) => !named.has(p.file) && !beyond(p.file))
+      const main = found.length > 0 ? await checkedWith(under, (asItIs) => asItIs) : undefined
+      const { stops, before } = brokenBefore(
+        found,
+        main?.problems ?? [],
+        new Set(own.map(([key]) => key)),
+      )
+      const brokenWords = brokenBeforeWords(before)
+      const problems = [...orphans, ...stops].map((p) => `${p.file}: ${p.message}`)
+      if (problems.length > 0) return { problems, brokenBefore: brokenWords, routes: [], lost: [] }
+      // What a broken file answered isn't taken away by this publish.
+      const routesBefore = main?.routes ?? (await siteRoutesNow(config))
       const others = routesBeside(config)
       // What of the site may call an address: its components as merged, and its scripts.
       const scripts = areas.find((a) => a.prefix === 'scripts/')
@@ -884,13 +919,13 @@ export function createWorkspaceSchema(
         }
       return {
         problems,
-        routes: routeChanges(before, report.routes, others, files),
+        brokenBefore: brokenWords,
+        routes: routeChanges(routesBefore, report.routes, others, files),
         middleware: report.middleware,
-        lost: addressesLost(before, report.routes, others),
+        ...(main ? { middlewareBefore: main.middleware } : {}),
+        lost: addressesLost(routesBefore, report.routes, others),
       }
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   }
 
   /** Story 771: what a merge does to the site's middleware, and which of it is off live and stays so. */
@@ -899,6 +934,7 @@ export function createWorkspaceSchema(
     workspaceId: number,
     writes: Record<string, string | null>,
     merged: readonly LoadedMiddleware[] | undefined,
+    asFiled?: readonly LoadedMiddleware[],
   ): Promise<Pick<FileMergePlan, 'middleware' | 'workspace'>> {
     const workspace = await handle.q
       .selectFrom('workspace')
@@ -911,7 +947,7 @@ export function createWorkspaceSchema(
     const written = new Set(Object.keys(writes).filter(isMiddlewarePath))
     if (written.size === 0 && own.on.length === 0)
       return { middleware: [], workspace: workspace.key }
-    const before = await siteMiddlewareNow(config)
+    const before = asFiled ?? (await siteMiddlewareNow(config))
     const after = merged ?? (Object.keys(writes).some(isMiddlewarePath) ? undefined : before)
     if (!after) return { middleware: [], workspace: workspace.key }
     const now = workspaceOff(off, own, after)
@@ -1794,8 +1830,15 @@ export function createWorkspaceSchema(
       writes,
       conflicts,
       problems: components.problems,
+      brokenBefore: components.brokenBefore,
       routes: components.routes,
-      ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
+      ...(await mergedMiddleware(
+        handle,
+        workspaceId,
+        writes,
+        components.middleware,
+        components.middlewareBefore,
+      )),
       refusals,
       ...(inUse.length > 0 ? { inUse } : {}),
       ...(waiting.length > 0 ? { waiting } : {}),

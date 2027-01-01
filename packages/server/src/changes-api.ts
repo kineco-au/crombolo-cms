@@ -833,6 +833,7 @@ export function createChangesApi(
               ...going,
               conflicts: [],
               problems: [],
+              brokenBefore: [],
               routes: [],
               middleware: [],
               change: 'breaking',

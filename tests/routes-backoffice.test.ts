@@ -366,14 +366,111 @@ describe('changing a route in the back office', () => {
     expect((await s.get('/api/records')).body).toBe('all')
   })
 
-  test('a problem a file already has stops a publish until it is put right, the site answering as it did', async () => {
+  test('a problem another file already has does not stop a sound publish (story 1283)', async () => {
     const s = await site()
     writeFileSync(s.at('helpers.ts'), 'export const format = String\n')
+    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
     // The site keeps answering as it did until that file is put right, which a delete does.
     expect((await s.get('/api/records')).body).toBe('all')
     expect((await s.send('DELETE', s.file('helpers.ts'))).status).toBe(200)
-    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
     expect((await s.get('/b')).body).toBe('b')
+  })
+
+  describe('beside a file broken in Main before it (story 1283)', () => {
+    const BROKEN = 'export const format = String\n'
+    const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+    const workspaceOf = async (s: Awaited<ReturnType<typeof site>>, name = 'Spring') => {
+      const opened = await s.h.post(WORKSPACES, { name })
+      expect(opened.status).toBe(201)
+      const { key } = (await opened.json()) as { key: string }
+      const wrote = async (answer: Promise<Response>) => {
+        const done = await answer
+        expect(done.ok, await done.clone().text()).toBe(true)
+      }
+      return {
+        make: (name: string, content: string) =>
+          wrote(
+            s.send(
+              'POST',
+              `${V1}/partial-view`,
+              { name, parent: { path: '/routes' }, content },
+              key,
+            ),
+          ),
+        save: (name: string, content: string) =>
+          wrote(s.send('PUT', s.file(name), { content }, key)),
+        removeShared: (name: string) =>
+          wrote(s.send('DELETE', `${V1}/partial-view/${enc(`/shared/${name}`)}`, undefined, key)),
+        publish: async (accepted: string[] = []) => {
+          const answer = await s.h.post(`${WORKSPACES}/${key}/publish`, { accepted })
+          return {
+            status: answer.status,
+            said: (await answer.json()) as { warnings?: string[]; blockers?: string[] },
+          }
+        },
+      }
+    }
+
+    test('a sound route is published, and the answer names the file', async () => {
+      const s = await site()
+      const spring = await workspaceOf(s)
+      writeFileSync(s.at('helpers.ts'), BROKEN)
+      await spring.make('b.ts', one('/b', 'b'))
+      const { status, said } = await spring.publish()
+      expect(status, JSON.stringify(said)).toBe(200)
+      expect(said.warnings?.join(' ')).toContain(
+        'components/routes/helpers.ts was broken before this was published: "format" is not a route',
+      )
+      expect(existsSync(s.at('b.ts'))).toBe(true)
+    })
+
+    test('a route that file answered is not said to go', async () => {
+      const s = await site()
+      const spring = await workspaceOf(s)
+      writeFileSync(s.at('records.ts'), BROKEN)
+      await spring.make('b.ts', one('/b', 'b'))
+      const { status, said } = await spring.publish()
+      expect(status, JSON.stringify(said)).toBe(200)
+      expect((await s.get('/api/records')).body).toBe('all')
+    })
+
+    test('one that breaks a file of its own, or another, is refused for that alone', async () => {
+      const s = await site(
+        {},
+        {
+          'components/routes/words.ts': `import { word } from '../shared/word.ts'\n${one('/word', 'w')}export const said = route('/said', { GET: () => ok(word) })\n`,
+          'components/shared/word.ts': "export const word = 'w'\n",
+        },
+      )
+      writeFileSync(s.at('helpers.ts'), BROKEN)
+      const refused = async (spring: Awaited<ReturnType<typeof workspaceOf>>, says: string) => {
+        const { status, said } = await spring.publish(['file-removed'])
+        expect(status).toBe(409)
+        expect(said.blockers?.join(' ')).toContain(says)
+        expect(said.blockers?.join(' ')).not.toContain('helpers.ts')
+      }
+      const spring = await workspaceOf(s)
+      await spring.make('b.ts', one('/api/records', 'twice'))
+      await refused(spring, 'both claim the route "/api/records"')
+      const autumn = await workspaceOf(s, 'Autumn')
+      await autumn.removeShared('word.ts')
+      await refused(autumn, 'components/routes/words.ts')
+    })
+
+    test('the broken file written and still broken is refused; mended alone, it is published', async () => {
+      const s = await site()
+      writeFileSync(s.at('helpers.ts'), BROKEN)
+      const spring = await workspaceOf(s)
+      await spring.save('helpers.ts', `${BROKEN}export const other = Number\n`)
+      const worse = await spring.publish()
+      expect(worse.status).toBe(409)
+      expect(worse.said.blockers?.join(' ')).toContain('helpers.ts')
+      await spring.save('helpers.ts', one('/b', 'mended'))
+      const mended = await spring.publish()
+      expect(mended.status, JSON.stringify(mended.said)).toBe(200)
+      expect(mended.said.warnings).toBeUndefined()
+      expect((await s.get('/b')).body).toBe('mended')
+    })
   })
 
   test('a name no route module can have, or one taken, is refused', async () => {

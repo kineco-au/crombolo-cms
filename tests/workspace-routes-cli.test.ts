@@ -4,7 +4,7 @@
  * away stops the merge, naming the files that may call it, until it is accepted.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { command } from './support/command.ts'
@@ -108,5 +108,25 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     ok('workspace', 'publish', 'Spring', '--yes', '--accept-lossy', 'route-removed')
     expect(readFileSync(join(site(), 'components/routes/old.ts'), 'utf8')).toBe(NEW)
     expect(existsSync(join(site(), 'components/routes/gift.ts'))).toBe(true)
+  }, 240_000)
+
+  test('a file broken in Main before it stops no publish, which names it (story 1283)', () => {
+    const broken = join(site(), 'components/routes/helpers.ts')
+    writeFileSync(broken, 'export const format = String\n')
+    const named = 'components/routes/helpers.ts was broken before this was published'
+    try {
+      ok('components', 'new', 'routes/autumn', '--workspace', 'Autumn', '--new')
+      const dry = ok('workspace', 'publish', 'Autumn', '--dry-run')
+      expect(dry).toContain(named)
+      const done = JSON.parse(ok('workspace', 'publish', 'Autumn', '--yes', '-o', 'json')) as {
+        published: boolean
+        warnings: string[]
+      }
+      expect(done.published).toBe(true)
+      expect(done.warnings.join(' ')).toContain(named)
+      expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(true)
+    } finally {
+      rmSync(broken, { force: true })
+    }
   }, 240_000)
 })
