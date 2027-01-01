@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { MAIN_MERGE_ONLY_WORDS, type Refusal, systemActor } from '@crombolo/content'
+import { DocumentPermissions, ElementPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DocumentRepository,
@@ -118,7 +119,7 @@ async function site() {
   const workspace = async (name: string) =>
     new WorkspaceRepository(db).open({ name, ownerKey: randomUUID() })
   /** Someone in a group like the administrators', in German alone, signed in to the back office. */
-  const signedIn = async () => {
+  const signedIn = async (without: readonly string[] = []) => {
     const groups = new UserGroupRepository(db)
     const { id: _, ...admins } = (await groups.byAlias('admin')) as NonNullable<
       Awaited<ReturnType<typeof groups.byAlias>>
@@ -130,6 +131,7 @@ async function site() {
       alias: 'german',
       name: 'German',
       startNodes: { document: top, media: top, element: top, blueprint: top },
+      permissions: admins.permissions.filter((each) => !without.includes(each)),
       languages: [DE],
       hasAccessToAllLanguages: false,
     })
@@ -359,6 +361,43 @@ describe(`publishing a workspace (${dialectUnderTest})`, () => {
     const done = await publish(autumn)
     expect(done.status, await done.text()).toBe(200)
     expect((await state(motto.key, 'element')).live[`words@${DE}`]).toBe('Neu')
+  })
+})
+
+describe(`publishing what others wrote (${dialectUnderTest}, story 1340)`, () => {
+  test('is held to the person’s languages, as their own is', async () => {
+    const { h, motto, state, signedIn } = await site()
+    const person = await signedIn([
+      DocumentPermissions.Create,
+      DocumentPermissions.Update,
+      ElementPermissions.Create,
+      ElementPermissions.Update,
+    ])
+    const at = `${BACKOFFICE}/crombolo/api/workspaces`
+    const before = await state(motto.key, 'element')
+    for (const [culture, refusals] of [
+      [EN, ['"Motto en-US" changes a language you do not work in.']],
+      [DE, []],
+    ] as const) {
+      const opened = await h.post(at, { name: `In ${culture}` })
+      const { key } = (await opened.json()) as { key: string }
+      const { id } = await person.json<{ id: string }>(`${V1}/user/current`)
+      expect((await h.post(`${at}/${key}/members`, { userKey: id })).status).toBe(200)
+      const inside = inWorkspace(h, key)
+      type Sent = { values: Array<{ alias: string; culture: string | null; value: unknown }> }
+      const item = await inside.json<Sent>(`${V1}/element/${motto.key}`)
+      for (const value of item.values)
+        if (value.alias === 'words' && value.culture === culture) value.value = 'Changed'
+      const saved = await inside.put(`${V1}/element/${motto.key}`, item)
+      expect(saved.status, await saved.text()).toBe(200)
+      const plan = await person.json<{ refusals: string[] }>(`${at}/${key}/publish`)
+      expect(plan.refusals).toEqual([...refusals])
+      const answer = await person.post(`${at}/${key}/publish`, {})
+      expect(answer.status, await answer.text()).toBe(refusals.length > 0 ? 403 : 200)
+      const live = (await state(motto.key, 'element')).live as Record<string, unknown>
+      expect(live[`words@${EN}`]).toBe((before.live as Record<string, unknown>)[`words@${EN}`])
+      expect(live[`words@${DE}`]).toBe(culture === DE ? 'Changed' : 'Hallo')
+    }
   })
 })
 

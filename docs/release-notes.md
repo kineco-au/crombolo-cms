@@ -139,6 +139,7 @@ point at `docs/stories/`.
   - **If you run `crombolo-remote-conformance` against your own site,** use the one of this release: it takes a refused change to Main as an answer. An older one reports the media library and media access checks as failed.
   - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
 
+- **Publish alone still publishes what others wrote (1340).** A group with *Publish* and neither *Create* nor *Update* publishes a workspace with pages and Library items that others edited or made, as it published what they saved in Main. So does whoever approved a workspace held once approved. Everything else in a workspace asks the rights it did, and nobody publishes their own writing that they may not save. No migration and no new command. `docs/permissions.md`.
 - **An import brings folders with nothing in them (1293).** A folder of the Library or of blueprints with nothing in it was left out of an import that goes into a change, and named only by its key. It is now made when the change is published, in its place and in the file's order, and undoing the change puts it in the recycle bin. The workspace names the folders that will be empty. A folder that is in the recycle bin here stays there, and is named. No migration and no new command. `docs/changes.md`, “Library folders”.
 
   *Upgrading:* nothing to do.

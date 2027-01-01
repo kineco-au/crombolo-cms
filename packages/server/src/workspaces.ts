@@ -36,6 +36,7 @@ import {
   lackedBelow,
   type MergePlan,
   mergeBlockers,
+  type PageMergePlan,
   putUpBy,
   REMOVED_PAGE_PREFIX,
   type ScheduledConflict,
@@ -101,6 +102,7 @@ import {
   PLACE_PREFIX,
   PUBLISHED_ALREADY,
   placesIn,
+  type RuleKept,
   readWorkflows,
   type StagedDraft,
   type StoredWorkflow,
@@ -248,6 +250,7 @@ import {
   type UpdateAnswer,
   type UpdateCard,
 } from './workspace-update.ts'
+import { writingAsked, writtenByOthers } from './written-by-others.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
@@ -1657,13 +1660,41 @@ async function belowRefusals(
   return out
 }
 
+/** Whether publishing a page changes who may see it, or makes one with a rule it wasn't copied with. Pure. */
+const ruleChanged = (
+  page: PageMergePlan['page'],
+  take: PageMergePlan['take'],
+  kept: RuleKept['access'] | undefined,
+): boolean => {
+  const access = take.find((f) => f.field === '@access')
+  if (!access) return page.made && kept !== undefined
+  if (kept) return !sameValue(access.mine, kept)
+  // A copy may keep the rule it was copied with (story 1010).
+  return !(page.made && sameValue(access.mine ?? null, page.ruleCopied ?? null))
+}
+
+/** The languages publishing a page changes. Pure. */
+const languagesOf = ({
+  take,
+  publish,
+  unpublish,
+}: Pick<PageMergePlan, 'take' | 'publish' | 'unpublish'>): string[] => [
+  ...new Set([
+    ...take.flatMap((f) => (f.value?.culture ? [f.value.culture] : [])),
+    ...take.flatMap((f) => (f.field.startsWith('@name:') ? [f.field.slice(6)] : [])),
+    ...(publish?.cultures ?? []),
+    ...(unpublish?.cultures ?? []),
+  ]),
+]
+
 /**
  * What a merge would do that the person could not do directly (stories 380, 650): each
  * change asks what the same change made directly asks, of its own kind: its area, its
  * start place, its verbs and, for a page, its languages. Schedules need Publish; a staged
  * change's folders need Create where they are made. `approved` (story 665): what covering
  * workflows approve of a workspace sent for approval, which then needs no Publish or
- * Unpublish, its schedules included.
+ * Unpublish, its schedules included. `reviewed` (story 1340): what others wrote asks for
+ * Publish and not for writing it.
  */
 export async function mergeRefusals(
   db: Db,
@@ -1674,6 +1705,7 @@ export async function mergeRefusals(
     approved?: ApprovedActs
     /** Story 833: where a node counts as standing, as one in the bin does where it came from. */
     chains?: ReadonlyMap<number, string[]>
+    reviewed?: boolean
   } = {},
 ): Promise<string[]> {
   const out: string[] = []
@@ -1722,31 +1754,30 @@ export async function mergeRefusals(
   const ruleKept = new Map(rules.map(({ key, access }) => [normaliseUuid(key), access]))
   // Story 793: publishing a workspace publishes each page that goes live with it.
   const unpublishable: string[] = []
+  const byOthers =
+    workspace && asked.reviewed
+      ? await writtenByOthers(db, workspace, plan.pages, (await userIdOf(db, principal)).userId)
+      : undefined
   for (const { page, name, take, publish, unpublish } of plan.pages) {
     const kind = asKind(page.kind)
     if (!kind) continue
-    const acts: ChangeAct[] = []
-    const access = take.find((f) => f.field === '@access')
-    const fields = take.filter((f) => f !== access)
-    if (page.made) acts.push('create')
-    else if (fields.length > 0) acts.push('update')
-    // A copy may keep the rule it was copied with (story 1010).
-    const asCopied = page.made && sameValue(access?.mine ?? null, page.ruleCopied ?? null)
-    const kept = ruleKept.get(normaliseUuid(page.key))
-    const same = access ? kept && sameValue(access.mine, kept) : !(kept && page.made)
-    if (!same && !(access && !kept && asCopied)) acts.push('access')
+    const acts = writingAsked(
+      {
+        made: page.made,
+        written: take.some((f) => f.field !== '@access'),
+        access: ruleChanged(page, take, ruleKept.get(normaliseUuid(page.key))),
+        publishes: !!publish,
+        unpublishes: !!unpublish,
+        byOthers: byOthers?.has(page.nodeId) === true,
+      },
+      (act) => may(kind, page.nodeId, [act]),
+    )
     if (publish && !approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       unpublishable.push(name)
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
     if (!may(kind, page.nodeId, acts))
       out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
-    const cultures = new Set<string>([
-      ...take.flatMap((f) => (f.value?.culture ? [f.value.culture] : [])),
-      ...take.flatMap((f) => (f.field.startsWith('@name:') ? [f.field.slice(6)] : [])),
-      ...(publish?.cultures ?? []),
-      ...(unpublish?.cultures ?? []),
-    ])
-    if (!hasCultureAccess(principal, [...cultures]))
+    if (!hasCultureAccess(principal, languagesOf({ take, publish, unpublish })))
       out.push(`"${name}" changes a language you do not work in.`)
   }
   if (unpublishable.length > 0) out.unshift(cannotPublish(unpublishable))
@@ -2197,9 +2228,10 @@ export function createWorkspacesApi(
     one: Workspace,
     principal: Principal,
     seen?: Awaited<ReturnType<typeof seenOf>>,
+    reviewed = true,
   ): Promise<string[]> => {
     const { plan, files } = seen ?? (await seenOf(merging, one))
-    const own = await mergeRefusals(db, principal, plan, one)
+    const own = await mergeRefusals(db, principal, plan, one, { reviewed })
     // Its files need what saving them directly would (stories 376, 377, 650).
     if (files) own.push(...planRefusals(principal, files, !!one.stagedChanges))
     return own
@@ -2228,7 +2260,7 @@ export function createWorkspacesApi(
         !!one.stagedChanges,
       ).length > 0 ||
       (await closedIn(db, principal, one, options.personal?.mayWrite)).length > 0 ||
-      (await ownRefusals(merging, one, principal)).length > 0
+      (await ownRefusals(merging, one, principal, undefined, false)).length > 0
     )
       return false
     // A part that would change nothing now, or that Main changed since, asks nothing above.
@@ -2441,7 +2473,7 @@ export function createWorkspacesApi(
       await workspaceCoverage(db, one, plan, run.approvedBy),
       run.skipped,
     )
-    const refusals = await mergeRefusals(db, principal, plan, one, { approved })
+    const refusals = await mergeRefusals(db, principal, plan, one, { approved, reviewed: true })
     const schema = options.schema?.()
     if (schema)
       refusals.push(...planRefusals(principal, await schema.plan(one.id), !!one.stagedChanges))
@@ -6202,7 +6234,7 @@ export function createWorkspacesApi(
               ...(found.approvedAt
                 ? await requests.refusedToMerge(principal, found)
                 : [
-                    ...(await mergeRefusals(db, principal, plan, found)),
+                    ...(await mergeRefusals(db, principal, plan, found, { reviewed: true })),
                     ...(files ? planRefusals(principal, files, !!found.stagedChanges) : []),
                   ]),
               // Stories 656 and 659: a page's open request; a live file a staged one replaces.
