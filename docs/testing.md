@@ -1543,7 +1543,7 @@ FOUND seed 604, 3 of 5 steps:
 
 `tests/bin-contract.test.ts` (story `1155`) makes each request of the recycle bin that 0.117.1's back office and command line make, for pages, media,
 Library items and Library folders, and holds that what 0.117.1 answered is answered still: the status, and each field with the same kind of value. A new
-field is no fault. It holds the webhooks raised, the capabilities, the commands with their flags and output, and the rights in the same way.
+field is no fault, nor is what a restore answers now where it answered nothing. It holds the webhooks raised, the capabilities, the commands with their flags and output, and the rights in the same way.
 
 `tests/fixtures/bin-contract.json` was written by that release, not by hand: the test was copied into a checkout of `v0.117.1` and run with
 `CROMBOLO_RECORD_BIN_CONTRACT=1`. It is not written again from a newer release. `tests/bin-after-upgrade.test.ts` has what 0.117 could leave in the bin and

@@ -229,7 +229,9 @@ describe(`what names the recycle bin answers as 0.117.1 did (${dialectUnderTest}
       const gone = Object.entries(was).flatMap(([name, { status, body }]) => {
         const answer = now.answers[name] as Answer
         return answer.status === status
-          ? lost(body, answer.body).map((said) => `${name}: ${said}`)
+          ? (body === 'null' && name.startsWith('restore') ? [] : lost(body, answer.body)).map(
+              (said) => `${name}: ${said}`,
+            )
           : [`${name}: ${answer.status}, not ${status} ${JSON.stringify(answer.body)}`]
       })
       expect(gone).toEqual([])

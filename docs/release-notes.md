@@ -209,6 +209,16 @@ point at `docs/stories/`.
   - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
   - Another site counts its own days, from its own upgrade.
 
+- **What used the recycle bin before goes on working (1155).** `crombolo recycle-bin`, its MCP tools, the Management API, the remote protocol, the webhooks and the rights answer as in 0.117.1, each with what it has gained. What is in the bin at the upgrade stays there, and is listed, restored and deleted as before, also where it was changed or put in order there.
+  - `crombolo upgrade check` says how many items were changed in the recycle bin. They are restored with the newest text.
+
+  No migration and no new command. `docs/api-contract.md` and `docs/remote-protocol.md` say what was added.
+
+  *Upgrading:* a script, an integration or an extension can no longer do these with something in the recycle bin:
+  - Edit, rename, move or sort it, put an earlier version back, or give it a hostname or a members-only rule. Restore it first (1150).
+  - Restore or delete one item out of a branch that was deleted whole. Restore the branch, or delete all of it (1150).
+  - Restore it through the Management API without saying where, once the place it was in is gone. It went to the top level; now the request is refused. Name a `target` (1151).
+
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
   - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.
