@@ -139,7 +139,9 @@ import {
   type SectionOptions,
   type SectionPlan,
   type SectionResult,
+  type StagedSections,
   sectionPlaces,
+  settleDefinitions,
   stageBackups,
   stagedConfig,
   stagedWrites,
@@ -153,6 +155,7 @@ import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { failedAfter } from './cut-short-words.ts'
 import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
+import { definitionsFinished, definitionsOvertaken } from './definitions-waiting.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
 import {
@@ -168,9 +171,11 @@ import {
   type ImportToFinish,
   importCleared,
   importCutShort,
+  importStayed,
   leaveImport,
   neverWhole,
   noteImport,
+  noteSettled,
   planImport,
   swapImport,
   wholeFolders,
@@ -1219,6 +1224,40 @@ export async function pendingResolutionsFile(
 }
 
 /** Thrown inside the import's transaction to roll everything back, carrying why. */
+type Overtaken = (tx: Db) => Promise<boolean>
+
+/** Thrown where a definition was changed after the import last copied it. */
+class DefinitionsMoving extends Error {}
+const SETTLE_TRIES = 5
+const STILL_MOVING =
+  'The site’s files are being changed by someone or something else, so nothing was imported. Try again in a moment.'
+
+/**
+ * Story 1284: puts an import's content in with its copies as the site's own definitions are now, and
+ * again where they change meanwhile. The caller holds `Schema`.
+ */
+async function onSettled<T>(
+  db: Db,
+  config: CromboloConfig,
+  staged: StagedSections,
+  replace: boolean,
+  put: (overtaken: Overtaken) => Promise<T>,
+): Promise<T> {
+  for (let tries = SETTLE_TRIES; ; tries--) {
+    await definitionsFinished(db, config)
+    const overtaken = definitionsOvertaken(config)
+    noteSettled(staged.dir, settleDefinitions(config, staged, replace))
+    await reached('import:settled')
+    try {
+      return await put(overtaken)
+    } catch (error) {
+      if (!(error instanceof DefinitionsMoving)) throw error
+      if (tries <= 1) throw new InstallRefused([STILL_MOVING])
+    }
+    await Bun.sleep(50)
+  }
+}
+
 class InstallRefused extends Error {
   constructor(
     readonly problems: string[],
@@ -1635,6 +1674,7 @@ async function installBundleContentAs(
         code: stageCode(carried, code, runDir),
         domains: Boolean(replace),
         placed: media?.fresh ?? [],
+        ...(staged ? { copied: staged.copied, replace: Boolean(replace) } : {}),
         ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
       },
       set.siteData,
@@ -1667,9 +1707,10 @@ async function installBundleContentAs(
         : undefined
     // Held until its files are in: another starting meanwhile waits.
     await db.locks.withLock(Locks.Schema, async () => {
-      result = await holdingTypes(db, taken, () =>
+      const content = (overtaken: Overtaken) =>
         db.locks.withLock(Locks.ContentTree, () =>
           db.transaction(async (tx) => {
+            if (await overtaken(tx)) throw new DefinitionsMoving()
             // Story 383: replacing a site that holds pages is a change marked as replacing everything.
             const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
             if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
@@ -1765,8 +1806,12 @@ async function installBundleContentAs(
             made = imported
             return imported
           }),
-        ),
-      )
+        )
+      result = staged
+        ? await onSettled(db, config, staged, Boolean(replace), (overtaken) =>
+            holdingTypes(db, taken, () => content(overtaken)),
+          )
+        : await holdingTypes(db, taken, () => content(async () => false))
       await reached('import:committed')
       swapped = await swapImport(db, config, toFinish(result))
     })
@@ -1795,6 +1840,7 @@ async function installBundleContentAs(
     code: codeInstalled,
     siteData,
     cleared,
+    stayed,
   } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
     leaveImport(config, toFinish(result))
     throw failedAfter(error, importCutShort(runId))
@@ -1841,6 +1887,7 @@ async function installBundleContentAs(
       ...(siteData?.failed ?? []).map((failure) => `site data not written for ${failure}`),
       ...(codeInstalled?.problems ?? []).map((problem) => `its code: ${problem}`),
       ...cleared.map(importCleared),
+      ...(stayed.length > 0 ? [importStayed(runId, stayed)] : []),
     ],
     ...(siteData ? { siteData } : {}),
     ...(codeInstalled ? { code: codeInstalled } : {}),

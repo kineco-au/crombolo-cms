@@ -28,6 +28,8 @@ export type StopPoint =
   | 'media:placed'
   /** An import has its files staged and its media placed, and its content isn't in. */
   | 'import:staged'
+  /** An import's copies have what was changed since they were made, and its content isn't in. */
+  | 'import:settled'
   /** An import's content has committed, and none of its files are in place. */
   | 'import:committed'
   /** One step of what follows an import's content is done, or is done and noted. */

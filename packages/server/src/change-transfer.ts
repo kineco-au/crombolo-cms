@@ -108,6 +108,7 @@ import {
   type StagedDraft,
   StaleRevisionError,
   type StoodThen,
+  stayedIn,
   type TransferChange,
   TransferRunRepository,
   UnknownLanguageError,
@@ -2033,7 +2034,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
       })
     const leftOut = items
-      .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
+      .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX) && stayedIn(i) === undefined)
       .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
       .sort()
     const ofFiles = items.filter((i) => !OF_PAGES.some((prefix) => i.path.startsWith(prefix)))

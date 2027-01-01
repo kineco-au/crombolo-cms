@@ -34,7 +34,11 @@ export const NONE_IN = Object.fromEntries(
 export const ALL_IN: Record<string, string> = { ...THEIRS }
 
 /** A bundle of the site's pages as they are now, with the files it brings. */
-export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () => void }> {
+export async function bundleOfNow(
+  db: Db,
+  brings: Readonly<Record<string, string>> = THEIRS,
+  { whole = false }: { whole?: boolean } = {},
+): Promise<{ bundle: string; gone: () => void }> {
   const { set } = await exportBundle(db, {
     roots: (await new NodeRepository(db).roots(ObjectTypes.Document, 0, 100)).items,
     asGiven: [],
@@ -45,9 +49,10 @@ export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () =>
     siteName: 'source',
     nodeId: 'source',
   })
-  const files = PATHS.map((path) => ({
+  if (whole) set.manifest.scope = 'site'
+  const files = Object.entries(brings).map(([path, text]) => ({
     path: path.startsWith('lib/') ? `code/${path}` : path,
-    text: THEIRS[path],
+    text,
   }))
   const bundle = mkdtempSync(join(tmpdir(), 'crombolo-cut-short-'))
   for (const file of writeBundlePackage(writeBundle(set, undefined, files), {
@@ -66,13 +71,19 @@ export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () =>
   return { bundle, gone: () => rmSync(bundle, { recursive: true, force: true }) }
 }
 
-export async function brought(db: Db, config: CromboloConfig, bundle: string): Promise<string> {
+export async function brought(
+  db: Db,
+  config: CromboloConfig,
+  bundle: string,
+  how: { replace?: 'replace' } = {},
+): Promise<string> {
   const { runId, problems, check } = await installBundleContent(
     db,
     config,
     {
       ...{ bundle, installTemplates: true, installCode: true, replaceFiles: true },
       ...{ resolveAll: 'take-bundle', backupTaken: true },
+      ...how,
     },
     { vouchedBy: 'site' },
   )

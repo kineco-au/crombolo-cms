@@ -97,6 +97,13 @@ export const IMPORTED_PREFIX = 'imported/'
  * not carry: `left-out/<the bundle's path>`, with what it did to it.
  */
 export const LEFT_OUT_PREFIX = 'left-out/'
+/** What such an item says of a file that an import left as somebody had changed it meanwhile (story 1284). */
+const STAYED = 'stayed'
+/** Takes an item of a change as named so, and answers the file's path in a bundle. */
+export const stayedIn = (item: Pick<ChangeItem, 'path' | 'after'>): string | undefined =>
+  item.path.startsWith(LEFT_OUT_PREFIX) && item.after === STAYED
+    ? item.path.slice(LEFT_OUT_PREFIX.length)
+    : undefined
 
 /** Story 411: where a change keeps the order of a parent's children: `orders/<key>` or `orders/root`. */
 export const ORDER_PREFIX = 'orders/'
@@ -919,6 +926,16 @@ export class ChangeRepository {
           for (const input of some) await this.#listed(tx, changeId, input)
         },
       )
+  }
+
+  /** Names files of a bundle that stayed as they were changed while it was imported (story 1284). */
+  async stayed(changeId: string, paths: readonly string[]): Promise<void> {
+    const at = paths.map((path) => `${LEFT_OUT_PREFIX}${path}`)
+    await this.withoutItems(changeId, at)
+    await this.items(
+      changeId,
+      at.map((path) => ({ path, kind: 'page', class: 'none', before: null, after: STAYED })),
+    )
   }
 
   /** Takes back what a change says of these, which it turned out not to hold (story 1322). */
