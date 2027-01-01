@@ -78,7 +78,14 @@ export function besideBroken(
   const notATypes = split.before.filter(({ file }) => !file.endsWith(DEFINITION_EXTENSION))
   const stops = [...split.stops, ...notATypes] as KeyedProblem[]
   const left = split.before as KeyedProblem[]
-  if (stops.length > 0 || left.length === 0) return { loaded, stops, left: [] }
+  // No type taken as the database has it mends a file that can't be read, or one made worse.
+  const settled = new Set([
+    ...loaded.problems.map(({ file }) => keyIn(tree, file)),
+    ...left.map(({ file }) => file),
+  ])
+  if (left.length === 0 || notATypes.length > 0 || stops.some(({ file }) => settled.has(file)))
+    return { loaded, stops, left: [] }
+  const stopped = new Set(stops.map(({ file }) => file))
   const aliases = new Map(
     [...loaded.files].map(([name, file]) => [tree.keyOf(file), name.slice(name.indexOf(':') + 1)]),
   )
@@ -97,8 +104,10 @@ export function besideBroken(
     if (now.length === 0) return { loaded: sound, stops: [], left }
     // One that names what the database has otherwise is taken as it has it too.
     more = now.map(({ file }) => file).filter((key) => key.endsWith(DEFINITION_EXTENSION))
-    if (now.some(({ file }) => written.has(file) || out.has(file)) || more.length < now.length)
-      return { loaded, stops: now, left: [] }
+    // What a sound type beside a broken one is told of that one is gone by now: the rest is the change's.
+    const own = now.filter(({ file }) => written.has(file) || stopped.has(file) || out.has(file))
+    if (own.length > 0) return { loaded, stops: own, left: [] }
+    if (more.length < now.length) return { loaded, stops: now, left: [] }
   }
   return { loaded, stops: [], left }
 }
