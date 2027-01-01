@@ -337,6 +337,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
 | `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | in progress | — |
+| `1334` | A restart that would leave a small site down is refused (0.119.0) | should | M | backlog | 1285, 1328 |
+| `1335` | A page keeps its old code until the package its new code needs is installed (0.119.0) | should | L | backlog | 1328 |
 
 ### Epic S — Workspaces and changes
 
