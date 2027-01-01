@@ -94,7 +94,9 @@ test('a published workspace is reverted from its page, unless it was changed aga
     changed(page, key, about, 'Open late', space),
   )
 
-  const revert = page.locator('crombolo-change-page').getByRole('button', { name: 'Revert' })
+  const revert = page
+    .locator('crombolo-change-page')
+    .getByRole('button', { name: 'Revert', exact: true })
   const dialog = page.locator('dialog.crombolo-undo-dialog')
   await openPublished(page, sale)
   await revert.click()
