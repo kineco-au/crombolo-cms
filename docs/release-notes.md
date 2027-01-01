@@ -614,6 +614,9 @@ point at `docs/stories/`.
 
   *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
 
+- **A published blueprint is no longer announced as a page (1311).** Since 0.70.0, a blueprint published from a workspace sent webhooks `Crombolo.ContentSaved` or `Crombolo.ContentDelete` with its own key, and ran the site's own handlers for them, though no page has that key. It now raises nothing. An open back office also shows a blueprint's new name once it is published, where it kept the old one until reloaded.
+  *Upgrading:* a webhook or handler that was used to hear of blueprints no longer does.
+
 - **Media and Library items published from a workspace are announced as what they are (1171).** Webhooks and the site's own handlers heard a publish of media as `Crombolo.ContentSaved`, `Crombolo.ContentMoved` and so on, the events of a page, and nothing as media. A Library item was announced as a page too. Each now raises
   the event a direct change of it raises: `Crombolo.MediaSave`, `Crombolo.ElementPublish` and the others.
 
