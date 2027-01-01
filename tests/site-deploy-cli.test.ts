@@ -249,6 +249,46 @@ describe('site deploy (story 1120)', () => {
     expect(await live()).toBe('From CI')
   }, 60_000)
 
+  test('one stopped at its check names each reason, and ends as before (story 1309)', async () => {
+    const said = (out: string) =>
+      JSON.parse(out) as Deployed & {
+        findings: Array<{ kind: string; code: string; message: string }>
+        problems: string[]
+        counts: object
+      }
+    commit('From CI')
+    const clean = await deploy(site.token)
+    expect(clean.code, clean.out + clean.err).toBe(0)
+    expect([said(clean.out).findings, said(clean.out).problems]).toEqual([[], []])
+    const edited = await run(site.token, [
+      ...['content', 'update', '/Deployed', '--set', 'title=Edited there'],
+      ...['--workspace', 'There', '--new'],
+    ])
+    expect(edited.code, edited.out + edited.err).toBe(0)
+    const published = await run(site.token, ['workspace', 'publish', 'There', '--yes'])
+    expect(published.code, published.out + published.err).toBe(0)
+    try {
+      commit('Over an edit')
+      const ran = await deploy(site.token)
+      expect(ran.code, ran.out + ran.err).toBe(21)
+      const { change, counts, findings, problems } = said(ran.out)
+      expect(change).toBeNull()
+      expect(counts).toBeDefined()
+      expect(findings.map((f) => [f.kind, f.code])).toEqual([['person', 'local-edit']])
+      expect(findings[0]?.message).toContain('Deployed')
+      expect(problems).toEqual([])
+      expect(await live()).toBe('Edited there')
+    } finally {
+      const back = await run(site.token, [
+        ...['content', 'update', '/Deployed', '--set', 'title=From CI'],
+        ...['--workspace', 'Back', '--new'],
+      ])
+      expect(back.code, back.err).toBe(0)
+      await run(site.token, ['workspace', 'publish', 'Back', '--yes'])
+      commit('From CI')
+    }
+  }, 120_000)
+
   test('with a workspace named, by flag or environment, it goes there and stops', async () => {
     commit('For later')
     const refused = await deploy(site.token, ['--workspace', 'Later'])

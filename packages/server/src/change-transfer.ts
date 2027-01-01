@@ -466,6 +466,10 @@ export function siteFileKey(path: string): string | undefined {
 /** Where a whole site's bundle carries its dictionary. */
 export const SITE_DICTIONARY = 'dictionary.udt'
 
+/** Story 1309: why a site with templates or code in it isn't staged for somebody. */
+export const CODE_IN_SITE_REFUSED =
+  'It has templates or code of the site\'s own in it. To bring it in you need the permission "Install code on this site", which an administrator gives to a group.'
+
 /** A bundle's dictionary as a workspace keeps it, an item a line; undefined when it is not one. Pure. */
 export function siteDictionaryLines(udt: string): string | undefined {
   const tree = readUdt(udt)
@@ -5964,12 +5968,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
     })
     if (!mayStage(change))
-      return refused(
-        403,
-        'forbidden',
-        'You may not stage this site here',
-        'It carries templates or the site\'s own code, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
-      )
+      return refused(403, 'forbidden', 'You may not stage this site here', CODE_IN_SITE_REFUSED)
     const media = new Map<string, () => Promise<Uint8Array>>()
     for (const url of change.media) {
       const stripped = url.replace(/^\/media\//, '')

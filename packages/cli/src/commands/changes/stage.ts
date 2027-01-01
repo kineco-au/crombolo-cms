@@ -1,4 +1,5 @@
 import { basename, resolve } from 'node:path'
+import { saidOnce } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -133,9 +134,7 @@ export default class ChangesStage extends BaseCommand {
       if (!answered.ok && (answered.status !== 409 || !body.conflicts))
         this.fail(
           answered.status === 404 ? 'not_found' : 'refused',
-          [body.title ?? body.message ?? `It answered ${answered.status}.`, body.detail]
-            .filter(Boolean)
-            .join(' '),
+          saidOnce(body.title ?? body.message ?? `It answered ${answered.status}.`, body.detail),
         )
       const nothing = body.refused === true
       if (nothing && !flags['keep-edits'])

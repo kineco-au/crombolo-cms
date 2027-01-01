@@ -91,6 +91,13 @@ const DEFINITIONS: Made[] = [
   },
 ]
 
+const CONTENT = [
+  ['document', 'Document'],
+  ['media', 'Media'],
+  ['element', 'Element'],
+  ['document-blueprint', 'DocumentBlueprint'],
+] as const
+
 async function site(options: { onDisk?: boolean } = {}) {
   const s = await workspaceSite({}, options)
   const log = new AuditLog(s.h.server.db)
@@ -171,12 +178,7 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
       ])
     })
 
-  for (const [kind, entity] of [
-    ['document', 'Document'],
-    ['media', 'Media'],
-    ['element', 'Element'],
-    ['document-blueprint', 'DocumentBlueprint'],
-  ] as const)
+  for (const [kind, entity] of CONTENT)
     test(`a ${entity} made in a workspace, published, renamed and deleted in another`, async () => {
       const { h, send, ok, make, said, workspace } = await site()
       const first = await workspace('Spring')
@@ -212,6 +214,49 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
       const deleted = (await said(key)).slice(made.length + renamed.length)
       expect(deleted.length).toBeGreaterThan(1)
       for (const entry of deleted) expect(entry.slice(1)).toEqual([entity, 'Summer one'])
+    })
+
+  for (const [kind, entity] of CONTENT)
+    test(`a ${entity} under one key in two workspaces has in each entry the name it had there`, async () => {
+      const { h, ok, make, said, workspace } = await site()
+      const [summer, spring] = [await workspace('Summer'), await workspace('Spring')]
+      const key = crypto.randomUUID()
+      // Summer's comes first, so that a look by the key alone finds it first.
+      await make(kind, 'Summer one', null, summer, key)
+      await make(kind, 'Spring one', null, spring, key)
+      const made = (await said(key)).map((entry) => entry.slice(1))
+      expect(made).toEqual([
+        [entity, 'Summer one'],
+        [entity, 'Spring one'],
+      ])
+      await ok(h, 'POST', `${WORKSPACES}/${spring}/publish`, {})
+      const published = (await said(key)).slice(made.length)
+      expect(published.length).toBeGreaterThan(0)
+      for (const entry of published) expect(entry.slice(1)).toEqual([entity, 'Spring one'])
+
+      const [third, fourth] = [await workspace('Autumn'), await workspace('Winter')]
+      const now = (await (await ok(h, 'GET', `${V1}/${kind}/${key}`, undefined, third)).json()) as {
+        [field: string]: unknown
+      }
+      const rename = (name: string, where: string) =>
+        ok(
+          h,
+          'PUT',
+          `${V1}/${kind}/${key}`,
+          { ...now, variants: [{ culture: null, segment: null, name }] },
+          where,
+        )
+      await rename('Winter one', fourth)
+      await rename('Autumn one', third)
+      const renamed = (await said(key)).slice(made.length + published.length)
+      expect(renamed.map((entry) => entry.slice(1))).toEqual([
+        [entity, 'Winter one'],
+        [entity, 'Autumn one'],
+      ])
+      await ok(h, 'POST', `${WORKSPACES}/${third}/publish`, {})
+      const last = (await said(key)).slice(made.length + published.length + renamed.length)
+      expect(last.length).toBeGreaterThan(0)
+      for (const entry of last) expect(entry.slice(1)).toEqual([entity, 'Autumn one'])
     })
 
   test('a Library folder is a folder in every entry, deleted for good too', async () => {
