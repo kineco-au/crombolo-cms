@@ -72,6 +72,7 @@ for (const [kind, of] of Object.entries(KINDS))
     page,
   }) => {
     test.setTimeout(180_000)
+    page.setDefaultTimeout(20_000)
     await signIn(page)
     const { headers } = await workInWorkspace(page)
     const make = async (name: string, more: object) => {
@@ -142,13 +143,14 @@ for (const [kind, of] of Object.entries(KINDS))
       await expect(groupOf(page, 'Inner')).toBeVisible()
     }
     const addField = async (place: Locator, name: string) => {
-      await place.getByRole('button', { name: /^Add (a )?(property|field)$/i }).click()
+      await place.getByRole('link', { name: 'Add property' }).click()
       const settings = page.locator('umb-property-type-workspace-editor')
       await settings.locator('umb-input-with-alias').getByRole('textbox').first().fill(name)
       await settings.locator('umb-data-type-flow-input').click()
       const picker = page.locator('umb-data-type-picker-flow-modal')
-      await picker.getByText('Textstring', { exact: true }).first().click()
-      await settings.getByRole('button', { name: /^(Add|Submit|Update)$/ }).click()
+      await picker.getByRole('textbox').first().fill('Textstring')
+      await picker.getByRole('button', { name: 'Textstring', exact: true }).first().click()
+      await settings.getByRole('button', { name: 'Submit' }).click()
       await expect(settings).toHaveCount(0)
     }
 
@@ -184,7 +186,7 @@ for (const [kind, of] of Object.entries(KINDS))
     await test.step('a tab deleted, with what is in it', async () => {
       await page.getByRole('button', { name: /^(I am )?done/i }).click()
       await tabOf(page, 'Two').click()
-      await tabOf(page, 'Two').getByRole('button', { name: 'Delete' }).click()
+      await tabOf(page, 'Two').getByRole('button', { name: 'Remove' }).click()
       await page.locator('umb-confirm-modal').getByRole('button', { name: 'Delete' }).click()
       expect((await saved()).fields).toEqual({ Beside: 'Shared' })
     })
