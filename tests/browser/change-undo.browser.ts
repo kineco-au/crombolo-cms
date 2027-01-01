@@ -108,7 +108,7 @@ test('a published workspace is reverted from its page, unless it was changed aga
   await expect(dialog.locator('li')).toHaveText([`${about}Goes back`])
   await dialog.getByRole('button', { name: 'Revert', exact: true }).click()
   // It makes a change to publish, and nothing changes until then.
-  await expect(page.locator('crombolo-change-page h1')).toHaveText(`Revert Hours ${word}`, {
+  await expect(page.locator('crombolo-change-page h1')).toHaveText(`Revert of Hours ${word}`, {
     timeout: 20_000,
   })
   expect(await titleOf(page, key)).toBe('Open late')
@@ -117,6 +117,6 @@ test('a published workspace is reverted from its page, unless it was changed aga
 
   await openPublished(page, hours)
   const head = page.locator('crombolo-change-page .head')
-  await expect(head).toContainText(`Reverted by Revert Hours ${word}`, { timeout: 20_000 })
+  await expect(head).toContainText(`Reverted by Revert of Hours ${word}`, { timeout: 20_000 })
   await expect(revert).toHaveCount(0)
 })
