@@ -178,7 +178,6 @@ requests, only server-side and build-time front ends can call it.
 | `1316` | Applying or importing a package of pages says what it will do to the pages (0.119.0) | should | S | ready | — |
 | `1318` | A staging that a stopped server cut short is said before its workspace is published (0.119.0) | should | S | ready | 1257, 1314 |
 | `1319` | A workspace that is published with the whole of a package clears the note an import of it left (0.119.0) | should | S | ready | 1119 |
-| `1322` | An import that was undone is never finished afterwards (0.118.0) | must | S | in progress | — |
 
 ### Epic J — Forms
 
