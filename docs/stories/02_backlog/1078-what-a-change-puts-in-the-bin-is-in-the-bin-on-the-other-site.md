@@ -1,6 +1,6 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1049, 1119, 1123, 1124
 
 ## Story

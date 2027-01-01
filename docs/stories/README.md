@@ -113,7 +113,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | in progress | 444 |
-| `1303` | A member type made on the screen is offered under Create member (0.118.0) | should | S | ready | — |
+| `1303` | A member type made on the screen is offered under Create member (0.119.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
 
@@ -170,9 +170,9 @@ requests, only server-side and build-time front ends can call it.
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
 | `1320` | An open back office is told of published media and Library items as what they are (0.119.0) | should | S | ready | 1311 |
-| `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
-| `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
-| `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
+| `1034` | Every route is tried as every kind of person (0.119.0) | must | L | backlog | 1091 |
+| `1091` | Every route says what it asks of the person (0.119.0) | must | L | backlog | 1119, 1120, 1123 |
+| `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.119.0) | must | M | backlog | — |
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
 
 ### Epic J — Forms
@@ -232,7 +232,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
 | `875` | The guides' smaller gaps (0.119.0) | could | L | backlog | 870, 918, 946, 1125 |
-| `1280` | A site's own code writes to a workspace it names (0.118.0) | must | M | backlog | 1119 |
+| `1280` | A site's own code writes to a workspace it names (0.119.0) | must | M | backlog | 1119 |
 
 ### Epic P — The command line
 
@@ -299,7 +299,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
-| `951` | A benchmark that gets worse is noticed (0.118.0) | must | S | backlog | 945 |
+| `951` | A benchmark that gets worse is noticed (0.119.0) | must | S | backlog | 945 |
 | `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
 | `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
 | `1032` | A test notices code broken on purpose | should | M | ready | — |
@@ -379,20 +379,20 @@ it.
 | `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
 | `918` | A dictionary file is imported into a workspace (0.120.0) | should | L | backlog | 895, 1119, 1120 |
 | `938` | Operations are tried one after another (0.117.0) | must | L | in progress | 892, 926, 930, 931, 934, 935 |
-| `939` | Operations are tried on sites set up as real ones are (0.118.0) | must | M | backlog | 938, 1124 |
+| `939` | Operations are tried on sites set up as real ones are (0.119.0) | must | M | backlog | 938, 1124 |
 | `946` | Languages are settings of the whole site (0.120.0) | should | L | backlog | 888, 897, 1119, 1120 |
-| `949` | Both databases end the same (0.118.0) | must | S | backlog | 938, 1124 |
-| `950` | A site comes back the same (0.118.0) | must | S | backlog | 938, 940, 949, 1124 |
-| `953` | Operations are tried two at once (0.118.0) | must | M | backlog | 938, 940, 1124 |
+| `949` | Both databases end the same (0.119.0) | must | S | backlog | 938, 1124 |
+| `950` | A site comes back the same (0.119.0) | must | S | backlog | 938, 940, 949, 1124 |
+| `953` | Operations are tried two at once (0.119.0) | must | M | backlog | 938, 940, 1124 |
 | `1006` | An undo redirects the addresses it changes (0.120.0) | should | M | backlog | 945, 957, 1119, 1120 |
 | `1036` | Something can be deleted permanently (0.120.0) | should | M | backlog | 943, 1097, 1148, 1152 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
-| `1078` | What a change puts in the bin is in the bin on the other site (0.118.0) | must | L | backlog | 1049, 1119, 1123, 1124 |
+| `1078` | What a change puts in the bin is in the bin on the other site (0.119.0) | must | L | backlog | 1049, 1119, 1123, 1124 |
 | `1079` | Pages and media keep their order on the other site (0.120.0) | should | M | backlog | 1049, 1078, 1119, 1124 |
 | `1080` | What a change stops using can be deleted by the same change on the other site (0.120.0) | should | S | backlog | 1049, 1078, 1119, 1124 |
 | `1081` | A copy or a move isn't refused on the other site over a name (0.120.0) | should | S | backlog | 1049, 1119, 1123, 1124 |
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
-| `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
+| `1088` | A workspace reads an item’s place from one module (0.119.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1325` | Taking back a published change is called Revert (0.118.0) | should | M | backlog | 1119 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
@@ -403,13 +403,13 @@ it.
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
-| `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
+| `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
-| `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
+| `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.119.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.120.0) | should | S | backlog | 1121, 1123 |
-| `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152, 1279 |
+| `1153` | What is restored on one site comes back on the other (0.119.0) | must | M | backlog | 1078, 1143, 1151, 1152, 1279 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | in progress | 1151, 1152 |
 | `1156` | An undone deletion brings back the earlier versions (0.120.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
@@ -419,23 +419,23 @@ it.
 | `1176` | A workspace says whether a page will be live (0.119.0) | should | L | backlog | 1088, 1123 |
 | `1184` | The workspace a request names is looked up in one place (0.119.0) | should | M | backlog | 1091, 1196 |
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
-| `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
-| `1281` | A media item renamed in a workspace is answered with its new path (0.118.0) | should | S | ready | — |
-| `1296` | A change names a definition file by its place in the site, wherever the site keeps it (0.118.0) | should | M | ready | — |
+| `1206` | What is done straight in Main is a finished change, told at once (0.119.0) | must | L | backlog | 1119 |
+| `1281` | A media item renamed in a workspace is answered with its new path (0.119.0) | should | S | ready | — |
+| `1296` | A change names a definition file by its place in the site, wherever the site keeps it (0.119.0) | should | M | ready | — |
 | `1283` | A publish is stopped by what it breaks, not by a file that was broken before it (0.118.0) | must | S | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1232` | Who may see a page is kept with the page (0.119.0) | should | L | backlog | 1088, 1119, 1123 |
 | `1233` | Hostnames are set in one place, for the whole site (0.119.0) | should | M | backlog | 946 |
 | `1235` | A rollback asked for in Main is a change of its own, for review (0.119.0) | should | M | backlog | 1119, 1123 |
 | `1241` | Public files are changed in the back office (0.119.0) | could | M | ready | 1221 |
-| `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
-| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
+| `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.119.0) | must | M | backlog | 1120 |
+| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.119.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | in progress | — |
-| `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
+| `1258` | A new site is set up from a file of its own (0.119.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
-| `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
+| `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates

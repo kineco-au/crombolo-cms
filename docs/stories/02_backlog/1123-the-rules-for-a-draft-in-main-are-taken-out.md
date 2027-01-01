@@ -1,6 +1,6 @@
 # 1123 — The rules for a draft in Main are taken out
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1119, 1121, 1122
 
 ## Story
