@@ -73,7 +73,10 @@ for (const [where, place] of [
       expect(await named(key)).toBe('Members (1)')
       const says = 'Has the name it had before: "Members".'
       expect(await ok('revert', change.id)).toContain(says)
-      expect(JSON.parse(await ok('revert', change.id, '--yes', '-o', 'json')).left).toEqual([says])
+      const undone = await undoneByCommand((args) => at.run('admin', ...args), change.id, [
+        'page-deleted',
+      ])
+      expect(undone.left).toEqual([says])
       expect(await named(key)).toBe('Members')
     })
   })
