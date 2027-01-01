@@ -24,9 +24,11 @@ import {
   linkSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -66,15 +68,21 @@ export const SNAPSHOT_LIMITS: SnapshotLimits = {
   maxBytes: 20 * 1024 * 1024,
 }
 
-/** Generations left on disk by a process beside a running site, whose own is among the newest. */
-const KEPT_BESIDE = 20
+/** The file in a generation whose time says when a server was last drawing from it. */
+const IN_USE = '.in-use'
+/** How often a server says so of its own. */
+const MARK_MS = 60 * 60_000
+/** How long a generation nobody has marked since may still be another server's (story 1339). */
+export const UNUSED_MS = 3 * MARK_MS
+/** How long a copy not finished may still be one that another server is making. */
+export const PARTIAL_MS = 60 * 60_000
 
 /**
  * Development wants to see an edit at once and does not need the burst floor.
  *
  * It evicts nothing at runtime: deleting a file `bun --watch` has imported
  * restarts the process, which is the very thing a snapshot exists to avoid.
- * `prepare` clears the lot at boot instead.
+ * `prepare` evicts at boot instead.
  */
 export const DEVELOPMENT_LIMITS: Partial<SnapshotLimits> = {
   gateTtlMs: 500,
@@ -133,11 +141,6 @@ export interface SnapshotOptions {
    * from it. Linking is the faster on Linux and the slower on macOS (story 528).
    */
   link?: boolean
-  /**
-   * Whether a site may be running from the same `cacheDir`, as beside a command run in its
-   * folder: what is there may be what it serves, so a start clears nothing and more is kept.
-   */
-  beside?: boolean
 }
 
 /**
@@ -176,6 +179,25 @@ interface Taken {
 }
 
 const PARTIAL = '.partial-'
+
+/**
+ * Of what is in the folder, what may go: `keep` are left of those not in use here, newest first, and
+ * any that another server may be drawing from, as a restart's new server and the one it replaces do.
+ */
+export function goesFrom(
+  found: ReadonlyArray<{ name: string; at: number }>,
+  { current, keep, now }: { current: string | undefined; keep: number; now: number },
+): string[] {
+  const partial = ({ name }: { name: string }) => name.startsWith(PARTIAL)
+  const unused = found
+    .filter((one) => !partial(one) && one.name !== current)
+    .sort((a, b) => b.at - a.at)
+    .slice(keep)
+    .filter(({ at }) => now - at >= UNUSED_MS)
+  return [...unused, ...found.filter((one) => partial(one) && now - one.at >= PARTIAL_MS)].map(
+    ({ name }) => name,
+  )
+}
 
 /** What a filesystem that will not hard-link answers: the views are copied instead. */
 const NO_LINKS = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP'])
@@ -228,11 +250,11 @@ export class ViewSnapshots {
   #taken: Map<string, Taken> | undefined
   /** Unchanged files are copied rather than linked: chosen, or the filesystem will not link. */
   #copy: boolean
-  #beside: boolean
   /** Every hash this process has imported from: returning to one costs nothing. */
   #loaded = new Set<string>()
   #gateHash: string | undefined
   #gateAt = 0
+  #markedAt = 0
   #swappedAt = 0
   #eagerUntil = 0
   #announced: string | undefined
@@ -247,9 +269,7 @@ export class ViewSnapshots {
     this.#sourceDir = options.sourceDir
     this.#componentsDir = options.componentsDir ?? options.sourceDir
     this.#cacheDir = options.cacheDir
-    this.#beside = options.beside === true
     this.#limits = { ...SNAPSHOT_LIMITS, ...options.limits }
-    if (this.#beside) this.#limits.keep = Math.max(this.#limits.keep, KEPT_BESIDE)
     this.#onProblem = options.onProblem ?? (() => {})
     this.#onSwap = options.onSwap ?? (() => {})
     this.#transform = options.transform
@@ -287,19 +307,27 @@ export class ViewSnapshots {
   }
 
   /**
-   * Clears what a previous process left and takes the first generation, so no
-   * request pays for it and a crashed partial copy is never imported.
+   * Takes the first generation, so no request pays for it, and clears what earlier processes left
+   * that no server can still be drawing from. A start is the only safe moment to delete what
+   * `--watch` is watching.
    */
   async prepare(): Promise<void> {
     mkdirSync(this.#cacheDir, { recursive: true })
-    // Everything, not just the partials: a generation a previous process
-    // imported is not in this one's registry, so keeping it buys nothing and a
-    // fresh boot is the only safe moment to delete what `--watch` is watching.
-    if (!this.#beside)
-      for (const name of readdirSync(this.#cacheDir))
-        rmSync(join(this.#cacheDir, name), { recursive: true, force: true })
     await this.#check()
     await this.settle()
+    this.#clear(Math.min(this.#limits.keep, SNAPSHOT_LIMITS.keep))
+  }
+
+  /** Says that this server draws from its generation: asked every so often, traffic or none. */
+  mark(): void {
+    const now = this.#now()
+    if (!this.#current || now - this.#markedAt < MARK_MS) return
+    this.#markedAt = now
+    try {
+      utimesSync(join(this.#current.dir, IN_USE), now / 1000, now / 1000)
+    } catch {
+      // Gone, which the next look puts right.
+    }
   }
 
   /**
@@ -453,8 +481,10 @@ export class ViewSnapshots {
     for (const file of files) gate.update(`${file.key}\0${file.size}\0${file.mtimeMs}\n`)
     const gateHash = gate.digest('hex')
 
+    this.mark()
     // Nothing the filesystem can see has moved.
-    if (gateHash === this.#gateHash && this.#current) {
+    const there = this.#current && existsSync(this.#current.dir)
+    if (gateHash === this.#gateHash && there && this.#current) {
       if (this.#announced !== undefined && this.#announced === this.#current.hash)
         this.#eagerUntil = 0
       return
@@ -512,7 +542,7 @@ export class ViewSnapshots {
 
       // Already rendering this exact tree: the copy was wasted but harmless, and
       // what was read stands for the files touched without a change.
-      if (hash === this.#current?.hash) {
+      if (hash === this.#current?.hash && existsSync(this.#current.dir)) {
         this.#taken = taken
         return
       }
@@ -526,8 +556,7 @@ export class ViewSnapshots {
       }
 
       const dir = join(this.#cacheDir, hash)
-      if (existsSync(dir)) rmSync(partial, { recursive: true, force: true })
-      else renameSync(partial, dir)
+      this.#place(partial, dir, hash)
       if (this.#accept) {
         const problems = await this.#accept({ dir, hash }).catch((error: unknown) => [
           String(error),
@@ -549,13 +578,36 @@ export class ViewSnapshots {
       this.#taken = taken
       this.#loaded.add(hash)
       this.#swappedAt = this.#now()
+      this.#markedAt = 0
+      this.mark()
       this.#refused = undefined
       if (this.#announced === hash) this.#eagerUntil = 0
-      this.#onSwap(hash, previous)
-      this.#evict(hash)
+      if (hash !== previous) this.#onSwap(hash, previous)
+      if (Number.isFinite(this.#limits.keep)) this.#clear(this.#limits.keep)
     } finally {
       rmSync(partial, { recursive: true, force: true })
     }
+  }
+
+  /**
+   * Puts a generation in place. One that an earlier process or another server made is used as it
+   * is, and only a file that isn't as this release writes it is replaced, each whole: it may be
+   * what that server is drawing from.
+   */
+  #place(partial: string, dir: string, hash: string): void {
+    if (!existsSync(dir)) {
+      renameSync(partial, dir)
+      return
+    }
+    if (!this.#loaded.has(hash))
+      for (const { key, absolute } of walk(partial)) {
+        const target = join(dir, ...key.split('/'))
+        if (key === IN_USE && existsSync(target)) continue
+        if (existsSync(target) && readFileSync(target).equals(readFileSync(absolute))) continue
+        mkdirSync(dirname(target), { recursive: true })
+        renameSync(absolute, target)
+      }
+    rmSync(partial, { recursive: true, force: true })
   }
 
   #partial(): string {
@@ -623,6 +675,7 @@ export class ViewSnapshots {
       }
       writeFileSync(target, written ?? withTypesOutside(file.key, bytes, this.#componentsDir))
     }
+    writeFileSync(join(partial, IN_USE), '')
     return { hash: hasher.digest('hex').slice(0, 16), taken, transformed }
   }
 
@@ -635,7 +688,7 @@ export class ViewSnapshots {
     for (const output of outputs) {
       const source = join(dir, ...output.split('/'))
       const target = at(output)
-      if (this.#place(source, target)) {
+      if (this.#link(source, target)) {
         placed.push(target)
         continue
       }
@@ -647,7 +700,7 @@ export class ViewSnapshots {
     return true
   }
 
-  #place(source: string, target: string): boolean {
+  #link(source: string, target: string): boolean {
     try {
       if (this.#copy) copyFileSync(source, target)
       else linkSync(source, target)
@@ -669,20 +722,21 @@ export class ViewSnapshots {
   }
 
   /**
-   * Drops the oldest generations on disk, newest kept.
+   * Drops the generations that nothing draws from any more.
    *
-   * Deleting one is safe even while its modules are loaded — a module lives in
+   * Deleting one is safe even while its modules are loaded here — a module lives in
    * the registry, not on disk — and a return to that hash re-creates the path,
    * which `import()` answers from the registry without reading anything.
    */
-  #evict(current: string): void {
-    if (!Number.isFinite(this.#limits.keep)) return
-    const generations = readdirSync(this.#cacheDir)
-      .filter((name) => name !== current && !name.startsWith(PARTIAL))
-      .map((name) => ({ name, at: statSync(join(this.#cacheDir, name)).mtimeMs }))
-      .sort((a, b) => b.at - a.at)
-    for (const stale of generations.slice(this.#limits.keep))
-      rmSync(join(this.#cacheDir, stale.name), { recursive: true, force: true })
+  #clear(keep: number): void {
+    const found = readdirSync(this.#cacheDir).flatMap((name) => {
+      const dir = join(this.#cacheDir, name)
+      const mark = statSync(join(dir, IN_USE), { throwIfNoEntry: false })
+      const at = (mark ?? statSync(dir, { throwIfNoEntry: false }))?.mtimeMs
+      return at === undefined ? [] : [{ name, at }]
+    })
+    for (const name of goesFrom(found, { current: this.#current?.hash, keep, now: this.#now() }))
+      rmSync(join(this.#cacheDir, name), { recursive: true, force: true })
   }
 }
 

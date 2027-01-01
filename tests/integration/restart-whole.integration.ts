@@ -112,7 +112,7 @@ describe('a restart leaves the running site whole', () => {
 
   /** The home page's template, saying which it is. */
   const draw = (word: string) =>
-    writeFileSync(page(), drawn.replace('<div>', `<div data-drawn="${word}">`))
+    writeFileSync(page(), drawn.replace('<body ', `<body data-drawn="${word}" `))
 
   const start = async () => {
     proc = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
@@ -141,7 +141,7 @@ describe('a restart leaves the running site whole', () => {
     const init = await cli('init', '--name', 'Whole', '--template', 'basic')
     expect(init.code, init.out).toBe(0)
     drawn = readFileSync(page(), 'utf8')
-    expect(drawn).toContain('<div>')
+    expect(drawn).toContain('<body ')
     draw('first')
     write(
       'node_modules/kept-here/package.json',

@@ -8,6 +8,14 @@ import { logger } from './logging.ts'
 
 const BUILDER = fileURLToPath(new URL('./island-build-child.ts', import.meta.url))
 
+const builtHere = new Set<string>()
+/** Whether this process has yet to build this generation's islands: what is there is an earlier one's. */
+export function firstBuildHere(dir: string): boolean {
+  if (builtHere.has(dir)) return false
+  builtHere.add(dir)
+  return true
+}
+
 const waiting: Array<() => void> = []
 let busy = false
 
@@ -51,7 +59,13 @@ async function buildInChild(options: WorkspaceIslandBuild): Promise<string | und
     const tooLong = `It took longer than ${options.limitMs / 1000} seconds.`
     if (signal.aborted) return options.signal?.aborted ? undefined : tooLong
     const child = Bun.spawn(
-      ['bun', BUILDER, options.dir, options.development ? 'development' : 'production'],
+      [
+        'bun',
+        BUILDER,
+        options.dir,
+        options.development ? 'development' : 'production',
+        ...(firstBuildHere(options.dir) ? ['again'] : []),
+      ],
       { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', signal, killSignal: 'SIGKILL' },
     )
     options.onStarted?.(child)
