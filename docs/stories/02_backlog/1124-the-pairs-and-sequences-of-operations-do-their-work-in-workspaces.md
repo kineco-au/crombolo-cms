@@ -9,7 +9,7 @@ As a developer, I want the tests that try operations one after another to work t
 
 ## Context
 
-Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md), accepted by the maintainer 2026-12-30: what a workspace can hold is read only in Main, and Main changes in one way, a workspace is published. Built before `1087`.
+Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md), accepted by the maintainer 2026-12-30: what a workspace can hold is read only in Main, and Main changes in one way, a workspace is published. `1087` is built after `1119` and doesn't wait for this.
 
 The pairs and sequences of `938`, with the second site of `1049`, do many of their operations straight in Main (`Main: bin About`, `Main: sort Newer`). After `1119` Main refuses them.
 
@@ -29,7 +29,9 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 
 **What may break.** Time: a publish for each step in place of a request. Measure the pairs before and after; if CI is longer by more than a quarter, the pairs that differ only by who publishes are left to the night, said in `docs/testing.md`.
 
-**Order and size.** L, not M. With `1119`, which it must be merged with: Main refuses the old steps from that commit on. `1148` adds its own operations as it lands: here they take the new places. The ten-minute runs and `1100` after `1123`. `949` and `1087` read its places.
+**Order and size.** L, not M. With `1119`, which it must be merged with: Main refuses the old steps from that commit on. `1148` adds its own operations as it lands: here they take the new places. The ten-minute runs and `1100` after it. `949` reads its places.
+
+**For 0.118.0** it keeps all of this. `1123` is for 0.119.0, so what waited for it is changed: the ten-minute runs and `1100` come after this story, and the option by which a test's server writes to Main goes with `1123`, whose tests are then the last to use it.
 
 ## Acceptance criteria
 
@@ -41,4 +43,4 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 - [ ] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
 - [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
 - [ ] No new `crombolo` command and no operation added: it moves those there are.
-- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them. With the last of `1123` and `1124`, the option (`mainWritten`) is gone too.
+- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them.
