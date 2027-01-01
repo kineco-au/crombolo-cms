@@ -43,6 +43,7 @@ Each is read, decide, write: the decision is a function of what was read, in a f
 - **A staging's files** are held under its locks of definitions and media, before its transaction (`StagingFiles`, `packages/server/src/staged-media.ts`). Pages can be saved meanwhile, and media can't. What the change names is known before the staging begins, so nothing is run twice. What the staging comes not to need goes again, and one that fails leaves the files as they were.
   - A workspace that the staging opens has its key made beforehand, as its files are held under it.
   - One that takes another's place does so before the transaction and is put back where the staging fails. Where a source is staged again it does so after the commit, as before.
+  - **A server stopped after a file has taken another's place, before the commit:** the workspace keeps what its items were, and holds the new file in the old one's place. That is so today and stays so. Staging the same again puts it right, as nothing of it counts as staged yet. Where nobody does, publishing the workspace puts the new file live, and nothing says so. That half is for the work on what was cut short (story 1295), not for this story.
   - The locks are kept for two minutes at most, as today: a staging whose files take longer than that is refused and leaves nothing.
 - **An undo's second look** is taken under the undo's locks, before its transaction opens.
 - **A publish** lists the store under its locks, before its transaction opens. **A save of definitions** asks its store before its own.

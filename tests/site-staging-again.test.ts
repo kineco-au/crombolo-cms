@@ -8,7 +8,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { atStopPoints, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ChangeSourceRepository,
   ContentTypeRepository,
@@ -338,10 +338,16 @@ async function site() {
       }).map((f) => ({ path: f.path, bytes: f.bytes ?? encoder.encode(f.text ?? '') })),
     )
   }
-  const stage = async (bytes: Uint8Array, query = '', token?: string, into = 'CI') => {
+  const stage = async (
+    bytes: Uint8Array,
+    query = '',
+    token?: string,
+    into = 'CI',
+    source = 'ci',
+  ) => {
     const response = await h.server.fetch(
       new Request(
-        `${ORIGIN}${FROM_SITE}?source=ci&into=${into}${measured ? '' : '&base=now'}${query}`,
+        `${ORIGIN}${FROM_SITE}?source=${source}&into=${into}${measured ? '' : '&base=now'}${query}`,
         {
           method: 'PUT',
           body: bytes as BodyInit,
@@ -1201,6 +1207,39 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(beside).toBe(200)
     expect(answered.status, JSON.stringify(answered.body)).toBe(200)
     expect(await s.heldMedia(workspace)).toEqual({ 'ci03/late.png': 'late' })
+  }, 120_000)
+
+  test('a server stopped as another’s file is in place leaves the new one, and staging again is whole (story 1314)', async () => {
+    const s = await site()
+    const photo = await s.image('Photo')
+    await s.rebase()
+    const banner = key()
+    const withFile = (text: string) =>
+      s.bundle((c) => c.image(photo, banner, 'Banner', 'ci00/banner.png', text))
+    const workspace = await s.first(withFile('one'))
+    const before = await s.whole(workspace)
+    // What a server that stops there does not get to: it puts nothing back.
+    const write = Bun.write
+    let over = false
+    const putBack = spyOn(Bun, 'write').mockImplementation((async (to: string, body: Uint8Array) =>
+      over && String(to).includes('.staged') ? 0 : write(to, body)) as typeof Bun.write)
+    const other = () => s.stage(withFile('two'), '', undefined, 'CI', 'other')
+    expectServerError('The server stops here.')
+    const goOn = atStopPoints((point) => {
+      if (point !== 'staging:files-held') return
+      over = true
+      throw new Error('The server stops here.')
+    })
+    const stopped = await other().finally(() => {
+      goOn()
+      putBack.mockRestore()
+    })
+    expect(stopped.status).toBe(500)
+    expect(await s.whole(workspace)).toEqual({ ...before, media: { 'ci00/banner.png': 'two' } })
+    const again = await other()
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(again.body.workspace).toBe(workspace)
+    expect(await s.heldMedia(workspace)).toEqual({ 'ci00/banner.png': 'two' })
   }, 120_000)
 
   test('one that fails halfway leaves the workspace as it was', async () => {
