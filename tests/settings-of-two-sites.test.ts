@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { databaseNamed } from '../packages/cli/src/support/database-named.ts'
-import { environmentFor, nobodysOwn, shellsOwn } from '../packages/cli/src/support/site-env.ts'
+import { environmentFor, shellFor, shellsOwn } from '../packages/cli/src/support/site-env.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { TwoSites } from './support/two-sites.ts'
 
@@ -94,29 +94,21 @@ describe('whose a variable is', () => {
     expect(shellsOwn({ DB: '/bin/a' }, { DB: '/a' }, { DB: '/bin/a' })).toEqual({})
   })
 
+  const ONE_SITES = {
+    CROMBOLO_DB: 'postgres',
+    CROMBOLO_POSTGRES_URL: 'p',
+    DATABASE_URL: 'd',
+    CROMBOLO_SQLITE_FILE: 's',
+    CROMBOLO_SECRET_KEY: 'k',
+  }
   test.each([
-    ['nothing in the shell', {}, { CROMBOLO_SECRET_KEY: 'b' }, []],
-    ['the same as theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'x' }, []],
-    ['set to nothing', { DATABASE_URL: '' }, {}, []],
-    ['any other variable', { CROMBOLO_PUBLIC_URL: 'x' }, {}, []],
-    ['the dialect alone', { CROMBOLO_DB: 'sqlite' }, {}, ['CROMBOLO_DB']],
-    ['a relative file', { CROMBOLO_SQLITE_FILE: 'x.db' }, {}, ['CROMBOLO_SQLITE_FILE']],
-    [
-      'another program’s address',
-      { DATABASE_URL: 'x' },
-      { CROMBOLO_DB: 'sqlite' },
-      ['DATABASE_URL'],
-    ],
-    ['another than theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'y' }, ['DATABASE_URL']],
-    [
-      'given by the shell alone',
-      { CROMBOLO_SECRET_KEY: 'x', CROMBOLO_SQLITE_FILE: 'y' },
-      {},
-      ['CROMBOLO_SQLITE_FILE', 'CROMBOLO_SECRET_KEY'],
-    ],
-  ])('nobody’s own: %s', (_name, shell, theirs, names) => {
-    expect(nobodysOwn(shell as Record<string, string>, theirs as Record<string, string>)).toEqual(
-      names,
+    ['the site the command is run in', '/a', '/a', true],
+    ['another site', '/b', '/a', false],
+    ['a site named from a folder that is none', '/b', undefined, true],
+  ] as const)('a database and a secret key of the shell’s, for %s', (_name, site, ranIn, given) => {
+    const shell = { PATH: '/bin', CROMBOLO_PUBLIC_URL: 'x' }
+    expect(shellFor({ ...shell, ...ONE_SITES }, site, ranIn)).toEqual(
+      given ? { ...shell, ...ONE_SITES } : shell,
     )
   })
 

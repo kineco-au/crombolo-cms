@@ -55,7 +55,7 @@ import {
   writeAgentsFile,
   writeSiteProfiles,
 } from './agents.ts'
-import { databaseNamed, refuseOneDatabase } from './database-named.ts'
+import { databaseNamed, databaseToBe, refuseOneDatabase } from './database-named.ts'
 import {
   counted,
   describeBytes,
@@ -73,7 +73,7 @@ import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment, openInBrowser } from './remote.ts'
 import { startFromFile } from './serve.ts'
 import { hasSite, type Io, siteConfigAt } from './site.ts'
-import { useSettingsOf } from './site-env.ts'
+import { thisFolderToo, useSettingsOf } from './site-env.ts'
 import { raiseVersionIfChanged, serversField } from './types.ts'
 
 /** A site on this machine: this folder's, or a folder profile's. */
@@ -239,6 +239,8 @@ export function copySides(
   let from = named(flags.from) ?? (command === 'push' ? here() : defaulted())
   let to = named(flags.to) ?? (command === 'push' ? defaulted() : here())
 
+  if ([from, to].some((side) => side.kind === 'local' && side.here)) thisFolderToo()
+
   if (flags.from !== undefined && flags.from === flags.to)
     throw new CliError(
       'usage',
@@ -377,11 +379,12 @@ export async function copySite(
     throw new CliError('not_found', 'There is no site here to copy.', {
       hint: 'Run it in a site folder, or name one with --from.',
     })
-  if (from.kind === 'local' && to.kind === 'local' && !(to.here && !hasSite())) {
+  if (from.kind === 'local' && to.kind === 'local') {
     // One after the other: each is asked while its own settings are in force.
     const one = { name: from.name, database: databaseNamed(await deps.configOf(from.dir)) }
-    const other = { name: to.name, database: databaseNamed(await deps.configOf(to.dir)) }
-    refuseOneDatabase(one, other, 'copied')
+    const starts = to.here && !hasSite()
+    const database = starts ? databaseToBe(to.dir) : databaseNamed(await deps.configOf(to.dir))
+    refuseOneDatabase(one, { name: to.name, database }, 'copied')
   }
   // A hosted side is signed in to as from here, whichever folder is the other side.
   useSettingsOf(process.cwd())
