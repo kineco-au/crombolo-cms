@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, settle } from './fixtures.ts'
+import { BLOCK_ONLY_ELEMENT_TYPE, expect, inMain, settle } from './fixtures.ts'
 
 export const API = '/umbraco/management/api/v1'
 
@@ -44,8 +44,8 @@ export class Lookups {
     return (await response.json()) as T
   }
 
-  async #made(path: string, data: unknown): Promise<string> {
-    const response = await this.page.request.post(`${API}${path}`, { data })
+  async #made(path: string, data: unknown, headers?: Record<string, string>): Promise<string> {
+    const response = await this.page.request.post(`${API}${path}`, { headers, data })
     if (response.status() !== 201)
       throw new Error(`${path}: ${response.status()} ${await response.text()}`)
     return response.headers()['umb-generated-resource'] as string
@@ -58,62 +58,68 @@ export class Lookups {
     })
   }
 
-  /** A page with one block on it, and what draws them. */
+  /** A live page with one block on it, and what draws them. */
   blocksPage(): Promise<string> {
     return this.#once('blocks-page', async () => {
       const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
         '/document-type/allowed-at-root?skip=0&take=100',
       )
-      for (const [name, content] of [
-        [
-          'aliasedBlocksPage.tsx',
-          `import { Blocks } from '@crombolo/crombolo'
+      return inMain(this.page, async (headers) => {
+        for (const [name, content] of [
+          [
+            'aliasedBlocksPage.tsx',
+            `import { Blocks } from '@crombolo/crombolo'
 export default ({ model }) => (
   <html lang="en"><body><main><Blocks items={model.value('blocks')} /></main></body></html>
 )
 `,
-        ],
-        ['blockOnly.tsx', "export default ({ content }) => <h2>{content.text('text')}</h2>\n"],
-      ] as const) {
-        const data = { name, parent: { path: '/content-types' }, content }
-        const written = await this.page.request.post(`${API}/partial-view`, { data })
-        // Each theme goes over the one site: written once.
-        if (!written.ok() && !(await written.text()).includes('AlreadyExists'))
-          throw new Error(`${name}: ${written.status()}`)
-      }
-      const block = crypto.randomUUID()
-      return this.#made('/document', {
-        documentType: { id: types.items.find((t) => t.name === 'Aliased blocks page')?.id },
-        template: null,
-        parent: null,
-        values: [
+          ],
+          ['blockOnly.tsx', "export default ({ content }) => <h2>{content.text('text')}</h2>\n"],
+        ] as const) {
+          const data = { name, parent: { path: '/content-types' }, content }
+          const written = await this.page.request.post(`${API}/partial-view`, { headers, data })
+          // Each theme goes over the one site: written once.
+          if (!written.ok() && !(await written.text()).includes('AlreadyExists'))
+            throw new Error(`${name}: ${written.status()}`)
+        }
+        const block = crypto.randomUUID()
+        return this.#made(
+          '/document',
           {
-            alias: 'blocks',
-            culture: null,
-            segment: null,
-            value: {
-              layout: { 'Umbraco.BlockList': [{ contentKey: block }] },
-              contentData: [
-                {
-                  key: block,
-                  contentTypeKey: BLOCK_ONLY_ELEMENT_TYPE,
-                  values: [
+            documentType: { id: types.items.find((t) => t.name === 'Aliased blocks page')?.id },
+            template: null,
+            parent: null,
+            values: [
+              {
+                alias: 'blocks',
+                culture: null,
+                segment: null,
+                value: {
+                  layout: { 'Umbraco.BlockList': [{ contentKey: block }] },
+                  contentData: [
                     {
-                      alias: 'text',
-                      culture: null,
-                      segment: null,
-                      value: 'Rye',
-                      editorAlias: 'Umbraco.TextBox',
+                      key: block,
+                      contentTypeKey: BLOCK_ONLY_ELEMENT_TYPE,
+                      values: [
+                        {
+                          alias: 'text',
+                          culture: null,
+                          segment: null,
+                          value: 'Rye',
+                          editorAlias: 'Umbraco.TextBox',
+                        },
+                      ],
                     },
                   ],
+                  settingsData: [],
+                  expose: [{ contentKey: block, culture: null, segment: null }],
                 },
-              ],
-              settingsData: [],
-              expose: [{ contentKey: block, culture: null, segment: null }],
-            },
+              },
+            ],
+            variants: [{ culture: null, segment: null, name: 'Sweep blocks' }],
           },
-        ],
-        variants: [{ culture: null, segment: null, name: 'Sweep blocks' }],
+          headers,
+        )
       })
     })
   }
@@ -210,19 +216,25 @@ export default ({ model }) => (
         '/tree/media-type/root?take=100',
       )
       const image = types.items.find((t) => t.name === 'Image')?.id
-      return this.#made('/media', {
-        mediaType: { id: image },
-        parent: null,
-        values: [
+      return inMain(this.page, (headers) =>
+        this.#made(
+          '/media',
           {
-            alias: 'umbracoFile',
-            culture: null,
-            segment: null,
-            value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+            mediaType: { id: image },
+            parent: null,
+            values: [
+              {
+                alias: 'umbracoFile',
+                culture: null,
+                segment: null,
+                value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+              },
+            ],
+            variants: [{ culture: null, segment: null, name: 'Sweep photo' }],
           },
-        ],
-        variants: [{ culture: null, segment: null, name: 'Sweep photo' }],
-      })
+          headers,
+        ),
+      )
     })
   }
 
@@ -269,32 +281,42 @@ export default ({ model }) => (
         validation: { mandatory: false, mandatoryMessage: null, regEx: null, regExMessage: null },
         appearance: { labelOnTop: false },
       })
-      await this.#made('/media-type', {
-        id: type,
-        alias: 'sweepLeaflet',
-        name: 'Sweep leaflet',
-        description: null,
-        icon: 'icon-document',
-        allowedAsRoot: true,
-        variesByCulture: true,
-        variesBySegment: false,
-        isElement: false,
-        leaveOutWhereMissing: true,
-        parent: null,
-        collection: null,
-        allowedMediaTypes: [],
-        compositions: [],
-        containers: [{ id: group, parent: null, name: 'Leaflet', type: 'Group', sortOrder: 0 }],
-        properties: [
-          property('alternativeText', 'Alternative text', true),
-          property('credit', 'Credit', false),
-        ],
-      })
-      const made = await this.#made('/media', {
-        parent: null,
-        mediaType: { id: type },
-        values: [],
-        variants: [{ culture: 'en-US', segment: null, name: 'Sweep leaflet' }],
+      const made = await inMain(this.page, async (headers) => {
+        await this.#made(
+          '/media-type',
+          {
+            id: type,
+            alias: 'sweepLeaflet',
+            name: 'Sweep leaflet',
+            description: null,
+            icon: 'icon-document',
+            allowedAsRoot: true,
+            variesByCulture: true,
+            variesBySegment: false,
+            isElement: false,
+            leaveOutWhereMissing: true,
+            parent: null,
+            collection: null,
+            allowedMediaTypes: [],
+            compositions: [],
+            containers: [{ id: group, parent: null, name: 'Leaflet', type: 'Group', sortOrder: 0 }],
+            properties: [
+              property('alternativeText', 'Alternative text', true),
+              property('credit', 'Credit', false),
+            ],
+          },
+          headers,
+        )
+        return this.#made(
+          '/media',
+          {
+            parent: null,
+            mediaType: { id: type },
+            values: [],
+            variants: [{ culture: 'en-US', segment: null, name: 'Sweep leaflet' }],
+          },
+          headers,
+        )
       })
       return JSON.stringify({ type, item: made })
     }).then((found) => JSON.parse(found) as { type: string; item: string })
@@ -734,11 +756,11 @@ export const SCREENS: Screen[] = [
     covers: ['Crombolo.WorkspaceView.Document.Analytics'],
     open: async (page, find) => {
       await counted(page)
-      const key = await find.document()
-      await page.request.put(`${API}/document/${key}/publish`, {
-        data: { publishSchedules: [{ culture: null }] },
-      })
-      return at(page, `${DOCUMENT}/${key}/invariant/view/analytics`, 'crombolo-analytics-tab')
+      return at(
+        page,
+        `${DOCUMENT}/${await find.blocksPage()}/invariant/view/analytics`,
+        'crombolo-analytics-tab',
+      )
     },
     close: uncounted,
   },

@@ -138,14 +138,6 @@ export async function storedValue<T = unknown>(page: Page, key: string, alias: s
   return doc.values.find((v) => v.alias === alias)?.value
 }
 
-/** Publishes a page through the API, its cultures named. */
-export async function publish(page: Page, key: string, cultures: Array<string | null> = [null]) {
-  const done = await page.request.put(`${API}/document/${key}/publish`, {
-    data: { publishSchedules: cultures.map((culture) => ({ culture })) },
-  })
-  expect(done.status(), await done.text()).toBe(200)
-}
-
 /** The texts the site renders in elements of one class, on a page's address. */
 export async function rendered(page: Page, url: string, cls: string): Promise<string[]> {
   const html = await (await page.request.get(url)).text()
