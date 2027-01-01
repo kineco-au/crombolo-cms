@@ -1,6 +1,6 @@
 # 1320 — An open back office is told of published media and Library items as what they are
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1311
 
 ## Story
