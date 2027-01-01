@@ -211,6 +211,17 @@ describe('restarting a supervised site, end to end', () => {
       await proc?.exited
       proc = undefined
     }
+    /** Written a moment after the banner. */
+    const supervised = async () => {
+      for (let i = 0; i < 40; i++) {
+        try {
+          return read('.crombolo/supervisor.json')
+        } catch {
+          await Bun.sleep(250)
+        }
+      }
+      throw new Error('No supervisor.json')
+    }
     /** The home page's status once it is `status`, or as it is after `ms`. */
     const answers = async (status: number, ms: number) => {
       const until = Date.now() + ms
@@ -242,12 +253,29 @@ describe('restarting a supervised site, end to end', () => {
       // The server that was running keeps the code it had; one that starts has none to keep.
       await start()
       expect((await fetch(url)).status).toBe(200)
-      writeFileSync(
-        route,
-        `import 'not-there'\nimport { ok, route } from '@crombolo/crombolo/routes'\n\nexport const needs = route('/needs', { GET: () => ok('needs') })\n`,
-      )
+      const needing = `import 'not-there'\nimport { ok, route } from '@crombolo/crombolo/routes'\n\nexport const needs = route('/needs', { GET: () => ok('needs') })\n`
+      writeFileSync(route, needing)
       expect(await answers(500, 20_000)).toBe(200)
+
+      // Asked to restart: with room for both, the old server goes on; with none, it has gone.
+      const serving = await supervised()
+      const beside = await cli('restart')
+      expect(beside.code).not.toBe(0)
+      expect(beside.out).toContain('components/routes/needs.ts')
+      expect(beside.out).toContain('not-there')
+      expect((await supervised()).child).toBe(serving.child)
+      expect((await fetch(url)).status).toBe(200)
       await stop()
+      rmSync(route)
+      await start({ CROMBOLO_MEMORY_LIMIT_MB: '1024' })
+      await supervised()
+      writeFileSync(route, needing)
+      const alone = await cli('restart')
+      expect(alone.code).not.toBe(0)
+      expect(alone.out).toContain('components/routes/needs.ts')
+      expect(alone.out).toContain('The site is stopped')
+      expect(await proc?.exited).not.toBe(0)
+      proc = undefined
       const refused = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
         cwd: site(),
         env: { ...environment(), NODE_ENV: 'production', PORT: '0' },
