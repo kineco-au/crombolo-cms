@@ -1513,6 +1513,7 @@ export interface CoreTables {
     node_id: number
     recorded_at: Timestamp
     sort_order: number | null
+    target_keys: string | null
     target_parent_id: number | null
     user_id: number | null
     workspace_id: number

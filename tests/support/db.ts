@@ -458,8 +458,15 @@ export const CHANGE_JOBS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddChangeJobs'",
 ]
 
-/** The statements that undo 188, and 189 after it, on SQLite and Postgres (story 1221): no public file is held. */
+/** The statements that undo 190 on SQLite and Postgres (story 1272): no place is kept once Main deletes it. */
+export const KEPT_PLACES_REWIND: readonly string[] = [
+  'ALTER TABLE workspace_pending DROP COLUMN target_keys',
+  "DELETE FROM migration_history WHERE name = 'AddKeptPlaces'",
+]
+
+/** The statements that undo 188, and 189 and 190 after it, on SQLite and Postgres (story 1221): no public file is held. */
 export const PUBLIC_BLOBS_REWIND: readonly string[] = [
+  ...KEPT_PLACES_REWIND,
   ...CHANGE_JOBS_REWIND,
   'DROP TABLE IF EXISTS public_blob',
   "DELETE FROM migration_history WHERE name = 'AddPublicBlobs'",

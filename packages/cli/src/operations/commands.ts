@@ -29,6 +29,7 @@ import {
   dataTypeSettingsMigration,
   describeRefFailure,
   diagnosticsMigration,
+  filesOfNoWorkspace,
   type GroupLosing,
   goesFromBin,
   groupsLosing,
@@ -112,6 +113,8 @@ import {
   olderServers,
   pendingTablesSteps,
   planTablesUpgrades,
+  type RemoveLanguageInput,
+  type RemoveLanguageResult,
   type ReplaceMode,
   type ReplaceSummary,
   RUN_BACKUP_DIR,
@@ -119,15 +122,22 @@ import {
   readBundle,
   readFormsBefore,
   recordAudit,
+  removeHostLanguage,
   replaceSchema,
   replaceSummary,
   revertMembers,
   revertUsers,
   routesBefore,
   type ServerHandle,
+  type SetDefinitionsInput,
+  type SetDefinitionsResult,
+  type SetLanguageInput,
+  type SetLanguageResult,
   type SettledMain,
   type SiteExportOptions,
   type SiteExportResult,
+  setHostDefinitions,
+  setHostLanguage,
   setting,
   settleMain,
   signedWithSiteKey,
@@ -257,6 +267,52 @@ export async function contentCheck(
     await db.close()
   }
 }
+
+const HOST_ONLY = 'Only the code that runs the site may set these: pass { vouchedBy: "host" }.'
+
+/** Runs a host's own change on the site, whose servers may be running elsewhere (stories 946, 1256). */
+async function asHost<T>(
+  config: CromboloConfig,
+  vouch: { vouchedBy: 'host' },
+  work: (db: Db, config: CromboloConfig) => Promise<T>,
+): Promise<T> {
+  if (vouch?.vouchedBy !== 'host') throw new CommandError(HOST_ONLY)
+  await useSchemaStore(config)
+  // Under a name of its own: a server passes over what it finds under its own.
+  const own = { ...config, nodeId: `${config.nodeId}:host:${process.pid}` }
+  const { db } = await bootstrapDatabase(own)
+  try {
+    return await work(db, own)
+  } finally {
+    await db.close()
+  }
+}
+
+/**
+ * Sets member types by name on a site in use, whole or not at all, and tells the servers running
+ * on its database. `check` answers what members would lose first; docs/api.md.
+ */
+export const setDefinitions = (
+  config: CromboloConfig,
+  input: SetDefinitionsInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<SetDefinitionsResult> =>
+  asHost(config, vouch, (db, own) => setHostDefinitions(db, own, input))
+
+/** Adds a language to a site in use, or changes it; one that is there already as given is left. */
+export const setLanguage = (
+  config: CromboloConfig,
+  input: SetLanguageInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<SetLanguageResult> => asHost(config, vouch, (db, own) => setHostLanguage(db, own, input))
+
+/** Removes a language from a site in use with all that is in it, once `check` was shown and accepted. */
+export const removeLanguage = (
+  config: CromboloConfig,
+  input: RemoveLanguageInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<RemoveLanguageResult> =>
+  asHost(config, vouch, (db, own) => removeHostLanguage(db, own, input))
 
 /**
  * Back up, re-check, then apply in one transaction and record the run. Story 707: on `server`'s
@@ -633,7 +689,7 @@ const flat = (sql: string) => sql.replace(/\s+/g, ' ').trim()
 
 async function upgradeContext(config: CromboloConfig, set: Record<string, unknown>) {
   const chains = chainsFor(config)
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   const node = { nodeId: config.nodeId, revision: config.schemaRevision }
   const loaded = () =>
     loadSchemaDirectory(config.schemaDir, {
@@ -735,6 +791,7 @@ export async function upgradeCheck(
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.
       sameNames: await pagesOfOneName(db).catch(() => []),
+      filesLeft: await filesOfNoWorkspace(db).catch(() => []),
       unopened: await unopenedHere(db, config),
       recycleBin: await binGoing(db, config.recycleBinDays).catch(() => null),
       bundles: bundles.map((bundle) => ({
@@ -868,6 +925,7 @@ export type UpgradeRunResult = UpgradeOlderServers &
 async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
   // Read apart, so that no database is made of a file that is not there.
   const db = await connect({
+    dialect: config.dialect,
     file: existsSync(config.sqliteFile) ? config.sqliteFile : ':memory:',
   })
   const [held, workspaces] = await Promise.all([
@@ -898,7 +956,7 @@ async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
 
 /** What converting a site's forms would do (story 751). */
 export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const held = await readFormsBefore(db, pagesFormsGoTo(config))
     return planForms(config, held, await offersForForms(config))
@@ -909,7 +967,7 @@ export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
 
 /** What renaming the forms with a name no form may have would do (story 780). */
 export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPlan> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     return planFormNames(config, await formsMisnamedInWorkspaces(db))
   } finally {
@@ -1213,7 +1271,7 @@ export async function recordCommand(config: CromboloConfig, entry: CommandAudit)
 }
 
 async function withDatabase<T>(config: CromboloConfig, use: (db: Db) => Promise<T>): Promise<T> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     return await use(db)
   } finally {
@@ -1278,7 +1336,7 @@ export async function bundlePurgePlan(
   id: string,
 ): Promise<BundlePurgePlan> {
   refuseWired(config, id)
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const place = await recordedOwner(db, config, id)
     return { id, tables: place ? await ownerTablesIn(db, place) : [] }
@@ -1298,7 +1356,7 @@ export async function bundlePurge(
 ): Promise<{ backup: BackupResult; dropped: string[]; roleLeft?: string }> {
   refuseWired(config, id)
   const backup = await backupBefore(config, { reason: 'purge', backupTaken: input.backupTaken })
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const place = await recordedOwner(db, config, id)
     if (!place) return { backup, dropped: [] }

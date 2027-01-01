@@ -65,7 +65,7 @@ export default class WorkflowsStageUpdate extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(WorkflowsStageUpdate)
     refuseWorkflowChange(flags)
-    const found = await findWorkflow(args.workflow)
+    const found = await findWorkflow(args.workflow, flags)
     const next = flags.next === undefined ? undefined : flags.next.filter((s) => s !== 'none')
     const result = updateStage(found.workflow, args.stage, {
       name: flags.name,

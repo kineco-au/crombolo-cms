@@ -18,8 +18,8 @@ export const askedBySignedIn = (): void => waiting.getStore()?.()
 
 /**
  * Answers a request, waited for once it is found to be somebody's; `limit` sets its limit, 0 for
- * none. Whoever it is from, it is waited for while a job's work holds the database (story 1257);
- * with `onlyHeld`, for that alone.
+ * none. Whoever it is from, it is waited for while another's transaction holds the database (story
+ * 1257); with `onlyHeld`, for that alone.
  */
 export async function mayWait<T>(
   limit: (seconds: number) => void,

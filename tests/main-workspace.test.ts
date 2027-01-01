@@ -9,7 +9,6 @@ import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
   areaNamesMigration,
-  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -20,6 +19,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   MAIN_WORKSPACE_KEY,
   mainWorkspaceMigration,
@@ -210,7 +210,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        changeJobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

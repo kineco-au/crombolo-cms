@@ -14335,7 +14335,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         },
         {
           "name": "use",
@@ -14439,7 +14439,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -18111,6 +18111,14 @@
           "description": "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release"
         },
         {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "media",
           "type": "object",
           "nullable": true
@@ -18304,6 +18312,14 @@
           "type": "integer",
           "nullable": true,
           "description": "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release"
+        },
+        {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
+          "items": {
+            "type": "object"
+          }
         },
         {
           "name": "media",
@@ -20350,7 +20366,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -20614,7 +20630,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -20630,6 +20646,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
         }
       ],
       "errors": [
@@ -22194,6 +22215,14 @@
           }
         },
         {
+          "name": "left",
+          "type": "array",
+          "description": "the member types, user groups and workflows left as they are, which the file has otherwise",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "filesRemoved",
           "type": "array",
           "items": {
@@ -22821,7 +22850,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -26219,6 +26248,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "as this workspace has them, by its name or key; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": ["usage", "internal", "not_found", "unavailable"]
@@ -26252,7 +26291,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -26516,7 +26555,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -26532,6 +26571,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
         }
       ],
       "errors": [
@@ -26586,7 +26630,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -26732,7 +26776,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -26748,6 +26792,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
         },
         {
           "name": "--workspace",
@@ -26822,7 +26871,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -26877,7 +26926,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -26895,6 +26944,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -26906,9 +26960,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -26973,7 +27026,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -27013,7 +27066,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27031,6 +27084,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -27042,9 +27100,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -27160,7 +27217,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27178,6 +27235,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -27189,9 +27251,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -27253,7 +27314,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -27439,7 +27500,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27455,6 +27516,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "with --to --all: overwrite them there without asking"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
         },
         {
           "name": "--workspace",
@@ -27575,7 +27641,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -27614,7 +27680,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27632,6 +27698,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -27643,9 +27714,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -27755,7 +27825,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27773,6 +27843,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -27784,9 +27859,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -27834,6 +27908,16 @@
           "name": "--workspace",
           "type": "string",
           "description": "as this workspace has them, by its name or key; main for the site"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": ["usage", "internal", "not_found", "unavailable"]
@@ -27924,7 +28008,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -27974,7 +28058,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -27992,6 +28076,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -28003,9 +28092,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -28070,7 +28158,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -28120,7 +28208,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -28138,6 +28226,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -28149,9 +28242,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -28216,7 +28308,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -28261,7 +28353,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -28279,6 +28371,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -28290,9 +28387,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -28357,7 +28453,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -28403,7 +28499,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -28421,6 +28517,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -28432,9 +28533,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -28499,7 +28599,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -28775,7 +28875,7 @@
         {
           "name": "--env",
           "type": "string",
-          "description": "the --to site's environment"
+          "description": "the environment of the hosted site named"
         },
         {
           "name": "--force",
@@ -28793,6 +28893,11 @@
           "description": "with --to --all: overwrite them there without asking"
         },
         {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
           "name": "--workspace",
           "type": "string",
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
@@ -28804,9 +28909,8 @@
         },
         {
           "name": "--accept",
-          "type": "string",
-          "enum": ["scheduled"],
-          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+          "type": "string[]",
+          "description": "something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable"
         },
         {
           "name": "--without-approval",
@@ -29676,6 +29780,14 @@
                 "type": "string"
               }
             ]
+          }
+        },
+        {
+          "name": "filesLeft",
+          "type": "array",
+          "description": "the number of each workspace that is gone and left its files, which nothing uses (story 1263)",
+          "items": {
+            "type": "integer"
           }
         },
         {
@@ -30704,7 +30816,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -30834,7 +30946,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         },
         {
           "name": "placed",
@@ -31137,7 +31249,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -31286,7 +31398,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         },
         {
           "name": "placed",
@@ -33037,6 +33149,18 @@
           }
         }
       ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
+        }
+      ],
       "errors": ["usage", "internal"],
       "outcomes": ["problems_found"]
     },
@@ -33098,6 +33222,18 @@
           }
         }
       ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
+        }
+      ],
       "errors": ["usage", "internal"]
     },
     {
@@ -33153,6 +33289,16 @@
           "name": "--approver",
           "type": "string[]",
           "description": "a user group who approve; editors when absent"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": ["usage", "internal", "not_found", "conflict", "refused"]
@@ -33318,7 +33464,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -33337,6 +33483,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it here to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": [
@@ -33361,6 +33517,16 @@
           "type": "string",
           "required": true,
           "description": "the workflow's alias"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": ["usage", "internal"]
@@ -33407,7 +33573,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -33463,6 +33629,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it here to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": [
@@ -33517,7 +33693,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -33542,6 +33718,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it here to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": [
@@ -33596,7 +33782,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -33656,6 +33842,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it here to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": [
@@ -33710,7 +33906,7 @@
           "name": "hosted",
           "type": "object",
           "nullable": true,
-          "description": "with --to: what that site did"
+          "description": "with --to or --profile: what that site did"
         }
       ],
       "args": [
@@ -33799,6 +33995,16 @@
           "name": "--no-apply",
           "type": "boolean",
           "description": "change it, and leave applying it here to `crombolo types sync`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "on this hosted site alone, by its profile, and nothing here"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the environment of the hosted site named"
         }
       ],
       "errors": [

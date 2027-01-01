@@ -87,8 +87,8 @@ export class LanguageRepository {
         .where('iso_code', '<>', language.isoCode)
         .execute()
     await this.upsertAll([language])
-    // Media missing from a language is shown as in the default.
-    if (language.isDefault && known && !known.isDefault)
+    // Each server keeps the languages with its content, and media missing from one is shown in the default.
+    if (!known || JSON.stringify(known) !== JSON.stringify(language))
       await appendCacheInstruction(this.#db, { kind: 'content', payload: { types: true } })
     if (!known) await this.#searchedInOthers()
     return (await this.byIso(language.isoCode)) as LanguageModel

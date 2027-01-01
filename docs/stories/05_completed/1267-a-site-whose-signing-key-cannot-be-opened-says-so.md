@@ -45,6 +45,7 @@ The names of the two commands are settled with the back office's side of each, a
 - **A webhook** tells a header sealed with another key from a server with no key. A header typed in replaces one that can't be opened. Where a webhook has several, those typed in replace them all, since none of the old can be read.
 - **A mail whose key can't be opened isn't sent.** The command, the test in Settings and a member's reset link say so. In development a provider that takes nothing without its key still writes the mail to the console, as before.
 - **Not in the pairs of operations:** the signing key belongs to the environment and not to a workspace, so `site key` is listed so in `tests/every-change-names-a-workspace.test.ts`. The back office has no screen for either way out. It would be a new one.
+- **`crombolo keys trusted` was looked at and left as it is:** it lists the keys this site takes files from, and a site's own key that can't be opened signs nothing, so it isn't one of them. `status` names it.
 - **Left out of the list:** what lasts minutes, as a sign-in under way.
 
 The sentences are provisional until the maintainer has approved them. No migration.

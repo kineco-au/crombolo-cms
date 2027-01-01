@@ -37,15 +37,11 @@ A profile can name a site folder (`crombolo profile add copy --path …`), and a
 
 Until this release: run a command in the folder of the site it is meant for. To copy between two such folders, `site export` in one and `site import` in the other.
 
-## Not decided
+## Decided
 
-**A variable the shell itself sets, and neither `.env`,** as a container or a CI job that exports `DATABASE_URL` does. Which site does it belong to, where a folder profile is given?
+**A variable the shell itself sets, and neither `.env`,** as a container or a CI job that exports `DATABASE_URL` does: refused where it names a database or is the secret key, and a site folder is given. It can't be told whose it is. Refused before either site is read, naming the variable, with the two ways out. Any other variable of the shell's holds for both sites.
 
-- **A. Refused, where it names a database or a secret.** It can't be told whose it is. Such a job unsets it for that command, or runs the command in the other folder.
-- **B. The shell wins, and nothing is said.** Both folders are then one database, as before this story.
-- **C. The command runs again in the other folder with the shell's own variables alone.** The shell still wins there, so it is B for this question.
-
-A is recommended. Until it is answered the shell wins, and a test of its own in `tests/another-folders-site.test.ts` waits for the answer.
+With nothing in the shell the named site's `.env` decides. Where that says nothing either, it is as in its own folder: its SQLite file is found there, a Postgres site with no address fails, and a site with no secret key says so to what needs one.
 
 ## Built
 
@@ -55,6 +51,10 @@ A is recommended. Until it is answered the shell wins, and a test of its own in 
 - **Two sides that come to one database are refused** by `push`, `pull`, `workspace push`, `workspace pull` and `workspace open --from`, with one sentence. Nothing sensible is lost: tried on one database before, `workspace push` and `workspace open --from` were refused in every case, for a workspace of that name "open there already", and `workspace pull` had no link to pull from. The address is compared, not its text: a port left out, a password or `127.0.0.1` for `localhost` makes no other database.
 - **The sign-in and the secret key** came from the wrong site too. A command from a development folder didn't ask for the sign-in that the named site asks for, and what it kept sealed on the named site was sealed under this site's `CROMBOLO_SECRET_KEY`, which the named site can't open. One `pull --from b` left b unable to make its own `site export`. Both are mended here for what is done from now on. A site already left so is story 1267. Tested for the signing key, a webhook's typed header, an extension's secret setting and the key e-mail is sent with. No command seals or opens a two-factor secret, so there is no test of one.
 - **Late reads.** With `workspace push`, `workspace pull` and `workspace open --from`, two sites are open in one process. A recorder (`tests/support/env-recorder.ts`) notes each variable the packages read, where, and whose settings were in force. Over those three commands, `push` and `content find`, everything was read as each site was opened, under its own settings, and nothing after. `tests/settings-of-two-sites.test.ts` keeps that for `workspace push`, and lists the files that read the environment themselves, so a new one is noticed.
+
+- **A database or a secret key that only the shell names** (`refuseShellsOwn`, asked as a site folder is chosen, `packages/cli/src/profiles/choose.ts`): `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`, `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Not refused: one that the named folder's `.env` gives the same, one that is as this folder's `.env` gives it (which is then this folder's and not the shell's), one set to nothing, and the folder the command is run in. The commands with a second site (`workspace push`, `pull`, `open --from` and `diff --to`) choose it before they read this one. Where a workspace's link names the other site, this site is read to find it, and the refusal comes before the other is read or anything is written. The failing tests showed it first: each of eight commands read a site, and `content find` listed the shell's database under the other's name.
+
+- **Three it refuses though none could send work to the wrong site:** `CROMBOLO_DB` by itself, a relative `CROMBOLO_SQLITE_FILE`, which each folder has a file of its own for, and a `DATABASE_URL` exported for another program where both sites are on SQLite. They are refused because the decision names these variables, and which database a site uses isn't known until its config is read. Each variable is a case of its own in `site-env.ts` (`ONE_SITES`), so one can be let through in a line.
 
 **Known limit:** what a site goes on doing after a call to it has answered may read the other's settings, if the other has been asked meanwhile: a webhook's `env:` header or a site's own action, during those three commands. Nothing in the trial did, and it can't be told cheaply when it would. It is story 1266.
 
@@ -67,4 +67,4 @@ No migration, command or setting.
 - [x] The named site's sign-in is asked for, and what is sealed there opens with its own key.
 - [x] A copy, or a workspace sent, whose two sides come to one database is refused.
 - [x] The same on Postgres, with two databases.
-- [ ] A database or a secret that only the shell names is dealt with as decided.
+- [x] A database or a secret that only the shell names is dealt with as decided.

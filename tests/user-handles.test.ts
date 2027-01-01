@@ -4,12 +4,12 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  changeJobsMigration,
   cromboloPlan,
   type Db,
   giveHandles,
   handlesIn,
   isHandle,
+  keptPlacesMigration,
   migrate,
   readState,
   UserRepository,
@@ -121,7 +121,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      changeJobsMigration.to,
+      keptPlacesMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
@@ -138,8 +138,9 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddServerPlace',
       'AddPublicBlobs',
       'AddChangeJobs',
+      'AddKeptPlaces',
     ])
-    expect(await readState(db)).toBe(changeJobsMigration.to)
+    expect(await readState(db)).toBe(keptPlacesMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

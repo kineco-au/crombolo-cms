@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import type { ContentImportResult, FilesDeleted, FileToDelete } from '@crombolo/server'
+import type { ContentImportResult, FilesDeleted, FileToDelete, LeftHere } from '@crombolo/server'
 import type { RuleLeft, TakenDown } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -14,6 +14,7 @@ import {
   here,
   printTransferFindings,
   sayHeldChanges,
+  sayLeft,
   sayRulesLeft,
   sayTakesDown,
 } from '../../support/describe.ts'
@@ -116,6 +117,13 @@ export default class SiteImport extends BaseCommand {
         description:
           "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
       },
+      {
+        name: 'left',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'the member types, user groups and workflows left as they are, which the file has otherwise',
+      },
       { name: 'filesRemoved', type: 'array', items: { type: 'string' } },
       ...stagedFields,
       ...keepingFields,
@@ -183,6 +191,7 @@ export default class SiteImport extends BaseCommand {
       this.say(`  restores ${counted(restoring)} from the recycle bin`)
     sayTakesDown(this, summary)
     sayRulesLeft(this, summary)
+    sayLeft(this, check.left)
     const schema = summary.schema
     if (schema?.refused) this.say(`  schema   not applied: ${schema.refused}`)
     else if (schema && (schema.from !== schema.to || schema.retiredTypes.length > 0))
@@ -206,6 +215,7 @@ export default class SiteImport extends BaseCommand {
       takesDown: summary.takesDown,
       staysLive: summary.staysLive ?? [],
       rulesLeft: summary.rulesLeft,
+      left: check.left ?? [],
       filesRemoved: summary.filesRemoved.map(here),
       ...stagedResult(null),
       ...keepingResult(null),
@@ -284,6 +294,7 @@ export default class SiteImport extends BaseCommand {
       takesDown: [] as TakenDown[],
       staysLive: [] as TakenDown[],
       rulesLeft: [] as RuleLeft[],
+      left: [] as LeftHere[],
       filesRemoved: [] as string[],
     })
     if (hosted) {

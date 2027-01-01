@@ -8,6 +8,7 @@ import {
   type SchemaProblem,
   type SyncReport,
 } from '@crombolo/schema'
+import type { LeftHere } from '@crombolo/server'
 import {
   propertyHandle,
   type RuleLeft,
@@ -244,6 +245,27 @@ export function sayRulesLeft(io: Io, { rulesLeft = [] }: { rulesLeft?: RuleLeft[
   )
   for (const { name } of rulesLeft.slice(0, NAMED)) io.say(`    ${name}`)
   if (rulesLeft.length > NAMED) io.say(`    … and ${rulesLeft.length - NAMED} more`)
+}
+
+const LEFT_KINDS: Record<LeftHere['kind'], string> = {
+  'member-type': 'member type',
+  'user-group': 'user group',
+  workflow: 'workflow',
+}
+const LEFT_HOW: Record<LeftHere['how'], string> = {
+  differs: 'different in the file',
+  'only-here': 'not in the file',
+  'only-in-file': 'only in the file',
+}
+
+/** What belongs to the whole site and a replace leaves, by name (story 1222). */
+export function sayLeft(io: Io, left: readonly LeftHere[] = []): void {
+  if (left.length === 0) return
+  io.say(
+    `  leaves   ${left.length} of the whole site as they are here, which the file has otherwise:`,
+  )
+  for (const { kind, name, how } of left)
+    io.say(`    ${LEFT_KINDS[kind]} ${name}, ${LEFT_HOW[how]}`)
 }
 
 /** An import installs a bundle's content and never its code, so it says there is code to install. */

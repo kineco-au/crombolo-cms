@@ -179,7 +179,8 @@ Main's store, applying `onChange` (story `689`, `docs/content-transfer.md`, "Rep
 - **The command line:** `crombolo workflows list|show` need Settings; `workflows
   new|update|remove` and `workflows stage add|update|remove` need Code as well, and refuse
   `--workspace`: *Workflows are set in Main, in Settings, never in a workspace: nothing was
-  changed.*
+  changed.* All of them take `--profile` for a hosted site (story 1256): an administrator changes its
+  workflows there, at once, and removing one says how many requests waiting on it are withdrawn.
 
 ## Turning workflows off (story 687)
 
@@ -203,6 +204,9 @@ until turned on again.
   its file (absent means on), or by `crombolo workflows off|on <workflow>`. It needs what
   changing a workflow needs: Settings and Code, the code not locked and the site's files
   writable. Turning it off or on is not a change to its version, so `onChange` does nothing.
+- **A switch shows its last press** while the site answers, and one pressed again meanwhile is sent once the
+  first is answered (story `1300`, `switch-presses.js`). Refused, it shows what the site has. The switches of
+  middleware and of comments' e-mail do the same.
 - **What reads them:** `readWorkflows` (`@crombolo/data`) answers none while the switch is
   off, and never one whose file says `enabled: false`; every gate, coverage, refusal and check
   reads it. `readAllWorkflows` reads them all, for the card's list, a sync and a schema

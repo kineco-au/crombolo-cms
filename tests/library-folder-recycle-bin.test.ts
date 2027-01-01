@@ -375,6 +375,7 @@ test(`the upgrade puts right a folder an earlier release moved out (${dialectUnd
     'AddServerPlace',
     'AddPublicBlobs',
     'AddChangeJobs',
+    'AddKeptPlaces',
   ])
   expect(await s.inFolder(shelf)).toEqual([box])
   expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())

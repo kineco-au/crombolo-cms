@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changeJobsMigration,
   compositionOrderMigration,
   connect,
   cromboloPlan,
@@ -22,6 +21,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -387,7 +387,7 @@ describe('content commands in a named workspace', () => {
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
           workspaceUntilMigration.to,
-          changeJobsMigration.to,
+          keptPlacesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

@@ -7,9 +7,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
-  changeJobsMigration,
   cromboloPlan,
   DbDate,
+  keptPlacesMigration,
   migrate,
   WorkspaceRepository,
   WorkspaceRequestRepository,
@@ -434,7 +434,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      changeJobsMigration.to,
+      keptPlacesMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',
@@ -464,6 +464,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
       'AddServerPlace',
       'AddPublicBlobs',
       'AddChangeJobs',
+      'AddKeptPlaces',
     ])
     const [waiting] = await new WorkspaceRequestRepository(s.db).waiting()
     expect(waiting).toMatchObject({ heldBy: null, approvedAt: null, passedAt: null })

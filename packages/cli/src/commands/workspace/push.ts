@@ -53,6 +53,7 @@ export default class WorkspacePush extends BaseCommand {
     }),
     yes: Flags.boolean({ summary: 'send it, rather than only saying what it holds' }),
   }
+  static override otherSite = 'to'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

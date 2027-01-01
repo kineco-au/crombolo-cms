@@ -1423,6 +1423,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
    * One running with other settings than are stored is started again (story 825).
    */
   const reconcile = async (id: string): Promise<ExtensionRunning> => {
+    if (closing) return { running: false }
     // The site's own code, imported the old way, runs in this process from boot to boot.
     if (wiredByImport.has(id)) return { running: true, restart: true }
     extensions.invalidate()
@@ -1447,8 +1448,10 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     if (current && current.pkg.version !== pkg.version) return { running: true, restart: true }
     if (current && Bun.deepEquals(current.settings, settingsNow(pkg, stored)))
       return { running: true }
-    return startLive(pkg, stored)
+    return closing ? { running: false } : startLive(pkg, stored)
   }
+  /** Set as this node closes: what it is told of an extension from then on is for the next start. */
+  let closing = false
   /** One at a time for each extension, so a change and the instruction it sends cannot race. */
   const settling = new Map<string, Promise<ExtensionRunning>>()
   const settle = (id: string): Promise<ExtensionRunning> => {
@@ -2177,6 +2180,9 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       listening = undefined
       await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
+      // One starting as this node closes would be missed below, and run on (story 1287).
+      closing = true
+      await Promise.all(settling.values())
       await Promise.all([...extensionProcesses, ...retiring].map((process) => process.stop()))
       await activity.stop()
       await commerceFailures?.stop()

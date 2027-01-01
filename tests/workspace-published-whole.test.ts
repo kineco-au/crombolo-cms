@@ -9,9 +9,9 @@ import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  changeJobsMigration,
   cromboloPlan,
   DocumentRepository,
+  keptPlacesMigration,
   migrate,
   workspaceNowLiveMigration,
   workspacesNowLive,
@@ -631,7 +631,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      changeJobsMigration.to,
+      keptPlacesMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']
