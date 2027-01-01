@@ -109,9 +109,7 @@ describe(`a Library folder binned, taken by another site (${dialectUnderTest}, s
 
   test('one with nothing in it, deleted there for good since, is named', async () => {
     const { first, second, key, carried, at, bin, restore, both } = await begun()
-    await both(() =>
-      first.ok('PUT', `/element/${key('Deep')}/move`, { target: { id: key('Target') } }),
-    )
+    await both(() => first.ok('PUT', `/element/${key('Deep')}/move-to-recycle-bin`))
     await both(() => bin('Below'))
     await second.ok('DELETE', `/recycle-bin/element/folder/${key('Below')}`)
     const [taken] = await carried(() => restore('Below'))
