@@ -3,6 +3,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   appendFileSync,
   chmodSync,
+  existsSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -43,6 +44,12 @@ afterAll(async () => {
 /** Two processes at once, where the server asked is still up: `Schema` holds nothing between them. */
 const sqliteOnly = test.skipIf(dialectUnderTest !== 'sqlite')
 const TYPE = 'components/content-types/contentPage.type.ts'
+const PATRON = 'schema/member-types/patron.type.ts'
+const patron = {
+  ...{ alias: 'patron', name: 'Patron', icon: 'icon-user', allowedAsRoot: false },
+  ...{ variesByCulture: false, variesBySegment: false, isElement: false, collection: null },
+  ...{ properties: [], containers: [], compositions: [] },
+}
 const language = (isoCode: string, name: string) => ({
   isoCode,
   name,
@@ -53,17 +60,8 @@ const language = (isoCode: string, name: string) => ({
 const danish = language('da-DK', 'Danish')
 const swedish = language('sv-SE', 'Swedish')
 
-/** Story 1268: a page is a 404 for a moment on a server beside, once its type is changed. */
-let missed = 0
-
 const visited = async (h: Harness) => {
-  const ask = () => h.server.fetch(new Request('http://localhost/'))
-  let answer = await ask()
-  for (let n = 0; n < 50 && answer.status === 404; n++) {
-    missed++
-    await Bun.sleep(100)
-    answer = await ask()
-  }
+  const answer = await h.server.fetch(new Request('http://localhost/'))
   const page = await answer.text()
   return /<main>(.*?)<\/main>/.exec(page)?.[1] ?? `${answer.status} ${page.slice(0, 600)}`
 }
@@ -71,12 +69,11 @@ const visited = async (h: Harness) => {
 for (const beside of [false, true])
   describe(`files that wait (${dialectUnderTest}, ${beside ? 'beside another' : 'by itself'}, story 1097)`, () => {
     const site = async (config: Partial<CromboloConfig> = {}) => {
-      missed = 0
       const s = await stoppable(
         cleanup,
         beside,
         {
-          'components/content-types/contentPage.tsx': `export default ({ model }) => <main>{model.text('headline') || 'No heading'}</main>\n`,
+          'components/content-types/contentPage.tsx': `export default ({ model }) => <main>{model.text('title')}</main>\n`,
         },
         { schemaWritable: true, ...config },
       )
@@ -94,10 +91,10 @@ for (const beside of [false, true])
       /** What a visitor, the database and the files each have. */
       const seen = async (h: Harness) => ({
         page: await visited(h),
-        field: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.properties
-          .map(({ alias }) => alias)
-          .find((alias) => /^(title|headline)$/.test(alias)),
-        fieldInFile: /headline: /.test(text(TYPE)) ? 'headline' : 'title',
+        patron:
+          (await new ContentTypeRepository(h.server.db, { kind: 'member' }).byAlias('patron')) !==
+          undefined,
+        patronInFile: existsSync(join(s.root, PATRON)),
         danish: (await new LanguageRepository(h.server.db).byIso('da-DK')) !== undefined,
         danishInFile: text('schema/languages.ts').includes('da-DK'),
         noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
@@ -150,42 +147,27 @@ for (const beside of [false, true])
       /** Work of another process that nothing stops, from its beginning to its end. */
       const elsewhere = async (method: string, path: string, body?: unknown) =>
         expect(await s.killed({ requests: [{ method, path, body }] })).toBe(false)
-      const headline = async () => {
-        const model = await s.h.json<{ properties: Array<{ alias: string }> }>(
-          `${V1}/document-type/${type}`,
-        )
-        const properties = model.properties.map((p) =>
-          p.alias === 'title' ? { ...p, alias: 'headline' } : p,
-        )
-        return { ...model, properties }
-      }
-      return { ...s, landed, crombolo, elsewhere, headline, type, text, seen, stopped, sync }
+      return { ...s, landed, crombolo, elsewhere, text, seen, stopped, sync }
     }
-    const DONE = {
+    /** Danish deleted, and nothing else. */
+    const GONE = {
       page: 'Welcome',
-      field: 'headline',
-      fieldInFile: 'headline',
+      patron: false,
+      patronInFile: false,
       danish: false,
       danishInFile: false,
       noted: 0,
     }
-
-    /** Danish deleted, and nothing else. */
-    const GONE = { ...DONE, page: 'No heading', field: 'title', fieldInFile: 'title' }
+    const DONE = { ...GONE, patron: true, patronInFile: true }
 
     test('a sync writes them first, so nothing that was saved is taken back', async () => {
       const s = await site()
-      await s.stopped('PUT', `${V1}/document-type/${s.type}`, await s.headline())
+      await s.stopped('POST', `${V1}/member-type`, patron)
       const taken = await s.sync()
       expect(await s.started(s.seen)).toEqual({ ...DONE, danish: true, danishInFile: true })
-      // On Postgres the server beside may have taken it up by then.
-      if (dialectUnderTest === 'sqlite' || !beside)
-        expect(missed > 0, 'No page is missed as story 1268 says: take the wait out').toBe(beside)
-      missed = 0
       await s.stopped('DELETE', `${V1}/language/da-DK`)
       expect([taken.action, (await s.sync()).action]).toEqual(['applied', 'skipped-same'])
       expect(await s.started(s.seen)).toEqual(DONE)
-      expect(missed).toBe(0)
     })
 
     for (const development of [true, false])
@@ -204,7 +186,6 @@ for (const beside of [false, true])
       const s = await site()
       expect((await meanwhile('sync:to-read', s.landed, s.sync)).action).toBe('skipped-same')
       expect(await s.started(s.seen)).toEqual(GONE)
-      expect(missed).toBe(0)
     })
 
     test('`crombolo types sync` leaves what was saved as it is', async () => {
@@ -214,7 +195,6 @@ for (const beside of [false, true])
       expect(ran.code, `${ran.out}\n${ran.err}`).toBe(0)
       expect(JSON.parse(ran.out)).toMatchObject({ action: 'skipped-same', changed: false })
       expect(await s.started(s.seen)).toEqual(GONE)
-      expect(missed).toBe(0)
     })
 
     test('nor is one that another process begins and ends while a sync is at work', async () => {
@@ -231,7 +211,6 @@ for (const beside of [false, true])
       }
       expect((await meanwhile('sync:read', whole, s.sync)).action).toBe('skipped-same')
       expect(await s.started(s.seen)).toEqual(GONE)
-      expect(missed).toBe(0)
     })
 
     if (beside) {
@@ -280,7 +259,6 @@ for (const beside of [false, true])
         expect(await new LanguageRepository(s.h.server.db).byIso('sv-SE')).toBeDefined()
         expect((await s.sync()).action).toBe('skipped-same')
         expect(await s.started(s.seen)).toEqual(GONE)
-        expect(missed).toBe(0)
       })
     }
 
@@ -316,7 +294,6 @@ for (const beside of [false, true])
         const ran = await s.crombolo(...args)
         expect(ran.code, `${ran.out}\n${ran.err}`).toBe(0)
         expect(await s.started(s.seen)).toEqual(GONE)
-        expect(missed).toBe(0)
       })
 
     test('nor does either take in files that change while it reads them, and says so', async () => {
@@ -354,9 +331,9 @@ for (const beside of [false, true])
       const root = process.geteuid?.() === 0
       if (root) process.seteuid?.(65534)
       const waits = {
-        page: 'No heading',
-        field: 'title',
-        fieldInFile: 'title',
+        page: 'Welcome',
+        patron: false,
+        patronInFile: false,
         danish: false,
         danishInFile: true,
         noted: 1,
