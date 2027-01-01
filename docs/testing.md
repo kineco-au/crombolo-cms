@@ -1490,7 +1490,7 @@ One seed in four of the sequences below publishes each of its workspaces as such
 **Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
 One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
 
-**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, but for what an open workspace has edited (story `1329`), nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
@@ -1538,6 +1538,16 @@ FOUND seed 604, 3 of 5 steps:
     seed may do other steps, where an operation was added. A stop depends on the machine too, so run it a few times.
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
+
+## The recycle bin's contract
+
+`tests/bin-contract.test.ts` (story `1155`) makes each request of the recycle bin that 0.117.1's back office and command line make, for pages, media,
+Library items and Library folders, and holds that what 0.117.1 answered is answered still: the status, and each field with the same kind of value. A new
+field is no fault, nor is what a restore answers now where it answered nothing. It holds the webhooks raised, the capabilities, the commands with their flags and output, and the rights in the same way.
+
+`tests/fixtures/bin-contract.json` was written by that release, not by hand: the test was copied into a checkout of `v0.117.1` and run with
+`CROMBOLO_RECORD_BIN_CONTRACT=1`. It is not written again from a newer release. `tests/bin-after-upgrade.test.ts` has what 0.117 could leave in the bin and
+nothing can since.
 
 ## A server stopped at a point
 

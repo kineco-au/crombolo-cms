@@ -197,6 +197,10 @@ export const schedulingStyles = css`
     background: #fdf1d6;
     color: #5c4600;
   }
+  .waits {
+    padding: 12px 20px;
+    margin: 0;
+  }
   .wrong {
     padding: 12px 20px;
     color: var(--uui-color-danger-standalone);

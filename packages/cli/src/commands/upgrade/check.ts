@@ -69,7 +69,7 @@ export default class UpgradeCheck extends BaseCommand {
     'CROMBOLO_WORKSPACES=false is named first: a site with it does not start until it is removed, as Main is changed through workspaces.',
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
-    'How many items are in the recycle bin is said, with the day from which they go by themselves.',
+    'How many items are in the recycle bin is said, with how many were changed there and the day from which they go by themselves.',
     'Drafts in Main are counted, with how many workspaces the upgrade moves them into, one for each person.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
@@ -381,6 +381,12 @@ export default class UpgradeCheck extends BaseCommand {
           'what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)',
         fields: [
           { name: 'items', type: 'integer' },
+          {
+            name: 'changed',
+            type: 'integer',
+            description:
+              'those of them changed, or with something changed, since they were deleted (story 1155)',
+          },
           { name: 'from', type: 'string' },
         ],
       },

@@ -31,5 +31,6 @@ Nothing is changed in the workflow and no test is added. **What may break:** not
 
 - [ ] Before 0.118.0 is released, with every story in it merged: three runs of the sequences in a row find nothing, each at least twenty minutes on SQLite and twenty on Postgres from new seeds, with the second site of `1049`. Their addresses and the commit are written here.
 - [ ] Any fault, in Crombolo or in the rules, is fixed and starts the count again; none is put on the list, and `operation-pairs-waiting.ts` and `operation-second-waiting.ts` are empty when it starts.
+- [ ] One of the runs on each database is with the second site and with the recycle bin, its days passing too (`1155`). A fault it finds in a restore carried to another site is `1153`’s, in 0.119.0: it gets a line under the known faults of the release notes and doesn’t start the count again, unless something is lost by it, which is fixed.
 - [ ] The full suites pass on the same code.
 - [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it is runs of what is there.
