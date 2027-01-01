@@ -14,7 +14,7 @@ const use = (items: readonly string[]) => (items.length === 1 ? 'uses' : 'use')
 
 /** Why the import can't be reverted. */
 export const keepsImport = ({ name, items }: Used): string =>
-  `Can’t be reverted: ${namesOf(items)} ${use(items)} the type "${name}", which came with this import. Delete ${items.length === 1 ? namesOf(items) : 'them'} and revert again, or import the same package again.`
+  `Can’t be reverted: ${namesOf(items)} ${use(items)} the type "${name}", which came with this import. Delete ${items.length === 1 ? namesOf(items) : 'them'} and try the revert again.`
 
 /** That it stays, where that was made as the import was being reverted. */
 export const staysAfter = ({ name, items }: Used): string =>

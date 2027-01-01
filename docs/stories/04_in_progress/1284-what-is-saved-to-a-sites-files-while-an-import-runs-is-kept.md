@@ -99,8 +99,9 @@ Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed
 - *Nothing was imported: the site’s files are being changed right now. Try again in a moment.*
 - *Nothing was changed: the files of the import <run> are still being put in place. Try again in a moment.*
 - *Nothing was changed: the import <run> was cut short, and its files aren’t on this server. Import the same package again, or revert the import.*
+- *Can’t be reverted: "Since" uses the type "Brought", which came with this import. Delete "Since" and try the revert again.* Where several use it: *"A", "B", "C" and 2 more use the type … Delete them and try the revert again.*
 
-The last two begin *Nothing was published:* for a publish. What is said of files that stayed, and of a type that something uses, is provisional.
+The second and third begin *Nothing was published:* for a publish. Two are provisional: *Changed while the import …*, of files that stayed, and *The type … stays …*.
 
 ### Limits
 

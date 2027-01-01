@@ -205,7 +205,7 @@ describe('what becomes of a file the site had as an import copied it (story 1284
 
 describe('what is said of a type that something made since uses (story 1284)', () => {
   const END = 'the type "Brought", which came with this import. Delete'
-  const AGAIN = 'and revert again, or import the same package again.'
+  const AGAIN = 'and try the revert again.'
   const CASES: Array<[string[], string]> = [
     [['A'], `"A" uses ${END} "A" ${AGAIN}`],
     [['A', 'B'], `"A" and "B" use ${END} them ${AGAIN}`],
