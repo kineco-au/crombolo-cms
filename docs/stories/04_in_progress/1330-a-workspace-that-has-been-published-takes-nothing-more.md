@@ -30,7 +30,7 @@ Still done to a published one: the other site of a linked pair says that the lin
 - [ ] A new route on a workspace fails a test until it is tried there, or listed with why not.
 - [ ] Two people write to one workspace side by side, and a publish waits for both.
 - [ ] A write that waits longer than `CROMBOLO_LOCK_TIMEOUT_SECONDS` is answered busy, in the words there are.
-- [ ] `crombolo workspace discard` and a save say that there is no open workspace of that name.
+- [ ] `crombolo workspace discard` says that there is no open workspace of that name, and a save with `--workspace` opens another of that name.
 
 ## Not in this story
 

@@ -107,6 +107,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
+import { assertOpen } from '../workspace-open.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
 import { binnedFrom } from './binned-from.ts'
 import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
@@ -5743,7 +5744,10 @@ export class DocumentRepository {
   async #assertRevision(nodeId: number, expected: string | undefined): Promise<void> {
     if (expected === undefined) return
     const actual = await this.#revision(nodeId)
-    if (actual !== expected) throw new StaleRevisionError(expected, actual)
+    if (actual === expected) return
+    // Published meanwhile, its copy is gone: nobody else changed the page.
+    if (this.#workspace !== undefined) await assertOpen(this.#db, [this.#workspace], 'none')
+    throw new StaleRevisionError(expected, actual)
   }
 
   async #rollback(

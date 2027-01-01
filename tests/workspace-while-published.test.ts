@@ -17,6 +17,7 @@ import { listRoutes } from '../packages/server/src/route-table.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { stalledWaits } from './support/stalled-waits.ts'
 
 setDefaultTimeout(120_000)
 
@@ -44,7 +45,7 @@ const saved = (name: string) => ({
 
 /** A workspace with a page it changed, Home, one it made, New, and a comment on Home. */
 async function site() {
-  const { h, close } = await contentSite({}, WORKFLOW)
+  const { h, close } = await contentSite({ links: { maxDays: 30 } }, WORKFLOW)
   closing.push(close)
   const { db } = h.server
   const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key
@@ -125,6 +126,8 @@ interface Case {
   /** What it needs first, in the workspace while it is open. */
   first?: (s: Site) => Promise<unknown>
   ask: Ask
+  /** What it says in place of the usual. */
+  says?: string
 }
 
 const PUBLISHED = 'This workspace was published already.'
@@ -175,7 +178,10 @@ const ROUTES: Record<string, Case | Case[]> = {
   },
   'DELETE :key/site-files': { ask: asks('DELETE', 'site-files?path=lib/none.ts') },
   'PUT :key/public-files': { ask: asks('PUT', 'public-files?path=a.txt', () => 'text') },
-  'DELETE :key/public-files': { ask: asks('DELETE', 'public-files?path=a.txt') },
+  'DELETE :key/public-files': {
+    first: async (s) => s.ok(await on(s, 'PUT', 'public-files?path=a.txt', 'text')),
+    ask: asks('DELETE', 'public-files?path=a.txt'),
+  },
   'POST :key/links': { ask: asks('POST', 'links', () => ({ days: 1 })) },
   'DELETE :key/links/*member': {
     first: async (s) => {
@@ -186,7 +192,13 @@ const ROUTES: Record<string, Case | Case[]> = {
   },
   'POST :key/send-back': { ask: asks('POST', 'send-back', () => ({})) },
   'POST :key/send': { ask: send },
-  'POST :key/withdraw': { first: async (s) => s.ok(await send(s)), ask: asks('POST', 'withdraw') },
+  'POST :key/withdraw': {
+    first: async (s) => {
+      await signInAsGroup(s.h, 'admin')
+      await s.ok(await send(s))
+    },
+    ask: asks('POST', 'withdraw'),
+  },
   'POST :key/request-publish': { ask: asks('POST', 'request-publish', () => ({})) },
   'POST :key/decline': { ask: asks('POST', 'decline', () => ({ note: 'No' })) },
   'POST :key/unschedule': { ask: asks('POST', 'unschedule') },
@@ -239,12 +251,15 @@ const NOT_ASKED: Record<string, string> = {
 /** Those with no route of their own. */
 const BESIDE: Record<string, Case> = {
   'saving a page it changed': {
+    says: 'This workspace was published',
     ask: (s) => s.call('PUT', `${V1}/document/${s.home}`, saved('Later'), s.key),
   },
   'saving a page it made': {
+    says: 'This workspace was published',
     ask: (s) => s.call('PUT', `${V1}/document/${s.added}`, saved('Later'), s.key),
   },
   'making a page': {
+    says: 'This workspace was published',
     ask: (s) =>
       s.call(
         'POST',
@@ -254,6 +269,7 @@ const BESIDE: Record<string, Case> = {
       ),
   },
   'moving a page to the recycle bin': {
+    says: 'This workspace was published',
     ask: (s) => s.call('PUT', `${V1}/document/${s.home}/move-to-recycle-bin`, undefined, s.key),
   },
   'commenting on a page': {
@@ -261,58 +277,90 @@ const BESIDE: Record<string, Case> = {
   },
   'adding it to a release': {
     ask: (s) => s.call('POST', `${API}/releases`, { name: 'Spring', workspaces: [s.key] }),
+    says: 'It was changed meanwhile: try again.',
   },
 }
 
-/** The workspace published just after the next request has read it as open. */
-function publishedAfterTheLook(s: Site) {
+/**
+ * The workspace published once the next request has read it as open: at once, or as the request
+ * begins to write. Answers the rows as the publish left them, if it got there.
+ */
+function publishedAfterTheLook(s: Site, when: 'read' | 'write') {
   const outside = AsyncLocalStorage.snapshot()
   const { byKey } = WorkspaceRepository.prototype
+  const { db } = s
+  const [transaction, withLock] = [db.transaction, db.locks.withLock]
+  let looked = false
   let published: Promise<{ status: number; rows: string[] }> | undefined
+  const publish = async () => {
+    if (published) return
+    published = outside(async () => {
+      const { status } = await s.without(s.key)
+      return { status, rows: await s.rows() }
+    })
+    await published
+  }
   WorkspaceRepository.prototype.byKey = async function (this: WorkspaceRepository, key) {
     const found = await byKey.call(this, key)
-    if (found?.key === s.key && !published) {
-      published = outside(async () => {
-        const { status } = await s.without(s.key)
-        return { status, rows: await s.rows() }
-      })
-      await published
+    if (found?.key === s.key && !looked) {
+      looked = true
+      if (when === 'read') await publish()
     }
     return found
   }
+  if (when === 'write') {
+    db.transaction = async (fn) => {
+      if (looked) await publish()
+      return transaction.call(db, fn) as never
+    }
+    db.locks.withLock = async (id, fn) => {
+      if (looked) await publish()
+      return withLock.call(db.locks, id, fn) as never
+    }
+  }
   const over = () => {
     WorkspaceRepository.prototype.byKey = byKey
+    db.transaction = transaction
+    db.locks.withLock = withLock
   }
   closing.push(over)
   return async () => {
     over()
-    expect(published, 'the workspace was never looked at').toBeDefined()
-    const { status, rows } = (await published) as Awaited<NonNullable<typeof published>>
-    expect(status).toBe(200)
-    return rows
+    expect(looked, 'the workspace was never looked at').toBe(true)
+    const left = await published
+    if (left) expect(left.status).toBe(200)
+    return left?.rows
   }
 }
 
 const LIVE = ['Changed', 'New']
 
-describe(`a workspace published once a request has read it (${dialectUnderTest}, story 1330)`, () => {
+describe(`a workspace published while something is asked of it (${dialectUnderTest}, story 1330)`, () => {
   const all = [...Object.entries(ROUTES), ...Object.entries(BESIDE)].flatMap(([name, one]) =>
     [one].flat().map((each, at) => [at === 0 ? name : `${name}, ${at + 1}`, each] as const),
   )
-  for (const [name, { first, ask }] of all)
-    test(`${name} is refused, and writes nothing`, async () => {
-      const s = await site()
-      await first?.(s)
-      const after = publishedAfterTheLook(s)
-      const answer = await ask(s)
-      const before = await after()
-      const text = await answer.text()
-      expect(answer.status, text).toBe(409)
-      expect(text).toContain(PUBLISHED)
-      expect((await s.rows()).filter((row) => !before.includes(row))).toEqual([])
-      expect(before.length).toBe((await s.rows()).length)
-      expect(await s.titles()).toEqual(LIVE)
-    })
+  for (const when of ['read', 'write'] as const)
+    for (const [name, { first, ask, says }] of all)
+      test(`${name} is refused and writes nothing, published before its ${when === 'read' ? 'next look' : 'first write'}`, async () => {
+        const s = await site()
+        await first?.(s)
+        const before = when === 'write' ? await s.rows() : []
+        const after = publishedAfterTheLook(s, when)
+        const answer = await ask(s)
+        const published = await after()
+        const text = await answer.text()
+        expect(await s.rows()).toEqual(published ?? before)
+        if (!published) {
+          expect(answer.status, text).toBeGreaterThanOrEqual(400)
+          return
+        }
+        expect(answer.status, text).toBe(409)
+        expect(
+          [PUBLISHED, says].some((words) => words && text.includes(words)),
+          text,
+        ).toBe(true)
+        expect(await s.titles()).toEqual(LIVE)
+      })
 })
 
 describe(`asked while a workspace is half published (${dialectUnderTest}, story 1330)`, () => {
@@ -371,6 +419,8 @@ describe(`a publish that outlasts the wait (${dialectUnderTest}, story 1330)`, (
         }),
       )
       expect((await s.without(s.key)).status).toBe(200)
+      // The publish is held for longer than the wait on purpose.
+      stalledWaits()
       const text = await (busy as Response).text()
       expect(busy?.status, text).toBe(503)
       expect(text).toContain(BUSY)

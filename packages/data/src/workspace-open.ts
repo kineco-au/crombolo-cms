@@ -4,6 +4,7 @@
  * docs/workspaces.md, "Once it is published".
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { sql } from 'kysely'
 import type { Db } from './database.ts'
 import { type RowLock, rowLock } from './query.ts'
 
@@ -93,10 +94,11 @@ async function heldState(tx: Db, id: number, lock: 'update' | 'key share') {
     const free = await stateOf(tx, id, 'key share skip locked')
     if (free !== undefined) return free
   }
-  const [was] = await tx.query<{ timeout: string }>(
-    "SELECT current_setting('lock_timeout') AS timeout",
-  )
-  const wait = (time: string) => tx.query("SELECT set_config('lock_timeout', ?, true)", [time])
+  const was = await tx.q
+    .selectNoFrom(sql<string>`current_setting('lock_timeout')`.as('timeout'))
+    .executeTakeFirst()
+  const wait = (time: string) =>
+    tx.q.selectNoFrom(sql`set_config('lock_timeout', ${time}, true)`.as('timeout')).execute()
   await wait(String(tx.locks.timeoutMs))
   const state = await stateOf(tx, id, lock)
   await wait(was?.timeout ?? '0')

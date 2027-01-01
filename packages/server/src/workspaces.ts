@@ -100,6 +100,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  PUBLISHED_ALREADY,
   placesIn,
   readWorkflows,
   type StagedDraft,
@@ -3565,7 +3566,15 @@ export function createWorkspacesApi(
         )
       )
         return refused(sentReadOnly(w.found), 409)
-      return handle(call, w, sub, member)
+      const answer = await handle(call, w, sub, member)
+      // Published meanwhile, it holds nothing more, and what it lacks is not the reason.
+      const refusal = answer && answer.status >= 400 && answer.status < 500
+      return refusal &&
+        writes(call.request.method) &&
+        w.found.state === 'open' &&
+        (await workspaces.byId(w.found.id))?.state === 'merged'
+        ? refused(PUBLISHED_ALREADY, 409)
+        : answer
     })
 
   /**
