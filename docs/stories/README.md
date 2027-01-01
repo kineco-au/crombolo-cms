@@ -103,6 +103,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
+| `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
