@@ -24,9 +24,23 @@ What a publish itself warns of in the back office is `1327`. The word *undo* in 
 3. It is a warning, as `crombolo status` has it.
 4. What `crombolo start` does without the packages is tried on a real site, and not changed here.
 
+## What the tests showed first
+
+Before the code, SQLite: with packages missing, *Installing code* had no word of them and asked for a restart.
+
+What `crombolo start` does while packages can't be installed, on a real site (`tests/integration/restart.integration.ts`), and what the server that was running does with the same files:
+
+| What needs the package | The server that was running | One that starts |
+| --- | --- | --- |
+| Nothing | Serves | Starts and serves |
+| A page's own code | Takes the new code, and that page answers 500 | Starts, `/health` is 200, and that page answers 500 |
+| A route | Keeps the code it had, and serves | Doesn't come up: it says why, answers 503 and tries again, ten times in all |
+
+So a restart does harm in the last case. In the second the page is broken as soon as the files are there, restart or not. An action and middleware are checked where a route is, and weren't tried. None of this is changed here.
+
 ## Acceptance criteria
 
-- [ ] *Health Check* and `crombolo health` name packages that aren't installed, in the words that `crombolo status` has, as a warning.
-- [ ] While they are missing, none of *Health Check*, *Bundles* and `crombolo status` asks for a restart. Once they are in, all do.
-- [ ] A test starts a real site whose packages can't be installed, and says whether it starts and serves.
-- [ ] `/health` is as it was. No new screen, migration or command.
+- [x] *Health Check* and `crombolo health` name packages that aren't installed, in the words that `crombolo status` has, as a warning.
+- [x] While they are missing, none of *Health Check*, *Bundles* and `crombolo status` asks for a restart. Once they are in, all do.
+- [x] A test starts a real site whose packages can't be installed, and says whether it starts and serves.
+- [x] `/health` is as it was. No new screen, migration or command.
