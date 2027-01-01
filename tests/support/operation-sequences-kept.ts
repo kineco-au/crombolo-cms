@@ -2003,6 +2003,17 @@ export const KEPT: readonly Kept[] = [
     steps: ['published: delete Down', 'published: make Item', 'published: undo step 1'],
   },
   {
+    name: 'carried: moved and published as it is, beside a copy made there since (739)',
+    trees: ['pages'],
+    carried: true,
+    steps: [
+      'another: move Item',
+      'another: publish Item',
+      'one workspace: copy Item',
+      'one workspace: go live',
+    ],
+  },
+  {
     name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
     trees: ['media', 'pages'],
     steps: [

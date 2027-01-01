@@ -82,6 +82,9 @@ Taken 2026-12-22, each asked on its own:
 - **`upgrade check`** lists the pages from `pagesOfOneName`, reading only.
 - **The scratch store** names a page as the real write would, beside the live pages and the visit's.
 
+- **Moved, and published as it is** in the same workspace, a page goes live under the free name it takes: it was given
+  to the draft alone, and the change was refused on another site.
+
 **Words a person sees.** `There is already a page called "Team" there, so this one is called "Team
 (1)".`, with `in da-DK` after "there" for a language. Staging: `"Team" is at the address of another page
 here.` for a page renamed or moved. A merge: `"Team" is at the address of another page here: rename one of them
