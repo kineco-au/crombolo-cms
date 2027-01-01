@@ -1063,6 +1063,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | done | 1119 |
 | `1357` | The code editor knows the workspace's types (0.118.0) | must | S | done | 392, 747, 1114 |
 | `1358` | A language that was added is shown as saved (0.118.0) | must | S | done | — |
+| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 
 ### Epic T — Types and templates
 

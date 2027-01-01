@@ -419,7 +419,6 @@ it.
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
-| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1325` | Taking back a published change is called Revert (0.118.0) | should | M | in progress | 1119 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | in progress | 1118, 1119, 1121, 1122, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
