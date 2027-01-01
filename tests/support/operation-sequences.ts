@@ -48,7 +48,7 @@ import {
 } from './operation-site.ts'
 import { LEAVE_UNDO, PUBLISH_UNDO } from './operation-undo.ts'
 import { takenDown, timeComes, type Untils, untils } from './operation-until.ts'
-import { NOT_RECORDED, OPERATIONS, type Operation, RESTORES } from './operations.ts'
+import { notRecorded, OPERATIONS, type Operation, RESTORES } from './operations.ts'
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 
@@ -219,6 +219,7 @@ export function sequenceOf(seed: number): Sequence {
   const touched: Thing[] = [one(things.slice(0, 3))]
   const steps: Planned[] = []
   const undone = new Set<number>()
+  const recordless = new Set<number>()
   const binned: Thing[] = []
   const length = 5 + Math.floor(next() * 6)
   while (steps.length < length) {
@@ -239,7 +240,7 @@ export function sequenceOf(seed: number): Sequence {
       const can = steps.filter(
         (s) =>
           !undone.has(s.id) &&
-          (s.operation === 'go live' || (s.place === 'Main' && !NOT_RECORDED[tree][s.operation])),
+          (s.operation === 'go live' || (s.place === 'Main' && !recordless.has(s.id))),
       )
       if (can.length === 0) continue
       const { id: undoes } = can.at(next() < 0.6 ? -1 : Math.floor(next() * can.length)) as Planned
@@ -255,6 +256,7 @@ export function sequenceOf(seed: number): Sequence {
     const doing = OPERATIONS[operation] as Operation
     if (doing.not?.(to.kind, inWorkspace ? 'a workspace' : 'Main', !worked)) continue
     steps.push({ id, place, operation, on: to.on })
+    if (operation !== 'make' && notRecorded(operation, to.kind)) recordless.add(id)
     if (!touched.includes(to)) touched.push(to)
     if (operation === 'bin' && !inWorkspace) binned.push(to)
     if (!doing.makes) continue

@@ -620,8 +620,11 @@ export function putBack(
     }
     if (!is) continue
     let next = is
+    // Live before and after, only its text was changed: taken down or binned since, it stays so.
+    const downSince = was.live && left.live && !is.live
     for (const field of ['live', 'rule', 'file', 'at'] as const)
-      if (!same(was, left, [field])) next = to(next, was, [field])
+      if (!same(was, left, [field]) && !(field === 'live' && downSince))
+        next = to(next, was, [field])
     if (!same(was, left, ['name', 'title'])) next = to(next, was, ['name', 'title'])
     // Where it is goes back whole; one moved elsewhere since stays there, as does one binned by itself.
     const byItself = was.binned && !left.binned && is.binned && is.parent === null

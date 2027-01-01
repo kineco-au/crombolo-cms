@@ -14,7 +14,7 @@ export type AskedState = 'open' | 'requested' | 'published' | 'deleted'
 const DOES: Readonly<Record<AskedState, Partial<Record<AskedOperation, AskedState>>>> = {
   open: { request: 'requested', publish: 'published', delete: 'deleted' },
   requested: { withdraw: 'open', 'send back': 'open', publish: 'published' },
-  published: { delete: 'deleted' },
+  published: {},
   deleted: {},
 }
 

@@ -15,6 +15,7 @@ import { breaks, type Fault, type Rule, readOnce, reasonOf } from './operation-r
 import {
   changesOf,
   closeChanges,
+  publishedAtOnce,
   reverted,
   savedStart,
   waitingPublished,
@@ -559,7 +560,7 @@ async function pageWithBlock(s: OperationsSite, block: string): Promise<void> {
 
 export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
-    const s = await operationsSite({ writesMain: '1124' })
+    const s = await operationsSite()
     const kind = TYPES[of]
     await s.ok('POST', '/data-type', {
       id: AS_LINES,
@@ -591,7 +592,7 @@ export async function typeSite(of: Of): Promise<TypeSite> {
     await closeChanges(s)
     return { s, more: { type, made, items, other } }
   })
-  const s = await operationsSite({ writesMain: '1124', from: saved.saved })
+  const s = await operationsSite({ from: saved.saved })
   return {
     s,
     of,
@@ -698,7 +699,11 @@ async function step(
     return { before: now, after: now }
   }
   let answer: Response
-  if (name !== 'undo') answer = await operation.run(t, now, workspace)
+  if (name !== 'undo' && workspace) answer = await operation.run(t, now, workspace)
+  else if (name !== 'undo')
+    answer = (
+      await publishedAtOnce(s, async (own) => ({ answer: await operation.run(t, now, own) }))
+    ).answer
   else if (workspace) {
     const path = await changedThere(t, workspace)
     if (!path) {

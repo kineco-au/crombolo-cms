@@ -40,6 +40,7 @@ import {
   changesOf,
   closeChanges,
   noteBinned,
+  publishedAtOnce,
   reverted,
   type SequenceSite,
   sequenceSite,
@@ -50,10 +51,12 @@ import {
 import { type Untils, withUntil } from './operation-until.ts'
 import {
   type Aim,
+  type Done,
   goesTo,
+  inItsOwnWorkspace,
   isRefused,
   mayBe,
-  NOT_RECORDED,
+  notRecorded,
   OPERATIONS,
   type Operation,
   type Place,
@@ -144,10 +147,9 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     if (into || first === 'make' || first === 'import') return 'a picture holds nothing'
   }
   if (then === 'undo' && two === 'Main' && !across && on === 'it' && first !== 'undo') {
-    const why = NOT_RECORDED[tree][first]
+    const why = first === 'make' ? undefined : notRecorded(first, kind)
     if (why) return why
-  } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
-    if (tree === 'media') return NOT_RECORDED.media.change
+  }
   if (tree === 'library' && subject === 'branch' && first === 'import' && one === 'a workspace')
     if (on !== 'what it is in' || across)
       return 'the folders an import brings are made by the publish (616)'
@@ -410,7 +412,11 @@ export async function step(
     ...(undoes?.change ? { change: undoes.change } : {}),
   }
   const earlier = typeof undo === 'object' ? undo : undefined
-  const first = earlier ? { answer: earlier.answer, made: undefined } : await doing.run(aim)
+  const first: Done = earlier
+    ? { answer: earlier.answer }
+    : !inWorkspace && inItsOwnWorkspace(operation, kind, now.get(key))
+      ? await publishedAtOnce(s, (own) => doing.run({ ...aim, workspace: own }))
+      : await doing.run(aim)
   const { made } = first
   let { answer } = first
   let publishes = false
@@ -483,7 +489,7 @@ export async function step(
     if (!inWorkspace) noteBinned(s, now, after)
     const change = (await changesOf(s)).find((each) => !recorded.includes(each))
     const wrote = !inWorkspace && whole.done && differs(labels, now, after).length > 0
-    if (wrote && !change && !unrecorded(s.tree, operation, now.get(key)))
+    if (wrote && !change && !unrecorded(operation, kind, now.get(key)))
       faults.push({ rule: 'recorded', says: `${operation} is in no change` })
     return { made, before: now, after, change }
   }
@@ -688,7 +694,7 @@ export async function goLive(
     ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
-  noteBinned(s, main, after, false)
+  noteBinned(s, main, after)
   const change = (await changesOf(s)).find((each) => !recorded.includes(each))
   return { change, before: main, after }
 }
@@ -780,13 +786,13 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
     const prepare = async (operation: string, key: string, place: Place, isFirst: boolean) => {
       const its = kindAt(key)
       if (operation === 'publish' && PUBLISHED.has(its)) {
-        if (place === 'Main') await s.change(its as never, key, s.fresh('Draft'))
-        else
-          for (const each of sites)
-            await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
+        for (const each of sites)
+          await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
       if (RESTORES.has(operation) && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
+        // It is there already, by itself or with what it is in.
+        if (before.get(key)?.binned) return
         const path = its === 'folder' ? 'element/folder' : its
         await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
         noteBinned(s, before, await stateOf(s))

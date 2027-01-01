@@ -1822,19 +1822,13 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/scheduled-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/scheduled-release-drafts.test.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/search-providers.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
-| `tests/second-site.test.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/seo-server.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/settings-shows-what-they-may-open.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/shared-page-preview.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/site-access.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/site-search-filters.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/site-search.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
-| `tests/support/operation-mixed.ts` | `1124` | The pairs and sequences of operations done in Main |
-| `tests/support/operation-site.ts` | `1124` | The pairs and sequences of operations done in Main |
-| `tests/support/operation-type-pairs.ts` | `1124` | The pairs and sequences of operations done in Main |
-| `tests/support/second-site.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/staged-together.ts` | `1123` | A draft in Main beside what is live, or never published |
-| `tests/support/two-copies.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/workspace-operations.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/times-settled.test.ts` | `1123` | A time a page or Library item had of its own, moved at the upgrade |
 | `tests/transfer-rehearse.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
