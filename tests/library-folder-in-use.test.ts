@@ -19,6 +19,8 @@ const uses = (s: SequenceSite, parent: string | null, workspace?: string) =>
 const move = (s: SequenceSite, key: string, to: string | null) =>
   s.ok('PUT', `/element/${key}/move`, { target: to && { id: to } })
 
+const bin = (s: SequenceSite, key: string) => s.ok('PUT', `/element/${key}/move-to-recycle-bin`, {})
+
 const { item, below } = { item: 'item', below: 'below' } as const
 
 /** Done to the site first, with whether the folder is in use then. */
@@ -53,6 +55,22 @@ const FIRST: Record<string, readonly [inUse: boolean, act: (s: SequenceSite) => 
       async (s) => {
         await uses(s, null)
         await s.ok('PUT', `/element/${s.keys.deep}/move-to-recycle-bin`)
+      },
+    ],
+    'what used it is deleted': [false, async (s) => bin(s, await uses(s, null))],
+    'what used it is deleted with the folder it is in': [
+      false,
+      async (s) => {
+        await uses(s, s.keys.spare as string)
+        await bin(s, `folder/${s.keys.spare}`)
+      },
+    ],
+    'what used it is deleted and restored': [
+      true,
+      async (s) => {
+        const user = await uses(s, null)
+        await bin(s, user)
+        await s.ok('PUT', `/recycle-bin/element/${user}/restore`, { target: null })
       },
     ],
     'something in an open workspace uses it': [

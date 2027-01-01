@@ -99,9 +99,10 @@ A change is known for a restore by what it holds, so nothing more is stored. A s
 *Delete* on a Library folder with items in it, `PUT element/folder/{id}/move-to-recycle-bin` and `crombolo content delete library:/<folder>` make such a change, named *Delete* and the folder's name, and publish it at once. The folder and all that is in it are in the recycle bin as they stood in the
 Library, and restoring the folder brings all of it back. An empty folder is deleted in Main as it was, with no such change. In a workspace a folder with items in it is still refused.
 
-- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows: the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
-  and neither is what only another workspace uses. What the reader may not open is counted and not named.
-- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between refuses the publish in the same words.
+- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows, but for what is in the recycle bin (story `1354`): the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
+  and neither is what only another workspace uses, nor what only something that the change itself deletes does.
+  So a page restored later, when the folder is gone, lacks what it used, as it does where a single item was deleted. What the reader may not open is counted and not named.
+- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between, by something restored from the recycle bin too, refuses the publish in the same words.
 - **It asks for the right to delete** the folder and each item in it. The change of somebody who lacks one is refused and nothing is left of it.
 - **It waits where a workflow covers the Library.** The answer has `waits: true` beside `change`, nothing in Main differs, and the change is sent, published without approval or discarded as any other. A second deletion of the folder is refused meanwhile, naming the first to somebody who may open it.
 - **The folder stays, and is named,** where something else was put in it before the publish. What the change deletes goes to the bin by itself.

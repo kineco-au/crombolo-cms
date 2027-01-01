@@ -507,7 +507,7 @@ point at `docs/stories/`.
 
   **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.
 
-- **Delete a Library folder and everything in it in one step (1273).** It works when nothing in the folder is used outside it. Everything goes to the recycle bin together, as one change you can revert. If something is in use, you're told what, and nothing is deleted.
+- **Delete a Library folder and everything in it in one step (1273).** It works when nothing in the folder is used outside it. Everything goes to the recycle bin together, as one change you can revert. If something is in use, you're told what, and nothing is deleted. Something in the recycle bin doesn't count as using it.
 
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298). An order you make in a workspace counts what the workspace restores or moves there, and a publish no longer leaves two items at one place in the order (1301).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.

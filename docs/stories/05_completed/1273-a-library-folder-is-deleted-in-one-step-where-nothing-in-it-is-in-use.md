@@ -24,7 +24,7 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 - **Used by** for a Library item (`ReferenceRepository.referencedBy`) reads the values that name its key: pages, media and Library items, with the blocks inside them. In Main it reads each item's current values. In a workspace it reads what that workspace holds over Main. What another workspace holds is not read from either.
 - **For a whole branch** `referencedDescendants` answers the items below one that something outside the branch uses, at any depth. One used only by another item in the same folder doesn't count.
 
-**The rule for a folder:** in use is what *Used by* shows, at any depth below it: Main's values in Main, a workspace's over Main's in a workspace, and never what another workspace holds. What is used only by others in the same folder is not in use.
+**The rule for a folder:** in use is what *Used by* shows, but for what is in the recycle bin (`1354`, decided 2027-01-01 once this was built), at any depth below it: Main's values in Main, a workspace's over Main's in a workspace, and never what another workspace holds. What is used only by others in the same folder is not in use.
 
 **What the maintainer was told:** the folder is stricter than its items. Deleting a single item that is in use is allowed: the dialog lists what uses it and goes ahead, and `crombolo content delete` does the same. So someone who means to can delete the items first and then the folder.
 
