@@ -17,18 +17,19 @@ export interface SinceLeft {
 
 /**
  * In the order they are said. Another version is served with a new name or text, so it counts only
- * where neither differs; and one that is another with nothing different in it counts as its text. Pure.
+ * where neither differs. One that is another with nothing different in it, as the recycle bin
+ * writes, counts as its text where nothing else is different. Pure.
  */
 export function differencesOf({ version, served, access, place }: SinceLeft): Difference[] {
-  const state = served === 'unpublished' || served === 'published' ? served : undefined
-  const text = version ? version.text || !version.name : served === 'another'
-  return [
+  const text = version ? version.text : served === 'another'
+  const differs: Difference[] = [
     ...(access ? [] : (['access'] as const)),
     ...(version?.name ? (['name'] as const) : []),
     ...(place ? [] : (['place'] as const)),
-    ...(state ? [state] : []),
+    ...(served === 'unpublished' || served === 'published' ? [served] : []),
     ...(text ? (['text'] as const) : []),
   ]
+  return version && differs.length === 0 ? ['text'] : differs
 }
 
 /** Whether an item has gone from being published to not since, or the other way, in all its languages. Pure. */

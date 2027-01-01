@@ -153,6 +153,11 @@ describe('what is different where a change can’t be reverted', () => {
       { version: { name: false, text: false } },
       ['text'],
     ],
+    [
+      'one that says the same, in the recycle bin',
+      { version: { name: false, text: false }, place: false },
+      ['place'],
+    ],
     ['only which version is served', { served: 'another' }, ['text']],
     ['only unpublished', { served: 'unpublished' }, ['unpublished']],
     ['only published', { served: 'published' }, ['published']],

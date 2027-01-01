@@ -138,7 +138,8 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     test(`a ${kind} published since, where the change had unpublished it`, async () => {
       const up = async (key: string, here: string) => {
         const workspace = (await new WorkspaceRepository(s.db).byKey(here))?.id as number
-        const pages = new DocumentRepository(s.db, { kind }).inWorkspace(workspace)
+        const { nodeState } = s.h.server.schema
+        const pages = new DocumentRepository(s.db, { kind, nodeState }).inWorkspace(workspace)
         expect(await pages.bringBack(key, null)).toBeDefined()
       }
       const { first, name, served } = await undoneWith(kind, up, down)
