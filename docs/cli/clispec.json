@@ -32065,6 +32065,11 @@
               "type": "integer"
             },
             {
+              "name": "changed",
+              "type": "integer",
+              "description": "those of them changed, or with something changed, since they were deleted (story 1155)"
+            },
+            {
               "name": "from",
               "type": "string"
             }
