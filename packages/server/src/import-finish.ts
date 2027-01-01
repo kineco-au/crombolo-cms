@@ -16,6 +16,7 @@ import {
   filesNotNeeded,
   Locks,
   MediaAccessRepository,
+  SiteFileRepository,
   TransferRunRepository,
   writeKeyValue,
 } from '@crombolo/data'
@@ -345,6 +346,9 @@ export async function clearUndone(tx: Db, config: CromboloConfig, run: string): 
       : undefined,
   )
   if (left) await writeKeyValue(tx, LEFT_OUT + run, run)
+  // None of its files went in, so the site's were left as they are: its change can be moved.
+  const files = new SiteFileRepository(tx)
+  if (!(await files.treeOf(run))) await files.stamp(run)
   await writeKeyValue(tx, CLEARED + run, JSON.stringify({ ...noted, undone: true }))
   await deleteKeyValue(tx, NOTE + run)
 }
