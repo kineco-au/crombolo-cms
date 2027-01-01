@@ -53,6 +53,8 @@ By reading, 0.117.1 doesn’t have it: there `placeAmong` numbers the whole orde
 
 **Found by the pairs after it landed, 2027-01-01.** Where the other site has an item in its recycle bin, and a change that only puts it in order takes it out, that order was refused: *put in another order here since*. The item comes back with no place, and was counted as last, as if somebody had put it there. `stageOrder` leaves such an item out of what it compares, and then puts it where the change has it. The pairs *sort, it there alone binned* had shown it; they had not been run for this story.
 
+**Found by a random run before 0.118.0, 2027-01-01** (seed 374783714). Where one undo brings back a parent and, by itself, a child of it, the child went last on the other site: `leftBelow` left out the children of a parent still in Main’s recycle bin. It lists them now where the workspace takes the parent out. Kept sequences marked `(1298)` have it for pages and media.
+
 **Operations:** none is added, and none does another thing than it did, so the pairs and sequences of `938` are as they were.
 
 **Releases:** by reading, 0.117.1 doesn’t have it. It came with `1151`, which is in no release.

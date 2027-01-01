@@ -3285,9 +3285,11 @@ export class DocumentRepository {
   /** All that will be below a parent once the workspace is published, in that order, with what places each. */
   async leftBelow(parentKey: string | null): Promise<LeftBelow[]> {
     if (this.#workspace === undefined) throw new Error('Only a workspace leaves an order.')
-    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    const parent = parentKey ? await this.#nodes.byKey(parentKey) : undefined
+    const parentId = parentKey ? parent?.id : SystemNodes.Root
     if (parentId === undefined) return []
-    const items = await this.everyChild(parentKey)
+    const comesOut = parent?.trashed === true && !(await this.placeOf(parent)).binned
+    const items = await this.everyChild(parentKey, { inBin: comesOut })
     return leftBelow(this.#db, this.#workspace, parentId, this.objectType, items)
   }
 

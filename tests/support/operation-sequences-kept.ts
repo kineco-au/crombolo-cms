@@ -1783,6 +1783,43 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: binned in a workspace taken while open, then what it is in, and that undone (1298)',
+    carried: true,
+    trees: ['media'],
+    ahead: true,
+    asked: true,
+    steps: [
+      'one workspace: bin Before',
+      'published: import Above',
+      'one workspace: bin Above',
+      'published: bin Item',
+      'one workspace: go live',
+      'published: undo step 5',
+    ],
+  },
+  {
+    name: 'carried: the first binned in a workspace, then what it was in, and that undone (1298)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Before',
+      'one workspace: bin Above',
+      'one workspace: go live',
+      'published: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: binned in a workspace from among others, what it was in deleted there, and that undone (1298)',
+    carried: true,
+    trees: ['pages'],
+    steps: [
+      'one workspace: bin Newer',
+      'one workspace: delete Item',
+      'one workspace: go live',
+      'published: undo step 3',
+    ],
+  },
+  {
     name: 'carried: a restore undone',
     trees: ['pages'],
     carried: true,

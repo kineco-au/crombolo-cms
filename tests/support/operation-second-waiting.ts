@@ -32,29 +32,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // Media that a workspace taken while open binned with what they were in come back by an undo in another order.
-    story: 1079,
-    fault: /^carried: in .* the order is /,
-    at: /^(undo|publish the undo of)$/,
-    after: [/^media in a workspace: bin, taken while open$/],
-    kept: [
-      {
-        name: 'carried: binned in a workspace taken while open, then what it is in, and that undone',
-        trees: ['media'],
-        ahead: true,
-        asked: true,
-        steps: [
-          'one workspace: bin Before',
-          'published: import Above',
-          'one workspace: bin Above',
-          'published: bin Item',
-          'one workspace: go live',
-          'published: undo step 5',
-        ],
-      },
-    ],
-  },
-  {
     // An item and a field of its type, taken away in a workspace taken while open, are refused.
     story: 1080,
     fault: /^carried: it has a conflict: .* was changed here since, so it is not deleted/,
