@@ -99,3 +99,5 @@ Number 6 of the table above is `1326`.
 - [x] What was accepted before the item was moved, or for another place, is asked again. (The same file.)
 - [x] A Library folder moved or renamed while its deletion waits goes, and the answer says what it is called and where it was moved to. One that something was put in since stays and is named. An item moved out of it is asked about. (`tests/library-folder-deleted.test.ts`)
 - [x] Tested on SQLite and Postgres.
+
+**Found by a random run before 0.118.0, 2027-01-01** (seed 254964226). A media folder deleted for good from before a file was made again with the last number, as media lists folders first and so the order looked right already. Another folder that came there before the revert was published then stood before it. `backInPlace` now compares by number. Kept as a sequence marked `(1302)`.

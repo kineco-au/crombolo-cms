@@ -1793,6 +1793,16 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'a folder deleted from before a file, another come there while its undo waits, and that published (1302)',
+    trees: ['media'],
+    steps: [
+      'published: delete Below',
+      'published: ask to undo step 1',
+      'published: import Item',
+      'published: publish the undo of step 1',
+    ],
+  },
+  {
     name: 'carried: moved and put first in a workspace, and moved there in Main meanwhile (1141)',
     carried: true,
     trees: ['pages', 'media'],
