@@ -1,7 +1,7 @@
 # 1334 — A restart that would leave a small site down is refused
 
 **Epic:** R — Architecture and reliability · **Priority:** should · **Size:** M · **Release:** 0.119.0
-**Depends on:** 1285, 1328
+**Depends on:** 1285, 1328, 1339
 
 ## Story
 
@@ -22,11 +22,11 @@ Decided by the maintainer on 2027-01-01, in two parts: a restart is refused whil
 **Which sites it reaches.** Read in the code (`supervise.ts`, `bootForRestart` in `serve.ts`) and, for a route's package, run on a real site on 2027-01-01 (`tests/integration/restart.integration.ts`). A broken type file was only read.
 
 - **With more than 1 GB,** a restart starts the new server beside the old one. That one is started in a way of its own: it boots before it listens, answers no 503 and doesn't try again. If it fails, it is stopped, the old server goes on, and `crombolo restart` says so with the last lines the new one wrote. Those name the file. So they are meant to be safe with no check.
-  - **They are not yet.** In the run the old server was still there and `/health` answered 200, but the home page answered 404. As a server starts it empties the folder that the components are drawn from (`prepare`, `snapshots.ts`), which the old server is still drawing from. `386` mended that for commands run beside a site, and a restart's new server isn't told that it is beside one. This is a fault of its own, to be mended where it is: a check here would only hide it.
+  - **They are not yet.** In the run the old server was still there and `/health` answered 200, but the home page answered 404. As a server starts it empties the folder that the components are drawn from (`prepare`, `snapshots.ts`), which the old server is still drawing from. `386` mended that for commands run beside a site, and a restart's new server isn't told that it is beside one. This is a fault of its own, mended by `1339`: a check here would only hide it.
   - A broken type file stops the new server before it gets that far (`core.ts`), so the old one should go on whole.
 - **With 1 GB or less** (`stopsFirst`, story `718`), the old server stops first. If the new one fails, nothing serves, `crombolo start` exits, and whatever runs the site starts it again, into the 503.
 
-So the check is for small sites only, once that fault is mended.
+So the check is for small sites only, once `1339` is done.
 
 **What there is today.** Nothing looks before the old server is stopped. The one check there is belongs to `crombolo site deploy`, which doesn't restart a site whose packages aren't installed.
 
