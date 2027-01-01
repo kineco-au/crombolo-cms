@@ -216,14 +216,14 @@ describe(`what undoing it takes, and what it leaves (${dialectUnderTest}, story 
     expect(await s.listed()).toEqual(['da-DK', 'en-US'])
   })
 
-  test('one that was there before, only not in the file, stays in both, so nothing is left to undo', async () => {
+  test('one that was there before, only not in the file, stays in both, so nothing is left to revert', async () => {
     const s = await languages()
     writeFileSync(s.file, LANGUAGES.replace(/export const daDK.*\n/, ''))
     const again = await s.opened('Danish again')
     await s.add('da-DK', 'Danish', again)
     const change = await s.go(again)
     expect(s.inFile()).toContain('da-DK')
-    expect(await refused(await s.undo(change))).toContain('Nothing it changed is left to undo.')
+    expect(await refused(await s.undo(change))).toContain('Nothing it changed is left to revert.')
     expect(await s.listed()).toEqual(['da-DK', 'en-US'])
     expect(await s.guideIn()).toEqual(['da-DK', 'en-US'])
     expect(s.inFile()).toContain('da-DK')

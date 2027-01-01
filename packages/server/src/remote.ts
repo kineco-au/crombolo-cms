@@ -2071,7 +2071,7 @@ export function createRemote(options: RemoteOptions): Remote {
       return problem(409, {
         code: 'change-run',
         title: 'That run is a change made here',
-        detail: 'It is undone with `crombolo revert`.',
+        detail: 'It is reverted with `crombolo revert`.',
       })
     // A run that installed code or changed templates changes code back, which needs what it did.
     const { installed } = await sectionsOf(db, runId)

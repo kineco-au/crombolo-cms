@@ -148,7 +148,7 @@ down notices (story 365).
     can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
     changed there (story 877); `import-into-change` that a bundle can go into a workspace or a change of its own whatever covers
     it, and that a deploy is published there (story 1120); `change-public-files` that a change may hold public files, and that the routes
-    for their bytes are there (story 1221); `change-jobs` that making, publishing and undoing a change can be waited for as
+    for their bytes are there (story 1221); `change-jobs` that making, publishing and reverting a change can be waited for as
     jobs (story 1257, "Jobs for changes" below).
   - `workspace-new` means a request that changes content, media, synonyms, the menus or the blueprints takes `new`, and that what
     could not be done in a workspace before 0.118.0 can be (story 1120, see below).
@@ -416,7 +416,7 @@ Pulls and pushes are **jobs**. Starting one answers `202` with the job.
 | `download` | a finished pull: `url`, `expiresAt`, `size`, `sha256` |
 | `approvalUrl`, `approvalExpiresAt` | while `approval-required` |
 | `problem` | a failed or refused job: `code`, `title`, `detail`, `items` |
-| `runId` | a finished push: the import's run, which `site revert` undoes |
+| `runId` | a finished push: the import's run, which `site revert` takes back |
 
 A job is visible to the person who started it. On a remote with approvals,
 it's also visible to whoever may approve it. Anyone else gets 404.
@@ -432,7 +432,7 @@ not heard of for 60 seconds has stopped. A job begun by a server before 0.118.0 
 
 ### Jobs for changes
 
-Capability `change-jobs`, story 1257. Making, publishing and undoing a change can take longer
+Capability `change-jobs`, story 1257. Making, publishing and reverting a change can take longer
 than a proxy keeps a silent connection. Asked with `Prefer: respond-async`, each of these is
 answered with a job, and without it as it always was:
 
@@ -463,7 +463,7 @@ without `answer`:
 | `state` | `running`, `done`, `refused`, `failed` |
 | `stage` | `staging`, `publishing`, `undoing`; `finishing` with `done`, where the change is in Main and its server stopped before what follows was finished; else `null` |
 | `pollAfter` | seconds until it is worth asking again, while it runs |
-| `change`, `workspace` | the change it published or made, the workspace it staged or undid into |
+| `change`, `workspace` | the change it published or made, the workspace it staged or reverted into |
 | `answer` | once it has ended, `{ status, body }`: what the request would have been answered. A refusal or a question is here, with `refused` |
 | `problem` | a failed one: `code`, `title` |
 
@@ -605,8 +605,8 @@ The answer carries `dryRun`, `structural`, `bundle`, `counts` (`create`,
 `update`, `unchanged`, `skip`), `findings` and `outstanding`. A dry run writes
 nothing and adds `clean` and `covered`, what a workflow covers there. With `deploys: true` and no `workspace`, `outstanding` counts what would keep it from being published too. An apply adds `runId` and
 `published`. An apply with findings outstanding is refused with 409 and the same body, with no
-`runId`. A bundle carrying what a workflow covers, or any bundle under Main workspace-only, is staged
-whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
+`runId`. Any bundle to a site with content is staged
+whole into a workspace, and sent for approval where a workflow covers it (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
 sending was refused, or the publish `deploys` asked for was, or what it brings is not all there: why it is left) and `notStaged` (what no
@@ -636,10 +636,10 @@ is a 400 `bad-keep-edits` ([content transfer](content-transfer.md#an-import-into
 
 `GET <api>/environments/{id}/runs?limit=&offset=` lists the applies, newest
 first. `POST <api>/environments/{id}/runs/{run}/revert` with `{ "force": true }`
-undoes one; a run that replaced files needs what a structural apply needs, and
+reverts one; a run that replaced files needs what a structural apply needs, and
 one that installed code needs `InstallCode` as well. The answer's `asDrafts` lists the pages back as drafts, as who could see
 them can't be put back ([changes](changes.md#who-may-see-what-comes-back)); a site before 0.116.0 doesn't send it. Its `rulesLeft` lists the pages and media whose access was changed since and stays as it is; a site before 0.117.0 doesn't send it. A change made on the site itself is refused here to
-anyone but an administrator, 409 `change-run`: it is undone with `changes/{id}/revert`
+anyone but an administrator, 409 `change-run`: it is reverted with `changes/{id}/revert`
 ([changes](changes.md#who-may-revert-story-833)).
 
 ## Approvals (optional)
@@ -859,8 +859,7 @@ the workspace header.
 
 The environment's own webhooks (story 708, [`webhooks.md`](webhooks.md)), for
 `crombolo webhooks`. Each needs the Settings section. A webhook is never held by a workspace
-or covered by a workflow, so these take no workspace header and are not refused by a
-workspace-only Main.
+or covered by a workflow, so these take no workspace header and are made in Main.
 
 - `GET <api>/environments/{id}/webhooks` → `{ items }`, a webhook being `{ key, name,
   description, url, enabled, events, contentTypes, workflows, headers, payload }`: content
@@ -2077,9 +2076,9 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with, its `state`, and its `workspace` where the reader may open it. `&state=open`, `scheduled` or `not-published`, offered as `change-states`, lists those not published yet that the reader may open ([changes](changes.md#from-begun-to-undone-story-1147)) |
-| `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }`. From 0.118.0, where a published undo took any of them back here, `undone` too: each `{ key, name, undoneBy: { id, name }, says }` (story 1119) |
-| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 409 `undo-not-finished` for an undo still being finished (story 1082); 409 `import-not-finished` for an import still being finished (story 1322); 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492). It may list `foldersBinned` and `foldersRestored`, the Library folders it put in the recycle bin or took out of it (`key`, `kind`, `name`, `parentKey`); one that stays, as something else is in it, is named in `notes` (story 1078) |
+| `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with, its `state`, and its `workspace` where the reader may open it. `&state=open`, `scheduled` or `not-published`, offered as `change-states`, lists those not published yet that the reader may open ([changes](changes.md#from-begun-to-reverted-story-1147)) |
+| `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }`. From 0.118.0, where a published revert took any of them back here, `undone` too: each `{ key, name, undoneBy: { id, name }, says }` (story 1119) |
+| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 409 `undo-not-finished` for a revert still being finished (story 1082); 409 `import-not-finished` for an import still being finished (story 1322); 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492). It may list `foldersBinned` and `foldersRestored`, the Library folders it put in the recycle bin or took out of it (`key`, `kind`, `name`, `parentKey`); one that stays, as something else is in it, is named in `notes` (story 1078) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its publish will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). 403 `forbidden` to a member who may not open all it holds, the names in `items` (story 902). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | everything edited, moved, deleted or restored since `at` (ISO), as one change. `places: true` in it says that it holds the moves and deletions, or names them in `leftOut` (story 986); a release before 0.117.0 sends neither, and a site that receives such a change says so in `notes`. `before` says the languages live at `at`, and `leftOut` names an item whose languages then can't be told (story 1216). 403 `forbidden` to someone who may not open all of them, where they are or where they were, the names in `items` (story 908) |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#main-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
@@ -2142,7 +2141,7 @@ site of 0.117 goes on taking those.
   staged as one that arrives down. A change from an earlier release is read as before; one that says
   a page was live before "as now" leaves a page that is down here down, and names it.
 - **How else a site may have the page** (story 1075, from 0.117.0): `foundAs`, a list of states as `before` is. A field that is as one of them says, is as the change found it. Without it only `before` is asked, as before.
-- **The draft an undo leaves beside what it makes live** (story 1076, from 0.117.0): `draftAfter` on the page, a state as `after` is, with `newerDraft: true`. `after` is what is live. The publish view's `refusals` holds a draft that the person may not save, and its `notes` name each.
+- **The draft a revert leaves beside what it makes live** (story 1076, from 0.117.0): `draftAfter` on the page, a state as `after` is, with `newerDraft: true`. `after` is what is live. The publish view's `refusals` holds a draft that the person may not save, and its `notes` name each.
 - **Who may see a page the change also takes away** (story 1077, from 0.117.0): `rules: [{ page, before, after }]` in `change.json`,
   beside its pages. A page the change makes or restores has its rule as `after.access`. An earlier release sends neither, and ignores `rules`.
   Any other page it leaves has `rule`, null for everyone, for a site that has to make it. A page or blueprint that isn't here and has neither is a conflict, and isn't made. `rules` is taken only for a page that is deleted here too.

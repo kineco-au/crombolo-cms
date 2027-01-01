@@ -90,7 +90,7 @@ const lostTextSaid = ({ in: place, name, path }: LostText): string =>
     ? `The text of ${path} in the workspace "${name}" is lost. Save the file there again, or undo its changes to have Main's.`
     : place === 'main'
       ? `The text of ${path} kept for Main is lost. The file itself is used as it is.`
-      : `The text of ${path} kept with the change "${name ?? 'Unnamed'}" is lost, so that change can't be shown, undone or moved.`
+      : `The text of ${path} kept with the change "${name ?? 'Unnamed'}" is lost, so that change can't be shown, reverted or moved.`
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
 export const BACKLOG_AFTER_MS = 10 * 60_000
@@ -106,7 +106,7 @@ const GROUPS: HealthCheckGroup[] = [
       },
       {
         ...CHECKS.unfinished,
-        description: 'Whether an import, an undo of one or a restore was stopped partway.',
+        description: 'Whether an import, a revert of one or a restore was stopped partway.',
       },
     ],
   },

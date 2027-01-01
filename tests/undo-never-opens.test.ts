@@ -91,7 +91,7 @@ const groupsOver = async (key: string) =>
   (await new PublicAccessRepository(s.db).entryFor(key))?.memberGroupNames ?? null
 
 const gone = (name: string) =>
-  `The sign-in or no-access page of "${name}" has been deleted. Undo that first.`
+  `The sign-in or no-access page of "${name}" has been deleted. Revert that first.`
 const opened = (name: string, above: string) =>
   `"${name}" would be open to more people than it was, as who may see "${above}" has changed since. Put that back first.`
 
@@ -224,7 +224,7 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
     // Nothing else is in it, so there is no change to publish.
     const alone = await s.send('POST', `${CHANGES}/${change}/revert`, {})
     expect(alone.status).toBe(409)
-    expect(await alone.text()).toContain('left to undo')
+    expect(await alone.text()).toContain('left to revert')
     expect(await groupsOver(top.key)).toEqual([other])
   })
 

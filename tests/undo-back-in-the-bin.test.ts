@@ -59,7 +59,7 @@ for (const kind of ['document', 'media'] as const) {
         await bin(shelf, here)
       })
       const { left } = await undone(s.h, change)
-      expect(left).toEqual(['To the recycle bin, as this change made it: "Made".'])
+      expect(left).toEqual(['Goes to the recycle bin, because this change created it: "Made".'])
       expect([await where(shelf), await where(made), await where(below)]).toEqual([
         'site: the top',
         'bin: the top',
@@ -77,7 +77,7 @@ for (const kind of ['document', 'media'] as const) {
         await bin(shelf, here)
       })
       const { left, revertId } = await undone(s.h, change)
-      expect(left).toEqual(['In the recycle bin again, as before: "Was".'])
+      expect(left).toEqual(['Goes back to the recycle bin, where it was before: "Was".'])
       expect([await where(shelf), await where(was), await where(below)]).toEqual([
         'site: the top',
         'bin: the top',
@@ -155,7 +155,7 @@ describe(`a change undone already (${dialectUnderTest}, story 1302)`, () => {
     expect([await mayUndo(change), await mayUndo(by)]).toEqual([false, true])
     const again = await s.send('POST', `${CHANGES}/${change}/revert`, {})
     expect(again.status).toBe(409)
-    expect(await again.text()).toContain('has undone this already')
+    expect(await again.text()).toContain('Already reverted by')
     await undone(s.h, by)
     expect([await mayUndo(change), await mayUndo(by)]).toEqual([true, false])
   })

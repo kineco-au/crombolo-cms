@@ -405,7 +405,7 @@ describe('a copy of a site that has undone a change it took from elsewhere (stor
     const undoing = json<{ items: Array<{ id: string; name: string | null }> }>(
       at('a'),
       'changes',
-    ).items.find((c) => c.name === 'Undo Words')
+    ).items.find((c) => c.name === 'Revert of Words')
     await undo(undoing?.id as string)
     copied()
     for (const said of offered()) expect(said).toContain('Nothing to bring')

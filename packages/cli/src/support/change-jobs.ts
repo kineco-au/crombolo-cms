@@ -37,7 +37,7 @@ export const passing = (failure: unknown): boolean =>
 const STAGES = {
   staging: 'staging',
   publishing: 'publishing',
-  undoing: 'undoing',
+  undoing: 'reverting',
   finishing: 'finishing',
 } as const
 

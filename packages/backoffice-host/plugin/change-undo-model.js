@@ -1,14 +1,14 @@
 /** What undoing a published workspace says and offers (story 833), from the server's answer. Pure. */
 
 export const UNDO_WORDS = {
-  undo: 'Undo',
-  now: 'Undo now',
+  undo: 'Revert',
+  now: 'Revert now',
   held: 'This makes a change to publish. Nothing changes on the site until then.',
   cancel: 'Cancel',
   close: 'Close',
   since: 'Changed again since:',
   notBack: 'Not put back:',
-  undone: 'Undone',
+  undone: 'Reverted',
 }
 
 const BECOMES = {
@@ -44,7 +44,7 @@ export function undoDialog(name, preview) {
   const { items, covered, inTheWay, says, atOnce, goes = [], left = [] } = preview
   if (inTheWay.length > 0 || says.length > 0)
     return {
-      title: `${name} can't be undone`,
+      title: `${name} can't be reverted`,
       lines: [...says, ...(inTheWay.length > 0 ? [UNDO_WORDS.since] : [])],
       rows: inTheWay.map((row) => ({ name: row.name, says: row.by ?? '' })),
       close: UNDO_WORDS.close,
@@ -53,7 +53,7 @@ export function undoDialog(name, preview) {
   // Only what is said here is accepted: more written since is asked again.
   const accept = goes.length > 0 ? { accept: goes.map((one) => one.accept) } : {}
   return {
-    title: `Undo ${name}?`,
+    title: `Revert ${name}?`,
     lines: [
       atOnce ?? UNDO_WORDS.held,
       ...covered.map((by) => `${by.workflow} covers ${joined(by.items)}.`),
@@ -83,10 +83,12 @@ export function undoDialog(name, preview) {
  * @returns {Array<{ says: string, id: string, name: string }>}
  */
 export const undoLinks = ({ undoes, undoneBy }) => [
-  ...(undoes ? [{ says: 'Undoes', id: undoes.id, name: undoes.name || 'A change' }] : []),
-  ...(undoneBy ? [{ says: 'Undone by', id: undoneBy.id, name: undoneBy.name || 'A change' }] : []),
+  ...(undoes ? [{ says: 'Reverts', id: undoes.id, name: undoes.name || 'A change' }] : []),
+  ...(undoneBy
+    ? [{ says: 'Reverted by', id: undoneBy.id, name: undoneBy.name || 'A change' }]
+    : []),
 ]
 
 /** The line in place of when it was published, once it is undone. */
 export const undoneLine = (undone, when) =>
-  `Undone${undone?.by?.name ? ` by ${undone.by.name}` : ''}${undone ? `, ${when(undone.at)}` : ''}`
+  `Reverted${undone?.by?.name ? ` by ${undone.by.name}` : ''}${undone ? `, ${when(undone.at)}` : ''}`

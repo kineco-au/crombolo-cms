@@ -420,7 +420,7 @@ export async function savedFiles(
   await finishEarlierFiles(db, hands)
   if (await filesWaiting(db))
     throw new Error(
-      'An earlier change of the site’s files isn’t finished yet. Try again in a minute.',
+      'An earlier change to the site’s files is still being finished. Try again in a minute.',
     )
   mayWrite(dirs, files)
   const id = await db.transaction(async (tx) => {

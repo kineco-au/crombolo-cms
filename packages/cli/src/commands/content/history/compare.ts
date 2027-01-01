@@ -7,12 +7,12 @@ import { pickVersion, withUndo } from '../../../support/undo.ts'
 
 const shown = (value: unknown) => shownValue(value) || JSON.stringify(value ?? null)
 
-/** Two versions of a page or Library item, or one and the draft, side by side (story 592). */
+/** Two versions of a page or Library item, or one and the current one, side by side (story 592). */
 export default class ContentHistoryCompare extends BaseCommand {
   static override summary =
-    "two of a page's versions compared, property by property, or one with the draft"
+    "two of a page's versions compared, property by property, or one with the current one"
   static override description = [
-    'With one version it is compared with the draft. --culture compares one language, with what every language shares; `shared` compares only that.',
+    'With one version it is compared with the current one. --culture compares one language, with what every language shares; `shared` compares only that.',
     '`content rollback --culture` or `--property` restores what this shows.',
   ].join('\n\n')
   static override examples = [
@@ -29,7 +29,7 @@ export default class ContentHistoryCompare extends BaseCommand {
       required: true,
       description: 'the earlier version: its key, `previous` or `latest-published`',
     }),
-    to: Args.string({ description: 'the later version; the draft when left out' }),
+    to: Args.string({ description: 'the later version; the current one when left out' }),
   }
   static override flags = {
     culture: Flags.string({
@@ -47,7 +47,11 @@ export default class ContentHistoryCompare extends BaseCommand {
     outputFields: [
       { name: 'page', type: 'object' },
       { name: 'from', type: 'string' },
-      { name: 'to', type: 'string', description: 'the later version, or `draft`' },
+      {
+        name: 'to',
+        type: 'string',
+        description: 'the later version, or `draft` for the current one',
+      },
       {
         name: 'rows',
         type: 'array',
@@ -85,7 +89,7 @@ export default class ContentHistoryCompare extends BaseCommand {
         const to = args.to ? pickVersion(history, args.to).id : undefined
         const compared = await site.compare(history.page, from, to, flags.culture ?? 'all')
         this.say(
-          `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the draft'}`,
+          `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the current one'}`,
         )
         const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
         for (const row of rows) {

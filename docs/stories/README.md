@@ -104,6 +104,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | ready | 1285 |
+| `1331` | A page's row in the tree is read out in the language it is shown in (0.119.0) | should | S | ready | — |
+| `1336` | Every link in the back office has a colour of its own (0.119.0) | could | S | ready | — |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 | `1351` | The guides of the back office are followed by a test (0.119.0) | should | L | backlog | 1125, 1349 |
 
@@ -406,7 +408,6 @@ it.
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
 | `1349` | Edit in new workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | backlog | 1119 |
-| `1325` | Taking back a published change is called Revert (0.118.0) | should | M | backlog | 1119 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |
@@ -422,7 +423,8 @@ it.
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
-| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
+| `1325` | Taking back a published change is called Revert (0.118.0) | should | M | in progress | 1119 |
+| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | in progress | 1118, 1119, 1121, 1122, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.119.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.120.0) | should | S | backlog | 1121, 1123 |

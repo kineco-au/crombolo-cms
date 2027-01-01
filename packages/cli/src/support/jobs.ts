@@ -130,7 +130,7 @@ const CHANGE_JOB_STATES = {
 const CHANGE_JOB_WORDS = {
   stage: 'Making a change',
   publish: 'Publishing a change',
-  undo: 'Undoing a change',
+  undo: 'Reverting a change',
 } as const
 
 /** Such a job in the fields of any other. Pure. */
@@ -316,7 +316,7 @@ export const jobFields = [
     name: 'change',
     type: 'string',
     nullable: true,
-    description: "of a change published or undone on a hosted site, that change's id",
+    description: "of a change published or reverted on a hosted site, that change's id",
   },
   {
     name: 'workspace',

@@ -165,7 +165,7 @@ const jobKindOf = (method: string, asked: string) => {
 const CUT_OFF = {
   publish: 'It may still be publishing',
   stage: 'The change may still be going in',
-  undo: 'It may still be undoing the change',
+  undo: 'It may still be reverting the change',
 }
 
 /**

@@ -38,11 +38,11 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     expect(await undone('unpublish')).toEqual({
       asked: [says],
       status: 409,
-      message: `Nothing it changed is left to undo. ${says}`,
+      message: `Nothing it changed is left to revert. ${says}`,
     })
   })
 
-  test('says it beside what is left to undo, where the change did something else too', async () => {
+  test('says it beside what is left to revert, where the change did something else too', async () => {
     await begun()
     const { deep, below, spare } = s.keys
     const was = (await stateOf(s)).get(spare as string)?.live?.name

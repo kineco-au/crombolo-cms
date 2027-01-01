@@ -2291,7 +2291,7 @@ async function filesAndWordsBack(
     const refused = notTaken(report)
     if (refused !== undefined)
       throw new CommandError(
-        `The undo of ${runId} isn’t finished: its files are back, and the site can’t take the types they give. Once they can be taken it finishes when the site starts, or when it is run again.`,
+        `The revert of ${runId} isn’t finished: its files are back, and the site can’t take the types they give. Once they can be taken it finishes when the site starts, or when it is run again.`,
         [refused],
       )
     schema = report.action

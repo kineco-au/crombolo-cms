@@ -886,7 +886,7 @@ export interface StageOutcome {
 /** Story 1119: a change that is here and was undone here is not applied again, and this says why. */
 export const undoneHereSaid = ({ key, name, undoneBy }: ChangeUndone): string => {
   const undo = undoneBy.name ?? undoneBy.id
-  return `"${name ?? key}" is here already, and "${undo}" undid it. To have it back, undo "${undo}".`
+  return `"${name ?? key}" is here already, and "${undo}" reverted it. To have it back, revert "${undo}".`
 }
 
 /** Story 729: the name a workspace opened for staged changes has: a change's own, or how many. */
@@ -2016,8 +2016,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if ((await revertsToFinish(db)).some(({ run }) => run === change.id))
       throw new ChangeExportRefused(
         'undo-not-finished',
-        'This undo is still being finished, so it cannot be moved yet',
-        'Its pages are back and its files are not all back yet. Try again once it is done. If it was cut short, the next start-up of the site finishes it.',
+        'This revert is still being finished, so it cannot be moved yet',
+        'Its content is back, but some files are still missing. Try again in a minute.',
       )
     const unlisted =
       (change.kind === 'bundle' || change.kind === 'replace') &&
@@ -2026,7 +2026,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       throw new ChangeExportRefused(
         'import-not-finished',
         'This import is still being finished, so it cannot be moved yet',
-        'Its pages are in and its files are not all in yet. Try again once it is done. If it was cut short, the next start-up of the site finishes it.',
+        'Its content is in, but some files are still missing. Try again in a minute.',
       )
     // Story 492: a bundle applied before the site's files were listed recorded none of its own.
     if (unlisted)

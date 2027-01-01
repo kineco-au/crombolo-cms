@@ -305,7 +305,7 @@ describe('workspaces from the command line', () => {
       '--yes',
     )
     await sharedEdit(siteA(), HOME(), 'Edited since')
-    const name = `Undo ${items[0]?.name}`
+    const name = `Revert of ${items[0]?.name}`
     const met = cli(siteA(), ['workspace', 'conflicts', name, '-o', 'json'])
     expect(met.code, met.err).toBe(OUTCOMES.conflicts_found.code)
     const [{ item }] = (JSON.parse(met.out) as { items: [{ item: string }] }).items

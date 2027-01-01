@@ -51,12 +51,14 @@ async function undone(page: Page, change: string): Promise<string> {
   return publishes(page, waits.key)
 }
 
-test('Undo goes once the undo is published, and is back once that is undone', async ({ page }) => {
+test('Revert goes once the revert is published, and is back once that is reverted', async ({
+  page,
+}) => {
   const name = `Offered ${Math.random().toString(36).slice(2, 7)}`
   await signIn(page)
   const first = await published(page, name)
   const change = page.locator('crombolo-change-page')
-  const button = change.getByRole('button', { name: 'Undo', exact: true })
+  const button = change.getByRole('button', { name: 'Revert', exact: true })
   const opened = async () => {
     await page.goto(`/crombolo/section/content/changes?change=${first}`)
     await settle(page)
@@ -68,12 +70,14 @@ test('Undo goes once the undo is published, and is back once that is undone', as
 
   const undo = await undone(page, first)
   await opened()
-  await expect(change.locator('.head')).toContainText(`Undone by Undo ${name}`, { timeout: 20_000 })
+  await expect(change.locator('.head')).toContainText(`Reverted by Revert of ${name}`, {
+    timeout: 20_000,
+  })
   await expect(button).toHaveCount(0)
 
   await undone(page, undo)
   await opened()
   await expect(button).toBeVisible({ timeout: 20_000 })
   await button.click()
-  await expect(page.locator('dialog.crombolo-undo-dialog')).toContainText(`Undo ${name}?`)
+  await expect(page.locator('dialog.crombolo-undo-dialog')).toContainText(`Revert ${name}?`)
 })

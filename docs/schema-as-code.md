@@ -276,7 +276,7 @@ content tree and its header, where the kind is written beside its name
   folder follows the file, so a later save writes the type where it is. A folder renamed or
   moved leaves nothing at its old place, in the database or on disk (story 1026).
 - **A move is in the change of whoever made it,** from Settings or through the Management
-  API, for a type, a data type or a folder of them, and can be undone (story 1026).
+  API, for a type, a data type or a folder of them, and can be reverted (story 1026).
 - **Nothing is offered where nothing can change:** types kept with the site's files,
   code locked, or someone without Code (a move writes a template). In a named
   workspace a move is the workspace's, until its publish (story 505), and a folder is
@@ -905,7 +905,7 @@ is the one comparison. A pending property's name arrives in the editor as
 — and publish validation, the published model and the create menu all consult
 the same flag.
 
-**A site can go to a lower version** (story 1261): a replace takes the package's files whatever their version, and the undo
+**A site can go to a lower version** (story 1261): a replace takes the package's files whatever their version, and the revert
 of an import can put the older ones back. What the site keeps would then wait for a version it was already at. So as a sync at the
 site's current state ends, and as one with nothing new does, every type and field marked with a state the site has gone back from
 is marked with the state it is at (`moveOvertakenMarkers`, `overtaken-states.ts`). A state only prepared by `upgrade check --fix`
@@ -1385,7 +1385,7 @@ Removing a property from a file does **not** delete anything:
   leave their names before any is saved (`namesTaken`, `names-taken.ts`). Prepared ahead of a cut-over, a removed type's
   name can't be given to another yet, and the sync says so.
 - **A file with no `key` means the definition with its derived key**, where the site has it, whatever has the alias now,
-  and else the one with its alias (story 1251, `keysClaimed`). So files put back by an undo give each type, field and
+  and else the one with its alias (story 1251, `keysClaimed`). So files put back by a revert give each type, field and
   data type its own name again.
 - **Reintroducing the property revives it.** By `key` when the file still has
   one. When a hand-edited file re-adds the alias *without* a key, the sync
@@ -1423,12 +1423,12 @@ retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
 
 **Blocks of a type keep it as items of its own do** (story `1063`). A sync, a start, *Settings*, `types remove`, a workspace's
-publish, a change from another site and an undo all ask `itemsUsing` (`packages/data/src/repositories/type-uses.ts`), and refuse
+publish, a change from another site and a revert all ask `itemsUsing` (`packages/data/src/repositories/type-uses.ts`), and refuse
 with the pages and Library items named. It counts what is edited and what is live, in Main and in every open workspace, blocks
 inside blocks included. It doesn't count old versions, a field that goes in the same change, or what a publish changes itself:
 that is asked once the publish has written its pages. `types sync --force-retire-types` goes ahead, as does
 `upgrade --force "<reason>" --force-retire-types`, and the blocks' values are kept until the type is back.
-Replacing a whole site, undoing that, and undoing an install (an extension uninstalled with its content among them) take a
+Replacing a whole site, reverting that, and reverting an install (an extension uninstalled with its content among them) take a
 type away whatever has blocks of it, as they do one with items: they put the site's definitions back as a whole. The types of
 an extension uninstalled on its own stay until no item is made of them and no page has blocks of them.
 
@@ -1438,12 +1438,12 @@ workspace's publish or a change from another site. The type is set aside and its
 - They are listed, opened, searched and deleted there as before, with their type's name.
 - They come out by no way until the type is back, nor does a page or folder with one in it: *"Old note" can’t be
   restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
-  is the one place that says it, naming every type that is missing. An undo that puts files or types back asks it of the types
+  is the one place that says it, naming every type that is missing. A revert that puts files or types back asks it of the types
   there will be, before anything is changed (story `1041`, [`content-transfer.md`](content-transfer.md#its-own-dry-run)).
 - A page in the bin with a block of a type doesn't keep that type either, but it isn't held there when the type goes. It
   comes back with the block's value kept, and the block isn't shown until the type is back. Sites have pages with blocks of
   types that a sync took before 0.117.0 (story `1063`), and holding those would leave one binned by mistake with no way out.
-- Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
+- Revert the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
 - `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
 - An open workspace that takes one out of the bin counts as using the type.
 
@@ -1483,7 +1483,7 @@ at a workspace's publish, or with its file at a sync.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
   name, takes the retired one's key, so its items, blocks and values come back with it, as a sync does by alias.
   A type of another kind may take the alias once nothing is made of the retired one and nothing stored, old versions
-  included, has a block of it; until then the alias is in use. Undoing the delete brings it back too.
+  included, has a block of it; until then the alias is in use. Reverting the delete brings it back too.
 
 ### Only a node at the current state may write
 
@@ -1639,7 +1639,7 @@ On several servers one takes a publish and the rest hear of it (story 1066). The
 shown by all of them within seconds. A deployment is the opposite case, as its version waits for the files that come with it. The two are told apart by who raised the version:
 
 - **A server that raises it as it runs** says so beside the `schema_state` row, in the same transaction, with its own release (`Crombolo.SchemaRaised:<id>` in `key_value`).
-  It does for a publish, a save in Main, an import, its undo, and files uploaded or taken in from Settings.
+  It does for a publish, a save in Main, an import, its revert, and files uploaded or taken in from Settings.
 - **A deployment says nothing:** a start whose files are newer, `crombolo types sync` and `crombolo upgrade`. A start whose files differ from the database in their version alone is the exception, as they
   bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start. Such a save keeps the hash of the files, their new version in it, beside the
   database's older one, and `newerByVersionAlone` (`packages/schema/src/version-alone.ts`) knows it by that (story 1229).

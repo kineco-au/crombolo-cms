@@ -207,7 +207,7 @@ export function workflowsChanged(
 
 /** The rest of these files would undo what was changed since: the edit is of them all. */
 export const FILES_BEHIND =
-  "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
+  "The files here are older than the site's, so nothing was changed. Get the latest files first, then try again."
 
 const SET_BY_CODE = [
   { what: 'Workflows', folder: 'components/workflows/', is: isWorkflowPath },

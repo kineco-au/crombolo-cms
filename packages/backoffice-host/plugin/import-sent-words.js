@@ -1,17 +1,13 @@
 /**
  * Story 695: the words of *Upgrades and imports*' import where a workflow covers what it
- * brings (artboard 31): sent to a workspace for approval, or written to Main by an
- * administrator who skips the workflows. Pure, so they are tested without a page.
+ * brings (artboard 31): sent to a workspace for approval. Pure, so they are tested without a page.
  */
 
 /** Under "Workflows cover these": where the import goes. */
-export const coveredSays = (skip) =>
-  skip
-    ? 'Everything is written to Main without approval.'
-    : 'The import goes into a workspace and is sent for approval.'
+export const COVERED_SAYS = 'The import goes into a workspace and is sent for approval.'
 
 /** The import's button. */
-export const importButton = (covered, skip) => (covered && !skip ? 'Send for approval' : 'Import')
+export const importButton = (covered) => (covered ? 'Send for approval' : 'Import')
 
 /** "Legal" and "Brand", for a list of names. */
 const listed = (names) =>

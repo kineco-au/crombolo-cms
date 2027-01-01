@@ -27,14 +27,14 @@ describe('a change in the list', () => {
 
   test('names the change it undoes, and the one that undid it', () => {
     expect(row({ stands: 'published', undoes: { id: 'c0', name: 'Autumn' } }).about).toBe(
-      '1 page edited · Tom Reyes · Undoes “Autumn”',
+      '1 page edited · Tom Reyes · Reverts “Autumn”',
     )
     expect(row({ stands: 'published', undoneBy: { id: 'c2', name: null } }).about).toBe(
-      '1 page edited · Tom Reyes · Undone by “A change”',
+      '1 page edited · Tom Reyes · Reverted by “A change”',
     )
     expect(
       undoWords({ undoes: { id: 'c0', name: 'Autumn' }, undoneBy: { id: 'c2', name: null } }),
-    ).toEqual(['undoes "Autumn"  c0', 'undone by "a change"  c2'])
+    ).toEqual(['reverts "Autumn"  c0', 'reverted by "a change"  c2'])
     expect(undoWords({})).toEqual([])
   })
 
@@ -73,7 +73,7 @@ describe('a change in the list', () => {
     expect(said(row({ stands: 'published', ...published }))).toEqual(['Published', 'Today, 09:20'])
     expect(
       said(row({ stands: 'undone', startedAt: '2026-12-19T16:30:00Z', finishedAt: null })),
-    ).toEqual(['Undone', '19 Dec, 16:30'])
+    ).toEqual(['Reverted', '19 Dec, 16:30'])
   })
 
   test('from another site names that site, where it is known', () => {

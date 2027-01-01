@@ -347,8 +347,8 @@ into a workspace, uncovered changes included, and sent for approval; Main is unc
 last approval publishes it. Every import of a site with content comes this way: `crombolo site import`, `site apply` (here
 and `--profile`), the Upgrades and imports dashboard's import, `start --bundle` on a site that is not starting
 for the first time, and a change applied as it came (`PUT changes`) that a workflow here covers
-and none let through where it was made. One that carries nothing covered is written to Main as
-before.
+and none let through where it was made. One that carries nothing covered waits in its workspace for its
+owner to publish.
 
 - **One way in.** `installBundleContent` decides (`writtenToMain`, then `coveredInSet` and its kinds, as stories 669
   and 684 read them) and hands the import to `import-staging.ts`, which
@@ -362,7 +362,7 @@ before.
   publish's findings are accepted as it is sent: an import writes what it brings.
 - **Covered as approval reads it.** Once staged, the workspace's coverage (`workspaceCoverage`)
   is asked; where no workflow would approve any of it after all (a draft no workflow covers the
-  publishing of), it is set aside and the import written to Main as one nothing covers.
+  publishing of), it is left for its owner to publish as one nothing covers.
 - **Locked by default.** Nothing is edited in it, so what is approved is what the import
   brought. `--editable` (*Editable* on the dashboard), or *Make editable* afterwards, opens it to
   work in, after which story 665's rules apply to its sender.
@@ -381,11 +381,8 @@ before.
   workspace; without it the start refuses, naming `--owner`. So does any bundle on a site with content (story 1120). A bundle
   staged and waiting, or staged and published, is not staged again at the next start. A site's
   first start writes its content whole: nothing is in Main yet for a workflow to keep.
-- **An administrator writes it to Main instead,** never by default, with *Skip the workflows* on the
-  dashboard (the workspace fields go, "Everything is written to Main without approval.", and the
-  button reads *Import*). From the command line an administrator publishes the import's change with
-  `--without-approval --reason` (story 1120). Each is in the audit log as *Workflows skipped*, naming the items
-  and their workflows. Never past Main workspace-only.
+- **An administrator publishes it without approval** as any other workspace, with a reason: `crombolo changes publish <id> --without-approval --reason <text>`
+  (story 1120). It is in the audit log as *Workflows skipped*, naming the items and their workflows.
 - **Unchanged:** syncing files on disk, pushes, the site's own code and workflow files (a staged
   replace never deletes a workflow or member type), member types, and a change a workflow let
   through where it was made applied on a locked site (stories 598, 676). What no change carries
@@ -437,9 +434,9 @@ approval. `tests/main-merge-only.test.ts` and `tests/writers-to-main.test.ts` wa
 `KindItem` says two things of a write that the gate reads. The whole list of which place takes what is
 in [`workspaces.md`](workspaces.md#which-place-takes-what-story-906).
 
-- **`arranges`**: a folder, or a type moved in its tree. It is let through by the setting and
-  by every workflow.
-- **`mainOnly`**: a member type, which no workspace holds. The setting lets it through. A workflow covering
+- **`arranges`**: a folder, or a type moved in its tree. It is let through with a workflow and
+  without.
+- **`mainOnly`**: a member type, which no workspace holds. Main takes it. A workflow covering
   types refuses it, with `mainOnly: true` in `covered`, and an administrator goes ahead with
   a reason for any act, where other kinds take one for making and changing alone. The refusal says
   *Give a reason to publish without approval*, or why nobody may, and the prompt offers no workspace.

@@ -132,10 +132,10 @@ export function planImport(
 }
 
 export const importCutShort = (run: string, here = true): string =>
-  `The import ${run} was cut short: its content is in, and not all of its files. ${whoFinishes(here, run)}`
+  `Import ${run} was cut short: its content is in, but some files are still missing. ${whoFinishes(here, run)}`
 
 const importLeft = (run: string, folder: string): string =>
-  `The import ${run} was cut short: its content is in, and not all of its files. Keep the folder .crombolo/transfer/${folder}: a server started with it finishes the import.`
+  `Import ${run} was cut short: its content is in, but some files are still missing. Keep the folder .crombolo/transfer/${folder}: a server started with it will finish the import.`
 
 const importOvertaken = (run: string): string =>
   `Import ${run} was cut short, but a later import has put in everything it was missing.`

@@ -1269,15 +1269,16 @@ method and path, and a running count.
 
 **Story `020` — document workspace**
 
-1. Content → create a Home Page under the root; leave Title empty; *Save and
-   publish* → the Title field is marked "A title, please" and nothing appears
-   in the tree.
-2. Fill Title, *Save and publish* → a success toast, the page in the tree,
+1. Content → create a Home Page under the root, in a *New workspace*; fill
+   Title, *Save* → "Saved to" and the workspace's name, and the page is in the
+   tree there and not in Main.
+2. *Publish…* in that message, then *Publish* → the page is in Main's tree,
    rendered at `/`.
 3. Reload the browser deep-linked to the page's edit URL → the workspace opens
    and the tree is expanded to it.
-4. Edit Title, *Save* → Info tab shows "Published, pending changes"; the site
-   still renders the old title; *Save and publish* → the new one.
+4. In Main its fields are read only. *Edit in workspace*, *New workspace*, edit
+   Title, *Save* → the site still renders the old title; publish the workspace →
+   the new one.
 5. The Recycle Bin node opens without an error toast; trash the page → it is
    listed there.
 
@@ -1302,15 +1303,15 @@ method and path, and a running count.
 
 1. Settings → Languages: add Danish, falling back to English. Settings → a
    content type: *Allow vary by culture*, and on its Title property too.
-2. Content → create a page of that type in English, *Save and publish* → the
-   dialog offers English only (Danish is not created); publish.
-3. Switch the workspace to Danish, name it, leave Title empty, *Save and
-   publish* → choose Danish only.
+2. Content → create a page of that type in a *New workspace*, in English, and
+   *Save*.
+3. Switch the editor to Danish, name it, leave Title empty, *Save*, then publish
+   the workspace.
 4. *Culture and Hostnames* → `localhost:8080/en` English, `localhost:8080/da`
    Danish → `/en/` shows the English page, `/da/` the Danish name with the
    English title (a view using `fallback: 'language'`).
-5. Edit the English title, publish Danish only → `/en/` still shows the old
-   title; the English variant reads "Published (pending changes)".
+5. Edit the English title in a workspace → `/en/` still shows the old title
+   until the workspace is published.
 6. Translation → create a dictionary item with both translations; export it,
    delete it, import the file → it is back.
 
@@ -1583,8 +1584,8 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
-- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
-  to a publish, an undo and a staging that are waited for as jobs (story 1257).
+- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and a revert made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
+  to a publish, a revert and a staging that are waited for as jobs (story 1257).
 - A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
   "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
   gives its site a `sqliteFile`, as `change-jobs-look` does.
@@ -1593,7 +1594,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 and a server looks for those at most once a minute. So a test calls `silent()` before `started`, which makes the killed server's jobs that old, then `jobsLeft(h)`, which runs what is due until nothing is left.
 One look isn't enough: the server that was started may have just looked itself, and be doing the job.
 
-**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
+**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, revert and staging as a job and wait for it
 (`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
 
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of

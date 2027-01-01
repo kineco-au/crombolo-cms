@@ -228,9 +228,9 @@ export function workSaid(
   const why = work.problem ? ` The last try failed: ${work.problem}` : ''
   if (work.place !== undefined && work.place !== place) {
     const { host } = (work.mark ?? {}) as Partial<WorkMark>
-    return `${what} Only the server that began it has the files it needs${host ? `, on ${host}` : ''}. Start that server, which finishes it.${why}`
+    return `${what} Only the server that began it has the files it needs${host ? `, on ${host}` : ''}. Start that server, and it will finish it.${why}`
   }
-  return `${what} The site finishes it within a minute, or when it is next started.${why}`
+  return `${what} The site will finish it within a minute, or when it next starts.${why}`
 }
 
 const placeFile = (siteDir: string) => join(siteDir, '.crombolo', 'place')

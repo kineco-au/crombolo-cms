@@ -58,7 +58,7 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 `
 const GUEST = customer(['phone', 'textstring']).replaceAll('customer', 'guest')
 const OLDER =
-  "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
+  "The files here are older than the site's, so nothing was changed. Get the latest files first, then try again."
 const ADMIN = {
   id: crypto.randomUUID(),
   name: 'Someone',

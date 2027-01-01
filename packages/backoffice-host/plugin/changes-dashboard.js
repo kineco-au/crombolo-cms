@@ -21,7 +21,7 @@ import { css, html, live, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { downloadFile } from './download.js'
 import {
-  coveredSays,
+  COVERED_SAYS,
   heldSays,
   importButton,
   importWorkspaceName,
@@ -66,7 +66,6 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     _schemaOutcome: { state: true },
     _backupTaken: { state: true },
     _passphrase: { state: true },
-    _skipWorkflows: { state: true },
     _workspaceName: { state: true },
     _editable: { state: true },
   }
@@ -79,7 +78,6 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
     this._busy = undefined
     this._outcome = {}
     this._backupTaken = {}
-    this._skipWorkflows = {}
     this._workspaceName = {}
     this._editable = {}
     // Held in this page only, sent with each request, never stored.
@@ -392,7 +390,6 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
    */
   #renderCovered(pending, covered) {
     if (covered.length === 0) return nothing
-    const skip = this._skipWorkflows[pending.bundleId] === true
     return html`<div class="covered">
       <strong>Workflows cover these</strong>
       <uui-table>
@@ -403,41 +400,23 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
           </uui-table-row>`,
         )}
       </uui-table>
-      <p>${coveredSays(skip)}</p>
-      ${
-        skip
-          ? nothing
-          : html`<uui-label for="import-workspace-${pending.bundleId}">Workspace</uui-label>
-            <uui-input
-              id="import-workspace-${pending.bundleId}"
-              label="Workspace"
-              .value=${this.#workspaceOf(pending)}
-              @input=${(e) => {
-                this._workspaceName = { ...this._workspaceName, [pending.bundleId]: e.target.value }
-              }}
-            ></uui-input>
-            <uui-checkbox
-              label="Editable"
-              .checked=${this._editable[pending.bundleId] === true}
-              @change=${(e) => {
-                this._editable = { ...this._editable, [pending.bundleId]: e.target.checked }
-              }}
-            >Editable</uui-checkbox>`
-      }
-      ${
-        this._report.maySkipWorkflows
-          ? html`<uui-checkbox
-              label="Skip the workflows"
-              .checked=${skip}
-              @change=${(e) => {
-                this._skipWorkflows = {
-                  ...this._skipWorkflows,
-                  [pending.bundleId]: e.target.checked,
-                }
-              }}
-            >Skip the workflows</uui-checkbox>`
-          : nothing
-      }
+      <p>${COVERED_SAYS}</p>
+      <uui-label for="import-workspace-${pending.bundleId}">Workspace</uui-label>
+      <uui-input
+        id="import-workspace-${pending.bundleId}"
+        label="Workspace"
+        .value=${this.#workspaceOf(pending)}
+        @input=${(e) => {
+          this._workspaceName = { ...this._workspaceName, [pending.bundleId]: e.target.value }
+        }}
+      ></uui-input>
+      <uui-checkbox
+        label="Editable"
+        .checked=${this._editable[pending.bundleId] === true}
+        @change=${(e) => {
+          this._editable = { ...this._editable, [pending.bundleId]: e.target.checked }
+        }}
+      >Editable</uui-checkbox>
     </div>`
   }
 
@@ -524,15 +503,14 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         <uui-button
           look="primary"
           ?disabled=${busy || waiting.length > 0}
-          label=${importButton(covered.length > 0, this._skipWorkflows[pending.bundleId] === true)}
+          label=${importButton(covered.length > 0)}
           @click=${() =>
             this.#act(pending.bundleId, 'import', {
               backupTaken: this._backupTaken[pending.bundleId] === true,
-              skipWorkflows: this._skipWorkflows[pending.bundleId] === true,
               workspace: this.#workspaceOf(pending).trim() || undefined,
               editable: this._editable[pending.bundleId] === true,
             })}
-        >${importButton(covered.length > 0, this._skipWorkflows[pending.bundleId] === true)}</uui-button>
+        >${importButton(covered.length > 0)}</uui-button>
         <uui-button look="secondary" ?disabled=${busy} label="Check again" @click=${() => this.#act(pending.bundleId, 'check')}>Check again</uui-button>
         <uui-button look="secondary" label="Download answers" @click=${() =>
           downloadFile(answersUrl(pending.bundleId), 'resolutions.json').catch((error) => {

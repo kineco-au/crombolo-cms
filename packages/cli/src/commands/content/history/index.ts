@@ -241,7 +241,7 @@ export default class ContentHistory extends BaseCommand {
                 : version.where === 'main'
                   ? 'Main'
                   : '',
-              version.draft ? (site.workspace ? 'current' : 'the draft') : '',
+              version.draft ? 'current' : '',
               version.rolledBackTo ? `rolled back to ${when(version.rolledBackTo)}` : '',
               live || (version.live ? 'live' : ''),
               version.kept ? 'kept' : '',
