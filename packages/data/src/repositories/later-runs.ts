@@ -104,12 +104,16 @@ export async function editGoesOn(db: Db, runId: string, laterId: string): Promis
   return false
 }
 
-/** Whether an item is served, stands and is closed as a run left it, though others changed it since. */
-async function putBackSince(
+/**
+ * Whether an item is served, stands and is closed as a run left it, though others changed it since.
+ * With `placed`, only where one of them says where it was.
+ */
+export async function putBackSince(
   db: Db,
   runId: string,
   key: string,
   pagesOf: PagesOf,
+  { placed = false } = {},
 ): Promise<boolean> {
   const rows = await db.q
     .selectFrom('content_transfer_change as c')
@@ -141,11 +145,12 @@ async function putBackSince(
   const items = (await new ChangeRepository(db).itemsSince(runId, paths)).filter(
     (item) => item.changeId !== runId,
   )
-  const [placed, ...rules] = paths.toReversed().map((path) => items.filter((i) => i.path === path))
+  const [places, ...rules] = paths.toReversed().map((path) => items.filter((i) => i.path === path))
   // Who may see it is as it was.
   if (rules.some((said) => (said[0]?.before ?? 'null') !== (said.at(-1)?.after ?? 'null')))
     return false
-  const place = placed?.[0]
+  const place = places?.[0]
+  if (placed && !place) return false
   const parent = node.parentId === ROOT_ID ? undefined : await pages.nodes.byId(node.parentId)
   return standsAsLeft(binned, place && (JSON.parse(place.before ?? 'null') as PagePlace | null), {
     parentKey: parent ? normaliseUuid(parent.key) : null,
