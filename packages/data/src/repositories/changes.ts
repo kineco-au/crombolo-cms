@@ -1030,8 +1030,8 @@ export class ChangeRepository {
     return true
   }
 
-  /** The newest version Main has of each of these items, by key. */
-  async newestVersions(keys: Iterable<string>): Promise<Map<string, number>> {
+  /** The newest version Main has of each of these items, or had at a time, by key. */
+  async newestVersions(keys: Iterable<string>, at?: Date | null): Promise<Map<string, number>> {
     const out = new Map<string, number>()
     for (const some of inChunks(new Set([...keys].map(normaliseUuid)))) {
       const rows = await this.#db.q
@@ -1041,6 +1041,7 @@ export class ChangeRepository {
         .where('n.unique_id', 'in', some)
         .where('n.workspace_id', 'is', null)
         .where('v.workspace_id', 'is', null)
+        .$if(at != null, (qb) => qb.where('v.version_date', '<=', DbDate.toDb(at as Date)))
         .groupBy('n.unique_id')
         .execute()
       for (const row of rows) out.set(normaliseUuid(String(row.unique_id)), Number(row.head))

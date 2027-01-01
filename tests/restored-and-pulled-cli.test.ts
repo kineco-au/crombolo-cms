@@ -6,6 +6,8 @@ import { type Site, TwoSites } from './support/two-sites.ts'
 
 setDefaultTimeout(240_000)
 
+const ACCEPT = ['--accept-lossy', 'page-deleted']
+
 describe(`restored by the command line, and pulled (${dialectUnderTest})`, () => {
   let sites: TwoSites
   beforeAll(async () => {
@@ -36,9 +38,9 @@ describe(`restored by the command line, and pulled (${dialectUnderTest})`, () =>
     expect([await named('b', '/Kept'), await named('b', '/Kept/older')]).toEqual(inIt)
 
     await sites.ok('a', 'media', 'delete', '/Kept', '--workspace', 'Gone', '--new')
-    await sites.ok('a', 'workspace', 'publish', 'Gone', '--yes')
+    await sites.ok('a', 'workspace', 'publish', 'Gone', '--yes', ...ACCEPT)
     await sites.ok('b', 'media', 'delete', '/Kept', '--workspace', 'Gone', '--new')
-    await sites.ok('b', 'workspace', 'publish', 'Gone', '--yes')
+    await sites.ok('b', 'workspace', 'publish', 'Gone', '--yes', ...ACCEPT)
     await sites.ok('b', 'recycle-bin', 'empty', '--media', '--yes')
     expect(await named('b')).not.toContain('Kept')
 

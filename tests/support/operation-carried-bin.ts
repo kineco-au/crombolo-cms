@@ -106,8 +106,8 @@ async function tried(tree: Tree, subject: Subject, operation: string, binned: Bi
   return { steps, faults: plain({ faults: faults.filter(onTaking) }, s) }
 }
 
-/** One restored, and taken by a second site that had deleted it for good. */
-async function restored(tree: Tree, subject: Subject) {
+/** One restored, and taken by a second site that has it in its bin, or had deleted it for good. */
+async function restored(tree: Tree, subject: Subject, forGood: boolean) {
   const [s, second] = [await sequenceSite(tree), await sequenceSite(tree)]
   const kind = kindOf(tree, subject)
   const key = subject === 'leaf' ? s.keys.deep : s.keys.item
@@ -119,7 +119,7 @@ async function restored(tree: Tree, subject: Subject) {
       await closeChanges(each)
     }
     s.binnedFrom.set(key, run.began.get(key)?.parent ?? null)
-    await second.ok('DELETE', `/recycle-bin/${kind === 'folder' ? 'element' : kind}`)
+    if (forGood) await second.ok('DELETE', `/recycle-bin/${kind === 'folder' ? 'element' : kind}`)
     const before = await stateOf(s)
     await step(run, { operation: 'restore', key, kind, inWorkspace: false })
     await closeChanges(s)
@@ -168,16 +168,19 @@ export function tryOnBinned(tree: Tree): void {
   })
 }
 
-/** What is restored, a test for one that holds others and for one that doesn't. */
+/** What is restored, for one that holds others and for one that doesn't. */
 export function tryRestored(tree: Tree): void {
-  describe(`${tree} restored, on a site that had deleted it for good (${dialectUnderTest}, story 1279)`, () => {
+  describe(`${tree} restored, on a site that had deleted it (${dialectUnderTest}, story 1279)`, () => {
     for (const subject of SUBJECTS[tree])
-      test(`${subject}: restore`, async () => {
-        const { faults, steps } = await restored(tree, subject)
-        const id = `${tree} deleted for good on the other site: ${subject}: restore`
-        if (SAY) console.log(`PAIR ${JSON.stringify({ id, steps, faults })}`)
-        const left = settled(id, faults)
-        expect(left.length === 0 ? '' : [...steps, ...left].join('\n')).toBe('')
-      })
+      for (const forGood of [false, true]) {
+        const name = `${subject === 'leaf' ? 'leaf: ' : ''}restore, ${forGood ? 'deleted for good' : 'in its bin'}`
+        test(name, async () => {
+          const { faults, steps } = await restored(tree, subject, forGood)
+          const id = `${tree} on the other site: ${name}`
+          if (SAY) console.log(`PAIR ${JSON.stringify({ id, steps, faults })}`)
+          const left = settled(id, faults)
+          expect(left.length === 0 ? '' : [...steps, ...left].join('\n')).toBe('')
+        })
+      }
   })
 }

@@ -321,15 +321,18 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           await there.bin(name)
           await there.emptyBin()
           const change = await here.changeOf(() => here.restore(name, from), RESTORED)
-          // As a site kept it before story 1279.
-          await here.s.db.q
-            .deleteFrom('content_transfer_change')
-            .where('run_id', '=', change.id)
-            .where('node_key', '!=', here.key(name))
-            .execute()
           await there.apply(await here.take(change.id))
-          const binned = await here.changeOf(() => here.bin(name), 'edit')
-          await there.apply(await here.take(binned.id))
+          // As a site that took it before story 1279 has it.
+          const had = await there.state()
+          for (const { key, kind } of children(had, there.key(name)))
+            await there.s.ok(
+              'PUT',
+              `/${kind === 'folder' ? 'element/folder' : kind}/${key}/move-to-recycle-bin`,
+            )
+          await there.emptyBin()
+          const binned = await here.binned(name)
+          if (binned) await there.apply(await here.take(binned))
+          else await there.bin(name)
           const again = await here.changeOf(() => here.restore(name, from), RESTORED)
           await there.apply(await here.take(again.id))
           expect(whole(await there.state(), name, there)).toEqual(

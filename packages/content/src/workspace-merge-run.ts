@@ -1827,7 +1827,7 @@ async function apply(
     else if (out.restores)
       await record({ type: 'restored', key: pending.key, binnedFrom: from.binnedFrom }, kind)
     else await record({ type: 'moved', key: pending.key, from }, pending.objectKind)
-    const cameWith = out.restores || pending.folder
+    const cameWith = kind !== 'document' && (out.restores || pending.folder)
     const versions = cameWith
       ? await new ChangeRepository(tx).newestVersions(below.map((one) => one.key))
       : new Map<string, number>()

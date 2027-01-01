@@ -180,6 +180,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { broughtAlong, withAlong } from './change-brought-along.ts'
 import {
   type FoldersMoved,
   foldersMoved,
@@ -2039,7 +2040,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     const pages: ChangeBundlePage[] = []
     const depends: string[] = []
-    const rows = await new TransferRunRepository(db).changes(change.id)
+    const recorded = await new TransferRunRepository(db).changes(change.id)
+    const came = broughtAlong(recorded, places)
+    const versions = await changes.newestVersions(
+      came.map((one) => one.key),
+      change.finishedAt,
+    )
+    const rows = withAlong(recorded, came, versions)
+    const along = new Set(came.map((one) => one.key))
     const reads = expecting(
       rows.map((row) => row.nodeKey),
       rows.flatMap((row) => [row.beforeEventId, row.beforePublishedEventId, row.eventId]),
@@ -2055,7 +2063,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       isPublish: (event: number) => published.has(event),
       standingAt,
     }
-    const after = await new TransferRunRepository(db).standingAfter(rows)
+    const after = await new TransferRunRepository(db).standingAfter(recorded)
     const binnedAt = await new TransferRunRepository(db).binnedAt(
       rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
     )
@@ -2105,7 +2113,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         for (const draft of gone?.drafts ?? [])
           foundToo(page, stateOf({ ...gone, ...draft } as RemovedItem))
       }
-      if (isPublished(row.kind)) {
+      if (along.has(page.key)) {
+        for (const state of [page.before, page.after]) if (state) servedAs(state, { served: [] })
+      } else if (isPublished(row.kind)) {
         await liveOf(page, row, row.kind, after.get(row.id), how, reads)
         await draftLeft(page, row.beforeEventId, reads)
       }
