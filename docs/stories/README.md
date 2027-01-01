@@ -168,7 +168,6 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | in progress | — |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
@@ -335,7 +334,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
-| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 

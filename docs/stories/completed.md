@@ -374,6 +374,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
 | `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 | `1309` | Four answers say what a person can use (0.118.0) | should | S | done | 1119 |
+| `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | done | — |
 
 ### Epic J — Forms
 
@@ -703,6 +704,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
 | `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
+| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
