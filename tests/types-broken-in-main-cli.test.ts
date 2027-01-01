@@ -3,7 +3,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { bootSchema, bootstrapDatabase } from '@crombolo/server'
 import { typeWithNoFileLine } from '../packages/cli/src/support/upgrade-types.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -30,22 +30,23 @@ async function site({ unfiled = true } = {}) {
   const here = localSite('types-broken-cli')
   made.push(here.dir)
   writeFiles(here.dir, { 'schema/schema.ts': SCHEMA_TS, ...page('kept'), ...page('left') })
-  await (await bootstrapDatabase(here.config)).db.close()
+  /** The types of Main once the site has started on its files. */
+  const started = async () => {
+    const { db } = await bootstrapDatabase(here.config)
+    try {
+      await bootSchema(db, here.config, { listed: false })
+      return (await new ContentTypeRepository(db).all()).map(({ alias }) => alias)
+    } finally {
+      await db.close()
+    }
+  }
+  await started()
   if (unfiled) rmSync(join(here.dir, fileOf('left')))
   const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.out}${done.err}`).toBe(0)
     return done.out
-  }
-  /** The types of Main once the site has started on its files. */
-  const started = async () => {
-    const { db } = await bootstrapDatabase(here.config)
-    try {
-      return (await new ContentTypeRepository(db).all()).map(({ alias }) => alias)
-    } finally {
-      await db.close()
-    }
   }
   return { here, at: (path: string) => join(here.dir, path), run, ok, started }
 }
@@ -118,4 +119,27 @@ export const left = formType({
   expect(check.out + check.err).toContain('`kept` is a page type')
   // A start is stopped by it, as the check says.
   await expect(s.started()).rejects.toThrow('kept')
+})
+
+test('health names a file that would stop the next start, as a warning (story 1285)', async () => {
+  const s = await site({ unfiled: false })
+  type Said = {
+    groups: { checks: { name: string; results: { type: string; message: string }[] }[] }[]
+    warnings: number
+  }
+  const json = (env: Record<string, string> = {}) => {
+    const done = cli(s.here, ['health', '--group', 'Site', '-o', 'json'], env)
+    expect(done.code, done.out + done.err).toBe(0)
+    const said = JSON.parse(done.out) as Said
+    return said.groups[0]?.checks.find(({ name }) => name === 'Type files')?.results
+  }
+  expect(json()?.[0]?.type).toBe('Success')
+  writeFileSync(s.at(fileOf('left')), 'export const left = pageType({\n')
+  const text = s.ok('health', '--group', 'Site')
+  expect(text).toContain(fileOf('left'))
+  expect(text).toContain('wouldn’t start again')
+  expect(json()).toEqual([
+    { type: 'Warning', message: expect.stringContaining(fileOf('left')) as unknown as string },
+  ])
+  expect(json({ CROMBOLO_SYNC_SCHEMA_AT_BOOT: 'false' })?.[0]?.type).toBe('Info')
 })
