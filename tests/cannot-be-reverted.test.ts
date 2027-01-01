@@ -1,7 +1,7 @@
 /** Story 1302: an item that isn't as a change left it, though what came after is undone, is named with what is different. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { undo } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -122,5 +122,23 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
         `Can't be reverted: "${name}" has changed since. Put it back first, then revert.`,
       ].join(' '),
     )
+  })
+  test('somebody who may not open it is not told what', async () => {
+    const { first } = await undoneWith('document', close)
+    const editor = await signInAsGroup(s.h, 'editor')
+    const { items } = await s.h.json<{ items: Array<{ id: string; alias: string }> }>(
+      `${V1}/user-group?take=100`,
+    )
+    const id = items.find(({ alias }) => alias === 'editor')?.id as string
+    const group = await s.h.json<object>(`${V1}/user-group/${id}`)
+    const only = { documentRootAccess: false, documentStartNode: { id: login } }
+    await s.ok('PUT', `/user-group/${id}`, { ...group, ...only })
+    for (const answer of [
+      await editor.post(`${CHANGES}/${first}/revert`, {}),
+      await editor.call(`${CHANGES}/${first}/revert`),
+    ]) {
+      expect(answer.status).toBe(403)
+      expect(await answer.text()).not.toContain('since')
+    }
   })
 })
