@@ -126,9 +126,9 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // Pages put in order and one made there by one change are refused on the other site.
+    // What is put in order, and one made there by the same change, is refused on the other site.
     story: 1079,
-    fault: /^carried: it has a conflict: .* pages were put in another order here since/,
+    fault: /^carried: it has a conflict: .* (pages|items) were put in another order here since/,
     follows: ITS,
     after: [/ in a workspace: sort/],
     kept: [
@@ -136,6 +136,11 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: put in order, and one more made there',
         trees: ['pages'],
         steps: ['one workspace: sort Below', 'one workspace: make Item'],
+      },
+      {
+        name: 'carried: media put in order, and one more made there',
+        trees: ['media'],
+        steps: ['published: import Above', 'another: make Above', 'another: sort what step 1 made'],
       },
     ],
   },
@@ -194,6 +199,20 @@ export const CARRIED: readonly Carried[] = [
           'one workspace: go live',
           'published: restoreTo Item',
         ],
+      },
+    ],
+  },
+  {
+    // An empty Library folder gone for good there isn't made again as its deletion is undone; the answer names it.
+    story: 1078,
+    fault: /^carried: (Before|After|Within|Spare) is not there$/,
+    at: /^(undo|ask to undo|publish the undo of)$/,
+    after: [/^library .*: (bin|delete)/, /^library published: the days pass$/],
+    kept: [
+      {
+        name: 'carried: a Library folder binned, gone after its days, and that undone',
+        trees: ['library'],
+        steps: ['published: bin Above', 'published: the days pass', 'published: undo step 1'],
       },
     ],
   },
