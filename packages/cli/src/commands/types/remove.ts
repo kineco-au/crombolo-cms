@@ -87,6 +87,8 @@ export default class TypesRemove extends TypesCommand {
 
   /** The check the back office and the Management API delete by (story 972). */
   async #refuseUsed({ config, kind, type }: FoundType, retire: boolean): Promise<void> {
+    // The hosted site counts them.
+    if (config.there) return
     const { db } = await bootstrapDatabase(config.main ?? config)
     try {
       const scope = config.workspace ? { workspace: config.workspace } : {}

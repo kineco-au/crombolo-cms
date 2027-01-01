@@ -5,7 +5,6 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -16,6 +15,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
   pageRequestsRemovedMigration,
@@ -138,7 +138,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        changeJobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

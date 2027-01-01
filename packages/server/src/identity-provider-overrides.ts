@@ -6,6 +6,7 @@
  * sign-in, so a change reaches every node with nothing to invalidate.
  */
 import { type Db, type ExternalLoginAudience, now } from '@crombolo/data'
+import type { CromboloConfig } from './config.ts'
 import {
   entraIssuer,
   type IdentityProvider,
@@ -58,6 +59,41 @@ const OVERRIDABLE: readonly (keyof ProviderOverrides)[] = [
 
 const keyOf = (audience: ExternalLoginAudience, id: string) =>
   `crombolo:identity-provider:${audience}:${id}`
+
+/** Each client secret kept here, as sealed, that a sign-in uses: a locked provider's is the config's. */
+export async function keptClientSecrets(
+  db: Db,
+  config: Pick<
+    CromboloConfig,
+    'backofficeIdentityProviders' | 'memberIdentityProviders' | 'lockedIdentityProviders'
+  >,
+): Promise<{ name: string; sealed: string }[]> {
+  const kept: { name: string; sealed: string }[] = []
+  for (const [audience, providers] of [
+    ['user', config.backofficeIdentityProviders],
+    ['member', config.memberIdentityProviders],
+  ] as const)
+    for (const code of providers) {
+      if (lockOf(code, config.lockedIdentityProviders)) continue
+      const { clientSecretSealed, name } = await readStored(db, audience, code.oidc.id)
+      if (clientSecretSealed)
+        kept.push({ name: name ?? code.oidc.name, sealed: clientSecretSealed })
+    }
+  return kept
+}
+
+async function readStored(db: Db, audience: ExternalLoginAudience, id: string): Promise<Stored> {
+  const rows = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', '=', keyOf(audience, id))
+    .execute()
+  try {
+    return rows[0]?.value ? (JSON.parse(rows[0].value) as Stored) : {}
+  } catch {
+    return {}
+  }
+}
 
 const hasFlows = (code: IdentityProvider) => Object.keys(code.flows).length > 0
 
@@ -144,17 +180,8 @@ export class IdentityProviderOverrides {
     return lockOf(code, this.#locked)
   }
 
-  async #read(audience: ExternalLoginAudience, id: string): Promise<Stored> {
-    const rows = await this.#db.q
-      .selectFrom('key_value')
-      .select('value')
-      .where('key', '=', keyOf(audience, id))
-      .execute()
-    try {
-      return rows[0]?.value ? (JSON.parse(rows[0].value) as Stored) : {}
-    } catch {
-      return {}
-    }
+  #read(audience: ExternalLoginAudience, id: string): Promise<Stored> {
+    return readStored(this.#db, audience, id)
   }
 
   /** The fields changed, with whether a client secret is kept here; never the secret itself. */

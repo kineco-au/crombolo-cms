@@ -50,6 +50,7 @@ import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.
 import { liveInterceptions } from './live-interceptions.ts'
 import { NOT_INSTALLED_YET, packagesWait } from './packages-wait.ts'
 import { restartPending, restartPendingSays } from './restart-pending.ts'
+import { type Unopened, unopenedHere, unopenedSays } from './sealed-here.ts'
 import { needsRestart } from './servers-to-restart.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { MEMORY_WORDS } from './site-memory.ts'
@@ -141,6 +142,8 @@ export interface SiteStatus {
    * the command exits with.
    */
   warnings: string[]
+  /** What can't be opened with the site's secret key (story 1267): each a warning too. */
+  unopened: Unopened[]
   /**
    * Story 727: what would be intercepted on the live site: the config's rule for where to
    * intercept, and each action whose rule (its own, else the config's) would. A warning.
@@ -233,6 +236,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     attention: [],
     problems: [],
     warnings: [],
+    unopened: [],
     interceptOnLive: { config: false, actions: [] },
   }
   const attend = (siteSearch?: Parameters<typeof settingsAttention>[0]['siteSearch']) => {
@@ -291,7 +295,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
 
   let db: Db | undefined
   try {
-    db = await connect({ file: config.sqliteFile })
+    db = await connect({ dialect: config.dialect, file: config.sqliteFile })
     status.database.reachable = true
     try {
       status.database.installed = (await readState(db)) !== INITIAL_STATE
@@ -340,6 +344,8 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     }
     // Story 340: e-mail may be set up in Settings, which only the database knows.
     status.email = emailAvailability(await siteEmail(db, config).catch(() => undefined))
+    status.unopened = await unopenedHere(db, config).catch(() => [])
+    status.warnings.push(...status.unopened.map(unopenedSays))
     try {
       attend(config.search.site?.({ db }))
     } catch {

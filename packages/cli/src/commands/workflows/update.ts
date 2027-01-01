@@ -26,9 +26,16 @@ const many = (summary: string, helpValue: string) =>
 const yesNo = (summary: string) => Flags.boolean({ summary, allowNo: true })
 
 /** A branch is kept by its root page's key: a path is looked up in the site's database. */
-async function branchKeys(refs: readonly string[] | undefined): Promise<string[] | undefined> {
+async function branchKeys(
+  refs: readonly string[] | undefined,
+  there: boolean,
+): Promise<string[] | undefined> {
   if (!refs) return undefined
   const paths = refs.filter((ref) => !keyIn(ref))
+  if (there && paths.length > 0)
+    throw new CliError('usage', 'With --profile a branch is named by its page’s id.', {
+      details: paths,
+    })
   const found =
     paths.length === 0
       ? new Map<string, string>()
@@ -100,14 +107,14 @@ export default class WorkflowsUpdate extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(WorkflowsUpdate)
     if (flags['on-edit'] !== undefined) throw new CliError('usage', ON_EDIT_GONE)
-    refuseWorkflowChange(flags)
-    const found = await findWorkflow(args.alias)
+    await refuseWorkflowChange(flags)
+    const found = await findWorkflow(args.alias, flags)
     const result = updateWorkflow(found.workflow, {
       name: flags.name,
       addContentTypes: flags['content-type'],
       removeContentTypes: flags['remove-content-type'],
-      addBranches: await branchKeys(flags.branch),
-      removeBranches: await branchKeys(flags['remove-branch']),
+      addBranches: await branchKeys(flags.branch, found.config.there !== undefined),
+      removeBranches: await branchKeys(flags['remove-branch'], found.config.there !== undefined),
       addKinds: flags.kind as WorkflowKind[] | undefined,
       removeKinds: flags['remove-kind'] as WorkflowKind[] | undefined,
       publishersMaySkip: flags['publishers-may-skip'],
@@ -122,7 +129,8 @@ export default class WorkflowsUpdate extends BaseCommand {
     const named = Object.entries(flags)
       .filter(
         ([flag, value]) =>
-          value !== undefined && !['dry-run', 'no-apply', 'json', 'output'].includes(flag),
+          value !== undefined &&
+          !['dry-run', 'no-apply', 'json', 'output', 'profile', 'env'].includes(flag),
       )
       .map(
         ([flag, value]) => `  ${flag} ${Array.isArray(value) ? value.join(', ') : String(value)}`,

@@ -4,6 +4,9 @@
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { atStopPoints, type StopPoint } from '@crombolo/core'
 import {
@@ -20,6 +23,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, resumed, signInAsGroup, V1 } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
 import { secondServer } from './support/second-server.ts'
+import { workingFor } from './support/slow-work.ts'
 
 setDefaultTimeout(120_000)
 
@@ -50,9 +54,18 @@ const saved = (name: string) => ({
   variants: [{ culture: null, segment: null, name }],
 })
 
-/** A site with one page, Home, and a way to change it in a workspace and to ask for jobs. */
-async function site(server: ServerOptions = {}) {
-  const { h, close } = await contentSite({}, {}, server)
+/**
+ * A site with one page, Home, and a way to change it in a workspace and to ask for jobs. On a file
+ * a look has a connection of its own on SQLite; in memory it waits for the work as others do.
+ */
+async function site(server: ServerOptions = {}, { onFile = false } = {}) {
+  const folder = onFile ? mkdtempSync(join(tmpdir(), 'change-jobs-')) : undefined
+  if (folder) closing.push(() => rmSync(folder, { recursive: true, force: true }))
+  const { h, close } = await contentSite(
+    folder ? { sqliteFile: join(folder, 'site.sqlite') } : {},
+    {},
+    server,
+  )
   closing.push(close)
   const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
   const made = await h.post(`${V1}/document`, {
@@ -387,7 +400,7 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
 
   test('whose beats were all held is not taken for one that stopped once its work is committed', async () => {
     const beatSeconds = 1
-    const s = await site({ jobBeatSeconds: beatSeconds })
+    const s = await site({ jobBeatSeconds: beatSeconds }, { onFile: true })
     const spring = await s.workspace('Spring', 'Spring')
     const second = await secondServer(s.h.server)
     closing.push(() => second.close())
@@ -412,7 +425,8 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
     const outside = AsyncLocalStorage.snapshot()
     closing.push(
       atStopPoints(async (at) => {
-        if (at === 'publish:all-written') await Bun.sleep(3 * 6 * beatSeconds * 1000)
+        if (at === 'publish:all-written')
+          await workingFor(s.h.server.db, 3 * 6 * beatSeconds * 1000)
         if (at !== 'publish:committed') return
         await outside(async () => {
           await look()
@@ -433,7 +447,7 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
 
   test('whose server is alive, and quiet for longer than a beat, runs still for another server', async () => {
     const beatSeconds = 1
-    const s = await site({ jobBeatSeconds: beatSeconds })
+    const s = await site({ jobBeatSeconds: beatSeconds }, { onFile: true })
     const spring = await s.workspace('Spring', 'Spring')
     const second = await secondServer(s.h.server)
     closing.push(() => second.close())
@@ -452,7 +466,7 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
         while (Date.now() < until) {
           const { items } = await outside(() => there.json<{ items: Job[] }>(`${API}/changes/jobs`))
           seen.push(...items.map(({ state }) => state))
-          await Bun.sleep(250)
+          await workingFor(s.h.server.db, 250)
         }
       }),
     )
@@ -508,7 +522,7 @@ function heldAt(points: readonly StopPoint[], then: (at: StopPoint) => void) {
 
 describe(`others while a job’s work holds the database (${dialectUnderTest}, story 1257)`, () => {
   test('a look at the job is answered, a visitor sees the page as it was or as it is, and a save lands after', async () => {
-    const s = await site()
+    const s = await site({}, { onFile: true })
     const spring = await s.workspace('Spring', 'Spring')
     const summer = await s.workspace('Summer', 'Summer')
     expect(await s.visited()).toBe('Home')

@@ -106,6 +106,7 @@ async function started() {
         'AddServerPlace',
         'AddPublicBlobs',
         'AddChangeJobs',
+        'AddKeptPlaces',
       ])
     },
     live: async (page: string) =>

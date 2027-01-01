@@ -753,6 +753,13 @@ The members are the live site's: they sign up, change their details and sign in 
   `members import` are refused with a sentence naming that site (story 477). Member types stay
   schema, made here and moved with the rest: they are in Settings, under Access, on such a site, and
   in Members on any other (story 633).
+- **The live site may lack a member type, or a field of one, that this site has** (story 1282), as no
+  change carries member types. A type it lacks is not offered for a new member, and the Members section
+  says which types and fields aren't there yet. A member of such a type, or with a value for such a
+  field, is refused by name, by the back office, both APIs, `crombolo members` and `site().members`, and
+  nothing is saved. It is asked each time, so a type added there is offered at once. A live site before
+  0.118.0 (no `member-types-held`) can't be asked: every type is offered, and its refusal of one names
+  the type, or the fields that were filled in.
 - **The command line and the remote protocol** (story 448) work on the live site's
   members too, a `crombolo members …` run on this site's database with no server included:
   see docs/operations.md, "Members held by the live site". The sign-ins panel, a reset link
@@ -827,6 +834,8 @@ A site with `CROMBOLO_CONTENT=locked` takes its content only by a change applied
 (`packages/server/src/locked-writes.ts`), the remote protocol's and the back office's own
 routes where they are declared, `site().content` and each extension capability that writes.
 A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_EDITED_AT`).
+The command line is held to the same in the site's own folder (story 1277): a command that changes
+content is refused before it opens a workspace, and ends with 8.
 
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
 types, data types, member types, user groups (but those defined outside the site), languages,
@@ -940,7 +949,9 @@ provider's key sealed with `CROMBOLO_SECRET_KEY`; without that key the card can'
 keep one. A kept key is used only with the provider and address it was entered
 for, so changing either needs it entered again. A change takes effect at once on
 the server that saved it, and on the others within 30 seconds, with no restart.
-Saving and removing are audited, never with the key.
+Saving and removing are audited, never with the key. A key that can't be opened,
+because `CROMBOLO_SECRET_KEY` was changed, stops the site's e-mail: each send
+fails saying so, until the key is entered again (story 1267).
 
 Opt-in, and off by default. Nothing is installed, no SMTP is spoken, and a site
 that configures no provider sends no e-mail — which is a supported state, not a

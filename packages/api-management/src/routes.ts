@@ -43,6 +43,7 @@ import { registerTemplateQueryHandlers } from './handlers/template-query.ts'
 import { registerTemporaryFileHandlers } from './handlers/temporary-file.ts'
 import { registerUserHandlers } from './handlers/user.ts'
 import { registerWebhookHandlers } from './handlers/webhook.ts'
+import { ignoresStart, kindsNamed } from './named-items.ts'
 import type { ManagementApiDeps } from './ports.ts'
 import { type Authenticator, ManagementApiRouter, type RouterOptions } from './router.ts'
 
@@ -76,9 +77,12 @@ export function createManagementApiRouter(options: ManagementApiOptions = {}): M
     scope: options.scope,
     ignoresStartNodes: async (dataTypeId) => {
       const dataType = await options.deps?.dataTypes?.byKey(dataTypeId).catch(() => undefined)
-      const setting = dataType?.values.find((v) => v.alias === 'ignoreUserStartNodes')?.value
-      return setting === true || setting === 'true' || setting === '1' || setting === 1
+      return dataType !== undefined && ignoresStart(dataType)
     },
+    kindsNamed: async () =>
+      kindsNamed(
+        (await options.deps?.dataTypes?.filter({}, { skip: 0, take: 100_000 }))?.items ?? [],
+      ),
   })
   const { deps } = options
   if (!deps) return router

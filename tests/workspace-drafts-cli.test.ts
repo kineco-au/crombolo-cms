@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, WorkspaceRepository } from '@crombolo/data'
+import { ownSettings } from './support/own-settings.ts'
 import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -58,6 +59,7 @@ export const contentPage = pageType({
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   writeFileSync(join(site(), 'crombolo.config.ts'), 'export default {}\n')
+  writeFileSync(join(site(), '.env'), ownSettings(env()))
   writeFileSync(join(root, 'profiles'), `[here]\npath = "${site()}"\n`)
   expect(cli(['types', 'sync']).code).toBe(0)
   for (const name of ['Home', 'About'])

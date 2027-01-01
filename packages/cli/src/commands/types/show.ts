@@ -13,6 +13,7 @@ import { CliError } from '../../errors.ts'
 import { needsType } from '../../support/acting.ts'
 import { typeUses } from '../../support/rename-references.ts'
 import { appliedSchema, appliedStateOf, itemsOf } from '../../support/schema-view.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
 import { TypesCommand } from '../../support/workspace-types.ts'
 
@@ -100,6 +101,7 @@ export default class TypesShow extends TypesCommand {
       summary: 'as this workspace has them, by its name or key; main for the site',
       helpValue: '<name>',
     }),
+    ...thereFlags,
   }
   static override access = 'site' as const
   static override section = ['code', 'members'] as const
@@ -112,16 +114,23 @@ export default class TypesShow extends TypesCommand {
 
   async run() {
     const { args, flags } = await this.parse(TypesShow)
-    const config = await this.typesIn(flags.workspace, { reading: true })
+    const config =
+      (await this.typesThere(flags)) ?? (await this.typesIn(flags.workspace, { reading: true }))
     needSchemaDir(config)
     const files = loadTypes(config).set
-    const applied = await appliedSchema(config.main ?? config, files.version)
+    const applied = config.there
+      ? { unavailable: `on ${config.there.site}` }
+      : await appliedSchema(config.main ?? config, files.version)
     const live = 'unavailable' in applied ? undefined : applied
     const unavailable = 'unavailable' in applied ? applied.unavailable : null
     if (flags['from-database'] && !live)
       throw new CliError('unavailable', `There is nothing applied to show: ${unavailable}.`)
     const set = flags['from-database'] && live ? live.set : files
-    const result = describeType(set, args.alias, flags.kind as DescribedKind | undefined)
+    const result = describeType(
+      set,
+      args.alias,
+      config.there ? 'member' : (flags.kind as DescribedKind | undefined),
+    )
     if (!result.ok && result.reason === 'ambiguous')
       throw new CliError(
         'usage',
@@ -148,7 +157,9 @@ export default class TypesShow extends TypesCommand {
     this.say(found.usedBy.length > 0 ? '\nUsed by' : '\nUsed by nothing else.')
     for (const use of found.usedBy) this.say(`  ${used(use)}`)
     const site =
-      found.kind === 'data' ? null : typeUses(config, files, SCHEMA_KINDS[found.kind], found.alias)
+      found.kind === 'data' || config.there
+        ? null
+        : typeUses(config, files, SCHEMA_KINDS[found.kind], found.alias)
     if (site?.contentFiles.length) {
       this.say('\nUsed in content files')
       for (const where of site.contentFiles) this.say(`  ${where}`)

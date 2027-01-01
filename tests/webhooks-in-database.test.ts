@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -18,6 +17,7 @@ import {
   handlerRunsEmptiedMigration,
   isListedSiteFile,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -76,7 +76,7 @@ async function before151(db: Db): Promise<void> {
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
       workspaceUntilMigration.to,
-      changeJobsMigration.to,
+      keptPlacesMigration.to,
     ],
   )
 }

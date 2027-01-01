@@ -367,7 +367,12 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 | `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 | `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
+| `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
+| `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
+| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
+| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
+| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 
 ### Epic J — Forms
 
@@ -643,6 +648,12 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | done | 581 |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | done | — |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | done | — |
+| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | done | — |
+| `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | done | — |
+| `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
+| `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
+| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | done | — |
+| `1278` | A command on a site that was never started says so (0.118.0) | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 
@@ -690,6 +701,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | done | 1136 |
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
+| `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 
 ### Epic S — Workspaces and changes
 
@@ -1008,7 +1020,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | done | 1220, 1221 |
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
-
+| `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
+| `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
+| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
+| `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
 
 ### Epic T — Types and templates
 

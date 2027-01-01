@@ -20,8 +20,8 @@ import {
   planUpgrade,
   readLedger,
   readState,
-  STATE_CHANGE_JOBS,
   STATE_ENTRY_WORK,
+  STATE_KEPT_PLACES,
   STATE_SITE_FILES,
   UpgradeRefusedError,
 } from '@crombolo/data'
@@ -272,8 +272,9 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddServerPlace',
       'AddPublicBlobs',
       'AddChangeJobs',
+      'AddKeptPlaces',
     ])
-    expect(await readState(db)).toBe(STATE_CHANGE_JOBS)
+    expect(await readState(db)).toBe(STATE_KEPT_PLACES)
     expect((await readLedger(db)).find((step) => step.name === 'DropOldForms')).toMatchObject({
       kind: 'contract',
     })

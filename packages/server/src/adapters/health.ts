@@ -49,6 +49,8 @@ import type { MediaStore } from '../media-store.ts'
 import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
 import { restartPending, restartPendingSays } from '../restart-pending.ts'
+import { unopenedHere, unopenedSays } from '../sealed-here.ts'
+import { usableSecretKey } from '../secrets.ts'
 import { needsRestart } from '../servers-to-restart.ts'
 import { MEMORY_WORDS } from '../site-memory.ts'
 import { filesLost } from '../staged-media.ts'
@@ -76,6 +78,7 @@ const CHECKS = {
   memory: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000e', name: 'Memory' },
   memberGroups: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000f', name: 'Member groups' },
   unfinished: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000010', name: 'Work cut short' },
+  secrets: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000011', name: 'Keys and secrets' },
 } as const
 
 /** What is said of a file whose text is lost, by where it was kept (story 924). */
@@ -182,6 +185,10 @@ const GROUPS: HealthCheckGroup[] = [
         ...CHECKS.code,
         description:
           'Who may install code on this site, whether installed code is waiting for a restart, and which installed extensions cannot be used.',
+      },
+      {
+        ...CHECKS.secrets,
+        description: 'Whether the keys and secrets kept on this site can be opened.',
       },
     ],
   },
@@ -526,6 +533,14 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
           `The route ${h.route} (${h.owner}) answers ${h.url}, so the page "${h.page}" published there is never shown.`,
         ),
       )
+    },
+    [CHECKS.secrets.id]: async () => {
+      if (!usableSecretKey(config.secretKey))
+        return [result('Info', 'This site has no secret key, so it keeps no keys or secrets.')]
+      const unopened = await unopenedHere(db, config)
+      return unopened.length === 0
+        ? [result('Success', 'The keys and secrets kept here can be opened.')]
+        : unopened.map((each) => result('Error', unopenedSays(each)))
     },
     [CHECKS.unfinished.id]: async () => {
       const said = await cutShort(db, options.config)

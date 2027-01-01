@@ -1639,6 +1639,7 @@ shown by all of them within seconds. A deployment is the opposite case, as its v
 - **The server that raises it** is at the new version once that has committed, as every other request finds it; what the publish itself runs is there before (`movesOn`, story 1260).
 - **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
   behind, until it is deployed again. `whyBehind`, beside it, tells the two apart for whatever says so (story 1109). It stops as well at one raised by a release later than its own, which may hold what it can't read.
+- **What it raised itself while it looked** is not taken for another's (`stillBehind`, `packages/server/src/still-behind.ts`, story 1297).
 
 **What it does then** (`packages/server/src/schema-follow.ts`):
 
@@ -1698,6 +1699,14 @@ together, through the remote protocol's `schema-files` and `schema-edit`
 ([remote-protocol](remote-protocol.md)), signed in to the site as the person is
 (`packages/cli/src/support/hosted-schema.ts`).
 
+- **`--profile <name>`** (story 1256) changes a member type or a workflow on the hosted site alone, and
+  nothing here: `types new`, `update`, `rename`, `remove`, `property …` and `tab …`, and `workflows new`,
+  `update`, `remove` and `stage …`, with `list`, `show` and `workflows check` to read them. It needs no
+  folder of the site's, and an administrator. Any other type is refused: it goes in a workspace, or with
+  `--to`. Only the flag names the site; `CROMBOLO_PROFILE` never moves these commands.
+- **A field that members have filled in** (story 1256) is removed only with `--accept <id>`, here, with
+  `--to` and with `--profile`. The refusal names the type, the field and how many members have an answer,
+  and the id holds the count, so more by then is refused again. The values are kept until `types purge`.
 - **`types check --against <profile>`** lists each definition only in the files,
   only on the site, or different, and a version that differs. It changes neither,
   and exits 20 when they differ, so CI can fail on it.

@@ -214,7 +214,7 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   instructions are a separate broadcast log that every node reads. They are
   written in the same transactions and pruned after a day.
 - **Lock abstraction** (`data/locks`): named write locks around content-tree
-  mutation. SQLite → WAL plus a single-writer queue; Postgres → an in-process
+  mutation. SQLite → WAL plus an in-process queue for each; Postgres → an in-process
   queue in front of a transaction-scoped advisory lock. Every document, media
   and member write takes its tree's lock (content, media, member), as every
   Umbraco content-service write does, and reads the node it acts on inside it.
@@ -231,6 +231,24 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   a command line beside a running site is a second process on the file, and a
   deferred transaction that read first failed its first write at once, with no
   wait, whenever the other process had committed in between.
+- **One queue for SQLite** (story 1263, `data/connection-queue`). SQLite has one connection, and what is asked of it while
+  a transaction is open would be done inside that transaction, and undone with it. So a transaction has the connection
+  from its beginning to its end. What another request asks waits, in the order asked; what the transaction's own chain
+  asks goes on, by whichever handle, as `ambient` knows it. A statement with no transaction open waits for nothing.
+  - There is one queue and not two: a query builder is given an adapter that leaves the order to the connection, as
+    Kysely's own lets one statement of a builder through at a time, and the two could each hold what the other waits for.
+    `tests/query-builders.test.ts` refuses another.
+  - Who waits goes on waiting while the transaction works, however long. Where it has run no statement for as long as a
+    lock is waited for (`CROMBOLO_LOCK_TIMEOUT_SECONDS`), it may be waiting for the one who waits: that one is
+    answered busy. Time in which the process is at work counts an eighth, as a transaction that works in memory, on
+    the published pages of a large site, runs no statement either. So with the 15 seconds set at first a wait that
+    can't end is refused after 15 seconds on a quiet server and two minutes on one that never rests. What the thread
+    was held for, as where the machine is short of memory, comes on top.
+  - The time a request waits so isn't counted in the two minutes it may hold a content lock.
+  - A beat, a lease renewed and a claim are asked in order too, so whoever looks for work left behind is behind every
+    beat asked before it.
+  - `readSnapshot` on a file reads on a connection of its own, with a queue of its own. In memory it is a transaction.
+  - Postgres has none of this: each transaction has a connection of its own there.
 - **The order they are taken in** (story `1069`). Whatever holds more than one takes them in this order, so no two
   can each hold what the other waits for:
   1. `Schema`, the types;
@@ -289,6 +307,27 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
     connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
     statement outside a transaction has no database-side limit. A migration step
     lifts both for its own transaction.
+  - *A lock on Postgres is kept for as long as its work takes* (story `1290`). Its transaction is
+    held to the same 60s, and says something every 15 while work runs under it. Its lock is asked for
+    once more last before each commit (`assertLocksStand`). A server that stood still for over a
+    minute, or whose connection to the database broke, has lost it, and another may have it: the
+    transaction is rolled back, the work answers 503 "This took too long, so nothing was changed",
+    takes no further lock or transaction, and the node logs a warning. What has committed is never
+    told as failed because the lock's connection closed after. A machine that is gone loses its locks
+    within the 60s, whatever the database's own keepalive is.
+  - *Work that puts files in place, or takes them away, once its rows are in* asks the same just
+    before each step: the journal's, those of an import and its undo, definitions sent from another
+    site, and media. An import that lost its lock there takes it again and finishes, as it may run in
+    a folder no server has. Where it can't, and for an undo, it says that its content is in, and
+    leaves its folder and media: a server with that folder finishes it within a minute, or as it starts.
+  - *What that doesn't cover:* a server that stands still for over a minute between asking and
+    writing one file; files written back after a sync, one definition file saved directly, and a
+    server bringing its own folder to Main's; and single rows written outside a transaction
+    (synonyms, middleware switched off, a file carried into a workspace, an extension's role).
+  - *Work outside a request that never ends* holds its lock for good. On the other servers a save or a
+    publish waits `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s) and answers 503 "Someone else is changing this
+    content right now. Try again in a moment." The server that holds it logs one warning after ten
+    minutes, with the lock and the job that holds it. Restarting that server frees it.
   - *A published workspace's files* are written through its `MergeUndo`, which puts each back
     when the publish is undone or cut off, and refuses any write after.
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and

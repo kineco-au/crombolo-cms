@@ -90,6 +90,7 @@ import { imageAltTextMigration } from './image-alt-text.ts'
 import { jobPlacesMigration } from './job-places.ts'
 import { jobsMigration } from './jobs.ts'
 import { keptBasesMigration } from './kept-bases.ts'
+import { keptPlacesMigration } from './kept-places.ts'
 import { keysPerWorkspaceMigration } from './keys-per-workspace.ts'
 import { linkedWorkspacesMigration } from './linked-workspaces.ts'
 import { logViewerMigration } from './log-viewer.ts'
@@ -393,4 +394,5 @@ export const cromboloPlan = new MigrationPlan([
   serverPlaceMigration,
   publicBlobsMigration,
   changeJobsMigration,
+  keptPlacesMigration,
 ])

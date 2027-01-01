@@ -9,7 +9,6 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -20,6 +19,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -154,7 +154,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        changeJobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     await db.q

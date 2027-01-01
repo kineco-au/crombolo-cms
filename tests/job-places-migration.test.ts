@@ -4,7 +4,6 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
-  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -15,6 +14,7 @@ import {
   handlerRunsEmptiedMigration,
   JobRepository,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
   personPicturesMigration,
@@ -76,7 +76,7 @@ describe(`migration 154, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        changeJobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     const now = new Date().toISOString()

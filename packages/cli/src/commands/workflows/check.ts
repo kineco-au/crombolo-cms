@@ -1,6 +1,6 @@
-import { ApprovalRepository } from '@crombolo/data'
-import { nobodyWords, stagesNobodyCanApprove } from '@crombolo/server'
+import { workflowsNow } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import { siteWorkflows, withSiteDb } from '../../support/workflows.ts'
 
 /** Story 676: each workflow stage nobody could approve, as sending a workspace through it finds. */
@@ -9,6 +9,7 @@ export default class WorkflowsCheck extends BaseCommand {
   static override description =
     "A stage whose groups are not on the site, or hold nobody enabled who could approve, refuses every workspace sent through it. Each is named with its groups and what waits there. Read from the site's database; exits 20 when there is one."
   static override examples = ['<%= config.bin %> workflows check']
+  static override flags = { ...thereFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = {
@@ -41,31 +42,11 @@ export default class WorkflowsCheck extends BaseCommand {
   } as const
 
   async run() {
-    await this.parse(WorkflowsCheck)
-    const { config, workflows } = await siteWorkflows()
-    const found = await withSiteDb(config, async (db) => {
-      const requests = new ApprovalRepository(db)
-      const out = []
-      for (const stage of await stagesNobodyCanApprove(db, workflows)) {
-        let waiting = 0
-        for (const request of await requests.waitingPartsUnder(stage.workflowKey))
-          if (
-            (await requests.steps(request.id)).some(
-              (s) => s.state === 'waiting' && s.stage === stage.stage,
-            )
-          )
-            waiting++
-        out.push({
-          workflow: stage.workflow,
-          stage: stage.stage,
-          name: stage.stageName,
-          groups: stage.groups.map((g) => ({ alias: g.alias, name: g.name ?? null })),
-          waiting,
-          says: nobodyWords(stage),
-        })
-      }
-      return out
-    })
+    const { flags } = await this.parse(WorkflowsCheck)
+    const { config, workflows } = await siteWorkflows(flags)
+    const found = config.there
+      ? (await config.there.workflows()).stages
+      : await withSiteDb(config, async (db) => (await workflowsNow(db, workflows)).stages)
     const stages = found ?? []
     for (const stage of stages)
       this.say(

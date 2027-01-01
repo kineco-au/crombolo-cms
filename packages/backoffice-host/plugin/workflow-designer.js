@@ -17,13 +17,14 @@ import { kebabAlias } from './alias-model.js'
 import { ask } from './ask.js'
 import '@umbraco-cms/backoffice/components'
 import '@umbraco-cms/backoffice/document'
-import { css, html, nothing, unsafeCSS } from '@umbraco-cms/backoffice/external/lit'
+import { css, html, live, nothing, unsafeCSS } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { approvalsChanged } from './approvals-active.js'
 import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
 import { workflowsReadOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
+import { SwitchPresses } from './switch-presses.js'
 import { sourceLanguage } from './type-tabs.js'
 import {
   deleteWorkflow,
@@ -579,35 +580,38 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     await this.#load()
   }
 
+  /** The switch of every workflow is under no alias. */
+  #presses = new SwitchPresses(
+    (alias, on) => this.#turn(alias || undefined, on),
+    () => this.requestUpdate(),
+  )
+
   /**
    * Story 687: a switch turned. On, at once; off, the workspaces waiting on it are listed to
    * be decided first, unless there are none and nothing else is asked.
    */
-  async #turn(event, workflow) {
-    const on = event.target.checked
-    // The switch shows what is so, not what was asked, until it is done.
-    event.target.checked = !on
+  async #turn(alias, on) {
     this._message = undefined
     if (on) {
-      this._busy = true
-      const done = await turnWorkflows(workflow?.alias, { on: true })
-      this._busy = false
+      const done = await turnWorkflows(alias, { on: true })
       if (!done.ok) this._message = done.message
       approvalsChanged()
       await this.#load()
       return
     }
-    const asked = await workflowsSwitch(workflow?.alias)
+    const asked = await workflowsSwitch(alias)
     if (!asked.ok) {
       this._message = asked.message
       return
     }
-    if (workflow && asked.waiting.length === 0) {
-      await this.#turnOff({ alias: workflow.alias, waiting: [], picks: {} })
+    // Pressed on again meanwhile: nothing has been turned off, so nothing is asked.
+    if (this.#presses.shown(alias ?? '', on)) return
+    if (alias && asked.waiting.length === 0) {
+      await this.#turnOff({ alias, waiting: [], picks: {} })
       return
     }
     this._turningOff = {
-      ...(workflow ? { alias: workflow.alias, name: workflow.name } : {}),
+      ...(alias ? { alias, name: this._list.items.find((w) => w.alias === alias)?.name } : {}),
       waiting: asked.waiting,
       picks: {},
       configuration: '',
@@ -646,6 +650,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
   #renderList() {
     const { items, editable } = this._list
     const state = this._list.switch ?? { on: true, fixed: null, mayTurn: false }
+    const allOn = this.#presses.shown('', state.on)
     const seesWorkspaces = items.some((w) => this.#seesWorkspaces(w))
     return html`<div class="list">
       <div class="toolbar">
@@ -657,10 +662,10 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
         ${
           state.mayTurn || state.fixed !== null
             ? html`<uui-toggle
-                label=${state.on ? 'On' : 'Off'}
-                ?disabled=${!mayTurnAll(state) || this._busy}
-                .checked=${state.on}
-                @change=${(e) => this.#turn(e)}
+                label=${allOn ? 'On' : 'Off'}
+                ?disabled=${!mayTurnAll(state)}
+                .checked=${live(allOn)}
+                @change=${(e) => this.#presses.press('', e.target.checked)}
               ></uui-toggle>`
             : nothing
         }
@@ -703,9 +708,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
                   <uui-table-cell>
                     <uui-toggle
                       label=${w.name}
-                      ?disabled=${!editable || this._busy}
-                      .checked=${w.enabled !== false}
-                      @change=${(e) => this.#turn(e, w)}
+                      ?disabled=${!editable}
+                      .checked=${live(this.#presses.shown(w.alias, w.enabled !== false))}
+                      @change=${(e) => this.#presses.press(w.alias, e.target.checked)}
                     ><span class="hidden">${w.name}</span></uui-toggle>
                   </uui-table-cell>
                   <uui-table-cell class="actions">

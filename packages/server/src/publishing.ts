@@ -33,6 +33,7 @@ import {
   nodePlaces,
   type Workspace,
 } from '@crombolo/data'
+import { HIDDEN_PAGE, openableNodes } from './openable.ts'
 import { ACCEPT_SCHEDULED, askBeforeServing } from './scheduled-in-main.ts'
 import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
 
@@ -414,7 +415,7 @@ export function createPublishing(deps: PublishingDeps) {
   const opensParent = async (principal: Principal, asked: PublishingAsked, workspace?: number) => {
     const parent = asked.page === null ? ref(asked.values?.parent) : null
     if (parent === null) return true
-    const [under] = (await targetsOf(normaliseUuid(parent), false, workspace)) ?? []
+    const [under] = (await targetsOf(principal, normaliseUuid(parent), false, workspace)) ?? []
     return under !== undefined && (await opens(principal, under.node, workspace))
   }
 
@@ -467,8 +468,16 @@ export function createPublishing(deps: PublishingDeps) {
     }
   }
 
-  /** The page and, with `below`, the pages under it, as the place they are in has them. */
-  const targetsOf = async (key: string, below: boolean, workspaceId?: number) => {
+  /**
+   * The page and, with `below`, the pages under it, as the place they are in has them. One this
+   * person may not open isn't named (story 1272).
+   */
+  const targetsOf = async (
+    principal: Principal,
+    key: string,
+    below: boolean,
+    workspaceId?: number,
+  ) => {
     const node = await new NodeRepository(db, { workspace: workspaceId }).byKey(key)
     const page =
       node?.objectType === ObjectTypes.Document ||
@@ -476,11 +485,17 @@ export function createPublishing(deps: PublishingDeps) {
     if (!node || !page || node.gone || (await takenAway(node, workspaceId))) return undefined
     // One a workspace made is only there.
     if (node.workspaceId && node.workspaceId !== workspaceId) return undefined
-    const under = below ? await nodes.descendants(node, [ObjectTypes.Document], workspaceId) : []
+    const docs = new DocumentRepository(
+      db,
+      workspaceId === undefined ? {} : { workspace: workspaceId },
+    )
+    const under = below ? await docs.branchHere(key) : []
     const named = below ? await nodes.namedIn(under, workspaceId) : []
-    return [node, ...named].map((n) => ({
+    const targets = [node, ...named]
+    const open = await openableNodes(db, principal, targets, workspaceId, { anySection: true })
+    return targets.map((n) => ({
       key: normaliseUuid(n.key),
-      name: n.text ?? n.key,
+      name: open.has(n.id) ? (n.text ?? n.key) : HIDDEN_PAGE,
       node: n,
     }))
   }
@@ -549,7 +564,8 @@ export function createPublishing(deps: PublishingDeps) {
       saved = true
     }
     const targets =
-      (await targetsOf(pageKey, asked.below && action !== 'save-draft', workspaceId)) ?? []
+      (await targetsOf(principal, pageKey, asked.below && action !== 'save-draft', workspaceId)) ??
+      []
     let changed = new Set<string>(done || action === 'save-draft' ? [pageKey] : [])
     if (action === 'bring-back') {
       const result = await ops.bringBack(actor, pageKey, cultures)
@@ -643,7 +659,7 @@ export function createPublishing(deps: PublishingDeps) {
     if (refusal) return refusedAnswer([refusal], 'check')
     const binned = await inBinWords(principal, asked.page)
     if (binned) return refusedAnswer([binned], 'check', { kind: 'conflict' })
-    const [page] = (await targetsOf(asked.page, false)) ?? []
+    const [page] = (await targetsOf(principal, asked.page, false)) ?? []
     if (!page || !(await opens(principal, page.node)))
       return refusedAnswer([NO_PAGE], 'check', { kind: 'notFound' })
     const stands = (await new DocumentRepository(db).liveInMain([page.node.id])).get(page.node.id)
@@ -681,7 +697,8 @@ export function createPublishing(deps: PublishingDeps) {
       if (refusal) return refusedAnswer([refusal], 'check', dry)
       const found = await deps.usable(held, principal)
       if (typeof found === 'string') return refusedAnswer([found], 'check', dry)
-      const [page] = (intoKey && asked.page && (await targetsOf(asked.page, false, found.id))) || []
+      const [page] =
+        (intoKey && asked.page && (await targetsOf(principal, asked.page, false, found.id))) || []
       const already =
         page && (await opens(principal, page.node, found.id))
           ? await deps.alreadyChanges(found, page.key)
@@ -695,7 +712,9 @@ export function createPublishing(deps: PublishingDeps) {
     const exists = asked.page !== null
     const binned = exists && (await inBinWords(principal, key))
     if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
-    const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
+    const targets = exists
+      ? await targetsOf(principal, key, asked.below && action !== 'save-draft')
+      : []
     const [first] = targets ?? []
     if (
       (exists && !(first && (await opens(principal, first.node)))) ||
@@ -791,9 +810,10 @@ export function createPublishing(deps: PublishingDeps) {
       )
     }
     if (covered) {
-      const said = { workflow: covered.workflow, page: covered.page }
+      const page = pages.find((p) => p.key === normaliseUuid(covered.key ?? ''))
+      const said = { workflow: covered.workflow, page: page?.name ?? covered.page }
       if (asked.ifCovered === 'refuse')
-        return refusedAnswer([`${covered.workflow} covers "${covered.page}".`], 'check', {
+        return refusedAnswer([`${said.workflow} covers "${said.page}".`], 'check', {
           ...dry,
           covered: said,
         })
@@ -1074,7 +1094,7 @@ export function createPublishing(deps: PublishingDeps) {
     const binned = exists && (await inBinWords(principal, key, workspace.id))
     if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
     const pages = exists
-      ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
+      ? await targetsOf(principal, key, asked.below && action !== 'save-draft', workspace.id)
       : []
     const [first] = pages ?? []
     if (

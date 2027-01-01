@@ -37,6 +37,7 @@ export default class WorkspaceDiff extends BaseCommand {
       helpValue: '<name>',
     }),
   }
+  static override otherSite = 'to'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {

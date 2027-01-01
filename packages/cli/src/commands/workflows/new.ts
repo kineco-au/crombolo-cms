@@ -13,6 +13,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import {
   applySchema,
   loadTypes,
@@ -20,7 +21,12 @@ import {
   refuseOwnProblems,
   serversField,
 } from '../../support/types.ts'
-import { refuseWorkflowChange, workflowWorkspaceFlag } from '../../support/workflows.ts'
+import {
+  refuseWorkflowChange,
+  workflowsThere,
+  workflowWorkspaceFlag,
+} from '../../support/workflows.ts'
+import type { TypesConfig } from '../../support/workspace-types.ts'
 
 export default class WorkflowsNew extends BaseCommand {
   static override summary = 'write an approval workflow with one stage, then apply it'
@@ -48,6 +54,7 @@ export default class WorkflowsNew extends BaseCommand {
       helpValue: '<group>',
       multiple: true,
     }),
+    ...thereFlags,
     ...workflowWorkspaceFlag,
   }
   static override workspaceUse = 'flag' as const
@@ -66,8 +73,8 @@ export default class WorkflowsNew extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsNew)
-    refuseWorkflowChange(flags)
-    const config = await siteConfig()
+    await refuseWorkflowChange(flags)
+    const config: TypesConfig = (await workflowsThere(flags)) ?? (await siteConfig())
     needSchemaDir(config)
     const loaded = loadTypes(config)
     if ((loaded.set.workflows ?? []).some((w) => w.alias === args.alias))
@@ -97,6 +104,21 @@ export default class WorkflowsNew extends BaseCommand {
     } catch (error) {
       if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
       throw error
+    }
+    if (config.there) {
+      const sent = await config.there.commit(
+        this,
+        { alias: args.alias, edits: [{ file, next: text }] },
+        [
+          `added    ${describeDefinition({ kind: 'workflow', alias: args.alias, name: workflow.name })}`,
+        ],
+        {},
+      )
+      return {
+        created: [`components/${WORKFLOWS_DIR}/${args.alias}.ts`],
+        schema: sent.schema ?? '',
+        servers: [],
+      }
     }
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)

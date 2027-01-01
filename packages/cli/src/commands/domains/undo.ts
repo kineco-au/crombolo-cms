@@ -1,4 +1,4 @@
-import { undoDomainsFile } from '@crombolo/server'
+import { refuseWhereLocked, undoDomainsFile } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
 import { here } from '../../support/describe.ts'
 import { appliedFields, applyDomains, needDomains } from '../../support/domains.ts'
@@ -23,6 +23,7 @@ export default class DomainsUndo extends BaseCommand {
   async run() {
     await this.parse(DomainsUndo)
     const config = await siteConfig()
+    refuseWhereLocked(config)
     await needDomains(config, 'undo')
     const undone = await undoDomainsFile(config.siteDir)
     if (!undone.ok) this.fail('not_found', undone.message ?? 'There is nothing to undo.')

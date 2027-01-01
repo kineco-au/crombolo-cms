@@ -8,10 +8,19 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A command-line token that was revoked is revoked (1263).** On SQLite, what one person did could be undone without a word when it met another person's trial of a publish, or a publish that was refused. The first had been told it was done. Three of these matter most:
+  - a command-line token that was revoked went on working;
+  - somebody who had signed out was still signed in, in that browser;
+  - an account that was disabled was active again, and its sessions went on.
+
+  What one person asks now waits until the other's work has ended. Both have to happen in the same moment, so a site with few people would seldom meet it; it is likelier where changes are large.
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. Sites on Postgres were never affected. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* on SQLite, look for what should be gone: `crombolo tokens list --user <who>` for command-line tokens, `crombolo users list` for accounts that should be disabled, and `crombolo users sessions <who>` for browsers that should be signed out. Revoke, disable or end them again.
 - **A command given another site's folder asks for that site's sign-in, and uses its secret key (1264).** With `--profile`, `--to` or `--from` naming a site folder, `crombolo` read the settings of the folder it was run in. So from a development folder it didn't ask for the sign-in that the other site asks for, and what it kept sealed there was sealed under the wrong `CROMBOLO_SECRET_KEY`. The first is a safeguard that was skipped without a word, for somebody who can already read and write that folder, and not a new power.
   **Affected:** people with more than one site folder on a machine, from 0.66.0 to 0.117.1. No migration and no new command.
 
-  *Upgrading:* such a command may now say that the site needs you signed in: `crombolo login` in that folder. A site whose `site export` says "unable to authenticate data" was left so by an earlier one (1267).
+  *Upgrading:* such a command may now say that the site needs you signed in: `crombolo login` in that folder. A site that such a command left with a signing key it can't open says so now, with what to run (1267, under *Hosting and upgrades*).
 
 - **A page is deleted only by somebody who may delete every page below it (1250).** Moving a page to the recycle bin, or deleting it, asked *Delete* of that page alone, and the pages below went with it. So an editor could delete pages that they may not delete, or not even open, by deleting the page they are in. *Empty*, a delete from the recycle bin and `crombolo recycle-bin empty` did the same with what was already there. It has been so since 0.3.0. Now:
   - Where a page below isn't theirs to delete, nothing goes, and the refusal says how many there are and names none. It is asked in Main and in a workspace, in the back office, both APIs and `crombolo`, and again when a workspace that deletes a page is published.
@@ -21,9 +30,36 @@ point at `docs/stories/`.
 
   *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
 
+- **Deleting a Library folder with a workspace named no longer deletes it in Main (1120).** `crombolo content delete library:/<folder> --workspace <name>` didn't keep the deletion in the workspace. It moved the folder and everything in it to Main's recycle bin at once, and visitors stopped getting those items soon after, though nothing had been published. Discarding the workspace didn't bring them back. So somebody who may delete in the Library could do it where a workflow covers the Library, or where Main takes changes only from workspaces, though both refuse the same deletion in Main. It has been so since 0.115.0 (tried on 0.117.1, and read from the code before it). A folder with items in it is now refused there.
+  **Affected:** sites with Library folders, from 0.115.0 to 0.117.1. The back office and the Management API always refused it. Folders deleted so are in the recycle bin. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
 
   **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
+
+- **A page copied in a workspace doesn't bring what the workspace had moved out of it (1265).** In a workspace, a page that was moved is open to those who may open it where it was moved to. Copying the page it had been moved out of, with the pages below it, still copied the moved page too, with those below it and their unpublished changes. So a member of the workspace could read in the copy what was closed to them where it is: somebody whose start page doesn't hold the place it was moved to, or whose group is refused *Read* there. It has been so since 0.116.0. The copy now takes the pages the workspace has below, in the workspace's order, and one moved in there comes too: until now it was left out. The same goes for a page the workspace had moved and Main has put in the recycle bin since: what is below it was copied without asking whether the person may open it, and is asked about now.
+  **Affected:** sites that use workspaces and have editors with a start page, or permissions set on pages themselves that take *Read* away, in 0.116.0 to 0.117.1. No migration and no new command.
+
+  *Upgrading:* copies made before are not changed. If a workspace held pages that some of its members may not open, look at the copies those members made in it, and those published from it.
+
+- **What a workspace moved or made under a page keeps that page's access once the page is deleted (1272).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and Main then deleted the page it was moved into for good, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. And a page *made* in the workspace under such a page could be opened by them as soon as Main moved that page to the recycle bin; seen on 0.117.1. The refusal now holds until the page is moved again, or its move is undone.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Migration `AddKeptPlaces` adds one column. `docs/workspaces.md`.
+
+  *Upgrading:* a page deleted for good before the upgrade kept nothing, so what was moved or made under it stays open as it is now. `crombolo workspace publish <workspace> --dry-run` names each such page: “where it was moved to is no longer in Main”. A page made under one is named as having lost its place. Move each to where it should be, or undo its move.
+
+- **Publishing or unpublishing with the pages below doesn't name a page the person may not open (1272).** Somebody allowed to publish or unpublish a page, and refused *Read* on it, was given its name when they did so to a page above it. So it was in the back office since 0.111.0, and with `crombolo content unpublish --descendants` since 0.115.0. It is done as before, and the answer says *A page you may not open*. No migration.
+
+  **Affected:** sites with permissions set on pages themselves that take *Read* away and leave *Publish* or *Unpublish*. Nothing has to be done when upgrading.
+
+- **A picker doesn't name what is outside a person's start folders (1274).** Somebody signed in to the back office who asked for a page, a media item or a Library item by its id was told its name and type, what it is under, its address, and the address of a media item's file and picture, whatever their start folders. So a link in a page they edit told them of what they may not open. Nothing else of what is on an item was given, and nobody could change one. It has been so since 0.3.0, the first release, by the code, and was seen on 0.117.1. The picker now says *A page you may not open*, or *An item you may not open* for media and the Library, and the link is kept.
+  A file set to be seen in the back office only was not opened by this: its address was given, and asking for it was refused.
+
+  **Affected:** sites that give editors start folders. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* where a picker is set to *Ignore user start nodes*, the names of the kind it picks are still given to everybody signed in, as the picker shows them already. Turn the setting off to end that. A script that signs in as a user with start folders gets the same words in place of a name.
 
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
@@ -46,10 +82,26 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A place that somebody may not open isn't named to them when something can't go there (1292).** Making or restoring a media item with a page's id as the place, or making or copying a page with a media item's id, was refused with the name of what has that id, also to somebody who may not open it. A page that a person may make pages in and not open was named where the new page's type isn't allowed. And restoring a page to one closed to the person was refused in other words than to an id of nothing, which told that a page of that id exists. Each is now answered without a name, and as for an id of nothing.
+  **Affected:** sites where some editors may open only part of the content. The person had to have the item's id and the right to create or restore, and learnt its name or that it exists, no more. The name since 0.27.0 and the restore of a page since 0.117.0, both by the code; seen on 0.117.1. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Restoring a page to where it was asked nothing of the page it went back under, so somebody who could restore, and could only read a page, could put another back beneath it, from the back office, the Management API and the command line. The page came back unpublished, and nothing on it could be read or changed by this. A restore now asks *Create* there, as it does where a place is chosen. Media and the Library have no rights of an item's own and are as they were.
   **Affected:** sites that set permissions on pages themselves. A group with *Move* and without *Create* on a page can no longer restore beneath it. `docs/permissions.md`.
 
   *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
+
+### Member types, workflows and languages
+
+- **A switch pressed twice quickly ends as you pressed it last (1300).** In *Settings → Workflows*, a workflow turned off and pressed again before the site had answered stayed off, since 0.106.0. Meanwhile the switch looked off, and a screen reader was told that it was on. In *Components → Middleware* the second press was ignored, since 0.110.0. The last press now counts, and the switch says one thing. The switch that lets an import go on without its missing media files also goes back now if the site refuses it. No migration.
+- **A hosted site's workflows and member types are set from the command line (1256).** `crombolo workflows` (`list`, `show`, `check`, `new`, `update`, `remove`, `stage …`) and `crombolo types … --kind member` take `--profile <name>`. They change the hosted site alone, at once, for an administrator, with no folder of the site here. `--to` changes both, as before.
+- **A member type's field that members have filled in is removed only once that is accepted (1256).** The refusal names the field and how many members have an answer in it, and `--accept <id>` goes ahead. More answers by then are refused again.
+- **For people who host Crombolo (1256, 946):** `setDefinitions`, `setLanguage` and `removeLanguage` from `@crombolo/crombolo/host` set member types and languages on a site in use, from a process beside its servers, with no restart. `contentCheck()` answers `missingLanguages`. `docs/api.md`, "Setting member types and languages".
+
+  No migration. An older site can't be changed with `--profile`, and the command says so.
+
+  *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
 
 ### Changes and workspaces
 
@@ -73,9 +125,10 @@ point at `docs/stories/`.
 - **A workspace approved is published though the server stops in between (1262).** The last approval publishes a workspace, and so does sending it with every workflow skipped. A server stopped between the two left it approved, unpublished and closed to everybody, and nothing took it up again. The next server now publishes it within minutes. Where that can no longer be done, because Main has changed or whoever sent it may no longer publish it, it goes back to them with the reason. No migration.
 
   *Upgrading:* releases before this one have the fault too. There, approving such a workspace again, sending it again and withdrawing it are all refused. An administrator can publish it with *Publish without approval*. One left by a server before the upgrade is published by the first server of this release, unless an administrator asked for *Publish without approval* on it and that didn’t finish: ask for it again.
+- **Two changes of types one straight after the other are both taken (1297).** Now and then the second was refused with "This site is being updated, so nothing was changed. Try again shortly.", as the server took its own first change for another server's. Nothing was lost, and trying again worked. In 0.117.0 and 0.117.1.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
-  *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266).
+  *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266). A script that exports a database's address or `CROMBOLO_SECRET_KEY` and names a site folder is refused now, as nobody can say which site it is for: put it in each folder's `.env`, unset it for that command, or run the command in the other folder.
 - **A publish that is stopped has happened or not (1098).** The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.
   - A file that can't be written refuses the publish as before, and now no file of the site has been touched.
   - If a file can't be put in place after that, the publish stands and says some of it isn't finished. The site tries again every minute, `crombolo health` names the file, and until then nothing else that changes files is published or undone.
@@ -134,6 +187,7 @@ point at `docs/stories/`.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
 - **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
+- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Entries already written stay as they are.
   **Affected:** nothing to do. No migration and no new command.
 
 - **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
@@ -359,7 +413,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
+- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298). An order you make in a workspace counts what the workspace restores or moves there, and a publish no longer leaves two items at one place in the order (1301).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
   - Who may see it is as it was when it was deleted: a rule taken off or widened while it was in the bin is put back, on it and on what is below it. Where it would still be open to more people than before, that is said.
@@ -413,7 +467,7 @@ point at `docs/stories/`.
 
 ### Content files and imports
 
-- **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `contentImport()` names those that differ, as `left`.
+- **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `crombolo push`, `pull` and `site import` name those that differ before they start, and `contentImport()` in its answer, all as `left`. Where one it leaves uses something the other site doesn't have, such as a workflow for a page type, the replace is refused, naming both, and nothing is changed. A site before 0.118.0 doesn't name them, as a push still replaces them there.
 
   **Nothing members filled in was deleted.** Put the field, or the type, back under the same alias and the answers are shown again. `crombolo types purge` is what deletes them, so don't run it before you have looked.
 
@@ -480,7 +534,48 @@ point at `docs/stories/`.
   - A site that doesn't start for this is not mended by the upgrade. Take the missing group out of `owners` in the file the error names, in `schema/user-groups/`, and start it again.
   - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
 
+- **Where another site holds the members, what that site lacks is said by name (1282).** A site can keep its members at another site (`liveSite`), and a member type made on one isn't carried to the other. A type the other site lacked was offered for a new member, and then "The member type could not be found." A value for a field it lacked was refused with "Members are kept at …, which isn't answering.", though it was. Now such a type isn't offered, the Members section and a member's form say which types and fields aren't there yet, and a member that uses one is refused by name. The same is said by both APIs, `crombolo members new` and `members update`, and the site's own code.
+  **Affected:** sites that keep their members at another site, from 0.83.0 to 0.117.1. Where the site holding the members was on 0.83.0 to 0.97, a value for a field it lacked was dropped without a word. On a site that holds its own members, an API client that sent such a field got an error with no reason, and now gets a 400 that names it. No migration and no new command. `docs/configuration.md`.
+
+  *Upgrading:* upgrade the site that holds the members to have a missing type or field named before anything is sent. Until then its refusals name what it may lack.
+
 ### Hosting and upgrades
+
+- **A command on a site that was never started says so (1278).** `crombolo workspace list`, `changes`, `webhooks list` and the others that ask the site spoke of nodes and 188 pending migrations, and on SQLite left an empty database file behind. They say that the site hasn't been started yet and how to start it, and end with 5 and not 1. `crombolo components intercept` works on such a site on Postgres too. No migration.
+- **A site with its content locked refuses a change from its own command line (1277).** With `CROMBOLO_CONTENT=locked` the back office and the API refused to change content, and a command run in the site's folder didn't: `crombolo content new --publish` published a page. Such a command is refused now before it does anything, and says where the content is edited. So are changes to the dictionary, languages, workflows, hostnames and user groups, a version kept from cleanup, and a restore from the recycle bin.
+  **Affected:** sites with `CROMBOLO_CONTENT=locked`, on every release that has it. No migration.
+
+  *Upgrading:* a script that changes content on a locked site has to do it where the content is made. With `--profile` it was refused already, and ends with 8 now and not 6.
+- **On Postgres, work of over a minute keeps its lock until it is done (1290).** The database let go of the lock after 60 seconds, while a publish, an import, an undo or an upgrade's step went on. Another server could then write at the same time. A publish could go over another's with no conflict said, or be made twice, and an editor's save could be told as saved and then replaced by an import. The first was told that it had failed, though its content went in.
+  - A publish that waits for another of the same page is refused with the conflict, however long the other took.
+  - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.
+  - A lock held for ten minutes is in the log once, with what holds it.
+- **An import that was cut short is cleared by importing the same package again (1295).** An import killed once its content was in, with the folder that held its files gone, as in a container of its own, was named by `crombolo health` for good, even after the same package had been imported again. That import now clears it and says so, and so does one that replaces the whole site. An older import is never finished over it. An import run in a container of its own should still keep `.crombolo/transfer` until it has ended.
+
+  **Affected:** sites on Postgres, from 0.100.0. SQLite isn't. No migration and no new command. `docs/architecture.md`, "Bounded holds and waits".
+
+  *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
+
+- **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.
+  **Affected:** only a site set up so, on every release up to 0.117.1. One with `CROMBOLO_DB=postgres` in its environment, as the documents have it, was right throughout.
+
+  *Upgrading:* on such a site, delete the `crombolo.sqlite` that was made in its folder, once you have made sure that the site is on Postgres. Then run `crombolo upgrade` and look at what it applies.
+- **`crombolo workspace publish` ends once it has published an extension's setting, on Postgres too (1287).** It published, and then went on for five minutes, or for as long as it was left where the extension has routes of its own, so a script waited. Since 0.112.0, on Postgres only. No setting was lost by stopping it.
+- **On SQLite, one person's work is not undone with another's (1263).** While one person tried a publish out, or had one refused, what somebody else did in the same moment was done inside it, and undone with it. A workspace they had opened or a page's old address was gone, though the site had said it was done.
+  - What is asked while a publish, an undo or an import writes now waits until that has ended, and is then done. Behind a very long one a save can wait as long as that takes; it isn't refused for it.
+  - A workspace lost as it was opened left its files, and the next to be opened could answer a server error. They are cleared as a workspace opens, and `crombolo content check` and `crombolo upgrade check` name what is left.
+
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* nothing to do. What was lost so isn't brought back. A proxy in front of the site may give up on a save that waits: it is still done, so look before saving again.
+- **A site that can't open its own keys and secrets says so (1267).** What a site keeps secret is sealed with its `CROMBOLO_SECRET_KEY`. After that key was changed, or a command was run on the site with another site's key (1264), `site key` and `site export` said only "unable to authenticate data", and `status` and `health` said nothing.
+  - `status`, `health` and `upgrade check` name each thing that can't be opened, and what to do: the signing key, webhook headers, extensions' secret settings, the e-mail key, a sign-in provider's client secret, two-factor sign-ins and shop customers' sign-ins.
+  - **`crombolo site key --reseal`** seals the signing key again, given the secret it was sealed with. It is the same key, so the sites that trust it still do. **`crombolo site key --new`** makes another, and says which sites must be given it.
+  - `webhooks update --secret-header` replaces a header that can't be opened, where it was refused. A delivery no longer says that the secret key isn't set when it is.
+  - **An e-mail is no longer sent without its key.** Where the key kept in Settings couldn't be opened, a message to an address of your own went without it, and the command said that it was on its way. It isn't sent now, and the command or screen says why.
+  - `crombolo health` reads the e-mail set up in Settings, as the back office's health check does.
+
+  *Upgrading:* run `crombolo status`. `health` ends with 20 where something can't be opened, which a script may notice. No migration and no new setting.
 
 - **A long undo, delete or import isn't cut off before it is answered (1237).** The site closed the connection of some requests after 10 seconds without an answer: what undoing a change would do, a page or media item moved to the recycle bin, a rollback, *Empty recycle bin*, and `crombolo users revert` and `members revert` on a hosted site. The work went on, so **somebody could be told of a failure for something that was done**, and the undo of a very large change could not be offered in the back office. What publishing a workspace would do was let wait 30 seconds, which isn't always enough either. What somebody signed in asks for is now waited for up to an hour. Visitors' requests, and those of anyone not signed in, keep the 10 seconds.
   **Affected:** sites with changes of many thousands of items, on Postgres above all. No migration and no new command. `docs/operations.md`.
@@ -653,6 +748,10 @@ point at `docs/stories/`.
 Tried beside 0.117.0 and 0.116.0.
 
 Migrations: none.
+
+- **A page taken down with those below it, in a workspace, takes the pages the workspace has there (1271).** *Unpublish* with the pages below, and `crombolo content unpublish --descendants`, went by where Main has the pages. One the workspace had moved out was taken down too, one it had moved in stayed live, and one it had deleted refused it all. They go by the workspace now. No migration.
+
+  *Upgrading:* pages taken down before are as they were left. Look in a workspace still open where pages were moved and then taken down with those below them.
 
 - **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
   It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.

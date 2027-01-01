@@ -1523,6 +1523,7 @@ FOUND seed 604, 3 of 5 steps:
   - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
   conflict answered at a publish that was then refused isn't expected again while Main has what was chosen over (`1248`).
+- **A move into the page it is already in** is no move, in Main as in a workspace (story `627`): the item keeps its place in the order.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
@@ -1581,6 +1582,23 @@ those files. What the site is afterwards is the work done, or not begun.
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
 night for ten minutes on each database, after the sequences.
+
+## A connection waited for
+
+On SQLite a transaction has the one connection from its beginning to its end, and what anybody else asks waits (story 1263,
+`docs/architecture.md`, "One queue for SQLite"). Work that a transaction waits for, and that isn't of its own chain, then waits for the transaction: neither
+goes on. In a test this fails within two seconds of the transaction's last statement, and the test is told of three places: where what waited was
+asked, where the transaction began, and where it last ran a statement (`tests/support/stalled-waits.ts`).
+
+It is one of these:
+
+- **a test that holds a transaction open and awaits a request from outside it,** with `meanwhile` at a point inside a transaction. Nobody else can be
+  answered there on SQLite. Start the request and don't await it, do the write in the transaction's own chain, or ask it on Postgres alone;
+- **code that begins work in a transaction on another chain,** from a timer, an event or a promise made before it, and awaits it there. Hand it the
+  transaction, or run it after the commit (`doAfter`);
+- **a transaction that waits for something slow,** such as another service. Ask that before it begins.
+
+`CROMBOLO_TEST_LONG_SECONDS=60 bun run docker:test tests/beside-a-long-transaction.test.ts` holds a transaction for as long as a real one takes.
 
 ## When a test may read source
 
@@ -2018,6 +2036,7 @@ files, where the database plays no part.
 | `tests/back-office-nodes.test.ts` | a node that crashed, and is still listed until it ages out, is not live | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/back-office-nodes.test.ts` | crombolo status names them, and /health stays 200 | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/site-replace.test.ts` | goes through though a type is saved while it does, which waits for it (story 1069) | postgres | a replace has a connection of its own, and SQLite takes one write at a time: the save would keep the one process both run in from going on |
+| `tests/postgres-in-config-cli.test.ts` | the dialect said in the config alone | postgres | a site on SQLite says nothing in its config: that is the default (story 1289) |
 | `tests/cache-notify.test.ts` | SQLite (sqlite) | sqlite | SQLite has nothing to listen on: this proves appending notifies nobody, where Postgres's twin below proves it notifies |
 | `tests/cache-notify.test.ts` | two nodes over one database (postgres) | postgres | LISTEN/NOTIFY between two nodes is Postgres's; SQLite's nodes poll, which the row above covers |
 | `tests/concurrency.test.ts` | another node holding the lock times the wait out through Postgres itself | postgres | the wait is Postgres's `lock_timeout` on an advisory lock; SQLite's locks are in-process, proven by the rest of the file on both |
@@ -2026,6 +2045,16 @@ files, where the database plays no part.
 | `tests/concurrency.test.ts` | a read-only connection still reads in a transaction | sqlite | a read-only SQLite handle cannot take the write lock, so its transactions begin deferred; Postgres's read-only connections are proven by the held-locks tests |
 | `tests/content-checkpoint.test.ts` | it never waits for a writer, and never sees what a writer has not committed | sqlite | the reader is a SQLite snapshot of the file under WAL; Postgres's reads are MVCC, with nothing to wait for |
 | `tests/content-export-moved.test.ts` | says what it took away and what it left, in words and in -o json | sqlite | the command opens the site's own SQLite file. What it says is the same on both, and what goes and stays is tried on both |
+| `tests/locks-lost.test.ts` | work longer than the database waits for a silent one keeps its lock | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | lost before the commit, nothing is written, and it is said and logged | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | a server that stood still for longer than the database waits writes nothing | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | found lost while the work goes on, it begins nothing more | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | lost after the commit, what was written stands and is answered as done | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an import whose content is in takes the lock again, puts them in and is done | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an import that can’t have it again puts none, says its content is in, and keeps all a finish needs | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an undo of an import puts none back, says its content is, and is finished later | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | a published media file isn’t put over what another server put there | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | the first loses its lock: it is refused, and the second is published | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
 | `tests/held-locks.test.ts` | with the pool exhausted, a statement answers busy in bounded time and runs once one is free | postgres | only Postgres has a connection pool to exhaust; SQLite's one connection is the in-process queue the rest of the file proves on both |
 | `tests/held-locks.test.ts` | with the pool exhausted, the token route answers busy, and answers again once it is free | postgres | the same pool, through the server |
 | `tests/held-locks.test.ts` | a merge holds two connections, not one for each lock it takes | postgres | it counts Postgres's pooled connections; SQLite has one |
