@@ -19,7 +19,7 @@ Each publish on a person's word, on an approval or at its time also writes its w
 
 | It says | Asks for something to be done | Told in the back office elsewhere |
 | --- | --- | --- |
-| *Its packages aren’t installed yet. The site tries again every minute. Don’t restart the site until they are, or undo the change.* With why, where the install failed (`site-packages.ts`) | **Yes:** not to restart, or to undo | **No.** `crombolo status` says it. *Health Check* doesn't |
+| *Its packages aren’t installed yet. The site tries again every minute. Don’t restart the site until they are, or undo the change.* With why, where the install failed (`site-packages.ts`) | **Yes:** not to restart, or to undo | **In part.** *Health Check* names it as an error under *Work cut short*, with why the last try failed. Under *Installing code* it asked for a restart all the same, until `1328`. |
 | *Its code takes effect once the site restarts.* (`published-code.ts`) | **Yes:** a restart | After it: *Health Check* (Code from packages), and *Bundles*. Not before it |
 | *<Extension>'s settings are saved. It could not start: …* (`extension-settings-tried.ts`) | **Yes:** mend the settings | *Health Check* says which extension could not start. A release says it before its publish |
 | *It is published. Some of what follows isn’t finished yet. The site tries again every minute.* (`publish-journal.ts`) | No, unless it goes on | No |
@@ -31,7 +31,7 @@ Each publish on a person's word, on an approval or at its time also writes its w
 | *The folder "…" is now called "…", and was moved to "…".* (`1302`) | No | *To know*, before the publish |
 | *<File> is already gone from Main.* (`workspace-schema.ts`) | No | No |
 
-**The first two meet.** Where the packages couldn't be installed, *Health Check* and *Bundles* still say that the code runs once the site restarts, and nothing in the back office says not to restart it yet. `crombolo start` tries to install them again before it starts the site. `1328` mends this for 0.118.0.
+**The first two meet.** Where the packages couldn't be installed, *Health Check* and *Bundles* still say that the code runs once the site restarts, and only the error under *Work cut short* says not to restart it yet, once a try has failed. `crombolo start` tries to install them again before it starts the site. `1328` mends this for 0.118.0.
 
 Of several workspaces published together, each sentence says which one it is of.
 
@@ -43,7 +43,7 @@ After a publish the workspace is closed and its screen is left, so the sentences
 - **B. The same box, not kept.** Smaller, with no migration. It is gone once the page is left, and a publish at its time tells nobody.
 - **C. In the dialog,** which stays open with what was said and a *Close* button, only where there is something to say. Nothing is kept.
 
-Whichever it is: what asks for something to be done comes first, and is the only part drawn as a warning. What still holds belongs in *Health Check* as well, and goes from there by itself once it is done; `1328` puts packages that aren't installed there.
+Whichever it is: what asks for something to be done comes first, and is the only part drawn as a warning. What still holds belongs in *Health Check* as well, and goes from there by itself once it is done, as an install that failed does already.
 
 ## What to build
 
