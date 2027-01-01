@@ -21957,6 +21957,22 @@
         {
           "name": "counts",
           "type": "object"
+        },
+        {
+          "name": "findings",
+          "type": "array",
+          "description": "what its check found, each with its kind, code and message",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "problems",
+          "type": "array",
+          "description": "why the site can’t be taken as it is",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",

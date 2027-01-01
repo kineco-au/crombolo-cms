@@ -105,6 +105,7 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **Four answers say what you can use (1309).** A change made in one step, when edited, names the button: *Edit in workspace*. A package with templates or the site's own code names the permission it needs as the group's screen does, and who gives it. A refusal whose detail repeats its title is said once. `crombolo site deploy -o json` has `findings` and `problems`, so a deploy stopped at its check says why there too. Exit codes are as before. No migration.
 - **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
 - **A long publish, undo or staging says how it ended (1257).** A proxy in front of a site often closes a connection that is silent for a minute. The site went on, the back office said that it had failed, and the command couldn't say. Both now ask the site for a job and then how it went.
   - In the back office a line says that it goes on, after ten seconds, and the page may be left. Coming back to it shows how it stands.
@@ -184,7 +185,7 @@ point at `docs/stories/`.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
 - **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
-- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Entries already written stay as they are.
+- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Since 0.81.0, by the code, an item that two workspaces had each made under one id, as a change brought into both does, could be in the log by the name the other workspace gave it. It has its own now. Entries already written stay as they are.
   **Affected:** nothing to do. No migration and no new command.
 
 - **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
@@ -538,6 +539,7 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **A command that can't be loaded says why (1317).** Where a file of the command line, or of a plugin of it, couldn't be read or parsed, as after an install that was cut short, `crombolo` ended with *Attempted to assign to readonly property* and nothing else. It now names the file, and the line where there is one, and says what is wrong: *A command can’t be loaded.* and the error. The JSON error has the same words, and the exit code is 1 as before. No migration and no new command.
 - **A command on a site that was never started says so (1278).** `crombolo workspace list`, `changes`, `webhooks list` and the others that ask the site spoke of nodes and 188 pending migrations, and on SQLite left an empty database file behind. They say that the site hasn't been started yet and how to start it, and end with 5 and not 1. `crombolo components intercept` works on such a site on Postgres too. No migration.
 - **A site with its content locked refuses a change from its own command line (1277).** With `CROMBOLO_CONTENT=locked` the back office and the API refused to change content, and a command run in the site's folder didn't: `crombolo content new --publish` published a page. Such a command is refused now before it does anything, and says where the content is edited. So are changes to the dictionary, languages, workflows, hostnames and user groups, a version kept from cleanup, and a restore from the recycle bin.
   **Affected:** sites with `CROMBOLO_CONTENT=locked`, on every release that has it. No migration.
@@ -630,6 +632,7 @@ point at `docs/stories/`.
 - **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
   No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
 
+- **Undoing a restore gives the page its name back (1312).** A page restored beside another of its name is given a free one: *Members* becomes *Members (1)*. Undoing that restore put it back in the recycle bin as *Members (1)* and said nothing of it. It is *Members* again, and the undo says so, in the back office and by `crombolo revert`. A page renamed since keeps its name: the undo is refused and names it, as before. No migration and no new command.
 - **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
   In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
 
@@ -641,6 +644,9 @@ point at `docs/stories/`.
   The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
 
   *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
+
+- **A published blueprint is no longer announced as a page (1311).** Since 0.70.0, a blueprint published from a workspace sent webhooks `Crombolo.ContentSaved` or `Crombolo.ContentDelete` with its own key, and ran the site's own handlers for them, though no page has that key. It now raises nothing. An open back office also shows a blueprint's new name once it is published, where it kept the old one until reloaded.
+  *Upgrading:* a webhook or handler that was used to hear of blueprints no longer does.
 
 - **Media and Library items published from a workspace are announced as what they are (1171).** Webhooks and the site's own handlers heard a publish of media as `Crombolo.ContentSaved`, `Crombolo.ContentMoved` and so on, the events of a page, and nothing as media. A Library item was announced as a page too. Each now raises
   the event a direct change of it raises: `Crombolo.MediaSave`, `Crombolo.ElementPublish` and the others.

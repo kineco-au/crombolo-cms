@@ -3,6 +3,7 @@
  * anything is brought, and the workspace opened here with its empty copy there, linked, or
  * neither. docs/workspaces.md, "Started from another site's Main".
  */
+import { saidOnce } from '@crombolo/core'
 import { classify } from '../classify.ts'
 import { CliError } from '../errors.ts'
 import { type Chosen, exchange, LINKS, linkAt, siteArgs } from './linked-workspaces.ts'
@@ -100,7 +101,7 @@ export async function mayOpenFrom(
     )
   if (!asked.ok) {
     const why =
-      [answer.title, answer.detail].filter(Boolean).join(': ') ||
+      saidOnce(answer.title, answer.detail, ': ') ||
       answer.conflicts?.[0]?.says ||
       `it answered ${asked.status}`
     throw new CliError(

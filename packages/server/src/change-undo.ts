@@ -49,6 +49,7 @@ import {
   leavingDown,
   limitsBack,
   MediaAccessRepository,
+  type Named,
   NodeRepository,
   type NodeRow,
   type NodeSchemaState,
@@ -108,6 +109,7 @@ import {
   type UndoFolder,
 } from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
+import { namesBack } from './names-back.ts'
 import { problemsTold } from './openable.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
 import { shownPath } from './workspace-marks.ts'
@@ -157,6 +159,8 @@ interface UndoPage {
   wasInBin: boolean
   /** What it was in there, in the bin still (story 1023). */
   binnedIn?: string
+  /** The names it goes back there with, where the restore gave it others (story 1312). */
+  names?: Named[]
   /** The change left its text and what is served as they were (story 1023). */
   asItWas?: true
   /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
@@ -493,6 +497,29 @@ async function sayLimits(db: Db, change: string, pages: UndoPage[], left: Left[]
       left.push({ key, name: domain.name, why: HOST_WHY[cannot.get(domain) ?? 'free'] })
 }
 
+/** Marks the pages that go back to the bin under the name they had there, and says so. */
+async function markNames(
+  documents: DocumentRepository,
+  pages: readonly UndoPage[],
+  left: Left[],
+): Promise<void> {
+  for (const page of pages) {
+    const { key, kind, node, doc, row, wasInBin } = page
+    if (!wasInBin || kind !== 'document' || row.action !== 'update' || !doc || node?.trashed)
+      continue
+    if (row.beforeEventId === null || row.beforeEventId === row.eventId) continue
+    const before = await documents.atVersion(String(row.beforeEventId))
+    const names = before && namesBack(before.document.variants, doc.variants)
+    if (!names) continue
+    page.names = names
+    left.push({
+      key,
+      name: nameOfDocument({ key, variants: before.document.variants }),
+      why: 'nameBack',
+    })
+  }
+}
+
 /** Reads a recorded change as what undoing it does, for the person who would. */
 export async function readUndo(
   db: Db,
@@ -709,6 +736,7 @@ export async function readUndo(
   )
   for (const { key, name, made } of folders) if (made) left.push({ key, name, why: 'folder' })
   await sayLimits(db, change.id, pages, left)
+  await markNames(documents, pages, left)
   for (const { key, name, wasInBin, remake, wentWith } of pages)
     if (wasInBin && remake && !wentWith) left.push({ key, name, why: 'fromBin' })
   for (const { key, name, remake } of pages)
@@ -1127,6 +1155,7 @@ export const besideRevert = ({ pages }: ChangeUndo): NonNullable<RevertOptions['
     ),
   ),
   files: true,
+  toBin: new Set(pages.flatMap(({ key, wasInBin }) => (wasInBin ? [key] : []))),
 })
 
 /** What was changed again since, or stands where something goes back to. */
@@ -1768,6 +1797,7 @@ export async function undoInWorkspace(
     for (const page of going) {
       if (!page.node || (page.node.trashed && !page.forGood)) continue
       const repo = own.ofKind(page.kind)
+      if (page.names) await repo.rename(page.key, page.names, { publishName: false })
       if (page.kind === 'blueprint' || page.forGood)
         await repo.delete(page.key, { accessChecked: true })
       else await repo.moveToRecycleBin(page.key, { accessChecked: true })

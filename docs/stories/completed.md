@@ -373,6 +373,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
 | `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
 | `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
+| `1309` | Four answers say what a person can use (0.118.0) | should | S | done | 1119 |
+| `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | done | — |
+| `1317` | A command that can't be loaded says why (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -702,6 +705,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
 | `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
+| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -1024,6 +1028,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
 | `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
 | `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
+| `1311` | A blueprint that is published is not announced as a page (0.118.0) | must | S | done | — |
+| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | done | 1098, 1260 |
+| `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | done | — |
 
 ### Epic T — Types and templates
 
