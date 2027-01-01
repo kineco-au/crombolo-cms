@@ -16,6 +16,13 @@ import { join } from 'node:path'
 import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
+/** In each site's own settings too, as a shell alone may not name them for another's folder (story 1264). */
+const OWN = {
+  CROMBOLO_DB: 'sqlite',
+  CROMBOLO_SQLITE_FILE: 'site.sqlite',
+  CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+}
+
 let root: string
 const at = (name: string) => join(root, name)
 const cli = (site: string, ...args: string[]) => {
@@ -23,13 +30,11 @@ const cli = (site: string, ...args: string[]) => {
     cwd: at(site),
     env: {
       ...process.env,
-      CROMBOLO_DB: 'sqlite',
-      CROMBOLO_SQLITE_FILE: 'site.sqlite',
+      ...OWN,
       CROMBOLO_MEDIA_DIR: 'media',
       CROMBOLO_COMPONENTS_DIR: 'components',
       CROMBOLO_SCHEMA_DIR: 'schema',
       CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
-      CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
       CROMBOLO_LOG_TO_CONSOLE: 'false',
       CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
       CROMBOLO_SCHEMA_WRITABLE: 'true',
@@ -62,6 +67,9 @@ beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   root = mkdtempSync(join(process.cwd(), 'output', 'types-to-a-site-'))
   writeFiles(at('here'), {
+    '.env': Object.entries(OWN)
+      .map(([name, value]) => `${name}=${value}\n`)
+      .join(''),
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts':
       "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n",

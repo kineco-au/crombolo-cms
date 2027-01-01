@@ -1,3 +1,4 @@
+import { saidOnce } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { chooseSite, refuseNamed } from '../../profiles/choose.ts'
@@ -43,7 +44,11 @@ export default class RemoteJob extends BaseCommand {
       this.fail(
         'refused',
         // Story 240: a decline says why, where its decider did.
-        `${job.problem?.title ?? `The ${job.kind} ended ${job.state}.`}${job.problem?.detail ? `: ${job.problem.detail}` : ''}`,
+        saidOnce(
+          job.problem?.title ?? `The ${job.kind} ended ${job.state}.`,
+          job.problem?.detail,
+          ': ',
+        ),
         undefined,
         job.problem?.items,
       )

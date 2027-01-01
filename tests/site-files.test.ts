@@ -135,7 +135,11 @@ describe('a site written through the public package (story 508)', () => {
     expect((await main.put(`${V1}/document/${ARTICLE}`, { ...read, variants })).status).toBe(200)
     const article = await h.post(`${at}/${key}/publish`, {})
     expect(article.status).toBe(409)
-    expect(await article.text()).toContain('Article approval')
+    expect(await article.text()).toContain('A workflow covers this workspace')
+    // Nobody here can approve it, which is said by the workflow that covers it.
+    const sent = await h.post(`${at}/${key}/send`, { accept: [] })
+    expect(sent.status).toBe(409)
+    expect(await sent.text()).toContain('Article approval')
 
     const page = await h.server.fetch(new Request('http://example.test/'))
     const html = await page.text()

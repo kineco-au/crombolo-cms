@@ -109,3 +109,11 @@ export const invalidSkipTake = () =>
     detail: 'Skip must be a multiple of take - i.e. skip = 10, take = 5',
     status: 400,
   })
+
+/** A title and its detail in one line; a detail that begins with the title says it already. */
+export function saidOnce(title?: string | null, detail?: string | null, between = '. '): string {
+  const head = title?.replace(/\.$/, '') ?? ''
+  if (!title || !detail) return detail || title || ''
+  const repeats = detail.startsWith(head) && !/^\w/.test(detail.slice(head.length))
+  return repeats ? detail : `${head}${between}${detail}`
+}

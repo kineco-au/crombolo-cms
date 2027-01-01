@@ -15,6 +15,7 @@ import { deleteKeyValue } from '../migrations.ts'
 import { type MovedFromMain, movedFromMainOf } from '../moved-from-main.ts'
 import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
+import { assertOpen, namesNoLonger, namesWorkspace } from '../workspace-open.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
 import { ChangeSourceRepository, IMPORT_SOURCE } from './change-sources.ts'
 import { type ChangeApproval, ChangeRepository } from './changes.ts'
@@ -409,6 +410,13 @@ export class WorkspaceRepository {
       .where('key', '=', normaliseUuid(key))
       .execute()
     return (await this.#withMembers(rows))[0]
+  }
+
+  /** One that a request names: what it then writes to workspaces is written while this is open (story 1330). */
+  async asked(key: string): Promise<Workspace | undefined> {
+    const found = await this.byKey(key)
+    if (found) namesWorkspace(found.id)
+    return found
   }
 
   /** Those a person owns or is a member of, themselves or by one of `groupKeys`, newest first. */
@@ -819,6 +827,8 @@ export class WorkspaceRepository {
   async #discard(id: number, by: string | null | undefined, quiet: boolean): Promise<void> {
     await this.#db.locks.withLock(Locks.ContentTree, () =>
       this.#db.transaction(async (tx) => {
+        await assertOpen(tx, [id], 'update')
+        namesNoLonger(id)
         const gone = await new WorkspaceRepository(tx).byId(id)
         if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
@@ -1192,6 +1202,53 @@ export class WorkspaceRepository {
     return rows.map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.key)) }))
   }
 
+  /**
+   * Whether an open workspace has edited or moved an item of Main's, or one below it (story 1329): what
+   * is lost there as it is deleted for good. One it deletes, and hasn't edited, isn't.
+   */
+  async worksOn({ id, path }: Pick<NodeRow, 'id' | 'path'>): Promise<boolean> {
+    const open = () => this.#db.q.selectFrom('workspace').select('id').where('state', '=', 'open')
+    const found = await this.#db.q
+      .selectFrom('node as n')
+      .select('n.id')
+      .where((eb) => eb.or([eb('n.id', '=', id), eb('n.path', 'like', `${path},%`)]))
+      .where('n.workspace_id', 'is', null)
+      .where((eb) =>
+        eb.or([
+          eb.exists(
+            eb
+              .selectFrom('workspace_document as e')
+              .select('e.node_id')
+              .whereRef('e.node_id', '=', 'n.id')
+              .where('e.workspace_id', 'in', open()),
+          ),
+          eb.exists(
+            eb
+              .selectFrom('workspace_pending as m')
+              .select('m.id')
+              .whereRef('m.node_id', '=', 'n.id')
+              .where('m.kind', '=', 'move')
+              .where('m.workspace_id', 'in', open())
+              .where((each) =>
+                each.not(
+                  each.exists(
+                    each
+                      .selectFrom('workspace_pending as d')
+                      .select('d.id')
+                      .whereRef('d.workspace_id', '=', 'm.workspace_id')
+                      .whereRef('d.node_id', '=', 'm.node_id')
+                      .where('d.kind', 'in', ['trash', 'delete']),
+                  ),
+                ),
+              ),
+          ),
+        ]),
+      )
+      .limit(1)
+      .executeTakeFirst()
+    return found !== undefined
+  }
+
   /** Story 1151: a Library folder of Main's bin to come out of it, into another or to the top level. */
   async restoresFolder(
     id: number,
@@ -1386,6 +1443,7 @@ export class WorkspaceRepository {
    * when. Called inside the merge's transaction, holding the tree's lock.
    */
   async closeMerged(id: number, by: string): Promise<void> {
+    namesNoLonger(id)
     const timed = await this.#db.q
       .selectFrom('workspace')
       .select(['go_live_state', 'release_id'])

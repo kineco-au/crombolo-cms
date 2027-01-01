@@ -242,7 +242,7 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
 
 describe(`a Library item, no language named (${dialectUnderTest})`, () => {
   test('is held to the same', async () => {
-    const { library, motto, itemInput, state } = await site()
+    const { db, config, library, motto, itemInput, state, workspace } = await site()
     const actor = codeActor(german())
     const { key } = motto
     const before = await state(key, 'element')
@@ -273,23 +273,33 @@ describe(`a Library item, no language named (${dialectUnderTest})`, () => {
       if (!Bun.deepEquals(await state(key, 'element'), before)) failed.push(`${what}: changed`)
     }
     expect(failed).toEqual([])
-    expect(
-      refusedFor(await library.unpublish(codeActor(english()), key, [EN]), 'the first language'),
-    ).toBeTruthy()
+
+    const spring = await workspace('Spring')
+    const there = await siteElementOperations(db, config, { workspace: spring })
+    const now = () => state(key, 'element', spring.id)
+    const held = await now()
+    const refused: Record<string, () => Promise<Answer>> = {
+      'save theirs': () => there.save(actor, key, theirs),
+      'make theirs': async () => there.create(actor, await itemInput({ en: 'x', de: 'y' })),
+      'unpublish theirs': () => there.unpublish(actor, key, [EN]),
+      'the first language': () => there.unpublish(codeActor(english()), key, [EN]),
+    }
+    for (const [what, act] of Object.entries(refused)) {
+      expect(refusedFor(await act(), what)).not.toBe(MAIN_MERGE_ONLY_WORDS)
+      expect(await now(), what).toEqual(held)
+    }
 
     const mine = await itemInput({ en: 'English draft', de: 'Neu' }, { key })
-    made(await library.save(actor, key, mine))
     const alone = {
       ...mine,
       values: mine.values.filter((v) => v.culture !== EN),
       variants: mine.variants.filter((v) => v.culture !== EN),
     }
-    made(await library.saveAndPublish(actor, key, alone, [DE]))
-    const now = await state(key, 'element')
-    expect(now.draft).toEqual({ ...before.draft, [`words@${DE}`]: 'Neu' })
-    expect(now.live).toMatchObject({ [`words@${EN}`]: 'Hello', [`words@${DE}`]: 'Neu' })
-    made(await library.unpublish(actor, key, [DE]))
-    made(await library.publish(actor, key, [DE]))
+    made(await there.save(actor, key, alone))
+    expect((await now()).draft).toEqual({ ...held.draft, [`words@${DE}`]: 'Neu' })
+    made(await there.unpublish(actor, key, [DE]))
+    made(await there.bringBack(actor, key, [DE]))
+    expect(await state(key, 'element')).toEqual(before)
   })
 
   test('nor is it taken down or brought back in a workspace', async () => {
@@ -390,9 +400,12 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
   })
 
   test('changes nothing shared by calling it a language’s', async () => {
-    const { pages, library, key, input, state, motto, itemInput } = await site()
+    const { db, config, pages, key, input, state, motto, itemInput, workspace } = await site()
+    const spring = await workspace('Spring')
+    const library = await siteElementOperations(db, config, { workspace: spring })
+    const held = async () => [await state(key), await state(motto.key, 'element', spring.id)]
     const actor = codeActor(translator())
-    const before = [await state(key), await state(motto.key, 'element')]
+    const before = await held()
     const whole = { ...input({ en: 'English draft', de: 'Hallo' }), key }
     const labelled = (alias: string, value: unknown) => ({
       alias,
@@ -437,8 +450,7 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
     for (const [what, act] of Object.entries(tried)) {
       const result = await act()
       if (result.ok) failed.push(`${what}: done`)
-      const now = [await state(key), await state(motto.key, 'element')]
-      if (!Bun.deepEquals(now, before)) failed.push(`${what}: changed`)
+      if (!Bun.deepEquals(await held(), before)) failed.push(`${what}: changed`)
     }
     // Someone who may write what is shared still may not write another language through none.
     const none = { alias: 'title', culture: null, segment: null, value: 'x' }
@@ -451,6 +463,6 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
     )
     if (through.ok) failed.push('another language through none: done')
     expect(failed).toEqual([])
-    expect([await state(key), await state(motto.key, 'element')]).toEqual(before)
+    expect(await held()).toEqual(before)
   })
 })

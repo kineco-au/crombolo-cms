@@ -67,6 +67,7 @@ describe('a row of the recycle bin', () => {
   test('is tagged by what stands in its way', () => {
     const tags = (more: object) => row(more).tags.map(({ says }: { says: string }) => says)
     expect(tags({ restoring: true })).toEqual(['Being restored'])
+    expect(tags({ edited: true })).toEqual(['Edited in a workspace'])
     expect(tags({ place: { names: [], gone: true } })).toEqual(['Its place is gone'])
     expect(tags({ typeGone: ['Article'] })).toEqual(['Its type is gone'])
   })
@@ -229,6 +230,8 @@ describe('what is asked', () => {
       rows: [{ name: 'Ropes', noun: 'Page' }],
       more: '',
     })
+    expect(deleteAsk(item()).note).toBeUndefined()
+    expect(deleteAsk(item({ edited: true })).note).toBe('Edited in a workspace')
     const title = 'Empty the recycle bin?'
     expect(emptyAsk('content', { total: 22, hidden: 0 })).toEqual({
       title,

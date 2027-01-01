@@ -4,10 +4,14 @@
  * server's own words in `message`.
  */
 import { answered, callerOf, notAllowedOr } from './api.js'
+import { changeJobs } from './change-jobs.js'
 import { inboxChanged } from './inbox-count.js'
 
 const ask = callerOf('approvals', { otherwise: notAllowedOr() })
 const call = (path, init) => answered(ask(`/${path}`, init))
+
+/** Where an approval's job is remembered, apart from its workspace's own. */
+const approvalOf = (key) => `approval:${key}`
 
 const post = (path, body = {}) => call(path, { method: 'POST', body })
 
@@ -30,6 +34,24 @@ export const losingInRequest = (key) => (item, skip, take) =>
 /** Story 666: a workspace's request approved or sent back, `{ workflow, note }`. */
 export const decideWorkspace = (key, verb, body) =>
   told(post(`workspace/${encodeURIComponent(key)}/${verb}`, body))
+/** Approved, waited for as a job where that publishes it (story 1262); `tell` as `changeJobs` has it. */
+export const approveWorkspace = (key, body, tell) =>
+  told(
+    answered(
+      changeJobs.wait({
+        kind: 'publish',
+        place: approvalOf(key),
+        send: (headers) =>
+          ask(`/workspace/${encodeURIComponent(key)}/approve`, { method: 'POST', body, headers }),
+        tell,
+      }),
+    ),
+  )
+/** One approved here before the screen was left, followed to its end; undefined for none. */
+export const approvalReturned = (key, tell) => {
+  const ending = changeJobs.returned(approvalOf(key), tell)
+  return ending && told(answered(ending))
+}
 export const listWorkflows = () => call('workflows')
 /** Story 693: the workspaces in progress under a workflow, for administrators. */
 export const workflowWorkspaces = (alias) =>

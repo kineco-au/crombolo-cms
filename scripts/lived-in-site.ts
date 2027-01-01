@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
 import { type Node, PASSWORD, type Ran, type Release } from './installed-release.ts'
+import { isLeftInBin } from './left-in-bin.ts'
 import { administrator, answered } from './packed-registry.ts'
 
 /** What Main holds: enough to tell whether an undo put it back. */
@@ -187,7 +188,7 @@ export async function held(release: Release): Promise<Held> {
     library: places(rows(await read('content', 'find', '--under', 'library:/', '--take', '100'))),
     bin: rows(await read('recycle-bin', 'list'))
       // Releases before 0.116.0 don't list the Library's.
-      .filter(({ kind }) => kind !== 'library')
+      .filter(({ kind, name }) => kind !== 'library' && !isLeftInBin(name))
       .map(
         ({ key, name, from }) =>
           `${name} from ${(from as { path?: string } | null)?.path ?? ''} ${key}`,

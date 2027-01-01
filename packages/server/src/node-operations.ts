@@ -9,6 +9,7 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   type ActorOrigin,
   actorUserKey,
+  blockersTold,
   type CoveredBy,
   coveredWords,
   createDocumentOperations,
@@ -21,6 +22,7 @@ import {
   type ElementOperations,
   type EventSink,
   findingsFor,
+  findingsTold,
   folderUsesTold,
   type ItemCheck,
   type LossCounts,
@@ -144,6 +146,7 @@ import {
   workspaceCoverage,
 } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
+import { mayOpenWithin } from './workspaces.ts'
 
 /** Story 669: a covering workflow's refusal, in words. */
 const coveredWordsOf = (by: CoveredBy | undefined) => (by ? coveredWords(by) : undefined)
@@ -201,8 +204,11 @@ const warned = (outcome: PublishMade, more: readonly string[]): PublishMade =>
   more.length > 0 ? { ...outcome, warnings: [...(outcome.warnings ?? []), ...more] } : outcome
 
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
+/** Whether somebody is given the values of all a workspace holds, whatever they may open. */
+export type SeesAll = (who: Principal, workspace: Workspace) => Promise<boolean>
+
 export interface WorkspaceMerging {
-  preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
+  preview(workspace: Workspace, principal?: Principal, seesAll?: SeesAll): Promise<MergePlan>
   /** Story 842: what publishing it asks to be accepted. */
   losses?(workspace: Workspace): Promise<WeighedLoss[]>
   /** Story 842: the pages of one of those, by its id; undefined for one that names none. */
@@ -241,6 +247,7 @@ export interface WorkspaceMerging {
       origin?: Partial<ActorOrigin>
       /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
       told?: Principal | null
+      seesAll?: SeesAll
       /** Story 1220: what follows it at once, before its packages are installed, which can take minutes. */
       made?: (outcome: PublishMade) => Promise<void>
     },
@@ -406,8 +413,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         merging,
       )
     },
-    afterCommit(event, actor) {
-      watchedEvents.afterCommit?.(event, actor)
+    afterCommit(event, actor, kind) {
+      watchedEvents.afterCommit?.(event, actor, kind)
       if (event.type === 'binEmptied' || event.type === 'deleted') sweepTypes()
     },
   }
@@ -819,11 +826,41 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     snapshot: async (id) => workspaceSchema?.snapshot(id),
     ...(options.translationService ? { service: options.translationService } : {}),
   })
+  /** Whether each of these is open to somebody where its workspace has it. */
+  const opensTo = async (
+    told: Principal | null,
+    list: readonly Workspace[],
+    held: readonly { keys: readonly string[]; workspace: number }[],
+    seesAll?: SeesAll,
+  ): Promise<(key: string, workspace: number) => boolean> => {
+    if (held.length === 0) return () => false
+    const whole = new Set<number>()
+    if (told) for (const one of list) if (await seesAll?.(told, one)) whole.add(one.id)
+    const opens = await mayOpenWithin(db, told, held)
+    return (key, workspace) => whole.has(workspace) || opens(key, workspace)
+  }
+  const openFindings = async (
+    plan: MergePlan,
+    workspace: Workspace,
+    principal: Principal | undefined,
+    seesAll: SeesAll | undefined,
+  ): Promise<MergeFinding[]> => {
+    const held = plan.findings.flatMap(({ tells }) =>
+      tells ? [{ keys: tells.keys, workspace: workspace.id }] : [],
+    )
+    const opens = await opensTo(principal ?? null, [workspace], held, seesAll)
+    return findingsTold(plan.findings, (key) => opens(key, workspace.id))
+  }
   /** Story 816: a plan's findings name the pages this person may open, and no others. */
-  const saidTo = async (plan: MergePlan, principal?: Principal): Promise<MergePlan> => ({
+  const saidTo = async (
+    plan: MergePlan,
+    workspace: Workspace,
+    principal?: Principal,
+    seesAll?: SeesAll,
+  ): Promise<MergePlan> => ({
     ...plan,
     findings: await findingsFor(
-      await folderUsesTold(plan.findings, async (ids) =>
+      await folderUsesTold(await openFindings(plan, workspace, principal, seesAll), async (ids) =>
         principal ? readableIds(db, principal, ids) : new Set(),
       ),
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
@@ -882,9 +919,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         )
       ).flat()
     },
-    async preview(workspace, principal) {
+    async preview(workspace, principal, seesAll) {
       const { plan, found } = await planned(workspace)
-      return saidTo({ ...plan, findings: [...plan.findings, ...found] }, principal)
+      return saidTo(
+        { ...plan, findings: [...plan.findings, ...found] },
+        workspace,
+        principal,
+        seesAll,
+      )
     },
     async losses(workspace) {
       const { plan, found } = await planned(workspace)
@@ -921,7 +963,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             blockers: [refused],
             plan: await saidTo(
               await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+              list[0] as Workspace,
               principal,
+              run.seesAll,
             ),
           }
       }
@@ -940,7 +984,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           blockers: [...new Set(waiting)],
           plan: await saidTo(
             await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            list[0] as Workspace,
             principal,
+            run.seesAll,
           ),
         }
       const findings = new Map<number, MergeFinding[]>()
@@ -967,7 +1013,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           blockers: kept,
           plan: await saidTo(
             await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            list[0] as Workspace,
             principal,
+            run.seesAll,
           ),
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
@@ -1010,6 +1058,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ...(files ? { files } : {}),
           ...(run.still ? { still: run.still } : {}),
           mayOpen: async (tx, ids) => (told ? readableIds(tx, told, ids) : new Set()),
+          mayOpenPage: (tx) => (told ? mayOpenPage(tx, userActor(told)) : async () => false),
           follow: after,
           binBack: async (tx, undo, runId) => {
             const files = undo.binned.flatMap(({ files }) => files)
@@ -1103,7 +1152,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       } finally {
         if (back.length > 0 && !outcome?.ok) await deleted.putAway(back)
       }
-      if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
+      if (!outcome.ok) {
+        const { telling = [], blockers, ...refused } = outcome
+        const told = run.told === undefined ? principal : run.told
+        return {
+          ...refused,
+          blockers: blockersTold(
+            blockers,
+            telling,
+            await opensTo(told, list, telling, run.seesAll),
+          ),
+          plan: await saidTo(outcome.plan, list[0] as Workspace, principal, run.seesAll),
+        }
+      }
       const { extensionSettings } = options
       if (outcome.rehearsed)
         return extensionSettings

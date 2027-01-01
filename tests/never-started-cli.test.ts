@@ -7,8 +7,8 @@ import { dialectUnderTest } from './support/db.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { TwoSites } from './support/two-sites.ts'
 
-const SAYS = "This site hasn't been started yet."
-const HOW = '`crombolo start`'
+const SAYS = 'This site has no database yet.'
+const HOW = 'Run `crombolo start` once to create it.'
 
 describe('a site that was never started', () => {
   let sites: TwoSites

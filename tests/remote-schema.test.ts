@@ -342,7 +342,7 @@ describe(`member types and workflows set by an administrator (${dialectUnderTest
     expect(await refused.json()).toMatchObject({
       code: 'not-writable',
       title:
-        'This site takes its workflows and member types from its own code. Change them there and release it.',
+        "Member types can't be changed here, as this site's code sets them. Change them in schema/member-types/ then restart the server.",
     })
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
   }, 30_000)
