@@ -28,6 +28,14 @@ It answers 200 each time. An item with nothing in it arrives whole, and so does 
 - **Media and Library folders** arrive whole at the commit before `fa3515dc5` (`1151`) and don't at it. That commit is in no release.
 - **A page with pages below it** arrives alone at both, and in 0.117.1. Binned and restored again there on the first site, with both changes taken, it is still alone. Exporting the branch from the first site and importing it on the second brings those below.
 
+**Three things beside it, on the command line in the site's own folder** (tried on this release's code, 2027-01-01; each was seen on 0.117.1):
+
+- **A page binned and restored was in no change.** Now each is: the workspace that bins it is a change once it is published, and `crombolo recycle-bin restore` makes one named *Restore* and the page's name.
+- **`crombolo site apply` of a package that holds pages only** still begins “Site package: replaces this site's code, config and dependencies” (`packages/cli/src/support/describe.ts`).
+- **`crombolo site import` of the same folder** still lists seven of the site's files to remove, and offers `--replace`.
+
+The last two are no part of this story.
+
 ## Where it is
 
 Read in the code, and the tests agree with it. All of it is where the change is made and packed, on the site it comes from.
