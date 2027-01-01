@@ -19,9 +19,7 @@ const NOT_A_PUBLISHED_CHANGE: Record<string, Record<string, string[]>> = {
     ],
     'backoffice-host/plugin/workspace-undo.js': ['Undo change', 'Undo … to …?'],
     'backoffice-host/plugin/workspaces.js': ['Crombolo Undo Change', 'Undo change'],
-    'content/src/deleted-after-a-move.ts': [
-      'To keep it, undo its deletion in the workspace.',
-    ],
+    'content/src/deleted-after-a-move.ts': ['To keep it, undo its deletion in the workspace.'],
     'cli/src/commands/content/bring-back.ts': [
       'A page taken down stays down when its workspace is published, even when it is changed there: this makes it go live with it. It undoes `content unpublish --workspace` too.',
     ],
