@@ -30,9 +30,9 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   ],
   'backoffice-host/plugin/workspaces.js': [1, 'leaves them out', 'where an item can be edited'],
   'cli/src/support/change-commands.ts': [
-    1,
+    3,
     'sees them',
-    '`changes publish` and the rest act on one',
+    '`changes publish`, `revert` by its name and the rest act on one',
   ],
   'cli/src/support/upgrade-layout.ts': [
     2,
@@ -47,7 +47,11 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   ],
   'data/src/rejection-notes.ts': [1, 'sees them', 'why one sent was rejected'],
   'data/src/repositories/binned-types.ts': [1, 'sees them', 'it may use what a type goes with'],
-  'data/src/repositories/change-sources.ts': [1, 'sees them', 'where one staged came from'],
+  'data/src/repositories/change-sources.ts': [
+    3,
+    'sees them',
+    'where one staged came from, and the change an undo undoes',
+  ],
   'data/src/repositories/content-types.ts': [1, 'sees them', 'it may use a type that goes'],
   'data/src/repositories/documents.ts': [1, 'sees them', 'it may change the item'],
   'data/src/repositories/kept-texts.ts': [1, 'sees them', 'its texts are kept'],
@@ -61,7 +65,11 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
   'data/src/repositories/shared-places.ts': [1, 'sees them', 'it may give two items one place'],
   'data/src/repositories/stored-damage.ts': [2, 'sees them', 'what is damaged in one'],
   'data/src/repositories/type-uses.ts': [2, 'sees them', 'it may use a type that goes'],
-  'data/src/repositories/workspace-files.ts': [2, 'sees them', 'the files it changes'],
+  'data/src/repositories/workspace-files.ts': [
+    3,
+    'sees them',
+    'the files it changes, and those of one that is gone',
+  ],
   'data/src/repositories/workspace-go-live.ts': [
     9,
     'sees them',
@@ -76,10 +84,11 @@ const READERS: Record<string, readonly [reads: number, Kind, why: string]> = {
     'it is given a time to unpublish, and is what takes the pages down',
   ],
   'data/src/repositories/workspaces.ts': [
-    20,
+    22,
     'leaves them out',
     'for a name; the rest reads either kind and says `changeOnly`',
   ],
+  'data/src/workspace-open.ts': [1, 'sees them', 'published, it takes nothing more either'],
   'server/src/approvals.ts': [1, 'sees them', 'it is sent for approval'],
   'server/src/change-transfer.ts': [
     4,
