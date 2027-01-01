@@ -784,24 +784,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
-- **A change of Main's definitions is finished when a server stops in the middle of it (1097).** Saving, moving or deleting a type, adding or deleting a language, the address setting and a type's search engine fields each write the database and files. A server killed between the two left one ahead of the other,
-  and the next start could take the change back or keep half of it. Now it is noted in the database until its files are in place, and any server of the site finishes it as it starts or within a minute.
-  - So is a workflow saved, deleted or turned off, a definition's own code, a type made another kind, an import in *Settings → Schema*, the types of an extension that was removed, and a component, template or stylesheet saved in the back office.
-  - A change the site refuses no longer touches the files at all. They were written and then put back.
-  - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
-  - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
-  - `crombolo types sync` and a start write those files before they read any. Where they can't be written, on a full or read-only disk, `types sync` refuses and names them, and a server starts all the same: it goes by the database, types can't be changed from it, and `/health` counts the files under `definitions: { waiting }`.
-  - On SQLite, a command or a second server that changes the definitions while a development server reads them has its change kept. So has one made while a type is saved in the back office, or during `crombolo upgrade`. A save that keeps meeting such changes is refused, and says to try again in a moment.
-  - An import of definitions, or an edit sent to a hosted site, is refused while an earlier change waits for its files, and on a server whose files are older than the site's definitions. The second was answered as saved.
-  - A language that couldn't be saved says why. It said only that the server had failed.
-  - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
+- **Changes to types, languages and templates are no longer lost if the server stops while saving (1097).** The site finishes them when it next starts, or within a minute if another server is running.
 
-  **What was wrong:** in 0.117.1, on SQLite, a language deleted from the command line at the moment a development server read the site's files could come back, without being in `schema/languages.ts`. One that did isn't mended by the upgrade: delete it again in *Settings → Languages*.
-  Also, two changes of a site's definitions made at the same moment, one an import in *Settings → Schema* or an edit sent to a hosted site, could leave the first in its file and not in the site, though it was answered as saved. It is refused now, and goes in when sent again.
+  Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. `docs/operations.md`, “Work cut short”.
 
-  Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
-
-  *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
+  *Upgrading:* before going back to 0.117.x, see that `crombolo health` lists nothing under *Work cut short*: that release doesn’t finish what this one noted. A language that was deleted and came back in 0.117.1 isn’t mended: delete it again in *Settings → Languages*.
 
 - **The undo of an import reaches another copy of the site (1082).** An import, its undo and another import of the same file all had one key. A site that had taken the import said it held the other two already, and stayed as the import left it. Each has a key of its own now, and is taken with its files.
   - The undo of an import, and a second import, have keys of their own in `crombolo changes list` and the remote protocol, where they had the bundle's id. Reporting the bundle's id as served still covers every import of it.
