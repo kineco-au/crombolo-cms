@@ -653,8 +653,9 @@ for (const beside of [false, true])
           folder: existsSync(join(root, 'css/new')),
         }
       }
+      /** In the site's own folders: a server's copy of its views is left an hour for others (1339). */
       const prepared = (root: string) =>
-        filesUnder(root).filter((path) => /\.(new|gone)$/.test(path))
+        filesUnder(root).filter((path) => /\.(new|gone)$/.test(path) && !/^\.crombolo\//.test(path))
       const open = async (name: string, files: Record<string, string | null>) => {
         const { key } = (await (await s.h.post(WORKSPACES, { name })).json()) as { key: string }
         const id = (await new WorkspaceRepository(s.h.server.db).byKey(key))?.id as number
