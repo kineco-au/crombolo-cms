@@ -40,7 +40,7 @@ So the read has to start before the server's own change and be answered after it
 
 ## Acceptance criteria
 
-- [ ] A change made while the server is looking for others' doesn't hold back the next, on SQLite and Postgres.
-- [ ] A change that another server made is still taken up, its files too.
-- [ ] No command or operation is added, so nothing joins the pairs of `938`.
-- [ ] The release notes say it, under *Fixed*, with the releases it was in.
+- [x] A change made while the server is looking for others' doesn't hold back the next, on SQLite and Postgres.
+- [x] A change that another server made is still taken up, its files too.
+- [x] No command or operation is added, so nothing joins the pairs of `938`.
+- [x] The release notes say it, under *Fixed*, with the releases it was in.
