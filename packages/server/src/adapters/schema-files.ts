@@ -85,6 +85,7 @@ import {
   mayWrite,
 } from '../main-files.ts'
 import { settingsAt } from '../mains-version.ts'
+import { saidBeside } from '../said-beside.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { FilesHeldBackError, filesHeldBack, mayWriteDefinitions } from '../schema-follow.ts'
 import { publishSchema, type SchemaStore } from '../schema-store.ts'
@@ -315,6 +316,10 @@ function asItWas(tree: DefinitionTree, change: DefinitionChange): DefinitionChan
   const as = text && KINDS_SAID.find(([, said]) => said.test(text))?.[0]
   return as ? { ...change, as } : change
 }
+
+/** What is said where a file that can't be read is written over. */
+export const writtenAfresh = (file: string): string =>
+  `${file} couldn’t be read, so this workspace has it written again from what you saved. Comments in the file are not kept.`
 
 /** The definitions a workspace has, laid out as the site's are, for `use`. */
 async function workspaceTree<T>(
@@ -961,11 +966,12 @@ export function createWorkspaceSchemaFileWriter(
   /** A type's or data type's change, as the edits to the workspace's files. */
   const typedEdits = (tree: DefinitionTree, change: DefinitionChange): DefinitionFileEdit[] => {
     const { loaded } = tree
-    return (
-      definitionEdits(loaded, loaded.dirs, change) ?? [
-        newDefinitionFile(loaded, loaded.dirs, asItWas(tree, change)),
-      ]
-    )
+    const edits = definitionEdits(loaded, loaded.dirs, change)
+    if (edits) return edits
+    const unread = fileHere(tree, change.kind, change.previousAlias ?? change.model.alias)
+    const key = unread && tree.keyOf(unread)
+    if (key) saidBeside([writtenAfresh(key)])
+    return [newDefinitionFile(loaded, loaded.dirs, asItWas(tree, change))]
   }
   return {
     refuse: (aggregate) => shared.refuse(aggregate),

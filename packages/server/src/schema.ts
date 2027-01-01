@@ -4,7 +4,8 @@
  * node's caches coherent with the others. docs/schema-as-code.md.
  */
 
-import { existsSync, watch } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, watch } from 'node:fs'
+import { dirname } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
   acknowledgeHolding,
@@ -54,6 +55,7 @@ import {
   loadSchemaDirectory,
   loadValueMigrations,
   runCheck,
+  type SchemaProblem,
   type SyncOptions,
   type SyncReport,
   syncSchema,
@@ -65,7 +67,7 @@ import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
 import { filesHeldBack, startedHere } from './schema-follow.ts'
-import { useSchemaStore } from './schema-store.ts'
+import { materialiseSchema, useSchemaStore } from './schema-store.ts'
 
 export interface SchemaBoot {
   /** The state this node runs at: the files' version, the deploy's revision. */
@@ -264,6 +266,64 @@ const OLDER_THAN_SETTINGS = {
     "The workflow \"{name}\" was deleted in Settings and the site's files still have it. It doesn't apply. Take {file} out of the site's code: a deployment with a new version and the file brings the workflow back.",
 } as const
 
+/** The site's files taken in as it starts, or why it doesn't; `dryRun` changes nothing. */
+async function takenAtStart(
+  db: Db,
+  config: CromboloConfig,
+  node: { nodeId: string; revision: string },
+  { dryRun = false } = {},
+): Promise<SyncReport> {
+  if (!config.development) {
+    // A rolling deploy expands; anything needing data refuses and names the command.
+    const check = await checkSchemaDirectory(db, config, node)
+    // What the sync itself refuses is said by it, below: no data work settles that.
+    const work = check.outstanding.some((finding) => finding.code !== 'sync-refused')
+    if (check.sync.action === 'would-apply' && work) throw new UpgradeRequiredError(check)
+  }
+  const report = await syncSchemaDirectory(db, config, node, { redirects: true, dryRun })
+  if (report.action === 'refused') throw new SchemaBootError(report)
+  return report
+}
+
+/** What would stop the site's next start: the files that are broken, or why it takes none. */
+export interface NextStart {
+  /** Whether a start reads the files. */
+  reads: boolean
+  problems: SchemaProblem[]
+  /** Why, where no one file is to blame. */
+  reason?: string
+}
+
+/** Story 1285: whether the site would start on the definitions it has now, asked while it runs. */
+export async function nextStart(db: Db, config: CromboloConfig): Promise<NextStart> {
+  const owns = config.role === 'all' || config.role === 'api'
+  if (!config.syncSchemaAtBoot || !owns) return { reads: false, problems: [] }
+  const { schemaStore: store, schemaCacheDir } = config
+  if (store) mkdirSync(dirname(schemaCacheDir), { recursive: true })
+  // A start takes the store's files, copied here beside where it would, to find the same imports.
+  const copy = store && mkdtempSync(`${schemaCacheDir}-next-`)
+  try {
+    if (store && copy) await materialiseSchema(store, copy)
+    const from = copy ? { ...config, schemaDir: copy } : config
+    if (!existsSync(from.schemaDir)) return { reads: false, problems: [] }
+    await takenAtStart(
+      db,
+      from,
+      { nodeId: config.nodeId, revision: config.schemaRevision },
+      { dryRun: true },
+    )
+    return { reads: true, problems: [] }
+  } catch (error) {
+    if (error instanceof SchemaBootError && error.report.problems.length > 0)
+      return { reads: true, problems: error.report.problems }
+    if (error instanceof SchemaBootError || error instanceof UpgradeRequiredError)
+      return { reads: true, problems: [], reason: error.message }
+    throw error
+  } finally {
+    if (copy) rmSync(copy, { recursive: true, force: true })
+  }
+}
+
 /** `listed: false` for a command, which is no server of the site's (story 1111). */
 export async function bootSchema(
   db: Db,
@@ -307,15 +367,7 @@ export async function bootSchema(
   }
 
   const node = { nodeId, revision: config.schemaRevision }
-  if (!config.development) {
-    // A rolling deploy expands; anything needing data refuses and names the command.
-    const check = await checkSchemaDirectory(db, config, node)
-    // What the sync itself refuses is said by it, below: no data work settles that.
-    const work = check.outstanding.some((finding) => finding.code !== 'sync-refused')
-    if (check.sync.action === 'would-apply' && work) throw new UpgradeRequiredError(check)
-  }
-  const report = await syncSchemaDirectory(db, config, node, { redirects: true })
-  if (report.action === 'refused') throw new SchemaBootError(report)
+  const report = await takenAtStart(db, config, node)
   for (const ahead of report.workflowsAhead ?? [])
     logger('schema').warning(OLDER_THAN_SETTINGS[ahead.how], { ...ahead })
   await ensureSystemMemberTypes(db)
