@@ -496,6 +496,11 @@ point at `docs/stories/`.
   - A site that doesn't start for this is not mended by the upgrade. Take the missing group out of `owners` in the file the error names, in `schema/user-groups/`, and start it again.
   - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
 
+- **Where another site holds the members, what that site lacks is said by name (1282).** A site can keep its members at another site (`liveSite`), and a member type made on one isn't carried to the other. A type the other site lacked was offered for a new member, and then "The member type could not be found." A value for a field it lacked was refused with "Members are kept at …, which isn't answering.", though it was. Now such a type isn't offered, the Members section and a member's form say which types and fields aren't there yet, and a member that uses one is refused by name. The same is said by both APIs, `crombolo members new` and `members update`, and the site's own code.
+  **Affected:** sites that keep their members at another site, from 0.83.0 to 0.117.1. Where the site holding the members was on 0.83.0 to 0.97, a value for a field it lacked was dropped without a word. On a site that holds its own members, an API client that sent such a field got an error with no reason, and now gets a 400 that names it. No migration and no new command. `docs/configuration.md`.
+
+  *Upgrading:* upgrade the site that holds the members to have a missing type or field named before anything is sent. Until then its refusals name what it may lack.
+
 ### Hosting and upgrades
 
 - **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.

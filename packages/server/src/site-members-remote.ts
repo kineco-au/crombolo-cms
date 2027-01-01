@@ -18,7 +18,13 @@ import {
 import { ContentTypeRepository, DataTypeRepository, type Db } from '@crombolo/data'
 import { markPersonal, type SiteMember, type SiteMembers } from '@crombolo/render'
 import { MANAGED_MEMBER } from './managed-members.ts'
-import { type ActingFor, type MembersSource, MembersSourceError } from './members-remote.ts'
+import { memberTypesHere } from './member-types-held.ts'
+import {
+  type ActingFor,
+  type MembersSource,
+  MembersSourceError,
+  remoteMembers,
+} from './members-remote.ts'
 import { siteWriteScope } from './site-content.ts'
 import { type MembersCaller, type SiteMembersDeps, shapeProblem } from './site-members.ts'
 
@@ -44,7 +50,7 @@ export function createRemoteSiteMembers(
   deps: Pick<SiteMembersDeps, 'db' | 'groups'> & { db: Db; source: MembersSource },
 ) {
   const { db, source } = deps
-  const remote = source.members
+  const remote = remoteMembers(source.client, memberTypesHere(db))
   const types = new ContentTypeRepository(db, { kind: 'member' })
   const dataTypes = new DataTypeRepository(db)
   const selfService = deps.groups?.selfService ?? []

@@ -1161,6 +1161,9 @@ and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, r
 delete). Bodies and answers are the Management API's member and member group shapes; writes
 need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
 above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
+`member-types-held` beside it (story 1282) says that `GET members-held/member-types` answers
+`{ items: [{ key, properties }] }`: each member type here by its key, and the aliases of its
+fields, its compositions' included.
 `member-groups-followed` beside it (story 850) says that a group renamed here is renamed in
 this site's own rules too.
 
