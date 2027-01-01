@@ -104,7 +104,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
-| `1346` | A banner doesn’t hide the row with Save (0.118.0) | must | S | in progress | — |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
