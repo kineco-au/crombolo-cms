@@ -28,6 +28,11 @@ const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const NOISE = ['provideAt is not a function', 'Tree context is not set']
 
+const SHOTS = process.env.CROMBOLO_BROWSER_SHOTS
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` })
+}
+
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
 async function livePage(page: Page, name: string): Promise<string> {
@@ -217,6 +222,7 @@ test('one click makes a workspace, also pressed twice; the arrow has those there
   await expect(
     ana.locator('crombolo-edit-in-workspace').getByText('Existing workspace', { exact: true }),
   ).toBeVisible()
+  await shot(ana, 'menu')
   await ana.keyboard.press('Tab')
   await ana.keyboard.press('Tab')
   await ana.keyboard.press('Enter')
@@ -249,12 +255,14 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   await editInWorkspace(ana).click()
   await expect(workspaceSwitch(ana)).toContainText(name, { timeout: 30_000 })
 
+  await shot(ana, 'new')
   const pencil = workspaceControl(ana, 'Rename this workspace')
   const field = ana.getByRole('textbox', { name: 'Name of this workspace' })
   await pencil.focus()
   await ana.keyboard.press('Enter')
   await expect(field).toBeFocused()
   await expect(field).toHaveValue(name)
+  await shot(ana, 'rename')
   await ana.keyboard.press('Escape')
   await expect(field).toHaveCount(0)
   await expect(pencil).toBeFocused()
@@ -267,6 +275,7 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   await expect(refused).toContainText('choose another name.')
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(field).toHaveAccessibleDescription(/choose another name/)
+  await shot(ana, 'refused')
   await field.fill('')
   await workspaceControl(ana, 'Rename').click()
   await expect(refused).toContainText('needs a name')
