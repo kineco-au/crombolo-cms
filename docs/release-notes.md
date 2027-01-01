@@ -102,6 +102,8 @@ Migrations: none.
   Stop the command with Ctrl+C once it has said “published”: nothing is lost. In a script, give it a time limit.
 - **On a site with its content locked, a command run in the site’s own folder still changes content (1277).** With `CROMBOLO_CONTENT=locked` the back office is read only and a command given `--profile` is refused, but `crombolo content new … --publish`, `media folder new`, `dictionary set` and `languages add` run in the site’s folder do what they say, in Main. Seen on 0.117.1. Meant for 0.118.0, where each is refused as the back office refuses it.
   Change content where it is made and let it reach the locked site from there; on the locked site keep to the commands that read.
+- **Publishing a workspace that made, renamed or deleted a blueprint sends a page’s webhooks (1311).** `Crombolo.ContentSaved` goes out for a blueprint made or renamed and `Crombolo.ContentDelete` for one deleted, each with the blueprint’s key as `Id` and nothing to say it is a blueprint. Nobody is e-mailed, and a blueprint saved in Main sends nothing. Since 0.70.0. Meant for 0.118.0, where a blueprint sends none of them.
+  A program that takes these webhooks should look the `Id` up before acting on it: a blueprint’s key isn’t a page’s.
 
 ## v0.117.0 — 2026-12-31
 
