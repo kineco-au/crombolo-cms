@@ -381,3 +381,54 @@ test('a data type has Source, its file', async ({ page }) => {
     .poll(async () => (await editorText(page)).text)
     .toContain('export const quotePicker = dataType({')
 })
+
+test('a type made in a workspace is known to its own template there (story 1357)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const { headers } = await workInWorkspace(page)
+  const word = `recipe${Math.random()
+    .toString(36)
+    .replace(/[^a-z]/g, '')
+    .slice(0, 5)}`
+  const key = crypto.randomUUID()
+  const made = await page.request.post(`${API}/document-type`, {
+    headers,
+    data: {
+      id: key,
+      parent: null,
+      alias: word,
+      name: word,
+      description: null,
+      icon: 'icon-document',
+      allowedAsRoot: true,
+      variesByCulture: false,
+      variesBySegment: false,
+      isElement: false,
+      allowedInLibrary: false,
+      collection: null,
+      allowedTemplates: [],
+      defaultTemplate: null,
+      cleanup: {
+        preventCleanup: false,
+        keepAllVersionsNewerThanDays: null,
+        keepLatestVersionPerDayForDays: null,
+      },
+      allowedDocumentTypes: [],
+      compositions: [],
+      containers: [],
+      properties: [],
+    },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  await page.goto(typeAt(key, 'template'))
+  await page.getByRole('button', { name: 'New template' }).click()
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect.poll(async () => (await editorText(page)).text).toContain(`${word}.type.ts`)
+  // A mistake added shows that the file has been checked, and that it is the only one.
+  await typeInEditor(page, '\nconst wrong: number = "one"\n')
+  await expect
+    .poll(async () => (await underlined(page)).length, { timeout: 20_000 })
+    .toBeGreaterThan(0)
+  expect(await underlined(page)).toEqual(["Type 'string' is not assignable to type 'number'."])
+})
