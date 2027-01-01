@@ -1,8 +1,10 @@
 /** Which database a site keeps its content in, the same however its address is written (story 1264). */
 import { realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { CromboloConfig } from '@crombolo/server'
 import { setting } from '@crombolo/server/settings'
 import { CliError } from '../errors.ts'
+import { useSettingsOf } from './site-env.ts'
 
 const HERE = /^(localhost|127\.0\.0\.1|\[::1\]|)$/
 
@@ -25,6 +27,16 @@ export function databaseNamed(
   } catch {
     return `postgres ${address}`
   }
+}
+
+/** The one a site that is to start in an empty folder would have. */
+export function databaseToBe(dir: string): string {
+  useSettingsOf(dir)
+  const file = setting('CROMBOLO_SQLITE_FILE') ?? 'crombolo.sqlite'
+  return databaseNamed({
+    dialect: setting('CROMBOLO_DB') === 'postgres' ? 'postgres' : 'sqlite',
+    sqliteFile: resolve(dir, file),
+  })
 }
 
 /** Refuses two sites on this machine that are one, as what is sent would land where it is. */

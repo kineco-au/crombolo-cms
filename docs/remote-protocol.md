@@ -2306,10 +2306,10 @@ names it, administrators included, and no group has it until someone gives it.
   run in that folder, with the settings in that folder's `.env` and none of this
   folder's (story 1264). What the shell itself sets holds for both, but for what only
   one site can have: `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`,
-  `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Where the shell sets one of those
-  and that folder's `.env` doesn't say the same, the command is refused before either
-  site is read: unset it for that command, or run the command in that folder. A
-  hosted-only command refuses one.
+  `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Those are for the site
+  whose folder, or a folder inside it, the command is run in; another site uses its own
+  `.env`. Run in a folder that is in no site, as a deploy script may be, the command uses
+  them for the site it names. A hosted-only command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder
