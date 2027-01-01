@@ -1075,7 +1075,7 @@ export function workspaceElementEventSink({
         ...entry,
         entityType: subject.entityType,
         entityKey: subject.entityKey,
-        entityName: subject.entityName,
+        entityName: subject.entityName ?? (event.type === 'deleted' ? (event.name ?? null) : null),
         detail: entry.detail ? `${where}. ${entry.detail}` : where,
       })
     },

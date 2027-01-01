@@ -15,6 +15,7 @@ import {
 } from '@crombolo/data'
 import { callingExtensionName } from '../bundle-api.ts'
 import { logger } from '../logging.ts'
+import { currentWorkspace } from '../workspaces.ts'
 import type { ItemNames } from './audit-names.ts'
 
 const log = logger('Audit')
@@ -55,9 +56,11 @@ export function createAuditSink(db: Db, names?: ItemNames): AuditSink {
     async describe(entityType, key) {
       try {
         const entityName = await names?.(entityType, key)
-        return entityName === undefined
-          ? await audit.describe(entityType, key)
-          : { entityType, entityKey: key, entityName }
+        if (entityName !== undefined) return { entityType, entityKey: key, entityName }
+        const here = currentWorkspace()
+        return here
+          ? await audit.describeIn(here.id, entityType, key)
+          : await audit.describe(entityType, key)
       } catch (error) {
         log.warning('Could not name {entityType} {key} for the audit log: {error}', {
           entityType,
