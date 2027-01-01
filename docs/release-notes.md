@@ -126,8 +126,10 @@ Migrations: none.
 - **On Postgres with slow file storage, staging into a workspace that is already there can be refused (1314).** Where the files together take longer than the database lets a transaction wait, the staging ends with an error and the workspace’s content is left as it was. Files that are new in the package may stay in storage, used by nothing. Seen on 0.117.1 with a store that took five seconds a call. Meant for 0.118.0.
   Stage, pull or import into a new workspace, which goes through.
 - **Discarding a workspace that has been published answers as if it worked (1330).** `DELETE` of its key answers 204. What it published stays live and its recorded change stays, but the workspace and the comments kept with it are gone. Seen on 0.117.1. Meant for 0.118.0.
-- **A banner across the back office hides the buttons at the bottom (1346).** While it says that the site is short of memory or that editing is paused, the last row, with *Save* and *Save and publish*, is below the window. Seen on 0.117.1. Meant for 0.118.0.
+- **A banner across the back office hides the buttons at the bottom (1346).** While it says that the site is short of memory or that editing is paused, the last row, with *Save* and *Save and publish*, is below the window. Reach *Save* with Tab and press Enter. Seen on 0.117.1. Meant for 0.118.0.
   Reach *Save* with Tab and press Enter.
+- **`crombolo workspace publish` ends with an error that says nothing where the workspace conflicts with Main (1343).** It says `undefined is not an object` and ends with 1. Nothing is published. `crombolo workspace conflicts` names them: answer each, then publish again. Seen on 0.117.1. Meant for 0.118.0.
+
 - **`crombolo revert` says nothing of an id or a name that no change has (1343).** Without `--yes` it says that nothing was reverted and ends with 0. Seen on 0.117.1. Meant for 0.118.0.
 
 ## v0.117.0 — 2026-12-31
