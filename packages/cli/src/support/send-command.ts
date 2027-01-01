@@ -1,6 +1,7 @@
 /** Story 1148: what `workspace send` and `changes send` share: their flags, fields and work. */
 import { Flags } from '@oclif/core'
 import { acceptFlag } from './accept.ts'
+import { jobTimeoutFlag } from './change-jobs.ts'
 import { type LosingPages, lossLines, type ShownLoss, withPages } from './losses.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
@@ -19,6 +20,7 @@ import {
 export const sendFlags = {
   accept: acceptFlag,
   ...siteFlags,
+  ...jobTimeoutFlag,
   note: Flags.string({ summary: 'what you say to the approvers', helpValue: '<text>' }),
   at: Flags.string({
     summary: 'when it goes live once approved, as an ISO date and time',
