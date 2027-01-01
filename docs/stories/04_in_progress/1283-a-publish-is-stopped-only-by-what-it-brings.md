@@ -41,6 +41,10 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 
 **As first written,** the first criterion was "With a file already broken in Main, a workspace with a sound new route is published, and the answer names the broken file as a warning", and the fourth of the rest turned the test back to what it said of a save in Main. Both would have published half of a workspace (5 above).
 
+## What the tests showed first
+
+On `1119`'s code, SQLite: beside a route file broken in Main, a type and a sound route were both refused with "A component would break: components/routes/helpers.ts: "format" is not a route…", from the back office and from `crombolo workspace publish --dry-run`. So was a route beside a broken `components/shared/box.tsx`. Nothing said that the file was broken before, or that it could be put right in the workspace.
+
 ## What was built
 
 `brokenBefore` (`packages/server/src/broken-before.ts`) decides which problems are the publish's own, and `componentProblems` (`workspace-schema.ts`) asks it. Main's components are checked a second time only where the merged ones have a problem. `docs/workspaces.md` says the rule in full.
