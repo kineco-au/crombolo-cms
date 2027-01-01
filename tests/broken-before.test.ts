@@ -1,6 +1,10 @@
 /** Story 1283: which problems of a site's components are a publish's own, and which were there before it. */
 import { describe, expect, test } from 'bun:test'
-import { brokenBefore, brokenBeforeWords } from '../packages/server/src/broken-before.ts'
+import {
+  brokenBefore,
+  brokenBeforeWords,
+  heldBackWords,
+} from '../packages/server/src/broken-before.ts'
 
 const on = (file: string, ...messages: string[]) => messages.map((message) => ({ file, message }))
 const HELPERS = 'components/routes/helpers.ts'
@@ -82,14 +86,29 @@ describe('what a publish breaks, beside what was broken (story 1283)', () => {
       expect(said.stops.length + said.before.length).toBe(after.length)
     })
 
-  test('each is said once with its file, and what waits for those that hold the site’s components', () => {
+  test('each is said once with its file', () => {
     expect(brokenBeforeWords([])).toEqual([])
     expect(brokenBeforeWords(on(BOX, 'Syntax Error'))).toEqual([
       `${BOX} was broken before this was published: Syntax Error`,
     ])
-    expect(brokenBeforeWords(on(HELPERS, '"format" is not a route.'))).toEqual([
-      `${HELPERS} was broken before this was published: "format" is not a route.`,
-      'The live site keeps the components it has until that is put right.',
-    ])
   })
+
+  const WARES = 'components/middleware/helpers.ts'
+  for (const [name, file, code, middleware, held] of [
+    ['code beside a broken route', HELPERS, [BOX], true, true],
+    ['no code beside one', HELPERS, [], true, false],
+    ['code beside a broken component', BOX, [HELPERS], true, false],
+    ['code beside broken middleware', WARES, [BOX], true, true],
+    ['code beside middleware the site does not run', WARES, [BOX], false, false],
+  ] as const)
+    test(`${name} is ${held ? 'held back' : 'taken'}`, () => {
+      const said = heldBackWords(on(file, 'It is odd.'), [...code], middleware)
+      expect(said).toEqual(
+        held
+          ? [
+              `${file} is broken, and the live site takes no changes to its code until it is put right: It is odd. You can put it right in this workspace, then publish.`,
+            ]
+          : [],
+      )
+    })
 })

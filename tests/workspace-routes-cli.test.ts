@@ -110,20 +110,31 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     expect(existsSync(join(site(), 'components/routes/gift.ts'))).toBe(true)
   }, 240_000)
 
-  test('a file broken in Main before it stops no publish, which names it (story 1283)', () => {
+  test('beside a route broken in Main a type is published, and code only once that is mended (story 1283)', () => {
     const broken = join(site(), 'components/routes/helpers.ts')
     writeFileSync(broken, 'export const format = String\n')
     const named = 'components/routes/helpers.ts was broken before this was published'
+    const refused = 'components/routes/helpers.ts is broken'
     try {
-      ok('components', 'new', 'routes/autumn', '--workspace', 'Autumn', '--new')
-      const dry = ok('workspace', 'publish', 'Autumn', '--dry-run')
-      expect(dry).toContain(named)
-      const done = JSON.parse(ok('workspace', 'publish', 'Autumn', '--yes', '-o', 'json')) as {
+      ok('types', 'new', 'content-type', 'leaflet', '--workspace', 'Winter', '--new')
+      expect(ok('workspace', 'publish', 'Winter', '--dry-run')).toContain(named)
+      const done = JSON.parse(ok('workspace', 'publish', 'Winter', '--yes', '-o', 'json')) as {
         published: boolean
         warnings: string[]
       }
       expect(done.published).toBe(true)
       expect(done.warnings.join(' ')).toContain(named)
+
+      ok('components', 'new', 'routes/autumn', '--workspace', 'Autumn', '--new')
+      for (const how of ['--dry-run', '--yes']) {
+        const stopped = run('workspace', 'publish', 'Autumn', how)
+        expect(stopped.code).toBe(22)
+        expect(stopped.out).toContain(refused)
+        expect(stopped.out).toContain('You can put it right in this workspace, then publish.')
+      }
+      expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(false)
+      rmSync(broken)
+      ok('workspace', 'publish', 'Autumn', '--yes')
       expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(true)
     } finally {
       rmSync(broken, { force: true })
