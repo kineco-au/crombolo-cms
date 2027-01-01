@@ -1703,17 +1703,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const ordered = [...(parentKey ? [parentKey] : []), ...sorting.map((item) => item.key)]
       const binned = await binRefusal(actor, ordered)
       if (binned) return binned
-      if (sortOptions.dryRun) {
-        const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
-        const children = await nodes.byKeys(sorting.map((item) => item.key))
-        const fits =
-          parentId !== undefined &&
-          children.length === sorting.length &&
-          children.every((node) => isMedia(node) && node.parentId === parentId)
-        return fits
+      if (sortOptions.dryRun)
+        return (await repo.maySort(parentKey, sorting))
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
-      }
       let result: 'sorted' | 'notFound'
       try {
         result = await commit(

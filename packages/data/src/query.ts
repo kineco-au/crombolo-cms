@@ -28,6 +28,17 @@ import type { CoreTables } from './tables.gen.ts'
 export type { Expression, Insertable, Selectable, Updateable } from 'kysely'
 export { sql }
 
+/**
+ * Kysely's own lets one statement at a time through each builder on SQLite, and has the rest wait
+ * for it. Whose turn it is is the connection's to say (`connection-queue.ts`): one statement let
+ * through would wait there for a transaction whose next statement waited here (story 1263).
+ */
+export class QueuedSqliteAdapter extends SqliteAdapter {
+  override get supportsMultipleConnections(): boolean {
+    return true
+  }
+}
+
 export type Query<Tables = CoreTables> = Kysely<Tables>
 
 /**
@@ -99,7 +110,7 @@ class DbDriver implements Driver {
 function kyselyDialect(db: Db): KyselyDialect {
   const postgres = db.dialect.name === 'postgres'
   return {
-    createAdapter: () => (postgres ? new PostgresAdapter() : new SqliteAdapter()),
+    createAdapter: () => (postgres ? new PostgresAdapter() : new QueuedSqliteAdapter()),
     createDriver: () => new DbDriver(db),
     createQueryCompiler: () => (postgres ? new PlaceholderCompiler() : new SqliteQueryCompiler()),
     createIntrospector: (k: Kysely<unknown>): DatabaseIntrospector =>

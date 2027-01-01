@@ -16,6 +16,7 @@ import { classify } from '../packages/cli/src/classify.ts'
 import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { RemoteError } from '../packages/cli/src/remote/client.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { commandBesideLive, commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -118,6 +119,7 @@ export const contentPage = pageType({
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   writeFileSync(join(siteA(), 'crombolo.config.ts'), 'export default {}\n')
+  writeFileSync(join(siteA(), '.env'), ownSettings(env()))
   writeFileSync(
     join(siteA(), 'tsconfig.json'),
     JSON.stringify({

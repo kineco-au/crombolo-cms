@@ -85,7 +85,7 @@ async function localSource(): Promise<AuditSource> {
   const config = await siteConfig()
   let db: Awaited<ReturnType<typeof connect>>
   try {
-    db = await connect({ file: config.sqliteFile, readOnly: true })
+    db = await connect({ dialect: config.dialect, file: config.sqliteFile, readOnly: true })
   } catch (error) {
     throw new CliError('not_found', (error as Error).message, {
       hint: 'Run this in the site, or name another with --profile.',

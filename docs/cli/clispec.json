@@ -29710,6 +29710,14 @@
           }
         },
         {
+          "name": "filesLeft",
+          "type": "array",
+          "description": "the number of each workspace that is gone and left its files, which nothing uses (story 1263)",
+          "items": {
+            "type": "integer"
+          }
+        },
+        {
           "name": "recycleBin",
           "type": "object",
           "nullable": true,
