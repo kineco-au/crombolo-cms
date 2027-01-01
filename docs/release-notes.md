@@ -95,6 +95,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do, unless a group restores with *Move* alone: give it *Create* where it should.
 
+- **A workspace is approved by who the workflow names as it is sent (1306).** Where a workflow was added or changed in the same moment as a workspace was sent, the workspace went to the workflows as they were before: the group named before could approve it and the new one was never asked, and one whose sender skipped the only other workflow was published at once. What covers it is now worked out again.
+  **Affected:** sites with workflows, from 0.106.0 to 0.117.1 by the code. Low: a workflow had to be changed in the same moment as a send. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* nothing to do.
+
 ### Member types, workflows and languages
 
 - **A type that is broken in Main stops no other type being saved, and can be mended (1285).** An earlier release could leave a type with no file, or a form's type composed of a page type, and somebody may have broken a file on disk. No type could then be saved in any workspace, the broken one included. Now such a type stays as it was: every other type is saved and published, and the answer names the broken file as a warning. Saving the broken type itself writes its file afresh, and publishing that mends it. A save that breaks a type is refused as before. Somebody else's publish no longer takes away a type that has no file. A file that couldn't be read is written again without its comments, and the save says so.
@@ -113,6 +118,9 @@ point at `docs/stories/`.
   No migration. An older site can't be changed with `--profile`, and the command says so.
 
   *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
+- **A workspace sent for approval as somebody removes a workflow, or turns it off, doesn't wait under it (1306).** In the moment of a send, the workspace could be left waiting under a workflow that was gone or off; whoever sent it could withdraw it. It now goes to the workflows there are. Turning workflows off is refused, naming the workspace, where one was sent since you decided the others. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* a workspace that waits under a workflow you removed or turned off can be withdrawn by whoever sent it.
 
 ### Changes and workspaces
 
@@ -784,9 +792,18 @@ point at `docs/stories/`.
 
 - **A change of Main's definitions is finished when a server stops in the middle of it (1097).** Saving, moving or deleting a type, adding or deleting a language, the address setting and a type's search engine fields each write the database and files. A server killed between the two left one ahead of the other,
   and the next start could take the change back or keep half of it. Now it is noted in the database until its files are in place, and any server of the site finishes it as it starts or within a minute.
+  - So is a workflow saved, deleted or turned off, a definition's own code, a type made another kind, an import in *Settings → Schema*, the types of an extension that was removed, and a component, template or stylesheet saved in the back office.
+  - A change the site refuses no longer touches the files at all. They were written and then put back.
   - What follows a publish, such as the schema store, and telling the open workspaces of a conflict, is finished the same way.
   - `crombolo health` lists what isn't finished under *Work cut short*, with why the last try failed.
+  - `crombolo types sync` and a start write those files before they read any. Where they can't be written, on a full or read-only disk, `types sync` refuses and names them, and a server starts all the same: it goes by the database, types can't be changed from it, and `/health` counts the files under `definitions: { waiting }`.
+  - On SQLite, a command or a second server that changes the definitions while a development server reads them has its change kept. So has one made while a type is saved in the back office, or during `crombolo upgrade`. A save that keeps meeting such changes is refused, and says to try again in a moment.
+  - An import of definitions, or an edit sent to a hosted site, is refused while an earlier change waits for its files, and on a server whose files are older than the site's definitions. The second was answered as saved.
+  - A language that couldn't be saved says why. It said only that the server had failed.
   - Where the site keeps its schema in a store that refuses a file, the change is saved and the store is given it later. The change was refused before. A store that doesn't answer still refuses it.
+
+  **What was wrong:** in 0.117.1, on SQLite, a language deleted from the command line at the moment a development server read the site's files could come back, without being in `schema/languages.ts`. One that did isn't mended by the upgrade: delete it again in *Settings → Languages*.
+  Also, two changes of a site's definitions made at the same moment, one an import in *Settings → Schema* or an edit sent to a hosted site, could leave the first in its file and not in the site, though it was answered as saved. It is refused now, and goes in when sent again.
 
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
 

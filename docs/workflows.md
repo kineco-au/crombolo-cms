@@ -235,6 +235,9 @@ off at once.
   turned off.*), with its blockers. Then each is decided, the switch turns or the file is
   written, and the audit log says so (*Workflows turned off*, *Workflow turned off*, *… turned
   on*).
+- **One sent meanwhile** (story 1306) is asked for too: in the transaction that turns them off, with the
+  workflows held, anything that waits since is refused as an unnamed one is, and nothing is turned off. What
+  was decided stays decided. Removing the files withdraws it instead.
 - **On again,** kept workflows apply from then on; nothing decided is revived. A workspace sent
   back is listed again the next time its workflow is turned off.
 - **Routes:** `<backoffice>/crombolo/api/approvals/switch` and `…/switch/{workflow}` (GET: the
@@ -539,6 +542,10 @@ being sent on its own at its publish.
   `selfApproval` and `sendBack` as for a page. Sent back to an earlier stage, that part
   waits there and the workspace stays read only. Sent back to its editor by any workflow,
   all of it goes back: the other parts end, and the workspace opens again with the note.
+- **The workflows there are as it is sent** (story 1306). Its transaction reads them again, held so that
+  a change of them waits (`readWorkflowsHeld`); where one was added, changed or removed since it was worked
+  out who is asked, that is worked out again, and the answer says who is. After five times it is refused,
+  *The workflows are being changed. Try again in a moment.* One added later is not asked.
 - **Branching runs as for a page** (story 697, tested in `tests/workspace-requests.test.ts` on
   both databases): a stage with several arrows out starts them all; one with several in waits
   for each; a send-back to an earlier stage runs it and every stage after it again, discarding

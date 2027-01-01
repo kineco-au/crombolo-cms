@@ -17,7 +17,8 @@ import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { secondServer } from './support/second-server.ts'
-import { closeSites, type Site, site } from './support/waiting-workspaces.ts'
+import { meanwhile } from './support/stopped-at.ts'
+import { closeSites, type Site, site, workflow } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(180_000)
 
@@ -198,6 +199,36 @@ describe(`with --profile (${dialectUnderTest})`, () => {
     expect(await fieldsOf(s.admin.server, s.admin)).toEqual(['city', 'nickname'])
     await done(...remove, '--accept', 'customer.nickname:2')
     expect(await fieldsOf(s.admin.server, s.admin)).toEqual(['city'])
+  })
+
+  test('one sent while an earlier change waits for its files says so, and goes in after', async () => {
+    const HELD = 'components/workflows/held/heldReview.ts'
+    const inTheWay = join(s.root, 'components/workflows/held')
+    const text = workflow('heldReview', 'Held', 'note', 'legal').replace(
+      '../../components/',
+      '../../',
+    )
+    const send = (edits: Record<string, string | null>) =>
+      s.remote(s.admin, 'POST', 'definitions/edits', { edits })
+    await meanwhile(
+      'definitions:committed',
+      async () => writeFileSync(inTheWay, ''),
+      () => send({ [HELD]: text }),
+    )
+    const before = files()
+    const update = ['workflows', 'update', 'legalReview', '--name', 'Counsel']
+    const ran = await admin(...update)
+    expect(ran.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(ran.err).toContain(
+      'Nothing was changed: prod would not take it: a change saved earlier isn’t in the site’s files yet',
+    )
+    expect(ran.err).toContain(HELD)
+    expect(files()).toEqual(before)
+    rmSync(inTheWay)
+    await done(...update)
+    expect(files().legal).toContain('Counsel')
+    await done('workflows', 'update', 'legalReview', '--name', 'Legal')
+    await s.ok(await send({ [HELD]: null }))
   })
 
   test('nothing but a member type or a workflow is changed so', async () => {

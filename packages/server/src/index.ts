@@ -116,6 +116,7 @@ export {
   MainMovedOn,
   PASSED_OVER,
 } from './definition-tree.ts'
+export { definitionsNotReady, definitionsOvertaken } from './definitions-waiting.ts'
 export { deletedMedia } from './deleted-media.ts'
 export * from './diagnostics.ts'
 export * from './dictionary-file.ts'

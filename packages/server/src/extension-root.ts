@@ -4,7 +4,7 @@
  * sent to the recycle bin when it is removed; and the pages and types its package ships,
  * recorded so editing one says whose it is. docs/extensions.md, "Its root".
  */
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import {
   type BundlePackage,
@@ -54,9 +54,8 @@ import {
 } from '@crombolo/schema'
 import type { CarriedSections } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
-import { syncSchemaDirectory } from './schema.ts'
-import { publishSchema } from './schema-store.ts'
 import { siteRoutesNow } from './site-routes.ts'
+import { savedSynced, wasTaken } from './synced-save.ts'
 
 /** The root page's key: the same on every site that installs the extension. Pure. */
 export const extensionRootKey = (packageName: string): string =>
@@ -657,7 +656,7 @@ function schemaFileOf(
  * The types removed extensions left that no content is of any more, the bin included, and no page has blocks of,
  * taken out of the site's schema; a data type once its extension's other types have
  * gone and no type of the site's uses it. Run once the bin is emptied, a page is deleted from it, and at start. Answers
- * the aliases removed. A sync that refuses puts the files back, and they wait.
+ * the aliases removed. Where the sync refuses, nothing is changed and they wait.
  */
 export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promise<string[]> {
   const items = new ExtensionItemRepository(db)
@@ -686,32 +685,31 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
     if (!elsewhere && users.every((user) => leaving.has(user.contentType.key))) going.push(item)
   }
   if (going.length === 0) return []
-  const removed: { item: ExtensionItem; file: string | undefined; text: string | undefined }[] = []
-  for (const item of going) {
-    const file = schemaFileOf(config, item)
-    const text = file ? readFileSync(file, 'utf8') : undefined
-    if (file) rmSync(file, { force: true })
-    removed.push({ item, file, text })
+  const byExtension = new Map<string, ExtensionItem[]>()
+  for (const item of going)
+    byExtension.set(item.extensionId, [...(byExtension.get(item.extensionId) ?? []), item])
+  const forget = async (tx: Db) => {
+    const owned = new ExtensionItemRepository(tx)
+    for (const [id, list] of byExtension) await owned.forget(id, list)
   }
-  if (removed.some((entry) => entry.file)) {
-    const report = await syncSchemaDirectory(
+  if (going.some((item) => schemaFileOf(config, item))) {
+    const saved = await savedSynced(
       db,
       config,
-      { nodeId: config.nodeId, revision: config.schemaRevision },
-      { running: true },
+      { nodeId: config.nodeId },
+      {
+        edit(copy) {
+          for (const item of going) {
+            const file = schemaFileOf(copy, item)
+            if (file) rmSync(file, { force: true })
+          }
+        },
+        kept: forget,
+      },
     ).catch(() => undefined)
-    if (!report || report.action === 'refused' || report.action === 'skipped-older') {
-      for (const entry of removed)
-        if (entry.file && entry.text) writeFileSync(entry.file, entry.text)
-      return []
-    }
-    if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
-  }
-  const byExtension = new Map<string, ExtensionItem[]>()
-  for (const { item } of removed)
-    byExtension.set(item.extensionId, [...(byExtension.get(item.extensionId) ?? []), item])
-  for (const [id, list] of byExtension) await items.forget(id, list)
-  return removed.flatMap(({ item }) => (item.alias ? [item.alias] : []))
+    if (!saved || 'failure' in saved || !wasTaken(saved.report)) return []
+  } else await db.transaction(forget)
+  return going.flatMap((item) => (item.alias ? [item.alias] : []))
 }
 
 /** What an upgrade replaces that the site changed since the extension was installed. */

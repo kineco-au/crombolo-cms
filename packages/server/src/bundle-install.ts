@@ -1704,6 +1704,7 @@ async function installBundleContentAs(
                 // no schema is held to the version rules, or it would retire every type.
                 {
                   running: true,
+                  copied: true,
                   forceRetireTypes: Boolean(replace),
                   takeFiles: Boolean(replace) && carriesSchema,
                 },

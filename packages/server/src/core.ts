@@ -23,6 +23,7 @@ import {
   ObjectTypes,
   Outcome,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
+  reached,
 } from '@crombolo/core'
 import {
   addressesToRedirect,
@@ -680,6 +681,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     )
   }
+  await reached('start:work-finished')
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
       store: config.schemaStore.description,

@@ -18,6 +18,7 @@ import {
   seedIdentity,
 } from '@crombolo/data'
 import {
+  emptySyncReport,
   exportSchemaSet,
   generateTypes,
   hashSchemaSet,
@@ -32,7 +33,7 @@ import {
   typeKeyFor,
   writeKeysBack,
 } from '@crombolo/schema'
-import { describeSync } from '../packages/cli/src/support/describe.ts'
+import { describeSync, notApplied } from '../packages/cli/src/support/describe.ts'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
@@ -685,6 +686,16 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
       ['title', KEYS.title],
       ['intro', KEYS.summary],
     ])
+  })
+
+  test('a refusal is said once, with one full stop (story 1097)', () => {
+    const says = (reason: string) => notApplied(emptySyncReport('refused', { reason }))
+    expect(says('the files were being changed')).toBe(
+      'The schema was not applied: the files were being changed.',
+    )
+    expect(says('it isn’t in the files yet. Try again in a minute.')).toBe(
+      'The schema was not applied: it isn’t in the files yet. Try again in a minute.',
+    )
   })
 
   test('a renamed field and a new one with its old alias are one of each (story 977)', async () => {

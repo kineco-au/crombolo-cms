@@ -1574,17 +1574,24 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
 - `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, and what follows a publish.
   And to a publish's files, its undo's and a release's (story 1098), and to a publish of a type's search fields (story 1119). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
+- `tests/definitions-waiting.test.ts` reads the site's files between such a stop and its end: by a sync, a command and a start (story 1097). It also has another process change them while a sync, a save or an upgrade is at work.
+- `tests/definitions-edit-whole.test.ts` has an edit of member types and workflows refused or stopped inside its save, and compares every definition file and the rows before and after. It also has it wait for whoever holds the pages and wants the members (story 1097).
+- `tests/sent-as-workflows-change.test.ts` changes the workflows once it is worked out who a workspace sent for approval asks, at `send:worked-out`, and `tests/workflows-off-as-sent.test.ts` sends one before workflows are turned off, at `workflows:decided` (story 1306).
+- `tests/definitions-stopped-halfway.test.ts` does it to everything else that saves files of Main (story 1097): a workflow, a member type's own code, an import in Settings, an extension's types swept, and a site given its files.
 - `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
 - `tests/commands-partly-restored.test.ts` (story 1230) kills a restore at each step, and holds that no command but the five that help reads or changes the site: every row and file is compared.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
-
 - `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
   to a publish, an undo and a staging that are waited for as jobs (story 1257).
 - A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
   "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
   gives its site a `sqliteFile`, as `change-jobs-look` does.
+
+**A job of a server that died** rightly stays *running* for about three minutes: a running job says it is alive every 30 seconds, one silent for two minutes is taken up again,
+and a server looks for those at most once a minute. So a test calls `silent()` before `started`, which makes the killed server's jobs that old, then `jobsLeft(h)`, which runs what is due until nothing is left.
+One look isn't enough: the server that was started may have just looked itself, and be doing the job.
 
 **With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
 (`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
@@ -1906,6 +1913,8 @@ harness's own calls, which is held to server errors but not to refusals.
 | File | Test | Why |
 | --- | --- | --- |
 | `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
+| `tests/definitions-edit-whole.test.ts` | that throws once a type is written changes nothing, and goes in when sent again | the save fails part-way on purpose, to see nothing left of it |
+| `tests/definitions-edit-whole.test.ts` | whose files can’t be kept, its rows all written, changes nothing and says why | the store refuses the files on purpose, to see nothing left of the edit |
 | `tests/restore-is-a-change.test.ts` | stopped halfway, nothing is left of it, and it can be restored after: … | the publish is stopped on purpose, to see nothing left of the change |
 | `tests/version-once-committed.test.ts` | nobody else is told of it before the commit, nor after a publish that fails | the publish is stopped on purpose, to see what the server says of its types afterwards |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
@@ -1984,6 +1993,8 @@ files, where the database plays no part.
 | `tests/back-office-nodes.test.ts` | a node replaced by another within the limit warns nobody | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/back-office-nodes.test.ts` | a node that crashed, and is still listed until it ages out, is not live | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/back-office-nodes.test.ts` | crombolo status names them, and /health stays 200 | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
+| `tests/definitions-waiting.test.ts` | so it is with a server that watches its files, and another beside it | sqlite | two processes at once hold off one another by `Schema` on Postgres; on SQLite it holds nothing between them, which is what is tried |
+| `tests/definitions-waiting.test.ts` | a save made while another process changes the files keeps both | sqlite | as the row above: on Postgres the other process waits for the save |
 | `tests/site-replace.test.ts` | goes through though a type is saved while it does, which waits for it (story 1069) | postgres | a replace has a connection of its own, and SQLite takes one write at a time: the save would keep the one process both run in from going on |
 | `tests/postgres-in-config-cli.test.ts` | the dialect said in the config alone | postgres | a site on SQLite says nothing in its config: that is the default (story 1289) |
 | `tests/workspace-while-published.test.ts` | two people write to one workspace side by side, and a publish waits for both | postgres | one transaction is held open beside another’s, which SQLite’s one queue never allows: there each waits for the one before it (story 1330) |

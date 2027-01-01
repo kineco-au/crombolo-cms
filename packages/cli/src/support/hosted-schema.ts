@@ -354,7 +354,9 @@ export function refusal(error: unknown, lead: string, options: { hint?: string }
   const lost = error instanceof RemoteError ? error.problem.lost : undefined
   if (lost?.length) return answersRefused(lost, options.hint)
   const withContent = error instanceof RemoteError && error.problem.code === 'removed-with-content'
-  return new CliError(failure.kind, `${lead}: ${failure.message}`, {
+  // The lead has said so.
+  const why = failure.message.replace(/^Nothing was (applied|changed): /, '')
+  return new CliError(failure.kind, `${lead}: ${why}`, {
     hint:
       options.hint ??
       (withContent ? '--retire retires the type and keeps its items.' : failure.hint),
