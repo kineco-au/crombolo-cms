@@ -567,8 +567,9 @@ export class UmbWorkspaceSplitViewVariantSelectorElement<
 								<!-- In "extra", where the text can shrink on a narrow side; the span keeps the button from drawing its label. -->
 								<span></span>
 								<span id="toggle-text" slot="extra">${this.#getToggleText()}</span>
+								<!-- The space keeps the tag's words apart from the text before it, where the two are read as one. -->
 								${this.#isReadOnlyCulture(this._activeVariant?.culture ?? null)
-									? html`<span slot="extra">${this.#renderReadOnlyTag(this._activeVariant?.culture)}</span>`
+									? html`<span slot="extra"> ${this.#renderReadOnlyTag(this._activeVariant?.culture)}</span>`
 									: nothing}
 								<uui-symbol-expand slot="extra" .open=${this._variantSelectorOpen}></uui-symbol-expand>
 							</uui-button>
