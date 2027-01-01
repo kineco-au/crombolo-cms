@@ -24,13 +24,23 @@ Still done to a published one: the other site of a linked pair says that the lin
 
 ## Acceptance criteria
 
-- [ ] Each route that writes to a workspace, asked as it is published, is refused with "This workspace was published already.", and nothing is written, recorded or sent, on SQLite and on Postgres.
-- [ ] *Delete*, *Undo change*, *Send for approval* and a save, asked while a publish is halfway, wait for it and are refused, and the publish ends whole.
-- [ ] A published workspace can't be deleted at any time after.
-- [ ] A new route on a workspace fails a test until it is tried there, or listed with why not.
-- [ ] Two people write to one workspace side by side, and a publish waits for both.
-- [ ] A write that waits longer than `CROMBOLO_LOCK_TIMEOUT_SECONDS` is answered busy, in the words there are.
-- [ ] `crombolo workspace discard` says that there is no open workspace of that name, and a save with `--workspace` opens another of that name.
+- [x] Each route that writes to a workspace, asked as it is published, is refused with "This workspace was published already.", and nothing is written, recorded or sent, on SQLite and on Postgres.
+- [x] *Delete*, *Undo change*, *Send for approval* and a save, asked while a publish is halfway, wait for it and are refused, and the publish ends whole.
+- [x] A published workspace can't be deleted at any time after.
+- [x] A new route on a workspace fails a test until it is tried there, or listed with why not.
+- [x] Two people write to one workspace side by side, and a publish waits for both.
+- [x] A write that waits longer than `CROMBOLO_LOCK_TIMEOUT_SECONDS` is answered busy, in the words there are.
+- [x] `crombolo workspace discard` says that there is no open workspace of that name, and a save with `--workspace` opens another of that name.
+
+**Shown by** `tests/workspace-while-published.test.ts` (all but the last) and `tests/workspace-published-whole-cli.test.ts` (the last), on SQLite and, the first, on Postgres. Each route is tried twice: published before its next look at the workspace, and before its first write. A request that is refused for a reason of its own before it writes, such as one to decline what isn't waiting, is held at the first of the two only. Without the change 63 of the 89 fail on SQLite.
+
+On 0.117.1 a published workspace is deleted when asked, at any time: its comments go, and it is recorded as discarded. What is live stays.
+
+**Settled as it was built:**
+
+- A refusal that gives what the workspace lacks as its reason, as "The workspace has not changed that page.", says that it was published where that is why.
+- A page saved on a revision of the workspace's own copy isn't said to be changed by somebody else once the copy is gone with the publish.
+- Nothing was found that deletes a published workspace: no screen, command, clean-up job or test.
 
 ## Not in this story
 
