@@ -3,7 +3,7 @@
  * in the question when it is removed, and can be removed.
  */
 import type { Page } from '@playwright/test'
-import { expect, inMain, settle, signIn, test } from './fixtures.ts'
+import { editInNewWorkspace, expect, inMain, settle, signIn, test } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const id = Math.random().toString(36).slice(2, 7)
@@ -122,6 +122,9 @@ test('a page picked outside the start folder isn’t named, and can be removed',
   await expect(picked).toContainText(WORDS, { timeout: 30_000 })
   await expect(editor.getByText('Secret plan')).toHaveCount(0)
 
+  await editInNewWorkspace(editor)
+  await expect(picked).toContainText(WORDS, { timeout: 30_000 })
+  await expect(editor.getByText('Secret plan')).toHaveCount(0)
   await picked.getByRole('button', { name: 'Remove' }).click()
   const asks = editor.locator('umb-confirm-modal')
   await expect(asks).toContainText(WORDS)
