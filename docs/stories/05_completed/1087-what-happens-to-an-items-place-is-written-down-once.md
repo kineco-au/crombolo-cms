@@ -67,6 +67,18 @@ On the command line it is a conflict like any other, with no new command: `works
 
 **Tests.** `tests/places-doc.test.ts`, failing first: each name in `OPERATIONS` has a row, each row of the second table ends in one of the three answers, and each test or sequence named exists. It reads no source and no database.
 
+**Where the product does otherwise than a row,** found by running it on SQLite, 2027-01-01. Each has a story:
+
+| Row | What it does today | Settled in |
+| --- | --- | --- |
+| U4, U6, U16, U17, U18, U20, U23 | An undo leaves something out of the recycle bin, in another order, or refuses | `1302` |
+| M8 | Bins or deletes it from where another moved it, and says nothing of the move (pages, media and Library items, six cases) | `1302`, which asks |
+| M31 | The folder goes from where it is, under its new name, and nothing is said | `1302`, which says so |
+| M6 | One answer, *theirs* | `1088`, which gives both |
+| U14, T4 | As the rows say | `1312`, `1313` |
+
+For the maintainer, as no rule of ours decides it: a branch undone after one item of it was moved out since is undone for pages and media, and refused for the Library (U30, U31). `docs/places.md` ends with what could be done.
+
 **Risk and upgrade.** None: a doc and a test.
 
 **Size:** M, not S. Twelve operations for three trees, and each row has to be matched to a test.
@@ -75,11 +87,11 @@ On the command line it is a conflict like any other, with no new command: `works
 
 ## Acceptance criteria
 
-- [ ] `docs/places.md` has a table of what each operation does to an item's place: its parent, its order, whether it is in the recycle bin and what it was in, whether it is deleted, and whether it is live. It covers making, moving, ordering, binning, restoring, deleting, copying, publishing, taking down, undoing, importing and taking a change from another site, for pages, media and the Library, and says where one of the three differs and why.
-- [ ] A second table says what comes of two that meet on one item: a workspace and Main since it was opened, a change and what was done after it, a file and the site. Each row ends in one of three: one of them stands, both stand, or the person is asked.
-- [ ] Each row names the test or kept sequence that holds it. A row that none holds is given one, or is listed as not yet held.
-- [ ] Where the product does otherwise than a row, that is listed, and each is settled as a fault with a story of its own or as a row to change. Nothing in `packages/` changes in this story.
-- [ ] A pair that can't be said plainly is listed with what could be done about it (refuse the second operation, or ask), each a decision for the maintainer.
+- [x] `docs/places.md` has a table of what each operation does to an item's place: its parent, its order, whether it is in the recycle bin and what it was in, whether it is deleted, and whether it is live. It covers making, moving, ordering, binning, restoring, deleting, copying, publishing, taking down, undoing, importing and taking a change from another site, for pages, media and the Library, and says where one of the three differs and why. (20 rows.)
+- [x] A second table says what comes of two that meet on one item: a workspace and Main since it was opened, a change and what was done after it, a file and the site. Each row ends in one of three: one of them stands, both stand, or the person is asked. (114 rows.)
+- [x] Each row names the test or kept sequence that holds it. A row that none holds is given one, or is listed as not yet held. (Given one here: `tests/beside-a-branch-that-goes.test.ts`, and S3’s in `tests/content-locked.test.ts`.)
+- [x] Where the product does otherwise than a row, that is listed, and each is settled as a fault with a story of its own or as a row to change. Nothing in `packages/` changes in this story.
+- [x] A pair that can't be said plainly is listed with what could be done about it (refuse the second operation, or ask), each a decision for the maintainer.
 - [x] The decision above is recorded here with the maintainer's answer.
-- [ ] A test reads the tables and fails for an operation of `tests/support/operations.ts` that has no row.
-- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it adds a doc and a test.
+- [x] A test reads the tables and fails for an operation of `tests/support/operations.ts` that has no row. (`tests/places-doc.test.ts`.)
+- [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it adds a doc and a test.
