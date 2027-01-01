@@ -195,12 +195,23 @@ views it has, refusing newer ones, and saying so in its log and on `/health`,
 which stays `ok` so a stale template cannot drain the whole set. See
 [How a changed view reaches a running site](#how-a-changed-view-reaches-a-running-site) for the settings.
 
-**A command in the folder of a running site leaves it its views.** A start clears the snapshot
-directory, since what an earlier process imported is no use to it. A command that makes a server
-of its own in the site's folder (`crombolo workspace …`, `ServerOptions.besideSite`) shares that
-directory with the site, so it clears nothing, uses the generation there when the tree is the
-same, and keeps the newest 20 rather than three. Until 0.108 it cleared the one the site was
-serving, and every page answered 404 until the site took another.
+**A server that starts leaves the folder to whoever draws from it (story 1339).** Several may share
+it: a restart's new server and the one it replaces, servers of one site on one folder, and a command
+run beside the site. So a start never empties it. A generation is cleared, at a start or when another
+is taken, once all of these hold:
+- it is not the one in use here;
+- it is not among the newest three (`CROMBOLO_COMPONENTS_KEEP`);
+- no server has drawn from it for an hour. Each marks its own, in the file `.in-use` of the
+  generation, as it takes it and then every ten minutes or so, with visitors or without.
+
+A copy cut short (`.partial-…`) goes after an hour too, and is never drawn from. Nothing else in the folder is
+touched, whoever put it there.
+
+A generation that is there already is used where the views are the same. Each file in it is compared
+first, and one that isn't as this release writes it is replaced, whole. Its islands' browser code is
+built afresh the first time a server takes it, as the packages in it may have changed since. So
+nothing depends on how an earlier start ended. A server whose generation is deleted from under it
+writes it again the next time it looks.
 
 **A new generation copies only what changed (story 528).** The node keeps, in
 memory, each file of its current generation as it read it: size, mtime, the hash
@@ -956,6 +967,9 @@ if (made.isOk()) await site().content.publish(made.value.key)
 - **Where it writes:** a route, an action, a job or an event handler. A page render only reads,
   and a write from one answers `forbidden`. A bundle's routes do not act as the site.
   On a workspace's site a route's and an action's writes are the workspace's changes.
+- **In Main it doesn't change a live page** (story 1119): where the site names no workspace, `create`,
+  `publish`, `unpublish`, `delete` and an `update` of a page that isn't live are written there. An
+  `update` of a live one answers `badRequest`, saying so.
 - **Audited** as the API user, the entry naming the code: `Through route POST /listings`,
   `Through action listings.publish`, `Through job imports.nightly`,
   `Through event Crombolo.ContentPublish`. Notifications say the same.
@@ -1231,21 +1245,21 @@ customElements.define('observations-review', Review)
   ([`extensions.md`](extensions.md), "The person's workspace"). A switch opens the section
   again in the new workspace; with `followsWorkspace: true` it is left open, keeping its
   screens' state, and they follow the event themselves.
-- **Publishing** (story 785): a screen or panel saves a draft, publishes, takes down
-  and publishes a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
-  route the back office's own buttons take: in Main where it can be changed directly, by a publish
-  through a workspace named after the page where Main takes changes only by one, or in the tab's
-  workspace. There a page goes live with its workspace, so `publish` is refused, and `bringBack` sets
-  a page taken down to go live with it (story 793). What a workflow covers is sent for approval (`send: false` keeps it unsent, `note`
-  goes with it), and `dryRun` answers what it would do, writing nothing. A page open in the
-  tab's editor is saved first with what is typed in it, every language and any upload, and the
-  editor opens it again as saved; one not open there is published as last saved. Each call
-  answers `done`, `sent`, `needs-approval` or `refused`, a refusal naming `keptIn`, the
-  workspace that holds the work, and throws only where it could not ask: signed out, or no
-  answer. The calls may change in a minor release until story 618:
+- **Publishing** (story 785): a screen or panel saves a page, takes it down or brings it back in a
+  workspace, and publishes that, with `@crombolo/crombolo/publishing`, each one request, as the back
+  office's own buttons do. The work goes into the tab's workspace, or one named with `into`. Main
+  takes a page only as a workspace is published, so a call for a page with no workspace is refused,
+  saying so (story 1119). A page goes live with its workspace: `bringBack` sets one taken down to go
+  live with it (story 793), and `publishWorkspace` publishes it. What a workflow covers is then sent
+  for approval (`send: false` keeps it unsent, `note` goes with it), and `dryRun` answers what it
+  would do, writing nothing. A page open in the tab's editor is saved with what is typed in it, every
+  language and any upload, and the editor opens it again as saved. Each call answers `done`, `sent`,
+  `needs-approval` or `refused`, a refusal naming `keptIn`, the workspace that holds the work, and
+  throws only where it could not ask: signed out, or no answer. The calls may change in a minor
+  release until story 618:
 
   ```ts
-  import { publish } from '@crombolo/crombolo/publishing'
+  import { publishWorkspace, saveDraft } from '@crombolo/crombolo/publishing'
 
   class Hours extends HTMLElement {
     connectedCallback() {
@@ -1253,13 +1267,18 @@ customElements.define('observations-review', Review)
       button.textContent = 'Publish the hours'
       const said = document.createElement('p')
       button.addEventListener('click', async () => {
-        const answer = await publish(this.dataset.page ?? '', { below: true })
+        const page = this.dataset.page ?? ''
+        const saved = await saveDraft(page, { into: { name: 'Opening hours' } })
+        const answer =
+          saved.outcome === 'done' && saved.workspace
+            ? await publishWorkspace(saved.workspace.key)
+            : saved
         said.textContent =
           answer.outcome === 'done'
-            ? `${answer.name} is live.`
+            ? 'The hours are live.'
             : answer.outcome === 'refused'
               ? answer.reasons.join(' ')
-              : `${answer.workflow.name} has to approve it.`
+              : `${answer.name} waits.`
       })
       this.append(button, said)
     }
@@ -1271,11 +1290,10 @@ customElements.define('observations-review', Review)
   | Call | Options |
   |---|---|
   | `saveDraft(page, …)` | `values`, the Management API's model of a page; `into`, `{ key }` or `{ name }` of a new workspace |
-  | `publish(page, …)` | `cultures`, `below` |
-  | `schedule(page, …)` | refused since 0.118.0, as a page has no time of its own (story 1122) |
-  | `unpublish(page, …)` | `cultures` |
-  | `bringBack(page, …)` | `cultures` |
-  | `publishWorkspace(workspace, …)` | the workspace's key |
+  | `unpublish(page, …)` | `cultures`; in the tab's workspace |
+  | `bringBack(page, …)` | `cultures`; in the tab's workspace |
+  | `publishWorkspace(workspace, …)` | the workspace's key; `at`, a time for all of it to go live |
+  | `publish(page, …)`, `schedule(page, …)` | refused since 0.118.0, as a page goes live with its workspace and has no time of its own |
 
   Each also takes `send`, `note`, `withoutApproval` (an administrator's reason, where the site
   allows it) and `dryRun`.
@@ -3416,14 +3434,14 @@ generation already loaded. It also takes the mount off the request path entirely
 | `CROMBOLO_COMPONENTS_GATE_MS` — how often a node looks | 5,000 | 500 |
 | `CROMBOLO_COMPONENTS_SWAP_MS` — floor between generations | 10,000 | 0 |
 | `CROMBOLO_COMPONENTS_GENERATION_LIMIT` | 250 | 250 |
-| `CROMBOLO_COMPONENTS_KEEP` — generations left on disk | 3 | all, until boot |
+| `CROMBOLO_COMPONENTS_KEEP` — generations left on disk, besides those used in the last hour | 3 | all, until boot |
 
 Three things to know before changing them:
 
 - **The cache directory must sit inside the site**, for the `jsx-runtime` reason
   above, and outside `components/`, or it would snapshot itself. Both are refused at
   boot, and `crombolo status` reports the same check so a deploy learns first.
-- **It is cache, and cleared at boot**, so it must not be anything you would mind
+- **It is cache**, and what no server uses is cleared at boot, so it must not be anything you would mind
   losing — it is rebuilt from `components/` in milliseconds. Compose keeps it on a
   tmpfs so it never reaches the bind mount, where `--watch` would see it.
 - **Each generation stays in the runtime's registry until restart** — about 88 KB

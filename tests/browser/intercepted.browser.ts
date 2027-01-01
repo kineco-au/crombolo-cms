@@ -5,6 +5,8 @@
  */
 import { expect, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const FILES = '/crombolo/management/api/v1/partial-view'
 
 const MAIL = `import { interceptable } from '@crombolo/crombolo/server'

@@ -62,7 +62,7 @@ import {
   SHARED_REFUSAL,
   withinLibrary,
 } from './policy.ts'
-import type { MadeChange, RestoreAsChange } from './restore-change.ts'
+import type { DeleteFolderAsChange, MadeChange, RestoreAsChange } from './restore-change.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -180,27 +180,27 @@ export interface ElementOperationsOptions {
   workspace?: number
   /** Story 1151: in Main, restoring makes a change of its own; absent, it is written at once. */
   restoring?: RestoreAsChange
+  /** Story 1273: in Main, a folder with items in it is deleted by a change of its own. */
+  deletingFolder?: DeleteFolderAsChange
   /** Story 831: every write is made, then undone: it says only whether it would be refused. */
   checkOnly?: boolean
 }
 
 /**
  * Story 684: each Library write as a workflow covering the Library reads it. The recycle bin's
- * own is Main's alone, as a page's is (story 669), and so are its folders (story 906): the one
- * that asks is `trashFolder`, which would take what is in it.
+ * own is Main's alone, as a page's is (story 669), and so are its folders (story 906): one with
+ * items in it is deleted by a change of its own, which asks (story 1273).
  */
 const ELEMENT_WRITES: KindWriteTable = {
   create: (input: ElementInput) => ({
     key: input.key || null,
     name: input.variants[0]?.name,
     does: 'make',
-    draft: true,
   }),
   save: (key: string, input: ElementInput) => ({
     key,
     name: input.variants[0]?.name,
     does: 'change',
-    draft: true,
   }),
   createAndPublish: (input: ElementInput) => ({
     key: input.key || null,
@@ -227,6 +227,9 @@ export type ElementOperations = ReturnType<typeof createElementOperations>
 const FORBIDDEN = 'You may not do that in the Library.'
 /** Story 906: the folder of items a workspace alone changes. */
 export const FOLDER_HOLDS_ITEMS = 'This folder has items in it. Delete them first, in a workspace.'
+
+/** Something was put in it after it was found empty. */
+const FOLDER_FILLED = 'Something was put in this folder just now. Try again.'
 
 /** Where a write acts: an item or folder by key, the top level (`null`), or the bin. */
 type Place = string | null | 'bin'
@@ -486,6 +489,22 @@ export function createElementOperations(options: ElementOperationsOptions) {
     }
   }
 
+  /** Story 1273: a folder with items in it, deleted with them; undefined for one with none. */
+  const deletedAsChange = async (actor: Actor, key: string) => {
+    if (!options.deletingFolder) return undefined
+    if (!permits(actor, 'trashFolder') || !(await within(actor, [key]))) return refusalOf(forbidden)
+    if ((await isIn(key, db)) || !(await options.store(db).folderHoldsItems(key))) return undefined
+    try {
+      const done = await options.deletingFolder(actor, key, { check: options.checkOnly === true })
+      if (done.ok) await options.onChange?.()
+      return done
+    } catch (error) {
+      if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+        return { ok: false, kind: 'conflict', status: 409, reason: error.message } as const
+      throw error
+    }
+  }
+
   const operations = {
     inBinWords: (actor: Actor, key: string, act?: InBinAct) => inBinWords(actor, key, act),
 
@@ -667,12 +686,14 @@ export function createElementOperations(options: ElementOperationsOptions) {
             return { ok: false, status: 400, reason: 'The item is not in the recycle bin' }
           if (await closedInBin(tx, actor, key))
             return { ok: false, status: 404, reason: 'The item could not be found.' }
-          const name = (await new NodeRepository(tx).byKey(key))?.text ?? null
+          const node = await new NodeRepository(tx).byKey(key)
+          const name = node?.text ?? null
+          const folder = node?.objectType === ObjectTypes.ElementContainer
           await first?.(tx, key)
           const gone = found(await store.remove(key), 'The item could not be found.')
-          return gone.ok ? { ...gone, name } : gone
+          return gone.ok ? { ...gone, name, folder } : gone
         },
-        ({ name }) => ({ type: 'deleted', key, name }),
+        ({ name, folder }) => ({ type: 'deleted', key, name, folder }),
         ['bin'],
         { key, act: removing },
       ),
@@ -860,17 +881,24 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key },
       ),
 
-    async trashFolder(actor: Actor, key: string) {
-      const covered = await options.coveredKind?.(actor, { key, does: 'delete' })
+    async trashFolder(
+      actor: Actor,
+      key: string,
+    ): Promise<Result<{ change?: MadeChange; waits?: true; warnings?: string[] }>> {
+      const asChange = await deletedAsChange(actor, key)
+      if (asChange) return asChange
       return commit(
         actor,
         'trashFolder',
         async (store, tx) => {
           const there = await alreadyIn(actor, key, tx)
           if (there) return there
-          // Story 906: a folder goes, and never as a way round what holds the items in it.
-          if (covered && (await store.folderHoldsItems(key)))
-            return { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
+          // It goes for every workspace at once, so never from one with items in it.
+          if (
+            (options.inWorkspace || options.deletingFolder) &&
+            (await store.folderHoldsItems(key))
+          )
+            return inBin(options.inWorkspace ? FOLDER_HOLDS_ITEMS : FOLDER_FILLED)
           const was = await taking(store, actor, key)
           const gone = found(await store.folderToRecycleBin(key), 'The folder could not be found.')
           return gone.ok ? { ...gone, was } : gone

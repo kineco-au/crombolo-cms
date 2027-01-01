@@ -11,6 +11,10 @@ import { changesWhatAWorkspaceHolds } from './support/published.ts'
 
 const GONE = /--(publish|to-main|skip-workflows)(?![-\w])/
 
+/** The flag of `workspace open` and `pull --from`, which publishes the changes taken from another site. */
+const TAKEN_FROM =
+  /workspace (open|pull)\b|publish (the changes it takes|each change) here|--publish is for the changes|run (it|this) again with --publish|name": "--publish"|--publish they are published here too|as they are taken with --publish/
+
 /** What records what was so, runs an earlier release, or refuses the flags. */
 const LEFT_OUT =
   /^(docs\/(stories|proposals|scans)\/|tests\/|scripts\/(lived-in-site|release-beside|release-lived-in)\.ts$|packages\/cli\/src\/support\/gone-flags\.ts$|packages\/server\/src\/remote\.ts$|packages\/backoffice-dist\/)/
@@ -52,7 +56,9 @@ describe('what tells somebody what to type', () => {
       textOf(file)
         .split('\n')
         .flatMap((line, at) =>
-          GONE.test(line) && !line.includes(TO_REWORD) ? [`${file}:${at + 1}: ${line.trim()}`] : [],
+          GONE.test(line) && !line.includes(TO_REWORD) && !TAKEN_FROM.test(line)
+            ? [`${file}:${at + 1}: ${line.trim()}`]
+            : [],
         ),
     )
     expect(found).toEqual([])

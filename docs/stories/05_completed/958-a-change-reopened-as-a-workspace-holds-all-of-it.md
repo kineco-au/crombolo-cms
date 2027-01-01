@@ -32,3 +32,5 @@ published, and with the workspace refused the undo stood by itself, answered 500
 - **Not held, and named in `left`,** by the preview too (`?toWorkspace=true`): a workflow, a member type, a Library folder.
 
 **Operations of `938`:** none is new. The pairs and sequences undo in Main and in a workspace; reopening is the undo of an undo held in a workspace, and has its own tests.
+
+**Taken out by `1119`, 2026-12-31,** as the maintainer decided: an undo is a change to publish, and undoing that undo brings the work back, so nothing reopens it.

@@ -1,9 +1,10 @@
 /**
  * Story 833: a published workspace is undone from its page. The dialog says what becomes of
- * each thing; undone, the page says so; and what was changed again since stands in the way.
+ * each thing; the undo is a change of its own, and once it is published the page says so; and
+ * what was changed again since stands in the way.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, publishNow, settle, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -60,6 +61,13 @@ const changed = async (page: Page, key: string, name: string, title: string, wor
   expect(answer.status(), await answer.text()).toBe(200)
 }
 
+const titleOf = async (page: Page, key: string) => {
+  const { values } = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+    values: Array<{ alias: string; value: unknown }>
+  }
+  return values.find((v) => v.alias === 'title')?.value
+}
+
 const openPublished = async (page: Page, change: string) => {
   // The address it had among the workspaces until story 1149, which leads to its page.
   await page.goto(`/crombolo/section/content/workspaces?view=published&change=${change}`)
@@ -99,12 +107,16 @@ test('a published workspace is undone from its page, unless it was changed again
   await expect(dialog).toContainText(`Undo Hours ${word}?`)
   await expect(dialog.locator('li')).toHaveText([`${about}Goes back`])
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
+  // It makes a change to publish, and nothing changes until then.
+  await expect(page.locator('crombolo-change-page h1')).toHaveText(`Undo Hours ${word}`, {
+    timeout: 20_000,
+  })
+  expect(await titleOf(page, key)).toBe('Open late')
+  await publishNow(page)
+  await expect.poll(() => titleOf(page, key), { timeout: 20_000 }).toBe('Sale on')
+
+  await openPublished(page, hours)
   const head = page.locator('crombolo-change-page .head')
-  await expect(head.getByText('Undone', { exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(head).toContainText('Undone by ')
+  await expect(head).toContainText(`Undone by Undo Hours ${word}`, { timeout: 20_000 })
   await expect(undo).toHaveCount(0)
-  const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
-    values: Array<{ alias: string; value: unknown }>
-  }
-  expect(now.values.find((v) => v.alias === 'title')?.value).toBe('Sale on')
 })

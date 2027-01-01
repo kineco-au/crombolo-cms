@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { ContentTypeRepository, TranslationRepository, UserGroupRepository } from '@crombolo/data'
 import type { JobDetail, JobView, PageTranslations, Sent } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -478,7 +477,6 @@ describe(`a page sent for translation (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('is refused where content is locked', async () => {
-    aboutMain('1119')
     const locked = await site({ contentEditing: 'locked' })
     const refused = await locked.send('POST', JOBS, { allDictionary: true, to: ['fr-FR'] })
     expect(refused.status).toBe(409)

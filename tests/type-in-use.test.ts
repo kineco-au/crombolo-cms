@@ -9,7 +9,6 @@ import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { exportSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
 import { syncSchemaDirectory, typeUses, usesSaid, usesTold } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { resumed, V1 } from './support/harness.ts'
@@ -17,7 +16,7 @@ import { localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
 import { secondServer } from './support/second-server.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
-import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
+import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 setDefaultTimeout(300_000)
 
@@ -130,15 +129,22 @@ describe(`a type others are composed of (${dialectUnderTest})`, () => {
       expect(problems()).toEqual([])
     })
 
-  test('in a workspace, and in Main where only a workspace’s type is', async () => {
-    aboutMain('1119')
+  test('in a workspace; deleted in another, the first is told as it is published', async () => {
     const shared = await makeType(s, PAGE)
     const here = await s.opened(s.fresh('Composing'))
     const user = await makeType(s, PAGE, here, { ...composedOf(PAGE, shared), properties: [] })
     const name = await nameOf(PAGE, user, here)
     await s.refused(name, 'DELETE', `/document-type/${shared}`, undefined, here)
-    await s.refused(name, 'DELETE', `/document-type/${shared}`)
     expect(await s.status(`/document-type/${shared}`)).toBe(200)
+    await s.ok('DELETE', `/document-type/${shared}`)
+    // Named by its file, as what is wrong is what that imports.
+    await s.refused(
+      `${name.toLowerCase().replace(' ', '')}.type.ts`,
+      'POST',
+      `${WORKSPACES}/${here}/publish`,
+      {},
+    )
+    expect(problems()).toEqual([])
   })
 
   test('is deleted once nothing is', async () => {
@@ -191,19 +197,6 @@ describe(`a block type pages have blocks of (${dialectUnderTest})`, () => {
     await s.ok('DELETE', `/document/${page.key}`)
     await s.ok('DELETE', `/document-type/${block}`)
   })
-
-  test('where only the published version still has one', async () => {
-    aboutMain('1119')
-    const block = await makeType(s, BLOCK)
-    const { list, page } = await withBlocks(block)
-    await s.ok('PUT', `/document/${page.key}/publish`, { publishSchedules: [{ culture: null }] })
-    const now = await s.read<Record<string, unknown>>(`/document/${page.key}`)
-    await s.ok('PUT', `/document/${page.key}`, { ...now, values: [] })
-    await offeredNoMore(list)
-    await s.refused(page.name, 'DELETE', `/document-type/${block}`)
-    await s.ok('PUT', `/document/${page.key}/publish`, { publishSchedules: [{ culture: null }] })
-    await s.ok('DELETE', `/document-type/${block}`)
-  })
 })
 
 describe(`what someone may not open (${dialectUnderTest})`, () => {
@@ -244,7 +237,6 @@ describe(`what someone may not open (${dialectUnderTest})`, () => {
 /** Last on this site: its files are given a later version than the server runs. */
 describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, () => {
   test('is kept from another once it is taken out of the files', async () => {
-    aboutMain('1119')
     const block = await makeType(s, BLOCK)
     const { alias } = await s.read<{ alias: string }>(`/document-type/${block}`)
     const { list, page } = await withBlocks(block)
@@ -260,7 +252,9 @@ describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, 
     expect(forced.action).toBe('applied')
     const body = { alias, name: s.fresh('Another') }
     // The server running is behind now, and may not write until it is restarted (stories 1001, 1109).
-    await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('has to be restarted to take')
+    await expect(makeType(s, PAGE, await s.opened(), body)).rejects.toThrow(
+      'has to be restarted to take',
+    )
     const deployed = await secondServer(s.h.server, {
       siteDir: s.root,
       schemaDir: config.schemaDir,

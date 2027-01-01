@@ -10,6 +10,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
 import './callout.js'
+import { changeJobs } from './change-jobs.js'
 import { actionButton } from './dialog-actions.js'
 import { middlewareSection } from './middleware-changes.js'
 import { personOf } from './person.js'
@@ -66,6 +67,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  settledWhere,
   settleFirst,
   stillTicked,
   takesDownAgain,
@@ -119,6 +121,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
     _changing: { state: true },
     _met: { state: true },
     _says: { state: true },
+    /** What is said of a publish that takes long. */
+    _waits: { state: true },
     _busy: { state: true },
     _me: { state: true },
   }
@@ -155,6 +159,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     this._changing = false
     this._met = undefined
     this._says = ''
+    this._waits = ''
     this._busy = false
   }
 
@@ -176,6 +181,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       if (this.#decides) this.#asAsked()
     }
     this.#key = `${key} ${state}`
+    if (key && state !== 'published' && !this._busy) this.#returned(key)
     void this.#load()
   }
 
@@ -429,15 +435,25 @@ export class CromboloSchedulingElement extends UmbLitElement {
       const { key } = this.#one
       let answer
       try {
-        answer = await (this.#sends
-          ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
-          : (this.release ? releasesApi : workspacesApi).publish(key, {
-              // Left out, one asked for goes at the time it was asked with.
-              at: this.#decides ? (at ?? null) : at,
-              ...(this.#decides ? { note: this.#note } : {}),
-              until,
-              accept,
-              ...more,
+        const asked = {
+          // Left out, one asked for goes at the time it was asked with.
+          at: this.#decides ? (at ?? null) : at,
+          ...(this.#decides ? { note: this.#note } : {}),
+          until,
+          accept,
+          ...more,
+        }
+        const sending = this.#sending(this._asksSender ? accept : [])
+        answer = await (at && !this.#sends
+          ? this.#api.publish(key, asked)
+          : changeJobs.wait({
+              kind: 'publish',
+              place: key,
+              // Sent past every approval, it is published at once.
+              send: this.#sends
+                ? (headers) => workspacesApi.send(key, sending, more.ahead, headers)
+                : (headers) => this.#api.publish(key, asked, headers),
+              tell: this.#tells(key),
             }))
       } catch (error) {
         const { conflicts, operationStatus, scheduled } = error.body ?? {}
@@ -460,10 +476,35 @@ export class CromboloSchedulingElement extends UmbLitElement {
     })
   }
 
+  get #api() {
+    return this.release ? releasesApi : workspacesApi
+  }
+
+  /** Says a line of the one it is of, while that is the one shown. */
+  #tells(key) {
+    return (line) => {
+      if (this.#one?.key === key) this._waits = line
+    }
+  }
+
+  /** Come back to while it is still published, it waits on as if it had never been left. */
+  #returned(key) {
+    const ending = changeJobs.returned(key, this.#tells(key))
+    if (ending)
+      void this.#does(async () => {
+        const answer = await ending
+        // One sent past its approvals may have come back instead.
+        const did = answer?.state && answer.state !== 'published' ? 'sent' : 'published'
+        if (this.#one?.key === key) await this.#finished(did, answer)
+      })
+  }
+
   async #finished(did, answer) {
     // Published, a workspace is closed: a tab that was in it is in Main from here.
     if (did === 'published') await this.#leave()
-    this.done?.({ did, changeId: answer?.changeId, forApproval: answer?.forApproval })
+    // Left while it was published, nobody is taken anywhere.
+    if (this.isConnected)
+      this.done?.({ did, changeId: answer?.changeId, forApproval: answer?.forApproval })
     this.#changed()
   }
 
@@ -739,9 +780,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   /** What it and Main, or it and its copy on another site, both changed. */
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
-    // A change from another site is answered by whoever may apply it.
-    const { staged, mayPublish, covered } = this.workspace ?? {}
-    const mayKeep = staged !== true || mayPublish === true || covered === true
+    const where = settledWhere(this.workspace)
+    const mayKeep = where === 'here'
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
@@ -749,6 +789,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
         : html`<div class="block">
             ${title ? html`<h3>${title}</h3>` : nothing}
             ${open.map((one) => this.#conflict(one, other(one), mayKeep))}
+            ${where === 'workspace' && open.length > 0 ? html`<p class="quiet">${WORDS.settleThere}</p>` : nothing}
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>
@@ -1040,7 +1081,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing
+    return html`${this._waits ? html`<p class="waits quiet" role="status">${this._waits}</p>` : nothing}
+      ${this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing}`
   }
 
   /** One that is sent, held, or has a time. */

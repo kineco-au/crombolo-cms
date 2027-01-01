@@ -100,7 +100,7 @@ export interface EventSink {
     actor: Actor,
     merging: readonly number[],
   ): Promise<void>
-  afterCommit?(event: DocumentEvent, actor: Actor): void
+  afterCommit?(event: DocumentEvent, actor: Actor, kind?: ContentKind): void
 }
 
 /** A sink that hears nothing: for tests and tools that announce nothing. */
@@ -111,8 +111,8 @@ export const both = (...sinks: EventSink[]): EventSink => ({
   async record(tx, event, actor) {
     for (const sink of sinks) await sink.record(tx, event, actor)
   },
-  afterCommit(event, actor) {
-    for (const sink of sinks) sink.afterCommit?.(event, actor)
+  afterCommit(event, actor, kind) {
+    for (const sink of sinks) sink.afterCommit?.(event, actor, kind)
   },
 })
 
@@ -277,14 +277,17 @@ export function notificationFor(event: DocumentEvent):
 
 /**
  * The live events an open backoffice drops its cached copy on, by Umbraco's
- * names: one per page the change touched. Pure.
+ * names: one per page the change touched, or of a blueprint's own. Pure.
  */
-export function liveEventsFor(event: DocumentEvent): Array<{
+export function liveEventsFor(
+  event: DocumentEvent,
+  kind?: ContentKind,
+): Array<{
   eventSource: string
   eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed'
   key: string
 }> {
-  const source = 'Umbraco:CMS:Document'
+  const source = kind === 'blueprint' ? 'Umbraco:CMS:DocumentBlueprint' : 'Umbraco:CMS:Document'
   const one = (eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed', key: string) => [
     { eventSource: source, eventType, key },
   ]
@@ -313,13 +316,15 @@ export function liveEventsFor(event: DocumentEvent): Array<{
   }
 }
 
-/** Story 1165: media and Library items are in the audit log as what they are. */
+/** Media, Library items (story 1165) and blueprints (1276) are in the audit log as what they are. */
 const loggedAs = (kind?: ContentKind): { category?: 'media'; entityType?: string } =>
   kind === 'media'
     ? { category: 'media', entityType: 'Media' }
     : kind === 'element'
       ? { entityType: 'Element' }
-      : {}
+      : kind === 'blueprint'
+        ? { entityType: 'DocumentBlueprint' }
+        : {}
 
 /**
  * The whole audit entry an event writes, as every transport writes it: the
@@ -338,8 +343,6 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor, kind?: Content
   // Story 672: an administrator's reason, which went past every covering workflow.
   const reason =
     actor.kind === 'operator' || actor.kind === 'user' ? actor.withoutApproval?.reason : undefined
-  // Story 716: an administrator's draft of a covered page, kept in Main.
-  const drafted = actor.kind === 'user' ? (actor.draftInMain?.workflows ?? []) : []
   return {
     ...entry,
     source: actor.origin.source,
@@ -348,21 +351,15 @@ export function auditEntryFor(event: DocumentEvent, actor: Actor, kind?: Content
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
     detail:
-      drafted.length > 0
-        ? DRAFT_IN_MAIN_DETAIL(drafted)
-        : without.length > 0 && reason !== undefined
-          ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
-          : without.length > 0
-            ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
-            : skipped
-              ? 'Approval skipped from the command line'
-              : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+      without.length > 0 && reason !== undefined
+        ? `Without the approval of ${without.map((name) => `"${name}"`).join(' and ')}: ${reason}`
+        : without.length > 0
+          ? `Skipped ${without.map((name) => `"${name}"`).join(' and ')}`
+          : skipped
+            ? 'Approval skipped from the command line'
+            : (sentence(actorNote(actor)) ?? entry.detail ?? null),
   }
 }
-
-/** Story 716: what the audit log says of an administrator's draft of a covered page kept in Main. */
-export const DRAFT_IN_MAIN_DETAIL = (workflows: readonly string[]) =>
-  `Saved as a draft in Main, which ${workflows.map((name) => `"${name}"`).join(' and ')} ${workflows.length === 1 ? 'covers' : 'cover'}`
 
 /** A note as the audit log writes it: a capital first, as its entries read. */
 const sentence = (note: string | undefined) =>
@@ -393,6 +390,8 @@ export type ElementEvent =
       key: string
       name?: string | null
       was?: readonly LibraryStood[] | undefined
+      /** A folder of the Library, deleted from the bin. */
+      folder?: boolean
     }
   /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
   | {
@@ -476,7 +475,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'copied':
       return element('Copy')
     case 'deleted':
-      return element('Delete')
+      return event.folder ? folder('Delete') : element('Delete')
     case 'restored':
       return element('Restore')
     case 'binEmptied':
@@ -535,7 +534,6 @@ export function elementWebhookFor(
 
 /** The whole audit entry a Library event writes, with who acted and from where. Pure. */
 export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
-  const drafted = actor.kind === 'user' ? (actor.draftInMain?.workflows ?? []) : []
   const entry = elementAuditFor(event)
   return {
     ...entry,
@@ -544,10 +542,6 @@ export function elementAuditEntryFor(event: ElementEvent, actor: Actor) {
     userName: actorName(actor),
     ipAddress: actor.origin.ipAddress ?? null,
     forwardedFor: actor.origin.forwardedFor ?? null,
-    // Story 720: an administrator's draft of a covered Library item, kept in Main.
-    detail:
-      drafted.length > 0
-        ? DRAFT_IN_MAIN_DETAIL(drafted)
-        : (sentence(actorNote(actor)) ?? entry.detail ?? null),
+    detail: sentence(actorNote(actor)) ?? entry.detail ?? null,
   }
 }

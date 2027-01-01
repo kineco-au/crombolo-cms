@@ -54,6 +54,7 @@ import {
   ISLANDS_PATH,
   inScratch,
   islandTransform,
+  MARK_MS,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
   outsideLines,
@@ -140,8 +141,11 @@ import {
   rememberedStores,
   rememberStores,
 } from './extension-fields.ts'
+import { quiet } from './extension-offers.ts'
 import type { ExtensionProcess } from './extension-process.ts'
+import { createSettingsTrials, type NotStarted } from './extension-settings-tried.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
+import { FILLING, fillingHands } from './filling-workspaces.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
@@ -150,7 +154,7 @@ import {
 } from './identity-provider-overrides.ts'
 import { finishImports } from './import-finish.ts'
 import { siteInterception } from './intercepted.ts'
-import { inBuildTurn } from './island-builds.ts'
+import { firstBuildHere, inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
@@ -196,6 +200,7 @@ import { scratchPorts } from './scratch-own.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
+import { settingsWith } from './settings-files.ts'
 import { formSigningSecret } from './signing.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import {
@@ -241,10 +246,10 @@ export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Whether a site may be running in this folder, whose views are left where they are. */
   besideSite?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
@@ -283,6 +288,8 @@ export interface CoreHooks {
   onExtensionsChanged?: () => void
   /** A job the site's host carries out moved, on another server (story 824). */
   onExtensionJobs?: () => void
+  /** How many changes this server makes, publishes or undoes with no request open (story 1257). */
+  changesInHand?: () => number
   /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
   memory?: MemoryHooks
 }
@@ -647,6 +654,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       store: config.schemaStore,
       bytes: publicBytesFor(db, config),
     })
+    journal.register(FILLING, fillingHands(db))
     // One that is starting reads the settings its code imports as they are now. Its config it has
     // read already, so the code it puts in place itself waits for the next start.
     const putHere = new WeakSet<object>()
@@ -795,7 +803,6 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
     limits: { ...(config.development ? DEVELOPMENT_LIMITS : {}), ...config.componentsSnapshot },
-    beside: hooks.besideSite,
     onProblem: (message) => renderLog.error('{message}', { message }),
     // Only a change: every boot takes a generation, and saying so each time is
     // noise. The start banner names the one a node came up on.
@@ -833,7 +840,12 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       if (viteIslandsAddress(config)) return
       try {
         await inBuildTurn(
-          () => buildIslands({ ...generation, development: config.development }),
+          () =>
+            buildIslands({
+              ...generation,
+              development: config.development,
+              again: firstBuildHere(generation.dir),
+            }),
           true,
         )
       } catch (error) {
@@ -1030,7 +1042,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
-    asBefore669: hooks.asBefore669,
+    mainWritten: hooks.mainWritten,
     mediaFiles,
     email,
     notifier,
@@ -1043,6 +1055,14 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     takeViews: () => snapshots.refresh(),
     publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
+    extensionSettings: {
+      tried: (id, text) => settingsTried(id, text),
+      settled: async (id) => {
+        const { running, reason } = await settle(id)
+        if (running || !reason) return undefined
+        return { name: installed(id)?.name ?? id, reason }
+      },
+    },
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
     ...(config.translation
@@ -1466,6 +1486,26 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     settling.set(id, next)
     return next
   }
+  const installed = (id: string) =>
+    extensions.bundles().bundles.find((candidate) => candidate.id === id)
+  const settingsTrial = createSettingsTrials()
+  const settingsTried = async (
+    id: string,
+    text: string | null,
+  ): Promise<NotStarted | undefined> => {
+    const pkg = installed(id)
+    if (wiredByImport.has(id) || !pkg?.carries.server) return undefined
+    const stored = settingsWith(await new ExtensionSettingRepository(db).of(id), text)
+    const settings = settingsNow(pkg, stored)
+    const current = extensionProcesses.find((process) => process.id === id)
+    if (current && Bun.deepEquals(current.settings, settings)) return undefined
+    return settingsTrial(pkg, settings, async (home) => {
+      const { grant } = bundleGrants.state(pkg)
+      const started = await startExtension(config, pkg, { grant, settings: stored, home }, quiet)
+      if (started.status === 'started') await started.process.stop()
+      return started.status === 'failed' ? started.reason : undefined
+    })
+  }
   /** Settings saved where no instruction told this node: as it started, or while it was away. */
   const settingsMissed = async () => {
     if (extensionProcesses.length === 0) return
@@ -1654,6 +1694,9 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   await poller.start(config.development ? 2_000 : 5_000)
+  // Story 1339: also where no page is asked for, so that no other server takes its views for left over.
+  const marking = setInterval(() => snapshots.mark(), MARK_MS)
+  marking.unref()
 
   const claimProblems = await unknownClaimProperties(
     new ContentTypeRepository(db, { kind: 'member' }),
@@ -1967,7 +2010,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     config,
     nodeId: schema.nodeId,
     holding: () => poller.holding,
-    busy: () => diagnostics.busy(),
+    busy: () => diagnostics.busy() || (hooks.changesInHand?.() ?? 0) > 0,
     extensions: () => extensionProcesses,
     dropCaches: () => mediaCache.clear(),
     resumeJobs: () => {
@@ -2178,6 +2221,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       await jobs.stop()
       // One starting as this node closes would be missed below, and run on (story 1287).
       closing = true
+      clearInterval(marking)
       await Promise.all(settling.values())
       await Promise.all([...extensionProcesses, ...retiring].map((process) => process.stop()))
       await activity.stop()

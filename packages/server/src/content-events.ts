@@ -57,7 +57,6 @@ import {
   type PageMarkers,
   ReadAhead,
   ReferenceRepository,
-  type RestoredKind,
   readWorkflows,
   removedWith,
 } from '@crombolo/data'
@@ -362,35 +361,6 @@ export const announceChangeClosed = (
   webhooks: Pick<WebhookService, 'factsFor'>,
   actor: Actor,
 ): Promise<void> => changeAnnouncer({ webhooks })(tx, null, closed, actor)
-
-/**
- * A restore a person made in one step, announced as a move though a change with no workspace did it:
- * a host that passes changes on hears of it by this event. A large media branch is restored by a
- * job, for the person whose request it was.
- */
-export async function announceRestored(
-  tx: Db,
-  restored: { kind: RestoredKind; key: string },
-  change: { key: string; name: string | null },
-  webhooks: Pick<WebhookService, 'factsFor'> | undefined,
-  actor: MediaActor,
-): Promise<void> {
-  const { kind, key } = restored
-  const theirs =
-    actor.kind === 'user'
-      ? !actor.origin.via
-      : kind === 'media' && actor.kind === 'system' && actor.origin.source === 'job'
-  if (!theirs || !actorUserKey(actor)) return
-  const entity = kind === 'document' ? 'Document' : kind === 'media' ? 'Media' : 'Element'
-  await changeAnnouncer({ ...(webhooks ? { webhooks } : {}) })(
-    tx,
-    normaliseUuid(key),
-    { key: normaliseUuid(change.key), name: change.name, kind: 'move' },
-    actor as Actor,
-    new Date(),
-    entity,
-  )
-}
 
 /** What is about to be deleted for good, with all below it, in the open change of whoever's it is. */
 export async function keepRemoved(
@@ -740,6 +710,8 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         : element && (await elementAnnounced(options, tx, element, actor, pages))
       return { entry: named, ...(outbox ? { outbox } : {}) }
     }
+    // Story 1311: a blueprint is no page, and has no events of its own.
+    if (kind === 'blueprint') return { entry: named }
     const hook = webhookFor(event)
     const change = notificationFor(event)
     const webhook =
@@ -806,8 +778,9 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         said.flatMap(({ outbox, at }) => (outbox ? [{ ...outbox, at }] : [])),
       )
     },
-    afterCommit(event) {
-      for (const live of liveEventsFor(event)) options.live?.(live)
+    afterCommit(event, _actor, kind) {
+      for (const live of liveEventsFor(event, kind)) options.live?.(live)
+      if (kind === 'blueprint') return
       if (changesWhatIsLive(event) && options.published && !publishedSoon) {
         // The events of one commit are told one after another: they make one announcement.
         publishedSoon = true
@@ -1058,18 +1031,24 @@ export function createElementEventSink(
 }
 
 /** A workspace's Library writes (story 390): audited, naming the workspace, and announced nowhere else. */
-export function workspaceElementEventSink(name: string): ElementEventSink {
+export function workspaceElementEventSink({
+  id,
+  name,
+}: {
+  id: number
+  name: string
+}): ElementEventSink {
   return {
     async record(tx: Db, event, actor) {
       const entry = elementAuditEntryFor(event, actor)
       const audit = new AuditLog(tx)
-      const subject = await audit.describe(entry.entityType, entry.entityKey)
+      const subject = await audit.describeIn(id, entry.entityType, entry.entityKey)
       const where = `In the workspace "${name}"`
       await audit.record({
         ...entry,
         entityType: subject.entityType,
         entityKey: subject.entityKey,
-        entityName: subject.entityName,
+        entityName: subject.entityName ?? (event.type === 'deleted' ? (event.name ?? null) : null),
         detail: entry.detail ? `${where}. ${entry.detail}` : where,
       })
     },

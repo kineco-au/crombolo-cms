@@ -11,9 +11,9 @@ import { fileSystemMediaStore } from '@crombolo/server'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { createFileIntake } from '../packages/server/src/file-intake.ts'
 import { MediaFileStore } from '../packages/server/src/media-files.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import {
   DE,
   EN,
@@ -204,7 +204,6 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
   })
 
   test('two saves at once leave one file shown for each language', async () => {
-    aboutMain('1119')
     const s = await site()
     const key = await s.create(NAMES, [await s.file(EN, 'en.png'), await s.file(DE, 'de.png')])
     const [a, b, c] = [
@@ -212,14 +211,18 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
       await s.file(DE, 'b.png'),
       await s.file(EN, 'c.png'),
     ]
-    await Promise.all([
-      s.save(key, { [EN]: 'Hours' }, [a]),
-      s.save(key, { [DE]: 'Zeiten' }, [b]),
-      s.save(key, { [EN]: 'Hours' }, [c]),
-    ])
+    await inMain(s.h, ({ workspace }) =>
+      Promise.all([
+        s.save(key, { [EN]: 'Hours' }, [a], { workspace }),
+        s.save(key, { [DE]: 'Zeiten' }, [b], { workspace }),
+        s.save(key, { [EN]: 'Hours' }, [c], { workspace }),
+      ]),
+    )
     expect(await s.src(key, EN)).toMatch(/[ac]\.png$/)
     expect(await s.src(key, DE)).toEndWith('b.png')
-    expect(placed(s)).toEqual(['a.png', 'b.png', 'c.png', 'de.png', 'en.png'])
+    // Of two in one change only the last goes live, so the other's file goes with the workspace.
+    const shown = (await s.src(key, EN))?.split('/').at(-1) as string
+    expect(placed(s)).toEqual([shown, 'b.png', 'de.png', 'en.png'].sort())
   })
 
   test('the bin keeps every file, and deleting or emptying it takes them all', async () => {

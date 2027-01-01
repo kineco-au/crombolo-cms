@@ -9,6 +9,7 @@ import { css, html, nothing, svg } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { base as backOffice } from './api.js'
 import { ask } from './ask.js'
+import { changeJobs } from './change-jobs.js'
 import { hasTalk, TalkController, talkLink, talkStyles } from './comments-count.js'
 import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
@@ -250,6 +251,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     workspace: { attribute: false },
     _answer: { state: true },
     _said: { state: true },
+    /** What is said of a publish that takes long. */
+    _waits: { state: true },
     _busy: { state: true },
     _loaded: { state: true },
   }
@@ -257,6 +260,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   constructor() {
     super()
     this._said = ''
+    this._waits = ''
     this._busy = false
     this._loaded = false
     new TalkController(this, () => this.workspace?.key)
@@ -278,6 +282,9 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       .request(this.workspace.key)
       .catch((error) => ({ error: error.message }))
     this._loaded = true
+    const { key } = this.workspace
+    const ending = this._busy ? undefined : changeJobs.returned(key, this.#tells(key))
+    if (ending) void this.#publishes(key, ending)
   }
 
   async #withdraw() {
@@ -312,15 +319,43 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     })
     if (!asked) return
     const { reason, accept } = asked
+    const { key } = this.workspace
+    await this.#publishes(
+      key,
+      changeJobs.wait({
+        kind: 'publish',
+        place: key,
+        send: (headers) => workspacesApi.publishWithoutApproval(key, reason, accept, headers),
+        tell: this.#tells(key),
+      }),
+    )
+  }
+
+  #tells(key) {
+    return (line) => {
+      if (this.workspace?.key === key) this._waits = line
+    }
+  }
+
+  /** Waits for a publish of it; one left meanwhile takes nobody anywhere. */
+  async #publishes(key, ending) {
+    this._busy = true
     try {
-      await workspacesApi.publishWithoutApproval(this.workspace.key, reason, accept)
-      if (tabWorkspace()?.key === this.workspace.key)
+      const { state } = (await ending) ?? {}
+      if (state && state !== 'published') {
+        changed()
+        return
+      }
+      if (tabWorkspace()?.key === key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
-      showWorkspace('main')
+      if (this.isConnected && this.workspace?.key === key) showWorkspace('main')
       changed()
     } catch (error) {
+      if (this.workspace?.key !== key) return
       const refusal = refusalOf(error)
       this._said = [refusal.says, ...refusal.items].join(' ')
+    } finally {
+      this._busy = false
     }
   }
 
@@ -378,12 +413,14 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             : nothing
         }
         ${request.standing ? this.#standing(request.standing, back) : this.#rows(shown)}
+        ${this._waits ? html`<p class="hint" role="status">${this._waits}</p>` : nothing}
         ${this._said ? html`<p class="said" role="alert">${this._said}</p>` : nothing}
       </section>
       ${actionButtons(
         shown.mayPublishWithoutApproval && {
           kind: 'danger',
           label: WITHOUT_APPROVAL_WORDS.action,
+          disabled: this._busy,
           onClick: () => this.#withoutApproval(request),
         },
         request.state === 'approved' &&
@@ -423,7 +460,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     const { width, height } = STAGE_BOX
     const name = (row) =>
       openHref(row)
-        ? html`<a href=${openHref(row)}><strong>${row.name}</strong></a>`
+        ? html`<a class="link" href=${openHref(row)}><strong>${row.name}</strong></a>`
         : html`<strong>${row.name}</strong>`
     return html`${this.#taken(standing.toAccept ?? [], back)}
     ${sections.map(
@@ -577,7 +614,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                           ? html`<button type="button" class="link" @click=${() => this.#undo(row)}>${UNDO_LABEL}</button>`
                           : nothing
                       }
-                      ${openHref(row) ? html`<a href=${openHref(row)}>Open</a>` : nothing}
+                      ${openHref(row) ? html`<a class="link" href=${openHref(row)}>Open</a>` : nothing}
                     </li>`,
                 )}
               </ul>`

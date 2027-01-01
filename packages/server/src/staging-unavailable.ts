@@ -2,13 +2,14 @@
  * Story 860: a staging refused because this server may not write now, which is for trying again
  * and is no conflict. docs/changes.md, "A server that may not write now".
  */
-import { problemDetails, problemResponse } from '@crombolo/core'
+import { problemDetails, problemResponse, saidOnce } from '@crombolo/core'
 import {
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
   behindSays,
   type Db,
   type NodeSchemaState,
+  WorkspacePublishedError,
   WriteRejectedError,
   WritesPausedError,
 } from '@crombolo/data'
@@ -23,13 +24,28 @@ export class StagingUnavailable extends Error {
     /** This server takes nothing until it is restarted (story 1109). */
     readonly restart = false,
   ) {
-    super(detail ? `${title}: ${detail}` : title)
+    super(saidOnce(title, detail, ': '))
   }
 }
 
 /** Beside a refusal, for a client to tell the one from the other. */
 export const restartField = (restart: boolean): { restart?: true } =>
   restart ? { restart: true } : {}
+
+/** What is answered to work in a workspace that was published meanwhile; undefined for anything else. */
+export function publishedResponse(error: unknown): Response | undefined {
+  if (!(error instanceof WorkspacePublishedError)) return undefined
+  const { message } = error
+  return problemResponse(
+    problemDetails({
+      title: message,
+      status: 409,
+      detail: 'Open another to go on working.',
+      operationStatus: 'Conflict',
+      message,
+    }),
+  )
+}
 
 /** Story 1028: a write refused as this server may not write now, answered as it says itself. */
 export function mayNotWriteResponse(error: unknown): Response | undefined {

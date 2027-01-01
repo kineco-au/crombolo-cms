@@ -939,9 +939,27 @@ what each of them would do send nothing until they are done. The server doesn't 
 first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
 for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
 seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
-seconds: raise it where changes are large. When a connection closes first, the work goes on at the
-site, whatever the screen or the command says of it: look at *Changes*, `crombolo workspace list` or
-`crombolo changes` before trying again.
+seconds: raise it where changes are large.
+
+**Making, publishing and undoing a change don't depend on that limit** (story 1257). The back office and
+`crombolo` ask for a job and then how it went, every two seconds, so no connection is silent for long.
+
+- In the back office a line says that it goes on, and the page may be left. The command shows what it is doing,
+  asks on through a restart of the site, and stops waiting after 30 minutes (`--timeout`). The work goes on.
+- `crombolo jobs list --profile <name>` lists yours of the last day, and `crombolo jobs show <id> --profile <name>` how one went.
+- One whose server stopped is called failed within a minute, and then nothing was changed. One that was
+  committed is done, whatever became of its server.
+- A last approval, and a send past every approval, is approved first and published next (story 1262). Where the server
+  stopped between the two, the next one publishes the workspace within minutes, or sends it back saying why.
+- A server that is stopped finishes the changes it has in hand first. Give it time before it is killed.
+- On SQLite, a site still serves the pages it has drawn already while a publish that is a job runs. What needs the
+  database, a save among it, waits until the publish is done.
+- A proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. Without them the request is answered on
+  its own connection, as before.
+
+Importing and deleting, a site before 0.118.0 and a client that doesn't ask for a job still wait on the connection. When
+that closes first, the work goes on at the site, whatever the screen or the command says of it: look at *Changes*,
+`crombolo workspace list` or `crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
@@ -1458,8 +1476,8 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   entry, so it is blank once retention has removed that.
 - **Each item goes by itself** once it has been in the bin for `CROMBOLO_RECYCLE_BIN_DAYS`, 30 unless
   the site says otherwise (story `1152`). `recycle-bin list` says when, as `goesAt`: null where that is
-  off, or on a site before 0.118.0. A day that has passed is of something an open change restores or
-  the site protects. No command starts it: the server does it every hour, not while editing is paused.
+  off, or on a site before 0.118.0. A day that has passed is of something an open change restores, an
+  open workspace has edited (story `1329`) or the site protects. No command starts it: the server does it every hour, not while editing is paused.
   Before an upgrade, `crombolo upgrade check` says how many items are there and from when they go
 - **An item in the bin** is named by its key, by the path it was at
   (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.
@@ -1659,6 +1677,16 @@ as a child process, and a restart is a new child rather than an outage:
 3. A new server that fails to boot, or is not up within two minutes, is
    stopped. The old one keeps serving, and the failure says why: the last lines
    the new server wrote.
+
+The new server deletes nothing that the old one uses, so the old one answers every page as before until
+it is replaced, and goes on doing so when the new one fails (story 1339; [`rendering.md`](rendering.md)).
+
+**What that takes on disk.** `.crombolo/components` holds a copy of `components/` for each version of it
+taken in the last hour, and the three newest (`CROMBOLO_COMPONENTS_KEEP`) whatever their age. A restart
+with the same components adds none. A copy is 20 MB at the most by default, with its islands' browser code beside it, so ten restarts in an hour,
+each with changed components of that size, would hold about 200 MB. What is older goes when a server
+starts or takes a new version. If no server starts again, nothing clears it: the folder is safe to delete
+by hand with no server of the site running.
 
 **On an instance of 1 GB or less** (story 718) there is no room for two servers. The size is the
 container's limit, else `CROMBOLO_MEMORY_LIMIT_MB`. There:

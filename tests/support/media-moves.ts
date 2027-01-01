@@ -6,7 +6,7 @@ import { NodeRepository, WorkspaceRepository } from '@crombolo/data'
 import {
   exportSite,
   extractTarball,
-  installBundleContent,
+  type installBundleContent,
   MediaFileStore,
   mediaStoreFor,
   writeNpmTarball,
@@ -22,6 +22,7 @@ import {
 import { REMOTE_API_PATH } from '../../packages/server/src/remote.ts'
 import { openStaged } from '../../packages/server/src/staged-media.ts'
 import { BACKOFFICE, giveAdminsInstallCode, ORIGIN } from './harness.ts'
+import { importPublished } from './import-published.ts'
 import { type BrochureType, type MediaLanguageSite, mediaLanguageSite } from './media-languages.ts'
 
 export const FROM_SITE = `${BACKOFFICE}/crombolo/api/changes/from-site`
@@ -129,13 +130,7 @@ export async function movingSite(type: BrochureType, languages?: Languages) {
     bundle: string,
     options: Partial<Parameters<typeof installBundleContent>[2]> = {},
   ) => {
-    const result = await installBundleContent(s.db, config, {
-      bundle,
-      backupTaken: true,
-      ...options,
-    })
-    await s.h.server.poll()
-    return result
+    return importPublished(s.h, { bundle, backupTaken: true, ...options })
   }
   const sent = (bytes: Uint8Array) => ({
     method: 'PUT',
@@ -178,9 +173,15 @@ export async function movingSite(type: BrochureType, languages?: Languages) {
     expect(response.status, await response.clone().text()).toBe(200)
     return new Uint8Array(await response.arrayBuffer())
   }
-  const take = (change: Uint8Array, query = '') => remote(`changes${query}`, sent(change))
   const publish = async (workspace: string) =>
     s.done(await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {}))
+  /** A change applied here, which makes one that waits, and that published. */
+  const take = async (change: Uint8Array, query = '') => {
+    const answer = await remote(`changes${query}`, sent(change))
+    const { workspace } = (await answer.clone().json()) as { workspace?: string | null }
+    if (answer.ok && workspace) await publish(workspace)
+    return answer
+  }
   /** A staged workspace opened to work in. */
   const editable = async (workspace: string) => {
     const workspaces = new WorkspaceRepository(s.db)

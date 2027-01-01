@@ -45,6 +45,6 @@ A test first for each, on both databases where the database is met.
    **Decided by the maintainer, 2026-12-31:** nothing has to be accepted for a type with no content, a rename or removal of the type or of a field included. A template or component still using the old name breaks with no warning at the publish. This narrows `382`, which asked for a name to be accepted for the code that may use it.
 3. **`?` can't be escaped:** Bun finds no module whose path has a `?`, by its path, by a file URL or percent-encoded. So a file that Main has already is passed over at a publish that doesn't write it, and is named by the check and by a publish that does. The other places that load a site's file by its path load `#` and `%` as they are, and no change to them would load a `?`.
 4. **A folder in the way** is refused before anything is written: 400 in Main, and a reason at the plan and the publish of a workspace.
-5. **A stylesheet in a folder that isn't there** is said in `docs/workspaces.md`.
+5. **A stylesheet in a folder that isn't there** is said in `docs/workspaces.md`. Looked at again on 2027-01-01, once `1119` had every file made in a workspace, and left as decided: it is the one way to make a new folder with its first file there.
 
 No operation is added, so the sequences of `938` have nothing new to do.

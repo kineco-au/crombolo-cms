@@ -8,8 +8,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { NodeRepository } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type AccessSite, accessSite } from './support/access-site.ts'
+import { codeAs } from './support/code-actor.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
 
@@ -139,7 +139,6 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
   }, 30_000)
 
   test('a restricted page is not restored before its sign-in page', async () => {
-    aboutMain('1119')
     const s = await site()
     await done(await s.trash(s.members))
     await done(await s.trash(s.login))
@@ -175,7 +174,7 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
   test('a selection is one removal, checked in a dry run as it is made', async () => {
     const s = await site()
     const { operations } = await siteDocumentOperations(s.h.server.db, s.h.server.config)
-    const by = { kind: 'operator', name: 'the command line', origin: { source: 'cli' } } as const
+    const by = codeAs('the site')
     const one = await operations.trashMany(by, [s.login], { dryRun: true })
     expect(one).toMatchObject({ ok: false, kind: 'conflict', reason: USED })
     const all = [s.login, s.denied, s.members]

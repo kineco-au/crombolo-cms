@@ -68,6 +68,8 @@ An empty Library folder is still not made on a site that no longer has it, and i
 
 **Not in it:** an open workspace that holds an item taken out of Main's bin still names the top item alone where it is sent to another site. That is left to `1153`.
 
+**Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
+
 ## Acceptance criteria
 
 - [x] A page with pages below it, a media folder and a Library folder, each with what is in it, arrive whole on a site that had deleted them for good, open to the same people as on the first. (`tests/put-back-in-main.test.ts`, “is made again, with what is below it, where it was deleted”: two of these failed before, for media and the Library. The test for a page is added.)

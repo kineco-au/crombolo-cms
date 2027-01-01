@@ -31,6 +31,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { meanwhile } from './support/stopped-at.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -258,6 +259,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin-empty-library',
         // Story 1120: a workspace opened only where the request says to.
         'workspace-new',
+        // Story 1273: a Library folder deleted with no workspace.
+        'library-folder-delete',
         // Story 943: deleted media files gone at once.
         'recycle-bin-permanently',
         'content-inspect',
@@ -385,7 +388,11 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'import-keeps-edits',
         // Story 1221: a change that holds public files.
         'change-public-files',
+        // Story 1119: a change taken is published where the request says so.
+        'changes-published',
         'workspace-links',
+        // Story 1257: a change made, published or undone as a job.
+        'change-jobs',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',
         // Story 824: extensions installed through the host.
@@ -547,6 +554,31 @@ describe(`pushing (${dialectUnderTest})`, () => {
     expect(job.runId).toBeDefined()
     const after = await h.json<{ variants: { name: string }[] }>(`${V1}/document/${home}`)
     expect(after.variants[0]?.name).toBe('Home')
+  })
+
+  test('one whose step takes longer than a job may be silent is never shown as failed', async () => {
+    const { h } = await remoteSite()
+    const file = await pushFile(h)
+    const { api, settle } = client(h, await tokenFor(h))
+    let id = ''
+    const shown: string[] = []
+    const job = await meanwhile(
+      'import:staged',
+      async () => {
+        while (!id) await Bun.sleep(5)
+        await h.server.db.exec('UPDATE remote_job SET heartbeat_at = ? WHERE id = ?', [
+          DbDate.toDb(new Date(Date.now() - 11 * 60 * 1000)),
+          id,
+        ])
+        shown.push(((await (await api(`jobs/${id}`)).json()) as Job).state)
+      },
+      async () => {
+        id = ((await (await push(api, file)).json()) as Job).id
+        return (await settle(id)) as Job
+      },
+    )
+    expect(shown).toEqual(['running'])
+    expect(job.state).toBe('done')
   })
 
   test('visitors see what was pushed at once, not what this node had cached', async () => {

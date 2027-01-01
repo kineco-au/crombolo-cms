@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { acceptItemsFlag, itemsAccepted } from '../support/accept.ts'
+import { jobTimeoutFlag } from '../support/change-jobs.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
@@ -20,7 +21,8 @@ interface Preview {
   }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
-  mayChoose: boolean
+  /** Why it is undone in Main at once. A site before 0.118.0 does not say. */
+  atOnce?: string
   inTheWay: Array<{ name: string; by: string | null }>
   says: string[]
   notBack?: NotBack[]
@@ -56,34 +58,28 @@ const LEFT = {
 
 export default class Revert extends BaseCommand {
   static override summary =
-    'undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with'
+    'undo a change with a change of its own, which is published as any other'
   static override description = [
     'Whoever may publish everything in the change may undo it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
-    'What is not put back is named: a schedule the change replaced and, where the undo is put in a workspace, a draft a page had on top of its live version.',
+    'What is not put back is named: a schedule the change replaced, and a draft a page had on top of its live version.',
     'What was deleted for good comes back with all that was below it. What is left, and why, is said.',
     'A language the change added is deleted again. Where something is in it, what goes is named, and --accept <item> goes ahead.',
-    'Where a workflow covers something in it, or Main takes changes only from a workspace, the undo is put in a workspace, ready to send or publish. An administrator undoes it at once, or chooses the workspace with --in-workspace.',
+    'The undo is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace. To have the work back, undo the undo.',
+    'A change with something no workspace holds, such as a member type, is undone in Main at once, all of it, and only by an administrator.',
   ].join('\n\n')
-  static override examples = [
-    '<%= config.bin %> revert 6f1c… --yes',
-    '<%= config.bin %> revert 6f1c… --in-workspace --yes',
-    '<%= config.bin %> revert 6f1c… --to-workspace "Spring sale, again" --yes',
-  ]
+  static override examples = ['<%= config.bin %> revert 6f1c… --yes']
   static override args = {
     change: Args.string({ required: true, description: 'the change, by its id' }),
   }
   static override flags = {
     accept: acceptItemsFlag,
     ...siteFlags,
+    ...jobTimeoutFlag,
     'in-workspace': Flags.boolean({
-      summary: 'put the undo in a workspace, leaving Main as it is until that is published',
-      exclusive: ['to-workspace'],
+      summary: 'as it always is: Main changes only once the undo is published',
+      hidden: true,
     }),
-    'to-workspace': Flags.string({
-      summary: 'undo it, and reopen its work in a workspace of this name',
-      helpValue: '<name>',
-    }),
-    yes: Flags.boolean({ summary: 'revert it, rather than only saying what would change' }),
+    yes: Flags.boolean({ summary: 'make the undo, rather than only saying what would change' }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -95,22 +91,10 @@ export default class Revert extends BaseCommand {
       whereField,
       { name: 'reverted', type: 'boolean', description: 'whether Main was changed back' },
       {
-        name: 'workspace',
-        type: 'string',
-        nullable: true,
-        description: 'the workspace its work was reopened in',
-      },
-      {
-        name: 'shared',
-        type: 'array',
-        items: { type: 'string' },
-        description: 'whom that workspace belongs to and is shared with',
-      },
-      {
         name: 'undoWorkspace',
         type: 'string',
         nullable: true,
-        description: 'the workspace the undo was put in',
+        description: 'the change the undo is, by its key: `crombolo changes publish` takes it',
       },
       { name: 'items', type: 'array', items: { type: 'object' } },
       {
@@ -133,7 +117,15 @@ export default class Revert extends BaseCommand {
         description: 'the pages the change made that were unpublished and stay as drafts',
       },
     ],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'conflict',
+      'confirmation_required',
+      'timeout',
+      'unavailable',
+    ],
   } as const
 
   async run() {
@@ -144,11 +136,7 @@ export default class Revert extends BaseCommand {
       if (!flags.yes) {
         const answered = await site.call(
           'GET',
-          flags['in-workspace']
-            ? `${path}?inWorkspace=true`
-            : flags['to-workspace']
-              ? `${path}?toWorkspace=true`
-              : path,
+          flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
         )
         // A site from before 0.113.0 has no such route.
         const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
@@ -157,8 +145,6 @@ export default class Revert extends BaseCommand {
         this.changedNothing = true
         return {
           reverted: false,
-          workspace: null,
-          shared: [],
           undoWorkspace: null,
           items: preview?.items ?? [],
           notBack: preview ? lost(preview) : [],
@@ -167,30 +153,30 @@ export default class Revert extends BaseCommand {
         }
       }
       const done = await site.json<{
-        workspace?: string
-        shared?: string[]
         undoWorkspace?: { key: string; name: string }
+        /** The same, from 0.118.0, where the undo is a change with no workspace. */
+        change?: { key: string; name: string }
         notBack?: NotBack[]
         emptied?: Array<{ name: string }>
         drafts?: Array<{ key: string; name: string }>
         left?: string[]
         warnings?: string[]
       }>('POST', path, {
-        ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
         ...(accept.length > 0 ? { accept } : {}),
       })
-      if (done.undoWorkspace)
+      if (done.change)
+        this.say(
+          `  made the change "${done.change.name}": Main is as it was until it is published.\n  \`crombolo changes publish ${done.change.key}\` publishes it.`,
+        )
+      else if (done.undoWorkspace)
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
-      else this.say(done.workspace ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
-      for (const line of done.shared ?? []) this.say(`  ${line}`)
+      else this.say('  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
       this.#left(lost(done), done.left)
       for (const warning of done.warnings ?? []) this.say(`  ${warning}`)
       return {
         reverted: !done.undoWorkspace,
-        workspace: done.workspace ?? null,
-        shared: done.shared ?? [],
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
         notBack: lost(done),
@@ -222,6 +208,8 @@ export default class Revert extends BaseCommand {
     for (const row of preview.inTheWay)
       this.say(`  "${row.name}" was changed again since${row.by ? ` by "${row.by}"` : ''}.`)
     for (const says of preview.says) this.say(`  ${says}`)
-    if (preview.inWorkspace || inWorkspace) this.say('  It would be undone in a workspace.')
+    if (preview.atOnce) this.say(`  ${preview.atOnce} It would all be undone in Main at once.`)
+    else if (preview.inWorkspace || inWorkspace)
+      this.say('  The undo would be a change to publish: Main stays as it is until then.')
   }
 }

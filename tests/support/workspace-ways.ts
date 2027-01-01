@@ -13,8 +13,6 @@ export interface Way {
     args: readonly string[],
     also?: Record<string, string>,
   ): Promise<{ code: number | null; out: string; err: string }>
-  /** Main takes changes only from a workspace from here on. */
-  workspaceOnly(): void
   close(): Promise<void>
 }
 
@@ -26,9 +24,6 @@ export async function folder(files?: Record<string, string>): Promise<Way> {
   return {
     s,
     run: async (args, also) => cli(here, [...args], { ...env, ...also }),
-    workspaceOnly: () => {
-      env.CROMBOLO_MAIN_WORKSPACE_ONLY = 'true'
-    },
     close: () => s.close(),
   }
 }
@@ -70,9 +65,6 @@ export async function hosted(files?: Record<string, string>): Promise<Way> {
           ...also,
         },
       }),
-    workspaceOnly: () => {
-      s.h.server.config.mainWorkspaceOnly = true
-    },
     async close() {
       await listening.stop(true)
       await s.close()

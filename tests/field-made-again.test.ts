@@ -10,10 +10,11 @@ import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './support/harness.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { publishedBeside } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { formFiles } from './support/site-forms.ts'
+import { undone } from './support/undone.ts'
 import {
   makeData,
   makeType,
@@ -576,8 +577,7 @@ describe(`what a workspace makes again itself (${dialectUnderTest})`, () => {
     await asNumber(at, here)
     await publish(here, CHANGES)
     await closeChanges(s)
-    const undone = await reverted(s, (await changesOf(s))[0] as string)
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(s.h, (await changesOf(s))[0] as string)
     expect(await extraOf(`/document/${key}`)).toEqual([MAIN])
     await inStep(at)
   })

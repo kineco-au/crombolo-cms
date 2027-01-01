@@ -178,7 +178,9 @@ describe(`a version a workspace saved (${dialectUnderTest})`, () => {
           kind === 'media' ? ['DELETE', at] : ['PUT', `${at}/keep`, { keep: true }],
         ] as Array<[string, string, unknown?]>) {
           const answer = await remote(path, method, body)
-          if (answer.status !== 404 || (await answer.text()).includes('Not out yet'))
+          // Main takes no media put back, so it answers that before any version is looked for.
+          const refused = kind === 'media' && method === 'POST' ? 409 : 404
+          if (answer.status !== refused || (await answer.text()).includes('Not out yet'))
             said.push(`${who} ${kind} ${method} ${path}: ${answer.status}`)
         }
       expect(await s.nameOf(kind, key)).toBe('In Main')

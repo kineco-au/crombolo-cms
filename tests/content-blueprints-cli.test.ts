@@ -130,9 +130,9 @@ describe('in a site folder', () => {
     )
 
     const made = await audited(here, 'Create')
-    expect(made.filter((e) => e.entity_type === 'DocumentBlueprint')).toEqual([
-      expect.objectContaining({ category: 'content', entity_key: feature?.key }),
-    ])
+    const entry = expect.objectContaining({ category: 'content', entity_key: feature?.key })
+    // Once by the command in its workspace, and once by the publish.
+    expect(made.filter((e) => e.entity_type === 'DocumentBlueprint')).toEqual([entry, entry])
   }, 120_000)
 
   test('a page started from a blueprint: its values and languages, --set changing them, no --type needed', () => {
@@ -242,8 +242,9 @@ describe('in a site folder', () => {
     const deleted = (await audited(here, 'Delete')).filter(
       (e) => e.entity_type === 'DocumentBlueprint',
     )
-    expect(deleted).toHaveLength(2)
-    expect(deleted[0]).toMatchObject({ category: 'content', entity_key: removed.key })
+    expect(deleted).toHaveLength(4)
+    for (const entry of deleted.slice(0, 2))
+      expect(entry).toMatchObject({ category: 'content', entity_key: removed.key })
   }, 120_000)
 
   test('a copy of a members-only page, and one from a blueprint of it, is for those members (1010)', async () => {

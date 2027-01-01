@@ -80,13 +80,12 @@ afterEach(async () => {
   while (open.length > 0) await open.pop()?.close()
 })
 
-async function site(options: { workflow?: boolean; mainWorkspaceOnly?: boolean } = {}) {
+async function site(options: { workflow?: boolean } = {}) {
   const s = await deployingSite({
     files: {
       'components/content-types/contentPage.type.ts': PAGE,
       ...(options.workflow ? { 'components/workflows/pageCheck.ts': WORKFLOW } : {}),
     },
-    ...(options.mainWorkspaceOnly ? { config: { mainWorkspaceOnly: true } } : {}),
   })
   open.push(s)
   const db = s.h.server.db
@@ -557,9 +556,7 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
 
   test('unasked, one of yours that is opened is added to, and stays open', async () => {
     aboutMain('1123')
-    const s = await site({ mainWorkspaceOnly: true })
-    const home = await s.make('Home').catch(() => undefined)
-    expect(home).toBeUndefined()
+    const s = await site()
     const staged = await s.apply(await s.file({}, { [CARD]: '// one\n' }))
     const key = staged.body.workspace?.key as string
     await s.editable(key)

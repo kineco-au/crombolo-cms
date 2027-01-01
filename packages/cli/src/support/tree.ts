@@ -30,6 +30,7 @@ const itemFields = [
   { name: 'key', type: 'string' },
   { name: 'name', type: 'string' },
   { name: 'changed', type: 'boolean' },
+  { name: 'waits', type: 'boolean', optional: true, description: 'waiting for approval' },
 ] as const
 
 export const selectionFields = [
@@ -105,8 +106,8 @@ export async function sayMoved(io: Io, kind: TreeKind, dryRun: boolean, work: Pr
 export async function sayDeleted(io: Io, dryRun: boolean, work: Promise<Selected>) {
   const did = dryRun ? 'would move to the recycle bin' : 'moved to the recycle bin'
   const each = (done: Selected) => {
-    for (const { name, changed } of done.items)
-      io.say(`  ${changed ? did : 'already in the recycle bin:'}  ${name}`)
+    for (const { name, changed, waits } of done.items)
+      if (!waits) io.say(`  ${changed ? did : 'already in the recycle bin:'}  ${name}`)
     for (const warning of done.warnings) io.say(`  ${warning}`)
   }
   const done = await saying(work, each, each)

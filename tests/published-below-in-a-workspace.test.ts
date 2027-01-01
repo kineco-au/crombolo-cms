@@ -11,7 +11,7 @@ const API = `${BACKOFFICE}/crombolo/api`
 async function site() {
   const s = await hostedContent()
   const make = async (path: string) =>
-    (await s.done<{ key: string }>('content-changes/new', { path, type: 'contentPage', sets: [] }))
+    (await s.live<{ key: string }>('content-changes/new', { path, type: 'contentPage', sets: [] }))
       .key
   const pages = {
     team: await make('/Team'),
@@ -22,10 +22,6 @@ async function site() {
     came: await make('/Came'),
   }
   type Page = keyof typeof pages
-  for (const ref of ['/Closed', '/Came', '/Team'])
-    expect((await s.ask('POST', 'content-changes/publish', { ref, descendants: true })).ok).toBe(
-      true,
-    )
   const made = await s.h.post(`${API}/workspaces`, { name: 'Own' })
   const own = ((await made.json()) as { key: string }).key
   const send = (h: Harness, method: string, path: string, body?: unknown) =>
@@ -165,6 +161,21 @@ describe(`with the pages below, in a workspace (${dialectUnderTest}, story 1271)
     }
     expect(await s.areDown()).toEqual(HERE_DOWN)
     await s.close()
+  })
+
+  test('asked of Main by the command, by who may not open one: refused, and none is named (stories 1119 and 1272)', async () => {
+    const s = await site()
+    const who = await s.person('rota', [
+      'Umb.Document.Update',
+      'Umb.Document.Publish',
+      'Umb.Document.Unpublish',
+    ])
+    for (const act of ['publish', 'unpublish'] as const)
+      for (const dryRun of [true, false]) {
+        const { status, text } = await s.command(act)(who, { workspace: undefined, dryRun })
+        expect(status, text).toBeGreaterThanOrEqual(400)
+        for (const name of ['Rota', 'Away', 'Kept']) expect(text).not.toContain(name)
+      }
   })
 
   test('published: those the workspace has there, and no other', async () => {

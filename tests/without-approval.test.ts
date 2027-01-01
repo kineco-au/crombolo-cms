@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
@@ -15,9 +16,9 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { toldWords, WITHOUT_APPROVAL_WORDS, withoutApprovalRefusal } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -102,7 +103,7 @@ async function site(config: Record<string, unknown> = {}) {
   )
   writeFiles(root, files)
   const admin = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -352,16 +353,14 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
 
   test('the merge rehearses as any other: a conflict refuses it, and nothing changes', async () => {
     const s = await site()
-    const reason = {
-      'crombolo-without-approval': 'true',
-      'crombolo-without-approval-reason': 'Fix',
-    }
-    // A notice in Main, made by an administrator without approval.
-    const made = await s.ok(
-      await s.call(s.admin, 'POST', `${V1}/document`, await s.newPage('notice', 'Hours'), reason),
-      201,
+    const page = await inMain(
+      s.admin,
+      async (main) =>
+        (
+          await s.ok(await main.post(`${V1}/document`, await s.newPage('notice', 'Hours')), 201)
+        ).headers.get('umb-generated-resource') as string,
+      { reason: 'Fix' },
     )
-    const page = made.headers.get('umb-generated-resource') as string
     const ws = await s.ok(await s.call(s.people.editor, 'POST', WORKSPACES, { name: 'Hours' }), 201)
     const key = ((await ws.json()) as { key: string }).key
     const body = (text: string) => ({
@@ -376,7 +375,11 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
     )
     await s.send(key)
     // Main changes the same page while it waits.
-    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${page}`, body('main'), reason))
+    await inMain(
+      s.admin,
+      async (main) => s.ok(await main.put(`${V1}/document/${page}`, body('main'))),
+      { reason: 'Fix' },
+    )
     const refused = await s.without(s.admin, key, { reason: 'Fix' })
     expect(refused.status).toBe(409)
     const answer = (await refused.json()) as { message: string; blockers: string[] }
@@ -398,96 +401,23 @@ describe(`a waiting workspace merged without approval (${dialectUnderTest}, stor
   })
 })
 
-describe(`publishing without approval in Main (${dialectUnderTest}, story 672)`, () => {
-  const WITH = (why: string) => ({
-    'crombolo-without-approval': 'true',
-    'crombolo-without-approval-reason': encodeURIComponent(why),
-  })
-
-  test('offered to an administrator where the publisher’s skip is not; saved, published, recorded and told once', async () => {
-    aboutMain('1123')
+describe(`going without approval in Main (${dialectUnderTest}, stories 672, 1119)`, () => {
+  test('is refused as any change there is, an administrator’s with a reason too, and tells nobody', async () => {
     const s = await site()
-    const plain = await s.call(
-      s.admin,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('notice', 'Recall'),
-    )
-    expect(plain.status).toBe(409)
-    expect(((await plain.json()) as { covered: object }).covered).toMatchObject({
-      workflow: 'Legal',
-      mayOverride: true,
-    })
-    // Not offered to someone who is not an administrator, nor where the publisher's skip is.
-    const theirs = await s.call(
-      s.people.editor,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('notice', 'Recall'),
-    )
-    expect(
-      ((await theirs.json()) as { covered: { mayOverride?: boolean } }).covered.mayOverride,
-    ).toBeUndefined()
-    const skippable = await s.call(
-      s.admin,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('policy', 'Cookies'),
-    )
-    expect(((await skippable.json()) as { covered: object }).covered).toMatchObject({
-      maySkip: true,
-    })
-
-    const why = 'Product recall, café'
-    const made = await s.ok(
-      await s.call(
-        s.admin,
-        'POST',
-        `${V1}/document`,
-        await s.newPage('notice', 'Recall'),
-        WITH(why),
-      ),
-      201,
-    )
-    const key = made.headers.get('umb-generated-resource') as string
-    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${key}/publish`, s.publish, WITH(why)))
-    expect(await s.published(key)).toBe('Published')
-    const audited = await s.audit(key)
-    expect(audited.length).toBeGreaterThan(0)
-    expect(audited.every((a) => a.detail === `Without the approval of "Legal": ${why}`)).toBe(true)
-    const change = (await new ChangeRepository(s.db).list(0, 20)).items.find((c) =>
-      c.approvals?.some((a) => a.workflow === 'Legal'),
-    )
-    expect(change?.approvals?.[0]?.notApproved?.reason).toBe(why)
-    // Saved, then published: told once.
-    const inbox = await s.told(s.people.legal)
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]).toMatchObject({ reason: why, workflows: ['Legal'] })
-  })
-
-  test('refused to anyone else, and without a reason', async () => {
-    aboutMain('1123')
-    const s = await site()
-    const asked = async (who: Harness, headers: Record<string, string>) => {
-      const answer = await s.call(
-        who,
-        'POST',
-        `${V1}/document`,
-        await s.newPage('notice', 'X'),
-        headers,
-      )
+    for (const who of [s.admin, s.people.editor]) {
+      const answer = await s.call(who, 'POST', `${V1}/document`, await s.newPage('notice', 'X'), {
+        'crombolo-without-approval': 'true',
+        'crombolo-without-approval-reason': 'Recall',
+      })
       expect(answer.status).toBe(409)
-      return ((await answer.json()) as { detail: string }).detail
+      expect(((await answer.json()) as { detail: string }).detail).toBe(MAIN_MERGE_ONLY_WORDS)
     }
-    expect(await asked(s.people.editor, WITH('Recall'))).toBe(WITHOUT_APPROVAL_WORDS.notAdmin)
-    expect(await asked(s.admin, WITH(' '))).toBe(WITHOUT_APPROVAL_WORDS.noReason)
     expect(await s.told(s.people.legal)).toEqual([])
   })
 })
 
 describe(`a site that turns it off (${dialectUnderTest}, story 672)`, () => {
-  test('not offered, and refused, on a workspace and in Main', async () => {
-    aboutMain('1123')
+  test('not offered, and refused', async () => {
     const s = await site({ publishWithoutApproval: false })
     const { key } = await s.workspace('Recall notice', 'Recall')
     await s.send(key)
@@ -496,16 +426,5 @@ describe(`a site that turns it off (${dialectUnderTest}, story 672)`, () => {
     expect(refused.status).toBe(403)
     expect(((await refused.json()) as { message: string }).message).toBe(WITHOUT_APPROVAL_WORDS.off)
     expect((await s.request(s.admin, key))?.state).toBe('waiting')
-
-    const plain = await s.call(s.admin, 'POST', `${V1}/document`, await s.newPage('notice', 'X'))
-    expect(
-      ((await plain.json()) as { covered: { mayOverride?: boolean } }).covered.mayOverride,
-    ).toBeUndefined()
-    const asked = await s.call(s.admin, 'POST', `${V1}/document`, await s.newPage('notice', 'X'), {
-      'crombolo-without-approval': 'true',
-      'crombolo-without-approval-reason': 'Recall',
-    })
-    expect(asked.status).toBe(409)
-    expect(((await asked.json()) as { detail: string }).detail).toBe(WITHOUT_APPROVAL_WORDS.off)
   })
 })

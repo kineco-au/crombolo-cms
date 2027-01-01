@@ -133,7 +133,7 @@ test(`in the site's folder (${dialectUnderTest})`, async () => {
   ])
   const started = await commandBeside(['start', '--bundle', plain, '--under', shelf], {
     cwd: at.here.dir,
-    env: at.here.env({ PORT: '0', CROMBOLO_MAIN_WORKSPACE_ONLY: 'true' }),
+    env: at.here.env({ PORT: '0' }),
     own: true,
   })
   expect([started.code, started.out + started.err]).toEqual([

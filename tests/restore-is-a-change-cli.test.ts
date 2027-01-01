@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(300_000)
 
@@ -46,8 +47,36 @@ for (const [where, place] of [
         expect(change).toEqual({ id: expect.any(String), key: expect.any(String), name })
         const { items } = await ok('changes')
         expect(items[0]).toMatchObject({ id: change.id, name })
-        await ok('revert', change.id, '--yes')
+        await undoneByCommand((args) => at.run('admin', ...args), change.id, ['page-deleted'])
         expect(await trashed(key)).toBe(true)
       }
+    })
+
+    test('a page given another name has its own back once that is undone, and it says so (story 1312)', async () => {
+      const at = await place(cleanup, {}, false)
+      const ok = async (...args: string[]) => {
+        const ran = await at.run('admin', ...args)
+        expect(ran.code, ran.out + ran.err).toBe(0)
+        return ran.out
+      }
+      const made = async () =>
+        JSON.parse(await ok('content', 'new', '/Members', '--type', 'contentPage', '-o', 'json'))
+          .key as string
+      const named = (key: string) =>
+        at.inDb(async (db) => (await new NodeRepository(db).byKey(key))?.text)
+      const key = await made()
+      await ok('content', 'delete', key)
+      await made()
+      const { change } = JSON.parse(
+        await ok('recycle-bin', 'restore', key, '--to', '/', '-o', 'json'),
+      )
+      expect(await named(key)).toBe('Members (1)')
+      const says = 'Has the name it had before: "Members".'
+      expect(await ok('revert', change.id)).toContain(says)
+      const undone = await undoneByCommand((args) => at.run('admin', ...args), change.id, [
+        'page-deleted',
+      ])
+      expect(undone.left).toEqual([says])
+      expect(await named(key)).toBe('Members')
     })
   })

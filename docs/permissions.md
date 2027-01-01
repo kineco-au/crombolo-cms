@@ -398,8 +398,10 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
 - **What undoing does is asked too:** a page the change made goes to the recycle bin, which needs Delete, or without it is unpublished and stays as a draft,
   which needs Unpublish, and
   one it moved needs Move at both places.
-- **Where a workflow covers any of it, or Main takes changes only from a workspace,** the undo is put in a
-  workspace, to send or publish. An administrator may undo it at once.
+- **The undo is a change to publish** (story `1119`), an administrator's too, and publishing it asks what publishing any change asks. A page
+  that comes back with the rule it had, whole, about who may see it doesn't ask for the right to set one; with another it does.
+- **What no workspace holds,** such as a member type or a whole site brought over, is undone in Main at once, by an administrator only.
+- **What was deleted from the recycle bin** goes back there as the undo is published, which asks for *Create* and *Delete* where it was.
 - **An agent** needs its own grants as well as its person's.
 
 [Changes](changes.md#who-may-revert-story-833) has the rest.
@@ -541,6 +543,12 @@ Story 893:
   conflicts and what publishing would do, are only for who may open the item there (`readsOf`, `packages/server/src/workspaces.ts`):
   its section, start folder and *Read* permission. For anyone else the item is marked `hidden` and carries none, and
   `GET /{key}/changes/diff` is refused. Administrators, and whoever decides its request, are given all of it.
+- **What stops it being published** (story 1272) names the item to every member. Which field is empty or wrong, and why, is of its values, so
+  only who may open the item there is told it. Anyone else reads `“Secret” isn’t ready to be published. Someone who may open it can see why.`
+  (`blockersTold`, `packages/content/src/blockers-told.ts`). So it is with who may see the page, where that names a page Main no longer has; and an item the
+  workspace doesn't hold is *a page you may not open*.
+  A reason that is kept, as of a publish that failed at its time, is read by more than one person and says no more than that to any of them. It is the one
+  place where somebody who may open the page reads the short sentence: checking the workspace gives them the rest.
 - **Someone looking round** one shown to every editor is not told of an item they could not open both there and in Main, of any kind.
 - **Files** are given to every member, but for people's details in a table's rows (story 855).
 - **Settling a conflict** (story 902) needs what changing the item needs, both where the workspace has it and where Main does: the
@@ -577,7 +585,7 @@ What someone may not open is not named to them where it is in use (stories 894 a
   they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
   something is deleted, and before a recycle bin is emptied.
 - **The pages below one being deleted that are in use:** the same, as *A page you may not open*.
-- **Publishing or unpublishing a page with those below it** (story `1272`): each one they may not open is done like the rest, and stands in the answer as *A page you may not open*.
+- **Unpublishing a page with those below it in a workspace** (story `1272`): each one they may not open is done like the rest, and stands in the answer as *A page you may not open*.
 - **The relations of a type** (`relation/type/{id}`): each end they may not open is *An item you may not open*, and those with one come last.
 - **A group's permissions on a page** (`crombolo users groups access`): the pages below that they may open, and how many more there are.
 - **Where a form entry was sent from:** *A page you may not open*, in the entry and in the *Page* filter, which can still be chosen. A page
@@ -592,6 +600,16 @@ same words. The commands say how many there are instead (`operations.md`, "What 
 Each is decided by `openableNodes` (`packages/server/src/openable.ts`).
 
 Pickers and trees name what is in the start folders whatever a page's own permissions, as Umbraco's do.
+
+**What was picked outside the start folders** (story 1274) is *A page you may not open*, or *An item you may not open* for media and the
+Library, with a lock: in a picker, in the question when it is removed, in a block's label, and as a start folder or a page's permission on
+the user and group screens. It can still be removed, and is kept as it was. What it is under, its address and its picture are not given
+either. Something deleted for good is said the same way to somebody with start folders, and as *Not found* to everybody else, and something
+in the recycle bin is outside every start folder. A link keeps the title it was saved with.
+
+A picker set to ignore start folders shows the whole tree, so where a site has one, what is picked of its kind is named to everybody signed
+in: pages for a page picker, media for a media picker, both for a link picker or the rich text editor. Turning the setting off ends that
+(`packages/api-management/src/named-items.ts`).
 
 ## Each change, directly and at a publish
 

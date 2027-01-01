@@ -260,11 +260,12 @@ describe('upgrading from the previous release', () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     expect(await readState(db)).toBe(STATE_KEPT_PLACES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 140 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 141 })
   })
 
   test('a change staged from another site before the upgrade is one with no workspace after it', async () => {
@@ -284,6 +285,7 @@ describe('upgrading from the previous release', () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     const { items } = await s.admin.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(

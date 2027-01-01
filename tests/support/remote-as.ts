@@ -27,11 +27,15 @@ export async function remoteAs(person: Harness) {
       client_id: REMOTE_CLIENT_ID,
     })
   ).json()) as { access_token: string }
-  return (path: string, method = 'GET', body?: unknown) =>
+  return (path: string, method = 'GET', body?: unknown, workspace?: string) =>
     person.server.fetch(
       new Request(`${ORIGIN}${ENV}/${path}`, {
         method,
-        headers: { authorization: `Bearer ${access_token}`, 'content-type': 'application/json' },
+        headers: {
+          authorization: `Bearer ${access_token}`,
+          'content-type': 'application/json',
+          ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )

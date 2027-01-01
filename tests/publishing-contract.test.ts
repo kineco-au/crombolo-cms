@@ -42,7 +42,7 @@ beforeEach(() => {
   sent = []
   events = []
   store.clear()
-  answer = () => Response.json({ outcome: 'done', route: 'main', name: 'Hours', pages: [] })
+  answer = () => Response.json({ outcome: 'done', route: 'to-main', name: 'Hours', pages: [] })
   const target = new EventTarget()
   for (const type of [PUBLISHED])
     target.addEventListener(type, (e) => events.push({ type, detail: (e as CustomEvent).detail }))
@@ -144,7 +144,7 @@ describe('the calls (story 785)', () => {
         detail: {
           action: 'publish',
           page: PAGE,
-          answer: { outcome: 'done', route: 'main', name: 'Hours', pages: [] },
+          answer: { outcome: 'done', route: 'to-main', name: 'Hours', pages: [] },
         },
       },
     ])

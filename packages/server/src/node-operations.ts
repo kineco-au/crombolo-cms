@@ -9,17 +9,21 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   type ActorOrigin,
   actorUserKey,
+  blockersTold,
   type CoveredBy,
   coveredWords,
   createDocumentOperations,
   createElementOperations,
   createMediaOperations,
   createWorkspaceOperations,
+  type DeleteFolderAsChange,
   type DocumentOperations,
   type DocumentOperationsOptions,
   type ElementOperations,
   type EventSink,
   findingsFor,
+  findingsTold,
+  folderUsesTold,
   type ItemCheck,
   type LossCounts,
   type MediaEventSink,
@@ -57,7 +61,9 @@ import {
   RedirectRepository,
   readWorkflows,
   type ScheduledAnswer,
+  SETTINGS_EXTENSIONS_PREFIX,
   type Workspace,
+  WorkspaceFileRepository,
   type WorkspaceUntil,
   WorkspaceUntilRepository,
 } from '@crombolo/data'
@@ -74,6 +80,7 @@ import {
   workspaceElementEventSink,
 } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
+import { createDeletingFolder } from './delete-folder.ts'
 import { deletedMedia } from './deleted-media.ts'
 import { writeDomainsFor } from './domains.ts'
 import { type EmailPort, emailReady } from './email.ts'
@@ -82,6 +89,11 @@ import {
   protectedPageReason,
   sweepExtensionTypes,
 } from './extension-root.ts'
+import {
+  type ExtensionSettingsPublished,
+  settingsSaid,
+  settingsWritten,
+} from './extension-settings-tried.ts'
 import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
@@ -91,16 +103,18 @@ import { letGo } from './let-go.ts'
 import { logger } from './logging.ts'
 import { publishHands } from './main-files.ts'
 import type { MediaFileStore } from './media-files.ts'
-import { typeKeptTold } from './openable.ts'
+import { readableIds, typeKeptTold } from './openable.ts'
 import { createPackageTrials, type PackageTrials, type TriedPackages } from './package-trials.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import type { ReadyPublicFiles } from './public-ready.ts'
 import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { codeWaits, publishedCode } from './published-code.ts'
+import { toldOfPublish } from './published-needs.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { createRestoring } from './restore-one.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import { mediaToldSince } from './schema.ts'
+import { bundlesOf, importPublishedAs } from './site-files.ts'
 import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
@@ -113,8 +127,8 @@ import {
   type TranslationServiceOptions,
   type Translations,
 } from './translation.ts'
+import { putBackInBin, undoneFiles } from './undo-bin.ts'
 import type { WebhookService } from './webhooks.ts'
-import { mayDraftInMain } from './without-approval.ts'
 import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import {
@@ -125,13 +139,12 @@ import {
 } from './workspace-loss-pages.ts'
 import {
   coveredInMain,
-  mergeOnlyInMain,
-  skipInMain,
-  withoutApprovalInMain,
+  onlyFromWorkspace,
   workflowApproves,
   workspaceCoverage,
 } from './workspace-requests.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
+import { mayOpenWithin } from './workspaces.ts'
 
 /** Story 669: a covering workflow's refusal, in words. */
 const coveredWordsOf = (by: CoveredBy | undefined) => (by ? coveredWords(by) : undefined)
@@ -189,8 +202,11 @@ const warned = (outcome: PublishMade, more: readonly string[]): PublishMade =>
   more.length > 0 ? { ...outcome, warnings: [...(outcome.warnings ?? []), ...more] } : outcome
 
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
+/** Whether somebody is given the values of all a workspace holds, whatever they may open. */
+export type SeesAll = (who: Principal, workspace: Workspace) => Promise<boolean>
+
 export interface WorkspaceMerging {
-  preview(workspace: Workspace, principal?: Principal): Promise<MergePlan>
+  preview(workspace: Workspace, principal?: Principal, seesAll?: SeesAll): Promise<MergePlan>
   /** Story 842: what publishing it asks to be accepted. */
   losses?(workspace: Workspace): Promise<WeighedLoss[]>
   /** Story 842: the pages of one of those, by its id; undefined for one that names none. */
@@ -229,6 +245,7 @@ export interface WorkspaceMerging {
       origin?: Partial<ActorOrigin>
       /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
       told?: Principal | null
+      seesAll?: SeesAll
       /** Story 1220: what follows it at once, before its packages are installed, which can take minutes. */
       made?: (outcome: PublishMade) => Promise<void>
     },
@@ -266,10 +283,10 @@ export interface NodeOperationsOptions {
   db: Db
   config: CromboloConfig
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Story 845: whoever calls has asked what covers media in Main, once for everything it writes. */
   mediaAsked?: boolean
   /** Absent only in tests of the API's contract: nothing is cached, so nothing is tracked. */
@@ -279,6 +296,8 @@ export interface NodeOperationsOptions {
   /** Who a redirect's cache instruction says it is from; the node, unless said otherwise. */
   instructedBy?: string
   mediaFiles: MediaFileStore
+  /** How extensions start with the settings a publish writes; absent where no server runs. */
+  extensionSettings?: ExtensionSettingsPublished
   /** Story 943: media deleted for good is recorded, where nothing else is. */
   deletionsRecorded?: 'deletions'
   email?: EmailPort
@@ -392,8 +411,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         merging,
       )
     },
-    afterCommit(event, actor) {
-      watchedEvents.afterCommit?.(event, actor)
+    afterCommit(event, actor, kind) {
+      watchedEvents.afterCommit?.(event, actor, kind)
       if (event.type === 'binEmptied' || event.type === 'deleted') sweepTypes()
     },
   }
@@ -431,27 +450,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
-    ...(options.asBefore669
-      ? {}
-      : {
-          coveredBy: (writes) =>
-            options.config.mainWorkspaceOnly === true
-              ? mergeOnlyInMain(db, writes)
-              : coveredInMain(db, writes),
-          skipInMain: (principal, writes) => skipInMain(db, principal, writes),
-          withoutApprovalInMain: (principal, writes, reason) =>
-            withoutApprovalInMain(
-              db,
-              principal,
-              writes,
-              options.config.publishWithoutApproval !== false,
-              reason,
-            ),
-          draftInMain: (principal) => mayDraftInMain(db, principal),
-        }),
+    coveredBy: async (writes, siteCode) => {
+      if (options.mainWritten?.()) return undefined
+      return siteCode ? coveredInMain(db, writes) : onlyFromWorkspace(db, writes)
+    },
   }
   // Story 1151: what restores something in Main makes a change of its own.
   const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)
+  // Story 1273: and what deletes a Library folder with items in it.
+  const deletingFolder: DeleteFolderAsChange = (...asked) => deleteFolder(...asked)
   const documents = createDocumentOperations({ ...documentOptions, restoring })
   // Story 726: a scratch write is checked as the real one is, and nothing written.
   const checks = createDocumentOperations({
@@ -459,17 +466,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     onChange: undefined,
     checkOnly: true,
   })
-  // Story 684: in Main, a workflow naming media or the Library holds their writes, as 669 pages.
-  const kindGated = (kind: 'media' | 'library') =>
-    options.asBefore669 || (kind === 'media' && options.mediaAsked)
-      ? {}
-      : {
-          coveredKind: kindGate(db, kind, {
-            on: () => options.config.publishWithoutApproval !== false,
-            workspaceOnly: () => options.config.mainWorkspaceOnly === true,
-            tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
-          }),
-        }
+  /** Media and the Library are written in a workspace, as pages are. */
+  const kindGated = (kind: 'media' | 'library') => {
+    if (kind === 'media' && options.mediaAsked) return {}
+    const gate = kindGate(db, kind, {
+      on: () => options.config.publishWithoutApproval !== false,
+      tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
+    })
+    return {
+      coveredKind: async (...asked: Parameters<typeof gate>) =>
+        options.mainWritten?.() ? undefined : gate(...asked),
+    }
+  }
   const deleted = deletedMedia(db, options.mediaFiles, options.config.deletedMediaDays)
   const media = createMediaOperations({
     db,
@@ -507,6 +515,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     ),
     onChange: () => cache?.invalidate(),
     restoring,
+    deletingFolder,
     ...kindGated('library'),
   })
   const tried = (workspace?: Workspace): TriedOperations => {
@@ -525,6 +534,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       library: createElementOperations({
         db,
         checkOnly: true,
+        deletingFolder,
         store: (tx) =>
           createElementPort(tx, {
             nodeState: options.nodeState,
@@ -551,7 +561,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       db,
       repository: { ...repository, workspace: workspace.id },
       // An earlier version is deleted in Main alone.
-      events: workspaceAuditSink(workspace.name, 'media') as MediaEventSink,
+      events: workspaceAuditSink(workspace, 'media') as MediaEventSink,
       files: options.mediaFiles,
       refusalReason,
     })
@@ -571,7 +581,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             nodeId: options.nodeId,
             valueIntake: repository.valueIntake,
           }),
-        events: workspaceElementEventSink(name),
+        events: workspaceElementEventSink(workspace),
       }),
     }
   }
@@ -588,7 +598,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           valueIntake: repository.valueIntake,
           workspace: workspace.id,
         }),
-      events: workspaceElementEventSink(workspace.name),
+      events: workspaceElementEventSink(workspace),
     })
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
   const documentsIn = (
@@ -809,11 +819,43 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     snapshot: async (id) => workspaceSchema?.snapshot(id),
     ...(options.translationService ? { service: options.translationService } : {}),
   })
+  /** Whether each of these is open to somebody where its workspace has it. */
+  const opensTo = async (
+    told: Principal | null,
+    list: readonly Workspace[],
+    held: readonly { keys: readonly string[]; workspace: number }[],
+    seesAll?: SeesAll,
+  ): Promise<(key: string, workspace: number) => boolean> => {
+    if (held.length === 0) return () => false
+    const whole = new Set<number>()
+    if (told) for (const one of list) if (await seesAll?.(told, one)) whole.add(one.id)
+    const opens = await mayOpenWithin(db, told, held)
+    return (key, workspace) => whole.has(workspace) || opens(key, workspace)
+  }
+  const openFindings = async (
+    plan: MergePlan,
+    workspace: Workspace,
+    principal: Principal | undefined,
+    seesAll: SeesAll | undefined,
+  ): Promise<MergeFinding[]> => {
+    const held = plan.findings.flatMap(({ tells }) =>
+      tells ? [{ keys: tells.keys, workspace: workspace.id }] : [],
+    )
+    const opens = await opensTo(principal ?? null, [workspace], held, seesAll)
+    return findingsTold(plan.findings, (key) => opens(key, workspace.id))
+  }
   /** Story 816: a plan's findings name the pages this person may open, and no others. */
-  const saidTo = async (plan: MergePlan, principal?: Principal): Promise<MergePlan> => ({
+  const saidTo = async (
+    plan: MergePlan,
+    workspace: Workspace,
+    principal?: Principal,
+    seesAll?: SeesAll,
+  ): Promise<MergePlan> => ({
     ...plan,
     findings: await findingsFor(
-      plan.findings,
+      await folderUsesTold(await openFindings(plan, workspace, principal, seesAll), async (ids) =>
+        principal ? readableIds(db, principal, ids) : new Set(),
+      ),
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
     ...(plan.notes
@@ -825,11 +867,15 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       : {}),
   })
-  /** Story 945: the addresses publishing these workspaces could change, as they are now. */
+  /**
+   * Story 945: the addresses publishing these workspaces could change, as they are now, and
+   * whether it leaves every page at the one it had.
+   */
   const addressesBefore = async (workspaces: readonly Workspace[]) => {
-    if (tracker === NO_REDIRECT_TRACKING) return []
+    if (tracker === NO_REDIRECT_TRACKING) return { before: [], kept: false }
     const moves = new Set<string>()
     let topLevel = false
+    let opens = false
     for (const { id } of workspaces) {
       const found = await new DocumentRepository(db, {
         ...repository,
@@ -837,9 +883,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }).workspaceAddresses()
       for (const key of found.moves) moves.add(key)
       topLevel ||= found.topLevel
+      opens ||= found.opens
     }
-    if (topLevel) return tracker.captureChildren(null)
-    return moves.size > 0 ? tracker.capture([...moves]) : []
+    if (topLevel) return { before: await tracker.captureChildren(null), kept: false }
+    if (moves.size > 0) return { before: await tracker.capture([...moves]), kept: false }
+    return { before: [], kept: !opens }
+  }
+  /** The extensions whose settings publishing these workspaces writes. */
+  const extensionSettingsIn = async (workspaces: readonly Workspace[]) => {
+    const files = new WorkspaceFileRepository(db)
+    const all = []
+    for (const { id } of workspaces)
+      all.push(...(await files.changes(id, SETTINGS_EXTENSIONS_PREFIX)))
+    return settingsWritten(all.map(({ path, now }) => ({ path, after: now ?? null })))
   }
   // Story 1151: what a restore is told as, its change being the publish's own.
   const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
@@ -856,9 +912,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         )
       ).flat()
     },
-    async preview(workspace, principal) {
+    async preview(workspace, principal, seesAll) {
       const { plan, found } = await planned(workspace)
-      return saidTo({ ...plan, findings: [...plan.findings, ...found] }, principal)
+      return saidTo(
+        { ...plan, findings: [...plan.findings, ...found] },
+        workspace,
+        principal,
+        seesAll,
+      )
     },
     async losses(workspace) {
       const { plan, found } = await planned(workspace)
@@ -895,7 +956,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             blockers: [refused],
             plan: await saidTo(
               await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+              list[0] as Workspace,
               principal,
+              run.seesAll,
             ),
           }
       }
@@ -914,7 +977,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           blockers: [...new Set(waiting)],
           plan: await saidTo(
             await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            list[0] as Workspace,
             principal,
+            run.seesAll,
           ),
         }
       const findings = new Map<number, MergeFinding[]>()
@@ -941,12 +1006,21 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           blockers: kept,
           plan: await saidTo(
             await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+            list[0] as Workspace,
             principal,
+            run.seesAll,
           ),
         }
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
-      const before = run.rehearse ? [] : await addressesBefore(list)
+      const { before, kept: addressesKept } = run.rehearse
+        ? { before: [], kept: false }
+        : await addressesBefore(list)
+      const bundles = await bundlesOf(
+        db,
+        list.map((w) => w.id),
+      )
+      const settings = await extensionSettingsIn(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false
       let nudge = false
@@ -976,7 +1050,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
           ...(files ? { files } : {}),
           ...(run.still ? { still: run.still } : {}),
+          mayOpen: async (tx, ids) => (told ? readableIds(tx, told, ids) : new Set()),
+          mayOpenPage: (tx) => (told ? mayOpenPage(tx, userActor(told)) : async () => false),
           follow: after,
+          binBack: async (tx, undo, runId) => {
+            const files = undo.binned.flatMap(({ files }) => files)
+            if (!run.rehearse && files.length > 0) await deleted.bringBack(new Set(files), tx)
+            return putBackInBin(tx, { ...undo, runId }, principal, deleted.holds)
+          },
           closing: async (tx, made) => {
             for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
             await tracker.keep(tx, before)
@@ -993,6 +1074,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
                 )
             }
             await run.closing?.(tx, made)
+            await importPublishedAs(tx, bundles, made.id)
             // Story 676: who let its staged changes through where they were made, unless approved here.
             const carried = list
               .flatMap((w) => w.stagedChanges ?? [])
@@ -1005,6 +1087,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             )
               await changes.setApprovals(made.id, carried)
           },
+          toldOf: toldOfPublish,
           ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
           ...(run.answers ? { answers: run.answers } : {}),
           ...(run.release ? { release: run.release } : {}),
@@ -1048,25 +1131,52 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           },
         })
       }
-      const outcome =
-        workspaceSchema && !run.rehearse
-          ? await workspaceSchema.withPublic(
-              list.map(({ id }) => id),
-              publish,
-            )
-          : await publish()
-      if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
-      if (outcome.rehearsed) return outcome
+      const back = run.rehearse ? [] : await undoneFiles(db, list)
+      if (back.length > 0) await deleted.bringBack(back)
+      let outcome: WorkspaceMergeOutcome | undefined
+      try {
+        outcome =
+          workspaceSchema && !run.rehearse
+            ? await workspaceSchema.withPublic(
+                list.map(({ id }) => id),
+                publish,
+              )
+            : await publish()
+      } finally {
+        if (back.length > 0 && !outcome?.ok) await deleted.putAway(back)
+      }
+      if (!outcome.ok) {
+        const { telling = [], blockers, ...refused } = outcome
+        const told = run.told === undefined ? principal : run.told
+        return {
+          ...refused,
+          blockers: blockersTold(
+            blockers,
+            telling,
+            await opensTo(told, list, telling, run.seesAll),
+          ),
+          plan: await saidTo(outcome.plan, list[0] as Workspace, principal, run.seesAll),
+        }
+      }
+      const { extensionSettings } = options
+      if (outcome.rehearsed)
+        return extensionSettings
+          ? warned(outcome, await settingsSaid(settings, extensionSettings.tried))
+          : outcome
       if (nudge) options.nudgeEvents?.()
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
       await after(media.finishDeleting)
       await sweepStaged(db, options.mediaFiles.store)
+      noteChange(addressesKept)
       cache?.invalidate()
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
-      const made = warned(outcome, late ? [PUBLISHED_NOT_FINISHED] : [])
+      const made = warned(outcome, [
+        ...(late ? [PUBLISHED_NOT_FINISHED] : []),
+        ...(extensionSettings ? await settingsSaid(settings, extensionSettings.settled) : []),
+      ])
       await run.made?.(made)
       if (!tried?.changes) return made
       return warned(made, await packagesSaid(db, options.config.siteDir, options.stopping))
@@ -1111,13 +1221,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       cache?.invalidate()
     },
   }
-  const restoreOne = createRestoring({
+  const oneStep = {
     db,
     repository,
     merge: () => merge,
-    snapshot: async (id) => workspaceSchema?.snapshot(id),
-    webhooks: options.webhooks,
-  })
+    snapshot: async (id: number) => workspaceSchema?.snapshot(id),
+  }
+  const deleteFolder = createDeletingFolder(oneStep)
+  const restoreOne = createRestoring(oneStep)
   return {
     valueIntake: repository.valueIntake,
     tracker,

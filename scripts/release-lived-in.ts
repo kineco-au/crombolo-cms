@@ -24,6 +24,7 @@ import {
   Release,
   serves,
 } from './installed-release.ts'
+import { findsLeftInBin, type LeftInBin, leaveInBin } from './left-in-bin.ts'
 import {
   accepting,
   approve,
@@ -342,13 +343,17 @@ async function tryUpgrade(
 
     // A release from 0.118.0 on holds no draft in Main.
     const drafts = compareVersions(older, '0.118.0') < 0
+    let left: LeftInBin | undefined
     if (drafts) {
       const quiet = new Release(work, older, NPM, { ...env, CROMBOLO_JOBS: 'off' }, 'site')
       const saving = await started(quiet.start('all'))
       await leaveDrafts(quiet, saving)
       await leaveTimes(quiet)
+      left = await leaveInBin(quiet, saving)
       await saving.stop()
-      trial.say('drafts of two people, and of one who left, and pages with times of their own')
+      trial.say(
+        'drafts of two people, and of one who left, pages with times of their own, and things changed in each recycle bin',
+      )
     }
 
     packAll()
@@ -383,6 +388,13 @@ async function tryUpgrade(
     const undone = await copyOf('undone')
     const applied = await copyOf('applied')
     cpSync(join(work, 'files', 'content'), join(applied.site, 'content'), { recursive: true })
+    if (left) {
+      const [bins, emptied] = [await copyOf('bins'), left]
+      await trial.check(
+        'what was changed in the recycle bins is listed, restored and deleted',
+        () => findsLeftInBin(bins, emptied),
+      )
+    }
 
     await Bun.sleep(Math.max(0, lived.due.at - Date.now()))
     let now = await started(after.start('all'))

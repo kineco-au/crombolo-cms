@@ -27,6 +27,7 @@ import {
   ROOT_ACCESS,
 } from '@crombolo/core'
 import { startOf } from '../authorization.ts'
+import { HIDDEN_ITEM, namedOf } from '../named-items.ts'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, deleteFolder, paging, refOf, registerFolderHandlers } from './content-type.ts'
@@ -129,6 +130,17 @@ function toElementItem(item: ElementTreeItem) {
     flags: [],
   }
 }
+
+/** What stands for a Library item the person may not open. */
+const withheldElementItem = (id: string) => ({
+  id,
+  isTrashed: false,
+  parent: null,
+  hasChildren: false,
+  documentType: typeRef(id, 'icon-lock', null),
+  variants: [{ id, name: HIDDEN_ITEM, culture: null, state: 'Published' as const, flags: [] }],
+  flags: [],
+})
 
 const toNamedItem = (item: ElementTreeItem) => ({
   id: item.key,
@@ -245,6 +257,8 @@ export function registerElementHandlers(
   handle('GetTreeElementAncestors', async (ctx) => {
     const descendantId = ctx.url.searchParams.get('descendantId')
     if (!descendantId) return Response.json([])
+    const { named } = await namedOf(ctx, 'element', [descendantId])
+    if (named.length === 0) return Response.json([])
     return Response.json((await port.ancestors(descendantId)).map((i) => toElementTreeItem(i)))
   })
 
@@ -266,15 +280,19 @@ export function registerElementHandlers(
 
   // ── item lookups a picker makes ───────────────────────────────────────────
   handle('GetItemElement', async (ctx) => {
-    const keys = ctx.url.searchParams.getAll('id')
-    return Response.json((await port.items(keys)).map(toElementItem))
+    const { named, closed } = await namedOf(ctx, 'element', ctx.url.searchParams.getAll('id'))
+    return Response.json([
+      ...(await port.items(named)).map(toElementItem),
+      ...closed.map(withheldElementItem),
+    ])
   })
 
   handle('GetItemElementAncestors', async (ctx) => {
-    const result = []
-    for (const id of ctx.url.searchParams.getAll('id'))
+    const { named, closed } = await namedOf(ctx, 'element', ctx.url.searchParams.getAll('id'))
+    const result: Array<{ id: string; ancestors: unknown[] }> = []
+    for (const id of named)
       result.push({ id, ancestors: (await port.ancestors(id)).map(toNamedItem) })
-    return Response.json(result)
+    return Response.json([...result, ...closed.map((id) => ({ id, ancestors: [] }))])
   })
 
   handle('GetItemElementSearch', async (ctx) => {
@@ -470,7 +488,10 @@ export function registerElementHandlers(
     const result = await operations.trashFolder(actorOf(ctx), ctx.params.id as string)
     if (!result.ok)
       return missing('Could not delete the folder', 'The folder could not be found', result)
-    return done(ctx, 'Moved to the recycle bin')
+    const { change, waits } = result
+    if (!waits || !change) return done(ctx, 'Moved to the recycle bin', change)
+    done(ctx, `"${change.name}" is waiting for approval`)
+    return Response.json({ change, waits })
   })
 
   // The contract scopes this to a folder rather than to an element, so the generic
@@ -488,15 +509,14 @@ export function registerElementHandlers(
       return Response.json({ total: result.total, items: result.items })
     })
 
-  handle('GetItemElementFolder', async (ctx) =>
-    Response.json(
-      (await port.folderItems(ctx.url.searchParams.getAll('id'))).map(({ key, name }) => ({
-        id: key,
-        name,
-        flags: [],
-      })),
-    ),
-  )
+  handle('GetItemElementFolder', async (ctx) => {
+    const { named, closed } = await namedOf(ctx, 'element', ctx.url.searchParams.getAll('id'))
+    const folders = await port.folderItems(named)
+    return Response.json([
+      ...folders.map(({ key, name }) => ({ id: key, name, flags: [] })),
+      ...closed.map((id) => ({ id, name: HIDDEN_ITEM, flags: [] })),
+    ])
+  })
 
   handle('GetRecycleBinElementRoot', async (ctx) => {
     const page = paging(ctx)

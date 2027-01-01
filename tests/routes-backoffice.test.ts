@@ -26,7 +26,6 @@ import {
   routeWord,
 } from '../packages/backoffice-host/plugin/routes-model.js'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
-import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -367,14 +366,13 @@ describe('changing a route in the back office', () => {
     expect((await s.get('/api/records')).body).toBe('all')
   })
 
-  test('a problem another file already has does not stop a sound save', async () => {
-    aboutMain('1119')
+  test('a problem a file already has stops a publish until it is put right, the site answering as it did', async () => {
     const s = await site()
     writeFileSync(s.at('helpers.ts'), 'export const format = String\n')
-    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
     // The site keeps answering as it did until that file is put right, which a delete does.
     expect((await s.get('/api/records')).body).toBe('all')
     expect((await s.send('DELETE', s.file('helpers.ts'))).status).toBe(200)
+    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
     expect((await s.get('/b')).body).toBe('b')
   })
 

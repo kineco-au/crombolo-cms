@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
+import { saidOnce } from '@crombolo/core'
 import { contentTypeFor } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -139,7 +140,7 @@ async function refusal(response: Response): Promise<CliError> {
     detail?: string
     errors?: Array<{ field: string; message: string }>
   }
-  const said = [title ?? `The site answered ${response.status}.`, detail].filter(Boolean).join(' ')
+  const said = saidOnce(title ?? `The site answered ${response.status}.`, detail)
   const wrong = errors?.map(({ field, message }) => `\n  ${field}: ${message}`).join('') ?? ''
   return new CliError(KINDS[response.status] ?? 'refused', `${said}${wrong}`, {
     ...(errors ? { details: { errors } } : {}),

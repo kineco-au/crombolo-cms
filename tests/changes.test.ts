@@ -1,10 +1,9 @@
 /**
  * Story 381: every change to a site is recorded. A merged workspace is a change,
- * with each file's text before and after and its pages; a type, data type or
- * file edited straight in Main is a change by its author, one per person until
- * ten minutes pass; a file's versions are the changes that touched it, compared
- * with it now; and a revert is a change of its own, refused where something later
- * touched the same file, and able to reopen the work as a workspace.
+ * with each file's text before and after and its pages, by its author; edits
+ * written straight to Main are one change per person until ten minutes pass; a file's versions are the changes that touched it, compared
+ * with it now; and an undo is a change of its own, which is published, refused where something later
+ * touched the same file.
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -26,10 +25,11 @@ import {
   siteFileDifferences,
   siteFileSourceFor,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
+import { undo, undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -204,53 +204,40 @@ describe(`changes (${dialectUnderTest})`, () => {
     ])
   })
 
-  test('a type, data type and file edited straight in Main are a change by their author', async () => {
-    aboutMain('1119')
-    const { h, send, typeKey, home } = await site()
+  test('a type and a file changed in one workspace are one change by its author, each file once', async () => {
+    const { h, send, opened, typeKey } = await site()
     const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
+    const { key } = await opened('Icons')
     const type = (await (await send('GET', `${V1}/document-type/${typeKey}`)).json()) as Record<
       string,
       unknown
     >
-    expect(
-      (await send('PUT', `${V1}/document-type/${typeKey}`, { ...type, icon: 'icon-star' })).status,
-    ).toBe(200)
-    expect(
-      (
-        await send('PUT', `${V1}/stylesheet/${encodeURIComponent('/site.css')}`, {
-          content: 'body { color: red; }\n',
-        })
-      ).status,
-    ).toBe(200)
-    expect(
-      (
-        await send('PUT', `${V1}/stylesheet/${encodeURIComponent('/site.css')}`, {
-          content: 'body { color: blue; }\n',
-        })
-      ).status,
-    ).toBe(200)
+    const changed = [
+      await send('PUT', `${V1}/document-type/${typeKey}`, { ...type, icon: 'icon-star' }, key),
+    ]
+    for (const colour of ['red', 'blue'])
+      changed.push(
+        await send(
+          'PUT',
+          `${V1}/stylesheet/${encodeURIComponent('/site.css')}`,
+          { content: `body { color: ${colour}; }\n` },
+          key,
+        ),
+      )
+    changed.push(await send('POST', `${WORKSPACES}/${key}/publish`, {}))
+    expect(changed.map((answer) => answer.status)).toEqual([200, 200, 200, 200])
 
-    // One change for one person's file edits within ten minutes, each file once; the
-    // page they published earlier closed a change of its own (story 388).
-    const edits = (await list(h)).filter((c) => c.kind === 'edit' && c.items > 0)
-    expect(edits).toHaveLength(1)
-    const change = await detail(h, edits[0]?.id as string)
-    expect(change.madeBy).toBe(me)
-    const css = change.files.find((f) => f.path === 'stylesheets/site.css')
-    expect(css).toMatchObject({
+    const [latest] = await list(h)
+    const change = await detail(h, latest?.id as string)
+    expect(change).toMatchObject({ kind: 'published-workspace', name: 'Icons', madeBy: me })
+    expect(change.files).toHaveLength(2)
+    expect(change.files.find((f) => f.path === 'stylesheets/site.css')).toMatchObject({
       before: 'body { color: black; }\n',
       after: 'body { color: blue; }\n',
     })
     const page = change.files.find((f) => f.path === 'components/content-types/contentPage.type.ts')
     expect(page?.after).toContain('icon-star')
     expect(page?.before).not.toContain('icon-star')
-    // Page edits made meanwhile are counted on it, not listed.
-    const document = (await (await send('GET', `${V1}/document/${home}`)).json()) as Record<
-      string,
-      unknown
-    >
-    expect((await send('PUT', `${V1}/document/${home}`, document)).status).toBe(200)
-    expect((await detail(h, edits[0]?.id as string)).pageEdits).toBeGreaterThan(0)
   })
 
   test('a person’s later edits, after ten minutes without, are a change of their own', async () => {
@@ -279,7 +266,6 @@ describe(`changes (${dialectUnderTest})`, () => {
   })
 
   test('a file’s versions are the changes that touched it, compared with it now', async () => {
-    aboutMain('1119')
     const { h, send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
@@ -288,7 +274,10 @@ describe(`changes (${dialectUnderTest})`, () => {
     const versions = await h.json<{ versions: Array<{ changeId: string; kind: string }> }>(
       `${CHANGES}/versions?path=${encodeURIComponent('components/parts/heading.tsx')}`,
     )
-    expect(versions.versions.map((v) => v.kind)).toEqual(['published-workspace', 'edit'])
+    expect(versions.versions.map((v) => v.kind)).toEqual([
+      'published-workspace',
+      'published-workspace',
+    ])
     const compared = await h.json<{ version: string; current: string; same: boolean }>(
       `${CHANGES}/${versions.versions[0]?.changeId}/compare?path=${encodeURIComponent('components/parts/heading.tsx')}`,
     )
@@ -313,35 +302,39 @@ describe(`changes (${dialectUnderTest})`, () => {
       'components/parts/heading.tsx',
     ])
 
-    expect((await send('POST', `${CHANGES}/${edit}/revert`, {})).status).toBe(200)
+    const { change, revertId } = await undo(h, edit)
+    expect(revertId).toBeNull()
+    expect(heading()).toContain('Hello')
+    await publishedAsMade(h, change?.key as string)
     expect(heading()).toContain('Sale on')
-    const [revert] = await list(h)
-    expect(revert).toMatchObject({ kind: 'revert' })
-    // With the later edit undone, the merge can go back too, its work reopened as a workspace.
-    const reopened = await send('POST', `${CHANGES}/${merged}/revert`, { toWorkspace: true })
-    expect(reopened.status).toBe(200)
+    const [undoing] = await list(h)
+    expect(undoing).toMatchObject({ kind: 'published-workspace' })
+    // With the later edit undone, the earlier one can be too.
+    await undone(h, merged)
     expect(heading()).toContain('Welcome')
-    const { workspace } = (await reopened.json()) as { workspace: string }
-    const read = await send(
-      'GET',
-      `${V1}/partial-view/${encodeURIComponent('/parts/heading.tsx')}`,
-      undefined,
-      workspace,
-    )
-    expect(((await read.json()) as { content: string }).content).toContain('Sale on')
+  })
+
+  test('a change undone is whole again once its undo is undone', async () => {
+    const { h, root, send, opened, saveView } = await site()
+    const heading = () => readFileSync(join(root, 'components', 'parts', 'heading.tsx'), 'utf8')
+    const sale = await opened('Spring sale')
+    await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
+    await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/publish`, {})
+    const { revertId } = await undone(h, (await list(h))[0]?.id as string)
+    expect(heading()).toContain('Welcome')
+    await undone(h, revertId)
+    expect(heading()).toContain('Sale on')
   })
 
   test('a revert stays made, and one a server was stopped in is finished or put back whole', async () => {
-    const { h, root, send, saveView } = await site()
+    const { h, root, saveView } = await site()
     const target = join(root, 'components', 'parts', 'heading.tsx')
     const [before, after] = ['Hello', 'Welcome'].map(
       (w) => `export default () => <h1>${w}</h1>\n`,
     ) as [string, string]
     await saveView('/parts/heading.tsx', before)
     const edit = (await list(h))[0]?.id as string
-    const { revertId } = (await (await send('POST', `${CHANGES}/${edit}/revert`, {})).json()) as {
-      revertId: string
-    }
+    const { revertId } = await undone(h, edit)
     const site_ = { siteDir: root, schemaDir: join(root, 'schema') }
     expect(await recoverPublishes(h.server.db, site_, 'test')).toBe(0)
     expect(readFileSync(target, 'utf8')).toBe(after)

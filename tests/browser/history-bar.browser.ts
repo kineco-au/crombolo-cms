@@ -6,6 +6,8 @@
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const FOLDER = 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d'
@@ -18,6 +20,8 @@ interface Item {
 
 const variants = (name: string) => [{ culture: null, segment: null, name }]
 
+const text = (alias: string, value: string) => ({ alias, culture: null, segment: null, value })
+
 /** A page, a Library item and a media folder, each saved once more, in a workspace where one is named. */
 async function savedTwice(page: Page, workspace?: string): Promise<Item[]> {
   const types = (await (
@@ -25,14 +29,14 @@ async function savedTwice(page: Page, workspace?: string): Promise<Item[]> {
   ).json()) as { items: Array<{ id: string; name: string }> }
   const home = types.items.find((t) => t.name === 'Home Page')?.id
   const items: Item[] = []
-  for (const [kind, type] of [
-    ['document', { documentType: { id: home }, template: null }],
-    ['element', { documentType: { id: QUOTE } }],
-    ['media', { mediaType: { id: FOLDER } }],
+  for (const [kind, type, values] of [
+    ['document', { documentType: { id: home }, template: null }, [text('title', 'Welcome')]],
+    ['element', { documentType: { id: QUOTE } }, [text('body', 'Measure twice')]],
+    ['media', { mediaType: { id: FOLDER } }, []],
   ] as const) {
     const name = `Bar ${crypto.randomUUID().slice(0, 8)}`
     const made = await page.request.post(`${API}/${kind}`, {
-      data: { ...type, parent: null, values: [], variants: variants(name) },
+      data: { ...type, parent: null, values, variants: variants(name) },
     })
     expect(made.status(), await made.text()).toBe(201)
     const key = made.headers()['umb-generated-resource'] as string
@@ -40,7 +44,7 @@ async function savedTwice(page: Page, workspace?: string): Promise<Item[]> {
       headers: { 'if-match': '*', ...(workspace ? { 'crombolo-workspace': workspace } : {}) },
       data: {
         ...(kind === 'document' ? { template: null } : {}),
-        values: [],
+        values,
         variants: variants(`${name} again`),
       },
     })
@@ -72,7 +76,9 @@ async function holdsOneOrTheOther(page: Page, item: Item, inside?: string) {
     .locator('crombolo-history-tab, crombolo-media-history-tab')
     .getByRole('region', { name: 'Versions' })
     .getByRole('button')
-  await expect(versions).toHaveCount(2, { timeout: 30_000 })
+  // A Library item's publish is a version of its own, beside the save it publishes.
+  const publishes = item.kind === 'element' ? (inside ? 1 : 2) : 0
+  await expect(versions).toHaveCount(2 + publishes, { timeout: 30_000 })
   await versions.last().click()
   await expect(restoring.last()).toBeVisible()
   await expect(saving).toHaveCount(0)

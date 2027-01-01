@@ -4,6 +4,8 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 
 test('Page tools say what a page’s head holds and what is missing', async ({ page }) => {
@@ -36,7 +38,9 @@ test('Page tools say what a page’s head holds and what is missing', async ({ p
     timeout: 20_000,
   })
   await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Description/ })).toBeVisible()
-  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Canonical/ })).toContainText(key)
+  await expect(panel.getByRole('listitem').filter({ hasText: /^\s*Canonical/ })).toContainText(
+    name.toLowerCase().replace(' ', '-'),
+  )
   const title = panel.getByRole('listitem').filter({ hasText: /^\s*Title/ })
   await expect(title).toContainText('homePage')
   await expect(title.getByRole('link')).toHaveAttribute('href', /homePage/)

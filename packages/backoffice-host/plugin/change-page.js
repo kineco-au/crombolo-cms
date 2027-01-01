@@ -6,6 +6,7 @@ import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { discardChange } from './change-discard.js'
+import { changeJobs } from './change-jobs.js'
 import {
   backTo,
   changeButtons,
@@ -16,7 +17,8 @@ import {
   savedForApproval,
   PAGE_WORDS as WORDS,
 } from './change-page-model.js'
-import { undoPublished } from './change-undo.js'
+import { undoOf, undoPublished } from './change-undo.js'
+import { undoLinks } from './change-undo-model.js'
 import { changesApi } from './changes-client.js'
 import { CHANGES_WORDS } from './changes-list-model.js'
 import { changesStyles } from './changes-styles.js'
@@ -32,6 +34,7 @@ import './workspace-scheduling.js'
 import { readsAsk } from './workspace-scheduling-model.js'
 import {
   APPROVALS_KEY,
+  changeAddress,
   changeOpenedFrom,
   changesAddress,
   inboxAddress,
@@ -53,6 +56,8 @@ export class CromboloChangePageElement extends UmbLitElement {
     _read: { state: true },
     _missing: { state: true },
     _says: { state: true },
+    /** What is said of an undo that takes long. */
+    _waits: { state: true },
     _busy: { state: true },
     _user: { state: true },
   }
@@ -63,6 +68,7 @@ export class CromboloChangePageElement extends UmbLitElement {
   constructor() {
     super()
     this._says = ''
+    this._waits = ''
     this._missing = ''
     this._busy = false
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
@@ -88,6 +94,7 @@ export class CromboloChangePageElement extends UmbLitElement {
     if (!changed.has('change')) return
     this._read = undefined
     this._says = ''
+    this._waits = ''
     void this.#load()
   }
 
@@ -106,6 +113,8 @@ export class CromboloChangePageElement extends UmbLitElement {
       if (stale()) return
       this._read = { change, waits, view }
       this._missing = ''
+      if (!waits && !this._busy && changeJobs.holds(undoOf(change.id)))
+        void this.#does(() => this.#returned(change.id))
     } catch (error) {
       if (stale()) return
       this._read = undefined
@@ -144,14 +153,32 @@ export class CromboloChangePageElement extends UmbLitElement {
         showChanges()
         workspacesChanged()
       } else {
-        const done = await undoPublished(change.id, name)
-        if (!done) return
-        workspacesChanged()
-        if (done.undoWorkspace) return showWorkspace(done.undoWorkspace.key)
-        this._says = (done.warnings ?? []).join(' ')
-        await this.#load()
+        await this.#undone(change.id, await undoPublished(change.id, name))
       }
     })
+  }
+
+  #shows(id) {
+    return this.isConnected && this._read?.change.id === id
+  }
+
+  async #undone(id, done) {
+    if (!done) return this.#returned(id)
+    workspacesChanged()
+    if (!this.#shows(id)) return
+    // One whose answer was cut off says only which workspace it made.
+    const made = done.change ?? done.undoWorkspace
+    if (made) return showChange(made.key)
+    this._says = (done.warnings ?? []).join(' ')
+    await this.#load()
+  }
+
+  /** Come back to while it is still undone, it waits on as if it had never been left. */
+  async #returned(id) {
+    const ending = changeJobs.returned(undoOf(id), (line) => {
+      if (this.#shows(id)) this._waits = line
+    })
+    if (ending) await this.#undone(id, await ending)
   }
 
   /** What was done in *Scheduling*. */
@@ -177,6 +204,7 @@ export class CromboloChangePageElement extends UmbLitElement {
         <h1>${head.name}</h1>
         <span class="quiet">${head.line}${by(head.by)}</span>
         ${head.was ? html`<span class="quiet">${head.was.line}${by(head.was.by)}</span>` : nothing}
+        ${undoLinks(change).map(({ says, id, name }) => html`<span class="quiet">${says} <a href=${changeAddress(id)}>${name}</a></span>`)}
       </div>
       ${change.workspaceKey && !waits ? html`<crombolo-workspace-talk .workspaceKey=${change.workspaceKey}></crombolo-workspace-talk>` : nothing}
       ${head.tag ? tagged(head.tag) : nothing}
@@ -237,6 +265,7 @@ export class CromboloChangePageElement extends UmbLitElement {
             ? html`<crombolo-scheduling .published=${published}></crombolo-scheduling>`
             : nothing
       }
+      ${this._waits ? html`<p class="quiet" role="status">${this._waits}</p>` : nothing}
       ${this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing}
       ${
         buttons.length > 0

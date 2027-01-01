@@ -11,8 +11,7 @@ import { join } from 'node:path'
 import { FormEntryRepository, UserGroupRepository } from '@crombolo/data'
 import { compileSeed, installBundleContent, seedKey } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
-import { aboutMain } from './support/about-main.ts'
-import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { ASKS_MAIN, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'plain-signal')
 const API = '/umbraco/delivery/api/v2'
@@ -46,6 +45,7 @@ beforeAll(async () => {
   const dir = join(root, 'seed-package')
   writeSeedPackage(build, dir)
   await installBundleContent(h.server.db, h.server.config, {
+    firstContent: true,
     bundle: dir,
     withoutSchema: true,
     withoutFiles: true,
@@ -211,13 +211,14 @@ describe('Plain Signal', () => {
   })
 
   test('an article is changed in a workspace, never published in Main, administrators included', async () => {
-    aboutMain('1119')
     // A seeded page's key comes from its path.
     const key = seedKey('content/plain-signal/health/antibiotics-designed-from-scratch')
-    const published = await h.put(`${V1}/document/${key}/publish`, {
-      publishSchedules: [{ culture: null }],
+    const published = await h.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', [ASKS_MAIN]: '1' },
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
     })
     expect(published.status).toBe(409)
-    expect(await published.text()).toContain('Article approval covers this page')
+    expect(await published.text()).toContain('Main takes changes only from a workspace')
   })
 })

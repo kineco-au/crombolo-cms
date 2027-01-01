@@ -5,9 +5,9 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { DocumentRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -21,7 +21,6 @@ for (const [where, start] of WAYS)
     afterAll(() => way.close())
 
     test('it says how many come back below it, and each is live again as it was', async () => {
-      aboutMain('1119')
       const { s } = way
       const name = s.fresh('Top')
       const top = await s.make('document', name)
@@ -29,6 +28,7 @@ for (const [where, start] of WAYS)
       const draft = await s.make('document', s.fresh('Draft'), below)
       for (const key of [top, below])
         await s.ok('PUT', `/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
+      await s.ok('PUT', `/document/${draft}/unpublish`, { cultures: null })
       const served = async () =>
         (
           await new DocumentRepository(s.db, {
@@ -45,9 +45,7 @@ for (const [where, start] of WAYS)
       const said = await way.run(['revert', change])
       expect(said.code, said.err).toBe(0)
       expect(said.out).toContain(`${name}  goes back, with 2 below it`)
-      const done = await way.run(['revert', change, '--yes', '-o', 'json'])
-      expect(done.code, done.err).toBe(0)
-      expect(JSON.parse(done.out)).toMatchObject({ reverted: true })
+      await undoneByCommand(way.run, change)
       expect((await served()).toSorted()).toEqual(before.toSorted())
     })
   })

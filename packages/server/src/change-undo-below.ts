@@ -3,6 +3,7 @@
  * change is undone, and what is left and why. docs/changes.md, "What was below it".
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import { HOSTS_LEFT_SAID, namesListed } from '@crombolo/content'
 import {
   type DocumentAggregate,
   mediaFiles,
@@ -21,10 +22,7 @@ import {
 } from '@crombolo/data'
 import { mayOpenAmong } from './workspaces.ts'
 
-/**
- * Why something the change deleted does not come back, or not as open as it was. `hostHeld` is a
- * hostname that does come back in Main, and that a workspace holds none of.
- */
+/** Why something the change deleted does not come back, or not as open as it was. */
 export type Why =
   | 'again'
   | 'bin'
@@ -40,16 +38,14 @@ export type Why =
   | 'unsureFile'
   | 'host'
   | 'hostLanguage'
-  | 'hostHeld'
-  | 'folder'
   | 'folderStays'
   | 'outOfFolder'
   | 'binAlone'
   | 'binWith'
-  | 'fromBin'
-  | 'versions'
+  | 'binType'
   | 'madeHere'
   | 'down'
+  | 'nameBack'
 
 export interface Left {
   key: string
@@ -199,14 +195,6 @@ export async function whatComesBack(
   }
 }
 
-const NAMED = 3
-const listed = (names: readonly string[]): string => {
-  const said = names.slice(0, NAMED).map((name) => `"${name}"`)
-  const more = names.length - said.length
-  if (more > 0) return `${said.join(', ')} and ${more} more`
-  return said.length < 2 ? (said[0] ?? '') : `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`
-}
-
 const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   ['again', (names) => `Left as it is, as it has been made again: ${names}.`],
   ['bin', (names) => `Left in the recycle bin: ${names}.`],
@@ -218,6 +206,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'down',
     (names) => `Not live again, as it is in the recycle bin: ${names}. Publish it once it is out.`,
   ],
+  ['nameBack', (names) => `Has the name it had before: ${names}.`],
   ['madeHere', (names) => `Not back, as this change made it too: ${names}.`],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],
   ['under', (names) => `Not back, as what it was below isn’t back: ${names}.`],
@@ -232,6 +221,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     (names) =>
       `Anything live below ${names} comes back as a draft: this was deleted before changes kept that.`,
   ],
+  ['binType', (names) => `Not back in the recycle bin, as its type has been deleted: ${names}.`],
   [
     'binAlone',
     (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
@@ -252,39 +242,24 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   ],
 ]
 const HOSTS_SAID: typeof LEFT_SAID = [
-  ['host', (names) => `Hostnames another page has now, so not put back: ${names}.`],
-  ['hostLanguage', (names) => `Hostnames whose language is gone, so not put back: ${names}.`],
+  ['host', HOSTS_LEFT_SAID.taken],
+  ['hostLanguage', HOSTS_LEFT_SAID.language],
 ]
 
 /** What an undo in Main, or in a workspace, leaves, and why, in a sentence each. Pure. */
 export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] {
   const named = (...whys: Why[]) =>
     left.flatMap(({ why, name }) => (whys.includes(why) ? [name] : []))
-  const said = [...LEFT_SAID, ...(inWorkspace ? [] : HOSTS_SAID)].flatMap(([why, says]) => {
+  const said = [...LEFT_SAID, ...HOSTS_SAID].flatMap(([why, says]) => {
     const names = named(why)
-    return names.length > 0 ? [says(listed(names))] : []
+    return names.length > 0 ? [says(namesListed(names))] : []
   })
   if (inWorkspace) {
-    const fromBin = named('fromBin')
-    if (fromBin.length > 0)
-      said.push(`Not back in the recycle bin, as that is done in Main only: ${listed(fromBin)}.`)
-    const versions = named('versions')
-    if (versions.length > 0)
-      said.push(
-        `Back without its earlier versions, as a workspace holds none: ${listed(versions)}.`,
-      )
     const alone = named('binWith')
     if (alone.length > 0)
       said.push(
-        `Left where it is in the recycle bin, as it is moved there in Main only: ${listed(alone)}.`,
+        `Left where it is in the recycle bin, as it is moved there in Main only: ${namesListed(alone)}.`,
       )
-    const folders = named('folder')
-    if (folders.length > 0)
-      said.push(`These folders stay, as folders are changed in Main only: ${listed(folders)}.`)
-    const hosts = named('host', 'hostLanguage', 'hostHeld')
-    return hosts.length === 0
-      ? said
-      : [...said, `A workspace holds no hostnames, so these are not put back: ${listed(hosts)}.`]
   }
   return said
 }

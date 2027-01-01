@@ -185,6 +185,8 @@ export interface RevertOptions {
     moved?: ReadonlyMap<string, string | null>
     /** It puts the change's files back too, after this, and asks `assertTypesBack`. */
     files?: boolean
+    /** Those it puts back in the recycle bin after this, where a name that is taken is no matter. */
+    toBin?: ReadonlySet<string>
   }
 }
 
@@ -1939,7 +1941,7 @@ export async function revertRun(
       // One left as a draft comes last, so it is the one to give its name up.
       for (const change of [...todo.filter((c) => !stays(c)), ...todo.filter(stays)]) {
         const node = change.kind === 'document' && (await pages.nodes.byKey(change.nodeKey))
-        if (!node || node.trashed) continue
+        if (!node || node.trashed || options.beside?.toBin?.has(normaliseUuid(node.key))) continue
         const was = calledBefore.get(change.nodeKey) ?? []
         const above = node.parentId > 0 ? await pages.nodes.byId(node.parentId) : undefined
         back.push({

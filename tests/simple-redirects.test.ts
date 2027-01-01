@@ -15,7 +15,8 @@ import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import type { CromboloConfig } from '@crombolo/server'
 import { REDIRECTS_BUNDLE_ID } from '@crombolo/simple-redirects'
-import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inWorkspace, publishedAlone } from './support/in-main.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -129,13 +130,25 @@ async function site(config: Partial<CromboloConfig> = {}) {
 
   const rules = rulesPath(h)
   const list = () => h.json<{ total: number; items: Rule[] }>(rules)
-  const add = (rule: Record<string, unknown>) => h.post(rules, rule)
+  /** One change of the rules, made in a workspace that is published where it was taken. */
+  const write = (method: string, path: string, body?: unknown) =>
+    publishedAlone(
+      h,
+      path,
+      {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      () => h.call(path),
+    )
+  const add = (rule: Record<string, unknown>) => write('POST', rules, rule)
   const at = async (url: string) => {
     const response = await h.server.fetch(new Request(url, { redirect: 'manual' }))
     return { status: response.status, location: response.headers.get('location') }
   }
 
-  return { h, page, rename, list, add, at, rules }
+  return { h, page, rename, list, add, write, at, rules }
 }
 
 describe('a rule somebody typed', () => {
@@ -256,12 +269,12 @@ describe('a rule somebody typed', () => {
   })
 
   test('is deleted when asked', async () => {
-    const { page, add, list, h, at, rules } = await site()
+    const { page, add, list, at, rules, write } = await site()
     await page('Home')
     await add({ matchKind: 'exact', pattern: '/gone', targetKind: 'path', target: '/home' })
     const key = (await list()).items.find((item) => item.pattern === '/gone')?.key as string
 
-    expect((await h.del(`${rules}/${key}`)).status).toBe(200)
+    expect((await write('DELETE', `${rules}/${key}`)).status).toBe(200)
     expect((await list()).items.find((item) => item.pattern === '/gone')).toBeUndefined()
     expect((await at('http://localhost/gone')).status).toBe(404)
   })
@@ -269,12 +282,12 @@ describe('a rule somebody typed', () => {
 
 describe('editing one', () => {
   test('changes where it points', async () => {
-    const { page, add, list, h, at, rules } = await site()
+    const { page, add, list, at, rules, write } = await site()
     await page('Home')
     await add({ matchKind: 'exact', pattern: '/offer', targetKind: 'path', target: '/old' })
     const key = (await list()).items.find((item) => item.pattern === '/offer')?.key as string
 
-    const updated = await h.put(`${rules}/${key}`, {
+    const updated = await write('PUT', `${rules}/${key}`, {
       matchKind: 'exact',
       pattern: '/offer',
       targetKind: 'path',
@@ -288,14 +301,14 @@ describe('editing one', () => {
     // A rule is identified by what it matches, so an edit to the pattern is a
     // different row. Leaving the original would keep redirecting a URL the
     // administrator believes they have stopped redirecting.
-    const { page, add, list, h, at, rules } = await site()
+    const { page, add, list, at, rules, write } = await site()
     await page('Home')
     await add({ matchKind: 'exact', pattern: '/first', targetKind: 'path', target: '/home' })
     const key = (await list()).items.find((item) => item.pattern === '/first')?.key as string
 
     expect(
       (
-        await h.put(`${rules}/${key}`, {
+        await write('PUT', `${rules}/${key}`, {
           matchKind: 'exact',
           pattern: '/second',
           targetKind: 'path',
@@ -311,12 +324,12 @@ describe('editing one', () => {
   })
 
   test('a refusal costs nothing, because the rule is checked before it is replaced', async () => {
-    const { page, add, list, h, at, rules } = await site()
+    const { page, add, list, at, rules, write } = await site()
     await page('Home')
     await add({ matchKind: 'exact', pattern: '/keep', targetKind: 'path', target: '/home' })
     const key = (await list()).items.find((item) => item.pattern === '/keep')?.key as string
 
-    const refused = await h.put(`${rules}/${key}`, {
+    const refused = await write('PUT', `${rules}/${key}`, {
       matchKind: 'regex',
       pattern: '([a-',
       targetKind: 'path',
@@ -328,9 +341,9 @@ describe('editing one', () => {
   })
 
   test('a key that no longer exists is a 404', async () => {
-    const { page, h, rules } = await site()
+    const { page, rules, write } = await site()
     await page('Home')
-    const response = await h.put(`${rules}/f0000000-0000-0000-0000-00000000dead`, {
+    const response = await write('PUT', `${rules}/f0000000-0000-0000-0000-00000000dead`, {
       matchKind: 'exact',
       pattern: '/a',
       targetKind: 'path',
@@ -342,13 +355,13 @@ describe('editing one', () => {
 
 describe('the rules this bundle must not touch', () => {
   test('lists a configured rule, and refuses to delete it', async () => {
-    const { page, list, h, rules } = await site({ redirects: [redirect('/declared', '/home')] })
+    const { page, list, rules, write } = await site({ redirects: [redirect('/declared', '/home')] })
     await page('Home')
     const rule = (await list()).items.find((item) => item.pattern === '/declared')
     expect(rule?.source).toBe('config')
     expect(rule?.editable).toBe(false)
 
-    const refused = await h.del(`${rules}/${rule?.key}`)
+    const refused = await write('DELETE', `${rules}/${rule?.key}`)
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { message: string }).message).toContain('configured')
     // And it is still in force, which is the part that matters.
@@ -356,10 +369,10 @@ describe('the rules this bundle must not touch', () => {
   })
 
   test('refuses to edit a configured rule', async () => {
-    const { page, list, h, rules } = await site({ redirects: [redirect('/declared', '/home')] })
+    const { page, list, rules, write } = await site({ redirects: [redirect('/declared', '/home')] })
     await page('Home')
     const key = (await list()).items.find((item) => item.pattern === '/declared')?.key as string
-    const refused = await h.put(`${rules}/${key}`, {
+    const refused = await write('PUT', `${rules}/${key}`, {
       matchKind: 'exact',
       pattern: '/declared',
       targetKind: 'url',
@@ -369,7 +382,7 @@ describe('the rules this bundle must not touch', () => {
   })
 
   test('lists a tracked rule, and refuses to delete or edit it', async () => {
-    const { page, rename, list, h, rules } = await site()
+    const { page, rename, list, rules, write } = await site()
     const home = await page('Home')
     const about = await page('About', home)
     await rename(about, 'Contact')
@@ -378,10 +391,10 @@ describe('the rules this bundle must not touch', () => {
     expect(rule?.source).toBe('tracked')
     expect(rule?.editable).toBe(false)
 
-    expect((await h.del(`${rules}/${rule?.key}`)).status).toBe(409)
+    expect((await write('DELETE', `${rules}/${rule?.key}`)).status).toBe(409)
     expect(
       (
-        await h.put(`${rules}/${rule?.key}`, {
+        await write('PUT', `${rules}/${rule?.key}`, {
           matchKind: 'exact',
           pattern: '/about',
           targetKind: 'path',
@@ -552,19 +565,25 @@ describe('the described screen (story 329)', () => {
     state?: Record<string, unknown>
     notice?: string
   }
-  const call = async (h: Harness, body: object = {}) => {
+  const call = async (h: Pick<Harness, 'post'>, body: object = {}) => {
     const response = await h.post(
-      `${h.server.paths.pluginPath}/api/bundle/${REDIRECTS_BUNDLE_ID}/_screen/rules`,
+      `${BACKOFFICE}/crombolo/api/bundle/${REDIRECTS_BUNDLE_ID}/_screen/rules`,
       body,
     )
     expect(response.status).toBe(200)
     return (await response.json()) as Answer
   }
+  /** The site in a workspace, where a rule is added and changed. */
+  const inWork = async () => {
+    const { h } = await site()
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Work' })
+    return inWorkspace(h, ((await opened.json()) as { key: string }).key)
+  }
   const nodeOf = (answer: Answer, type: string): unknown =>
     answer.screen.body.find((node) => node.type === type)
 
   test('lists each rule with where it came from, with Edit and Delete where it may change one', async () => {
-    const { h } = await site()
+    const h = await inWork()
     await call(h, {
       action: 'save',
       input: {
@@ -604,7 +623,7 @@ describe('the described screen (story 329)', () => {
   })
 
   test('adds, edits and deletes a rule, and a refusal keeps the editor open, saying why', async () => {
-    const { h } = await site()
+    const h = await inWork()
     const added = await call(h, {
       action: 'save',
       input: {
@@ -646,7 +665,7 @@ describe('the described screen (story 329)', () => {
   })
 
   test('filters by either URL', async () => {
-    const { h } = await site()
+    const h = await inWork()
     for (const pattern of ['/alpha', '/beta'])
       await call(h, {
         action: 'save',

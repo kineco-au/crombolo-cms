@@ -168,7 +168,6 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB` | number above 0 | `1024` | How much memory a workspace with changed templates may use before it is stopped, to start again when next asked for. Where the memory limit is known, the default is its share of half of it. |
 | `CROMBOLO_WORKSPACE_RENDER_SECONDS` | number above 0 | `30` | How long a page of a workspace with changed templates may take to show before it is stopped and the page answers with an error. |
 | `CROMBOLO_PUBLISH_WITHOUT_APPROVAL` | `true` / `false` | `true` | Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told. Read by the server and the command line. |
-| `CROMBOLO_MAIN_WORKSPACE_ONLY` | `true` / `false` | `false` | Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, but for folders and member types, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval. Read by the server and the command line. |
 | `CROMBOLO_WORKFLOWS` | `true` / `false` | — | Turns approval workflows on or off for the whole site, winning over the toggle on the Workflows card. Unset, the toggle decides. Read by the server and the command line. |
 | `CROMBOLO_APPLY_CHANGES_BY` | `any`, `exchange` | `any` | Who may stage or apply a change from another copy of the site. `exchange`: only a sign-in exchanged through an identity provider's `applyAudience`, so a person's own sign-in never can. |
 | `CROMBOLO_SYNC_SCHEMA_AT_BOOT` | `true` / `false` | `true` | Syncs the schema files when the server starts. Turn it off when a deploy runs `crombolo types sync` itself. |
@@ -178,7 +177,7 @@ rather than the running server. Secret ones are never printed or logged.
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
 | `CROMBOLO_COMPONENTS_DIR` | string | `components` | Where the site's page views and components live. |
-| `CROMBOLO_COMPONENTS_CACHE_DIR` | string | `.crombolo/components` | Where components are copied so that an edit is picked up without a restart. Inside the site, and cleared when the server starts. |
+| `CROMBOLO_COMPONENTS_CACHE_DIR` | string | `.crombolo/components` | Where components are copied so that an edit is picked up without a restart. Inside the site. Copies that no server has used for an hour are cleared when one starts. |
 | `CROMBOLO_COMPONENTS_GATE_MS` | number | 5000, 500 in development | How often a node looks for changed components, in milliseconds. |
 | `CROMBOLO_COMPONENTS_SWAP_MS` | number | 10000, 0 in development | The least time between two changes being picked up, in milliseconds. A save made in the back office is never held back by it. |
 | `CROMBOLO_COMPONENTS_GENERATION_LIMIT` | number | `250` | How many changes a node picks up before it stops taking more and keeps serving the last. |

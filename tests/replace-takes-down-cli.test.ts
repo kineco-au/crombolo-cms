@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import { asMainWriter, currentSchemaState, type Db, DocumentRepository } from '@crombolo/data'
 import { type Cleanup, folderSite } from './support/one-language-sites.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 setDefaultTimeout(300_000)
 
@@ -69,7 +70,6 @@ test('site import names what it unpublishes, and a revert publishes it again (st
   expect(await live()).toBe(0)
 
   const { items } = JSON.parse((await place.run('admin', 'changes', '-o', 'json')).out)
-  const back = await place.run('admin', 'revert', items[0].id, '--yes')
-  expect(back.code, back.err).toBe(0)
+  await undoneByCommand((args) => place.run('admin', ...args), items[0].id)
   expect(await live()).toBe(before)
 })

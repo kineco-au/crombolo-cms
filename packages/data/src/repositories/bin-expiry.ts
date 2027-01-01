@@ -85,6 +85,35 @@ export async function topsInBin(db: Db, key?: string): Promise<TopInBin[]> {
   })
 }
 
+/**
+ * How many of these, or of what went with them, have a version from after the deletion, as up to
+ * 0.117 what was in the bin could be edited (story 1155).
+ */
+export async function changedInBinSince(db: Db, tops: readonly TopInBin[]): Promise<number> {
+  const binned = new Map(
+    tops.flatMap(({ id, trashedAt }) => (trashedAt ? [[String(id), trashedAt.getTime()]] : [])),
+  )
+  if (binned.size === 0) return 0
+  const rows = await db.q
+    .selectFrom('node as n')
+    .innerJoin('content_version as v', 'v.node_id', 'n.id')
+    .select(['n.path', ({ fn }) => fn.max('v.version_date').as('newest')])
+    .where('n.trashed', '=', db.dialect.boolValue(true) as boolean)
+    .where('n.workspace_id', 'is', null)
+    .where('v.workspace_id', 'is', null)
+    .groupBy(['n.id', 'n.path'])
+    .execute()
+  const changed = new Set<string>()
+  for (const { path, newest } of rows) {
+    const top = String(path)
+      .split(',')
+      .find((id) => binned.has(id))
+    const at = DbDate.fromDb(newest)?.getTime()
+    if (top && at && at > (binned.get(top) as number)) changed.add(top)
+  }
+  return changed.size
+}
+
 /** Takes or keeps the turn for one server, until `ms` from now; false while another has it. */
 export async function takeBinTurn(db: Db, by: string, ms: number): Promise<boolean> {
   const held = await readKeyValue(db, EXPIRING)

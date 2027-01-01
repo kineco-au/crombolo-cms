@@ -1,6 +1,6 @@
 # 1222 — Push, pull, an import and a deploy are each one change with everything in it
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1220, 1221, 1255, 1256, 1257, 1258, 1259
 
 ## Story
@@ -137,6 +137,8 @@ A replace written to Main of a site that has a member or a page leaves its membe
 **Said in a sentence of its own,** in the refusal and in the summary `crombolo site import` shows first, in words the maintainer approved on 2027-01-01, each thing named with its kind as the back office says it. One: `The member type "Customer" here uses the data type "Shelf" (components/data-types/shelf.type.ts), which the file doesn't have. Change it first, or add that to the file. Nothing was changed.` Several are a line each, then `Change these first, or add what they use to the file. Nothing was changed.` The summary leaves out the last sentence. Where the file has the definition but under another name inside, the general sentence for a schema with problems is still what is said.
 
 **For `1119`'s row "a whole-site replace":** it can go when a replace is made as a change and published within its call. Until then `installBundleContent` in `bundle-install.ts` calls `pruneSite`, and nothing else does. So a test may look for `pruneSite(` there: while it is found the row has to be in the table, and once it isn't the row has to be gone.
+
+**Its undo is done at once by an administrator until then** (`WHOLE_SITE` in `cannotHold`, `change-undo.ts`), for two things that were lost in an undo made as a change: who may see a media item, and the folders of blueprints. The first no longer needs it. Without the line, `undo-gives-back.test.ts` passes for who may see an item and fails for the folders, which `1302` puts back. The line is one for the whole replace, so it stays until `1302` is in, and then goes with this row or before it.
 
 **Still so until a replace is a change:** a file in `components/`, `css/` or `scripts/` that a site file doesn't carry is taken away by a replace. A line for the release notes goes in with that.
 

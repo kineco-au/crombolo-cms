@@ -15,6 +15,8 @@ import {
   test,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 
 async function sharedPage(page: Page, name: string): Promise<string> {

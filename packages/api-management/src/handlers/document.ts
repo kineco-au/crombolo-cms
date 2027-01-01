@@ -4,7 +4,6 @@
 
 import type { DocumentOperations, MadeChange, Precondition, Refusal } from '@crombolo/content'
 import {
-  DRAFT_IN_MAIN_HEADER,
   PAGE_HAS_NO_TIME,
   reasonFromHeader,
   userActor,
@@ -33,6 +32,7 @@ import {
   validationPath,
 } from '@crombolo/core'
 import { deniedChildren } from '../authorization.ts'
+import { HIDDEN_PAGE, namedOf } from '../named-items.ts'
 import {
   APP_PREVIEW_PROVIDER,
   APP_PREVIEW_TAB_PROVIDER,
@@ -140,9 +140,7 @@ const withheldDocumentItem = (id: string) => ({
   hasChildren: false,
   parent: null,
   documentType: { id, icon: 'icon-lock', collection: null },
-  variants: [
-    { id, name: 'A page you may not open', culture: null, state: 'Published' as const, flags: [] },
-  ],
+  variants: [{ id, name: HIDDEN_PAGE, culture: null, state: 'Published' as const, flags: [] }],
   flags: [],
 })
 
@@ -293,15 +291,14 @@ export const coveredResponse = (result: object): Response | undefined => {
 
 /**
  * The signed-in user as the operations know them, with what a write to Main asks of the
- * workflows covering it: `Crombolo-Without-Approval` (story 671), an administrator's
- * `Crombolo-Without-Approval-Reason` (story 672) and `Crombolo-Draft-In-Main` (story 716).
+ * workflows covering it: `Crombolo-Without-Approval` (story 671) and an administrator's
+ * `Crombolo-Without-Approval-Reason` (story 672).
  */
 export const requestActor = (ctx: RequestContext) => {
   const reason = reasonFromHeader(ctx.request.headers.get(WITHOUT_APPROVAL_REASON_HEADER))
   return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
     withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
     ...(reason !== undefined ? { reason } : {}),
-    draftInMain: ctx.request.headers.get(DRAFT_IN_MAIN_HEADER) === 'true',
   })
 }
 
@@ -402,7 +399,6 @@ export function registerDocumentHandlers(
     return userActor(ctx.principal as NonNullable<typeof ctx.principal>, ctx.client ?? {}, {
       withoutApproval: ctx.request.headers.get(WITHOUT_APPROVAL_HEADER) === 'true',
       ...(reason !== undefined ? { reason } : {}),
-      draftInMain: ctx.request.headers.get(DRAFT_IN_MAIN_HEADER) === 'true',
     })
   }
 
@@ -522,6 +518,8 @@ export function registerDocumentHandlers(
     const descendantId = ctx.url.searchParams.get('descendantId')
     // Umbraco binds a missing id to an empty GUID and answers with no ancestors.
     if (!descendantId) return Response.json([])
+    const { named } = await namedOf(ctx, 'document', [descendantId])
+    if (named.length === 0) return Response.json([])
     return Response.json(
       (await port.treeAncestors(descendantId)).map((item) => toDocumentTreeItemResponse(item)),
     )
@@ -1088,13 +1086,13 @@ export function registerDocumentHandlers(
   })
 
   router.handle('GetItemDocumentAncestors', async (ctx) => {
-    const ids = ctx.url.searchParams.getAll('id')
-    const result = []
-    for (const id of ids) {
+    const { named, closed } = await namedOf(ctx, 'document', ctx.url.searchParams.getAll('id'))
+    const result: Array<{ id: string; ancestors: unknown[] }> = []
+    for (const id of named) {
       const ancestors = await port.treeAncestors(id)
       result.push({ id, ancestors: ancestors.map(toDocumentItemResponse) })
     }
-    return Response.json(result)
+    return Response.json([...result, ...closed.map((id) => ({ id, ancestors: [] }))])
   })
 
   router.handle('GetTreeDocumentRoot', async (ctx) => {
@@ -1122,10 +1120,15 @@ export function registerDocumentHandlers(
 
   router.handle('GetItemDocument', async (ctx) => {
     const ids = ctx.url.searchParams.getAll('id')
-    const items = await port.documentItems(ids.filter((id) => !isWithheld(id)))
+    const { named, closed } = await namedOf(
+      ctx,
+      'document',
+      ids.filter((id) => !isWithheld(id)),
+    )
+    const items = await port.documentItems(named)
     return Response.json([
       ...items.map(toDocumentItemResponse),
-      ...ids.filter(isWithheld).map(withheldDocumentItem),
+      ...[...closed, ...ids.filter(isWithheld)].map(withheldDocumentItem),
     ])
   })
 
@@ -1185,15 +1188,15 @@ export function registerDocumentHandlers(
   })
 
   router.handle('GetDocumentUrls', async (ctx) => {
-    const keys = ctx.url.searchParams.getAll('id')
-    const result = []
-    for (const key of keys) {
+    const { named, closed } = await namedOf(ctx, 'document', ctx.url.searchParams.getAll('id'))
+    const result: Array<{ id: string; urlInfos: unknown[] }> = []
+    for (const key of named) {
       result.push({
         id: key,
         urlInfos: (await port.urls(key)).map((url) => ({ culture: url.culture, url: url.url })),
       })
     }
-    return Response.json(result)
+    return Response.json([...result, ...closed.map((id) => ({ id, urlInfos: [] }))])
   })
 
   router.handle('GetCollectionDocumentById', async (ctx) => {

@@ -14,7 +14,6 @@ import {
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { listRoutes } from '../packages/server/src/route-table.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -102,10 +101,10 @@ const NOT_ITEMS =
 
 /** Those that name an item by design, and why. */
 const NAMED_BY_DESIGN: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\/item\//, 'a picker names what was picked'],
+  [/\/item\//, 'a picker names what was picked, but not outside the start folders (1274)'],
   [/\/tree\//, "a tree names what is in the start folders, whatever a page's own permissions"],
   [/\/recycle-bin\/[a-z/-]+\/(children|siblings)$/, 'the bin is a tree, for who starts at the top'],
-  [/\/(document|media)\/urls$/, 'a picker shows the address of what was picked'],
+  [/\/(document|media)\/urls$/, 'a picker shows the address of what was picked, as above'],
   [/\/user\/current\/permissions/, 'says what the person themselves may do'],
   [/\/are-referenced$/, 'answers for keys as given (story 894)'],
   [/\/publish-with-descendants\/result\//, 'names a task'],
@@ -139,7 +138,6 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
   }
 
   beforeAll(async () => {
-    aboutMain('1119')
     site = await hostedContent()
     const { h, db } = site
     theirs = await itemsCalled(site, 'Theirs')

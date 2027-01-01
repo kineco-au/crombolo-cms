@@ -7,9 +7,9 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment } from './support/deploying-site.ts'
-import { BACKOFFICE } from './support/harness.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const JSON_HERE = '{ "name": "site", "crombolo": { "code": ["src/**"] } }\n'
 const ROUTE = `export default { path: '/api/hello', GET: () => new Response('hello') }\n`
@@ -50,8 +50,6 @@ const publish = async (key: string) => {
   expect(done.status, done.says).toBe(200)
   return JSON.parse(done.says) as { changeId: string; warnings: string[] }
 }
-const undo = async (id: string) =>
-  site.ok(await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {}))
 const put = (key: string, path: string, text: string) =>
   site.send('PUT', `${site.workspaces}/${key}/site-files`, { path, text })
 
@@ -76,7 +74,7 @@ describe(`all of a site's own code in a change (${dialectUnderTest})`, () => {
     expect(warnings).toEqual(['Its code takes effect once the site restarts.'])
     expect(site.text('src/words/greeting.ts')).toContain('hello')
     expect(there(`node_modules/${word.name}/package.json`)).toBe(true)
-    await undo(changeId)
+    await undone(site.h, changeId)
     expect(site.text('package.json')).toBe(JSON_HERE)
     expect(there('src/words/greeting.ts')).toBe(false)
     expect(there('bun.lock')).toBe(false)
@@ -95,7 +93,7 @@ describe(`all of a site's own code in a change (${dialectUnderTest})`, () => {
     const { changeId } = await publish((await imported('Second', of(second))).key)
     expect(installed(second)).toBe(true)
     rmSync(join(site.root, 'extensions/shop/node_modules'), { recursive: true })
-    await undo(changeId)
+    await undone(site.h, changeId)
     expect(site.text('extensions/shop/package.json')).toBe(first.json)
     expect([installed(first), installed(second)]).toEqual([true, false])
 

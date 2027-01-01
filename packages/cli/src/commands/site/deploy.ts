@@ -114,6 +114,18 @@ export default class SiteDeploy extends BaseCommand {
         description: 'why, and what else it says of the deploy',
       },
       { name: 'counts', type: 'object' },
+      {
+        name: 'findings',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'what its check found, each with its kind, code and message',
+      },
+      {
+        name: 'problems',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'why the site can’t be taken as it is',
+      },
     ],
     errors: ['usage', 'auth', 'refused', 'not_found', 'unavailable', 'confirmation_required'],
     outcomes: ['blocked'],
@@ -206,6 +218,8 @@ export default class SiteDeploy extends BaseCommand {
         remote: to,
         restarted: false,
         counts: checked.result.counts,
+        findings: checked.result.findings,
+        problems: checked.problems,
         notStaged: checked.result.notStaged,
         notes: checked.result.notes,
       }
@@ -223,8 +237,18 @@ export default class SiteDeploy extends BaseCommand {
     this.say(into.workspace !== undefined ? '\nSending…' : '\nPublishing…')
     const applied = await applyToRemote(this, remote, dir, base, bytes)
     const { result, published, unwritten, notInstalled, codeLeft } = applied
-    const { counts, runId, notStaged, notes } = result
-    const said = { change: published, runId, workspace: null, remote: to, counts, notStaged, notes }
+    const { counts, findings, runId, notStaged, notes } = result
+    const said = {
+      change: published,
+      runId,
+      workspace: null,
+      remote: to,
+      counts,
+      findings,
+      problems: applied.problems,
+      notStaged,
+      notes,
+    }
     if (into.workspace !== undefined)
       return { ...said, workspace: result.workspace?.name ?? null, restarted: false }
     const waiting = result.change ?? result.workspace
@@ -239,6 +263,7 @@ export default class SiteDeploy extends BaseCommand {
           hint: result.request
             ? `Once it is approved: \`crombolo changes publish ${id}${profileArg(remote)}\`, then \`crombolo restart${profileArg(remote)}\`.`
             : `\`crombolo changes ${id}${profileArg(remote)}\` shows it.`,
+          ...(result.notSent ? { details: [result.notSent.message, ...result.notSent.items] } : {}),
         },
       )
     }

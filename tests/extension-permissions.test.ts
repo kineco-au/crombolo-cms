@@ -12,6 +12,8 @@ import {
   validateBundlePackage,
 } from '@crombolo/backoffice-host'
 import { route } from '@crombolo/common'
+import { LIVE_NOT_CHANGED, MAIN_MERGE_ONLY_WORDS, MEDIA_NOT_CHANGED } from '@crombolo/content'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { AuditLog, defineBundleTables } from '@crombolo/data'
 import {
   ApiRefusedError,
@@ -22,7 +24,8 @@ import {
 } from '@crombolo/server'
 import { extensionPrincipal } from '../packages/server/src/bundle-api.ts'
 import { siteDeclaring } from './support/bundles.ts'
-import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { ASKS_MAIN, BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { typesInMain } from './support/in-main.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -310,5 +313,157 @@ describe('the boot', () => {
     ).rejects.toThrow(
       /"keeper" declares tables, and so needs "data\.tables"[\s\S]*"claimer" declares "data\.tables" but no tables/,
     )
+  })
+})
+
+describe(`an extension acting as itself in Main (story 1119)`, () => {
+  const DOCUMENT = 'management/api/v1/document'
+  const MEDIA = 'management/api/v1/media'
+  const medium = (id: string, name: string, parent: string | null) => ({
+    id,
+    mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+    parent: parent && { id: parent },
+    values: [],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const site = async () => {
+    const { h, call } = await extensionSite({
+      'content.read': 'Reads pages',
+      'content.write': 'Brings pages in',
+    })
+    const [type] = await typesInMain(h, [
+      {
+        kind: 'document-type',
+        body: {
+          alias: 'brought',
+          name: 'Brought',
+          description: null,
+          icon: 'icon-document',
+          allowedAsRoot: true,
+          variesByCulture: false,
+          variesBySegment: false,
+          isElement: false,
+          properties: [],
+          containers: [],
+          allowedDocumentTypes: [],
+          compositions: [],
+          allowedTemplates: [],
+          defaultTemplate: null,
+          collection: null,
+          cleanup: {
+            preventCleanup: false,
+            keepAllVersionsNewerThanDays: null,
+            keepLatestVersionPerDayForDays: null,
+          },
+        },
+      },
+    ])
+    const page = (id: string, name: string) => ({
+      id,
+      documentType: { id: type },
+      template: null,
+      parent: null,
+      variants: [{ culture: null, segment: null, name }],
+      values: [],
+    })
+    const made = async (name: string) => {
+      const id = crypto.randomUUID()
+      const done = await call('POST', DOCUMENT, page(id, name))
+      expect(done.status, await done.clone().text()).toBeLessThan(300)
+      return id
+    }
+    const does = async (method: string, path: string, body?: unknown) => {
+      const done = await call(method, `${DOCUMENT}/${path}`, body)
+      return { status: done.status, said: await done.text() }
+    }
+    const state = async (id: string) =>
+      (await h.json<{ variants: Array<{ name: string; state: string }> }>(`${V1}/document/${id}`))
+        .variants[0]
+    return { h, page, made, does, state }
+  }
+  const PUBLISH = { publishSchedules: [{ culture: null }] }
+
+  test('makes, publishes, takes down and deletes a page, naming no workspace', async () => {
+    const { h, made, does, state } = await site()
+    const id = await made('Brought in')
+    expect(await does('PUT', `${id}/publish`, PUBLISH)).toMatchObject({ status: 200 })
+    expect(await state(id)).toMatchObject({ name: 'Brought in', state: 'Published' })
+    expect(await does('PUT', `${id}/unpublish`, { cultures: null })).toMatchObject({ status: 200 })
+    expect((await state(id))?.state).toBe('Draft')
+    expect(await does('PUT', `${id}/move-to-recycle-bin`, {})).toMatchObject({ status: 200 })
+    expect((await h.call(`${V1}/recycle-bin/document/${id}/original-parent`)).status).toBe(200)
+  })
+
+  test('a live page is neither changed nor moved, in the words the site’s code is told', async () => {
+    const { page, made, does, state } = await site()
+    const [live, other] = [await made('Live'), await made('Other')]
+    await does('PUT', `${live}/publish`, PUBLISH)
+    for (const [path, body] of [
+      [live, page(live, 'Changed')],
+      [`${live}/move`, { target: { id: other } }],
+    ] as const) {
+      const refused = await does('PUT', path, body)
+      expect(refused.status, refused.said).toBe(400)
+      expect(refused.said).toContain(LIVE_NOT_CHANGED)
+    }
+    expect(await state(live)).toMatchObject({ name: 'Live', state: 'Published' })
+  })
+
+  test('a page that is there is not saved: no call of its own carries the revision it was read at', async () => {
+    const { page, made, does, state } = await site()
+    const id = await made('As it was')
+    const refused = await does('PUT', id, page(id, 'Changed'))
+    expect(refused.status, refused.said).toBe(428)
+    expect(refused.said).toContain('Read the page first and send back the revision it came with')
+    expect(await state(id)).toMatchObject({ name: 'As it was', state: 'Draft' })
+  })
+
+  test('its grant still holds: without content.write nothing is made', async () => {
+    const { call } = await extensionSite({ 'content.read': 'Reads pages' })
+    const refused = await call('POST', DOCUMENT, {})
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { refused: string }).refused).toContain('content.write')
+  })
+
+  test('adds a media folder and an item in it, and deletes one, naming no workspace', async () => {
+    const { h, call } = await extensionSite({
+      'media.read': 'Finds its pictures',
+      'media.write': 'Brings pictures in',
+    })
+    const add = async (name: string, parent: string | null) => {
+      const id = crypto.randomUUID()
+      const done = await call('POST', MEDIA, medium(id, name, parent))
+      expect(done.status, await done.clone().text()).toBeLessThan(300)
+      return id
+    }
+    const folder = await add('Brought', null)
+    const inside = await add('Of today', folder)
+    const standing = async (id: string) =>
+      (await h.json<{ isTrashed: boolean }>(`${V1}/media/${id}`)).isTrashed
+    expect([await standing(folder), await standing(inside)]).toEqual([false, false])
+
+    const other = await add('Other', null)
+    for (const [path, body] of [
+      [inside, medium(inside, 'Renamed', folder)],
+      [`${inside}/move`, { target: { id: other } }],
+    ] as const) {
+      const refused = await call('PUT', `${MEDIA}/${path}`, body)
+      expect(refused.status, await refused.clone().text()).toBe(400)
+      expect(await refused.text()).toContain(MEDIA_NOT_CHANGED)
+    }
+    const binned = await call('PUT', `${MEDIA}/${inside}/move-to-recycle-bin`, {})
+    expect(binned.status, await binned.clone().text()).toBe(200)
+    expect(await standing(inside)).toBe(true)
+  })
+
+  test('acting for a person, it is refused as they are', async () => {
+    const { h, page } = await site()
+    const refused = await h.call(`${V1}/document`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [ASKS_MAIN]: '' },
+      body: JSON.stringify(page(crypto.randomUUID(), 'Theirs')),
+    })
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)
   })
 })

@@ -1,7 +1,12 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
-import { type ChangeSaid, needsChangeStates, stateWords } from '../support/change-states.ts'
+import {
+  type ChangeSaid,
+  needsChangeStates,
+  stateWords,
+  undoWords,
+} from '../support/change-states.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
 /** What a site says a change holds: how many, or each of them. */
@@ -64,11 +69,14 @@ export default class Changes extends BaseCommand {
           goLive?: { at: string }
           until?: string
           passedOver?: string[]
+          undoes?: { id: string; name: string | null }
+          undoneBy?: { id: string; name: string | null }
         }>('GET', `changes/${args.change}`)
         this.say(
           `  ${change.kind}  ${change.name ?? change.id}: ${countOf(change.files)} file(s), ${countOf(change.pages)} page(s)`,
         )
         if (change.state) this.say(`  ${stateWords(change)}`)
+        for (const says of undoWords(change)) this.say(`  ${says}`)
         if (change.until)
           this.say(`  unpublished again ${change.until.slice(0, 16).replace('T', ' ')}`)
         for (const name of change.passedOver ?? [])
@@ -86,6 +94,8 @@ export default class Changes extends BaseCommand {
           startedAt: string
           does?: string
           goLive?: { at: string }
+          undoes?: { id: string; name: string | null }
+          undoneBy?: { id: string; name: string | null }
         }>
       }>(
         'GET',
@@ -93,10 +103,12 @@ export default class Changes extends BaseCommand {
       )
       if (flags.state && items.length === 0) this.say('  No changes.')
       // Story 690: an import expected and not yet come, by its bundle's id.
-      for (const c of items)
+      for (const c of items) {
         this.say(
           `  ${(c.goLive?.at ?? c.startedAt).slice(0, 16)}  ${c.kind.padEnd(19)} ${c.status === 'expected' ? `expected ${c.key}` : (c.name ?? '')}${c.does ? `  ${c.does}` : ''}  ${c.id}`,
         )
+        for (const says of undoWords(c)) this.say(`    ${says}`)
+      }
       return { items, change: null }
     })
   }

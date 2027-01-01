@@ -186,14 +186,6 @@ describe(`files an import deletes (${dialectUnderTest}, story 837)`, () => {
     ])
 
     // Named again into the same workspace, the route has gone there; and a file it changed is compared as it is there.
-    const other = await s.apply(
-      await deployment(s.h, (files) => {
-        files.delete(OLD_ROUTE)
-        files.delete(LONE)
-        files.set(NOTICE_VIEW, 'export default () => <aside>Two</aside>\n')
-      }),
-    )
-    expect(other.status, JSON.stringify(other.body)).toBe(409)
     const again = await s.apply(
       await deployment(s.h, (files) => {
         files.delete(OLD_ROUTE)
@@ -525,7 +517,7 @@ export const board = pageType({
   }, 30_000)
 
   test('published at once it is not, until what it takes away is accepted', async () => {
-    const s = await site({ config: { mainWorkspaceOnly: true } })
+    const s = await site()
     const staged = await s.apply(await deployment(s.h, without(OLD_ROUTE)), {
       workspace: undefined,
       deploys: true,

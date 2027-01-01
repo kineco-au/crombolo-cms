@@ -720,15 +720,6 @@ const DECLARED = [
       'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
   },
   {
-    env: 'CROMBOLO_MAIN_WORKSPACE_ONLY',
-    kind: 'boolean',
-    default: 'false',
-    section: 'Schema',
-    appliesTo: 'both',
-    description:
-      'Whether Main takes changes only from a workspace: every change to pages, media, the Library, types and code and settings is made in a workspace, administrators included, but for folders and member types, and reaches Main when the workspace is published. Where a workflow covers a change, the workspace still waits for approval.',
-  },
-  {
     env: 'CROMBOLO_WORKFLOWS',
     kind: 'boolean',
     section: 'Schema',
@@ -768,7 +759,7 @@ const DECLARED = [
     default: '.crombolo/components',
     section: 'Components',
     description:
-      'Where components are copied so that an edit is picked up without a restart. Inside the site, and cleared when the server starts.',
+      'Where components are copied so that an edit is picked up without a restart. Inside the site. Copies that no server has used for an hour are cleared when one starts.',
   },
   {
     env: 'CROMBOLO_COMPONENTS_GATE_MS',

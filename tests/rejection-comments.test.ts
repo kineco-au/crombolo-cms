@@ -493,6 +493,7 @@ describe(`a rejection's thread (${dialectUnderTest}, story 849)`, () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     const { threads } = await said(s, s.people.legal, key)

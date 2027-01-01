@@ -14,7 +14,7 @@ export interface PageOutcome {
 
 /**
  * The outcomes as the event lists them, as Main holds them after: a deleted page is only
- * deleted, `changed` only where nothing else was done,
+ * deleted, `changed` and `sorted` only where nothing else was done,
  * and languages with the same outcome share an entry, in order. Pure.
  */
 export function mergedPages(outcomes: readonly PageOutcome[]): MergedPage[] {
@@ -28,9 +28,14 @@ export function mergedPages(outcomes: readonly PageOutcome[]): MergedPage[] {
   const out: MergedPage[] = []
   for (const held of byPage.values()) {
     const deleted = held.filter((o) => o.did === 'deleted')
-    const others = held.filter((o) => o.did !== 'changed')
+    const others = held.filter((o) => o.did !== 'changed' && o.did !== 'sorted')
+    const changed = held.filter((o) => o.did === 'changed')
     const kept =
-      deleted.length > 0 ? deleted.slice(-1) : others.length > 0 ? others : held.slice(-1)
+      deleted.length > 0
+        ? deleted.slice(-1)
+        : others.length > 0
+          ? others
+          : (changed.length > 0 ? changed : held).slice(-1)
     const entries = new Map<string, MergedPage>()
     for (const o of kept) {
       const entry = entries.get(o.did) ?? {

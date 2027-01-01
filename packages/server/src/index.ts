@@ -79,6 +79,7 @@ export * from './bundle-sections.ts'
 export * from './bundles.ts'
 export * from './busy.ts'
 export { areaOfFile, type FileArea } from './change-areas.ts'
+export { CHANGE_JOBS, type ChangeJobShown, JOB_KEY_HEADER } from './change-jobs.ts'
 export { inOneStep, type OneStep, type OneStepDeps } from './change-only.ts'
 export {
   noSuchHint,
@@ -246,11 +247,11 @@ export {
   importNote,
   importWorkspaceName,
   type KeepingEdits,
-  NOT_COVERED,
   type NothingStaged,
   type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
+export { type WrittenToMain, writtenToMain } from './import-to-main.ts'
 export {
   type Intercept,
   type InterceptedRun,
@@ -260,6 +261,7 @@ export {
   type TriedAction,
 } from './intercept.ts'
 export * from './islands.ts'
+export { changeJobKind } from './job-decisions.ts'
 export * from './job-wake.ts'
 export * from './jobs.ts'
 export {
