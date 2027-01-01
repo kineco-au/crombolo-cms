@@ -689,7 +689,7 @@ const flat = (sql: string) => sql.replace(/\s+/g, ' ').trim()
 
 async function upgradeContext(config: CromboloConfig, set: Record<string, unknown>) {
   const chains = chainsFor(config)
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   const node = { nodeId: config.nodeId, revision: config.schemaRevision }
   const loaded = () =>
     loadSchemaDirectory(config.schemaDir, {
@@ -925,6 +925,7 @@ export type UpgradeRunResult = UpgradeOlderServers &
 async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
   // Read apart, so that no database is made of a file that is not there.
   const db = await connect({
+    dialect: config.dialect,
     file: existsSync(config.sqliteFile) ? config.sqliteFile : ':memory:',
   })
   const [held, workspaces] = await Promise.all([
@@ -955,7 +956,7 @@ async function formsInTheWay(config: CromboloConfig): Promise<string[]> {
 
 /** What converting a site's forms would do (story 751). */
 export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const held = await readFormsBefore(db, pagesFormsGoTo(config))
     return planForms(config, held, await offersForForms(config))
@@ -966,7 +967,7 @@ export async function formsPlan(config: CromboloConfig): Promise<FormsPlan> {
 
 /** What renaming the forms with a name no form may have would do (story 780). */
 export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPlan> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     return planFormNames(config, await formsMisnamedInWorkspaces(db))
   } finally {
@@ -1270,7 +1271,7 @@ export async function recordCommand(config: CromboloConfig, entry: CommandAudit)
 }
 
 async function withDatabase<T>(config: CromboloConfig, use: (db: Db) => Promise<T>): Promise<T> {
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     return await use(db)
   } finally {
@@ -1335,7 +1336,7 @@ export async function bundlePurgePlan(
   id: string,
 ): Promise<BundlePurgePlan> {
   refuseWired(config, id)
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const place = await recordedOwner(db, config, id)
     return { id, tables: place ? await ownerTablesIn(db, place) : [] }
@@ -1355,7 +1356,7 @@ export async function bundlePurge(
 ): Promise<{ backup: BackupResult; dropped: string[]; roleLeft?: string }> {
   refuseWired(config, id)
   const backup = await backupBefore(config, { reason: 'purge', backupTaken: input.backupTaken })
-  const db = await connect({ file: config.sqliteFile })
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     const place = await recordedOwner(db, config, id)
     if (!place) return { backup, dropped: [] }

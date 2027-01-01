@@ -48,6 +48,7 @@ import {
   applyMembersSource,
   GROUP_SAVE,
   keptAtLine,
+  LACKING_LINE,
   renameWarning,
   SOURCE_NOTICE,
   sourceState,
@@ -1054,7 +1055,11 @@ describe('the back office for members held elsewhere', () => {
     const answer = { source: 'https://www.example.com', answering: false }
     expect(applyMembersSource(registry, answer)).toBe(true)
     expect(sourceState.get()).toEqual(answer)
-    expect(registered.map((m) => m.alias)).toEqual([SOURCE_NOTICE.alias, GROUP_SAVE.alias])
+    expect(registered.map((m) => m.alias)).toEqual([
+      SOURCE_NOTICE.alias,
+      GROUP_SAVE.alias,
+      LACKING_LINE.alias,
+    ])
   })
 })
 

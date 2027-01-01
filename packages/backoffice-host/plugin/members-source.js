@@ -54,6 +54,20 @@ export const SOURCE_NOTICE = {
   conditions: [{ alias: 'Umb.Condition.SectionAlias', match: 'Umb.Section.Members' }],
 }
 
+/** On a member's form: which of its type's fields the other site lacks (story 1282). */
+export const LACKING_LINE = {
+  type: 'workspaceFooterApp',
+  alias: 'Crombolo.WorkspaceFooterApp.MemberFieldsLacking',
+  name: 'Crombolo Member Fields Lacking Line',
+  element: () => import('./members-lacking-line.js'),
+  weight: 900,
+  conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Member' }],
+}
+
+/** What a member's form says of its type's fields that aren't there, or null for none. */
+export const fieldsLackingOf = (answer, typeKey) =>
+  (typeKey && answer?.lackingFields?.[String(typeKey).toLowerCase()]) || null
+
 export const GROUP_SAVE = {
   type: 'workspaceAction',
   kind: 'default',
@@ -71,6 +85,7 @@ export function applyMembersSource(extensionRegistry, answer) {
   sourceState.set(answer)
   extensionRegistry.register(SOURCE_NOTICE)
   extensionRegistry.register(GROUP_SAVE)
+  extensionRegistry.register(LACKING_LINE)
   return true
 }
 

@@ -10,6 +10,7 @@ import { RemotePermissions } from '@crombolo/core'
 import { connect, UserGroupRepository } from '@crombolo/data'
 import { actionScaffold } from '../packages/server/src/action-modules.ts'
 import { command } from './support/command.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let root: string
@@ -71,6 +72,7 @@ beforeAll(async () => {
   writeFiles(siteA(), {
     'schema/schema.ts': SCHEMA_TS,
     'crombolo.config.ts': 'export default {}\n',
+    '.env': ownSettings(env()),
     'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({ name: 'Page', allowAtRoot: true })

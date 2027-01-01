@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { databaseNamed } from '../packages/cli/src/support/database-named.ts'
-import { environmentFor, shellsOwn } from '../packages/cli/src/support/site-env.ts'
+import { environmentFor, nobodysOwn, shellsOwn } from '../packages/cli/src/support/site-env.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { TwoSites } from './support/two-sites.ts'
 
@@ -29,6 +29,7 @@ const READERS = [
   'packages/cli/src/support/remote.ts',
   'packages/cli/src/support/serve.ts',
   'packages/cli/src/support/site-env.ts',
+  'packages/cli/src/support/site-key.ts',
   'packages/cli/src/support/supervise.ts',
   'packages/cli/src/support/trusted.ts',
   'packages/cli/src/support/upgrade-forms/action.ts',
@@ -91,6 +92,32 @@ describe('whose a variable is', () => {
     expect(shellsOwn(env, {}, {})).toEqual(env)
     // Made of the shell's own: `DB=${PATH}/a`.
     expect(shellsOwn({ DB: '/bin/a' }, { DB: '/a' }, { DB: '/bin/a' })).toEqual({})
+  })
+
+  test.each([
+    ['nothing in the shell', {}, { CROMBOLO_SECRET_KEY: 'b' }, []],
+    ['the same as theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'x' }, []],
+    ['set to nothing', { DATABASE_URL: '' }, {}, []],
+    ['any other variable', { CROMBOLO_PUBLIC_URL: 'x' }, {}, []],
+    ['the dialect alone', { CROMBOLO_DB: 'sqlite' }, {}, ['CROMBOLO_DB']],
+    ['a relative file', { CROMBOLO_SQLITE_FILE: 'x.db' }, {}, ['CROMBOLO_SQLITE_FILE']],
+    [
+      'another program’s address',
+      { DATABASE_URL: 'x' },
+      { CROMBOLO_DB: 'sqlite' },
+      ['DATABASE_URL'],
+    ],
+    ['another than theirs', { DATABASE_URL: 'x' }, { DATABASE_URL: 'y' }, ['DATABASE_URL']],
+    [
+      'given by the shell alone',
+      { CROMBOLO_SECRET_KEY: 'x', CROMBOLO_SQLITE_FILE: 'y' },
+      {},
+      ['CROMBOLO_SQLITE_FILE', 'CROMBOLO_SECRET_KEY'],
+    ],
+  ])('nobody’s own: %s', (_name, shell, theirs, names) => {
+    expect(nobodysOwn(shell as Record<string, string>, theirs as Record<string, string>)).toEqual(
+      names,
+    )
   })
 
   test('what names the command’s own work stays with it', () => {

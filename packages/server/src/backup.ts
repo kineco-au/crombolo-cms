@@ -534,7 +534,7 @@ export async function serversRunning(
 ): Promise<RunningServer[]> {
   if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile)) return []
   try {
-    const db = await connect({ file: config.sqliteFile })
+    const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
     try {
       const before = await liveNodes(db, { seenWithinMs: MAY_RUN_MS })
       const running = new Map<string, RunningServer>()
