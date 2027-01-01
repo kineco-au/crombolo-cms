@@ -3,6 +3,9 @@
  * 1257): behind a proxy that gives up on a silent answer, and through the site's restart.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { REMOTE_DISCOVERY_PATH } from '@crombolo/server'
@@ -11,6 +14,7 @@ import { answerOf } from '../packages/cli/src/support/change-jobs.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
+import { workingFor } from './support/slow-work.ts'
 
 setDefaultTimeout(180_000)
 
@@ -26,7 +30,10 @@ const saved = (name: string) => ({
 })
 
 async function site() {
-  const s = await hostedContent({}, { access: 'all' })
+  // On a file, so that a look at a job isn't held behind its work on SQLite.
+  const folder = mkdtempSync(join(tmpdir(), 'change-jobs-cli-'))
+  closing.push(() => rmSync(folder, { recursive: true, force: true }))
+  const s = await hostedContent({ sqliteFile: join(folder, 'site.sqlite') }, { access: 'all' })
   closing.push(s.close)
   const type = (await new ContentTypeRepository(s.db).byAlias('contentPage'))?.key
   const made = await s.h.post(`${V1}/document`, {
@@ -59,8 +66,10 @@ async function site() {
 }
 
 /** Each publish and undo stays this long before it commits. */
-const slow = (ms: number) =>
-  closing.push(atStopPoints((at) => (at === 'publish:all-written' ? Bun.sleep(ms) : undefined)))
+const slow = (s: HostedContent, ms: number) =>
+  closing.push(
+    atStopPoints((at) => (at === 'publish:all-written' ? workingFor(s.db, ms) : undefined)),
+  )
 
 const isLook = (request: Request) => request.url.includes('/changes/jobs/')
 
@@ -104,7 +113,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(await s.title()).toBe('Home')
 
     await s.workspace('Summer')
-    slow(4000)
+    slow(s, 4000)
     const gaveUp = givesUpAfter(s, 2500)
     const ran = await s.run('workspace', 'publish', 'Summer', '--yes')
     expect(ran.code, ran.err).toBe(0)
@@ -121,7 +130,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
   test('answers lost on the way are asked for again, and the work is done once', async () => {
     const s = await site()
     await s.workspace('Spring')
-    slow(8000)
+    slow(s, 8000)
     let begun = 0
     let looks = 0
     s.between.before = async (request) => {
@@ -152,7 +161,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
   test('past its limit it says that the work goes on, and `jobs` shows how it went', async () => {
     const s = await site()
     await s.workspace('Spring')
-    slow(5000)
+    slow(s, 5000)
     const ran = await s.run('workspace', 'publish', 'Spring', '--yes', '--timeout', '1')
     expect(ran.code).toBe(ERROR_KINDS.timeout.exitCode)
     const id = /crombolo jobs show ([0-9a-f]{8}) --profile prod/.exec(ran.err)?.[1] as string
