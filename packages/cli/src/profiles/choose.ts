@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setting } from '@crombolo/server/settings'
 import { CliError } from '../errors.ts'
-import { useSettingsOf } from '../support/site-env.ts'
+import { siteNamed, useSettingsOf } from '../support/site-env.ts'
 import {
   expandHome,
   isFolder,
@@ -127,6 +127,7 @@ export function siteFolder(site: FolderSite): string {
     throw new CliError('not_found', `${site.name} is ${site.path}, which holds no site.`, {
       hint: 'A site folder has a crombolo.config.ts.',
     })
+  siteNamed(site.path)
   return site.path
 }
 
