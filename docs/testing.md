@@ -1269,15 +1269,16 @@ method and path, and a running count.
 
 **Story `020` — document workspace**
 
-1. Content → create a Home Page under the root; leave Title empty; *Save and
-   publish* → the Title field is marked "A title, please" and nothing appears
-   in the tree.
-2. Fill Title, *Save and publish* → a success toast, the page in the tree,
+1. Content → create a Home Page under the root, in a *New workspace*; fill
+   Title, *Save* → "Saved to" and the workspace's name, and the page is in the
+   tree there and not in Main.
+2. *Publish…* in that message, then *Publish* → the page is in Main's tree,
    rendered at `/`.
 3. Reload the browser deep-linked to the page's edit URL → the workspace opens
    and the tree is expanded to it.
-4. Edit Title, *Save* → Info tab shows "Published, pending changes"; the site
-   still renders the old title; *Save and publish* → the new one.
+4. In Main its fields are read only. *Edit in workspace*, *New workspace*, edit
+   Title, *Save* → the site still renders the old title; publish the workspace →
+   the new one.
 5. The Recycle Bin node opens without an error toast; trash the page → it is
    listed there.
 
@@ -1302,15 +1303,15 @@ method and path, and a running count.
 
 1. Settings → Languages: add Danish, falling back to English. Settings → a
    content type: *Allow vary by culture*, and on its Title property too.
-2. Content → create a page of that type in English, *Save and publish* → the
-   dialog offers English only (Danish is not created); publish.
-3. Switch the workspace to Danish, name it, leave Title empty, *Save and
-   publish* → choose Danish only.
+2. Content → create a page of that type in a *New workspace*, in English, and
+   *Save*.
+3. Switch the editor to Danish, name it, leave Title empty, *Save*, then publish
+   the workspace.
 4. *Culture and Hostnames* → `localhost:8080/en` English, `localhost:8080/da`
    Danish → `/en/` shows the English page, `/da/` the Danish name with the
    English title (a view using `fallback: 'language'`).
-5. Edit the English title, publish Danish only → `/en/` still shows the old
-   title; the English variant reads "Published (pending changes)".
+5. Edit the English title in a workspace → `/en/` still shows the old title
+   until the workspace is published.
 6. Translation → create a dictionary item with both translations; export it,
    delete it, import the file → it is back.
 

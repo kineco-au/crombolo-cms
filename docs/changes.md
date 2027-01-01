@@ -141,8 +141,8 @@ A page taken down in one language is unpublished, and one to be put up again is 
 
 ## What is recorded
 
-Every change to a site is recorded (story `381`): a published workspace, a definition or a
-file edited straight in Main, an applied bundle, a revert, and what changed on disk
+Every change to a site is recorded (story `381`): a published workspace or change, what Main
+takes by itself, an applied bundle, a revert, and what changed on disk
 outside the back office (story `493`). One history holds them
 all, as the runs an applied bundle has always written (`content_transfer_run`), so a
 change's pages are recorded the way a bundle's are, and reverted the same way.
@@ -390,6 +390,10 @@ on another site and published there as a publish's change is.
   bundle's alone for a replace.
 
 ## Direct edits
+
+People change these in a workspace, and its publish is the change ([workspaces](workspaces.md#which-place-takes-what-story-906)). Main is still written to directly by the
+site's own code, an extension acting by itself, a server of 0.117 beside this one and a push that replaces the site, and by a person for languages, the
+dictionary and folders. What follows says how such a write is recorded, and what was recorded before 0.118.0.
 
 A type, a data type, a component, a stylesheet or a script saved straight in Main is
 recorded as a change by its author, with the file's text before and after (a type as
@@ -1178,7 +1182,7 @@ Management API's (above, "Moving a change without the remote").
   staged. A CI job has what the groups its trust rule names give it (`remote-protocol.md`,
   "Signing in from CI"). Where a workflow here covers it and none let it through where it was
   made (story `695`), it is not published but sent for approval from its locked workspace, and the
-  answer names it (`workspace`, `request`); under Main workspace-only one nothing covers is left
+  answer names it (`workspace`, `request`); one nothing covers is left
   there for its owner. On a locked site a change a workflow let through is applied as before.
 - **A locked staged workspace is sent for approval** (story `695`) by whoever may stage it
   ("Apply changes", and "Install code on this site" where it carries code): those rights stand

@@ -1,5 +1,9 @@
 # Workspaces
 
+**Main is read only.** Main is what the site holds and serves. Pages, media, the Library, types, templates, other code and settings are changed in a workspace, by
+everyone, administrators included, and Main changes when the workspace is published. [Which place takes what](#which-place-takes-what-story-906) lists what
+Main still takes by itself, such as users, members, languages and folders.
+
 - **A change** is what alters Main. It is there from when it is begun, under one id, and says how it stands: open, scheduled, not published,
   published or undone.
 - **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
@@ -8,9 +12,12 @@ What is done in one step makes [a change with no workspace](changes.md#a-change-
 
 [Changes](changes.md) says how a change goes from open to undone, and which id it has.
 
-A workspace is a place to change pages apart from what everyone else sees. Main is
-what the site holds and serves; a workspace is a named overlay on it, for one piece of
-work, owned by the person who opened it and shared with the people they choose. Story
+**To change something that is live:** in the back office open it in Main, choose *Edit in workspace*, change and save it, then *Publish…*
+([Main in the back office](#main-in-the-back-office-story-1114)). A command names its workspace with `--workspace <name>`, and
+`crombolo workspace publish <name> --yes` publishes it ([Which workspace a command works in](#which-workspace-a-command-works-in-story-1120)). An API
+client sends `Crombolo-Workspace` ([Main takes changes only from a workspace](#main-takes-changes-only-from-a-workspace)).
+
+A workspace is a named overlay on Main, for one piece of work, owned by the person who opened it and shared with the people they choose. Story
 `375` built pages in a workspace, `380` publishing one, `376` its types and data
 types, and `377` its components, stylesheets and scripts. The stories after them
 (`378`–`390`) add a process of its own, a workspace's own address, media and the back
@@ -19,12 +26,41 @@ office's switch.
 Every site has workspaces, and they cannot be turned off (story 1114): a site with
 `CROMBOLO_WORKSPACES=false`, or `workspaces: false` in `crombolo.config.ts`, does not start,
 and migrates nothing, until that is removed; `crombolo upgrade check` says so first. `true`
-does nothing. In the back office, what a workspace can hold opens read only in Main: see
-"Main in the back office". A command makes its change in the workspace it names, and never in Main: see
-"[Which workspace a command works in](#which-workspace-a-command-works-in-story-1120)".
-There is no workspace of one's own (story 670): every workspace is opened by name, and
+does nothing. There is no workspace of one's own (story 670): every workspace is opened by name, and
 `CROMBOLO_WORKSPACES_REQUIRED` is no longer read ([Upgrading from an own
 workspace](#upgrading-from-an-own-workspace-story-670)).
+
+## Which place takes what (story 906)
+
+Every change is taken by Main or by a workspace, also where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
+reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
+
+| Change | In a workspace | In Main |
+| --- | --- | --- |
+| Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
+| A Library item copied | yes | refused |
+| A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
+| A page type given its template; a type made another kind | yes | refused |
+| Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| A type moved in its tree | on the Components screen, yes | yes |
+| A member type, by any act but a folder or a move | no | yes; where a workflow covers types, an administrator goes ahead with a reason |
+| An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes; where a workflow covers types, one bringing a member type takes an administrator's reason |
+| The recycle bin, a page's host names and its notifications | no | yes |
+
+- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
+  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
+  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
+- **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
+  it, so with any in it the rename is refused in Main as a change to them is.
+- **No workspace holds a member type** (story `540`): it says what is kept about people and which
+  fields are sensitive, and is the site's setting. So Main takes one, unless a
+  workflow covers types, so its review doesn't vanish. An administrator goes ahead with a reason for any
+  act, deleting and importing included. With `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false` nobody
+  does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
+- **Who may make each change is the same** in both places, and each is in the audit log.
+- `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
+  no workflow, with one and with a change reported served, and fails on one with no place.
 
 ## What a workspace holds
 
@@ -73,40 +109,7 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
   (`changeFileProblem`).
 - **Never webhooks** (story 708): a webhook is the environment's own, kept in its database.
   A webhook made, changed or deleted with a workspace open is done in the environment at
-  once, held for no publish and covered by no workflow, and a workspace-only Main does not refuse
-  it. A file in `schema/webhooks/` is never copied into a workspace or carried by a publish.
-
-## Which place takes what (story 906)
-
-Every change is taken by Main or by a workspace, also where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
-reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
-
-| Change | In a workspace | In Main |
-| --- | --- | --- |
-| Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
-| A Library item copied | yes | refused |
-| A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
-| A page type given its template; a type made another kind | yes | refused |
-| Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
-| A type moved in its tree | on the Components screen, yes | yes |
-| A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
-| An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
-| The recycle bin, a page's host names and its notifications | no | yes |
-
-- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
-  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
-  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
-- **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
-  it, so with any in it the rename is refused in Main as a change to them is.
-- **No workspace holds a member type** (story `540`): it says what is kept about people and which
-  fields are sensitive, and is the site's setting. So the setting does not cover one, and a
-  workflow covering types does, so its review doesn't vanish. An administrator goes ahead with a reason for any
-  act, deleting and importing included. With `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false` nobody
-  does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
-- **Who may make each change is the same** in both places, and each is in the audit log.
-- `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
-  the setting, with a workflow and with a change reported served, and fails on one with no place.
+  once, held for no publish and covered by no workflow. A file in `schema/webhooks/` is never copied into a workspace or carried by a publish.
 
 ## What is in the recycle bin (story 1150)
 
@@ -815,9 +818,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 ## Rolling back in a workspace (story 691)
 
 A page or a Library item is rolled back in a workspace as any other change is made there:
-Main keeps it as it was until the publish. A covered item is rolled back only so (Main refuses
-it, [docs/workflows.md](workflows.md)); an uncovered one, or any on a site without workflows,
-still rolls back in Main as before.
+Main keeps it as it was until the publish, and refuses a rollback of its own. One asked for in Main's back office asks which workspace first.
 
 - **The versions** are Main's, up to where the workspace's copy began and after, and the
   workspace's own saves, newest first, each tagged *Main* or *This workspace*
@@ -830,7 +831,7 @@ still rolls back in Main as before.
   per field in the back office (the command line's `--property` and `--culture` remain).
 - **A rollback is a new version,** the workspace's newest, its event `rollback` with
   `content_version.rolled_back_to` the date of the version it brought back (migration 148,
-  `AddRolledBackTo`, also set by a rollback in Main), listed as *rolled back to <when>*. No
+  `AddRolledBackTo`), listed as *rolled back to <when>*. No
   version is removed, so a rollback is itself rolled back by picking an earlier one. It is a
   change of the workspace's like a save: in its Changes list, and, where Main changes the item
   after it, a conflict at the publish (story 679).
@@ -1176,8 +1177,7 @@ tab goes to Main and says so, *Spring sale was published. You are now in Main.*
   saved in it.* and has *Go to Main*, which asks first, as leaving the page does. The screens with
   code beside them can't say what is unsaved, so anything typed there counts.
 - **The message stays** until it is closed, over a reload, or until a workspace is chosen
-  (`crombolo.workspace-gone` in the tab's `sessionStorage`). Where Main takes changes only from a
-  workspace it ends *Open a new workspace to make changes.*
+  (`crombolo.workspace-gone` in the tab's `sessionStorage`). It ends *Open a new workspace to make changes.*
 - **The preview** shows the workspace its cookie names, whatever its tab holds. Each time a page
   opens in it, it asks `GET /standing?preview=true`. Once that workspace has gone it asks for the
   page's preview in Main, which clears the cookie, and shows the same page there.
@@ -1783,7 +1783,7 @@ remote protocol, several workspaces together, a request's last approval and a he
   down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
   goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
   (story `1014`). One in the recycle bin is refused, naming what to restore; one deleted, saying that it or what it was in is gone.
-- **The publishing request's own workspace** (*Publish to Main*)
+- **The publishing request's own workspace**
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.
 - **How it is kept:** `base_published` is null on a page or language made in the workspace, and on one
@@ -1898,7 +1898,7 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
   later one then can't be published until its scheduler settles it.
 - **A change in Main in its way** is refused with 409 `ScheduledChange` before anything is written, naming in
   `scheduled` what and when, until told to go ahead. It is then made, and the scheduler told at once.
-  Publishing another workspace, its dry run, the last approval of one and *Publish to Main* are the same.
+  Publishing another workspace, its dry run and the last approval of one are the same.
 - **A draft in Main** (story `817`) that the scheduled one would publish is refused the same as it is
   saved, naming the page and no field: a restored version, an import and a collected translation too.
   A save published in the same request leaves no draft and is not asked, nor is one whose second step

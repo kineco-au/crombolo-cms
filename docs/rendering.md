@@ -1986,7 +1986,7 @@ drawn, slowest first, with the lookups it made and the render's total.
 workspace's. Whoever works on pages has *Edit*, *Data* and *Head*, on any site. Whoever may ask for the report above has the
 other tools too, and *Data* and *Head* as a developer reads them.
 
-- **Edit** is the page's own editor, with its fields, blocks, *Save* and *Save and publish*. With *Pick from page* on, as it is
+- **Edit** is the page's own editor, with its fields, blocks and, in a workspace, *Save*. Main's preview shows it read only. With *Pick from page* on, as it is
   at first, a click on a part of the page opens the field it came from ("How a click finds its field"), and the page's own
   links and buttons do nothing. *Tab* goes from part to part, *Enter* opens one, and *Escape* turns picking off.
 - **A block's fields** show in the page's place, below the path to them. What is typed is saved with the page.
@@ -2610,7 +2610,7 @@ visitor's browser whatever is done after. Answer `302` or `307` until one is sur
 **In the back office,** the Middleware row of Components lists what runs by stage, in order, the config's
 too, beside the order a request goes through. The site's own are made, saved, renamed and deleted
 there under an action's rules: with the Code permission, never while `CROMBOLO_CODE=locked`, compiled
-first, audited, and by a publish where Main takes changes only by one. Moving one up or down rewrites
+first, audited, and in a workspace. Moving one up or down rewrites
 the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
 workspace chosen the row is the workspace's own, which its site and preview run
 ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377), "Its middleware").

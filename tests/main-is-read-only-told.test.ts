@@ -69,9 +69,9 @@ describe('what people read', () => {
   test('no doc at the root says Main is read only by a setting', () => {
     const bySetting =
       /under the setting|with the setting, with a workflow|Main workspace-only|workspace-only Main|where Main takes changes only/i
-    expect(
-      rootDocs.filter((f) => bySetting.test(read(`docs/${f}`).replace(/\s+/g, ' '))),
-    ).toEqual([])
+    expect(rootDocs.filter((f) => bySetting.test(read(`docs/${f}`).replace(/\s+/g, ' ')))).toEqual(
+      [],
+    )
   })
 })
 

@@ -12,6 +12,10 @@ command shown ran as written, with two exceptions:
 
 The output quoted is what came back.
 
+Main is read only, so each command that changes the site names a workspace with
+`--workspace`, made by `--new` where there is none of that name, and
+`workspace publish` puts it live ([`workspaces.md`](workspaces.md)).
+
 ## 1. An empty site
 
 ```sh

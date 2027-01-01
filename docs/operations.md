@@ -1253,11 +1253,12 @@ worked example. CI runs it, one step per test, in this order:
 | --- | --- |
 | Scaffold | `crombolo init --name "Hello"` |
 | A page type and its view | `crombolo types new content-type contentPage --at-root --workspace Start --new` |
-| Another property | `crombolo types property add contentPage body --type textarea` |
+| Another property | `crombolo types property add contentPage body --type textarea --workspace Start` |
+| Put them in the site | `crombolo workspace publish Start --yes` |
 | Check | `crombolo types check` |
 | The home page | `content/pages/home.ts`, then `crombolo site build --check` and `site apply` |
-| Publish | `crombolo content publish /Home` |
-| An image in a folder | `crombolo media import <dir>`, then `media move` |
+| Publish | `crombolo changes publish <id> --yes`, with the id `site apply` gave |
+| An image in a folder | `crombolo media import <dir> --workspace Pictures --new`, `media move` with `--workspace Pictures`, then `workspace publish Pictures --yes` |
 | An administrator | `crombolo admin reset-password -o json` |
 | Health | `crombolo health` |
 | Serve | `crombolo start`, then `GET /` and the back-office sign-in |
@@ -1588,8 +1589,8 @@ stops at that file and names it, with the type. What went in stays: run it again
 Both take `--profile` for a hosted site (story 845), as the person signed in to it:
 
 - **An import** asks about each file by its hash and sends only those the site has not got, one at a time. A file over
-  the site's upload limit is listed as *too large* and the rest go on. Where Main takes changes only from a workspace, or a
-  workflow covers media, it is refused before anything is sent: add `--workspace <name>`.
+  the site's upload limit is listed as *too large* and the rest go on. With no
+  workspace named it is refused before anything is sent: add `--workspace <name>`.
 - **An export** holds what the person may open: someone with a media start folder gets that folder.
 - **Links** in a folder imported are listed and left. Hidden files are passed over.
 - **Names on disk** are plain and lower case (`Lake View.jpg` is `lake-view.jpg`). Two that would be the same have a number,

@@ -143,9 +143,9 @@ given a different level below a place, on **Exceptions**.
 ### Publishing without writing
 
 Publish puts live what was last saved. It writes nothing, so somebody with Publish and not Update or Create reviews and
-publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. *Save and publish* writes
+publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. Saving and publishing in one request writes
 too, so it asks for Update as well, and making a page and publishing it at once asks for Create as well. The same goes for
-Library items, in Main and in a workspace, from the back office, the Management API, an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
+Library items, in Main and in a workspace, from the back office, the Management API, an extension or an agent.
 
 ## Permissions
 
@@ -479,7 +479,7 @@ Story 1010. A copy is for the people its original is for, whoever makes it, and 
 - **A blueprint** keeps the rule of the page it was made from, and gives it to each page made from it. It is not shown on the blueprint and can't be changed there: make the blueprint again from an open page.
   A page it names as sign-in or no-access page can't be deleted before the blueprint is. It goes with the blueprint to another site. Whatever makes a page from a blueprint through the
   Management API sends the blueprint's key in `Crombolo-Blueprint` with `POST /document`, as the back office does; without it the page is open.
-  A publishing request ([workspaces](workspaces.md), "One request for each publishing action") names it in its values instead, `blueprint: { id }`, which *Save as new workspace* and an extension's own button send by themselves
+  A publishing request ([workspaces](workspaces.md), "One request for each publishing action") names it in its values instead, `blueprint: { id }`, which an extension's own button sends by itself
   (story `1135`). Either way, a page whose blueprint has been deleted meanwhile is refused.
 - **Media** aren't copied by any screen or command. Code that does so through the repository keeps the item's rule, its own settings and who made it.
 

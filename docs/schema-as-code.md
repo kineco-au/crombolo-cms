@@ -1680,8 +1680,7 @@ definitions between sites without the command line
   raised as far as the change needs, as the back office raises it for a type it
   saves; an uploaded `schema.ts` brings its `urls`, never its version. If the
   sync refuses, the files are put back.
-- **Main takes it** also where it takes changes only from a workspace (story 906), as each
-  thing an import can bring is changed in Main by hand. Where a workflow covers types, one that
+- **Main takes it** (story 906), as each thing an import can bring is changed there by hand. Where a workflow covers types, one that
   brings a member type asks the administrator for a reason; any other is of no covered kind.
 - **Where the schema changes only with a deploy** (`schemaWritable` false), export
   still works and import is refused.

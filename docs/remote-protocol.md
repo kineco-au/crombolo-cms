@@ -547,8 +547,8 @@ The answer carries `dryRun`, `structural`, `bundle`, `counts` (`create`,
 `update`, `unchanged`, `skip`), `findings` and `outstanding`. A dry run writes
 nothing and adds `clean` and `covered`, what a workflow covers there. With `deploys: true` and no `workspace`, `outstanding` counts what would keep it from being published too. An apply adds `runId` and
 `published`. An apply with findings outstanding is refused with 409 and the same body, with no
-`runId`. A bundle carrying what a workflow covers, or any bundle under Main workspace-only, is staged
-whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
+`runId`. Any bundle to a site with content is staged
+whole into a workspace, and sent for approval where a workflow covers it (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
 sending was refused, or the publish `deploys` asked for was, or what it brings is not all there: why it is left) and `notStaged` (what no
@@ -801,8 +801,7 @@ the workspace header.
 
 The environment's own webhooks (story 708, [`webhooks.md`](webhooks.md)), for
 `crombolo webhooks`. Each needs the Settings section. A webhook is never held by a workspace
-or covered by a workflow, so these take no workspace header and are not refused by a
-workspace-only Main.
+or covered by a workflow, so these take no workspace header and are made in Main.
 
 - `GET <api>/environments/{id}/webhooks` → `{ items }`, a webhook being `{ key, name,
   description, url, enabled, events, contentTypes, workflows, headers, payload }`: content

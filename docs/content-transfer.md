@@ -730,8 +730,8 @@ Pulls, pushes, `start --bundle` and a site's content files
 
 #### What a staged import remembers (story 980)
 
-An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a workflow,
-Main workspace-only, a command, `--delete-file` or `--keep-edits`.
+An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a command,
+a workflow, `--delete-file` or `--keep-edits`, or nobody, as every import to a site with content is staged.
 
 - **What only an editor changed in Main since the last import is kept,** and named in the answer. What only the file changed is
   staged. What both changed stops the import, with nothing staged, as `local-edit`: a value, a name, a place, or an order.

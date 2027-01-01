@@ -193,7 +193,7 @@ in the back office (**Settings → Webhooks**) or with `crombolo webhooks`, loca
 a remote profile.
 
 Because no copy of the site carries one, a webhook is never held by a workspace, and its
-writes are never refused by a workspace-only Main or held for a workflow: making, changing or
+writes are never held for a workspace or a workflow: making, changing or
 deleting one is done straight away, as a user group with Settings may.
 
 A header is kept in one of two ways:

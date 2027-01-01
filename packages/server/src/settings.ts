@@ -717,7 +717,7 @@ const DECLARED = [
     section: 'Schema',
     appliesTo: 'both',
     description:
-      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
+      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a member type in Main and from the command line. The approvers passed over are told.',
   },
   {
     env: 'CROMBOLO_WORKFLOWS',
