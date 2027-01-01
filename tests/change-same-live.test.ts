@@ -81,7 +81,7 @@ describe(`taken down on one site, down on the other (${dialectUnderTest}, story 
         await servedOf(first, 'document', page),
       )
       expect(await servedOf(second, 'document', page)).not.toEqual(wasLive)
-      expect(conflictsOf(await both.carried(() => both.undone()))).toEqual([])
+      expect(conflictsOf(await both.carried(() => both.undoneAtOnce()))).toEqual([])
       expect(await servedOf(second, 'document', page), name).toEqual(wasLive)
       expect(await stands(second, 'document', page), name).toMatchObject({
         states: was?.states,
@@ -144,7 +144,7 @@ describe(`taken down on one site, down on the other (${dialectUnderTest}, story 
     const page = both.key('Newer')
     await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(null)))
     const [taken] = await both.carried(
-      () => both.undone(),
+      () => both.undoneAtOnce(),
       (change) => {
         for (const each of change.pages) {
           delete each.draftAfter
@@ -263,7 +263,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
             : first.ok('PUT', `/document/${page}/unpublish`, { cultures: null }),
       )
       expect(await servedOf(second, 'document', page)).toEqual([])
-      expect(conflictsOf(await both.carried(() => both.undone()))).toEqual([])
+      expect(conflictsOf(await both.carried(() => both.undoneAtOnce()))).toEqual([])
       expect(await same(both, page)).toEqual(wasLive)
       expect(await stands(second, 'document', page)).toMatchObject({
         states: was?.states,
@@ -501,7 +501,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
     let told: { refusals: string[]; notes?: Array<{ says: string }> } = { refusals: [] }
     let status = 0
     await both
-      .carried(() => both.undone(), {
+      .carried(() => both.undoneAtOnce(), {
         async staged(workspace) {
           await second.ok('POST', `${WORKSPACES}/${workspace}/editable`, {})
           await second.ok('POST', `${WORKSPACES}/${workspace}/members`, { userKey: id })
@@ -564,7 +564,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
     mkdirSync(join(both.first.root, 'media/7f3a9c1e'), { recursive: true })
     writeFileSync(join(both.first.root, file), 'The plan')
     const page = await withDraft(both, `/${file}`, EN)
-    const taken = await both.carried(() => both.undone())
+    const taken = await both.carried(() => both.undoneAtOnce())
     expect(conflictsOf(taken)).toEqual([])
     expect(taken.flatMap(({ change }) => change.media)).toEqual([file.slice(6)])
     expect((await stands(both.second, 'document', page))?.text('title', EN)).toBe(`/${file}`)
@@ -575,7 +575,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
     const both = await sites('mixed', DRAFTS)
     const { second } = both
     const page = await withDraft(both, 'Draft', EN)
-    const taken = await both.carried(() => both.undone(), {
+    const taken = await both.carried(() => both.undoneAtOnce(), {
       async staged() {
         const at = `${BACKOFFICE}/crombolo/api/languages/${DA}`
         const { seen } = await second.read<{ seen: string }>(`${at}/deletion`)

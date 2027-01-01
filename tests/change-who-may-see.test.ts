@@ -182,9 +182,7 @@ describe(`who may see a page, on the other site (${dialectUnderTest})`, () => {
     const { first, second } = both
     const page = both.key('Newer')
     await goneThere(both, page)
-    const [taken] = await both.carried(() =>
-      first.ok('PUT', `/document/${page}/publish`, live(null)),
-    )
+    const [taken] = await both.carried(() => first.change('document', page, 'Edited'))
     expect(taken?.conflicts).toEqual([])
     expect((await stands(second, 'document', page))?.binned).toBe(false)
     expect(await ruleOf(second, page)).toBeUndefined()

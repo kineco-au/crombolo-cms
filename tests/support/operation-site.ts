@@ -223,10 +223,8 @@ export async function fill(s: OperationsSite, tree: Tree) {
   const deep = await leaf('Deep', below)
   if (tree !== 'media') {
     const of = tree === 'pages' ? 'document' : 'element'
-    const newer = await leaf('Newer', item)
-    await s.change(of, newer, 'Newer draft')
-    const never = await s.make(of, 'Never', item)
-    labels.set(never, 'Never')
+    await leaf('Newer', item)
+    await leaf('Never', item)
     const down = await leaf('Down', item)
     await s.ok('PUT', `/${of}/${down}/unpublish`, { cultures: null })
   } else await leaf('Picture', item)

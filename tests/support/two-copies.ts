@@ -3,7 +3,7 @@
  * it. The bundle may be rewritten on its way, as an older release would have made it.
  */
 import { REMOTE_API_PATH } from '@crombolo/server'
-import type { ChangeBundle } from '@crombolo/transfer'
+import { type ChangeBundle, revertRun } from '@crombolo/transfer'
 import { packChange } from '../../packages/server/src/remote-changes.ts'
 import { type Harness, ORIGIN } from './harness.ts'
 import { DA, EN, startOn } from './operation-mixed.ts'
@@ -231,6 +231,18 @@ export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) 
       const undone = await reverted(first, (await changesOf(first))[n] as string)
       const waits = await waitingUndo(undone)
       return waits ? waitingPublished(first, waits) : undone
+    },
+    /** Undoes its last change in one step, as a release before 0.118.0 did: with the draft beside it. */
+    async undoneAtOnce() {
+      const change = (await changesOf(first))[0] as string
+      const { runId, check } = await revertRun(first.db, change)
+      if (!runId) throw new Error(check.outstanding.map(({ message }) => message).join(' '))
+      await first.db.q
+        .updateTable('content_transfer_run')
+        .set({ change_kind: 'revert', name: 'Revert', change_key: runId })
+        .where('id', '=', runId)
+        .execute()
+      await first.h.server.poll()
     },
     async close() {
       await first.close()
