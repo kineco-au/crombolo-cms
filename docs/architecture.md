@@ -1,5 +1,19 @@
 # Architecture
 
+## The model
+
+Crombolo in six sentences. Everything below rests on them.
+
+1. **Main is the live site. The only way to change it is to publish a workspace.**
+2. **A workspace is the site with a set of edits on top:** to pages, media, types, templates or code. Only those edits are held back.
+3. **Publishing applies all of a workspace's edits together, or none of them.**
+4. **If Main has changed the same thing since, you resolve that first.**
+5. **Once published, it's a change.** It's listed, and can be reverted as a whole.
+6. **Settings, such as users, languages and hostnames, are set directly and apply at once.** They're in no workspace and no change, and they stay on this site.
+
+In 0.118.0 a few acts in Main, such as taking a page down, still make a change with no workspace. The proposal
+[a model in six sentences](proposals/a-model-in-six-sentences.md), accepted for 0.119.0, ends that.
+
 ## Repo layout
 
 ```
