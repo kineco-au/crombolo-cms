@@ -479,6 +479,11 @@ export async function savedWhole<T extends { ok: true }>(
       copy = copyDefinitions(site)
       const { dirs, changed } = copy
       let sends = false
+      // Asked before the transaction, which nothing may wait in (story 1314).
+      const away = await keepingFiles(() => files.store?.list()).then(
+        () => undefined,
+        (error: unknown) => error,
+      )
       const on: SchemaFiles = {
         ...files,
         ...dirs,
@@ -499,7 +504,7 @@ export async function savedWhole<T extends { ok: true }>(
         if (changes.length + made.length + gone.length + (also.media?.length ?? 0) === 0)
           return done
         mayWrite(site, changes)
-        if (sends) await keepingFiles(() => files.store?.list())
+        if (sends && away) throw away
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
         return done

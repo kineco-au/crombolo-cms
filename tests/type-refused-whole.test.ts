@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import {
   ContentTypeRepository,
   DataTypeRepository,
+  type Db,
   UnfinishedWorkRepository,
   WorkspaceFileRepository,
+  writingIn,
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
@@ -198,6 +200,46 @@ describe('a file that can’t be written', () => {
     expect(await s.kept()).toEqual(before)
     expect(response.status, said).toBe(400)
     expect(said).toContain('already there')
+  })
+
+  test('in a store that is away saves nothing, asked with no transaction open (story 1314)', async () => {
+    let away = false
+    let site: Db | undefined
+    const inside: boolean[] = []
+    const kept = new Map<string, string>([['schema.ts', SCHEMA_TS]])
+    const s = await typeSite((root) => ({
+      schemaCacheDir: join(root, 'schema'),
+      schemaStore: {
+        description: 'a test',
+        async list() {
+          if (site) inside.push(writingIn(site) !== undefined)
+          if (away) throw new Error('The store is away.')
+          return [...kept.keys()]
+        },
+        read: async (key) => kept.get(key),
+        write: async (key, text) => {
+          kept.set(key, text)
+        },
+        remove: async (key) => {
+          kept.delete(key)
+        },
+      },
+    }))
+    site = s.db
+    const member = KINDS[3] as TypeSiteKind
+    const made = await s.make(member, 'first')
+    expect(made.status, await made.clone().text()).toBe(201)
+    expect(inside.length).toBeGreaterThan(0)
+    expect(inside).not.toContain(true)
+    away = true
+    expectServerError('The store is away.')
+    expect((await s.make(member, 'stopped')).status).toBe(500)
+    away = false
+    expect(
+      await new ContentTypeRepository(s.db, { kind: 'member' }).byAlias('stopped'),
+    ).toBeUndefined()
+    const again = await s.make(member, 'stopped')
+    expect(again.status, await again.clone().text()).toBe(201)
   })
 
   test('in the store a site keeps its schema in is given to it later, the type being saved', async () => {
