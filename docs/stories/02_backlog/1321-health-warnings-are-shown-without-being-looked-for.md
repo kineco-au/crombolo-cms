@@ -24,21 +24,17 @@ Asked for by the maintainer, 2027-01-01, after `1285` gave `crombolo health` a w
 Provisional until the board is approved.
 
 1. **The site runs the checks by itself:** after a start, then once an hour, by one server for all, as a job. What they found and when is kept in the database. Running them on the screen or with `crombolo health` brings it up to date.
-2. **Shown to** people with the Settings section, as *Health Check* is. Nobody else is told, as a sentence may name a page or a file they may not open.
-3. **Where** (to be decided, with a board):
-
-| | A: a count on *Settings*, and the list at its top (recommended) | B: a strip across every screen | C: a message in the notices at sign-in |
-|---|---|---|---|
-| What is seen | A small count beside *Settings*. Opening it shows each warning, with the errors first | A line at the top of every screen until it is put right | One message, once, for each new problem |
-| For | Always there, never in the way | Can't be missed | Nothing new on the screen |
-| Against | Easily passed over by somebody who never looks at Settings | In the way of work for what may wait for weeks | Gone once read, though the problem isn't |
-
+2. **Shown to** people with the Settings section, as *Health Check* is (to be confirmed for Home, below). Nobody else is told, as a sentence may name a page or a file they may not open.
+3. **Where,** decided by the maintainer, 2027-01-01: "Show health warnings in settings but with a warnings section on the dashboard page when users log in so serious problems are immediately visible".
+   - **Home,** the page the back office opens on (`overview-dashboard.js`), has a *Warnings* section at its top, above *Recent content*: each serious problem in its own sentence, then a line with how many others there are, which opens *Settings*. It isn't there when nothing is wrong.
+   - **Settings** has a count beside its name, and the whole list at its top, the serious ones first.
+   - **Serious** is what has stopped something, or will stop the site: every error, and the warnings that say of themselves that they will, such as a type file that would stop the next start (`1285`). The check says which it is, in one place, so Home, *Settings* and `crombolo health` agree.
 4. **Put away:** a warning can be hidden for everybody until what it says changes, with who hid it and when, and shown again. An error can't be hidden.
 5. **A way to it:** a result that has a screen of its own carries a link there.
 
 ## To decide
 
-1. Where it is shown: A, B or C above.
+1. Who sees the section on Home. Recommended: people with the Settings section, as for the rest. An editor can't put these right, and a sentence may name a page or a file they may not open.
 2. Whether a warning can be put away, and by whom. Recommended: by anybody with Settings, for everybody.
 3. Whether an e-mail or a webhook tells of a new error. Recommended: not here. `885` has Slack, and a webhook can be a story of its own.
 
@@ -46,6 +42,7 @@ Provisional until the board is approved.
 
 - [ ] The decisions above are recorded here, and a design board is approved before the screen is built.
 - [ ] A warning or an error that a check finds is shown to somebody with the Settings section without their running anything, within an hour, and goes by itself once it is put right and checked again.
+- [ ] A serious problem is on Home as somebody signs in, with the way to what puts it right where there is one. With nothing wrong, Home is as it was.
 - [ ] Somebody without the Settings section is shown nothing of it, and no answer to them holds its words or its count.
 - [ ] The sentences are those of *Health Check* and `crombolo health`, from the same place.
 - [ ] With several servers the checks run once, not once a server, and what each server says of itself is still there.

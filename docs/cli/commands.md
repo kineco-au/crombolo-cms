@@ -9782,7 +9782,7 @@ crombolo workspace conflicts [<workspace>] [--profile <profile>] [--env <env>] [
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
+| `workspace` | string | The workspace, or the change with no workspace, by its name, key or id, or main for what the site holds; CROMBOLO_WORKSPACE when left out. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
@@ -10483,12 +10483,12 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
+| `workspace` | string | The workspace, or the change with no workspace, by its name, key or id, or main for what the site holds. Required. |
 | `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--mine` | boolean | Keep the workspace’s. |
+| `--mine` | boolean | Keep the workspace’s, or the change’s. |
 | `--theirs` | boolean | Take Main’s, or the linked site’s. |
 | `--file` | string | A file’s merged text, from this file. |
 | `--value` | string | A file’s merged text, given here. |
@@ -14749,6 +14749,10 @@ crombolo upgrade check --set article.subtitle=None
 - `refusedPublishing` (array of object)
   - `file` (string)
   - `calls` (array of string)
+- `typesWithNoFile` (array of object)
+  - `alias` (string)
+  - `name` (string)
+  - `file` (string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

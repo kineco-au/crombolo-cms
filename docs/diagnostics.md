@@ -31,11 +31,17 @@ the Settings section.
 | Content | Member groups | each page and media item in Main, outside the recycle bin, whose access names a member group that doesn't exist, as a rename before 0.115.0 left it; and each setting, sign-in service and route of the site's code that names one. An Error for `members.groups`, whose missing groups the site's code can't add members to. Where the live site holds the members, its groups are asked for, and a Warning says when it isn't answering (story 850). From the command line, routes are not looked at |
 | Site | Routes and pages | a route in the site's code answering at an address a published page also has, which hides the page |
 | Site | Site settings | each site has at most one settings page, directly below its top page |
-| Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used |
+| Site | Type files | each file of the site's definitions that would stop its next start, while it still runs: a Warning with the file and its problem, or why it would take none of them. Info where a start reads no such files (story 1285, below) |
+| Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used; while packages of a published change aren't installed, that the site isn't to be restarted yet, in place of the code waiting for a restart (story 1328) |
 
 The Servers check reads `server.crombolo_version` (migration 034), written by
 every node at boot and on each poll beside the schema version it already wrote.
 A row from before 0.12.0 reads "of an unknown release" until that node upgrades.
+
+**Type files** is the start's own check (`takenAtStart` in `packages/server/src/schema.ts`, asked by `nextStart`), run without changing anything, so the two can't disagree. A server that starts with `CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`, or as a `web` node, reads no such files, and a broken one doesn't stop it. Where the files are in a store, the store's are checked, in a copy that is deleted afterwards.
+
+- **It is never an error.** The site is serving, so `crombolo health` exits 0 with it, and counts it in `warnings`. `/health`, which a host asks, doesn't run the check: a host that restarted the site because of the file would take it down.
+- **What it costs:** with 500 types of 12 fields and no content, about 60 ms on a site being developed and 300 ms on a hosted one, which also asks what its content would lose. With 50 types, 10 and 30 ms. It holds the lock that saves of types take, so one made meanwhile waits that long. It runs only when somebody asks for the checks.
 
 **No check offers an action.** Each reports; the fix is a configuration change,
 not something a button should do to a running site, so

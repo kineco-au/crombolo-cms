@@ -97,6 +97,14 @@ point at `docs/stories/`.
 
 ### Member types, workflows and languages
 
+- **A type that is broken in Main stops no other type being saved, and can be mended (1285).** An earlier release could leave a type with no file, or a form's type composed of a page type, and somebody may have broken a file on disk. No type could then be saved in any workspace, the broken one included. Now such a type stays as it was: every other type is saved and published, and the answer names the broken file as a warning. Saving the broken type itself writes its file afresh, and publishing that mends it. A save that breaks a type is refused as before. Somebody else's publish no longer takes away a type that has no file. A file that couldn't be read is written again without its comments, and the save says so.
+
+  *Upgrading:* run `crombolo upgrade check` with this release installed, before you start it. It names a file that is broken and what is wrong in it: put that right first, as the site does not start with one. It names a type that has no file too. The site starts with that, and `crombolo upgrade check --fix` writes the file, unless the site's other files have changed since. No migration.
+
+- **Health Check no longer asks for a restart while a change's packages are missing (1328).** Where the packages of a published change couldn't be installed, the publish said not to restart the site yet, while *Settings → Health Check*, `crombolo health`, *Bundles* and `crombolo extension list` said that its code was waiting for a restart. `crombolo status` said both. Health now says that the packages aren't installed, and nothing asks for a restart until they are. No migration.
+
+- **Health says when a type file would stop the site's next start (1285).** A site goes on running when one of its type files is broken, and then doesn't start again. *Settings → Health Check* and `crombolo health` now name the file and its problem while the site still runs, as a warning: the command still exits 0, and `/health` doesn't change. No migration.
+
 - **A switch pressed twice quickly ends as you pressed it last (1300).** In *Settings → Workflows*, a workflow turned off and pressed again before the site had answered stayed off, since 0.106.0. Meanwhile the switch looked off, and a screen reader was told that it was on. In *Components → Middleware* the second press was ignored, since 0.110.0. The last press now counts, and the switch says one thing. The switch that lets an import go on without its missing media files also goes back now if the site refuses it. No migration.
 - **A hosted site's workflows and member types are set from the command line (1256).** `crombolo workflows` (`list`, `show`, `check`, `new`, `update`, `remove`, `stage …`) and `crombolo types … --kind member` take `--profile <name>`. They change the hosted site alone, at once, for an administrator, with no folder of the site here. `--to` changes both, as before.
 - **A member type's field that members have filled in is removed only once that is accepted (1256).** The refusal names the field and how many members have an answer in it, and `--accept <id>` goes ahead. More answers by then are refused again.
@@ -108,6 +116,8 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **A publish is stopped by what it breaks, not by a file that was broken before it (1283).** A component, route, action or middleware file left broken in Main stopped every publish that held a component or a type, whatever it changed. Such a publish goes through now, and its answer names the broken file as a warning. A publish that breaks a file, makes a broken one worse, or writes one that is still broken is refused as before.
+  One case is still refused: new or changed code, while a route, an action or middleware is broken. The live site takes no code until that file is put right, so only half of the publish would show. The refusal names the file and its problem. Put it right in the same workspace, and both are published. In the site's folder, `crombolo workspace`, `workspaces`, `changes`, `release`, `revert`, `translation merge` and `workflows on` and `off` stopped at such a file. They go on now, so that a workspace can mend it. Every command that runs the site's code still stops at it: `crombolo start`, `components intercept` and `workspace render` among them.
 - **Main changes only when a workspace is published (1119).** What a workspace can hold is read only in Main, for everyone, administrators included: pages, blueprints, media, Library items, types, templates, stylesheets, scripts, public files and settings. It holds for the back office, both APIs, API clients and `crombolo`. A write that names no workspace is refused: *Main takes changes only from a workspace: make this change in one.* This was a setting, `CROMBOLO_MAIN_WORKSPACE_ONLY`, off by default. It is now how every site works, and the setting is no longer read. `docs/workspaces.md` lists what may still write to Main, such as folders, member types, languages and hostnames.
   - **A revert is a change to publish.** *Revert* and `crombolo revert` make *Revert of <name>*, and nothing changes in Main until that is published. An administrator's revert was done at once before. The first change then says *Reverted by* and the revert *Reverts*, each a link to the other. *Reverted* as a tag is kept for a change reverted at once. To have the work back, revert the revert: `crombolo revert --to-workspace` is gone.
   - **Reverting brings back more.** Publishing a revert also brings back hostnames that no other page has since, the earlier versions of a media item, who may see a page, and what was in the recycle bin. A draft that a page had on top of its live version becomes an earlier version of it. What can't be brought back is named before the revert is made, and again as it is published.
@@ -139,6 +149,8 @@ point at `docs/stories/`.
   - **If you run `crombolo-remote-conformance` against your own site,** use the one of this release: it takes a refused change to Main as an answer. An older one reports the media library and media access checks as failed.
   - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
 
+- **An undo leaves the recycle bin and the order as they were (1302).** What was in the recycle bin before a change is there after its undo, and so is what the change itself made; the answer names both. Items deleted or put in order, and then binned with what they were in, come back in their order. An undo takes blueprints' folders that the change made, as it takes the Library's. An undo that only puts things back within the recycle bin is done at once. A change that is undone offers no *Undo* until that undo is undone, and a refusal no longer asks you to revert a change that is undone already: it says what is different, which is who can see the item, its name, its place, whether it is published, or its text. For example: *Can't be reverted: "Offers" has been moved since. Move it back first, then revert.* No new command: `crombolo revert` does the same.
+- **Deleting what somebody else has moved asks first (1302).** Where a workspace deleted a page, media item or Library item that another has moved since, its publish deleted it from there and didn't say so. It now asks, and says where the item went: *Offers was moved to Shop. Delete it anyway?* `workspace publish --accept-lossy page-deleted` still says yes to every deletion. A Library folder moved or renamed while its deletion waits goes as before, and that is now said: *The folder "Testimonials" was moved to Marketing. It will still be deleted.*
 - **An import brings folders with nothing in them (1293).** A folder of the Library or of blueprints with nothing in it was left out of an import that goes into a change, and named only by its key. It is now made when the change is published, in its place and in the file's order, and undoing the change puts it in the recycle bin. The workspace names the folders that will be empty. A folder that is in the recycle bin here stays there, and is named. No migration and no new command. `docs/changes.md`, “Library folders”.
 
   *Upgrading:* nothing to do.
@@ -329,6 +341,7 @@ point at `docs/stories/`.
 
 - **Changes waiting, scheduled and published are in one list, and each has a page (1149).** *Changes* is beside *Workspaces* in the menu under Content, and lists every change to the site, made in a workspace or not, with what it does, whose it is and its time. *Published* shows the latest 20, and *Show more* the next 20.
   - A change with no workspace has a page with *Scheduling*, *Edit in workspace* and *Discard*. One from another site is applied or rejected there, and its conflicts are settled there without making it a workspace.
+  - Where a change with no workspace and Main have changed the same thing, you choose which to keep on the change's own page (1333). `crombolo workspace conflicts` and `workspace resolve` take a change's name or id too. While it is scheduled, sent for approval or in a release, the page shows the conflict and says what to do first. The publish page says *Resolve* where it said *Settle*.
   - A published change's page says what it changed, and has *Revert*. *Published* is gone from the list of workspaces. *See the change* on an entry in the History of a page, a media item or a Library item opens the change that made it.
   - One you may not open says whose it is, what it does and its time, and nothing else.
   - *Changes* in Settings is now *Upgrades and imports*. Every address there was still works.
@@ -464,7 +477,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **Taking back a published change is called *Revert* (1325).** The back office said *Undo* of it, which is also what it says of a change in a workspace. It now says *Revert*, *Reverted* and *Reverted by*, and the change a revert makes is called *Revert of <name>*. `crombolo changes` and `crombolo revert` say the same in their lines and their help. *Undo change* in a workspace is as it was.
+- **Taking back a published change is called *Revert* (1325).** The back office said *Undo* of it, which is also what it says of a change in a workspace. It now says *Revert*, *Reverted* and *Reverted by*, and the change a revert makes is called *Revert of <name>*. `crombolo changes` and `crombolo revert` say the same in their lines and their help. *Undo change* in a workspace is as it was. What the level *Limited* of an extension lets you do reads *revert its changes* too.
   `crombolo content history`, `history compare` and `history show --diff` say *current* where they said *the draft*, as Main holds no drafts now. The JSON is as it was.
 
   *For scripts:* the commands, their flags, their exit codes and their JSON are as they were. `state` is still `undone`, and `undoes` and `undoneBy` keep their names there, in the API and in webhooks. A script that reads the lines meant for people, or looks for a change named *Undo …*, has to look for the new words. Changes made before the upgrade keep their names. No migration and no new command.
@@ -505,6 +518,8 @@ point at `docs/stories/`.
   - Where no place is named, an item whose place has gone is refused through the Management API, as it was from the command line. It went to the top level.
   - A webhook hears of a restore as its change is published.
   - A server on an earlier release beside this one still restores straight into Main.
+- **What was restored on one site arrives whole on another that had deleted it for good (1279).** A page restored with pages below it was made again there alone, and nothing said that the rest was missing. Now all that came out of the recycle bin with it is made again too. Whatever a change holds and can't read is named where the change is taken, rather than left out without a word.
+  **Affected:** people who take changes from one site to another, on 0.117.1 and before. Where pages are missing below one that was restored, delete that page on the site that has them all, restore it, and take both changes on the other. No migration and no new command. `docs/changes.md`.
 
 - **A workspace is published, or given a time, on its own page (1116).** The page has a section named *Scheduling*, which says what publishing does, such as *3 pages go live, 1 comes down*, and offers *Now* or *At a time*. The dialog *Publish <name>?* is gone, for a release too.
   - Conflicts, what must be accepted and clashes with another scheduled workspace are answered in the section. An address nothing will answer any more is now ticked there; it was only said before.
@@ -543,6 +558,10 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* nothing to do. A change made before the upgrade still holds the first 10,000 alone.
+
+- **A field in a group or tab its type doesn't have is refused by name (1337).** Sent over the Management API, it was saved in no group, and nothing said so. Now nothing is saved, and the answer, a 400, names the field and the id. The back office and `crombolo types` never send one.
+
+  *Upgrading:* a program that changes types and is refused should read the type again and use an id it has, or send the group with the field. No migration.
 
 ### Content files and imports
 
@@ -621,6 +640,7 @@ point at `docs/stories/`.
 ### The back office
 
 - **The link to GitHub on *Home* can be read in Dark (1332).** It was dark blue on dark brown. The links on a workspace's approval have the same colour as the others there. No migration.
+- **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
 
 ### Hosting and upgrades
 

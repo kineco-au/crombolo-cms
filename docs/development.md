@@ -361,6 +361,7 @@ Design documents, in reading order; planned work is in the stories:
 | [schema-as-code](schema-as-code.md) | definitions in TypeScript, converting an older site, sync, retirement, coherence across nodes |
 | [permissions](permissions.md) | every area, level and permission a group grants, and what each change asks, directly and at a publish |
 | [workspaces](workspaces.md) | work apart from Main: pages, types, components, stylesheets and scripts in a workspace, how it is stored, published and brought up to Main |
+| [places](places.md) | where an item is after each operation, after a revert, and after two that meet on it, each with the test that holds it |
 | [changes](changes.md) | every change recorded: publishes, direct edits and reverts, each file's versions, and putting one back |
 | [environments](environments.md) | a property's value per environment: which copy a site is, the schema's list, editing, and moving them |
 | [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md) |

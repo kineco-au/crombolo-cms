@@ -296,6 +296,26 @@ describe('workspaces from the command line', () => {
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
   }, 120_000)
 
+  test('the conflicts of a change with no workspace are listed and settled on it (story 1333)', async () => {
+    const { items } = json<{ items: Array<{ id: string; name: string }> }>(siteA(), 'changes')
+    const { undoWorkspace } = json<{ undoWorkspace: string }>(
+      siteA(),
+      'revert',
+      items[0]?.id as string,
+      '--yes',
+    )
+    await sharedEdit(siteA(), HOME(), 'Edited since')
+    const name = `Revert of ${items[0]?.name}`
+    const met = cli(siteA(), ['workspace', 'conflicts', name, '-o', 'json'])
+    expect(met.code, met.err).toBe(OUTCOMES.conflicts_found.code)
+    const [{ item }] = (JSON.parse(met.out) as { items: [{ item: string }] }).items
+    ok(siteA(), 'workspace', 'resolve', name, item, '--mine')
+    expect(cli(siteA(), ['workspace', 'conflicts', undoWorkspace]).code).toBe(0)
+    ok(siteA(), 'changes', 'publish', undoWorkspace, '--yes')
+    expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
+    await sharedEdit(siteA(), HOME(), 'Edited in Main')
+  }, 120_000)
+
   test('changes check renders what the site shares, and refuses a change it does not hold', () => {
     const { items } = json<{ items: Array<{ id: string }> }>(siteA(), 'changes')
     const checked = json<{ ok: boolean; since: string; pages: Array<{ url: string }> }>(

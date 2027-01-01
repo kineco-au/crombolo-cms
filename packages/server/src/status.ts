@@ -48,7 +48,7 @@ import { type EmailAvailability, emailAvailability, resolveEmailPort } from './e
 import { siteEmail } from './email-settings.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { liveInterceptions } from './live-interceptions.ts'
-import { NOT_INSTALLED_YET, packagesWait } from './packages-wait.ts'
+import { packagesMissing } from './packages-wait.ts'
 import { restartPending, restartPendingSays } from './restart-pending.ts'
 import { type Unopened, unopenedHere, unopenedSays } from './sealed-here.ts'
 import { needsRestart } from './servers-to-restart.ts'
@@ -251,10 +251,10 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   attend()
   // Story 708: a webhook file left after the upgrade moved it into the database.
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
-  const waiting = config.siteDir ? restartPending(config.siteDir) : undefined
+  const packages = config.siteDir ? packagesMissing(config.siteDir) : undefined
+  const waiting = config.siteDir && !packages ? restartPending(config.siteDir) : undefined
+  if (packages) status.warnings.push(packages)
   if (waiting) status.warnings.push(restartPendingSays(waiting))
-  const packages = config.siteDir ? packagesWait(config.siteDir) : undefined
-  if (packages && !packages.installed) status.warnings.push(NOT_INSTALLED_YET)
   // A setting gone, which the site still sets (story 670), and an extension's mergeChoices (786).
   status.warnings.push(
     ...retiredSettings(config).map(

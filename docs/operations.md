@@ -1383,7 +1383,9 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   line so no node passes it over as its own; each node acts at its next poll.
   Only the database has to be reachable.
 - `crombolo health [--group <name>]` runs Settings › Health Check, and exits 20
-  when a check fails, for a monitor or a deploy to gate on.
+  when a check fails, for a monitor or a deploy to gate on. A type file that would
+  stop the next start is named as a warning, which exits 0 (story 1285,
+  [`diagnostics.md`](diagnostics.md)).
 - `crombolo recycle-bin empty [--content|--media] [--older-than <days>]`
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0

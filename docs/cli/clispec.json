@@ -32093,6 +32093,28 @@
           }
         },
         {
+          "name": "typesWithNoFile",
+          "type": "array",
+          "description": "each type with no file, which stays as it is, and the file --fix writes where nothing else in the files has changed (story 1285)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "alias",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -37357,7 +37379,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -39128,7 +39150,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds"
         },
         {
           "name": "item",
@@ -39154,7 +39176,7 @@
         {
           "name": "--mine",
           "type": "boolean",
-          "description": "keep the workspace’s"
+          "description": "keep the workspace’s, or the change’s"
         },
         {
           "name": "--theirs",

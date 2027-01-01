@@ -35,6 +35,7 @@ import {
   type Db,
   DocumentRepository,
   DomainRepository,
+  differsSince,
   type GivenBack,
   givingWay,
   hasNewerDraft,
@@ -114,6 +115,8 @@ import {
 import { versionAlone } from './mains-version.ts'
 import { namesBack } from './names-back.ts'
 import { problemsTold } from './openable.ts'
+import { binnedApart, goneAgain, onlyWithinBin, outermost, stayingIn } from './undo-to-bin.ts'
+import { cannotBeReverted, type Later, undoneSince } from './undone-since.ts'
 import { unfiledAt, unfiledNotBack } from './unfiled-types.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
@@ -234,6 +237,14 @@ async function parentKeyOf(nodes: NodeRepository, node: NodeRow): Promise<string
   return parent ? normaliseUuid(parent.key) : null
 }
 
+/** Says where one goes that the undo leaves in the recycle bin, as what it was put in comes out. */
+function sayApart({ key, name, row }: UndoPage, left: Left[]): void {
+  const at = left.findIndex((one) => one.key === key && one.why === 'binWith')
+  if (at >= 0) left[at] = { key, name, why: 'binAlone' }
+  else if (!left.some((one) => one.key === key && one.why === 'binAlone'))
+    left.push({ key, name, why: row.action === 'create' ? 'madeBinned' : 'binAgain' })
+}
+
 const inBinItself = (node: NodeRow) => node.trashed && node.parentId <= 0
 
 /** The types a change made that undoing it takes away again, by key or, with none in the file, by alias. */
@@ -273,6 +284,22 @@ async function markForGood(
   }
   for (const page of made)
     if ((page.node as NodeRow).path.split(',').some((id) => goes.has(id))) page.forGood = true
+}
+
+/** What the change this one undid had deleted from the recycle bin, by key; nothing where it undid none. */
+async function deletedFromBin(db: Db, change: Change): Promise<Set<string>> {
+  const undid =
+    change.revertsId ??
+    (await new ChangeSourceRepository(db).undos([change])).get(change.id)?.undoes?.id
+  if (!undid) return new Set()
+  const items = await new ChangeRepository(db).itemsOf(undid, { pages: true })
+  return new Set(
+    items.flatMap(({ path, before }) =>
+      path.startsWith('pages/') && parsed<RemovedTop>(before)?.isTrashed
+        ? [normaliseUuid(path.slice('pages/'.length))]
+        : [],
+    ),
+  )
 }
 
 /** Deletes them, once the undo has put them in the recycle bin: its change keeps each whole. */
@@ -368,6 +395,8 @@ async function comesOut(
   tops: ReadonlyArray<{ key: string; kind: ContentKind; node: NodeRow }>,
   kept: ReadonlyMap<string, BinnedWith>,
   own: ReadonlySet<string>,
+  /** Those that go to the bin by themselves, by node, with what is below them. */
+  apart: ReadonlySet<number>,
 ): Promise<{ pages: UndoPage[]; untold: Set<string> }> {
   const pages: UndoPage[] = []
   const untold = new Set<string>()
@@ -379,8 +408,17 @@ async function comesOut(
       ({ culture }) => culture === null || languages.some((l) => sameIso(l.isoCode, culture)),
     )
   for (const top of tops) {
-    const rows = await nodes.below(top.node, [top.node.objectType as string])
-    const keyOf = new Map([top.node, ...rows].map((row) => [row.id, normaliseUuid(row.key)]))
+    const below = await nodes.below(top.node, [top.node.objectType as string])
+    const keyOf = new Map([top.node, ...below].map((row) => [row.id, normaliseUuid(row.key)]))
+    const inIt = [...below].sort((a, b) => a.level - b.level)
+    const movedIn = new Set(
+      inIt.flatMap(({ id, key, parentId }) => {
+        const was = kept.get(normaliseUuid(key))
+        return was && was.parentKey !== (keyOf.get(parentId) ?? null) ? [id] : []
+      }),
+    )
+    const stays = stayingIn(inIt, apart, (id) => movedIn.has(id))
+    const rows = below.filter(({ id }) => !stays.has(id))
     for (const some of inChunks(rows)) {
       const pagesAhead = new ReadAhead()
       pagesAhead.expect(
@@ -667,7 +705,17 @@ export async function readUndo(
   const fromBin = pages.flatMap(({ key, kind, node, backTo }) =>
     node?.trashed && backTo ? [{ key, kind, node }] : [],
   )
-  const out = await comesOut(db, documents, change.id, fromBin, binned, own)
+  const apart = binnedApart(pages)
+  const out = await comesOut(
+    db,
+    documents,
+    change.id,
+    fromBin,
+    binned,
+    own,
+    new Set(pages.flatMap(({ key, node }) => (node && apart.has(key) ? [node.id] : []))),
+  )
+  for (const page of outermost(pages.filter(({ key }) => apart.has(key)))) sayApart(page, left)
   const below = await whatComesBack(
     db,
     principal,
@@ -722,6 +770,8 @@ export async function readUndo(
     return at
   }
   await markForGood(db, { pages, files })
+  const goes = goneAgain(pages, await deletedFromBin(db, change))
+  for (const page of pages) if (goes.has(page.key)) page.forGood = true
   // What was below one deleted from the bin was in there with it, and goes back there so.
   for (const page of pages) {
     const top = byKey.get(page.wentWith?.top ?? '')
@@ -803,11 +853,11 @@ export function undoItems(undo: ChangeUndo, languages: ReadonlyMap<string, strin
   const counts = countsOf(undo.pages.flatMap((page) => page.wentWith?.top ?? []))
   return [
     ...undo.folders.map(
-      ({ key, name, goes }): UndoItem => ({
-        kind: 'element',
+      ({ key, name, goes, blueprints }): UndoItem => ({
+        kind: blueprints ? 'blueprint' : 'element',
         key,
         name,
-        becomes: goes ? 'bin' : 'back',
+        becomes: blueprints ? 'removed' : goes ? 'bin' : 'back',
       }),
     ),
     ...undo.pages.flatMap((page): UndoItem[] => {
@@ -1040,16 +1090,16 @@ async function askedOf(
     // It was moved to where it stands, which asked the same of there.
     if (node && !node.trashed && (page.wasInBin || page.backTo)) waits('move', node.parentId)
   }
-  for (const [at, { key, name, node }] of undo.folders.entries()) {
+  for (const [at, { key, name, node, blueprints }] of undo.folders.entries()) {
     const nodeId = node?.id ?? SystemNodes.Root - 2_000_000 - at
     chains.set(nodeId, await chainTo(key))
     plan.pending.push({
       pending: {
-        objectKind: 'element',
+        objectKind: blueprints ? 'blueprint' : 'element',
         key,
         nodeId,
         name,
-        kind: 'trash',
+        kind: blueprints ? 'delete' : 'trash',
         targetParentId: null,
         sortOrder: null,
         baseParentId: null,
@@ -1166,6 +1216,8 @@ export async function undoInTheWay(
   undo: ChangeUndo,
   schema: Pick<WorkspaceSchema, 'standsAt'> | undefined,
   mayOpen: (key: string) => Promise<boolean> = async () => false,
+  /** Whether whoever asks may open an item, and so be told what of it is different. */
+  opens: (key: string) => Promise<boolean> = async () => false,
 ): Promise<{
   rows: InTheWay[]
   files: string[]
@@ -1174,6 +1226,8 @@ export async function undoInTheWay(
   /** Those with a later version of their own, which it would take away. */
   edited: InTheWay[]
   says: string[]
+  /** What is said where every later change in the way is undone already. */
+  undone: string[]
 }> {
   const changes = new ChangeRepository(db)
   const nodes = new NodeRepository(db)
@@ -1205,16 +1259,41 @@ export async function undoInTheWay(
     if (changeId) files.push({ path, changeId })
     else unsaid.push({ key: path, name: shownPath(path), by: null })
   }
-  for (const { path, changeId } of files)
-    rows.push({ key: path, name: shownPath(path), by: await nameOf(changeId) })
-  const touching = await laterRuns(db, id, (kind) =>
-    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
-  )
+  const pagesOf = (kind: string) =>
+    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined
+  const touching = await laterRuns(db, id, pagesOf)
   for (const key of undo.untouched) touching.delete(key)
   const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
-  for (const page of [...undo.folders, ...undo.pages])
-    for (const changeId of touching.get(page.key) ?? [])
-      rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
+  const since: Array<Later & { called: string | null }> = []
+  for (const { path, changeId } of files)
+    since.push({
+      key: path,
+      name: shownPath(path),
+      change: changeId,
+      called: await nameOf(changeId),
+    })
+  for (const { key, name } of [...undo.folders, ...undo.pages])
+    for (const change of touching.get(key) ?? [])
+      since.push({ key, name, change, called: await nameOf(change) })
+  const undos = await new ChangeSourceRepository(db).undos(
+    [...new Set(since.map(({ change }) => change))].map((id) => ({ id })),
+  )
+  const { undone: back, standing } = undoneSince(
+    since,
+    new Map([...undos].flatMap(([change, { undoneBy }]) => (undoneBy ? [[change, undoneBy]] : []))),
+  )
+  const undone: string[] = []
+  for (const { key, name } of back) {
+    const told = touching.has(key) && (await opens(key))
+    undone.push(
+      ...cannotBeReverted(name, told ? await differsSince(db, id, key, pagesOf) : ['text']),
+    )
+  }
+  const settled = new Set(since.map(({ change }) => change))
+  for (const { key, name, change, called } of back.length > 0 ? since : standing) {
+    rows.push({ key, name, by: called })
+    settled.delete(change)
+  }
   const known = new Set(rows.map((r) => r.key))
   const says: string[] = []
   const edited: InTheWay[] = []
@@ -1343,10 +1422,13 @@ export async function undoInTheWay(
       (row, at) => rows.findIndex((r) => r.key === row.key && r.by === row.by) === at,
     ),
     files: [...new Set(files.map((f) => f.path))],
-    changes: [...new Set([...files.map((f) => f.changeId), ...later])],
+    changes: [...new Set([...files.map((f) => f.changeId), ...later])].filter(
+      (change) => !settled.has(change),
+    ),
     moved,
     edited,
     says,
+    undone,
   }
 }
 
@@ -1415,7 +1497,7 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
     const repo = own.ofKind(kind)
     const parentKey = backTo?.parentKey ?? null
     const at = new Map(beside.map((p) => [p.key, p.backTo?.sortOrder as number]))
-    const items = await repo.everyChild(parentKey)
+    const items = await repo.everyChild(parentKey, { inBin: true })
     const rows = await repo.nodes.byKeys(items.map((item) => item.key))
     const moving = await repo.waitingToMove(rows.map((row) => row.id))
     const away = new Set(
@@ -1471,7 +1553,10 @@ async function sortBack(
   before: readonly string[],
 ): Promise<void> {
   const here = new Map(
-    (await repo.placedChildren(parentKey)).map((row) => [normaliseUuid(row.key), row]),
+    (await repo.placedChildren(parentKey, { inBin: true })).map((row) => [
+      normaliseUuid(row.key),
+      row,
+    ]),
   )
   const back = before.flatMap((key) => here.get(key) ?? [])
   if (back.length === 0) return
@@ -1732,11 +1817,11 @@ export const undoName = ({ name }: { name: string | null }): string =>
   `Revert of ${name ?? 'a change'}`
 
 const BACK_IN_BIN = 'All it does is put things back in the recycle bin.'
-const WHOLE_SITE = 'It is a whole site brought over, which an administrator reverts in one go.'
+const WHOLE_SITE = 'This replaced the whole site, so only an administrator can revert it.'
 
-/** Whether all it does is put back in the bin what was deleted from it. */
+/** Whether all it does is put things back within the recycle bin. */
 export const onlyBackInBin = ({ pages, files, folders, orders }: ChangeUndo): boolean =>
-  pages.length > 0 && files.length + folders.length + orders.length === 0 && pages.every(backInBin)
+  files.length + folders.length + orders.length === 0 && onlyWithinBin(pages)
 
 /** Whether a folder the change deleted is in the recycle bin still, which a change takes it out of. */
 const fromBin = ({ goes, node }: UndoFolder): boolean => !goes && node?.trashed === true
@@ -1751,6 +1836,8 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
   if (undo.change.kind === 'replace') return WHOLE_SITE
   if (undo.folders.some((folder) => !folder.made && !fromBin(folder)))
     return 'The Library’s folders are the site’s, and are changed in Main.'
+  if (undo.remadeFolders.size > 0)
+    return 'The folders of blueprints are the site’s, and are changed in Main.'
   return onlyBackInBin(undo) ? BACK_IN_BIN : undefined
 }
 
@@ -1800,8 +1887,9 @@ export async function undoInWorkspace(
       else await repo.moveToRecycleBin(page.key, { accessChecked: true })
     }
     // Story 1293: the folders it made, outermost first, as they were made.
-    for (const { node, made } of [...undo.folders].reverse())
-      if (made && node && !node.trashed) await workspaces.binsFolder(opened.id, node)
+    for (const { node, made, blueprints } of [...undo.folders].reverse())
+      if (made && node && !node.trashed)
+        await workspaces.binsFolder(opened.id, node, blueprints ? 'delete' : 'trash')
     if (undo.files.some((f) => isDefinitionKey(f.path)))
       await schema?.build(
         { id: opened.id, key: opened.key },
@@ -1821,6 +1909,13 @@ export async function undoInWorkspace(
       if (page.back?.media) await putMediaLimits(media, page.key, page.back.media)
       await reached('staging:part-written')
     }
+    // Once what they are in is out of the bin, and what was moved into them is out of them.
+    const apart = binnedApart(undo.pages)
+    for (const page of takenAway(
+      going.filter(({ key }) => apart.has(key)),
+      undo.places,
+    ))
+      await own.ofKind(page.kind).moveToRecycleBin(page.key, { accessChecked: true })
     for (const page of undo.pages) {
       if (!page.staysDraft) continue
       const repo = own.ofKind(page.kind)

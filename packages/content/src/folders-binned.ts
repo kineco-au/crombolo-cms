@@ -44,6 +44,21 @@ export function foldersGoing<T extends FolderToBin>(
   }
 }
 
+/** The folders with what a workspace makes in them, or moves into them, among what is in them. Pure. */
+export const withArriving = <T extends FolderToBin>(
+  folders: readonly T[],
+  arriving: ReadonlyArray<{ key: string; parentKey: string }>,
+): T[] =>
+  folders.map((folder) => ({
+    ...folder,
+    inside: [
+      ...folder.inside,
+      ...arriving
+        .filter(({ parentKey }) => parentKey === folder.key || folder.inside.includes(parentKey))
+        .map(({ key }) => key),
+    ],
+  }))
+
 /** Those of Main's that are not in the recycle bin already, outermost first, with what is in them. */
 export async function foldersToBin(
   nodes: NodeRepository,

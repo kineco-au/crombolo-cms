@@ -146,7 +146,9 @@ import {
   syncOptionsFor,
   type TablesChain,
   type TransferInput,
+  type TypesGivenFiles,
   tablesChainsFor,
+  typesGivenFiles,
   UpgradeStoppedError,
   type UsersExportOptions,
   type UsersExportResult,
@@ -976,6 +978,16 @@ export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPl
   const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
     return planFormNames(config, await formsMisnamedInWorkspaces(db))
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 1285: the types with no file; none to read before the first migration. */
+export async function typesWithNoFilePlan(config: CromboloConfig): Promise<TypesGivenFiles> {
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+  try {
+    return await typesGivenFiles(db, config).catch(() => ({ types: [], edits: [] }))
   } finally {
     await db.close()
   }

@@ -30,6 +30,12 @@ export function packagesWait(siteDir: string): PackagesWait | undefined {
   }
 }
 
+/** What to say while packages of what was published aren't installed, and so before any restart (story 1328). */
+export const packagesMissing = (siteDir: string): string | undefined => {
+  const wait = packagesWait(siteDir)
+  return wait && !wait.installed ? NOT_INSTALLED_YET : undefined
+}
+
 /** What waits once `folders` do too: what was installed before them is as it was. */
 export function waitingWith(
   now: PackagesWait | undefined,

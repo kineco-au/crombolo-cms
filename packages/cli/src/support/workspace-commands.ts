@@ -18,7 +18,13 @@ const EVERY = 'all'
 /** A minute as a person reads it, in UTC. Pure. */
 export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
-export { siteFlags, whereField, workspaceArg, workspaceOrEnvironmentArg } from './site-flags.ts'
+export {
+  orEnvironment,
+  siteFlags,
+  whereField,
+  workspaceArg,
+  workspaceOrEnvironmentArg,
+} from './site-flags.ts'
 
 /** Opens the site, says where it acts, runs `work`, and closes the site whatever happens. */
 export async function onSite<T>(
@@ -31,10 +37,12 @@ export async function onSite<T>(
     site: WorkSite,
     workspace: string,
   ) => Promise<{ key: string; name: string } | undefined>,
+  /** Whether it runs the site's code, and so stops at a broken route, action or middleware file. */
+  { runsCode = false } = {},
 ): Promise<T & { where: string }> {
   // Loaded as the command runs, so declaring one loads no site package.
   const { workSite, workspaceNamed } = await import('./work-site.ts')
-  const opened = await workSite(flags)
+  const opened = await workSite(flags, { besideBroken: !runsCode })
   opened.tellsTo?.(io)
   const site = flags['include-private'] ? includingPrivate(opened) : opened
   try {

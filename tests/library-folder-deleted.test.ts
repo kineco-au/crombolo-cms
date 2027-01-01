@@ -314,6 +314,84 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect(await all()).toEqual(OUT)
   })
 
+  test('moved or renamed since, it goes from where it is, and the answer says so (story 1302)', async () => {
+    const s = await library(COVERED)
+    const { shelf, box } = await s.stocked()
+    const other = await s.folder('Other')
+    const toKnow = async () => {
+      const [change] = await s.waiting()
+      const plan = await s.read<{ notes?: Array<{ says: string }> }>(
+        `${WORKSPACES}/${change?.key}/publish`,
+      )
+      return plan.notes?.map(({ says }) => says)
+    }
+    const published = async () => {
+      const [change] = await s.waiting()
+      const path = `${WORKSPACES}/${change?.key}/without-approval`
+      const body = { reason: 'Tidying', accept: ['page-deleted'] }
+      return (await s.ok(await s.call(s.admin, 'POST', path, body))).text()
+    }
+    const changed = (key: string, body: object, path = '') =>
+      s.call(s.admin, 'PUT', `${FOLDER}/${key}${path}`, body).then((answer) => s.ok(answer))
+
+    await s.ok(await s.bin(box))
+    expect(await toKnow()).toBeUndefined()
+    await changed(box, { name: 'Crate' })
+    await changed(box, { target: { id: other } }, '/move')
+    expect(await toKnow()).toEqual([
+      'The folder "Box" is now called "Crate", and was moved to Other. It will still be deleted.',
+    ])
+    expect(await published()).toContain(
+      'The folder \\"Box\\" is now called \\"Crate\\", and was moved to Other. It was deleted.',
+    )
+    expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
+
+    // One that has something else in it now stays, as it is called now.
+    await s.item('Live', shelf)
+    await s.ok(await s.bin(shelf))
+    await changed(shelf, { name: 'Ledge' })
+    expect(await toKnow()).toEqual([
+      'The folder "Shelf" is now called "Ledge". It will still be deleted.',
+    ])
+    await s.item('Late', shelf)
+    expect(await toKnow()).toEqual(['The folder "Ledge" stays, as something else is in it.'])
+    const kept = await published()
+    expect(kept).toContain('The folder \\"Ledge\\" stays, as something else is in it.')
+    expect(kept).not.toContain('is now called')
+    expect(await s.stands('folder', shelf)).toBe('out: the top')
+  })
+
+  test('an item moved out of it since is asked about, and goes from there (story 1302)', async () => {
+    const s = await library(COVERED)
+    const { box, autumn } = await s.stocked()
+    const other = await s.folder('Other')
+    await s.ok(await s.bin(box))
+    const [change] = await s.waiting()
+    const plan = async () =>
+      (
+        await s.read<{ toAccept: Array<{ title: string; accept: string }> }>(
+          `${WORKSPACES}/${change?.key}/publish`,
+        )
+      ).toAccept
+    const before = (await plan()).map(({ accept }) => accept)
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/element/${autumn}/move`, { target: { id: other } }),
+    )
+    expect((await plan()).map(({ title }) => title)).toContain(
+      'Autumn was moved to Other. Delete it anyway?',
+    )
+    const published = (accept: string[]) =>
+      s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept,
+      })
+    expect((await published(before)).ok).toBe(false)
+    expect(await s.stands('element', autumn)).toBe('out: Other, live')
+    await s.ok(await published((await plan()).map(({ accept }) => accept)))
+    expect((await s.stands('element', autumn)).split(':')[0]).toBe('bin')
+    expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
+  })
+
   test('it is kept, and named, where something was put in it since', async () => {
     const s = await library(COVERED)
     const { box, all } = await s.stocked()

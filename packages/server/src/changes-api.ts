@@ -9,13 +9,14 @@
  */
 
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { MergeUndo, mayOpenPage, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
+import { MergeUndo, mayOpenPage, personOpens, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   assertTypesBack,
   binnedIn,
   type Change,
   type ChangeItem,
+  type ChangeNamed,
   ChangeRepository,
   type ChangeSource,
   ChangeSourceRepository,
@@ -227,6 +228,8 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 const NOTHING_LEFT = 'Nothing it changed is left to revert.'
+const undoneAlready = ({ id, name }: ChangeNamed): string =>
+  `"${name ?? id}" has reverted this already. To have it back, revert "${name ?? id}".`
 const NO_REOPENING =
   'Reverting no longer opens a workspace. Revert it and publish that. To have the work back, revert the revert.'
 const NOT_PUBLISHED = 'This is not published, so there is nothing to revert. Discard it instead.'
@@ -528,6 +531,9 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
+    const { undoneBy: by } =
+      (await new ChangeSourceRepository(db).undos([change])).get(change.id) ?? {}
+    if (by) return { no: refused(undoneAlready(by), 409) }
     // Reading a large one takes a while itself.
     await workBegins()
     const undo = await readUndo(db, change, principal, holds)
@@ -581,8 +587,9 @@ export function createChangesApi(
       undo,
       options.schema(),
       mayOpenPage(db, userActor(principal)),
+      personOpens(db, userActor(principal)),
     )
-    const says = [...way.says]
+    const says = [...way.undone, ...way.says]
     const held = atOnce === undefined
     const never = held ? [] : (plan?.refusals ?? [])
     if (atOnce && !principal.isAdmin && !never.includes(atOnce)) says.push(atOnce)
@@ -695,7 +702,10 @@ export function createChangesApi(
     if (atOnce && !principal.isAdmin) return refused(atOnce, 409)
     if (nothingBack(reading)) return refused(leftSaid(reading.left, !atOnce).join(' '), 409)
     const mayOpen = mayOpenPage(db, userActor(principal))
-    const way = await undoInTheWay(db, reading, options.schema(), mayOpen)
+    const opens = personOpens(db, userActor(principal))
+    const way = await undoInTheWay(db, reading, options.schema(), mayOpen, opens)
+    if (way.undone.length > 0)
+      return refused(way.undone.join(' '), 409, { inTheWay: way.rows, findings: way.undone })
     if (way.changes.length > 0)
       return refused('Something changed later touches the same things; revert that first.', 409, {
         files: way.files,
@@ -840,6 +850,7 @@ export function createChangesApi(
               ...going,
               conflicts: [],
               problems: [],
+              brokenBefore: [],
               routes: [],
               middleware: [],
               change: 'breaking',

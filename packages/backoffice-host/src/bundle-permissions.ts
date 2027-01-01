@@ -125,7 +125,7 @@ export const LEVEL_WORDS: Readonly<Record<AccessLevel, { label: string; sentence
   limited: {
     label: 'Limited',
     sentence:
-      'Works through the site with only the access below. You can see everything it does and undo it.',
+      'Works through the site with only the access below. You can see everything it does and revert its changes.',
   },
   'acts-as-you': {
     label: 'Acts as you',

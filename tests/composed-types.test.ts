@@ -347,7 +347,6 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     expect(s.inFile('promo')).toEqual([])
   })
 
-  // Fails until story 1285, as the next does: a type broken in Main has no way back through a workspace.
   test('one of a type that ships, left without a file, is given one when it is saved', async () => {
     const s = await site()
     const menu = await s.keyOf('Menu')
@@ -362,31 +361,26 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     // An earlier release wrote none.
     rmSync(join(s.root, 'components/content-types/leaflet.type.ts'))
     const at = await s.opened('Cards')
-    const refused = await s.post('elsewhere', [], {}, at)
-    expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('leaflet')
+    await s.type('elsewhere', [], {}, at)
     await s.ok(await s.compose(leaflet, [menu]))
     expect(s.inFile('leaflet')).toEqual(['menu'])
-    await s.type('elsewhere', [], {}, at)
     await s.publish(at)
     expect(await s.composedOf(leaflet)).toEqual(['Menu'])
   })
 
-  // Fails until story 1285.
-  test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
+  test("a form's type already of a page: a workspace says which type, and a publish takes it off", async () => {
     const s = await site()
     const asked = await s.keyOf('asked')
     // As an earlier release wrote it.
     writeFiles(s.root, ASKED_OF_NEWS)
     const at = await s.opened('Cards')
-    const refused = await s.post('elsewhere', [], {}, at)
-    const said = await refused.text()
-    expect(refused.status, said).toBe(409)
+    const saved = await s.ok(await s.post('elsewhere', [], {}, at), 201)
+    const said = saved.headers.get('umb-notifications') ?? ''
     expect(said).toContain('asked')
     expect(said).toContain('news')
     await s.ok(await s.compose(asked, []))
     expect(s.kept().problems).toEqual([])
-    await s.type('elsewhere', [], {}, at)
+    await s.type('beyond', [], {}, at)
   })
 })
 

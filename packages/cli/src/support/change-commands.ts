@@ -12,6 +12,9 @@ export const changeArg = Args.string({
   description: 'one change, by its id, or by its name where only one has it',
 })
 
+export const WORKSPACE_OR_CHANGE =
+  'the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds'
+
 /** What a change is named by, and the key its routes answer. */
 export interface ChosenChange {
   id: string
@@ -132,6 +135,18 @@ export async function idToRevert(site: WorkSite, named: string): Promise<string>
   return changeToRevert(published, open, named, site.where())
 }
 
+/** For a workspace's command that takes a change with no workspace too: the one `named`, if any is. */
+export async function orChange(site: WorkSite, named: string): Promise<ChosenChange | undefined> {
+  const { openPlaces } = await import('./work-site.ts')
+  const changes = (await openPlaces(site)).filter((one) => one.changeOnly)
+  try {
+    return changeAmong(changes, named, 'conflicts', site.where())
+  } catch (error) {
+    if (error instanceof CliError && error.kind === 'not_found') return undefined
+    throw error
+  }
+}
+
 /** Opens the site, finds the change there, says where it is and runs `work`. */
 export async function onChange<T>(
   io: Io,
@@ -141,7 +156,7 @@ export async function onChange<T>(
   work: (site: WorkSite, change: ChosenChange) => Promise<T>,
 ): Promise<T & { where: string; change: { id: string; name: string } }> {
   const { openPlaces, workSite } = await import('./work-site.ts')
-  const site = await workSite(flags)
+  const site = await workSite(flags, { besideBroken: true })
   try {
     needsChangeActions(site)
     const change = changeAmong(await openPlaces(site), named, verb, site.where())

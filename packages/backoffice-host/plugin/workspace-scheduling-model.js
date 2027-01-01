@@ -46,7 +46,6 @@ export const SCHEDULING_WORDS = {
   reject: 'Reject',
   sendBack: 'Reject and send back',
   workIn: 'Edit in workspace',
-  settleThere: 'Edit in workspace to settle this.',
   notYours: 'You may not publish this workspace.',
   viewAll: 'View all changes',
   request: REQUEST_LABEL,
@@ -58,22 +57,49 @@ export const SCHEDULING_WORDS = {
 }
 
 /**
- * How the conflicts of a workspace or a change are settled: here; in a workspace, for a change made
- * in one step; or not by this reader, for one from another site. Pure.
+ * Whether this reader settles its conflicts: those of a change with no workspace, whoever may act on
+ * it; of one from another site, whoever may apply it. Pure.
  *
  * @param {any} [workspace]
- * @returns {'here' | 'workspace' | 'no'}
  */
-export function settledWhere({ staged, changeOnly, member, mayPublish, covered } = {}) {
-  if (staged === true) return mayPublish === true || covered === true ? 'here' : 'no'
-  if (changeOnly !== true) return 'here'
-  return member === true ? 'workspace' : 'no'
+export function settlesConflicts({ staged, changeOnly, member, mayPublish, covered } = {}) {
+  if (staged === true) return mayPublish === true || covered === true
+  return changeOnly !== true || member === true
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** What stands between a change from another site and *Apply*. */
-export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
+export const settleFirst = (n) => `Resolve ${count(n, 'conflict')} first.`
+
+/**
+ * Why its conflicts can't be answered as it stands, and what to do first where this reader may:
+ * empty where they can be. Pure.
+ *
+ * @param {About} about
+ * @param {any} [request]
+ */
+export function resolvedAfter(about, request) {
+  const { workspace } = about
+  switch (schedulingState(about)) {
+    case 'waiting':
+      return `Waiting for approval.${request?.can?.withdraw ? ' Withdraw it to resolve this.' : ''}`
+    case 'scheduled':
+    case 'cannot-publish':
+    case 'not-published':
+      return `Scheduled.${workspace?.goLive?.mayUnschedule ? ' Unschedule it to resolve this.' : ''}`
+    case 'held':
+      return "Approved, so it can't be changed."
+    case 'requested':
+      return "Requested, so it can't be changed."
+    case 'in-release':
+      return workspace?.changeOnly || workspace?.staged
+        ? `It is in the release “${workspace.release?.name}”: take it out first.`
+        : ''
+    default:
+      return ''
+  }
+}
 
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {

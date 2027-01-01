@@ -13,8 +13,12 @@ export interface EventMessage {
   type: EventMessageType
 }
 
+/** A header holds Latin letters alone, so any other character is written as its JSON escape. */
 export function notificationsHeaderValue(messages: readonly EventMessage[]): string {
-  return JSON.stringify(messages)
+  return JSON.stringify(messages).replace(
+    /[^ -~]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 }
 
 /**

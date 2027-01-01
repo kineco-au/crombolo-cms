@@ -562,7 +562,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 ? html`<button
                     type="button"
                     class="status danger link"
-                    title=${`Open ${row.name} to settle them`}
+                    title=${`Open ${row.name} to resolve them`}
                     @click=${() => showWorkspace(row.key)}
                   >
                     <uui-icon name=${row.status.icon}></uui-icon>${row.status.label}

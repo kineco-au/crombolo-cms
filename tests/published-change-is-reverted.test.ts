@@ -19,6 +19,9 @@ const NOT_A_PUBLISHED_CHANGE: Record<string, Record<string, string[]>> = {
     ],
     'backoffice-host/plugin/workspace-undo.js': ['Undo change', 'Undo … to …?'],
     'backoffice-host/plugin/workspaces.js': ['Crombolo Undo Change', 'Undo change'],
+    'content/src/deleted-after-a-move.ts': [
+      'To keep it there, undo its deletion in the workspace.',
+    ],
     'cli/src/commands/content/bring-back.ts': [
       'A page taken down stays down when its workspace is published, even when it is changed there: this makes it go live with it. It undoes `content unpublish --workspace` too.',
     ],
@@ -59,14 +62,6 @@ const NOT_A_PUBLISHED_CHANGE: Record<string, Record<string, string[]>> = {
       'What "…" was in is inside it in this workspace. Undo that first.',
       "… is used by …, so its changes can't be undone.",
       "The changes to … can't be undone: …",
-    ],
-  },
-  'all an extension does, in the words the maintainer gave its level (story 324)': {
-    'backoffice-host/plugin/bundles-level-words.js': [
-      'Works through the site with only the access below. You can see everything it does and undo it.',
-    ],
-    'backoffice-host/src/bundle-permissions.ts': [
-      'Works through the site with only the access below. You can see everything it does and undo it.',
     ],
   },
   'a deletion that is for good': {
@@ -194,7 +189,8 @@ const IN_DOCS: Record<string, number> = {
   'operations.md': 3,
   'extensions.md': 1,
   'mcp.md': 3,
-  'workspaces.md': 63,
+  'workspaces.md': 64,
+  'places.md': 10,
   'comments.md': 1,
   'remote-protocol.md': 3,
   'schema-as-code.md': 2,
@@ -212,7 +208,8 @@ test('the docs say revert of a published change', () => {
       .filter((file) => file.endsWith('.md') && !/^(?:release-notes|testing)\.md$/.test(file))
       .map((file) => {
         const text = readFileSync(join(ROOT, 'docs', file), 'utf8').replace(
-          /^ *```[\s\S]*?^ *```|`[^`\n]*`/gm,
+          // What is in “ ” in the doc of places is the name of a test.
+          file === 'places.md' ? /`[^`\n]*`|“[^”\n]*”/g : /^ *```[\s\S]*?^ *```|`[^`\n]*`/gm,
           '',
         )
         return [file, [...text.matchAll(new RegExp(UNDO, 'gi'))].length] as const
