@@ -191,6 +191,64 @@ describe('restarting a supervised site, end to end', () => {
     expect(() => read('.crombolo/supervisor.json')).toThrow()
   }, 60_000)
 
+  test('packages that can’t be installed: the site starts without them, unless its code needs them as it starts (story 1328)', async () => {
+    const words = join(site(), 'extensions', 'words')
+    const waits = join(site(), '.crombolo', 'packages-wait.json')
+    const route = join(site(), 'components', 'routes', 'needs.ts')
+    const page = join(site(), 'components', 'content-types', 'contentPage.tsx')
+    const kept = readFileSync(page, 'utf8')
+    const needs = '"name": "words", "dependencies": { "not-there": "file:not-there" }'
+    mkdirSync(words, { recursive: true })
+    mkdirSync(dirname(route), { recursive: true })
+    writeFileSync(join(words, 'package.json'), `{ ${needs} }`)
+    writeFileSync(
+      join(words, 'bun.lock'),
+      `{ "lockfileVersion": 1, "workspaces": { "": { ${needs} } }, "packages": { "not-there": ["not-there@file:not-there", {}] } }`,
+    )
+    writeFileSync(waits, JSON.stringify({ folders: ['extensions/words'] }))
+    const stop = async () => {
+      proc?.kill()
+      await proc?.exited
+      proc = undefined
+    }
+    try {
+      await start()
+      expect(await healthy()).toBe(200)
+      expect((await fetch(url)).status).toBe(200)
+      expect(JSON.parse(readFileSync(waits, 'utf8')).installed).toBeUndefined()
+      await stop()
+
+      // A page's own code is read as it is first drawn.
+      writeFileSync(page, `import 'not-there'\n${kept}`)
+      await start()
+      expect(await healthy()).toBe(200)
+      expect((await fetch(url)).status).toBe(500)
+      await stop()
+      writeFileSync(page, kept)
+
+      writeFileSync(
+        route,
+        `import 'not-there'\nimport { ok, route } from '@crombolo/crombolo/routes'\n\nexport const needs = route('/needs', { GET: () => ok('needs') })\n`,
+      )
+      const refused = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
+        cwd: site(),
+        env: { ...environment(), NODE_ENV: 'production', PORT: '0' },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const timer = setTimeout(() => refused.kill(), 60_000)
+      const said = await new Response(refused.stderr).text()
+      expect(await refused.exited, said).toBe(1)
+      clearTimeout(timer)
+      expect(said).toContain('not-there')
+      expect(said).toContain('These views cannot serve')
+    } finally {
+      await stop()
+      writeFileSync(page, kept)
+      for (const path of [words, route, waits]) rmSync(path, { recursive: true, force: true })
+    }
+  }, 300_000)
+
   test('on a small instance the old server stops first, having answered what it had', async () => {
     const config = join(site(), 'crombolo.config.ts')
     const kept = readFileSync(config, 'utf8')

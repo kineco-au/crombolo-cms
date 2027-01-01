@@ -9,13 +9,17 @@ import { atStopPoints } from '@crombolo/core'
 import { restartPending, siteStatus } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { installBeforeStart } from '../packages/server/src/folder-install.ts'
-import { packagesWait, waitingWith } from '../packages/server/src/packages-wait.ts'
+import {
+  NOT_INSTALLED_YET,
+  packagesWait,
+  waitingWith,
+} from '../packages/server/src/packages-wait.ts'
 import { foldersInstalled } from '../packages/server/src/published-code.ts'
 import { pendingSince } from '../packages/server/src/restart-pending.ts'
 import { installPackages } from '../packages/server/src/site-packages.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite } from './support/deploying-site.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { stoppable } from './support/stops.ts'
@@ -61,6 +65,22 @@ const published = async () =>
       .where('action', '=', 'Publish')
       .execute()
   ).length
+/** What Health Check says of the site's code, and whether Bundles asks for a restart. */
+const shown = async () => {
+  const answer = await site.ok(await site.send('POST', `${V1}/health-check-group/Site/check`, {}))
+  const { checks } = (await answer.json()) as {
+    checks: { id: string; results: { message: string; resultType: string }[] }[]
+  }
+  const listed = await site.ok(
+    await site.send('GET', `${BACKOFFICE}/crombolo/api/bundles/installed`),
+  )
+  const { restartPending: asked } = (await listed.json()) as { restartPending: unknown }
+  return {
+    said: checks.find(({ id }) => id.endsWith('000000000009'))?.results ?? [],
+    bundles: asked !== null,
+  }
+}
+const ASKS = 'runs once the site restarts'
 const unfinished = () => cutShort(site.h.server.db, site.h.server.config)
 
 describe(`the packages of a change (${dialectUnderTest})`, () => {
@@ -113,8 +133,17 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(line).toContain('Don’t restart the site')
     const status = await siteStatus(site.h.server.config)
     expect(status.warnings.join()).toContain('aren’t installed yet')
+    // Story 1328: neither asks for the restart that would take the site down.
+    const missing = await shown()
+    expect(missing.said).toContainEqual({ resultType: 'Warning', message: NOT_INSTALLED_YET })
+    expect(missing.said.some(({ message }) => message.includes(ASKS))).toBe(false)
+    expect(missing.bundles).toBe(false)
     watching()
     await undoAndPublish(done.changeId)
+    const there = await shown()
+    expect(there.said.some(({ message }) => message.includes(ASKS))).toBe(true)
+    expect(there.said.some(({ message }) => message === NOT_INSTALLED_YET)).toBe(false)
+    expect(there.bundles).toBe(true)
     expect(site.text('package.json')).toBe(before.json)
     expect(installed(before)).toBe(true)
     expect(await unfinished()).toEqual([])
