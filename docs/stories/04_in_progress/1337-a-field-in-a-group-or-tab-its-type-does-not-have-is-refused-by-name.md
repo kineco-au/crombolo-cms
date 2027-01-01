@@ -17,7 +17,7 @@ It matters from 0.118.0, as a type goes live by publishing a workspace, and its 
 
 ## Plan
 
-One check of what was sent, in the Management API's `content-type.ts`, for a new type and a changed one of each kind: page, block and Library, form, media and member types, in a workspace and in Main.
+One check of what was sent, in the Management API's `content-type.ts`, for a new type and a changed one of each kind: page, block and Library, form, media and member types. Member types are changed in Main, and the others in a workspace.
 
 Taken as before:
 
@@ -26,7 +26,7 @@ Taken as before:
 
 ## Acceptance criteria
 
-- [x] A field sent with a group or tab that neither the request nor the type has is refused with 400, naming the field and the id, and nothing is changed: `tests/type-field-in-no-group.test.ts`, for page, block and Library, and media types, each made in a workspace, of Main's and changed in a workspace, and in Main; and for member types, which no workspace holds.
+- [x] A field sent with a group or tab that neither the request nor the type has is refused with 400, naming the field and the id, and nothing is changed: `tests/type-field-in-no-group.test.ts`, for page, block and Library, and media types, each made in a workspace, of Main's and changed in a workspace, and asked of Main, which since `1119` goes through a workspace; and for member types, which are changed in Main itself.
 - [x] So is a new type with such a field, and it isn't made: the same file.
 - [x] An id the type had is refused once its group is gone, of a tab as of a group: the same file.
 - [x] Nothing a person does on a type's screen is refused: `tests/browser/type-groups.browser.ts`, on a page type and a media type.
