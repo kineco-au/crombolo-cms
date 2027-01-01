@@ -30,15 +30,28 @@ They ask the site through the remote protocol's routes in their own process (`wo
 
 **On Postgres** the same eleven commands gave the same message. The database is there and empty, so "never started" can't be told by a missing file. It is told by a database with no migration run.
 
-## To settle before it is built
+**Since** 0.70.0 by the code, when such commands came (story 386).
 
-- **What the commands under "Wrong" do:** say that the site hasn't been started, or make the database as the others do. The first is what this story asks.
-- **The sentence**, for the maintainer: "This site hasn't been started yet, so it has nothing to show. Start it with `crombolo start`."
+## Built
+
+A command that opens the site in its own process asks first whether the site was ever started (`workSite`, `packages/cli/src/support/work-site.ts`), and says:
+
+> This site hasn't been started yet.
+>
+> Start it with `crombolo start`.
+
+It ends with 5, as `audit list` does there, and leaves no file behind. The sentence is provisional until the maintainer approves it. "So it has nothing to show", as first proposed, was left out: it is said of `workspace open` too.
+
+Never started is a database that isn't there, or one where no migration has run (`neverStarted`, `packages/server/src/database.ts`), which holds on both databases. A site that waits for an upgrade is told apart, and says what it said.
+
+`components intercept` asks the same, so it tries an action on an empty site in memory on Postgres too.
+
+The failing tests: `tests/never-started-cli.test.ts`. The eleven failed as listed. A second part runs every command there is on such a site, each in a folder of its own, and 68 spoke of migrations: every one that asks the site through the same routes, such as `workspace rename`, `webhooks new` and `translation export`. All go through the one place, so none needed more. A new command is held to it.
 
 ## Acceptance criteria
 
-- [ ] Each command under "Wrong" says that the site hasn't been started and how to start it, with one exit code, on SQLite and on Postgres.
-- [ ] It leaves no database file behind.
-- [ ] A site that was started and waits for an upgrade still says that, as now.
-- [ ] `components intercept` tries an action on a site never started on Postgres as on SQLite.
-- [ ] A test holds every command that opens the site in its own process to this.
+- [x] Each command under "Wrong" says that the site hasn't been started and how to start it, with one exit code, on SQLite and on Postgres.
+- [x] It leaves no database file behind.
+- [x] A site that was started and waits for an upgrade still says that, as now.
+- [x] `components intercept` tries an action on a site never started on Postgres as on SQLite.
+- [x] A test holds every command that opens the site in its own process to this.

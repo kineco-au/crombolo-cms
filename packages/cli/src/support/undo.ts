@@ -28,6 +28,7 @@ import {
   type PageVersion,
   pageVersion,
   placeGone,
+  refuseWhereLocked,
   siteDocumentOperations,
   siteElementOperations,
   siteMediaOperations,
@@ -68,6 +69,8 @@ export interface Restored {
 export interface UndoSite {
   /** Story 691: the workspace it works in, named by `--workspace`; undefined for Main. */
   workspace?: { name: string }
+  /** Refused on this folder's site where its content is locked; a hosted one refuses by itself. */
+  mayChange(): void
   history(page: string, show?: HistoryShow): Promise<History>
   version(id: string, diff: boolean): Promise<PageVersion>
   compare(
@@ -169,11 +172,12 @@ export async function withUndo<T>(
   try {
     const workspace = inWorkspace
       ? inWorkspace.dryRun
-        ? (await workspaceUnopened(db, inWorkspace.named)).workspace
+        ? (await workspaceUnopened(db, config, inWorkspace.named)).workspace
         : await workspaceForPages(db, config, inWorkspace.named, { reading: inWorkspace.reading })
       : undefined
     const scoped = workspace ? { workspace } : {}
     return await work({
+      mayChange: () => refuseWhereLocked(config),
       workspace: workspace ? { name: workspace.name } : undefined,
       async history(ref, show = 'all') {
         // Story 592: a Library item, named library:/…, has a history as a page has.
@@ -340,6 +344,7 @@ async function hostedUndo(
     return ref.trim().toLowerCase()
   }
   return {
+    mayChange() {},
     workspace: inWorkspace && !isMain ? { name: inWorkspace.named } : undefined,
     history: async (ref, show = 'all') =>
       historyNow(

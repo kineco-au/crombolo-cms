@@ -395,6 +395,12 @@ told. An earlier site ignores the header.
 A push, which answers with a job, sends the header too: without it the job ends `refused`, its `problem` the same `409`. As
 others read the site's jobs, a job names no workspace.
 
+### On a site whose content is locked
+
+A request that would change content is refused and writes nothing: 409, with the `title` "This site takes its content by
+change", a `detail` that says where it is edited, and that address as `editedAt` where the site knows it. From 0.118.0
+(story 1277) its `code` is `content-locked`, for opening or publishing a workspace too.
+
 ## Jobs
 
 Pulls and pushes are **jobs**. Starting one answers `202` with the job.
@@ -841,7 +847,7 @@ the workspace header.
 - `GET …/synonyms/check` → `{ provider, same, missing, extra }`: the groups the search service does not
   hold as they are, and how many it has besides.
 - **Errors:** 400 `bad-query` or `no-synonyms`; 409 `word-taken`, saying which group has the word, or
-  that the site's content is locked; 503 `search-unavailable` from `check`.
+  `content-locked`; 503 `search-unavailable` from `check`.
 
 ## Webhooks (`webhooks`, optional)
 

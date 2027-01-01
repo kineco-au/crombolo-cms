@@ -7,6 +7,7 @@ import type { Db, Workspace } from '@crombolo/data'
 import {
   type CromboloConfig,
   openNamed,
+  refuseWhereLocked,
   type WorkspaceAsker,
   workspaceAsked,
 } from '@crombolo/server'
@@ -59,11 +60,13 @@ export async function workspaceHere(
 /** The open workspace a name or key names, opening none: undefined for `main` and for one still to open. */
 export async function workspaceUnopened(
   db: Db,
+  config: CromboloConfig,
   named: string,
 ): Promise<{ workspace: Workspace | undefined }> {
   let toOpen = false
   const asker: WorkspaceAsker = {
     person: signedInPerson(),
+    mayWrite: () => refuseWhereLocked(config),
     ...(opensNew()
       ? {
           async open(name: string) {
@@ -84,6 +87,7 @@ export async function workspaceUnopened(
 /** Whoever is at this command line, as naming a workspace asks for them (story 669). */
 export const askerHere = (db: Db, config: CromboloConfig): WorkspaceAsker => ({
   person: signedInPerson(),
+  mayWrite: () => refuseWhereLocked(config),
   ...(opensNew() ? { open: (name: string) => openedHere(db, config, name) } : {}),
 })
 

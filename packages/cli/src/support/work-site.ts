@@ -11,6 +11,7 @@ import {
   CHANGE_JOBS,
   changeJobKind,
   createServer,
+  neverStarted,
   principalOf,
   REMOTE_API_PATH,
   type ServerHandle,
@@ -23,7 +24,7 @@ import {
   type ProfileFlagValues,
 } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
-import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
+import { acceptHeaders, LOCKED_CODE, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
 import { throughJob } from './change-jobs.ts'
 import { databaseNamed, refuseOneDatabase } from './database-named.ts'
@@ -88,7 +89,7 @@ export const whereOf = (site: string, environment: string) => (workspace?: strin
 export async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem = await problemOf(response)
-    if (problem.problem.code === SCHEDULED_CHANGE) throw problem
+    if ([SCHEDULED_CHANGE, LOCKED_CODE].includes(problem.problem.code)) throw problem
     const unavailable = notStagedNow(problem)
     if (unavailable) throw unavailable
     throw new CliError(
@@ -279,6 +280,10 @@ export async function workSite(
   if (options.needsPerson && !signedInPerson())
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
+  if (await neverStarted(config))
+    throw new CliError('not_found', "This site hasn't been started yet.", {
+      hint: 'Start it with `crombolo start`.',
+    })
   const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },

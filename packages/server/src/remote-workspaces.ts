@@ -10,6 +10,7 @@ import type { PublishRequests } from './publish-requests.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
 import type { WorkspaceRequests } from './workspace-requests.ts'
+import { LOCKED_CODE, lockedRefusal } from './workspaces.ts'
 
 interface Problem {
   code: string
@@ -66,11 +67,14 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
     if (answered.ok || answered.status === 204) return answered
     const body = (await answered.json().catch(() => ({}))) as {
       message?: string
+      code?: string
+      editedAt?: string
       blockers?: string[]
       refusals?: string[]
       conflicts?: unknown[]
       times?: unknown[]
     }
+    if (body.code === LOCKED_CODE) return lockedRefusal(body.editedAt)
     const items = body.blockers ?? body.refusals
     return options.problem(answered.status, {
       code: CODES[answered.status] ?? 'refused',

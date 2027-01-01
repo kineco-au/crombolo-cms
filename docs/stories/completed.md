@@ -652,6 +652,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | done | — |
 | `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
 | `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
+| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | done | — |
+| `1278` | A command on a site that was never started says so (0.118.0) | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 
@@ -1021,6 +1023,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
 | `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
 | `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
+| `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
 
 ### Epic T — Types and templates
 

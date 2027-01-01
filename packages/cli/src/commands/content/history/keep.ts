@@ -57,6 +57,7 @@ export default class ContentHistoryKeep extends BaseCommand {
       flags,
       'content-history',
       async (site) => {
+        site.mayChange()
         const history = await site.history(args.page)
         const entry = pickVersion(history, args.version)
         const keep = !flags.off
