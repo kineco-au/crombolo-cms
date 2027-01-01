@@ -12,7 +12,7 @@ import { expectImport } from '../packages/server/src/site-files.ts'
 import { beforeUndo, leftOut, type Unfinished } from '../packages/server/src/undo-unfinished.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { giveAdminsInstallCode, V1 } from './support/harness.ts'
 import {
   ALL_IN,
   brought,
@@ -253,6 +253,7 @@ describe(`an import undone before its files are in (${dialectUnderTest}, story 1
     const s = await ready()
     await s.killed('import:step', 4)
     expect(s.own()).toBe(false)
+    await giveAdminsInstallCode(s.h)
     await importPublished(s.h, {
       ...{ bundle: s.bundle, installTemplates: true, installCode: true, replaceFiles: true },
       ...{ resolveAll: 'take-bundle', backupTaken: true },

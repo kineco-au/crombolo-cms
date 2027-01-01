@@ -72,8 +72,8 @@ export async function brought(db: Db, config: CromboloConfig, bundle: string): P
     config,
     {
       ...{ bundle, installTemplates: true, installCode: true, replaceFiles: true },
-      // Main takes no other straight into it (story 1119).
-      ...{ resolveAll: 'take-bundle', backupTaken: true, firstContent: true },
+      // Main takes no other straight into it, and keeps no draft of it (stories 1119 and 1121).
+      ...{ resolveAll: 'take-bundle', backupTaken: true, firstContent: true, publish: true },
     },
     { vouchedBy: 'site' },
   )
