@@ -69,6 +69,8 @@ Number 6 of the table above is `1326`.
 - **What was moved from the site into something the change made** goes back where it was, with all in it, though what it was moved into stays in the bin (`stayingIn`).
 - **The question of a deletion** is in `packages/content/src/deleted-after-a-move.ts`. Each reader is told the place by what they may open. Somebody who may no longer change the item where it is now is refused, 403, as for any other item, and is told no place.
 - **A folder's old name** is what was kept as its deletion was asked for (`nameThen`, `workspace_pending.name`), so there is no migration.
+- **Deleted from the bin.** Media deleted there by hand has a change of its own. A page or a Library item has one only as the days of the bin pass, where no change had binned it. That is how the tests delete those.
+- **Not in it:** a Library folder that went from the bin as its days passed, in no change before. Its undo puts it back in the bin, but undoing that undo is refused: “Something it changed was changed again since”, naming the folder. Nothing is lost (tried on SQLite).
 - An approver's list, and a publish at a set time, say “moved elsewhere” to everybody: neither is worked out for one reader.
 
 ## Acceptance criteria
