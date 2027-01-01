@@ -85,6 +85,7 @@ import {
   NodeRepository,
   type NodeRow,
   nameIn,
+  namesWorkspace,
   nameTakenWords,
   ORDER_PREFIX,
   orderedUnder,
@@ -121,6 +122,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
   WriteRejectedError,
+  workHappened,
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
@@ -203,6 +205,7 @@ import {
   itemsCarried,
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
+import { fillingWorkspaces, openToFill } from './filling-workspaces.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { mayHoldCode, saidOfCode } from './held-code.ts'
 import {
@@ -468,6 +471,10 @@ export function siteFileKey(path: string): string | undefined {
 
 /** Where a whole site's bundle carries its dictionary. */
 export const SITE_DICTIONARY = 'dictionary.udt'
+
+/** Story 1309: why a site with templates or code in it isn't staged for somebody. */
+export const CODE_IN_SITE_REFUSED =
+  'It contains templates or site code. You need the permission "Install code on this site" to bring it in. Ask an administrator.'
 
 /** A bundle's dictionary as a workspace keeps it, an item a line; undefined when it is not one. Pure. */
 export function siteDictionaryLines(udt: string): string | undefined {
@@ -2621,6 +2628,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    */
   async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
     const [bundles, , into, , , , linking] = asked
+    if (into) namesWorkspace(into.id)
     if (into && !options.within && linking !== 'again')
       return wholly((transfer) => transfer.stage(...asked))
     await assertWritable()
@@ -2666,6 +2674,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
             if (done.refused) throw new StagedNothing(done)
             await reached('staging:files-held')
+            const filled = (done as { workspace?: Workspace }).workspace
+            if (filled) await workHappened(tx, { workspace: filled.key })
             return done
           }),
         ),
@@ -2865,7 +2875,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
           })),
         }
-      workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
+      workspace = await openToFill(db, (on) => on.open({ name, ownerKey: principal.id, quiet }), {
+        quiet,
+      })
       await options
         .schema()
         ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
@@ -3078,6 +3090,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
+        await reached('staging:part-written')
         const page = ordered[at]
         if (!page) break
         const step: { at: StagingStep } = { at: 'read' }
@@ -6036,12 +6049,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
     })
     if (!mayStage(change))
-      return refused(
-        403,
-        'forbidden',
-        'You may not stage this site here',
-        'It carries templates or the site\'s own code, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
-      )
+      return refused(403, 'forbidden', 'You may not stage this site here', CODE_IN_SITE_REFUSED)
     const media = new Map<string, () => Promise<Uint8Array>>()
     for (const url of change.media) {
       const stripped = url.replace(/^\/media\//, '')
@@ -6559,9 +6567,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     assertWritable,
     heldElsewhere,
     wholly,
-    stage,
-    stageSite,
-    apply,
+    // Each opens a workspace and fills it in several transactions, unless it is in the caller's.
+    stage: (...asked: Parameters<typeof stage>) =>
+      fillingWorkspaces(db, asked[1].id, () => stage(...asked)),
+    stageSite: (...asked: Parameters<typeof stageSite>) =>
+      fillingWorkspaces(db, asked[1].id, () => stageSite(...asked)),
+    apply: (...asked: Parameters<typeof apply>) =>
+      fillingWorkspaces(db, asked[1].id, () => apply(...asked), { leaves: true }),
     mergeStaged,
     sendBack,
     lastChanges,

@@ -49,6 +49,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddUnfinishedWork',
     'AddServerPlace',
     'AddPublicBlobs',
+    'AddChangeJobs',
     'AddKeptPlaces',
   ])
   await s.h.server.poll()

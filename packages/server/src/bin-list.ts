@@ -57,6 +57,8 @@ export interface BinRow {
   goesAt: string | null
   /** A change that is open brings it back. */
   restoring?: true
+  /** An open workspace has edited it, or something below it, so it doesn't go by itself (story 1329). */
+  edited?: true
   /** The deleted types it waits for, by name. */
   typeGone?: string[]
 }
@@ -188,7 +190,11 @@ async function rowsOf(
       ...item,
       place: { names: from.gone ? [] : await namesOf(from.key), gone: from.gone },
       below: await countBelow(db, node, asked.workspace),
-      ...((await workspaces.movingOutOfBin(node.id)).length > 0 ? { restoring: true } : {}),
+      ...((await workspaces.movingOutOfBin(node.id)).length > 0
+        ? { restoring: true }
+        : (await workspaces.worksOn(node))
+          ? { edited: true }
+          : {}),
       ...(lacks?.types.length ? { typeGone: lacks.types } : {}),
     })
   }

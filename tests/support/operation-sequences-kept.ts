@@ -1692,5 +1692,60 @@ export const KEPT: readonly Kept[] = [
     carried: true,
     steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
   },
+  {
+    name: 'moved into what it is in already',
+    trees: ['pages'],
+    ahead: true,
+    once: true,
+    steps: ['Main: bin Target', 'Main: restoreTo Target', 'Main: copy Target', 'Main: move Target'],
+  },
+  {
+    name: 'moved twice into one page, with a copy between',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: copy Target',
+      'one workspace: move Target',
+    ],
+  },
+  {
+    name: 'restored under another name, and that undone (1312)',
+    trees: ['pages'],
+    steps: [
+      'Main: copy Members',
+      'Main: bin Members',
+      'Main: restoreTo Members',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'put in order and binned, and another undone (1313)',
+    trees: ['pages'],
+    once: true,
+    steps: ['one workspace: sort Before', 'one workspace: bin Before', 'one workspace: undo Item'],
+  },
+  {
+    name: 'carried: published, moved, and that undone (1119)',
+    trees: ['library'],
+    carried: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: published, moved, and that undone, taken while open (1119)',
+    trees: ['library'],
+    carried: true,
+    ahead: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

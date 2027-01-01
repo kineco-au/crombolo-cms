@@ -860,10 +860,10 @@ export const workspacesApi = {
    * Published now, or story 788, given a time to go live at, an ISO one, or another; `answers`
    * and `ahead` as `aheadWith` has them. And the time taken off.
    */
-  publish: (key, { at, until, accept = [], answers, ahead } = {}) =>
+  publish: (key, { at, until, accept = [], answers, ahead } = {}, headers = {}) =>
     call(`/${key}/publish`, {
       method: 'POST',
-      ...aheadWith({ at, until, accept, answers }, ahead),
+      ...aheadWith({ at, until, accept, answers }, ahead, headers),
     }),
   unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
   view: (key) => call(`/${key}`),
@@ -937,7 +937,8 @@ export const workspacesApi = {
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
   /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
-  send: (key, body, ahead) => call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead) }),
+  send: (key, body, ahead, headers = {}) =>
+    call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead, headers) }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
   /** Story 1138: the groups that may publish it, `{ groups: [{ key, name, chosen }] }`. */
   publishGroups: (key) => call(`/${key}/request-publish`),
@@ -948,8 +949,8 @@ export const workspacesApi = {
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),
   /** Story 672: an administrator merges it without approval, saying why. */
-  publishWithoutApproval: (key, reason, accept = []) =>
-    call(`/${key}/without-approval`, { method: 'POST', body: { reason, accept } }),
+  publishWithoutApproval: (key, reason, accept = [], headers = {}) =>
+    call(`/${key}/without-approval`, { method: 'POST', headers, body: { reason, accept } }),
   /** Story 842: the same, only asked. */
   askWithoutApproval: (key) =>
     call(`/${key}/without-approval`, { method: 'POST', body: { reason: '-', rehearse: true } }),

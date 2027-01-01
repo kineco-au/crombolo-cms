@@ -49,6 +49,7 @@ export * from './repositories/bin-expiry.ts'
 export * from './repositories/binned-types.ts'
 export * from './repositories/bundle-grants.ts'
 export * from './repositories/bundles.ts'
+export * from './repositories/change-jobs.ts'
 export * from './repositories/change-sources.ts'
 export * from './repositories/changes.ts'
 export * from './repositories/commerce-customer-sign-ins.ts'
@@ -194,3 +195,12 @@ export * from './url-options.ts'
 export * from './workflow-store.ts'
 export { heldIn, notHeld, pageTogether } from './workspace-held.ts'
 export * from './workspace-keys.ts'
+export {
+  evenPublished,
+  namesWorkspace,
+  namingWorkspaces,
+  OF_WORKSPACES,
+  PUBLISHED_ALREADY,
+  WorkspacePublishedError,
+  writesToWorkspaces,
+} from './workspace-open.ts'

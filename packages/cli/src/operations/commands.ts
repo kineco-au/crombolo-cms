@@ -23,6 +23,7 @@ import {
   binExpiresFrom,
   blockMinimumMessage,
   blockMinimums,
+  changedInBinSince,
   connect,
   cromboloPlan,
   type Db,
@@ -810,10 +811,18 @@ export async function upgradeCheck(
 }
 
 /** Story 1152: what the recycle bin holds, which goes by itself once this release has started. */
-async function binGoing(db: Db, days: number): Promise<{ items: number; from: string } | null> {
+async function binGoing(
+  db: Db,
+  days: number,
+): Promise<{ items: number; changed: number; from: string } | null> {
   if (days === 0 || (await binExpiresFrom(db))) return null
-  const items = (await topsInBin(db)).length
-  return items > 0 ? { items, from: goesFromBin(undefined, new Date(), days).toISOString() } : null
+  const tops = await topsInBin(db)
+  if (tops.length === 0) return null
+  return {
+    items: tops.length,
+    changed: await changedInBinSince(db, tops),
+    from: goesFromBin(undefined, new Date(), days).toISOString(),
+  }
 }
 
 /** Story 854: each group the pending upgrade takes something from; none once it has run. */

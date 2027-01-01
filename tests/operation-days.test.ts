@@ -19,11 +19,12 @@ const AMONG: Readonly<Record<string, readonly string[]>> = {
     PASS,
     'Main: undo step 3',
   ],
-  'changed in a workspace, and gone when it is published': [
+  'changed in a workspace, and gone once that is published': [
     'one workspace: change Below',
     'Main: bin Below',
     PASS,
     'one workspace: go live',
+    PASS,
   ],
   'moved into in a workspace': ['one workspace: move Spare', 'Main: bin Target', PASS],
   'one thing in it by itself, and what it was in after': [
@@ -45,7 +46,7 @@ const AMONG: Readonly<Record<string, readonly string[]>> = {
 }
 /** Folders of the Library, as all of these are, are changed in Main only. */
 const NOT_FOR: Readonly<Record<string, readonly SequenceTree[]>> = {
-  'changed in a workspace, and gone when it is published': ['library'],
+  'changed in a workspace, and gone once that is published': ['library'],
   'moved into in a workspace': ['library'],
 }
 

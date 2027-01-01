@@ -196,16 +196,26 @@ test('a test about undoing publishes the undo itself', () => {
 test('nothing a site sets lets Main be written: only the server a test makes', () => {
   const named: string[] = []
   for (const file of new Bun.Glob('packages/*/{src,plugin}/**/*.{ts,js}').scanSync(ROOT))
-    if (readFileSync(join(ROOT, file), 'utf8').includes('mainWritten')) named.push(file)
+    if (/mainWritten|main-written/.test(readFileSync(join(ROOT, file), 'utf8'))) named.push(file)
   expect(named.sort()).toEqual([
     'packages/server/src/core.ts',
+    'packages/server/src/main-written.ts',
     'packages/server/src/node-operations.ts',
     'packages/server/src/server.ts',
   ])
 })
 
-test('nor does a config that names it', async () => {
-  const h = await site({ asksMain: true, config: { mainWritten: () => true } as never })
+test('nor does a package give it to whoever imports one', async () => {
+  for (const from of ['@crombolo/server', '@crombolo/crombolo', '@crombolo/crombolo/host'])
+    expect(Object.keys(await import(from))).not.toContain('writeMainDirectly')
+  const { exports } = await Bun.file(join(ROOT, 'packages/server/package.json')).json()
+  expect(JSON.stringify(exports)).not.toContain('main-written')
+  expect(JSON.stringify(exports)).not.toContain('*')
+})
+
+test('nor does a config that names it, or what a host starts its server with', async () => {
+  const named = { mainWritten: () => true } as never
+  const h = await site({ asksMain: true, config: named, server: named })
   const refused = await h.put(`${BACKOFFICE}/crombolo/api/seo/settings`, { siteName: 'Harbour' })
   expect(refused.status).toBe(409)
   expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)

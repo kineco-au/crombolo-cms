@@ -22,7 +22,7 @@ export default class ChangesSend extends BaseCommand {
     effects: 'non_idempotent',
     cardinality: 'single',
     outputFields: [changeField, ...sendFields],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'unavailable'],
+    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'timeout', 'unavailable'],
   } as const
 
   async run() {

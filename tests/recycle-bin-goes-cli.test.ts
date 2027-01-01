@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { binExpiresFrom, binExpiryBegins, binExpiryEnds } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+import { changedInTheBin } from './support/out-of-the-bin.ts'
 
 setDefaultTimeout(300_000)
 
@@ -42,8 +43,14 @@ for (const [where, place] of [
         expect((await json('recycle-bin', 'list')).items[0].goesAt).toBeNull()
         expect(await ok('recycle-bin', 'list')).not.toContain('goes')
         const { recycleBin } = await json('upgrade', 'check')
-        expect(recycleBin).toEqual({ items: 1, from: expect.any(String) })
+        expect(recycleBin).toEqual({ items: 1, changed: 0, from: expect.any(String) })
         expect(await ok('upgrade', 'check')).toContain('1 item is in the recycle bin')
+        expect(await ok('upgrade', 'check')).not.toContain('changed in the recycle bin')
+        await at.inDb((db) => changedInTheBin(db, 'document', key, 'Newer'))
+        expect((await json('upgrade', 'check')).recycleBin).toMatchObject({ items: 1, changed: 1 })
+        expect(await ok('upgrade', 'check')).toContain(
+          '1 item was changed in the recycle bin: it is restored with the newest text',
+        )
         expect(await at.inDb(binExpiresFrom)).toBeUndefined()
       }
 

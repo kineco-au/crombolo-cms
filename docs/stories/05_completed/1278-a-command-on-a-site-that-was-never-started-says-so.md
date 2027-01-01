@@ -36,11 +36,11 @@ They ask the site through the remote protocol's routes in their own process (`wo
 
 A command that opens the site in its own process asks first whether the site was ever started (`workSite`, `packages/cli/src/support/work-site.ts`), and says:
 
-> This site hasn't been started yet.
+> This site has no database yet.
 >
-> Start it with `crombolo start`.
+> Run `crombolo start` once to create it.
 
-It ends with 5, as `audit list` does there, and leaves no file behind. The sentence is provisional until the maintainer approves it. "So it has nothing to show", as first proposed, was left out: it is said of `workspace open` too.
+It ends with 5, as `audit list` does there, and leaves no file behind. The maintainer chose the words on 2027-01-01, as such a command works on a site that is stopped too, and only needs the database. In 0.119.0 a command of its own makes the database (`1348`). "So it has nothing to show", as first proposed, was left out: it is said of `workspace open` too.
 
 Never started is a database that isn't there, or one where no migration has run (`neverStarted`, `packages/server/src/database.ts`), which holds on both databases. A site that waits for an upgrade is told apart, and says what it said.
 
