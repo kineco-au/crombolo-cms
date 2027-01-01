@@ -791,7 +791,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
   }, 120_000)
 })
 
-const CLOSED = 'A page you may not open'
+const CLOSED = 'A page you can’t open'
 
 /** Team with Secret below it, and somebody who has all but *Read* at Secret. */
 async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {

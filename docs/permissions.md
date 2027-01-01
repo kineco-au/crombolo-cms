@@ -582,18 +582,18 @@ What someone may not open is not named to them where it is in use (stories 894 a
 
 - **What uses a type being deleted:** *Something you may not open uses it*, with no count (story 972).
 - **Used by,** for a page, media item or Library item, in Main and in a workspace: `total` counts all that uses it, and each one
-  they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
+  they may not open stands in the list as *An item you can’t open*, after those they may. The same list is shown before
   something is deleted, and before a recycle bin is emptied.
-- **The pages below one being deleted that are in use:** the same, as *A page you may not open*.
-- **Unpublishing a page with those below it in a workspace** (story `1272`): each one they may not open is done like the rest, and stands in the answer as *A page you may not open*.
-- **The relations of a type** (`relation/type/{id}`): each end they may not open is *An item you may not open*, and those with one come last.
+- **The pages below one being deleted that are in use:** the same, as *A page you can’t open*.
+- **Unpublishing a page with those below it in a workspace** (story `1272`): each one they may not open is done like the rest, and stands in the answer as *A page you can’t open*.
+- **The relations of a type** (`relation/type/{id}`): each end they may not open is *An item you can’t open*, and those with one come last.
 - **A group's permissions on a page** (`crombolo users groups access`): the pages below that they may open, and how many more there are.
-- **Where a form entry was sent from:** *A page you may not open*, in the entry and in the *Page* filter, which can still be chosen. A page
+- **Where a form entry was sent from:** *A page you can’t open*, in the entry and in the *Page* filter, which can still be chosen. A page
   is named to whoever reads the entries within their start folders, whether or not they have *Pages*.
 - **What keeps a workspace from being discarded, a type's changes from being undone, or a type from being moved:** *Article is used by News and
   2 you may not open*. A page made in a workspace is named only to those who may use that workspace.
 - **What a publish deletes or finds in the recycle bin** (story 913): what goes with a deletion is counted, and only the pages they may open
-  are listed. Someone looking at a workspace they are not in reads *An item you may not open* for a deleted item itself.
+  are listed. Someone looking at a workspace they are not in reads *An item you can’t open* for a deleted item itself.
 
 The items sent for them carry an id of nothing (`packages/api-management/src/withheld.ts`), which `item/document` answers with the
 same words. The commands say how many there are instead (`operations.md`, "What you may read").
@@ -601,7 +601,7 @@ Each is decided by `openableNodes` (`packages/server/src/openable.ts`).
 
 Pickers and trees name what is in the start folders whatever a page's own permissions, as Umbraco's do.
 
-**What was picked outside the start folders** (story 1274) is *A page you may not open*, or *An item you may not open* for media and the
+**What was picked outside the start folders** (story 1274) is *A page you can’t open*, or *An item you can’t open* for media and the
 Library, with a lock: in a picker, in the question when it is removed, in a block's label, and as a start folder or a page's permission on
 the user and group screens. It can still be removed, and is kept as it was. What it is under, its address and its picture are not given
 either. Something deleted for good is said the same way to somebody with start folders, and as *Not found* to everybody else, and something

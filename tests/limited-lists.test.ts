@@ -19,8 +19,8 @@ import { type HostedContent, hostedContent } from './support/hosted-content.ts'
 
 setDefaultTimeout(300_000)
 
-const ITEM = 'An item you may not open'
-const PAGE = 'A page you may not open'
+const ITEM = 'An item you can’t open'
+const PAGE = 'A page you can’t open'
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const FORM = '9c4a7d1e-0905-4b2a-9f31-6d8e2c5a7b40'
 const ARTICLE = 'components/content-types/article.type.ts'

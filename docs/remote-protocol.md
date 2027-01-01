@@ -2146,7 +2146,7 @@ site of 0.117 goes on taking those.
 - **Who may see a page the change also takes away** (story 1077, from 0.117.0): `rules: [{ page, before, after }]` in `change.json`,
   beside its pages. A page the change makes or restores has its rule as `after.access`. An earlier release sends neither, and ignores `rules`.
   Any other page it leaves has `rule`, null for everyone, for a site that has to make it. A page or blueprint that isn't here and has neither is a conflict, and isn't made. `rules` is taken only for a page that is deleted here too.
-  The stage and `check` answers list them: `rules: [{ key, name, open }]`, `open` where the page is for everyone since. A name the caller may not see is *A page you may not open*.
+  The stage and `check` answers list them: `rules: [{ key, name, open }]`, `open` where the page is for everyone since. A name the caller may not see is *A page you can’t open*.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (stories 607, 1237): a request sends nothing until it is done, which for a large change
   takes minutes. The site waits up to an hour with it, once it knows who asks; what is between may not. A caller
