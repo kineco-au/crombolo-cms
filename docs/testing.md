@@ -1467,6 +1467,18 @@ Every pair of operations on pages, media, the Library and types is tried in four
 **What is published at once** is done as a person would do it (`publishedAtOnce`, `publishedForPage`, `inItsOwnWorkspace`). Most is a request in a workspace that is then published. Taking a page down, bringing it back, restoring, undoing and importing make and publish a change by their own requests.
 Two things are still done in Main itself, as no workspace takes them: what is deleted from the recycle bin for good, and the Library's folders. Nothing is left as a draft in Main, so nothing tries one; a site an earlier release left with drafts is tried in `tests/change-same-live.test.ts`.
 
+How many are tried, before story `1124` and since. Before it, *published* was Main itself.
+
+| | Before | Since |
+|---|---|---|
+| Library: one workspace, published twice, across | 82, 407, 89 + 89 | 82, 412, 89 + 89 |
+| Media | 246, 354, 114 + 105 | 246, 434, 128 + 118 |
+| Pages | 330, 492, 143 + 130 | 330, 492, 143 + 130 |
+| Types | 235, 227, 221 + 221 | 235, 227, 221 + 221 |
+| Sequences kept | 370 | 354 |
+
+Media has more, as moving one or putting it in order is now a change that can be undone. The 16 sequences fewer each began with a draft in Main.
+
 **A pair that waits for a story** is in `tests/support/operation-pairs-waiting.ts`, under the story's number with the fault it must show. One that no longer
 shows it fails, so the fix takes it off:
 
