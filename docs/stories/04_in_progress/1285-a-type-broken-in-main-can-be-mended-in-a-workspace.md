@@ -79,3 +79,9 @@ On `1119`'s code, SQLite:
 - **The command line** reads the site's files as a start does, so a command in the site's folder is refused while a file is broken, naming it. With a type that has no file, its commands work.
 
 **The pairs of `938`:** none is added, for the reason `1283` gives.
+
+**The words,** approved by the maintainer on 2027-01-01:
+
+- *<file> is broken, so the site keeps the type as it was: <problem>* (`leftOutWords`)
+- *<file> couldn’t be read, so it was written again from what you saved. Any comments in it are gone.* (`writtenAfresh`)
+- `upgrade check` (`typeWithNoFileLine`): *"<name>" has no file. Run again with `--fix` to write <file>*; *"<name>" had no file: wrote <file>*; *"<name>" has no file, and `--fix` can't write it because the site's files have changed. Save the type and publish it, or delete it.*

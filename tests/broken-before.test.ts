@@ -1,8 +1,11 @@
 /** Story 1283: which problems of a site's components are a publish's own, and which were there before it. */
 import { describe, expect, test } from 'bun:test'
+import type { Principal } from '@crombolo/api-management/domain'
 import {
   brokenBefore,
   brokenBeforeWords,
+  fixesCodeIn,
+  heldBackTold,
   heldBackWords,
 } from '../packages/server/src/broken-before.ts'
 
@@ -104,11 +107,27 @@ describe('what a publish breaks, beside what was broken (story 1283)', () => {
     test(`${name} is ${held ? 'held back' : 'taken'}`, () => {
       const said = heldBackWords(on(file, 'It is odd.'), [...code], middleware)
       expect(said).toEqual(
-        held
-          ? [
-              `${file} is broken, and the live site takes no changes to its code until it is put right: It is odd. You can put it right in this workspace, then publish.`,
-            ]
-          : [],
+        held ? [`${file} is broken, so no code can be published until it's fixed: It is odd.`] : [],
       )
     })
+
+  test('who can fix the file in what they publish', () => {
+    const person = (...allowedSections: string[]) =>
+      ({ isAdmin: false, allowedSections, permissions: [] }) as unknown as Principal
+    const developer = person('Umb.Section.Settings')
+    expect(fixesCodeIn(developer, { changeOnly: false })).toBe(true)
+    expect(fixesCodeIn(developer, { changeOnly: true })).toBe(false)
+    expect(fixesCodeIn(developer, undefined)).toBe(false)
+    expect(fixesCodeIn(person(), { changeOnly: false })).toBe(false)
+    // One that goes live by itself has nobody to tell.
+    expect(fixesCodeIn(null, { changeOnly: false })).toBe(false)
+  })
+
+  test('only who can fix the file in the workspace is told to', () => {
+    expect(heldBackTold(['It is broken.'], true)).toEqual([
+      'It is broken. Fix it in this workspace, then publish.',
+    ])
+    expect(heldBackTold(['It is broken.'], false)).toEqual(['It is broken.'])
+    expect(heldBackTold(undefined, true)).toEqual([])
+  })
 })

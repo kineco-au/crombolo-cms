@@ -138,7 +138,7 @@ describe('a workspace’s routes from the command line (story 769)', () => {
         const stopped = run('workspace', 'publish', 'Autumn', how)
         expect(stopped.code).toBe(22)
         expect(stopped.out).toContain(refused)
-        expect(stopped.out).toContain('You can put it right in this workspace, then publish.')
+        expect(stopped.out).toContain('Fix it in this workspace, then publish.')
       }
       expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(false)
       // What runs the site's code stops at the file, as the site's own start does.

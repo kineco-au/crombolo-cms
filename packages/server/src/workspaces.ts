@@ -127,6 +127,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import type { ReadyToMerge } from './approved-ready.ts'
+import { fixesCodeIn, heldBackTold } from './broken-before.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
@@ -5545,7 +5546,7 @@ export function createWorkspacesApi(
           conflicts: planned.conflicts.filter((c) => theirs(c.path)),
           problems: [
             ...planned.problems,
-            ...(planned.heldBack ?? []),
+            ...heldBackTold(planned.heldBack, fixesCodeIn(principal, found)),
             ...(await refusalsTold(planned, principal, found.id)),
           ],
         })
@@ -6143,7 +6144,7 @@ export function createWorkspacesApi(
                     : files.conflicts,
                   problems: [
                     ...files.problems,
-                    ...(files.heldBack ?? []),
+                    ...heldBackTold(files.heldBack, fixesCodeIn(principal, found)),
                     ...(await refusalsTold(files, principal, found.id)),
                   ],
                   class: files.change,

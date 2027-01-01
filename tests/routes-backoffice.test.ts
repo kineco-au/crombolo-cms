@@ -444,7 +444,7 @@ describe('changing a route in the back office', () => {
       }
     }
 
-    const PUT_RIGHT = 'You can put it right in this workspace, then publish.'
+    const PUT_RIGHT = 'Fix it in this workspace, then publish.'
 
     test('a sound route is refused whole beside a broken one, and goes once it is mended there', async () => {
       const s = await site()

@@ -1,4 +1,5 @@
 /** Story 1283: what of a site's components was broken before a publish, and what the publish breaks. */
+import { mayChangeArea, type Principal } from '@crombolo/api-management/domain'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import type { ComponentProblem } from './components.ts'
 
@@ -62,6 +63,17 @@ export function heldBackWords(
     .filter(({ file }) => holding.some((dir) => `${file}/`.startsWith(`components/${dir}/`)))
     .map(
       ({ file, message }) =>
-        `${file} is broken, and the live site takes no changes to its code until it is put right: ${message} You can put it right in this workspace, then publish.`,
+        `${file} is broken, so no code can be published until it's fixed: ${message}`,
     )
 }
+
+/** The same, with how to go on for who can fix the file in the workspace they publish. */
+export const heldBackTold = (held: readonly string[] = [], fixes: boolean): string[] =>
+  held.map((said) => (fixes ? `${said} Fix it in this workspace, then publish.` : said))
+
+/** Whether who publishes this can fix a file of the site's code in it (story 1283). */
+export const fixesCodeIn = (
+  principal: Principal | null,
+  workspace: { changeOnly: boolean } | undefined,
+): boolean =>
+  principal !== null && workspace?.changeOnly === false && mayChangeArea(principal, 'code')

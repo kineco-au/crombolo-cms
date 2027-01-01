@@ -164,7 +164,7 @@ describe(`a type broken in Main (${dialectUnderTest}, story 1285)`, () => {
       const cards = await s.opened()
       const mended = await ok(cards.save(await s.keyOf(alias), { name: 'Mended' }), 200)
       // One that can't be read is written afresh, without its comments; another is changed in place.
-      const afresh = `${fileOf(alias)} couldn’t be read, so this workspace has it written again`
+      const afresh = `${fileOf(alias)} couldn’t be read, so it was written again from what you saved.`
       if (alias === 'hero') expect(told(mended)).toContain(afresh)
       else expect(told(mended)).not.toContain('Comments in the file')
       const { status, said } = await cards.publish()
