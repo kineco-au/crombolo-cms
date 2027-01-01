@@ -13,7 +13,7 @@ As someone with a conflict to answer, I want one word for it everywhere, so that
 
 ## What to build
 
-1. **Releases in the back office:** the *Settle* button and its dialog (`releases-model.js`, `release-parts.js`), and the server's sentences for them (“… can’t be settled here.” in `releases.ts`, “Settle each conflict with the workspace whose value is taken.” in `release-routes.ts`, and what the release's activity says was *Settled*).
+1. **Releases in the back office:** the *Settle* button and its dialog (`releases-model.js`, `release-parts.js`), and the server's sentences for them (“… can’t be settled here.” in `releases.ts`, “Settle each conflict with the workspace whose value is taken.” in `release-routes.ts`, and what the release's activity says was *Settled*). 0.118.0 already took (`1325`): the *Resolve* button of a release and the title and button of its dialog, *Resolve* in a workspace's go-live panel and in the list of workspaces, “Resolve its conflicts in the workspace first.”, and “Resolved: kept …”. Left here: the server's sentences for releases and what a release's activity says.
 2. **`crombolo release resolve`** in place of `release settle`, and **`--resolve`** in place of `--settle` on `workspace publish`, `changes publish` and `release publish` (`publish-command.ts`), and wherever the same flag is taken. The old command and flag go on working, and are not in the help. The JSON keeps the fields it has.
 3. **The rest of the command line's words:**
    - help: `release new`, `add` and `publish`, `workspace send`, `status` and `resolve`, `changes send-back`, and `--take` (`support/releases.ts`);

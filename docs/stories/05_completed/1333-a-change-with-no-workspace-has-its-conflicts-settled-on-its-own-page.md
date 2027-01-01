@@ -43,11 +43,11 @@ Somebody who may do neither gets the first sentence alone. Before, the page show
 
 ## Acceptance criteria
 
-- [ ] A conflict is settled with either side, what is published has that side, and undoing it puts Main back as it was before the publish. (`tests/change-conflicts.test.ts`)
-- [ ] The same for an undo, a change that unpublishes a page, and a file. An import's stay settled as they were.
-- [ ] Somebody who may do all the change does may settle. Somebody else is refused, and so is whoever made it where they may no longer change the page or the property.
-- [ ] Sent, scheduled or in a release it is refused, and nothing changes.
-- [ ] While it is sent or scheduled its page shows the conflict, with what to do first, and no buttons.
-- [ ] It is settled from its page. (`tests/browser/changes.browser.ts`)
-- [ ] It is settled from the command line. (`tests/workspace-cli.test.ts`)
-- [ ] Tested on SQLite and Postgres.
+- [x] A conflict is settled with either side, what is published has that side, and undoing it puts Main back as it was before the publish. (`tests/change-conflicts.test.ts`)
+- [x] The same for an undo, a change that unpublishes a page, and a file. An import's stay settled as they were.
+- [x] Somebody who may do all the change does may settle. Somebody else is refused, and so is whoever made it where they may no longer change the page or the property.
+- [x] Sent, scheduled or in a release it is refused, and nothing changes.
+- [x] While it is sent or scheduled its page shows the conflict, with what to do first, and no buttons.
+- [x] It is settled from its page. (`tests/browser/changes.browser.ts`)
+- [x] It is settled from the command line. (`tests/workspace-cli.test.ts`)
+- [x] Tested on SQLite and Postgres. (SQLite and the browser files `changes`, `scheduled-clashes` and `workspace-linked` at f64a065c0, Postgres at d1849bb8c.)

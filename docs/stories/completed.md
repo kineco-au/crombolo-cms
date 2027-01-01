@@ -1047,6 +1047,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | done | 1119 |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | done | — |
 | `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | done | 1119 |
+| `1333` | A change with no workspace has its conflicts settled on its own page (0.118.0) | must | S | done | 1148, 1149, 1302 |
 
 ### Epic T — Types and templates
 
