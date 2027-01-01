@@ -58,6 +58,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Two moved into one place, mended by `1298`, 2027-01-01** (`ef939dec3`): what is staged there is placed among all that will be below the parent, with what waits to be moved. *Two moved into one, one of them taken down* is off the list and kept as a sequence that must pass. Of step 1, `stageOrder` now leaves out of its comparison what a workspace brings there without a place.
 
+**Found by the random runs of `1124`, 2027-01-01,** on SQLite, `media` seed 331299960, with its workspaces taken while open. A workspace bins Before and then Above, which it is in; Main has an import in Above and has Item binned. Published and then undone, the other site has Above in the order After, Imported, Before, not Before, After, Imported. It waits for this story as *binned in a workspace taken while open, then what it is in, and that undone*.
+
 ## Acceptance criteria
 
 - [ ] An order given by hand in a linked workspace and one that arrives for the same items are a conflict, for pages and media, and each answer works; staging again over a hand order of media is tried as it is for pages.
