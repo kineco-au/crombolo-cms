@@ -220,7 +220,10 @@ test('Media and the Library have theirs, a Library folder with what it held', as
 
 test('a Library folder is deleted in one step, unless something uses an item in it (story 1273)', async ({
   page,
+  diagnostics,
 }) => {
+  // The refusal this asks for.
+  diagnostics.allowed.push('409 (Conflict)', '409 PUT', "This folder can't be deleted")
   await signIn(page)
   const QUOTE = '3f2a9c17-6d84-4b0e-9a55-1c7e2d40b8f3'
   const [SHELF, KEPT, USER] = [unique('Shelf'), unique('Kept'), unique('User')]
@@ -229,16 +232,19 @@ test('a Library folder is deleted in one step, unless something uses an item in 
     data: { id: shelf, name: SHELF, parent: null },
   })
   expect(made.status(), await made.text()).toBe(201)
+  const text = (name: string, body: string) => ({
+    template: null,
+    values: [{ alias: 'body', culture: null, segment: null, value: body }],
+    variants: [{ culture: null, segment: null, name }],
+  })
   const quote = (name: string, body: string, parent: string | null) =>
     inMain(page, async (headers: Headers) => {
       const answer = await page.request.post(`${API}/element`, {
         headers,
         data: {
           documentType: { id: QUOTE },
-          template: null,
           parent: parent ? { id: parent } : null,
-          values: [{ alias: 'body', culture: null, segment: null, value: body }],
-          variants: [{ culture: null, segment: null, name }],
+          ...text(name, body),
         },
       })
       expect(answer.status(), await answer.text()).toBe(201)
@@ -267,11 +273,11 @@ test('a Library folder is deleted in one step, unless something uses an item in 
   expect(await binned()).toBe(false)
 
   await inMain(page, async (headers: Headers) => {
-    const gone = await page.request.put(`${API}/element/${user}/move-to-recycle-bin`, {
+    const changed = await page.request.put(`${API}/element/${user}`, {
       headers,
-      data: {},
+      data: text(USER, 'Cut once'),
     })
-    expect(gone.ok(), await gone.text()).toBe(true)
+    expect(changed.ok(), await changed.text()).toBe(true)
   })
   await trash()
   await expect.poll(binned, { timeout: 30_000 }).toBe(true)
