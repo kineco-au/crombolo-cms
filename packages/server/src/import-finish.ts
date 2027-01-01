@@ -53,6 +53,7 @@ import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import { syncDomainsFile } from './domains.ts'
 import { beforeFilesRead } from './import-first.ts'
 import {
+  beforeLeftOut,
   CLEARED,
   type ImportToFinish,
   importsToFinish,
@@ -599,7 +600,9 @@ export async function heldBeside(
   if (!out.every(these)) return held
   // With none out the files may be up to date already, and the next look at them will say so.
   const wanted = out[0]?.definitionsOut ?? (await currentSchemaState(db))
-  return filesAt(config, wanted) ? undefined : held
+  if (filesAt(config, wanted)) return undefined
+  const before = out.length === 0 ? await beforeLeftOut(db) : undefined
+  return before && filesAt(config, before) ? undefined : held
 }
 
 /** Whether `next`, an import about to begin, would put in all that an earlier one has left. */

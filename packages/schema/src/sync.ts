@@ -163,9 +163,9 @@ export interface RemovedInUse {
   /** With the first few of the items by name, and with only how many. */
   says: string
   counted: string
-  /** The type, and what uses it with the first few by name. */
-  type: string
-  uses: string
+  /** The type's own name, and those of all the items. */
+  name: string
+  items: readonly string[]
 }
 
 export type SyncAction = 'applied' | 'would-apply' | 'skipped-older' | 'skipped-same' | 'refused'
@@ -759,7 +759,7 @@ async function syncOnce(
             await kind.repo.delete(key)
             report.retiredTypes.push(alias)
           }
-          const retireInMain = async (kind: Kind, key: string, alias: string) => {
+          const retireInMain = async (kind: Kind, key: string, alias: string, name: string) => {
             const staying = await itemsStaying(tx, kind, key, options)
             const says = `${kind.noun} "${alias}" was removed from schema/ but ${staying.counted}`
             if (staying.count > 0)
@@ -767,8 +767,8 @@ async function syncOnce(
                 key,
                 says: `${says}${staying.named}`,
                 counted: says,
-                type: `${kind.noun} "${alias}"`,
-                uses: `${staying.counted}${staying.named}`,
+                name,
+                items: staying.items.map((item) => item.name),
               })
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
@@ -807,7 +807,7 @@ async function syncOnce(
                 `"${type.alias}" is a ${kind.noun} on the site and another ${alike ? '' : 'kind of '}type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
               )
             if (workspace) await retireThere(kind, type)
-            else await retireInMain(kind, type.key, type.alias)
+            else await retireInMain(kind, type.key, type.alias, type.name)
           }
           for (const { kind, key } of yielding) await kind.repo.letGoOfAlias(key)
           for (const kind of kinds) {
@@ -1103,7 +1103,7 @@ async function syncOnce(
             const dbTypes = await tx.q
               .selectFrom('content_type as ct')
               .innerJoin('node as n', 'n.id', 'ct.node_id')
-              .select(['n.unique_id', 'ct.alias'])
+              .select(['n.unique_id', 'n.text', 'ct.alias'])
               .where('ct.retired_at', 'is', null)
               .where('n.node_object_type', '=', kind.repo.objectType)
               .execute()
@@ -1118,7 +1118,7 @@ async function syncOnce(
                 report.deferred.push(`${row.alias} (retire type)`)
                 continue
               }
-              await retireInMain(kind, key, String(row.alias))
+              await retireInMain(kind, key, String(row.alias), String(row.text ?? row.alias))
             }
           }
 

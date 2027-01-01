@@ -56,7 +56,12 @@ import {
   WorkspaceRefusedError,
   writeReport,
 } from '@crombolo/data'
-import { holdingWhatChanges, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
+import {
+  holdingWhatChanges,
+  loadSchemaDirectory,
+  type RemovedInUse,
+  type SyncReport,
+} from '@crombolo/schema'
 import {
   type AnswersGiven,
   answersInBundle,
@@ -225,6 +230,7 @@ import {
 } from './site-replace.ts'
 import { type SiteBundleTrust, siteBundleTrust, vouchedTrust } from './site-trust.ts'
 import { type LeftHere, neededSaid } from './sites-own.ts'
+import { keepsImport, staysAfter } from './type-used-since.ts'
 import { type CoveredPage, coveredInSet, workflowKindOfFile } from './workspace-requests.ts'
 import { changeFileProblem, MEMBER_TYPE_PLACE, WORKFLOW_PLACE } from './workspace-schema.ts'
 import {
@@ -2010,7 +2016,7 @@ export async function revertAsks(
   const going = [...files.put, ...files.asks]
   const writes = revertWrites(config, installed, again, going)
   await sensitiveFieldsAsked(db, config, writes)
-  const { types, refused } = await typesReverted(db, config, runId, run, going)
+  const { types, refused, used } = await typesReverted(db, config, runId, run, going)
   const changed = fileFindings([...files.asks, ...code.asks])
   const words = await dictionaryBack(db, config, installed, again)
   const asks =
@@ -2026,6 +2032,7 @@ export async function revertAsks(
       asks: [
         ...[...asks, ...media.asks, ...changed],
         ...(refused !== undefined && files.asks.length === 0 ? [typesFinding(refused)] : []),
+        ...(used ? [usedFinding(used)] : []),
       ],
       ...(types ? { types } : {}),
     },
@@ -2094,6 +2101,13 @@ const typesFinding = (why: string): Finding => ({
   culture: null,
   message: `the site can’t take the types as reverting leaves their files: ${why}`,
   link: null,
+})
+
+const usedFinding = (used: RemovedInUse): Finding => ({
+  ...typesFinding(''),
+  code: 'type-used-since',
+  subjectName: used.name,
+  message: keepsImport(used),
 })
 
 /** What something done in the database gives, with the database left as it was. */
@@ -2201,11 +2215,11 @@ const madeBy = async (db: Db, runId: string): Promise<ReadonlySet<string>> =>
     ),
   )
 
-/** The same as `notTaken`, for types that never got to the files: what was made with one since. */
-const typesUsedSince = (report: SyncReport): string | undefined => {
-  const refused = notTaken(report)
-  const used = (report.removed ?? []).map(({ type, uses }) => `${type} came with it, but ${uses}`)
-  return refused === undefined || used.length === 0 ? refused : used.join('; ')
+/** The types there would be, or why they can't be taken and the types that are used. */
+interface TypesTried {
+  types?: ReadonlySet<string>
+  refused?: string
+  used?: SyncReport['removed']
 }
 
 /** The types there were once these definitions are taken in, with nothing kept. */
@@ -2213,13 +2227,15 @@ const typesTried = (
   db: Db,
   config: CromboloConfig,
   taking: Parameters<typeof syncReverted>[2],
-  words: (report: SyncReport) => string | undefined = notTaken,
-): Promise<{ types?: ReadonlySet<string>; refused?: string }> =>
+): Promise<TypesTried> =>
   holdingTypes(db, config, () =>
     db.locks.withLock(Locks.ContentTree, () =>
       tried(db, async (tx) => {
-        const refused = words(await syncReverted(tx, config, taking))
-        return refused === undefined ? { types: await typesThere(tx) } : { refused }
+        const report = await syncReverted(tx, config, taking)
+        const refused = notTaken(report)
+        return refused === undefined
+          ? { types: await typesThere(tx) }
+          : { refused, used: report.removed }
       }),
     ),
   )
@@ -2231,16 +2247,14 @@ async function typesReverted(
   runId: string,
   { installed, again }: { installed: string; again: boolean },
   files: readonly FileBack[],
-): Promise<{ types?: ReadonlySet<string>; refused?: string }> {
+): Promise<Omit<TypesTried, 'used'> & { used?: RemovedInUse }> {
   if (!files.some(({ path }) => isDefinitionKey(path))) {
     if (again || !(await typesNeverFiled(db, config, runId))) return {}
     const only = await madeBy(db, runId)
-    return typesTried(db, config, { stand: true, unfiled: [], only }, (report) => {
-      const used = typesUsedSince(report)
-      return (
-        used && `${used}. Delete what uses it and revert again, or import the same package again`
-      )
+    const { used: [used] = [], ...tried } = await typesTried(db, config, {
+      ...{ stand: true, unfiled: [], only },
     })
+    return used ? { used } : tried
   }
   const taking = {
     stand: await definitionsStand(db, config, runId),
@@ -2248,7 +2262,8 @@ async function typesReverted(
   }
   const definitions = definitionsReverted(config, installed, again, files)
   try {
-    return await typesTried(db, definitions.config, taking)
+    const { types, refused } = await typesTried(db, definitions.config, taking)
+    return { ...(types ? { types } : {}), ...(refused === undefined ? {} : { refused }) }
   } finally {
     definitions.close()
   }
@@ -2389,12 +2404,14 @@ async function filesAndWordsBack(
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
   if (schema === undefined && !again && (await typesNeverFiled(db, config, runId))) {
-    const only = await madeBy(db, runId)
+    // What it made is in the bin by now, but for what was told to stay or came out again since.
+    const only = new Set<string>()
     const report = await syncReverted(db, config, { stand: true, unfiled: [], only })
-    const refused = typesUsedSince(report)
+    const refused = notTaken(report)
     if (refused === undefined) schema = report.action
     else {
-      typesKept = `Not all its types went: ${refused}. Import the same package again to keep them.`
+      const [used] = report.removed ?? []
+      typesKept = used ? staysAfter(used) : `Its types stay: ${refused}`
       logger('revert').warning('{typesKept}', { typesKept })
     }
   }

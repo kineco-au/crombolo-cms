@@ -1,5 +1,6 @@
 /** Story 1284: what is saved to a site's files while an import runs, or before it is finished, is kept. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
@@ -23,6 +24,7 @@ import { beforeFilesRead, type EarlierImport } from '../packages/server/src/impo
 import { revertImport } from '../packages/server/src/revert-import.ts'
 import { syncSchemaDirectory } from '../packages/server/src/schema.ts'
 import { type SinceCopied, sinceCopied } from '../packages/server/src/since-copied.ts'
+import { keepsImport, staysAfter } from '../packages/server/src/type-used-since.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
@@ -66,6 +68,7 @@ async function ready({ whole = false, raised = true } = {}) {
   const { h, root, close } = await contentSite({ schemaWritable: true }, OURS)
   closing.push(close)
   const { db, config } = h.server
+  const page = crypto.randomUUID()
   const { bundle, gone } = await bundleOfNow(
     db,
     Object.fromEntries(
@@ -74,7 +77,7 @@ async function ready({ whole = false, raised = true } = {}) {
     {
       whole,
       page: {
-        ...{ key: crypto.randomUUID(), kind: 'document', parent: null, sortOrder: 0, values: [] },
+        ...{ key: page, kind: 'document', parent: null, sortOrder: 0, values: [] },
         contentType: { key: BROUGHT, alias: 'brought' },
         variants: [{ culture: null, segment: null, name: 'Brought', published: true }],
       },
@@ -89,6 +92,7 @@ async function ready({ whole = false, raised = true } = {}) {
     db,
     config,
     h,
+    page,
     text,
     by: (part: string) => text(`components/parts/${part}.tsx`)?.match(/<p>(.*)<\/p>/)?.[1] ?? null,
     writes: (part: string, by = 'Mine') =>
@@ -126,6 +130,15 @@ async function ready({ whole = false, raised = true } = {}) {
           mine: files !== '',
         },
       }
+    },
+    usesBrought: async () => {
+      const used = await new ContentTypeRepository(db).byAlias('brought')
+      const made = await h.post(`${V1}/document`, {
+        ...{ documentType: { id: used?.key }, parent: null, values: [] },
+        variants: [{ culture: null, segment: null, name: 'Since' }],
+      })
+      expect(made.status).toBe(201)
+      return made.headers.get('location')?.split('/').pop()
     },
     savesType: async () => {
       const made = await h.post(`${V1}/document-type`, {
@@ -187,6 +200,21 @@ describe('what becomes of a file the site had as an import copied it (story 1284
   for (const [which, file, merge, replace] of CASES)
     test(which, () => {
       expect([sinceCopied(file, false), sinceCopied(file, true)]).toEqual([merge, replace])
+    })
+})
+
+describe('what is said of a type that something made since uses (story 1284)', () => {
+  const END = 'the type "Brought", which came with this import. Delete'
+  const AGAIN = 'and revert again, or import the same package again.'
+  const CASES: Array<[string[], string]> = [
+    [['A'], `"A" uses ${END} "A" ${AGAIN}`],
+    [['A', 'B'], `"A" and "B" use ${END} them ${AGAIN}`],
+    [['A', 'B', 'C'], `"A", "B" and "C" use ${END} them ${AGAIN}`],
+    [['A', 'B', 'C', 'D', 'E'], `"A", "B", "C" and 2 more use ${END} them ${AGAIN}`],
+  ]
+  for (const [items, said] of CASES)
+    test(`${items.length} of them`, () => {
+      expect(keepsImport({ name: 'Brought', items })).toBe(`Can’t be reverted: ${said}`)
     })
 })
 
@@ -297,14 +325,16 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
 
   test('one that made its copies again, and was then killed, is finished with what was saved', async () => {
     const s = await ready()
-    const run = await meanwhile(
-      'import:staged',
-      async () => {
-        await s.addsSwedish()
-        s.writes('changed')
-      },
-      s.killed,
-    )
+    const outside = AsyncLocalStorage.snapshot()
+    const over = atStopPoints(async (at) => {
+      if (at === 'import:committed') throw new Error('killed')
+      if (at !== 'import:staged') return
+      s.writes('changed')
+      await outside(s.addsSwedish)
+    })
+    await expect(s.imports()).rejects.toThrow('killed')
+    over()
+    const [{ run }] = (await importsToFinish(s.db)) as [ImportToFinish]
     await finishImports(s.db, s.config)
     expect(await s.swedish()).toEqual({ row: true, file: true })
     expect(['changed', 'same'].map(s.by)).toEqual(['Mine', 'Theirs'])
@@ -387,20 +417,15 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
 
     test('with its folder gone and a page made since of its type, the undo is refused until that is deleted', async () => {
       const { s, run } = await cut('gone')
-      const used = await new ContentTypeRepository(s.db).byAlias('brought')
-      const made = await s.h.post(`${V1}/document`, {
-        ...{ documentType: { id: used?.key }, parent: null, values: [] },
-        variants: [{ culture: null, segment: null, name: 'Since' }],
-      })
-      expect(made.status).toBe(201)
+      const since = await s.usesBrought()
       const reverts = () => revertImport(s.db, s.config, run, { nodeId: 'test', force: true })
       const refused = await reverts()
       expect(refused.runId).toBeUndefined()
-      expect(refused.check.findings.map(({ message }) => message).join()).toMatch(
-        /"brought" came with it, but 1 document.*\("Since"\)\. Delete what uses it and revert again/,
-      )
+      expect(refused.check.findings.map(({ code, message }) => [code, message])).toContainEqual([
+        'type-used-since',
+        keepsImport({ name: 'Brought', items: ['Since'] }),
+      ])
       expect((await s.types()).rows.brought).toBe(true)
-      const since = made.headers.get('location')?.split('/').pop()
       expect((await s.h.put(`${V1}/document/${since}/move-to-recycle-bin`, {})).status).toBe(200)
       await reverts()
       await savesNow(s, false)
@@ -412,6 +437,28 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
       await expect(s.imports()).rejects.toThrow('being updated')
     })
   })
+
+  for (const raised of [false, true])
+    test(`a page of it told to stay keeps its type, until it is imported again${raised ? ', on a server that has moved on' : ''}`, async () => {
+      const s = await ready({ raised })
+      const run = await s.killed()
+      rmSync(s.transfers, { recursive: true })
+      await s.h.server.poll()
+      const edited = await s.h.put(`${V1}/document/${s.page}`, {
+        ...{ template: null, values: [] },
+        variants: [{ culture: null, segment: null, name: 'Edited' }],
+      })
+      expect(edited.status).toBe(200)
+      const done = await revertImport(s.db, s.config, run, {
+        ...{ nodeId: 'test', force: true, resolutions: { [s.page]: 'skip' } },
+      })
+      expect(done.files?.typesKept).toBe(staysAfter({ name: 'Brought', items: ['Edited'] }))
+      expect((await s.types()).rows.brought).toBe(true)
+      await s.imports()
+      await s.h.server.poll()
+      await s.savesType()
+      expect(await s.types()).toEqual({ rows: TYPES, files: TYPES })
+    })
 
   test.skipIf(dialectUnderTest !== 'postgres')(
     'an import that lost its lock is finished by the save that has it, and ends',

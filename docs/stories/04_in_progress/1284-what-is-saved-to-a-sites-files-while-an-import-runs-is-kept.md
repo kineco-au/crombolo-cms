@@ -90,7 +90,8 @@ Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed
 - **Whether the files may be read while an import is unfinished** is `beforeFilesRead` (`import-first.ts`). `wholeFolders` (`import-finish.ts`, with `1322`) asks it and is the one way an earlier import is finished.
 - **The import's note holds the state its definitions replaced** (`definitionsOut`, `import-notes.ts`) until its files are in. So a server that has moved on to the import's version can tell that its files are the earlier ones, and importing again, undoing and finishing aren't refused there.
 - **An undo of an import whose types never got to the files** takes them out of the database, in `filesAndWordsBack`. Before that, both ways out of `1295` left such a server refusing every change of a type.
-- **A type that something made since uses** refuses the undo, `--force` or not, and names it. Going on without would leave the type in the database alone, and the server held back.
+- **A type that something made since uses** refuses the undo, `--force` or not, and names it (`type-used-since`, `type-used-since.ts`). Going on without would leave the type in the database alone, and the server held back.
+- **A page of the import that the undo is told to leave** keeps its type, and the answer says so (`typesKept`). Importing the package again is then the way out, on a server that has moved on too (`beforeLeftOut`).
 - **A workspace's types built from Main's files meanwhile** lack the import's. Where that makes it refuse, it says why and no longer that the type can't be removed.
 
 ### Limits

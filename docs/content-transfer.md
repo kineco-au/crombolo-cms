@@ -903,6 +903,7 @@ outstanding:
 | `media-file-changed-since` | person | a media item has another file, under the address the import put its own at (story `1140`). `--resolve <key>=discard` puts the earlier one back, and `skip` leaves the item and its file. Answered with `edited-since` where both are asked |
 | `file-changed-since` | person | a file of the site the import wrote was changed, deleted or made again since (story `1139`). `--resolve <path>=discard` puts back what was there before the import, `--resolve <path>=skip` leaves it as it is |
 | `types-not-taken` | blocking | the site can't take the types as the undo would leave their files, for instance as a type made since needs one it takes away (story `1139`). `--resolve <path>=skip` keeps a file that is needed |
+| `type-used-since` | blocking | a type the import brought, and never got to the site's files, is used by something made since (story `1284`). It names up to three. Delete those first, or import the package again |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
@@ -998,7 +999,7 @@ does that too, before it looks for a run to undo.
 - **With its folder gone, what would change the definitions is refused,** and says that the import was cut short and what to do. Pages, and workspaces without definitions, are published as before.
   Importing the same package again, or undoing the import, ends that. It does so too on a running server that holds its files back because the import raised the version of the types, where they are otherwise as they were before the import.
 - **Undoing one whose types never got to the files** takes those types out of the database. Where something made since uses one, the undo is refused and names it: delete that first, or import the package again.
-  One made as the undo was running keeps its type, and the undo's answer says so (`typesKept`).
+  A page of the import that the undo is told to leave (`skip`) keeps its type too. The undo's answer says so (`typesKept`), and that the package has to be imported again before any type is changed.
 - **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
