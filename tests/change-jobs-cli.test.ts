@@ -162,7 +162,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(approved.code, approved.err).toBe(0)
     expect(await s.title()).toBe('Summer')
 
-    slow(4000)
+    slow(s, 4000)
     const gaveUp = givesUpAfter(s, 2500)
     const untimed = (out: string) => out.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'then')
     await s.workspace('Autumn')
