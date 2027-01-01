@@ -107,16 +107,17 @@ describe(`who a content command acts as on a hosted site (${dialectUnderTest})`,
         source: 'request',
       })
     const recorded = audit.map((entry) => `${entry.action} ${entry.entityType}`)
-    for (const once of [
-      'Create DocumentBlueprint',
-      'Delete DocumentBlueprint',
-      'Save DictionaryItem',
-      'EmptyRecycleBin Document',
-    ])
+    // A blueprint's is entered in its workspace, and again by the publish.
+    for (const [said, times] of [
+      ['Create DocumentBlueprint', 2],
+      ['Delete DocumentBlueprint', 2],
+      ['Save DictionaryItem', 1],
+      ['EmptyRecycleBin Document', 1],
+    ] as const)
       expect(
-        recorded.filter((entry) => entry === once),
-        once,
-      ).toHaveLength(1)
+        recorded.filter((entry) => entry === said),
+        said,
+      ).toHaveLength(times)
   })
 
   test('without the section, each is refused naming the command and the section', async () => {

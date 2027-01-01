@@ -54,6 +54,13 @@ point at `docs/stories/`.
 
   **Affected:** sites with permissions set on pages themselves that take *Read* away and leave *Publish* or *Unpublish*. Nothing has to be done when upgrading.
 
+- **A picker doesn't name what is outside a person's start folders (1274).** Somebody signed in to the back office who asked for a page, a media item or a Library item by its id was told its name and type, what it is under, its address, and the address of a media item's file and picture, whatever their start folders. So a link in a page they edit told them of what they may not open. Nothing else of what is on an item was given, and nobody could change one. It has been so since 0.3.0, the first release, by the code, and was seen on 0.117.1. The picker now says *A page you may not open*, or *An item you may not open* for media and the Library, and the link is kept.
+  A file set to be seen in the back office only was not opened by this: its address was given, and asking for it was refused.
+
+  **Affected:** sites that give editors start folders. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* where a picker is set to *Ignore user start nodes*, the names of the kind it picks are still given to everybody signed in, as the picker shows them already. Turn the setting off to end that. A script that signs in as a user with start folders gets the same words in place of a name.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
@@ -177,6 +184,7 @@ point at `docs/stories/`.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
 - **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
+- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Entries already written stay as they are.
   **Affected:** nothing to do. No migration and no new command.
 
 - **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
@@ -530,6 +538,11 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **A command on a site that was never started says so (1278).** `crombolo workspace list`, `changes`, `webhooks list` and the others that ask the site spoke of nodes and 188 pending migrations, and on SQLite left an empty database file behind. They say that the site hasn't been started yet and how to start it, and end with 5 and not 1. `crombolo components intercept` works on such a site on Postgres too. No migration.
+- **A site with its content locked refuses a change from its own command line (1277).** With `CROMBOLO_CONTENT=locked` the back office and the API refused to change content, and a command run in the site's folder didn't: `crombolo content new --publish` published a page. Such a command is refused now before it does anything, and says where the content is edited. So are changes to the dictionary, languages, workflows, hostnames and user groups, a version kept from cleanup, and a restore from the recycle bin.
+  **Affected:** sites with `CROMBOLO_CONTENT=locked`, on every release that has it. No migration.
+
+  *Upgrading:* a script that changes content on a locked site has to do it where the content is made. With `--profile` it was refused already, and ends with 8 now and not 6.
 - **On Postgres, work of over a minute keeps its lock until it is done (1290).** The database let go of the lock after 60 seconds, while a publish, an import, an undo or an upgrade's step went on. Another server could then write at the same time. A publish could go over another's with no conflict said, or be made twice, and an editor's save could be told as saved and then replaced by an import. The first was told that it had failed, though its content went in.
   - A publish that waits for another of the same page is refused with the conflict, however long the other took.
   - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.

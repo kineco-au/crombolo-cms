@@ -270,6 +270,16 @@ const EXCEPTIONS: Record<string, AuditPlan> = {
     action: 'Create',
     key: 'generated',
   },
+  // Answered with no key: what it is known by is its code.
+  PostLanguage: {
+    category: 'settings',
+    entityType: 'Language',
+    action: 'Create',
+    key: (body) => {
+      const { isoCode } = (body ?? {}) as { isoCode?: unknown }
+      return typeof isoCode === 'string' && isoCode ? [isoCode] : []
+    },
+  },
   PostDictionaryImport: {
     category: 'settings',
     entityType: 'DictionaryItem',

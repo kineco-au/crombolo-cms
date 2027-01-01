@@ -29,7 +29,7 @@ export default class WorkflowsStageRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsStageRemove)
-    refuseWorkflowChange(flags)
+    await refuseWorkflowChange(flags)
     const found = await findWorkflow(args.workflow, flags)
     const result = removeStage(found.workflow, args.stage)
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)

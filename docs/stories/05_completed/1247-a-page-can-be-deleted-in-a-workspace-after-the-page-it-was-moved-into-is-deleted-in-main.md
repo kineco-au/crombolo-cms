@@ -43,6 +43,8 @@ A test on SQLite, `tests/moved-into-what-main-deleted.test.ts`, failing first. O
 
 `tests/start-in-what-main-deleted.test.ts` compares every read of seven people before and after, for pages, media and Library items, with *Target* binned, restored and deleted for good.
 
+`1272` changed what it expects with *Target* deleted for good: somebody who starts above both places keeps what they could open while *Target* was in the recycle bin. Until then they lost it.
+
 The rules of the sequences (`tests/support/operation-rules.ts`) read such a move the same way. They took what was moved so to be in the recycle bin.
 
 ## A page's permissions that stopped counting

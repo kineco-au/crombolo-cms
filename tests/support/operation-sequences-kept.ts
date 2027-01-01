@@ -1658,5 +1658,37 @@ export const KEPT: readonly Kept[] = [
       'one workspace: move Below',
     ],
   },
+  {
+    name: 'moved into what it is in already',
+    trees: ['pages'],
+    ahead: true,
+    once: true,
+    steps: ['Main: bin Target', 'Main: restoreTo Target', 'Main: copy Target', 'Main: move Target'],
+  },
+  {
+    name: 'moved twice into one page, with a copy between',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: copy Target',
+      'one workspace: move Target',
+    ],
+  },
+  {
+    name: 'restored under another name, and that undone (1312)',
+    trees: ['pages'],
+    steps: [
+      'Main: copy Members',
+      'Main: bin Members',
+      'Main: restoreTo Members',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'put in order and binned, and another undone (1313)',
+    trees: ['pages'],
+    once: true,
+    steps: ['one workspace: sort Before', 'one workspace: bin Before', 'one workspace: undo Item'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

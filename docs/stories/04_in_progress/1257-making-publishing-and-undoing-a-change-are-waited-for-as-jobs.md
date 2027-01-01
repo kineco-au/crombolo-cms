@@ -167,6 +167,8 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **Still answered on the connection:** a workspace sent with every approval skipped (`workspaces/{key}/send`), and the last approval of one, which publishes it (`approvals/workspace/{key}/approve`). The approval is committed before the publish begins, so a job that said "Nothing was changed. Try again." of a server stopped in between would be wrong. Both are `1262`, with the mend.
 
+**How long the locks are held is worked out, not measured.** A large publish or undo keeps its locks from the beginning of its transaction to the end, for as long as the timings in the criteria below say, and the bound of two minutes stays. The measurement, for 250, 1,000 and 4,000 pages on both databases, runs with the whole suites at the end of the release.
+
 ***Publish without approval* is a job,** and had the same fault where a request was waiting: its approvals were set aside in a transaction of their own, before the publish. Stopped in between, nobody could approve the request or withdraw it, and trying again published it without a record of who had gone past whom. All of that is now written in the publish's own transaction, under the request's lock. Shown failing first by `change-jobs-stopped`.
 
 **Tests:** `change-jobs`, `change-jobs-look`, `looking`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.

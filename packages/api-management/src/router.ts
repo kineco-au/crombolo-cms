@@ -33,6 +33,7 @@ import {
   ELEMENT_WRITE_OPERATIONS,
   MEDIA_WRITE_OPERATIONS,
 } from './document-writes.ts'
+import type { PickedKind } from './named-items.ts'
 import {
   changeReadsBody,
   contentChangeFor,
@@ -116,6 +117,8 @@ export interface RequestContext {
   principal: Principal | undefined
   /** Node positions, for a handler that filters what it returns per node. */
   nodes?: NodeLookup
+  /** For a picker's lookup, the kinds named whatever a person's start folders. */
+  kindsNamed?: ReadonlySet<PickedKind>
   /** Where the request came from, for an operation's audit entry. */
   client?: ClientAddress
 }
@@ -141,6 +144,23 @@ const PICKER_OPERATIONS = new Set([
   'GetTreeElementRoot',
   'GetTreeElementChildren',
   'GetTreeElementSiblings',
+])
+
+/** The operations that name items by the ids given, or say where they are. */
+const NAMING_OPERATIONS = new Set([
+  'GetItemDocument',
+  'GetItemDocumentAncestors',
+  'GetDocumentUrls',
+  'GetItemMedia',
+  'GetItemMediaAncestors',
+  'GetMediaUrls',
+  'GetImagingResizeUrls',
+  'GetItemElement',
+  'GetItemElementAncestors',
+  'GetItemElementFolder',
+  'GetTreeDocumentAncestors',
+  'GetTreeMediaAncestors',
+  'GetTreeElementAncestors',
 ])
 
 /**
@@ -184,6 +204,8 @@ export interface RouterOptions {
   onError?: (error: unknown) => Response | undefined
   /** Whether a data type's picker ignores the user's start nodes. */
   ignoresStartNodes?: (dataTypeId: string) => Promise<boolean>
+  /** The kinds that a picker of the site names whatever a person's start folders (story 1274). */
+  kindsNamed?: () => Promise<ReadonlySet<PickedKind>>
   /** A change to a page that people can subscribe to, and who made it (story 045). */
   onContentChange?: (change: RaisedContentChange, principal: Principal | undefined) => void
 }
@@ -218,6 +240,7 @@ export class ManagementApiRouter {
   readonly #onServerEvent: RouterOptions['onServerEvent']
   readonly #nodes: NodeLookup | undefined
   readonly #ignoresStartNodes: RouterOptions['ignoresStartNodes']
+  readonly #kindsNamed: RouterOptions['kindsNamed']
   readonly #allowLocalLogin: boolean
   readonly #audit: AuditSink | undefined
   readonly #clientAddress: (request: Request) => ClientAddress
@@ -238,6 +261,7 @@ export class ManagementApiRouter {
     this.#clientAddress = options.clientAddress ?? forwardedOnly
     this.#onError = options.onError
     this.#ignoresStartNodes = options.ignoresStartNodes
+    this.#kindsNamed = options.kindsNamed
     this.#onContentChange = options.onContentChange
     this.#scope = options.scope
     this.#onRewritten = options.onRewritten
@@ -363,6 +387,11 @@ export class ManagementApiRouter {
     if (principal && !(await authorize(operation, params, request, principal, this.#nodes)))
       return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
 
+    // Asked of Main's data types, as a picker's own request is.
+    const kindsNamed =
+      principal && NAMING_OPERATIONS.has(operation.operationId)
+        ? await this.#kindsNamed?.()
+        : undefined
     const scope = await this.#scope?.(request, principal, operation)
     if (scope instanceof Response) return scope
     const handler = this.#handlers.get(operation.operationId)
@@ -376,7 +405,12 @@ export class ManagementApiRouter {
     const plan = handler && this.#audit && audits ? auditPlanFor(operation.operationId) : undefined
     // An operation with nothing in its path names what it changes in the query.
     const named = operation.path.includes('{') ? params : Object.fromEntries(url.searchParams)
-    const audit = plan ? await this.#beforeAudit(plan, named, request) : undefined
+    // What a workspace holds is named by what it is called there.
+    const naming: Naming = (entityType, key) => {
+      const asked = () => (this.#audit as AuditSink).describe(entityType, key)
+      return scope && !scope.main ? scope.run(asked).catch(asked) : asked()
+    }
+    const audit = plan ? await this.#beforeAudit(plan, named, request, naming) : undefined
     const changeBody =
       handler && this.#onContentChange && changeReadsBody(operation.operationId)
         ? await request
@@ -392,6 +426,7 @@ export class ManagementApiRouter {
       notifications,
       principal,
       nodes: this.#nodes,
+      kindsNamed,
       client: this.#clientAddress(request),
     }
     const response = !handler
@@ -400,7 +435,7 @@ export class ManagementApiRouter {
         ? await scope.run(() => this.#run(handler, context))
         : await this.#run(handler, context)
     if (plan && audit && response.status >= 200 && response.status < 300)
-      await this.#recordAudit(plan, audit, named, request, response, principal)
+      await this.#recordAudit(plan, audit, named, request, response, principal, naming)
     // A workspace's change is nobody else's to hear of until its merge.
     const inMain = !scope || scope.main === true
     if (handler && announces && inMain && this.#onServerEvent) {
@@ -441,6 +476,7 @@ export class ManagementApiRouter {
     plan: AuditPlan,
     params: Readonly<Record<string, string>>,
     request: Request,
+    naming: Naming,
   ): Promise<AuditState> {
     const body = auditReadsBody(plan)
       ? await request
@@ -452,7 +488,7 @@ export class ManagementApiRouter {
     if (auditNamesFirst(plan) && this.#audit)
       for (const draft of auditDrafts(plan, params, new Response(), body))
         if (draft.entityKey)
-          named.set(draft.entityKey, await this.#audit.describe(draft.entityType, draft.entityKey))
+          named.set(draft.entityKey, await naming(draft.entityType, draft.entityKey))
     return { body, named }
   }
 
@@ -463,6 +499,7 @@ export class ManagementApiRouter {
     request: Request,
     response: Response,
     principal: Principal | undefined,
+    naming: Naming,
   ): Promise<void> {
     const sink = this.#audit
     if (!sink) return
@@ -478,7 +515,7 @@ export class ManagementApiRouter {
     for (const draft of auditDrafts(plan, params, response, state.body)) {
       const key = draft.entityKey ?? (plan.entityType === 'User' ? (principal?.id ?? null) : null)
       const subject = key
-        ? (state.named.get(key) ?? (await sink.describe(draft.entityType, key)))
+        ? (state.named.get(key) ?? (await naming(draft.entityType, key)))
         : undefined
       // A reset link or an accepted invite is anonymous: the user it names is who acted.
       const self = !principal && draft.entityType === 'User' && subject
@@ -503,6 +540,8 @@ interface Subject {
   entityKey: string
   entityName: string | null
 }
+
+type Naming = (entityType: string, key: string) => Promise<Subject>
 
 interface AuditState {
   body: unknown

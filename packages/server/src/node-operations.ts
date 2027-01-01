@@ -552,7 +552,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       db,
       repository: { ...repository, workspace: workspace.id },
       // An earlier version is deleted in Main alone.
-      events: workspaceAuditSink(workspace.name, 'media') as MediaEventSink,
+      events: workspaceAuditSink(workspace, 'media') as MediaEventSink,
       files: options.mediaFiles,
       refusalReason,
     })
@@ -572,7 +572,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             nodeId: options.nodeId,
             valueIntake: repository.valueIntake,
           }),
-        events: workspaceElementEventSink(name),
+        events: workspaceElementEventSink(workspace),
       }),
     }
   }
@@ -589,7 +589,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           valueIntake: repository.valueIntake,
           workspace: workspace.id,
         }),
-      events: workspaceElementEventSink(workspace.name),
+      events: workspaceElementEventSink(workspace),
     })
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
   const documentsIn = (

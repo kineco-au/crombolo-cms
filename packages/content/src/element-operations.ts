@@ -680,12 +680,14 @@ export function createElementOperations(options: ElementOperationsOptions) {
             return { ok: false, status: 400, reason: 'The item is not in the recycle bin' }
           if (await closedInBin(tx, actor, key))
             return { ok: false, status: 404, reason: 'The item could not be found.' }
-          const name = (await new NodeRepository(tx).byKey(key))?.text ?? null
+          const node = await new NodeRepository(tx).byKey(key)
+          const name = node?.text ?? null
+          const folder = node?.objectType === ObjectTypes.ElementContainer
           await first?.(tx, key)
           const gone = found(await store.remove(key), 'The item could not be found.')
-          return gone.ok ? { ...gone, name } : gone
+          return gone.ok ? { ...gone, name, folder } : gone
         },
-        ({ name }) => ({ type: 'deleted', key, name }),
+        ({ name, folder }) => ({ type: 'deleted', key, name, folder }),
         ['bin'],
         { key, act: removing },
       ),
