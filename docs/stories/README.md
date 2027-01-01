@@ -454,6 +454,7 @@ it.
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 | `1352` | A page brought back from the recycle bin isn't shown as live in its history (0.119.0) | should | S | ready | 1151 |
 | `1354` | What is in the recycle bin doesn't keep a Library folder from being deleted (0.118.0) | must | S | in progress | 1273 |
+| `1355` | Save waits for a file that is on its way (0.118.0) | must | S | in progress | 581 |
 
 ### Epic T — Types and templates
 

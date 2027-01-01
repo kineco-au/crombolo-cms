@@ -3,11 +3,12 @@
  * file for each language: the choice kept across the three and a reload, unsaved changes asked
  * about, two languages side by side, a language added to an item and taken away again.
  */
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expect, settle, signIn, test, type Working, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
-const id = Math.random().toString(36).slice(2, 7)
+const another = () => Math.random().toString(36).slice(2, 7)
+const id = another()
 
 const picker = (page: Page) => page.getByTestId('language-picker')
 const choose = async (page: Page, language: RegExp) => {
@@ -25,7 +26,7 @@ const save = async (page: Page) => {
 }
 
 /** A media type that varies by language, and one item of it, in English alone. */
-async function brochure(page: Page, { headers }: Working): Promise<string> {
+async function brochure(page: Page, { headers }: Working, named = id): Promise<string> {
   await page.request.post(`${API}/language`, {
     data: {
       isoCode: 'da-DK',
@@ -45,8 +46,8 @@ async function brochure(page: Page, { headers }: Working): Promise<string> {
     headers,
     data: {
       id: type,
-      alias: `brochure${id}`,
-      name: `Brochure ${id}`,
+      alias: `brochure${named}`,
+      name: `Brochure ${named}`,
       description: null,
       icon: 'icon-document',
       allowedAsRoot: true,
@@ -94,7 +95,7 @@ async function brochure(page: Page, { headers }: Working): Promise<string> {
       values: [
         { alias: 'umbracoFile', culture: 'en-US', segment: null, value: { temporaryFileId: file } },
       ],
-      variants: [{ culture: 'en-US', segment: null, name: `Hours ${id}` }],
+      variants: [{ culture: 'en-US', segment: null, name: `Hours ${named}` }],
     },
   })
   expect(item.status(), await item.text()).toBe(201)
@@ -178,4 +179,91 @@ test('one language for Content, Media and Library, and a file for each', async (
     variants: Array<{ culture: string }>
   }
   expect(left.variants.map((variant) => variant.culture)).toEqual(['en-US'])
+})
+
+/** Holds what a file chosen on the page is sent with until it is let go, in the way given. */
+async function holdUploads(page: Page) {
+  let letGo = (_: (route: Route) => Promise<void>) => {}
+  const how = new Promise<(route: Route) => Promise<void>>((resolve) => {
+    letGo = resolve
+  })
+  let asked = () => {}
+  const begun = new Promise<void>((resolve) => {
+    asked = resolve
+  })
+  await page.route(/\/temporary-file$/, async (route) => {
+    asked()
+    await (await how)(route)
+  })
+  return { begun, letGo }
+}
+
+/** Danish of an item in English alone: a name and a file, and Save pressed before the file is there. */
+async function savedEarly(page: Page, headers: Record<string, string>, key: string) {
+  const uploads = await holdUploads(page)
+  const saves: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'PUT' && request.url().endsWith(`/media/${key}`))
+      saves.push(request.url())
+  })
+  await page.goto(`/crombolo/section/content/media/workspace/media/edit/${key}/da-DK`)
+  await settle(page)
+  await nameField(page).fill(`Tider ${key.slice(0, 5)}`)
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Choose a file' }).click()
+  await (await chooser).setFiles({
+    name: 'tider.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4 da'),
+  })
+  await uploads.begun
+  const button = page.getByTestId('workspace-action:Umb.WorkspaceAction.Media.Save')
+  await button.click()
+  // Pressed again while it waits, which makes no second save.
+  await button.click({ force: true })
+  await page.waitForTimeout(1500)
+  const early = saves.length
+  return {
+    early,
+    saves,
+    letGo: uploads.letGo,
+    danish: async () => {
+      const item = (await (await page.request.get(`${API}/media/${key}`, { headers })).json()) as {
+        values: Array<{ culture: string; value: { src: string } }>
+        variants: Array<{ culture: string }>
+      }
+      return {
+        there: item.variants.some(({ culture }) => culture === 'da-DK'),
+        file: item.values.find(({ culture }) => culture === 'da-DK')?.value.src,
+      }
+    },
+  }
+}
+
+test('Save pressed while a file is on its way waits for it, and saves once (story 1355)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const workspace = await workInWorkspace(page)
+  const key = await brochure(page, workspace, another())
+  const { early, saves, letGo, danish } = await savedEarly(page, workspace.headers, key)
+  expect(early).toBe(0)
+  letGo((route) => route.continue())
+  await expect.poll(async () => (await danish()).file).toMatch(/\/tider\.pdf$/)
+  await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible()
+  expect(saves).toHaveLength(1)
+})
+
+test('Save pressed while a file is on its way goes on without it where it fails (story 1355)', async ({
+  page,
+}) => {
+  await signIn(page)
+  const workspace = await workInWorkspace(page)
+  const key = await brochure(page, workspace, another())
+  const { early, saves, letGo, danish } = await savedEarly(page, workspace.headers, key)
+  expect(early).toBe(0)
+  letGo((route) => route.fulfill({ status: 500, json: { title: 'No room', status: 500 } }))
+  await expect.poll(async () => (await danish()).there).toBe(true)
+  expect(await danish()).toEqual({ there: true, file: undefined })
+  expect(saves).toHaveLength(1)
 })
