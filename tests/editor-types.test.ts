@@ -285,8 +285,8 @@ export const recipe = pageType({
 })
 `
   const HOME_WITH_INTRO = HOME.replace(
-    "name: 'Title' },",
-    "name: 'Title' },\n    intro: { type: textstring, name: 'Intro' },",
+    "name: 'Title' } }",
+    "name: 'Title' }, intro: { type: textstring, name: 'Intro' } }",
   )
   const BADGE = `export const Badge = ({ text }: { text: string }) => <b>{text}</b>
 `

@@ -426,7 +426,7 @@ test('a type made in a workspace is known to its own template there (story 1357)
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await expect.poll(async () => (await editorText(page)).text).toContain(`${word}.type.ts`)
   // A mistake added shows that the file has been checked, and that it is the only one.
-  await typeInEditor(page, '\nconst wrong: number = "one"\n')
+  await typeInEditor(page, '\nexport const wrong: number = "one"\n')
   await expect
     .poll(() => underlined(page), { timeout: 20_000 })
     .toEqual(["Type 'string' is not assignable to type 'number'."])
