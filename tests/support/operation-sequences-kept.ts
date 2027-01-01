@@ -1793,6 +1793,17 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'put up until a time, deleted for good before then, and that undone (1117)',
+    trees: ['pages'],
+    until: true,
+    steps: [
+      'one workspace: import Item',
+      'one workspace: go live',
+      'published: delete Item',
+      'published: undo step 3',
+    ],
+  },
+  {
     name: 'a folder deleted from before a file, another come there while its undo waits, and that published (1302)',
     trees: ['media'],
     steps: [

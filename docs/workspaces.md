@@ -1869,7 +1869,9 @@ nothing else: what it edited on pages that were live already stays.
 - **It is a scheduled change like any other**, set by whoever set the time and published on their rights as they
   are then: its time can be changed, it can be unscheduled, and it can be published early.
 - **An edit in between is not in its way**, and it is in the way of none. A page deleted, in the recycle bin or down
-  already is passed over, and the change says which.
+  already is passed over, and the change says which. One deleted for good takes its rows in the change with it, so
+  one that is live again by then, as its deletion was reverted, is put in it again (`madeAgain`), after each publish
+  and at each run of the timer.
 - **Under a workflow** the second change goes on the approval of the first, which is copied to it
   (`approvedAs`). Once approved, a later time or none needs no new approval; an earlier one, or a first one, does where a workflow covers unpublishing.
 - **Held once approved,** the time is kept. Passed by the time somebody presses *Publish*, the publish is refused until

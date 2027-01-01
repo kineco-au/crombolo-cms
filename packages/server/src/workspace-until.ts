@@ -132,6 +132,18 @@ export function createWorkspaceUntil(options: UntilOptions) {
     options.nudge()
   }
 
+  const takeAgain = (id: number): Promise<void> =>
+    db.locks.withLock(Locks.ContentTree, () =>
+      db.transaction(async (tx) => {
+        const workspace = await new WorkspaceRepository(tx).byId(id)
+        const [back] = await new WorkspaceUntilRepository(tx).madeAgain(id)
+        if (!workspace || !back) return
+        const by = workspace.ownerKey
+        const name = (await new UserRepository(tx).byKeys([by]))[0]?.name ?? 'Its scheduler'
+        await options.takeDown(tx, workspace, back.pages, { id: by, name })
+      }),
+    )
+
   return {
     /**
      * The time a publish, a schedule or a send goes with: `undefined` leaves it as it is, null
@@ -180,8 +192,17 @@ export function createWorkspaceUntil(options: UntilOptions) {
       return { at: until, by: normaliseUuid(principal.id) }
     },
 
-    /** Makes the second change of each published without one, by whichever server comes first. */
+    /**
+     * Makes the second change of each published without one, by whichever server comes first, and
+     * gives each made what was deleted for good and is back.
+     */
     async makeDue(): Promise<void> {
+      for (const { id } of await new WorkspaceUntilRepository(db).madeAgain())
+        try {
+          await takeAgain(id)
+        } catch (error) {
+          log.error('What came back was not put in change {id}, which takes it down', { id, error })
+        }
       for (const id of await new WorkspaceUntilRepository(db).toMake())
         try {
           await make(id)

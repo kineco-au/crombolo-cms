@@ -88,13 +88,15 @@ How it works is in `docs/workspaces.md`, "Until a time". Migration 183, `AddWork
 - A workspace published late, with its second time past, has its second published at the next run of the timer.
 - On the screen of a workspace once published, *Unpublish* says the second change's time as it is then.
 
+**Found since, 2027-01-02** by a random sequence (seed 508788338): a page deleted for good before its time, and brought back live by a revert, stayed up. Deleting it had taken it out of the second change. It is put in again (`madeAgain`).
+
 **Known limits.** A page kept up by an answer to a conflict over whether it is live isn't counted as put up.
 
 **The failing test first.** `workspace-until.test.ts` on what was there: 4 passed and 15 failed. The 15 found no second change, no `until`, or a publish where a refusal was due. The 4 only check that nothing is left behind.
 
 **Tests.**
 
-- `workspace-until.test.ts`, 19, on SQLite and Postgres.
+- `workspace-until.test.ts`, 20, on SQLite and Postgres.
 - `operation-until.test.ts`, 18, on both: pages put up until a time, with each operation done to one of them in between, then taken by a second site, then undone. A sequence takes `until` too, one seed in seven.
 - `workspace-go-live-cli.test.ts`, 4 more; the models in `workspace-scheduling-model.test.ts`, `releases-model.test.ts` and `workspace-backoffice.test.ts`.
 - `workspace-go-live.browser.ts`, “a workspace that puts a page up is given a time to unpublish it”: both times set, and both rows found.

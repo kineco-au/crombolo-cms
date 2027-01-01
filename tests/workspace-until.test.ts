@@ -311,6 +311,34 @@ describe(`the change that takes the pages down (${dialectUnderTest})`, () => {
     expect(over.passedOver?.toSorted()).toEqual(names)
   })
 
+  test('takes down one deleted for good and brought back by a revert, and no longer passes it over', async () => {
+    const s = await site()
+    const { page, others, until, second } = await published(s, ['Kept', 'Stays gone'])
+    const [kept, gone] = others as [string, string]
+    const deleted = async (key: string) => {
+      const answer = await s.admin.call(`${V1}/document/${key}`, { method: 'DELETE' })
+      expect(answer.status, await answer.text()).toBe(200)
+    }
+    await deleted(gone)
+    await deleted(page)
+    const passed = async () => (await viewOf(s, second.key)).passedOver?.toSorted()
+    expect(await passed()).toEqual(['Stays gone', 'Summer'])
+    const { items } = await s.admin.json<{ items: Array<{ id: string }> }>(`${API}/changes`)
+    const undone = await s.admin.call(`${API}/changes/${items[0]?.id}/revert`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    const { change } = (await undone.json()) as { change: { key: string } }
+    await s.ok(await s.merge(s.admin, change.key))
+    expect(await live(s, page)).toBe(true)
+    expect(await passed()).toEqual(['Stays gone'])
+    expect(await run(s, after(until))).toMatchObject({ published: [second.key], failed: [] })
+    expect([await live(s, page), await live(s, kept)]).toEqual([false, false])
+    expect((await viewOf(s, second.key)).passedOver).toEqual(['Stays gone'])
+  })
+
   test('is published with nothing left to take down', async () => {
     const s = await site()
     const { page, until, second } = await published(s)
