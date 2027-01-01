@@ -29,6 +29,7 @@ const READERS = [
   'packages/cli/src/support/remote.ts',
   'packages/cli/src/support/serve.ts',
   'packages/cli/src/support/site-env.ts',
+  'packages/cli/src/support/site-key.ts',
   'packages/cli/src/support/supervise.ts',
   'packages/cli/src/support/trusted.ts',
   'packages/cli/src/support/upgrade-forms/action.ts',
