@@ -277,13 +277,14 @@ describe(`a field moved with its key (${dialectUnderTest})`, () => {
     const at = { of: PAGE, from, into: await makeType(s, PAGE), item: from, shared: false }
     const here = await s.opened()
     const field = await extraFrom(at, here)
+    const { containers } = await s.read<{ containers: unknown[] }>(`/document-type/${from}`, here)
     await remove(at, here)
     const now = await typeAt(PAGE, at.into, here)
     for (const _ of [1, 2])
       await s.ok(
         'PUT',
         `/document-type/${at.into}`,
-        { ...now, containers: [group], properties: [...now.properties, field] },
+        { ...now, containers, properties: [...now.properties, field] },
         here,
       )
     const grouped = async (workspace?: string) => {

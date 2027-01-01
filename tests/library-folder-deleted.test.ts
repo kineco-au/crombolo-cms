@@ -352,6 +352,19 @@ describe(`its undo (${dialectUnderTest}, story 1273)`, () => {
     expect(await all()).toEqual(OUT)
   })
 
+  test('puts back three folders deep, each in its own', async () => {
+    const s = await library()
+    const { shelf, all } = await s.stocked()
+    await s.ok(await s.bin(shelf))
+    expect(await s.stands('folder', shelf)).toBe('bin: the top')
+    expect(await all()).toEqual({ ...BINNED, Box: 'bin: Shelf' })
+    await s.ok(await s.revert((await s.changes())[0]?.id, s.people.editor))
+    const [undo] = await s.waiting(s.people.editor)
+    await s.ok(await s.merge(s.people.editor, undo?.key as string))
+    expect(await s.stands('folder', shelf)).toMatch(/^out: /)
+    expect(await all()).toEqual(OUT)
+  })
+
   test('is undone in turn, which deletes the folder with all in it again, and so on', async () => {
     const s = await library()
     const { box, all } = await s.stocked()
