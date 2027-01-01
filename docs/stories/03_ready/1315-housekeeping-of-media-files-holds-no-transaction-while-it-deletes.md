@@ -1,6 +1,6 @@
 # 1315 — Housekeeping of media files holds no transaction while it deletes
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story

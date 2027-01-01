@@ -1,6 +1,6 @@
 # 1319 — A workspace that is published with the whole of a package clears the note an import of it left
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1119
 
 ## Story

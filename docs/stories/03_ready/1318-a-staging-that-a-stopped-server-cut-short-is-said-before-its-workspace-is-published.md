@@ -1,6 +1,6 @@
 # 1318 — A staging that a stopped server cut short is said before its workspace is published
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1257, 1314
 
 ## Story
@@ -16,7 +16,7 @@ Found with story 1314. Staging into a workspace that is there already writes its
 - Staging the same again puts it right, as nothing of it counts as staged yet (`site-staging-again`).
 - Where nobody does, publishing the workspace puts the new file live with the old change, and nothing says so.
 
-**Tried on 0.117.1 and on this release's code,** on SQLite: an image was staged into a workspace, then another file for it from a second source, and the server was stopped once that file was in place. The publish was answered as any other, naming the image, and the file live was the second one.
+**Tried on 0.117.1 and on 0.118.0's code,** on SQLite: an image was staged into a workspace, then another file for it from a second source, and the server was stopped once that file was in place. The publish was answered as any other, naming the image, and the file live was the second one.
 
 **What can leave it,** by the code: `crombolo changes stage` from a source that hadn't been staged there, `crombolo workspace pull` and `push` between workspaces linked already, and an import into a workspace that is there.
 
