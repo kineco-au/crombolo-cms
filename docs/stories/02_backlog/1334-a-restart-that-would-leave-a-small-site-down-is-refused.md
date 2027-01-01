@@ -19,12 +19,14 @@ Decided by the maintainer on 2027-01-01, in two parts: a restart is refused whil
 | A page's own code | Takes the new code, and that page answers 500 | Starts, and that page answers 500 |
 | A route | Keeps the code it had, and serves | Doesn't come up: it answers 503 and tries again |
 
-**Which sites it reaches.** Read in the code on 2027-01-01 (`supervise.ts`, `bootForRestart` in `serve.ts`); a test of both sizes is in `tests/integration/restart.integration.ts`, and what it showed is written here once it has run.
+**Which sites it reaches.** Read in the code (`supervise.ts`, `bootForRestart` in `serve.ts`) and, for a route's package, run on a real site on 2027-01-01 (`tests/integration/restart.integration.ts`). A broken type file was only read.
 
-- **With more than 1 GB,** a restart starts the new server beside the old one. That one is started in a way of its own: it boots before it listens, answers no 503 and doesn't try again. If it fails, it is stopped, the old server goes on, and `crombolo restart` says so with the last lines the new one wrote. Those name the file. So these sites are protected already, from a route's package and from a broken type file alike, and need no check.
+- **With more than 1 GB,** a restart starts the new server beside the old one. That one is started in a way of its own: it boots before it listens, answers no 503 and doesn't try again. If it fails, it is stopped, the old server goes on, and `crombolo restart` says so with the last lines the new one wrote. Those name the file. So they are meant to be safe with no check.
+  - **They are not yet.** In the run the old server was still there and `/health` answered 200, but the home page answered 404. As a server starts it empties the folder that the components are drawn from (`prepare`, `snapshots.ts`), which the old server is still drawing from. `386` mended that for commands run beside a site, and a restart's new server isn't told that it is beside one. This is a fault of its own, to be mended where it is: a check here would only hide it.
+  - A broken type file stops the new server before it gets that far (`core.ts`), so the old one should go on whole.
 - **With 1 GB or less** (`stopsFirst`, story `718`), the old server stops first. If the new one fails, nothing serves, `crombolo start` exits, and whatever runs the site starts it again, into the 503.
 
-So the check is for small sites only.
+So the check is for small sites only, once that fault is mended.
 
 **What there is today.** Nothing looks before the old server is stopped. The one check there is belongs to `crombolo site deploy`, which doesn't restart a site whose packages aren't installed.
 
@@ -62,7 +64,7 @@ So the check is for small sites only.
 - [ ] An action and middleware that import such a package are tried first. Each is refused in the same way only if it stops a start as a route does, and the doc says what was seen.
 - [ ] `--force` restarts all the same, here and on a hosted site.
 - [ ] A page's import, and a site with nothing wrong, refuse nothing. Nor does a package that has been installed since.
-- [ ] A larger site isn't checked: a test shows the old server serving after a failed restart, for a route's package and for a broken type file, with the file named.
+- [ ] A larger site isn't checked: a test shows the old server serving after a failed restart, for a route's package and for a broken type file, with the file named and its pages answering 200.
 - [ ] A check that fails or takes too long doesn't stop the restart.
 - [ ] Real restarts are tested on both sizes, and a hosted site's.
 - [ ] `docs/operations.md` ("Restarting"), `docs/remote-protocol.md`, the command's reference and the release notes say it. The words are provisional until the maintainer has approved them.

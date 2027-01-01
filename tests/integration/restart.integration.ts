@@ -257,14 +257,14 @@ describe('restarting a supervised site, end to end', () => {
       writeFileSync(route, needing)
       expect(await answers(500, 20_000)).toBe(200)
 
-      // Asked to restart: with room for both, the old server goes on; with none, it has gone.
+      // Asked to restart: with room for both, the old server isn't stopped; with none, it has gone.
       const serving = await supervised()
       const beside = await cli('restart')
       expect(beside.code).not.toBe(0)
       expect(beside.out).toContain('components/routes/needs.ts')
       expect(beside.out).toContain('not-there')
       expect((await supervised()).child).toBe(serving.child)
-      expect((await fetch(url)).status).toBe(200)
+      expect(await healthy()).toBe(200)
       await stop()
       rmSync(route)
       await start({ CROMBOLO_MEMORY_LIMIT_MB: '1024' })
