@@ -223,8 +223,10 @@ test('one click makes a workspace, also pressed twice; the arrow has those there
     ana.locator('crombolo-edit-in-workspace').getByText('Existing workspace', { exact: true }),
   ).toBeVisible()
   await shot(ana, 'menu')
-  await ana.keyboard.press('Tab')
-  await ana.keyboard.press('Tab')
+  const changing = items.nth(1).locator(':focus')
+  for (let tabs = 0; tabs < 6 && (await changing.count()) === 0; tabs++)
+    await ana.keyboard.press('Tab')
+  await expect(changing).toHaveCount(1)
   await ana.keyboard.press('Enter')
   await expect(workspaceSwitch(ana)).toContainText(name, { timeout: 30_000 })
   await expect(title).toHaveValue('After', { timeout: 30_000 })
@@ -254,7 +256,8 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   await expect(workspaceControl(ana, 'Rename this workspace')).toHaveCount(0)
   await editInWorkspace(ana).click()
   await expect(workspaceSwitch(ana)).toContainText(name, { timeout: 30_000 })
-
+  // The editor puts the focus in the page's name once it is there.
+  await expect(ana.locator('input:focus')).toHaveValue(name, { timeout: 30_000 })
   await shot(ana, 'new')
   const pencil = workspaceControl(ana, 'Rename this workspace')
   const field = ana.getByRole('textbox', { name: 'Name of this workspace' })

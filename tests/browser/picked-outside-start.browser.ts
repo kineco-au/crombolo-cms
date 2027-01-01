@@ -5,6 +5,8 @@
 import type { Page } from '@playwright/test'
 import { editInNewWorkspace, expect, inMain, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const id = Math.random().toString(36).slice(2, 7)
 const WORDS = 'A page you may not open'
