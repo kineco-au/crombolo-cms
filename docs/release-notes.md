@@ -123,8 +123,9 @@ Migrations: none.
   Look at where the item is in Main before you accept the deletion. One moved to the recycle bin can be restored from there.
 - **Deleting an item for good takes a workspace’s edits of it too (1088).** Where a page, media item or Library item is deleted from the recycle bin, or the bin is emptied, what an open workspace had changed in that item is lost, and nobody is asked. Seen on 0.117.1. Meant for 0.119.0.
   Before you delete something for good or empty the recycle bin, ask the people with open workspaces whether they have changed it.
-- **On Postgres with slow file storage, staging into a workspace that is already there can be refused (1314).** Where the files together take longer than the database lets a transaction wait, the staging ends with an error and none of its content goes in. Some of its files may stay behind. Seen on 0.117.1 with a store that took five seconds a call. 0.118.0 is to mend it.
+- **On Postgres with slow file storage, staging into a workspace that is already there can be refused (1314).** Where the files together take longer than the database lets a transaction wait, the staging ends with an error and the workspace’s content is left as it was. Files that are new in the package may stay in storage, used by nothing. Seen on 0.117.1 with a store that took five seconds a call. Meant for 0.118.0.
   Stage, pull or import into a new workspace, which goes through.
+- **Discarding a workspace that has been published answers as if it worked (1330).** `DELETE` of its key answers 204. What it published stays live and its recorded change stays, but the workspace and the comments kept with it are gone. Seen on 0.117.1. Meant for 0.118.0.
 
 ## v0.117.0 — 2026-12-31
 
