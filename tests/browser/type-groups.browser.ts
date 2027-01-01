@@ -168,11 +168,11 @@ for (const [kind, of] of Object.entries(KINDS))
       await addField(groupOf(page, 'New'), 'Fresh')
       expect(await saved()).toMatchObject({ fields: { Fresh: 'New' }, groups: { New: 'One' } })
     })
-    await test.step('a field dragged to another group, and one to a group of another tab', async () => {
+    await test.step('a field dragged to another group, and one to another tab', async () => {
       await page.getByRole('button', { name: 'Reorder' }).click()
       await drag(page, fieldOf(page, 'Fresh'), fieldOf(page, 'Extra'))
       await drag(page, fieldOf(page, 'Extra'), tabOf(page, 'Two'), fieldOf(page, 'Second'))
-      expect((await saved()).fields).toMatchObject({ Fresh: 'Inner', Extra: 'Other' })
+      expect((await saved()).fields).toMatchObject({ Fresh: 'Inner', Extra: 'Two' })
     })
     await test.step('a group dragged to another tab', async () => {
       await tabOf(page, 'One').click()
