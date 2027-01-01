@@ -1031,6 +1031,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1311` | A blueprint that is published is not announced as a page (0.118.0) | must | S | done | — |
 | `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | done | 1098, 1260 |
 | `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | done | — |
+| `1329` | The recycle bin doesn't clear what an open workspace has edited (0.118.0) | must | S | done | 1152 |
 
 ### Epic T — Types and templates
 

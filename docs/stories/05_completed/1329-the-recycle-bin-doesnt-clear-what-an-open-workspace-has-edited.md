@@ -33,9 +33,9 @@ Otherwise *Delete*, *Empty* and their commands are as they were: what they name 
 
 ## Acceptance criteria
 
-- [ ] A page, a media item and a Library item that an open workspace has edited stay in the recycle bin past their days, with the edits, and so does a page, a media folder or a Library folder that holds one. (`tests/bin-expires.test.ts`)
-- [ ] It goes at the next clearing once the workspace is published or discarded, or the change is undone there.
-- [ ] One that a workspace only deletes goes on its day.
-- [ ] The bin's list, the item's page and the dialog of *Delete* say so, and name no workspace.
-- [ ] No new `crombolo` command, as nobody starts the clearing. `crombolo recycle-bin list` gives `goesAt` as before, and doesn't say why something stays, as it doesn't for what a change restores.
-- [ ] No migration. Tested on SQLite and Postgres. `docs/changes.md`, `docs/operations.md`, `docs/workspaces.md` and the release notes say it, and the row in `docs/places.md`.
+- [x] A page, a media item and a Library item that an open workspace has edited stay in the recycle bin past their days, with the edits, and so does a page, a media folder or a Library folder that holds one. (`tests/bin-expires.test.ts`)
+- [x] It goes at the next clearing once the workspace is published or discarded, or the change is undone there.
+- [x] One that a workspace only deletes goes on its day.
+- [x] The bin's list, the item's page and the dialog of *Delete* say so, and name no workspace.
+- [x] No new `crombolo` command, as nobody starts the clearing. `crombolo recycle-bin list` gives `goesAt` as before, and doesn't say why something stays, as it doesn't for what a change restores.
+- [x] No migration. Tested on SQLite and Postgres. `docs/changes.md`, `docs/operations.md`, `docs/workspaces.md` and the release notes say it. Row M32 of `docs/places.md` comes with `1087`, which brings that page.
