@@ -12,6 +12,7 @@
  * with the connection it already has: the CLI's `content check` and
  * `content import` open a database and call these.
  */
+
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
@@ -150,6 +151,7 @@ import {
 import { SITE_DICTIONARY, siteFileKey } from './change-transfer.ts'
 import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
+import { failedAfter } from './cut-short-words.ts'
 import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
@@ -161,13 +163,17 @@ import {
 } from './extension-root.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
+  afterFailure,
   finishImport,
   type ImportToFinish,
+  importCleared,
+  importCutShort,
   leaveImport,
   noteImport,
   planImport,
   swapImport,
 } from './import-finish.ts'
+import { bringsOf } from './import-overtaken.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -1647,6 +1653,7 @@ async function installBundleContentAs(
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']
   let result: ImportResult | undefined
+  let made: ImportResult | undefined
   let swapped: Awaited<ReturnType<typeof swapImport>>
   // Story 669: covered pages written to Main without approval, on the record each time.
   const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
@@ -1746,7 +1753,12 @@ async function installBundleContentAs(
               input.by ?? config.nodeId,
               imported.runId,
             )
-            await noteImport(tx, imported.runId, basename(runDir))
+            await noteImport(tx, {
+              ...{ run: imported.runId, dir: basename(runDir), bundle: manifest.id },
+              replace: Boolean(replace),
+              brings: bringsOf(effective),
+            })
+            made = imported
             return imported
           }),
         ),
@@ -1755,17 +1767,20 @@ async function installBundleContentAs(
       swapped = await swapImport(db, config, toFinish(result))
     })
   } catch (error) {
-    if (result?.runId) {
-      leaveImport(config, toFinish(result))
-      throw error
+    const committed = Boolean(result?.runId)
+    const failed = await afterFailure(db, config, { dir: basename(runDir), committed }, error)
+    if (failed.tidy) {
+      await undoStage()
+      // Story 816: only a replace asks, of a site its operator has the whole of.
+      if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
+      if (error instanceof WorkspaceRefusedError) return refuse([error.message], backup)
+      if (!(error instanceof InstallRefused)) throw error
+      if (!error.result) return refuse(error.problems, backup)
+      return outstanding(error.result.check, backup)
     }
-    await undoStage()
-    // Story 816: only a replace asks, of a site its operator has the whole of.
-    if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
-    if (error instanceof WorkspaceRefusedError) return refuse([error.message], backup)
-    if (!(error instanceof InstallRefused)) throw error
-    if (!error.result) return refuse(error.problems, backup)
-    return outstanding(error.result.check, backup)
+    if (!failed.swapped) throw failed.error
+    result = made
+    swapped = failed.swapped
   }
   if (!result || !swapped) throw new Error(`The import's folder ${runDir} is gone.`)
   const runId = result.runId as string
@@ -1775,9 +1790,10 @@ async function installBundleContentAs(
     kept,
     code: codeInstalled,
     siteData,
+    cleared,
   } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
     leaveImport(config, toFinish(result))
-    throw error
+    throw failedAfter(error, importCutShort(runId))
   })
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)
@@ -1820,6 +1836,7 @@ async function installBundleContentAs(
       ...prepared.problems,
       ...(siteData?.failed ?? []).map((failure) => `site data not written for ${failure}`),
       ...(codeInstalled?.problems ?? []).map((problem) => `its code: ${problem}`),
+      ...cleared.map(importCleared),
     ],
     ...(siteData ? { siteData } : {}),
     ...(codeInstalled ? { code: codeInstalled } : {}),

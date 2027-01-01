@@ -12,6 +12,7 @@ import {
   domainsInBin,
   domainsRefusal,
   readDomainsFile,
+  refuseWhereLocked,
   resolveDomainNode,
   syncDomainsFile,
   undoRefusal,
@@ -91,6 +92,7 @@ export async function rewriteDomains(
   ref: string,
   add: DomainDeclaration[],
 ) {
+  refuseWhereLocked(config)
   const { declarations } = readDeclarations(io, config)
   const { db } = await bootstrapDatabase(config)
   let kept: DomainDeclaration[] = []

@@ -173,7 +173,7 @@ export async function withMediaLibrary<T>(
       flags.workspace === undefined
         ? undefined
         : dryRun && !options.reading
-          ? (await workspaceUnopened(db, flags.workspace)).workspace
+          ? (await workspaceUnopened(db, config, flags.workspace)).workspace
           : workspaceHere(db, config, flags.workspace, options)
     const files = async () => new MediaFileStore(await mediaStoreFor(config))
     const writer = async (options: { reading?: boolean } = {}) => {

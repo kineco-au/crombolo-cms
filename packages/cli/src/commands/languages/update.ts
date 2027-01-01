@@ -1,4 +1,5 @@
 import { updateLanguage } from '@crombolo/schema'
+import { refuseWhereLocked } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -42,6 +43,7 @@ export default class LanguagesUpdate extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(LanguagesUpdate)
     const { config, loaded } = await siteDefinitions()
+    refuseWhereLocked(config)
     const languages = loaded.set.languages
     const result = updateLanguage(languages, args.iso, {
       name: flags.name,

@@ -8,6 +8,7 @@ import type { Refusal, SelectionResult } from '@crombolo/content'
 import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   type Db,
+  DocumentRepository,
   describeRefFailure,
   isOfType,
   looksLikeKey,
@@ -368,9 +369,17 @@ export async function sortContent(
       workspace?.id,
     )
     const current = await new NodeRepository(db).namedIn(page.items, workspace?.id)
+    // Named, what the workspace moves there is put in order too (story 1301).
+    const coming = workspace
+      ? await new NodeRepository(db).namedIn(
+          await new DocumentRepository(db).inWorkspace(workspace.id).movedIn(parent?.key ?? null),
+          workspace.id,
+        )
+      : []
     const chosen: NodeRow[] = []
     for (const ref of input.children) {
-      const child = await childOf(db, asked.person, parent, ref, current, workspace?.id)
+      const all = [...current, ...coming]
+      const child = await childOf(db, asked.person, parent, ref, all, workspace?.id)
       if (chosen.some((seen) => seen.id === child.id))
         throw new CommandRefusal('usage', `"${nameOf(child)}" is named twice.`)
       chosen.push(child)

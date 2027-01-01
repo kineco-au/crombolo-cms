@@ -168,7 +168,6 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | in progress | 1247 |
 | `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | in progress | — |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
@@ -194,6 +193,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
+| `1295` | An import left to finish can be finished, or cleared (0.118.0) | must | M | in progress | 1290 |
 
 ### Epic L — Routing
 
@@ -270,8 +270,6 @@ files kept as the committed record nobody has to open.
 | `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | ready | 1264 |
 | `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | ready | 1267 |
-| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | ready | — |
-| `1278` | A command on a site that was never started says so (0.118.0) | should | S | ready | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 
 ### Epic R — Architecture and reliability
@@ -337,6 +335,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
+| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -436,6 +435,7 @@ it.
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
+| `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates
 
