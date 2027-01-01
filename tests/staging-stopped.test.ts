@@ -67,7 +67,7 @@ for (const beside of [false, true])
           path: `${API}/changes/${change}/revert`,
           body: { inWorkspace: true, accept: [] },
         },
-        'Undo Spring',
+        'Revert of Spring',
       )
     })
   })

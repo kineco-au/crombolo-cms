@@ -37,6 +37,5 @@ export function refuseOneDatabase(
   throw new CliError(
     'refused',
     `${one.name} and ${other.name} keep their content in the same database, so nothing was ${nothingWas}.`,
-    { hint: 'Give each its own database in the settings in its folder.' },
   )
 }

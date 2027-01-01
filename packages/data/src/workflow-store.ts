@@ -6,6 +6,7 @@
 import { type SchemaWorkflow, startStages } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { putKeyValue } from './key-value.ts'
+import { rowLock } from './query.ts'
 import { ApprovalRepository } from './repositories/approvals.ts'
 import { WorkspaceRequestRepository } from './repositories/workspace-requests.ts'
 
@@ -49,6 +50,26 @@ export async function readAllWorkflows(db: Db): Promise<StoredWorkflow[]> {
 export async function readWorkflows(db: Db): Promise<StoredWorkflow[]> {
   if (!(await workflowsAreOn(db))) return []
   return (await readAllWorkflows(db)).filter((s) => s.workflow.enabled !== false)
+}
+
+/** Holds the workflows and their switch in this transaction: `update` to change them, or `share`. */
+export async function holdWorkflows(tx: Db, mode: 'share' | 'update'): Promise<void> {
+  await tx.q
+    .selectFrom('key_value')
+    .select('key')
+    .where('key', 'in', [WORKFLOWS_KEY, WORKFLOWS_SWITCH_KEY])
+    .orderBy('key')
+    .$call(rowLock(tx, mode))
+    .execute()
+}
+
+/**
+ * The same, held in this transaction, so that whoever changes the workflows or turns them off
+ * waits for it to end (story 1306).
+ */
+export async function readWorkflowsHeld(tx: Db): Promise<StoredWorkflow[]> {
+  await holdWorkflows(tx, 'share')
+  return readWorkflows(tx)
 }
 
 /** Story 687: whether workflows are on for the site, and what set it. */

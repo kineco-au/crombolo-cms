@@ -143,6 +143,11 @@ export interface SyncOptions {
   running?: boolean
   /** Notes a change to how addresses are built, for whoever redirects the old ones (story 952). */
   redirects?: boolean
+  /**
+   * Whether the site's files are no longer what was read of them, or wait for a change that the
+   * database has. Asked in the transaction, once they differ from it: then it is `overtaken`.
+   */
+  overtaken?: (tx: Db) => Promise<boolean>
   /** Story 552: groups are defined outside the site, so its group files are not read. */
   groupsManaged?: boolean
   /**
@@ -208,6 +213,8 @@ export interface SyncReport {
   userGroups?: { created: string[]; updated: string[] }
   /** Story 1255: refused for a user group that names what the site does not have. */
   groupsRefused?: true
+  /** Refused as these files aren't the site's any more, or not yet. */
+  overtaken?: true
   /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
   rehashed?: true
   /** Story 677: refused in a workspace for a type it removes that items still use; `named` is how `reason` names them. */
@@ -356,11 +363,21 @@ async function syncOnce(
               },
             })
           const cutOver = preparedHere !== undefined && status === 'current'
+          if (
+            !options.dryRun &&
+            options.overtaken &&
+            hash !== current.hash &&
+            (await options.overtaken(tx))
+          )
+            return emptySyncReport('refused', {
+              reason: 'the site’s files were being changed while they were read',
+              overtaken: true,
+            })
           const cmp = workspace ? 1 : compareStates(fileState, current)
           const neverSynced = current.hash === null
           if (cmp < 0 && !options.takeFiles)
             return emptySyncReport('skipped-older', {
-              reason: `files are at ${fileState.version}+${fileState.revision}, database at ${current.version}+${current.revision}; running in compatibility mode`,
+              reason: `These files (${fileState.version}+${fileState.revision}) are older than the site's database (${current.version}+${current.revision}), so nothing was changed.`,
             })
           if (cmp === 0 && !neverSynced && !cutOver) {
             if (options.mode === 'production' && !options.takeFiles) {
@@ -411,7 +428,7 @@ async function syncOnce(
             }
             if (options.mode === 'production' && !options.takeFiles)
               return emptySyncReport('refused', {
-                reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision. If one was changed on the site itself, such as a type, a language or a workflow in Settings, bring its file into the site's code first, or it is undone`,
+                reason: `the files changed, but their version is still ${set.version}. Run \`crombolo site build\` and deploy again. If someone changed a type, language or workflow on the live site, add that change to your files first, or it will be lost.`,
               })
           }
 

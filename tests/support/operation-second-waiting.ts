@@ -203,7 +203,7 @@ export const CARRIED: readonly Carried[] = [
     story: 1145,
     fault: /^carried: it has a conflict, .* needs ".*", which this site does not have/,
     follows: ITS,
-    after: [/^(pages|mixed) in Main: (change|note|writeDanish)/],
+    after: [/^(pages|mixed) in Main: (change|note|write|writeDanish)/],
     kept: [
       {
         name: 'carried: a draft in Main, copied and moved by a workspace, taken down in Main',

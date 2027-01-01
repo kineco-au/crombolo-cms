@@ -285,7 +285,7 @@ const DECLARED = [
     default: '30',
     section: 'Database',
     description:
-      'How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once.',
+      'How many days the files of media deleted for good are kept, so that reverting the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once.',
   },
   {
     env: 'CROMBOLO_RECYCLE_BIN_DAYS',
@@ -295,7 +295,7 @@ const DECLARED = [
     default: '30',
     section: 'Database',
     description:
-      'How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be undone. `0` keeps it until somebody deletes it.',
+      'How many days something stays in the recycle bin before it goes by itself, counted from its deletion, or from the upgrade to 0.118.0 or the day this was turned on where that is later. The change that deleted it can still be reverted. `0` keeps it until somebody deletes it.',
   },
   {
     env: 'CROMBOLO_EVENT_RETENTION_DAYS',
@@ -717,7 +717,7 @@ const DECLARED = [
     section: 'Schema',
     appliesTo: 'both',
     description:
-      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a page in Main and from the command line. The approvers passed over are told.',
+      'Whether an administrator may publish without approval, typing a reason, past the workflows covering a change: on a workspace waiting for approval, on a member type in Main and from the command line. The approvers passed over are told.',
   },
   {
     env: 'CROMBOLO_WORKFLOWS',

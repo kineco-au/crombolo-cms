@@ -1,16 +1,23 @@
 # Workspaces
 
+**Main is read only.** Main is what the site holds and serves. Pages, media, the Library, types, templates, other code and settings are changed in a workspace, by
+everyone, administrators included, and Main changes when the workspace is published. [Which place takes what](#which-place-takes-what-story-906) lists what
+Main still takes by itself, such as users, members, languages and folders.
+
 - **A change** is what alters Main. It is there from when it is begun, under one id, and says how it stands: open, scheduled, not published,
-  published or undone.
+  published or reverted.
 - **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
 
 What is done in one step makes [a change with no workspace](changes.md#a-change-with-no-workspace-story-1148), which isn't among the workspaces here.
 
-[Changes](changes.md) says how a change goes from open to undone, and which id it has.
+[Changes](changes.md) says how a change goes from open to reverted, and which id it has.
 
-A workspace is a place to change pages apart from what everyone else sees. Main is
-what the site holds and serves; a workspace is a named overlay on it, for one piece of
-work, owned by the person who opened it and shared with the people they choose. Story
+**To change something that is live:** in the back office open it in Main, choose *Edit in workspace*, change and save it, then *Publish…*
+([Main in the back office](#main-in-the-back-office-story-1114)). A command names its workspace with `--workspace <name>`, and
+`crombolo workspace publish <name> --yes` publishes it ([Which workspace a command works in](#which-workspace-a-command-works-in-story-1120)). An API
+client sends `Crombolo-Workspace` ([Main takes changes only from a workspace](#main-takes-changes-only-from-a-workspace)).
+
+A workspace is a named overlay on Main, for one piece of work, owned by the person who opened it and shared with the people they choose. Story
 `375` built pages in a workspace, `380` publishing one, `376` its types and data
 types, and `377` its components, stylesheets and scripts. The stories after them
 (`378`–`390`) add a process of its own, a workspace's own address, media and the back
@@ -19,12 +26,41 @@ office's switch.
 Every site has workspaces, and they cannot be turned off (story 1114): a site with
 `CROMBOLO_WORKSPACES=false`, or `workspaces: false` in `crombolo.config.ts`, does not start,
 and migrates nothing, until that is removed; `crombolo upgrade check` says so first. `true`
-does nothing. In the back office, what a workspace can hold opens read only in Main: see
-"Main in the back office". A command makes its change in the workspace it names, and never in Main: see
-"[Which workspace a command works in](#which-workspace-a-command-works-in-story-1120)".
-There is no workspace of one's own (story 670): every workspace is opened by name, and
+does nothing. There is no workspace of one's own (story 670): every workspace is opened by name, and
 `CROMBOLO_WORKSPACES_REQUIRED` is no longer read ([Upgrading from an own
 workspace](#upgrading-from-an-own-workspace-story-670)).
+
+## Which place takes what (story 906)
+
+Every change is taken by Main or by a workspace, also where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
+reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
+
+| Change | In a workspace | In Main |
+| --- | --- | --- |
+| Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
+| A Library item copied | yes | refused |
+| A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
+| A page type given its template; a type made another kind | yes | refused |
+| Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| A type moved in its tree | on the Components screen, yes | yes |
+| A member type, by any act but a folder or a move | no | yes; where a workflow covers types, an administrator goes ahead with a reason |
+| An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes; where a workflow covers types, one bringing a member type takes an administrator's reason |
+| The recycle bin, a page's host names and its notifications | no | yes |
+
+- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
+  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
+  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
+- **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
+  it, so with any in it the rename is refused in Main as a change to them is.
+- **No workspace holds a member type** (story `540`): it says what is kept about people and which
+  fields are sensitive, and is the site's setting. So Main takes one, unless a
+  workflow covers types, so its review doesn't vanish. An administrator goes ahead with a reason for any
+  act, deleting and importing included. With `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false` nobody
+  does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
+- **Who may make each change is the same** in both places, and each is in the audit log.
+- `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
+  no workflow, with one and with a change reported served, and fails on one with no place.
 
 ## What a workspace holds
 
@@ -73,40 +109,7 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
   (`changeFileProblem`).
 - **Never webhooks** (story 708): a webhook is the environment's own, kept in its database.
   A webhook made, changed or deleted with a workspace open is done in the environment at
-  once, held for no publish and covered by no workflow, and a workspace-only Main does not refuse
-  it. A file in `schema/webhooks/` is never copied into a workspace or carried by a publish.
-
-## Which place takes what (story 906)
-
-Every change is taken by Main or by a workspace, also where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
-reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
-
-| Change | In a workspace | In Main |
-| --- | --- | --- |
-| Pages, media, Library items and blueprints made, changed, moved or deleted | yes | refused: make it in a workspace |
-| A Library item copied | yes | refused |
-| A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
-| A page type given its template; a type made another kind | yes | refused |
-| Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
-| A type moved in its tree | on the Components screen, yes | yes |
-| A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
-| An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
-| The recycle bin, a page's host names and its notifications | no | yes |
-
-- **A folder is not a way past the rule.** A Library folder with items in it is deleted by a change
-  of its own, which waits while a workflow covers the Library, and only where nothing in it is in use
-  ([changes](changes.md#deleting-a-library-folder-is-a-change-story-1273)). Folders of types and of files are deleted only when empty, as before.
-- **Renaming a folder of actions changes their addresses,** and a form's folder is part of what draws
-  it, so with any in it the rename is refused in Main as a change to them is.
-- **No workspace holds a member type** (story `540`): it says what is kept about people and which
-  fields are sensitive, and is the site's setting. So the setting does not cover one, and a
-  workflow covering types does, so its review doesn't vanish. An administrator goes ahead with a reason for any
-  act, deleting and importing included. With `CROMBOLO_PUBLISH_WITHOUT_APPROVAL=false` nobody
-  does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
-- **Who may make each change is the same** in both places, and each is in the audit log.
-- `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
-  the setting, with a workflow and with a change reported served, and fails on one with no place.
+  once, held for no publish and covered by no workflow. A file in `schema/webhooks/` is never copied into a workspace or carried by a publish.
 
 ## What is in the recycle bin (story 1150)
 
@@ -117,13 +120,13 @@ keeps its id, its versions, the order of what is below it and its comments, and 
   a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
   the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
   `@crombolo/content`), before anything is written and again under the lock.
-- **Restoring makes a change with no workspace,** published at once, that can be undone (story 1151, [changes](changes.md#restoring-is-a-change-story-1151)).
+- **Restoring makes a change with no workspace,** published at once, that can be reverted (story 1151, [changes](changes.md#restoring-is-a-change-story-1151)).
 - **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
   sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
 - **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).
 - **Reading, comparing versions and copying** from the bin change nothing there, and stay.
 - **Changes to the site reach it still:** a type or a language removed, a member group renamed, `domains.ts` applied, `content check --repair`.
-- **A publish, an undo, an import and a change from another site** work below the operations and are not refused: an import of an item in the bin takes it out.
+- **A publish, a revert, an import and a change from another site** work below the operations and are not refused: an import of an item in the bin takes it out.
 - **A workspace opened on 0.117.0 or before** that changed something in Main's bin, or moved it out, is published as it stands, and asks what it asked then.
 - The rule of a media item is asked about once, before it is written, as it is kept outside the tree's lock.
 
@@ -244,7 +247,7 @@ wrote it.
   or binned out of a branch before the branch was deleted stays, and is where it went once published. The deletion is still listed
   under Changes, where undoing it brings all of it back. What is moved to the recycle bin is shown until the publish, as
   a workspace has no bin of its own to take it out of.
-- **Parts of one branch moved, changed, binned and deleted** in one workspace are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
+- **Parts of one branch moved, changed, binned and deleted** in one workspace are reverted as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
 - **What is made, copied or moved there goes last** (story `1012`), after all it stands beside in the workspace:
   Main's, its own, and those it is to sort or move there (`nextPlace` in `nodes.ts`). At the publish it goes after all
   that is there in Main by then (`placeMade` in `child-order.ts`), so what Main made meanwhile comes before it, and two
@@ -423,7 +426,7 @@ wrote it.
   edits (`schema/edits`) never reach it; another workspace's publish removing it is refused
   until the work changing it is published or discarded.
 - **A type with no file** (story `1166`, `unfiled-types.ts`). An earlier release could leave a type whose alias no file can be named for (`has space`). A workspace reads Main's, and no publish of other types takes it away. Given an alias that can be used, it has its file there, and the
-  publish renames Main's. Deleted there, the workspace notes it by the type's key (`components/content-types/<key>.type.ts`), and the publish deletes Main's. That deletion can't be undone once it is published, as there is no file to put back; *Undo change* takes it back until then.
+  publish renames Main's. Deleted there, the workspace notes it by the type's key (`components/content-types/<key>.type.ts`), and the publish deletes Main's. That deletion can't be reverted once it is published, as there is no file to put back; *Undo change* takes it back until then.
 - **A type that pages, media or members are made of is never deleted,** wherever they
   are: in Main, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or publishing** removes the workspace's copies, its file list, and every
@@ -499,6 +502,15 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   may not change them either.
 - **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
 - **A folder where a file goes** (`article.type.ts` is a folder), or a file where a folder goes (`css/shop` for `css/shop/new.css`), stops the publish, its rehearsal, and a save in Main, by its name (story `1166`).
+- **A type that was broken before, or has no file** (story `1285`, `definitions-beside.ts`, `beside` in `workspace-schema.ts`) stops no save or publish of another. Where a workspace's types, or Main's with a publish over them, have a problem, they are checked without that change as well. A broken file that the change doesn't write is then left out:
+  - its type, or data type, is taken as the database has it, so what is composed of it holds together, and its file is not touched;
+  - the answer names the file: the `Umb-Notifications` header of a save, and the warnings of a publish;
+  - a file the workspace hasn't changed is read as Main has it now, so a workspace opened before the file was mended goes on;
+  - a problem that is new, one more in a file that had one, and any in a file the change writes refuse it as before. So does a problem in any other definition, such as the languages or a workflow.
+
+  A type of Main's that no file defines stays as it is, whatever else is published. Deleted in a workspace, it is noted by its key, as the next point has it. Saved there, it is given its file. Nothing writes one as the site starts, since a missing file is also how a deployment deletes a type.
+- **A component that was broken before** (story `1283`, `broken-before.ts`) stops no publish of something else. Where the merged components have a problem, Main's are checked as they are too. A file the publish doesn't write may have as many problems as it had, in other words too, as what it imports may have changed; the answer says each as a warning. What stops it is a problem that is new, one more in a file that had one, and any in a file it writes, so a broken file is published only once it is mended. Addresses and middleware are then compared with what Main's files hold, so what the broken file answered isn't said to be taken away.
+  While an action, a route or middleware that the site runs is broken, the live site takes none of its code anew. A publish that writes a component, a template or other code there is then refused whole (`heldBackWords`), as its pages would go live and its code would not. The refusal names the broken file and its problem, and tells somebody who may change the site's code to fix it in the same workspace (`fixesCodeIn`): with that file mended, the publish goes through. Somebody who may not, and a change that has no workspace to work in, get the file and its problem alone. Pages, media, settings and types are published beside it. A type made with a template brings the template's file, which is code, so it waits too.
 - **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
@@ -776,22 +788,22 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     `crombolo workspace code remove <workspace> <path>` do the same. A package in `bundles/` may be put there whatever `package.json` names.
   - **A package kept in the site** is tried with the bytes the publish gives it, also where the change replaces it and leaves `package.json` alone. The lockfile has its SHA-512, and one it wasn't made with is refused: Bun would
     install the copy it has of the old one.
-  - Its publish, and its undo, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
+  - Its publish, and its revert, say *Its code takes effect once the site restarts*, and the site waits for a restart: `crombolo
     status` and `/health` list the files until it has started again. Nothing is restarted by itself.
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
-    scripts and the like) is refused, with nothing written, as it is published, tried or undone.
-  - **Packages are installed once the publish, or the undo, has gone through** and its files are in place: the site's own and those
+    scripts and the like) is refused, with nothing written, as it is published, tried or reverted.
+  - **Packages are installed once the publish, or the revert, has gone through** and its files are in place: the site's own and those
     of each extension's folder it changes, from the lockfile. No lock is held meanwhile, and the publish answers when it is done.
     One that fails leaves the publish as it is: the site tries again every minute, and the publish, `crombolo status` and
     `/health` say not to restart until it has worked. `crombolo revert` takes the change back. A server that stops halfway leaves
     it to the next: `crombolo start` installs what is missing before it reads the site's code, and starts all the same where it
-    can't. A deploy doesn't restart a site whose packages aren't installed. An undo takes no package out of `node_modules` that
+    can't. A deploy doesn't restart a site whose packages aren't installed. A revert takes no package out of `node_modules` that
     `bun install` leaves there. (`server/src/site-packages.ts`, `folder-install.ts`)
   - **Packages are tried before the publish.** One that changes them installs them first in a folder of its own,
     `.crombolo/trying/`, as `bun install --frozen-lockfile --ignore-scripts` would: ten minutes at most, outside any
     transaction, and the folder is taken away after. Where that fails the publish is refused with what the install said, and
-    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them:
-    an undo whose packages can't be had any more goes through, and says they aren't installed.
+    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and a revert don't try them:
+    a revert whose packages can't be had any more goes through, and says they aren't installed.
     Where the site's packages, or what the workspace holds, changed meanwhile, it is refused and can be published again.
   - **Given a time,** they are tried as the time is set, which is refused where they can't be installed; again within the hour
     before, telling whoever set it if they can't be; and at the time, before it goes live, so it may be minutes late. Meanwhile
@@ -800,7 +812,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     the trial up, and the publish is taken up again by the next look. (`server/src/package-trial.ts`, `trials-beside.ts`)
   - Where the host delivers the code (`codeFromHost`, [`bundles.md`](bundles.md#where-the-host-delivers-the-code)), no workspace
     is given one, and one that holds some from before is refused at its publish, naming them.
-  - **On servers that don't share a folder** a publish, or an undo, that holds one of these files is refused, saying why, as it
+  - **On servers that don't share a folder** a publish, or a revert, that holds one of these files is refused, saying why, as it
     would write them on one server only. Pages, templates and components are published there as on any site. Put the code on
     each server with a deploy of the site's code. A server counts for a minute after it was last seen; each records the id of
     its folder (`.crombolo/place`, `server.place`). While one of an earlier release runs, which records none, it is refused too.
@@ -808,16 +820,14 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **Merging** merges each file three ways as for definitions, then compiles and imports
   Main's components with the published ones laid over them, refusing where one would
   break and saying where; then writes every file where it lives, put back if the publish is
-  undone, and tells every node to take a new generation of the views. Publishing
+  reverted, and tells every node to take a new generation of the views. Publishing
   templates, actions, routes, middleware, stylesheets, scripts or public files needs Code; a file the site reads at start,
   *Install code on this site*, or an administrator.
 
 ## Rolling back in a workspace (story 691)
 
 A page or a Library item is rolled back in a workspace as any other change is made there:
-Main keeps it as it was until the publish. A covered item is rolled back only so (Main refuses
-it, [docs/workflows.md](workflows.md)); an uncovered one, or any on a site without workflows,
-still rolls back in Main as before.
+Main keeps it as it was until the publish, and refuses a rollback of its own. One asked for in Main's back office asks which workspace first.
 
 - **The versions** are Main's, up to where the workspace's copy began and after, and the
   workspace's own saves, newest first, each tagged *Main* or *This workspace*
@@ -830,7 +840,7 @@ still rolls back in Main as before.
   per field in the back office (the command line's `--property` and `--culture` remain).
 - **A rollback is a new version,** the workspace's newest, its event `rollback` with
   `content_version.rolled_back_to` the date of the version it brought back (migration 148,
-  `AddRolledBackTo`, also set by a rollback in Main), listed as *rolled back to <when>*. No
+  `AddRolledBackTo`), listed as *rolled back to <when>*. No
   version is removed, so a rollback is itself rolled back by picking an earlier one. It is a
   change of the workspace's like a save: in its Changes list, and, where Main changes the item
   after it, a conflict at the publish (story 679).
@@ -895,7 +905,7 @@ and the workspace is kept.
 A workspace holds what it does to the site's `public/` folder, and nothing live changes until the publish.
 
 - **How it is held.** An ordinary file of the workspace at `public/<path>`, whose text is one line: `public file sha256:<hash> <size> bytes` (`publicLine`,
-  `packages/core/src/public-file.ts`). So conflicts, the publish's base, a change's record and an undo treat it as any other file, whole and never merged by line.
+  `packages/core/src/public-file.ts`). So conflicts, the publish's base, a change's record and a revert treat it as any other file, whole and never merged by line.
 - **The bytes** are kept once each in the media store under `.public/`, listed in `public_blob` (migration 188), from the moment they are taken. No server keeps them on its own
   disk between two requests, so any server takes any of them. They are read and written a piece at a time.
 - **Nobody reaches them by address.** The key in the store has a random id that no route and no error tells, `/media/` answers for nothing under `.public/`, and `publicUrl` is never asked for one. A media folder on
@@ -906,7 +916,7 @@ A workspace holds what it does to the site's `public/` folder, and nothing live 
 - **On the workspace's own site** its public files are served over Main's, never stored by the browser, and one it removes is a 404 there.
 - **Publishing** gets the bytes ready beside the site's folder before the transaction, on the disk `public/` is on, so a full disk refuses it with nothing changed. They are renamed into place after the
   commit, as the other files of a publish are ([Stopped halfway](#stopped-halfway-stories-788-1098)), and the other servers are told. What a stopped server got ready goes once it is an hour old.
-- **What it replaces is kept** in the store first, for as long as a change names it, which is for good. An undo puts it back, and removes what was added.
+- **What it replaces is kept** in the store first, for as long as a change names it, which is for good. A revert puts it back, and removes what was added.
 - **Refused by name, before anything is written:** a file where a folder goes or a folder where a file goes, and a path that differs from another only in case.
 - **Removing one** is accepted as for any file (`file-removed`).
 - **Bytes nothing names go,** each hour, once they are 24 hours old. What goes is decided in one place, `bytesToLetGo` (`packages/data/src/repositories/public-blobs.ts`).
@@ -983,7 +993,7 @@ workspace's changes, compared by size; adding one there is story `1241`. How the
     carry that file, as its hostnames are each site's own.
   - Undoing it writes the files back, so the language returns with nothing in it and its hostnames do not. The undo says so first
     (`emptied`).
-  - Undoing a publish that added one takes it out the same way (story `900`, [`changes.md`](changes.md#a-language-the-change-added-story-900)).
+  - Reverting a publish that added one takes it out the same way (story `900`, [`changes.md`](changes.md#a-language-the-change-added-story-900)).
 - **Nothing is written in a language only the workspace has**, until the publish (story `897`): a page's
   values are kept against a language of Main's. A save with a name or a value in one is refused, saying so, as one in a
   language nobody has is, and nothing of it is saved; an empty version in one is left out. `DocumentRepository` checks every
@@ -1176,8 +1186,7 @@ tab goes to Main and says so, *Spring sale was published. You are now in Main.*
   saved in it.* and has *Go to Main*, which asks first, as leaving the page does. The screens with
   code beside them can't say what is unsaved, so anything typed there counts.
 - **The message stays** until it is closed, over a reload, or until a workspace is chosen
-  (`crombolo.workspace-gone` in the tab's `sessionStorage`). Where Main takes changes only from a
-  workspace it ends *Open a new workspace to make changes.*
+  (`crombolo.workspace-gone` in the tab's `sessionStorage`). It ends *Open a new workspace to make changes.*
 - **The preview** shows the workspace its cookie names, whatever its tab holds. Each time a page
   opens in it, it asks `GET /standing?preview=true`. Once that workspace has gone it asks for the
   page's preview in Main, which clears the cookie, and shows the same page there.
@@ -1415,7 +1424,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 | | |
 | --- | --- |
-| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator. After them, marked `changeOnly`, each change with no workspace the person may act on (story 1148). Each has its `change`: `id`, as `changes/{id}` takes it, `key` and `state` ([changes](changes.md#from-begun-to-undone-story-1147)) |
+| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator. After them, marked `changeOnly`, each change with no workspace the person may act on (story 1148). Each has its `change`: `id`, as `changes/{id}` takes it, `key` and `state` ([changes](changes.md#from-begun-to-reverted-story-1147)) |
 | `POST /` `{ name }` | opens one |
 | `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames (its owner; Main's name and one another open workspace has, whatever its case, refused with 400, story 729), discards (its owner, or an administrator) |
 | `POST /{key}/members` `{ userKey }` · `DELETE /{key}/members/{userKey}` | shares it with a person, and stops (its owner) |
@@ -1663,13 +1672,13 @@ tree's lock:
   keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
   may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
 - **A deletion asks where the item was moved since** (story `1302`, `deleted-after-a-move.ts`): a page, media item or Library item that the workspace deletes, and another has moved in Main. *Offers was moved to Shop. Delete it anyway?* Accepted, it goes from where it is now.
-  To keep it there, undo its deletion in the workspace. The place is named for whoever may open it, and is *elsewhere* for anyone else. A request's approvers and a publish at a set time are told *elsewhere* too. What was accepted before the move, or for another place, is asked again (`….s<mark>`); `page-deleted` alone accepts it wherever it is.
+  To keep it, undo its deletion in the workspace. The place is named for whoever may open it, and is *elsewhere* for anyone else. A request's approvers and a publish at a set time are told *elsewhere* too. What was accepted before the move, or for another place, is asked again (`….s<mark>`); `page-deleted` alone accepts it wherever it is.
   An item moved out of a Library folder whose deletion waits is asked about as well. The folder isn't: it goes from where it is, and the publish says what it is called now and where it was moved to: in `notes` before it, which the back office has under *To know*, and in `warnings` after it.
 - **A deletion for good says when it takes changes in Main that were not published** (story `926`): the newer drafts of the item and of all
   below it (`draftsLost`). `loses` adds *and changes not published*, and `accept` names those drafts (`….s<mark>`), so one saved or
-  published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Undoing the deletion in Main brings the
+  published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Reverting the deletion in Main brings the
   item back live as it was, with its draft: the change keeps both (`asRemoved`). Undone in a workspace, it is live as it was and the draft
-  is listed as not back. A change recorded before 0.116.0 kept the draft alone, so its undo brings the item back as a draft, not live, and says so.
+  is listed as not back. A change recorded before 0.116.0 kept the draft alone, so its revert brings the item back as a draft, not live, and says so.
   All that was below it comes back too ([What was below it](changes.md#what-was-below-it-story-931)).
 - **A type still in use is refused by the names the reader may open** (story `920`), the rest counted: *"News", "Offers" and 2 you may
   not open* (`typeKeptTold`). Whoever publishes is the reader, at the check and at the publish. Words that are kept for more than one
@@ -1786,7 +1795,7 @@ remote protocol, several workspaces together, a request's last approval and a he
   down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
   goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
   (story `1014`). One in the recycle bin is refused, naming what to restore; one deleted, saying that it or what it was in is gone.
-- **The publishing request's own workspace** (*Publish to Main*)
+- **The publishing request's own workspace**
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.
 - **How it is kept:** `base_published` is null on a page or language made in the workspace, and on one
@@ -1901,7 +1910,7 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
   later one then can't be published until its scheduler settles it.
 - **A change in Main in its way** is refused with 409 `ScheduledChange` before anything is written, naming in
   `scheduled` what and when, until told to go ahead. It is then made, and the scheduler told at once.
-  Publishing another workspace, its dry run, the last approval of one and *Publish to Main* are the same.
+  Publishing another workspace, its dry run and the last approval of one are the same.
 - **A draft in Main** (story `817`) that the scheduled one would publish is refused the same as it is
   saved, naming the page and no field: a restored version, an import and a collected translation too.
   A save published in the same request leaves no draft and is not asked, nor is one whose second step
@@ -1969,7 +1978,7 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
 - **Published** in one `runWorkspaceMerge` over all of them: one transaction, one change named after the
   release and one note for each workspace's files ("Stopped halfway", below). The release is marked published, and each request
   ended, in that transaction, so two servers or two people publish it once. Each workspace raises
-  `Crombolo.WorkspacePublished` as it would alone. Undoing it is undoing its change.
+  `Crombolo.WorkspacePublished` as it would alone. Reverting it is reverting its change.
 - **Scheduled,** it follows "Scheduled" and "In the way" above, for all of it. The release's row holds the time,
   its claim and its reason. Each workspace's row holds a copy of the time, so it is read only and is
   compared with the others scheduled as it would be alone. One that can't be published stops all of it.
@@ -2042,7 +2051,7 @@ The *Releases* tab lists the releases, what has a time and what went live.
 ### Stopped halfway (stories 788, 1098)
 
 The rows of a publish are one transaction, and its files are not. So a publish goes in this order, for one by hand, by its time,
-several together, and a change undone:
+several together, and a change reverted:
 
 1. **Before the commit** each file that changes is written beside its place, as `.<name>.<id>….new`, and one that is to go gets an empty `.<name>.<id>….gone`
    (`prepared-files.ts`). The site, its list of files and `crombolo dev` leave such names out.
@@ -2053,7 +2062,7 @@ several together, and a change undone:
 3. **After the commit,** still under the schema lock, each file is renamed into place, and then what follows is done: the schema store, the other servers told, open workspaces told of a conflict.
 
 **A server stopped before the commit** leaves the publish not made. The files under other names go as a server next starts in that folder, with the folders made for them.
-**Stopped after it,** the publish was made. The next server to start, publish, undo or run the timer puts its files in place, from the note where the prepared ones are gone.
+**Stopped after it,** the publish was made. The next server to start, publish, revert or run the timer puts its files in place, from the note where the prepared ones are gone.
 A file someone has changed since is left alone, and the log names it.
 
 **A server with a folder of its own** finishes the note there. When the stopped one starts again, or another in its folder next compares the files with the site's list, there is no note, so it puts a prepared file in place where its text is what the site lists for that path and the file there is as it was before
@@ -2091,17 +2100,17 @@ fails for a route on a workspace that it doesn't list.
 
 ### All live or not at all (story 1000)
 
-The same holds for a publish and for undoing a change.
+The same holds for a publish and for reverting a change.
 
 - **A file that can't be written** (a full disk, one the server may not write) refuses it with 409: *<file> can't be written on the site's server, so nothing was
   changed.* No file of the site was touched: those prepared before it are taken away.
 - **Once the database has it, it was made,** and is answered so whatever fails after it. What follows is done one thing at a time, so one
   that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock.
-- **A file that can't be put in place then** waits the same way. Until it is there nothing else that changes files is published or undone: 409, *The files of an earlier change are still being put in place on the site’s server, so nothing was changed.*
+- **A file that can't be put in place then** waits the same way. Until it is there nothing else that changes files is published or reverted: 409, *The files of an earlier change are still being put in place on the site’s server, so nothing was changed.*
   `crombolo health` names it under “Work cut short”.
 - **An answer lost as it commits,** a connection closed at that moment, is not taken for a failure. The database is asked first, waiting for the rows the publish locked. Where it can't be asked
   after three tries, the prepared files stay, and the note, if it is there, is finished within the minute.
-- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later.
+- **Reverting a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later.
 - **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself, and waits for files still to be put in place: neither is recorded as a change made outside the back office.
 
 ### Open at the upgrade (story 793)
@@ -2475,8 +2484,8 @@ once that it is no longer read.
 | An extension acting by itself, in a job, an event or a visitor's request | Yes | Pages it makes, publishes, takes down and deletes, and media it adds and deletes ([extensions.md](extensions.md)) |
 | The site by itself: jobs, a shop's pages, translations, what leaves the recycle bin after a time | Yes | Nobody asks |
 | `crombolo site revert` of an import | Yes | |
-| The undo of a change | No | A change with no workspace ([changes.md](changes.md#reverting)) |
-| The undo of a change with something no workspace holds, such as a member type | Yes | At once, all of it, by an administrator |
+| The revert of a change | No | A change with no workspace ([changes.md](changes.md#reverting)) |
+| The revert of a change with something no workspace holds, such as a member type | Yes | At once, all of it, by an administrator |
 
 `tests/writers-to-main.test.ts` holds each route to this. `writtenToMain` (`import-to-main.ts`) decides it for an import.
 

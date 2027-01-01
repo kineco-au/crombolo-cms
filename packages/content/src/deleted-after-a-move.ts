@@ -28,7 +28,7 @@ export const movedTitle = (name: string, to?: MovedTo): string =>
   `${name} was moved ${whereTo(to).replaceAll('"', '')}. Delete it anyway?`
 
 /** How to answer no: what was done to the item in the workspace is undone. */
-export const KEEP_IT_THERE = 'To keep it there, undo its deletion in the workspace.'
+export const KEEP_IT_THERE = 'To keep it, undo its deletion in the workspace.'
 
 /** The question in a sentence, with what goes along and how to answer no. Pure. */
 export const movedWords = (
@@ -36,7 +36,7 @@ export const movedWords = (
   along: string,
   to?: MovedTo,
 ): string =>
-  `"${name}" was moved ${whereTo(to)} in Main since. Delete it anyway? It ${kind === 'trash' ? 'goes to the recycle bin' : 'is deleted'} from there${along}. ${KEEP_IT_THERE}`
+  `"${name}" was moved ${whereTo(to)} in Main. Delete it anyway? It${along} will ${kind === 'trash' ? 'go to the recycle bin' : 'be deleted permanently'}. ${KEEP_IT_THERE}`
 
 /** The same of one renamed, to whoever may not open it. Pure. */
 export const folderRenamedWords = (was: string): string =>

@@ -3732,7 +3732,7 @@ crombolo content history 3f2a…  --profile production -o json
 
 ### `crombolo content history compare`
 
-Two of a page's versions compared, property by property, or one with the draft. Changes nothing.
+Two of a page's versions compared, property by property, or one with the current one. Changes nothing.
 
 ```
 crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--all] [--workspace <workspace>] [--profile <profile>] [--env <env>]
@@ -3742,7 +3742,7 @@ crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--a
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
 | `from` | string | The earlier version: its key, `previous` or `latest-published`. Required. |
-| `to` | string | The later version; the draft when left out. |
+| `to` | string | The later version; the current one when left out. |
 | `--culture` | string | One language by its code, or `shared` for what every language shares. |
 | `--all` | boolean | List what is the same too, not only what differs. |
 | `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
@@ -3809,7 +3809,7 @@ crombolo content history keep /Home 1042 --off
 
 ### `crombolo content history show`
 
-One of a page's versions: its values and blocks, or with --diff what differs from the draft. Changes nothing.
+One of a page's versions: its values and blocks, or with --diff what differs from the current one. Changes nothing.
 
 ```
 crombolo content history show <page> <version> [--diff] [--workspace <workspace>] [--profile <profile>] [--env <env>]
@@ -3819,7 +3819,7 @@ crombolo content history show <page> <version> [--diff] [--workspace <workspace>
 | --- | --- | --- |
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
-| `--diff` | boolean | Only what differs from the current draft. |
+| `--diff` | boolean | Only what differs from the current version. |
 | `--workspace` | string | In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
@@ -11799,7 +11799,7 @@ crombolo changes withdraw "Spring offer"
 
 ### `crombolo revert`
 
-Undo a change with a change of its own, which is published as any other. Each run acts again.
+Revert a change with a change of its own, which is published as any other. Each run acts again.
 
 ```
 crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--yes]
@@ -11807,17 +11807,18 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `change` | string | The change, by its id. Required. |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
 | `--accept` | string[] | Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
-| `--yes` | boolean | Make the undo, rather than only saying what would change. |
+| `--yes` | boolean | Make the revert, rather than only saying what would change. |
 
 For example:
 
 ```
+crombolo revert "Spring sale"
 crombolo revert 6f1c… --yes
 ```
 
@@ -14748,6 +14749,10 @@ crombolo upgrade check --set article.subtitle=None
 - `refusedPublishing` (array of object)
   - `file` (string)
   - `calls` (array of string)
+- `typesWithNoFile` (array of object)
+  - `alias` (string)
+  - `name` (string)
+  - `file` (string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

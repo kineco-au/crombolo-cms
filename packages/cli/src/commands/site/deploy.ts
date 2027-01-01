@@ -42,7 +42,7 @@ export default class SiteDeploy extends BaseCommand {
   static override summary =
     'deploy a site directory to a hosted site: build, check, publish its content, types and code, restart'
   static override description = [
-    'Refuses a directory with changes git has not committed, so a hosted site only ever runs what the repository holds. Builds the site with its schema, views, styles and code, checks it there, makes a change of it, publishes that, then restarts the site and waits for the new server to be healthy. `crombolo revert` undoes the change.',
+    'Refuses a directory with changes git has not committed, so a hosted site only ever runs what the repository holds. Builds the site with its schema, views, styles and code, checks it there, makes a change of it, publishes that, then restarts the site and waits for the new server to be healthy. `crombolo revert` takes the change back.',
     'With --workspace, or CROMBOLO_WORKSPACE, it goes into that workspace and stops: `crombolo workspace publish` publishes it, and nothing is restarted.',
     'Anything outstanding in the check stops it before anything is written. Where a workflow covers it, or it cannot be published, the change waits, nothing is live or restarted, and it exits with an error. Off a terminal, --yes is needed to go on. A restart that fails leaves the site serving as it was.',
     'It does not install or wire bundles: `crombolo extension install <name> --wire`, a commit, then `crombolo site deploy`.',
@@ -278,16 +278,16 @@ export default class SiteDeploy extends BaseCommand {
         'refused',
         `${published ? `The change ${published} is live on ${to}` : `Nothing is live on ${to}`}, but it was not restarted. ${notInstalled}`,
         published
-          ? { hint: `\`crombolo revert ${published}${profileArg(remote)}\` undoes it.` }
+          ? { hint: `\`crombolo revert ${published}${profileArg(remote)}\` takes it back.` }
           : {},
       )
     if (flags['no-restart']) return { ...said, restarted: false }
 
     this.say(`\nRestarting ${to}…`)
     const undo = published
-      ? `\`crombolo revert ${published}${profileArg(remote)}\` undoes it.`
+      ? `\`crombolo revert ${published}${profileArg(remote)}\` takes it back.`
       : runId
-        ? `\`crombolo site revert ${runId}${profileArg(remote)}\` undoes it.`
+        ? `\`crombolo site revert ${runId}${profileArg(remote)}\` takes it back.`
         : undefined
     const restart = await restartRemote(this, remote)
     if (!restart.ok)

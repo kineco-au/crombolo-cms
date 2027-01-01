@@ -8,13 +8,17 @@
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
+  ChangeRepository,
+  ContentBusyError,
   classifyContention,
   currentSchemaState,
   type Db,
   deleteKeyValue,
   filesNotNeeded,
+  LEFT_OUT_PREFIX,
   Locks,
   MediaAccessRepository,
+  SiteFileRepository,
   TransferRunRepository,
   writeKeyValue,
 } from '@crombolo/data'
@@ -30,14 +34,25 @@ import { restoreMedia } from './bundle-media-files.ts'
 import {
   announceFiles,
   NEXT_DIR,
+  placeInSite,
   promoteStaged,
   RUN_BACKUP_DIR,
+  swappedSections,
   swapStaged,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import { syncDomainsFile } from './domains.ts'
-import { type NotedImport, overtakenBy, overtakes } from './import-overtaken.ts'
+import {
+  CLEARED,
+  type ImportToFinish,
+  importsToFinish,
+  LEFT_OUT,
+  NOTE,
+  notedFor,
+  notesUnder,
+} from './import-notes.ts'
+import { overtakenBy, overtakes } from './import-overtaken.ts'
 import { logger } from './logging.ts'
 import { mediaStoreFor } from './media-files.ts'
 import type { MediaStore } from './media-store.ts'
@@ -48,12 +63,20 @@ import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import { endOtherExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
+import { beforeUndo, leftOut, wentIn } from './undo-unfinished.ts'
 import { isThisProcess, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
+import { fileHash, writtenBy } from './written-files.ts'
+
+export {
+  type ImportToFinish,
+  importsToFinish,
+  isToFinish,
+  neverWhole,
+  noteImport,
+} from './import-notes.ts'
 
 const log = logger('transfer')
 
-const NOTE = 'Crombolo.ImportToFinish:'
-const CLEARED = 'Crombolo.ImportCleared:'
 const PLAN_FILE = 'importing.json'
 const SITE_DATA_FILE = 'site-data.sealed'
 const PENDING = 'pending-'
@@ -109,42 +132,19 @@ export function planImport(
 }
 
 export const importCutShort = (run: string, here = true): string =>
-  `The import ${run} was cut short: its content is in, and not all of its files. ${whoFinishes(here, run)}`
+  `Import ${run} was cut short: its content is in, but some files are still missing. ${whoFinishes(here, run)}`
 
 const importLeft = (run: string, folder: string): string =>
-  `The import ${run} was cut short: its content is in, and not all of its files. Keep the folder .crombolo/transfer/${folder}: a server started with it finishes the import.`
+  `Import ${run} was cut short: its content is in, but some files are still missing. Keep the folder .crombolo/transfer/${folder}: a server started with it will finish the import.`
 
 const importOvertaken = (run: string): string =>
-  `The import ${run} was cut short, and a later one has put in all it would have.`
+  `Import ${run} was cut short, but a later import has put in everything it was missing.`
+
+const importUndone = (run: string): string =>
+  `The import ${run} was cut short, and has been reverted since.`
 
 export const importCleared = (run: string): string =>
-  `The import ${run}, which was cut short, has nothing left to finish: this one put in all it would have.`
-
-export interface ImportToFinish extends NotedImport {
-  /** Its folder's name until the run's own takes its place. */
-  dir: string
-}
-
-/** Notes it in the transaction of its content, as later than each noted already. */
-export async function noteImport(tx: Db, noted: Omit<ImportToFinish, 'at'>): Promise<void> {
-  const last = Date.parse((await importsToFinish(tx)).at(-1)?.at ?? '') || 0
-  const at = new Date(Math.max(Date.now(), last + 1)).toISOString()
-  await writeKeyValue(tx, NOTE + noted.run, JSON.stringify({ ...noted, at }))
-}
-
-/** The imports whose files, code or site data are not all in place yet, oldest first. */
-export const importsToFinish = (db: Db): Promise<ImportToFinish[]> => notesUnder(db, NOTE)
-
-async function notesUnder(db: Db, prefix: string): Promise<ImportToFinish[]> {
-  const rows = await db.q
-    .selectFrom('key_value')
-    .select('value')
-    .where('key', 'like', `${prefix}%`)
-    .execute()
-  return rows
-    .map(({ value }) => JSON.parse(String(value)) as ImportToFinish)
-    .sort((a, b) => a.at.localeCompare(b.at))
-}
+  `The earlier import, ${run}, was cut short. This one has put in everything it was missing.`
 
 const runsDir = (config: CromboloConfig) => join(config.siteDir, RUN_BACKUP_DIR)
 
@@ -186,8 +186,7 @@ export async function swapImport(
   await reconcileSiteFiles(db, await siteFileSourceFor(db, config), { run, by: config.nodeId })
   // Story 685: so are those that land with the restart, the code it brings.
   await markRunPending(db, run)
-  // Story 690: an import expected for another bundle waits no longer.
-  await endOtherExpected(db)
+  await endOtherExpected(db, toFinish.at)
   return { kept, plan, progress }
 }
 
@@ -238,8 +237,7 @@ async function closeImport(db: Db, config: CromboloConfig, run: string): Promise
     const cleared = await db.transaction(async (tx) => {
       const over = await overtaken(tx)
       for (const one of over) {
-        await writeKeyValue(tx, CLEARED + one.run, JSON.stringify(one))
-        await deleteKeyValue(tx, NOTE + one.run)
+        await endUnfinished(tx, config, one, run)
       }
       await deleteKeyValue(tx, NOTE + run)
       return over.map((one) => one.run)
@@ -264,7 +262,7 @@ const withBundles = (db: Db, noted: ImportToFinish[]): Promise<ImportToFinish[]>
  * Takes out of each cleared import's folder what it would have put in, keeping what its undo needs.
  * One whose folder isn't on this server is remembered, as the folder may come back.
  */
-async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
+export async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
   for (const one of await notesUnder(db, CLEARED)) {
     const found = folderOf(config, one)
     const plan = found ? readPlan(found) : undefined
@@ -274,6 +272,116 @@ async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
     for (const name of [...STAGED_DIRS, SITE_DATA_FILE, PLAN_FILE])
       rmSync(join(kept, name), { recursive: true, force: true })
     await deleteKeyValue(db, CLEARED + one.run)
+  }
+}
+
+/** Thrown where an import is still being finished as it is to be undone. */
+export class StillFinishingError extends ContentBusyError {
+  constructor() {
+    super('lockTimeout')
+  }
+}
+
+/**
+ * Story 1322: leaves an import that isn't whole as its undo can take it, under the schema lock:
+ * in its own folder, and its files either all in or none of them.
+ */
+export async function readyToUndo(db: Db, config: CromboloConfig, run: string): Promise<void> {
+  const noted = await notedFor(db, run)
+  const found = noted ? folderOf(config, noted) : undefined
+  const plan = found ? readPlan(found) : undefined
+  const own = join(runsDir(config), run)
+  const first = beforeUndo({
+    noted: noted !== undefined,
+    atWork: Boolean(plan?.by && stillAtWork(plan.by)),
+    swaps: Boolean(plan?.sections.length),
+    begun: found === own && new RevertProgress(own, run).begun,
+    swapped: swappedSections(config, run).length > 0,
+  })
+  if (first === 'wait') throw new StillFinishingError()
+  if (!noted || !found || !plan) return
+  // What it kept to put back is looked for in the run's own folder.
+  if (found !== own) promoteStaged(config, found, run)
+  if (first === 'swap')
+    await swapImport(db, plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config, noted)
+}
+
+/**
+ * Ends an import that isn't whole and never will be. Its change then names no file that it didn't
+ * put here, so another site can take it. `by` is the later import that ends it, if one does.
+ */
+async function endUnfinished(
+  tx: Db,
+  config: CromboloConfig,
+  one: ImportToFinish,
+  by?: string,
+): Promise<void> {
+  const { run } = one
+  const dir = folderOf(config, one)
+  const files = new SiteFileRepository(tx)
+  const listed = (await files.treeOf(run)) !== undefined
+  const changes = new ChangeRepository(tx)
+  const progress = new RevertProgress(dir ?? '', dir ? run : undefined)
+  const later = new Set(
+    by ? (await changes.itemsOf(by, { pages: true })).map(({ path }) => path) : [],
+  )
+  const swapped = swappedSections(config, run).length > 0
+  const never = (await changes.itemsOf(run, { pages: true })).filter(({ path }) => {
+    const at = path.startsWith(LEFT_OUT_PREFIX)
+      ? placeInSite(path.slice(LEFT_OUT_PREFIX.length))
+      : undefined
+    return (
+      at !== undefined &&
+      !wentIn({
+        part: at.part,
+        folder: dir !== undefined,
+        listed,
+        done: at.part === 'code' ? progress.has('put code') : swapped,
+        left: dir ? writtenBy(dir, at.part)?.[at.path]?.after : undefined,
+        now: fileHash(join(config.siteDir, at.path)),
+        later: later.has(path),
+      })
+    )
+  })
+  await changes.withoutItems(
+    run,
+    never.map(({ path }) => path),
+  )
+  if (!listed) await files.stamp(run)
+  await writeKeyValue(tx, CLEARED + run, JSON.stringify(one))
+  await deleteKeyValue(tx, NOTE + run)
+}
+
+/** Ends an import in the transaction that undoes it, and remembers what never went in. */
+export async function clearUndone(tx: Db, config: CromboloConfig, run: string): Promise<void> {
+  const noted = await notedFor(tx, run)
+  if (!noted) return
+  const found = folderOf(config, noted)
+  const plan = found ? readPlan(found) : undefined
+  const left = leftOut(
+    found && plan
+      ? {
+          swaps: plan.sections.length > 0,
+          swapped: swappedSections(config, run).length > 0,
+          code: plan.code.length > 0,
+          coded: new RevertProgress(found, run).has('installed code'),
+          siteData: plan.siteData,
+        }
+      : undefined,
+  )
+  if (left) await writeKeyValue(tx, LEFT_OUT + run, run)
+  await endUnfinished(tx, config, { ...noted, undone: true })
+}
+
+/** An undo by a release before 0.118.0 left the import's note: it is cleared now. */
+async function clearUndoneBefore(db: Db, config: CromboloConfig): Promise<void> {
+  const runs = new TransferRunRepository(db)
+  const undone = async (run: string) => (await runs.byId(run))?.status === 'reverted'
+  for (const { run } of await importsToFinish(db)) {
+    if (!(await undone(run))) continue
+    await db.locks.withLock(Locks.Schema, async () => {
+      if (await undone(run)) await db.transaction((tx) => clearUndone(tx, config, run))
+    })
   }
 }
 
@@ -321,6 +429,26 @@ const takeUp = (db: Db, config: CromboloConfig, toFinish: ImportToFinish, own = 
     return swapImport(db, config, toFinish)
   })
 
+/**
+ * Story 1322: puts in the folders of each import stopped while it swapped them, before another looks
+ * at what the site has: until then the site's own files are in that import's folder alone.
+ */
+export async function wholeFolders(db: Db, config: CromboloConfig): Promise<void> {
+  for (const one of await importsToFinish(db)) {
+    const own = join(runsDir(config), one.run)
+    const plan = readPlan(own)
+    if (!plan || plan.sections.length === 0 || swappedSections(config, one.run).length > 0) continue
+    if (!new RevertProgress(own, one.run).begun) continue
+    if (plan.by && stillAtWork(plan.by)) continue
+    const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
+    try {
+      await takeUp(db, there, one)
+    } finally {
+      leaveImport(config, one)
+    }
+  }
+}
+
 export interface FailedImport {
   /** The database hasn't got its content: what it placed can go. */
   tidy?: true
@@ -352,7 +480,8 @@ export async function afterFailure(
   }
   if (!noted && cleared) {
     leaveImport(config, cleared)
-    return { error: failedAfter(error, importOvertaken(cleared.run)) }
+    const words = cleared.undone ? importUndone(cleared.run) : importOvertaken(cleared.run)
+    return { error: failedAfter(error, words) }
   }
   if (!noted) return committed ? { error } : { tidy: true, error }
   if (!committed || classifyContention(error) === 'heldTooLong')
@@ -376,6 +505,7 @@ export async function afterFailure(
  */
 export async function finishImports(db: Db, config: CromboloConfig): Promise<string[]> {
   const finished: string[] = []
+  await clearUndoneBefore(db, config)
   await tidyCleared(db, config)
   for (const toFinish of await importsToFinish(db)) {
     const { run } = toFinish
@@ -390,9 +520,14 @@ export async function finishImports(db: Db, config: CromboloConfig): Promise<str
     }
     if (plan.by && stillAtWork(plan.by)) continue
     const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
-    const swapped = await takeUp(db, there, toFinish)
-    if (!swapped) continue
-    await finishImport(db, there, run, swapped)
+    try {
+      const swapped = await takeUp(db, there, toFinish)
+      if (!swapped) continue
+      await finishImport(db, there, run, swapped)
+    } catch (error) {
+      leaveImport(config, toFinish)
+      throw error
+    }
     log.warning('The import {run}, which was cut short, is finished.', { run })
     finished.push(run)
   }

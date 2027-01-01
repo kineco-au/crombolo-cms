@@ -101,7 +101,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
         await Bun.sleep(300)
       }
       await expect(meanwhile('import:committed', kept, brings)).rejects.toThrow(
-        /^The import \S+ was cut short: its content is in, and not all of its files\. Keep the folder \.crombolo\/transfer\/\S+: a server started with it finishes the import\.$/,
+        /^Import \S+ was cut short: its content is in, but some files are still missing\. Keep the folder \.crombolo\/transfer\/\S+: a server started with it will finish the import\.$/,
       )
       over.resolve()
       await holding
@@ -141,7 +141,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
           () => revertImport(db, config, runId as string, { nodeId: 'test', force: true }),
         ),
       ).rejects.toThrow(
-        /^Undoing the import \S+ was cut short: its content is back, and not all of its files\. The site finishes it/,
+        /^The revert of import \S+ was cut short: the content is back, but some files aren’t yet\. The site will finish it/,
       )
       expect(text()).toBe(theirs)
       expect(await revertsToFinish(db)).toHaveLength(1)
@@ -160,7 +160,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     await holdStaged(store, key, file, bytes('older'))
     const db = s.admin.server.db as Db
     const workspace = await new WorkspaceRepository(db).byKey(key)
-    await noteToPutLive(db, store, workspace as NonNullable<typeof workspace>)
+    await noteToPutLive(db, workspace as NonNullable<typeof workspace>, [file])
     const other = await connect()
     closing.push(() => other.close())
     let once = true

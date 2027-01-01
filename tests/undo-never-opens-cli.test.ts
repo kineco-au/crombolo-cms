@@ -2,12 +2,15 @@
  * Story 955 from the command line: `crombolo revert` and `crombolo site revert` refuse to put back
  * what only some could see where its rule can't be, in a site's folder and on a hosted one.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
+
+// On a hosted site each undo and each publish is a job, looked at every 2 seconds.
+setDefaultTimeout(60_000)
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 
@@ -46,7 +49,7 @@ for (const [where, start] of WAYS)
       await s.ok('DELETE', `/document/${signIn}`)
       const deletion = await lastChange()
 
-      const says = `The sign-in or no-access page of "${now}" has been deleted. Undo that first.`
+      const says = `The sign-in or no-access page of "${now}" has been deleted. Revert that first.`
       const said = await way.run(['revert', change])
       expect(said.code, said.err).toBe(0)
       expect(said.out).toContain(says)

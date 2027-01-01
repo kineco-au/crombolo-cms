@@ -185,7 +185,7 @@ async function site() {
   }
 }
 
-const STUCK = 'the definitions changed without a new version'
+const STUCK = 'the files changed, but their version is still'
 
 type Site = Awaited<ReturnType<typeof site>>
 

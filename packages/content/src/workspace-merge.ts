@@ -371,23 +371,20 @@ function deletedWith(
 ): Pick<MergeFinding, 'says' | 'counts' | 'movedTo' | 'title'> {
   const [counts, one, many] = BELOW[objectKind as keyof typeof BELOW] ?? BELOW.document
   const does = kind === 'trash' ? 'moved to the recycle bin' : 'deleted'
-  const along =
-    below === 0
-      ? ''
-      : below === 1
-        ? `, with the ${one} below it`
-        : `, with the ${below} ${many} below it`
+  const these = below === 1 ? `the ${one} below it` : `the ${below} ${many} below it`
+  const along = below === 0 ? '' : `, with ${these}`
+  const and = below === 0 ? '' : ` and ${these}`
   const rest = `${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`
   const moved = movedTo !== undefined
   return {
-    says: `${moved ? movedWords({ name, kind }, along, movedTo === null ? null : undefined) : `"${name}" is ${does}${along}.`}${rest}`,
+    says: `${moved ? movedWords({ name, kind }, and, movedTo === null ? null : undefined) : `"${name}" is ${does}${along}.`}${rest}`,
     ...(moved ? { title: movedTitle(name, movedTo === null ? null : undefined) } : {}),
     ...(movedTo
       ? {
           movedTo: {
             key: movedTo.key,
             title: movedTitle(name, movedTo),
-            says: `${movedWords({ name, kind }, along, movedTo)}${rest}`,
+            says: `${movedWords({ name, kind }, and, movedTo)}${rest}`,
           },
         }
       : {}),

@@ -22,7 +22,7 @@ Publishing a job's workspace records its texts. A translation made by hand is re
 What is compared is a hash of each source text, in `translation_source`. So:
 
 - A block that was only moved or removed in the source doesn't show as behind.
-- Undoing a publish doesn't undo the record: the language still says it is up to date.
+- Reverting a publish leaves the record as it is: the language still says it is up to date.
 
 ## What is sent
 

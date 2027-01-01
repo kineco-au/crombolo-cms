@@ -199,7 +199,7 @@ export async function revertPeopleRun(
     throw new CommandError(
       run.changeKind === 'members' || run.changeKind === 'users'
         ? `Run ${runId} is a ${run.changeKind} file's: undo it with \`crombolo ${run.changeKind} revert\`.`
-        : `Run ${runId} is not a ${kind} file's: undo it with \`crombolo site revert\`.`,
+        : `Run ${runId} is not a ${kind} file's: revert it with \`crombolo site revert\`.`,
     )
   const result = await revertRun(db, runId, { nodeId: config.nodeId })
   if (result.runId)

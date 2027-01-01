@@ -103,6 +103,16 @@ export function countsOf(tops: Iterable<string>): Map<string, number> {
 /** Whether a site still has a file, by its address. */
 export type HoldsFile = (src: string) => Promise<boolean>
 
+/** The same, which asks the store of each file once. */
+export function askedOnce(holds: HoldsFile): HoldsFile {
+  const asked = new Map<string, Promise<boolean>>()
+  return (src) => {
+    const found = asked.get(src) ?? holds(src)
+    asked.set(src, found)
+    return found
+  }
+}
+
 const fileGone = async (was: DocumentAggregate, holds: HoldsFile): Promise<boolean> => {
   for (const { src } of mediaFiles(was.values)) if (!(await holds(src))) return true
   return false
@@ -228,8 +238,8 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'binAlone',
     (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
   ],
-  ['binAgain', (names) => `In the recycle bin again, as before: ${names}.`],
-  ['madeBinned', (names) => `To the recycle bin, as this change made it: ${names}.`],
+  ['binAgain', (names) => `Goes back to the recycle bin, where it was before: ${names}.`],
+  ['madeBinned', (names) => `Goes to the recycle bin, because this change created it: ${names}.`],
   ['folderStays', (names) => `Left as it is, as something else is in it now: ${names}.`],
   ['outOfFolder', (names) => `To the recycle bin by itself, without what it is in: ${names}.`],
   ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],

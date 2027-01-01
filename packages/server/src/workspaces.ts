@@ -46,6 +46,7 @@ import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
   type DocumentAggregate,
+  type EventMessage,
   isPublicFileKey,
   maySharedFields,
   normaliseUuid,
@@ -130,6 +131,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import type { ReadyToMerge } from './approved-ready.ts'
+import { fixesCodeIn, heldBackTold } from './broken-before.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
@@ -179,6 +181,7 @@ import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
+import { tellingIn } from './said-beside.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
@@ -430,11 +433,13 @@ export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}
         editedWhere(found),
       )
     const workspace = found
+    const notifications: EventMessage[] = []
     return {
+      notifications,
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
         // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
-        return held.run(workspace, fn)
+        return held.run(workspace, () => tellingIn(notifications, fn))
       },
     }
   }
@@ -2761,6 +2766,7 @@ export function createWorkspacesApi(
       return [
         ...(lockedMerge([one]) ? [GO_LIVE_REASONS.locked] : []),
         ...(files?.problems ?? []),
+        ...(files?.heldBack ?? []),
         ...(files?.refusals ?? []),
         ...(files?.inUse ?? []).map((one) => typeKept(one)),
         ...mergeBlockers(await merging.preview(one), accepted),
@@ -5622,7 +5628,11 @@ export function createWorkspacesApi(
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
           conflicts: planned.conflicts.filter((c) => theirs(c.path)),
-          problems: [...planned.problems, ...(await refusalsTold(planned, principal, found.id))],
+          problems: [
+            ...planned.problems,
+            ...heldBackTold(planned.heldBack, fixesCodeIn(principal, found)),
+            ...(await refusalsTold(planned, principal, found.id)),
+          ],
         })
       }),
     ),
@@ -6219,6 +6229,7 @@ export function createWorkspacesApi(
                     : files.conflicts,
                   problems: [
                     ...files.problems,
+                    ...heldBackTold(files.heldBack, fixesCodeIn(principal, found)),
                     ...(await refusalsTold(files, principal, found.id)),
                   ],
                   class: files.change,

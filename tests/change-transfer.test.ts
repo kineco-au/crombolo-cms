@@ -438,7 +438,7 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
         {
           change: made.key,
           item: 'undone',
-          says: '"Spring sale" is here already, and "Undo Spring sale" undid it. To have it back, undo "Undo Spring sale".',
+          says: '"Spring sale" is here already, and "Revert of Spring sale" reverted it. To have it back, revert "Revert of Spring sale".',
         },
       ])
     }

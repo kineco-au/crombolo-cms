@@ -13,7 +13,7 @@ const WORDS: Record<ChangeSaid['state'], string> = {
   scheduled: 'scheduled',
   'not-published': 'not published',
   published: 'published',
-  undone: 'undone',
+  undone: 'reverted',
 }
 
 /** `scheduled for 2027-03-01 09:00`, or how it stands alone. */
@@ -35,9 +35,9 @@ interface Named {
   name: string | null
 }
 
-/** Story 1119: `undoes "Spring"  <id>` and `undone by "Undo Spring"  <id>`, as a site says them. */
+/** Story 1119: `reverts "Spring"  <id>` and `reverted by "Revert of Spring"  <id>`, as a site says them. */
 export const undoWords = ({ undoes, undoneBy }: { undoes?: Named; undoneBy?: Named }): string[] =>
-  [['undoes', undoes] as const, ['undone by', undoneBy] as const].flatMap(([says, one]) =>
+  [['reverts', undoes] as const, ['reverted by', undoneBy] as const].flatMap(([says, one]) =>
     one ? [`${says} "${one.name ?? 'a change'}"  ${one.id}`] : [],
   )
 

@@ -261,7 +261,7 @@ describe(`what goes with what is deleted (${dialectUnderTest})`, () => {
     expect(said).not.toContain('Hush')
     const [asked] = (JSON.parse(said) as Plan).toAccept
     expect(asked?.says).toBe(
-      'An item you may not open is moved to the recycle bin, with the page below it.',
+      'An item you can’t open is moved to the recycle bin, with the page below it.',
     )
   })
 })

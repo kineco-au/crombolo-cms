@@ -20,6 +20,8 @@ bun start
 
 The back office is at <http://localhost:8080/crombolo>, and the start prints how to sign in.
 
+Main, which is what visitors see, is read only there. To change something, open it, choose *Edit in workspace*, save your change and publish the workspace.
+
 ## Folders
 
 ```text
@@ -56,4 +58,4 @@ The first start adds the database, unless it is on Postgres, with `media/`, `log
 
 ## Where to look first
 
-Restyle the colours, the page title (`page-title`) and the rich text (`prose-site`) in `css/tailwind.css` and the Tailwind classes in `components/`, then replace the text in the back office.
+Restyle the colours, the page title (`page-title`) and the rich text (`prose-site`) in `css/tailwind.css` and the Tailwind classes in `components/`, then replace the text in a workspace, in the back office.

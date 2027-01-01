@@ -121,7 +121,7 @@ describe(`what each change does (${dialectUnderTest}, story 1149)`, () => {
     const { id } = (await list(editor, '?take=1')).items[0] as { id: string }
     const { change } = await undo(s.admin, id)
     expect((await list(s.admin, '?state=open')).items[0]).toMatchObject({
-      name: 'Undo Tidy',
+      name: 'Revert of Tidy',
       does: '1 page brought back',
       stands: 'open',
       undoes: { id, name: 'Tidy' },
@@ -130,8 +130,13 @@ describe(`what each change does (${dialectUnderTest}, story 1149)`, () => {
     const { items } = await list(editor, '?take=2')
     const [undoing] = items
     expect(items.map((c) => [c.name, c.does, c.stands, c.undoneBy])).toEqual([
-      ['Undo Tidy', '1 page restored', 'published', undefined],
-      ['Tidy', '1 page deleted', 'published', { id: undoing?.id as string, name: 'Undo Tidy' }],
+      ['Revert of Tidy', '1 page restored', 'published', undefined],
+      [
+        'Tidy',
+        '1 page deleted',
+        'published',
+        { id: undoing?.id as string, name: 'Revert of Tidy' },
+      ],
     ])
     expect(undoing?.undoes).toEqual({ id, name: 'Tidy' })
   })

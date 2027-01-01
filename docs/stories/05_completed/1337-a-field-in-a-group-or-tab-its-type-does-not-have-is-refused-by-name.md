@@ -37,7 +37,7 @@ Taken as before:
 
 `fieldInNoGroup` (`packages/api-management/src/handlers/type-groups.ts`) decides it, tried with a table of cases. The handlers that make and change a type ask it before anything is saved.
 
-**Words,** provisional, under *Could not save the page type* and its like: *The field "Extra" is in a group or tab this type doesn't have: 1f0c…. Read the type again and use an id it has, or send the group with the field.*
+**Words,** approved by the maintainer 2027-01-01, under *Could not save the page type* and its like: *The field "Extra" is in a group or tab this type doesn't have (1f0c…). Use one the type has, or add the group in the same request.*
 
 **The type screen.** The test makes each of these by hand and saves after each. Every save was taken, and the type read back as it was drawn:
 

@@ -17,6 +17,7 @@ import {
   MOVE_ROUTES,
   permissionName,
   RemotePermissions,
+  reached,
 } from '@crombolo/core'
 import {
   type AuditCategory,
@@ -88,6 +89,8 @@ import {
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
+  definitionsNotReady,
+  definitionsOvertaken,
   draftsToMove,
   exportMembers,
   exportSite,
@@ -146,7 +149,9 @@ import {
   syncOptionsFor,
   type TablesChain,
   type TransferInput,
+  type TypesGivenFiles,
   tablesChainsFor,
+  typesGivenFiles,
   UpgradeStoppedError,
   type UsersExportOptions,
   type UsersExportResult,
@@ -875,10 +880,20 @@ export async function upgradeFix(
   try {
     const losing = await groupsLosingIn(db)
     await installDatabase(db, config, chains)
-    const fix = await runFix(db, loadWithFormsBefore(config), syncNode(), {
+    const waits = await definitionsNotReady(db, config)
+    if (waits) throw new CommandError(waits)
+    const overtaken = definitionsOvertaken(config)
+    const definitions = loadWithFormsBefore(config)
+    await reached('sync:read')
+    const fix = await runFix(db, definitions, syncNode(), {
       ...(await checkOptions()),
+      overtaken,
       by: config.nodeId,
     })
+    if (fix.sync.overtaken)
+      throw new CommandError(
+        `The schema wasn't applied: ${fix.sync.reason}. Try again in a moment.`,
+      )
     return {
       backup,
       sync: { action: fix.sync.action, deferred: fix.sync.deferred },
@@ -981,6 +996,16 @@ export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPl
   }
 }
 
+/** Story 1285: the types with no file; none to read before the first migration. */
+export async function typesWithNoFilePlan(config: CromboloConfig): Promise<TypesGivenFiles> {
+  const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+  try {
+    return await typesGivenFiles(db, config).catch(() => ({ types: [], edits: [] }))
+  } finally {
+    await db.close()
+  }
+}
+
 /** Runs what Ctrl-C, or being told to end, stops rather than kills. */
 async function untilStopped<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController()
@@ -1058,8 +1083,22 @@ export async function upgradeRun(
     const bundlesApplied = bundlesPending
       .filter((bundle) => bundle.pending.length > 0)
       .map((bundle) => ({ id: bundle.id, applied: bundle.pending.map((step) => step.name) }))
-    const result = await runUpgrade(db, loaded(), syncNode(), {
+    const waits = await definitionsNotReady(db, config)
+    if (waits)
+      return {
+        ...seen,
+        action: 'refused',
+        backup,
+        frameworkApplied: corePending,
+        bundlesApplied,
+        reasons: [{ kind: 'blocking', message: waits, link: null }],
+      }
+    const overtaken = definitionsOvertaken(config)
+    const definitions = loaded()
+    await reached('sync:read')
+    const result = await runUpgrade(db, definitions, syncNode(), {
       ...(await checkOptions()),
+      overtaken,
       by: config.nodeId,
       policy: config.upgradePolicy,
       force: input.force,

@@ -25,14 +25,14 @@ const labels = (model: { close: string; actions: Array<{ label: string }> }) => 
 describe('the undo dialog', () => {
   test('what becomes of each thing, in a change to publish', () => {
     const model = undoDialog('Spring sale', preview)
-    expect(model.title).toBe('Undo Spring sale?')
+    expect(model.title).toBe('Revert Spring sale?')
     expect(model.rows.map((r: { says: string }) => r.says)).toEqual([
       'Goes back',
       'To the recycle bin',
       'Removed',
     ])
     expect(model.lines).toEqual([UNDO_WORDS.held])
-    expect(labels(model)).toEqual(['Cancel', 'Undo'])
+    expect(labels(model)).toEqual(['Cancel', 'Revert'])
     expect(model.actions[0]?.body).toEqual({})
   })
 
@@ -90,7 +90,7 @@ describe('the undo dialog', () => {
     const covered = [{ workflow: 'Editorial review', items: ['Home', 'Offers'] }]
     const model = undoDialog('Spring sale', { ...preview, covered })
     expect(model.lines).toEqual([UNDO_WORDS.held, 'Editorial review covers Home and Offers.'])
-    expect(labels(model)).toEqual(['Cancel', 'Undo'])
+    expect(labels(model)).toEqual(['Cancel', 'Revert'])
   })
 
   test('at once, where no workspace holds something in it: why, and all that changes', () => {
@@ -98,7 +98,7 @@ describe('the undo dialog', () => {
     const model = undoDialog('Spring sale', { ...preview, inWorkspace: false, atOnce })
     expect(model.lines).toEqual([atOnce])
     expect(model.rows).toHaveLength(3)
-    expect(labels(model)).toEqual(['Cancel', 'Undo now'])
+    expect(labels(model)).toEqual(['Cancel', 'Revert now'])
     expect(model.actions[0]?.kind).toBe('danger')
   })
 
@@ -110,7 +110,7 @@ describe('the undo dialog', () => {
         { name: 'Offers', by: null },
       ],
     })
-    expect(model.title).toBe("Spring sale can't be undone")
+    expect(model.title).toBe("Spring sale can't be reverted")
     expect(model.lines).toEqual(['Changed again since:'])
     expect(model.rows).toEqual([
       { name: 'Home', says: 'Opening hours' },
@@ -122,9 +122,9 @@ describe('the undo dialog', () => {
   test('undone: by whom and when, as far as it is known', () => {
     const at = (iso: string) => `at ${iso}`
     expect(undoneLine({ by: { name: 'Sam Reid' }, at: 'noon' }, at)).toBe(
-      'Undone by Sam Reid, at noon',
+      'Reverted by Sam Reid, at noon',
     )
-    expect(undoneLine({ by: null, at: 'noon' }, at)).toBe('Undone, at noon')
-    expect(undoneLine(null, at)).toBe('Undone')
+    expect(undoneLine({ by: null, at: 'noon' }, at)).toBe('Reverted, at noon')
+    expect(undoneLine(null, at)).toBe('Reverted')
   })
 })

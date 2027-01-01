@@ -336,9 +336,16 @@ Three things follow from the interface rather than from any one store:
   committed, so a save that is refused can be sent again with the same upload
   (story 963).
 - **Files' uploads.** The body of a File in the content tree is kept under
-  `files/`, each version its own. The hourly clean-up, where version clean-up is
-  on, removes one no version names once it has gone unnamed for an hour, so
-  never one that is being saved.
+  `files/`, each version its own, at an address with a random number for each
+  upload ([`rendering.md`](rendering.md), "Where the bytes live"). The hourly
+  clean-up, where version clean-up is on, removes one no version names once it
+  has gone unnamed for an hour, so never one that is being saved.
+- **No file is waited for inside a transaction.** A save copies its uploads
+  before its transaction, with no lock held, so the site goes on however long
+  the store takes (story 1314). It then runs from its start: what the person may
+  do, where the item goes and what its fields ask are read again. A save that
+  isn't made takes its copies out again. One a server stopped in leaves them to
+  the next start or the hourly clean-up.
 
 Writing another store is implementing those four verbs;
 `tests/media-store.test.ts` drives the whole media library against one backed by
@@ -855,7 +862,7 @@ counts each as an error, so it ends with 20.
 | The e-mail key | No e-mail is sent, and each send says why | Enter it again in Settings → E-mail |
 | A sign-in provider's client secret | The provider can't be used, or uses the config's | Enter it again |
 | Two-factor sign-in | The app's codes are refused; recovery codes still work | `crombolo users reset-2fa` or `members reset-2fa`, then they set it up again |
-| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They sign in again |
+| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They need to sign in again |
 
 What is short-lived is left out: a waiting job, a send, a half-filled form. A site with no
 `CROMBOLO_SECRET_KEY` at all has nothing to try, so nothing is listed.
@@ -934,14 +941,14 @@ starting and names the new setting. A developer's `crombolo` can then:
   permission, and with `CROMBOLO_REMOTE_APPROVALS` it waits for someone else
   to approve it.
 
-**A large change can take minutes to answer.** Publishing, undoing, staging, importing, deleting and
+**A large change can take minutes to answer.** Publishing, reverting, staging, importing, deleting and
 what each of them would do send nothing until they are done. The server doesn't close such a connection
 first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
 for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
 seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
 seconds: raise it where changes are large.
 
-**Making, publishing and undoing a change don't depend on that limit** (story 1257). The back office and
+**Making, publishing and reverting a change don't depend on that limit** (story 1257). The back office and
 `crombolo` ask for a job and then how it went, every two seconds, so no connection is silent for long.
 
 - In the back office a line says that it goes on, and the page may be left. The command shows what it is doing,
@@ -1271,11 +1278,12 @@ worked example. CI runs it, one step per test, in this order:
 | --- | --- |
 | Scaffold | `crombolo init --name "Hello"` |
 | A page type and its view | `crombolo types new content-type contentPage --at-root --workspace Start --new` |
-| Another property | `crombolo types property add contentPage body --type textarea` |
+| Another property | `crombolo types property add contentPage body --type textarea --workspace Start` |
+| Put them in the site | `crombolo workspace publish Start --yes` |
 | Check | `crombolo types check` |
 | The home page | `content/pages/home.ts`, then `crombolo site build --check` and `site apply` |
-| Publish | `crombolo content publish /Home` |
-| An image in a folder | `crombolo media import <dir>`, then `media move` |
+| Publish | `crombolo changes publish <id> --yes`, with the id `site apply` gave |
+| An image in a folder | `crombolo media import <dir> --workspace Pictures --new`, `media move` with `--workspace Pictures`, then `workspace publish Pictures --yes` |
 | An administrator | `crombolo admin reset-password -o json` |
 | Health | `crombolo health` |
 | Serve | `crombolo start`, then `GET /` and the back-office sign-in |
@@ -1382,7 +1390,9 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   line so no node passes it over as its own; each node acts at its next poll.
   Only the database has to be reachable.
 - `crombolo health [--group <name>]` runs Settings › Health Check, and exits 20
-  when a check fails, for a monitor or a deploy to gate on.
+  when a check fails, for a monitor or a deploy to gate on. A type file that would
+  stop the next start is named as a warning, which exits 0 (story 1285,
+  [`diagnostics.md`](diagnostics.md)).
 - `crombolo recycle-bin empty [--content|--media] [--older-than <days>]`
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0
@@ -1460,7 +1470,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 
 | Command | Does |
 | --- | --- |
-| `crombolo content history <page> [--workspace <name>]` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept; with `--workspace`, Main's and the workspace's own, each marked *Main* or *This workspace* (story 691) |
+| `crombolo content history <page> [--workspace <name>]` | its versions, newest first: when, who, saved or published, and which is current, live and kept; with `--workspace`, Main's and the workspace's own, each marked *Main* or *This workspace* (story 691) |
 | `crombolo content history show <page> <version> [--diff]` | that version's name, in each language it had, and its values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
 | `crombolo content rollback <page> <version> [--dry-run] [--workspace <name>]` | makes the version what the page has in the workspace, saying first what else that changes where the page type has changed since; `--dry-run` stops there. It goes live as the workspace is published (stories 691, 1120) |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
@@ -1484,7 +1494,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 - **The Library's items and folders** are listed and restored too (story 930), a folder with all in it. A hosted site needs the
   `library-recycle-bin` capability for them: asked with `--library`, one without it says it needs a newer crombolo, and
   a plain `list` leaves them out. `recycle-bin empty` empties theirs too (story 944), with `--library` theirs alone. What it
-  deletes comes back with the change that put it in the bin undone, as when the back office empties it. A hosted site needs `recycle-bin-empty-library`: one without it is left as it is unless `--content` or
+  deletes comes back with the change that put it in the bin reverted, as when the back office empties it. A hosted site needs `recycle-bin-empty-library`: one without it is left as it is unless `--content` or
   `--media` is named. Someone who may empty the others and not the Library’s is told that it stays.
 - **Where it goes back to** is where it came from. When that place has been
   deleted, or is in the bin itself, restoring is refused, saying so, unless
@@ -1606,8 +1616,8 @@ stops at that file and names it, with the type. What went in stays: run it again
 Both take `--profile` for a hosted site (story 845), as the person signed in to it:
 
 - **An import** asks about each file by its hash and sends only those the site has not got, one at a time. A file over
-  the site's upload limit is listed as *too large* and the rest go on. Where Main takes changes only from a workspace, or a
-  workflow covers media, it is refused before anything is sent: add `--workspace <name>`.
+  the site's upload limit is listed as *too large* and the rest go on. With no
+  workspace named it is refused before anything is sent: add `--workspace <name>`.
 - **An export** holds what the person may open: someone with a media start folder gets that folder.
 - **Links** in a folder imported are listed and left. Hidden files are passed over.
 - **Names on disk** are plain and lower case (`Lake View.jpg` is `lake-view.jpg`). Two that would be the same have a number,
@@ -1868,10 +1878,12 @@ workspaces included, which a whole-site file (`site export`) does not.
     note is beside the database too, as `<database>-restoring`. One stopped in another container can't be told from one still running for an hour, so the message says that it may be. Run it again at once: that is refused only while it does run.
   - **On Postgres, a server with a backups folder of its own doesn't see the note** of a restore that was stopped, and starts. Run the restore again before you start one.
   - Servers and restores of 0.117 look only for the note in their own backups folder.
-- **A change of Main that a server stopped in is finished by the next one** (story 1097): any server of the site, as it starts or within a minute, puts the
+- **A change of Main that a server stopped in is finished by the next one** (story 1097), whether of a definition, a workflow, a component or a stylesheet: any server of the site, as it starts or within a minute, puts the
   files in its own folder. `crombolo health` lists it under “Work cut short” until then. One that stays says why the last try failed, such as a full disk
   or a schema store that doesn't answer: put that right, and it is done within a minute. Nothing dismisses it, and until its files are in place no other definition
-  is saved in Main. A file somebody changed since is left as it is, and named in the log.
+  or component is saved in Main. A file somebody changed since is left as it is, and named in the log.
+- **A server that starts while such files can't be written** goes by the definitions the database has, and says so once in its log, with each file's name. It serves the site, but types can't be changed from it. `/health` stays 200 and counts them, `definitions: { waiting }`, naming none.
+  `crombolo types sync` is refused meanwhile, as the files are older than the site. Free the disk, or make the folder writable: they are written within a minute, or by the next start or sync.
 - **Run again, it backs up what is there first,** as a server that ran on may have saved work since. That backup is listed as “partly restored, before restore of …” (`partly` with `-o json`), and `before` still names the first,
   the site as it was, which is never pruned for it. Where the stopped restore left a SQLite file that can't be read, it says so and goes on without.
 - **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
@@ -2484,7 +2496,7 @@ behind the database, whatever its role, takes none of the site's, its bundles' o
 
 ### Types published on one of several servers
 
-Story 1066: a type or field published, saved, imported or undone on one server is taken up by every other within seconds, with no restart. Each shows
+Story 1066: a type or field published, saved, imported or reverted on one server is taken up by every other within seconds, with no restart. Each shows
 the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
 been deployed yet leaves its fields out and takes no saves until it is.
 
@@ -2596,7 +2608,7 @@ crombolo maintenance resume
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
 poll. Everything an editor does to pages, media, the Library, types, templates, code
-and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
+and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and reverting
 too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A command
 that changes types, components or settings (`types update`, `components new`, `seo set`) goes ahead too, so that what keeps a site
 from starting can be put right; what it saves while a backup is put back may be lost. A refused save is a 409 like any other, naming the reason; a change staged, or

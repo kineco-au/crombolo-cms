@@ -8,7 +8,7 @@ import {
   type SchemaProblem,
   type SyncReport,
 } from '@crombolo/schema'
-import type { LeftHere } from '@crombolo/server'
+import { type LeftHere, schemaRefusal } from '@crombolo/server'
 import {
   propertyHandle,
   type RuleLeft,
@@ -87,10 +87,16 @@ export function describeSync(report: SyncReport): string {
     case 'skipped-same':
       return 'up to date'
     case 'skipped-older':
-      return `compatibility mode: ${report.reason ?? ''}`
+      return report.reason ?? ''
     case 'refused':
       return `refused: ${report.reason ?? `${report.problems.length} problem(s)`}`
   }
+}
+
+/** Why a sync took nothing, as a sentence of its own. */
+export const notApplied = (report: SyncReport): string => {
+  const why = schemaRefusal(report)
+  return `The schema wasn't applied: ${why}${report.lost || /[.?!]$/.test(why) ? '' : '.'}`
 }
 
 /** A definition as a person names it: the content type "Content page". */
@@ -336,14 +342,26 @@ export function printTransferFindings(io: Io, check: TransferCheck): void {
   }
 }
 
+/** What a finding says, with the file it is in where it is a file's (story 1285). */
+const findingSays = (f: { message: string; code?: string; subjectName?: string | null }): string =>
+  f.code === 'schema-problem' && f.subjectName && !f.message.includes(f.subjectName)
+    ? `${f.subjectName}: ${f.message}`
+    : f.message
+
 /** The findings a check reports, as data: what the envelope's `details` carry. */
 export const findingsOf = (
-  findings: readonly { kind: string; message: string; code?: string; link?: string | null }[],
+  findings: readonly {
+    kind: string
+    message: string
+    code?: string
+    subjectName?: string | null
+    link?: string | null
+  }[],
 ) =>
   findings.map((f) => ({
     kind: f.kind,
     ...(f.code ? { code: f.code } : {}),
-    message: f.message,
+    message: findingSays(f),
     ...(f.link ? { link: f.link } : {}),
   }))
 
@@ -358,7 +376,7 @@ export function printFindings(
   )
   for (const f of report.findings) {
     const where = f.link ? `  ${f.link}` : ''
-    io.say(`  [${f.kind.padEnd(8)}] ${f.message}${where}`)
+    io.say(`  [${f.kind.padEnd(8)}] ${findingSays(f)}${where}`)
   }
 }
 

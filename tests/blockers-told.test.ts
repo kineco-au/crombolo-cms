@@ -4,7 +4,7 @@ import { blockersTold, findingsTold, type TellingBlocker } from '@crombolo/conte
 import { ofPage, Telling } from '../packages/content/src/blockers-told.ts'
 
 const EMPTY = `"Secret": Required: 'Body' must have a value before publishing.`
-const PLAIN = '“Secret” isn’t ready to be published. Someone who may open it can see why.'
+const PLAIN = '“Secret” isn’t ready to be published. Ask someone who can open it to see why.'
 const MOVED = '"Team": where it was moved to is no longer in Main. Move it somewhere else first.'
 const of = (says: string, keys = ['secret'], workspace = 1): TellingBlocker => ({
   says,

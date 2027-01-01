@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from './atomic-write.ts'
 
-export const UNTIL_THEN = 'Don’t restart the site until they are, or undo the change.'
+export const UNTIL_THEN = 'Don’t restart the site until they are, or revert the change.'
 
 /** What a publish or an undo says where its packages aren't installed. */
 export const NOT_INSTALLED_YET = `Its packages aren’t installed yet. The site tries again every minute. ${UNTIL_THEN}`
@@ -28,6 +28,12 @@ export function packagesWait(siteDir: string): PackagesWait | undefined {
   } catch {
     return undefined
   }
+}
+
+/** What to say while packages of what was published aren't installed, and so before any restart (story 1328). */
+export const packagesMissing = (siteDir: string): string | undefined => {
+  const wait = packagesWait(siteDir)
+  return wait && !wait.installed ? NOT_INSTALLED_YET : undefined
 }
 
 /** What waits once `folders` do too: what was installed before them is as it was. */

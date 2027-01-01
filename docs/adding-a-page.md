@@ -217,14 +217,16 @@ With the site running (`bun start`), the type is applied as soon as its file is
 saved: in development the server watches the type files. The `types` commands above
 also apply what they write.
 
-In the backoffice:
+Main is read only, so the page is made in a workspace
+([`workspaces.md`](workspaces.md)). In the back office:
 
 1. Open **Content** and find the page the new one belongs under, the home page
    here.
 2. Choose **Create** from its actions menu, then **Events Page**. Only types the
    parent allows are offered.
-3. Fill in the title, the introduction and the feed URL.
-4. **Save and publish**.
+3. Choose **New workspace**.
+4. Fill in the title, the introduction and the feed URL, and **Save**.
+5. **Publish…** in the message that follows, then **Publish**. The page is live.
 
 The page's address comes from its name and its place in the tree. The home page
 is `/`, and its name is left out of the addresses below it, so an "Events" page
