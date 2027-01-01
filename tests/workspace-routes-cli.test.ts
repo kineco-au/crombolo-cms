@@ -124,7 +124,7 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     const named = 'components/routes/helpers.ts was broken before this was published'
     const refused = 'components/routes/helpers.ts is broken'
     try {
-      ok('types', 'new', 'content-type', 'leaflet', '--workspace', 'Winter', '--new')
+      ok('types', 'new', 'content-type', 'leaflet', '--no-view', '--workspace', 'Winter', '--new')
       expect(ok('workspace', 'publish', 'Winter', '--dry-run')).toContain(named)
       const done = JSON.parse(ok('workspace', 'publish', 'Winter', '--yes', '-o', 'json')) as {
         published: boolean
