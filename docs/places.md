@@ -110,3 +110,138 @@ The undo of a published change, as it is published itself. “Comes back” is o
 | U38 | Took it down, or put it live | It is in the bin | Both stand: its text goes back in the bin, and the answer says that it isn’t live. Refused where that is all there is to undo | `undo-in-the-bin.test.ts` “says it beside what is left to undo, where the change did something else too”, “says that a page taken down isn’t live again, and is refused where that is all it did” | — |
 | U39 | Anything | Something else, between the undo being asked for and being published | Both stand where the two are apart, and else it is asked about, as for any workspace: the rows of two that meet | `operation-undo.test.ts` | — |
 | U40 | Deleted a media item for good | Its file’s days passed, or the file was deleted permanently | One stands: it stays gone, and is named | `undo-deletion-whole-branch.test.ts` “a picture whose file is gone does not come back without it” | — |
+
+## Two that meet on one item
+
+Each row ends in one of three:
+
+- **One stands:** the other is given up. The row says which, and whether that is said.
+- **Both stand:** each is done, and nothing is asked.
+- **Asked:** nothing is published until somebody answers, or puts right what stands in the way. Where there is no answer to choose yet, only something to do, the row says what. Story 1088 makes the rows that name it a question, with both places by name.
+
+*To be decided* is a row the maintainer has yet to answer, with what can be chosen.
+
+### In one workspace, one after the other
+
+| Row | First | Then, in the same workspace | What comes of it | Held by |
+| --- | --- | --- | --- | --- |
+| W1 | Moved | Moved again | One stands: the last. Back to where Main has it, it is no change | `workspace-goes-where-it-can.test.ts` “put back to how Main has it, it is no change”, kept “moved out of what is deleted, and moved again” |
+| W2 | Moved A into B | Moved B into A | One stands: the first. The second is refused | `workspace-goes-where-it-can.test.ts` “two are not moved each into the other” |
+| W3 | Moved into something | Binned what it is in | Both stand: it goes to the recycle bin with it, still in it | kept “a branch moved into what is binned with it, and its move undone” |
+| W4 | Moved into something | Deleted what it is in | Both stand: it is deleted for good with it | kept “moved in, deleted with it, then undone” |
+| W5 | Moved out of something | Binned or deleted what it was in | Both stand: it stays where it went, as live as it was | `workspace-nothing-lost.test.ts` “moved out of a page the workspace then bins, and moved again, it is as live as it was”, “moved out of a page the workspace then deletes, and moved again, it is live where it went” |
+| W6 | Binned | Deleted what it was in | Both stand: it stays in the recycle bin by itself, and is not deleted with the rest | `workspace-nothing-lost.test.ts` “binned by itself, it stays in the bin when what it was in is deleted, and can be taken out” |
+| W7 | Binned | Binned something in it, or what it was in | Both stand: two items in the bin, each by itself, and each comes back by itself | `workspace-branch-as-one.test.ts` “one binned, and then one below it, are both live again”, kept “binned in a workspace with what it is in, and that undone (1164)” |
+| W8 | Binned | Changed, moved, put in order or put live | One stands: the binning. Refused: it is undone first | `bin-is-frozen.test.ts` “a workspace takes back what it binned itself by undoing that” |
+| W9 | Deleted | Anything but undoing that | One stands: the deletion. It is no longer there to be found | `workspace-branch-as-one.test.ts` “and it can’t be changed, moved, binned or made in there” |
+| W10 | Changed or moved | Binned or deleted | One stands: the last. The change keeps it as Main had it | `workspace-branch-as-one.test.ts` “one moved and then deleted, or binned, is back where Main had it”, “a page changed and then deleted has Main’s text again” |
+| W11 | Made | Binned or deleted it, or what the workspace made it in | One stands: it goes at once, with all below it that the workspace made. What is Main’s below it is back where Main has it, and it is refused where the workspace has deleted that place | `workspaces.test.ts` “a page made there goes with its branch when deleted, and is counted first (story 606)”, `workspace-nothing-lost.test.ts` “what was moved into something made there is not deleted with it” |
+| W12 | Made in something of Main’s | Binned or deleted that | Both stand: it goes to the recycle bin with it, or for good with it | kept “out of the bin, made in, and deleted there (1086)”, “made in what was taken out of the bin, then binned again” † |
+| W13 | Put in order | Moved one away, binned or deleted it, or made one there | Both stand: the rest keep the order given, and what was made is last, or where the order put it | `undo-a-sort-after-another-came.test.ts` “one put between since stays between”, `workspace-made-last.test.ts` “one to be moved away takes no part in an order given where it was”, “an order chosen there is kept, and what comes after it is last” |
+| W14 | Moved or restored there | Put those there in order | Both stand: it has a place in that order, where the order names it, and after the item it follows where it doesn’t | `order-with-moved-in.test.ts` “an order with what the workspace moves there”, `order-counts-what-is-restored.test.ts` “an order that names what is restored is taken” |
+
+**Undone in the workspace,** with *Undo change*, before anything is published:
+
+| Row | First | Undone | What comes of it | Held by |
+| --- | --- | --- | --- | --- |
+| T1 | Moved | That | One stands: Main’s. It is where Main has it now, at its place among the others there | `workspace-take-back-in-its-place.test.ts` “the first is first again among the others, put in order since” |
+| T2 | Binned or deleted | That | One stands: Main’s. It is where Main has it, with all that was below it and what the workspace had made there. What the workspace had changed of it is gone too | `workspace-take-back-in-its-place.test.ts` “the last is last again”, `workspace-branch-as-one.test.ts` “undone there, it is back” |
+| T3 | Put in order | One of them | Both stand: that one is at its place in Main, and the rest keep the workspace’s order around it | `workspace-undo-a-sort.test.ts` “undone: the rest stay in the workspace’s order” |
+| T4 | Put in order, and one of them binned or deleted | Another of them | Both stand: that one is at its place in Main among those still there | Not yet held here: story 1313, for 0.119.0 |
+| T5 | Made | That | One stands: it goes, with what was made below it. Refused where something of Main’s was moved into it out of what the workspace deletes | `workspace-undo.test.ts` “a page made in the workspace goes from it; Main never had it” |
+| T6 | Moved or binned, and then what it was in deleted | The first | One stands: what was done. Refused, as it would go with what is deleted | `workspace-nothing-lost.test.ts` “undone, it would go with what is deleted, so that is refused, saying so” |
+| T7 | Moved into something | The binning of what it is in | Both stand: what was binned is back, with what was moved into it | kept “moved into what is binned with it, which is undone”, “taken down, and what it was moved into binned and undone” † |
+
+### A workspace, and another published since it was opened
+
+“Here” is the workspace, and “there” is what another published meanwhile, or what a change with no workspace did. Several published at once, or as a release, come out as they would one after the other (`published-together.test.ts`).
+
+| Row | Here | There, since | What comes of it | Held by |
+| --- | --- | --- | --- | --- |
+| M1 | Changed | Changed | Both stand where the fields differ. One field given two values is asked about, as a name is | `workspace-merge-two.test.ts` “each changing a different field, Main has both”, “the same field changed differently: the second is refused, answered, and merges” |
+| M2 | Moved | Changed, or the other way about | Both stand | `beside-a-branch-that-goes.test.ts` “moved by one and changed by the other, both are there, whichever is first” |
+| M3 | Moved | Moved to the same place | Both stand: it keeps the place among the others that it has there, unless it was given one here | `workspace-same-move.test.ts` “it keeps the place Main gave it, and nothing is said to have moved”, “given a place there, it takes that one” |
+| M4 | Moved | Moved somewhere else | Asked: which place. Until 1088 it is refused, and is moved again here or that is undone | `workspace-merge-two.test.ts` “a page the first moved: the second’s move cannot go, and dropped, the rest merges”, `published-together.test.ts` “move, then move” |
+| M5 | Moved | Binned | Asked: whether it stays in the bin. Until 1088 it is refused, and the move is undone here or the item restored | `workspace-same-move.test.ts` “moved there too, it is refused as before”, `published-together.test.ts` “bin, then move” |
+| M6 | Moved or changed | Deleted for good | To be decided. Today it is accepted by name, and the work here is not published. It can stay so; or be refused until the work is undone; or ask, with making the item again as the other answer | `workspace-merge-two.test.ts` “a page the first deleted: the second names it, and accepted, its edits are not merged”, `published-together.test.ts` “delete, then move” |
+| M7 | Changed | Binned, by itself or with what it is in | Asked: accepted by name, the change is kept with the item in the bin | `publish-says-what-goes.test.ts` “asked about by name, and kept there once accepted” |
+| M8 | Binned or deleted | Moved | To be decided. Today it is binned or deleted from where it went, and nothing is said. It can ask one question that says where it went; or two, whether it goes and where it stays; or be refused until the binning is undone here | Not yet held: `moved-then-binned` is written and waits for the answer |
+| M9 | Binned or deleted | Changed | Asked: whether it goes. Until 1088 it is refused, and is binned or deleted again here | `workspace-merge-two.test.ts` “a page the first edited: the second’s delete cannot go”, `published-together.test.ts` “edit, then bin” |
+| M10 | Binned | Binned, by itself or with what it is in | Both stand: it is in the bin, by itself if it was binned by itself in either | `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change”, kept “binned in both, published and undone” † |
+| M11 | Deleted | Binned | One stands: the deletion. It goes from the bin for good | `published-together.test.ts`, *bin, then delete*, `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change” |
+| M12 | Binned or deleted | Deleted for good | Both stand: it is gone, and nothing is asked unless it was changed here too | `published-together.test.ts`, *delete, then bin* and *delete, then delete* |
+| M13 | Put in order | Put in order | One stands: the order given here. It is said before the publish and after it | `release-asks-about-each-other.test.ts` “an order replaced is said before it is published, together and one after the other” |
+| M14 | Put in order | One of them moved away or binned | Both stand: it stays where it was put there, and the rest are in the order given | `sort-of-what-was-moved.test.ts` “it stays where Main put it, and the rest are in the order given”, `workspace-same-move.test.ts` “it stays in the bin, and the rest are in the order given” |
+| M15 | Put in order | One made, moved or restored among them | Both stand: what came keeps its place, and comes straight after what the order puts there | `undo-a-sort-after-another-came.test.ts` “no two have one place” |
+| M16 | Changed | Taken down | Both stand: the change goes in, and it stays down | `workspace-merge-two.test.ts` “the first takes a page down; the second’s change to it stays down (story 793)” |
+| M17 | Put live, or taken down and put live again | Taken down | Asked: accepted by name, it is live again | `workspace-merge.test.ts` “publishing what Main left unpublished is accepted by name first”, `workspace-brought-back-in-both.test.ts` “taken down there and then in Main, it goes live with the workspace” |
+| M18 | Taken down | Changed | Both stand: it is down, with the change | `published-together.test.ts`, *edit, then take down* |
+| M19 | Made, copied or imported into something | That was binned or deleted for good | Asked: it has lost its place, at the top here. It is moved somewhere, kept at the top or deleted. Restored there, all is as before | `workspace-nothing-lost.test.ts` “it is in the lists, said to have lost its place”, “restored in Main, it is back in it”, `kept-at-the-top.test.ts` “kept at the top level once Main has” |
+| M20 | Moved into something | That was binned or deleted for good | Asked: it is shown where Main has it, and is moved somewhere else or its move undone. Restored there, it goes where it was moved | `moved-into-what-main-deleted.test.ts` “can be moved somewhere else, as the publish asks, and is then published”, “goes where it was moved once Main has that back” |
+| M21 | Moved A into B | B moved into A | Asked: refused, naming both, until one is moved elsewhere | `workspace-publish-answers.test.ts` “moved beneath one Main has put beneath it since” |
+| M22 | Made, moved or renamed beside others | One of that name made there | Both stand: a page that comes second takes a free name, and comes after | `page-names.test.ts` “at a merge, beside a page Main gained since, made, renamed and moved”, `workspace-made-last.test.ts` “two workspaces that each add one publish in either order” |
+| M23 | Imported | The same package imported | Both stand: it is one item. Where the two put it in different places, or changed it differently, it is asked about | `imported-in-both.test.ts` “what the workspace makes in it is in it once published”, “in different places, the publish asks which” |
+| M24 | Binned or deleted something | Something was put in it | Asked again, where it was agreed to already: it goes along, and is counted | `publish-says-what-goes.test.ts` “counted at every level, and asked again once there is more” |
+| M25 | Binned or deleted something | Something in it was moved out | Both stand: what was moved stays where it went | `beside-a-branch-that-goes.test.ts` “stays where it went” |
+| M26 | A restore that waits | Restored, by a server of an earlier release | One stands: the first. The change is refused, and is discarded | `restore-is-a-change.test.ts` “one restored in Main meanwhile, as an earlier release beside this one does: it is refused” |
+| M27 | An undo that waits, and bins it | Something in it was moved out, or binned by itself | Both stand: that stays where it went | `beside-a-branch-that-goes.test.ts` “an undo that bins it leaves what was moved out of it where it went”, “an undo that bins it leaves what was binned out of it in the bin by itself” |
+| M28 | An undo that waits, and bins it | It was changed, or something was put in it | Asked: as M9 and M24 | `beside-a-branch-that-goes.test.ts` “an undo that bins it is refused where it was changed”, “an undo that bins it asks again where something was put in it” |
+| M29 | An undo that waits, and brings it back | What it goes back into was binned or deleted | Asked: refused, naming it, until that is restored | `beside-a-branch-that-goes.test.ts` “an undo that puts it back is refused where what it was in was binned” |
+| M30 | The deletion of a Library folder that waits for approval | Something was put in it | Both stand: the folder stays with that, and is named. What it held goes | `library-folder-deleted.test.ts` “it is kept, and named, where something was put in it since” |
+| M31 | The deletion of a Library folder that waits for approval | The folder was moved or renamed | To be decided. It can go from where it is, as it is now called, and say so; or ask, as M8 does; or the move can be refused while the deletion waits | Not yet held |
+| M32 | Changed, moved or restored | The days of the recycle bin passed | Asked as M6, where it was changed here. What a change restores stays while that is open | `bin-expires.test.ts` “a workspace that had changed it is asked at its publish, as when the bin is emptied”, “an open change restores stays while it is open” |
+| M33 | Set for a time | Anything above that is asked about, in another set for a time or about to be published | Asked as it is set, or before the other is written: *mine* or *theirs* for a field, a place, a deletion, and live or not | `scheduled-clash.test.ts` “clash by the field both take differently, a delete, a place, and live or not”, “deleted, moved elsewhere or taken down is; the same done by both is not” |
+
+### A change from another site, and this one
+
+“There” is the site the change was made on. A conflict is settled in the change’s own workspace here, or sent back.
+
+| Row | There | Here | What comes of it | Held by |
+| --- | --- | --- | --- | --- |
+| S1 | Made | — | Both stand: it comes straight after the nearest item that it comes after there, and the others keep their order | `content-locked.test.ts` “pages that arrive in another order end in the order they were made in, and a reorder follows” |
+| S2 | Made, renamed or moved | Another page has its name there | Asked: one of the two is given another name | `change-transfer.test.ts` “a new page arrives; one made separately at the same address is a conflict” |
+| S3 | Moved | Moved somewhere else since | Asked: a conflict | Not yet held |
+| S4 | Moved into something | That is below it here | One stands: where it is here. It is said | `change-transfer.test.ts` “story 1039: a page the change moved into what is below it here is said, and stays” |
+| S5 | Put in order | Put in another order since | Asked: a conflict. Where the content here is locked, the order there stands | `content-locked.test.ts` “a reorder the serving copy made since is a conflict”, “where content is locked a reorder is applied over another order; a merge keeps the place of a page it made” |
+| S6 | Binned or deleted for good | As it was | One stands: it is in the recycle bin here, with what is below it here. Nothing is deleted for good by another site | `content-locked.test.ts` “one moved to the bin is binned with its history and branch, and the restore takes it out”, “one deleted for good is binned; one already in the bin needs nothing; its address is free” |
+| S7 | Binned or deleted | Changed since, or in use | Asked: a conflict, and it stays until that is settled | `change-deleted-there.test.ts` “it is a conflict and stays”, `content-locked.test.ts` “an old version naming the page does not hold it; a value in use does” |
+| S8 | Changed | In the recycle bin | One stands: the change, which takes it out of the bin. One that was changed in the bin there stays in it here | `content-locked.test.ts` “a later change to a page binned here takes it out, edited and published”, `change-transfer.test.ts` “in the bin on the other site alone, an edit takes it out (story 430)” |
+| S9 | Restored | In the bin, or deleted for good | One stands: it comes out, or is made again, with what is below it, where it is there | `put-back-in-main.test.ts` “is restored on the site that takes the change”, “is made again, with what is below it, where it was deleted” |
+| S10 | A Library folder binned | Something else is in it | Both stand: the folder stays with that, and is named. What it held there goes | `change-deletions-carried.test.ts` “it stays with that, what was in it goes, and the answer names it” |
+| S11 | A Library folder restored | Deleted for good | One stands: with nothing in it, it is not made, and is named. With something in it, it is made for that | `change-deletions-carried.test.ts` “one deleted there for good since is named” |
+| S12 | Undone | Taken already | One stands: the undo is taken as any change | `change-undone-elsewhere.test.ts` “one undone there by a published undo is brought with it, in the order they were made” |
+
+### A file, and the site
+
+An import, compared with what the last import of the item left.
+
+| Row | In the file | Here | What comes of it | Held by |
+| --- | --- | --- | --- | --- |
+| F1 | Somewhere else | As the last import left it | One stands: the file’s place | `content-import-three-way.test.ts` “a node the bundle moved and reordered follows it” |
+| F2 | Anywhere | Moved by somebody since | One stands: where it is here. It is named, and the file’s place is taken if that is asked for, or by a replace | `imports-land-in-place.test.ts` “where no import placed a page, one that stands elsewhere is named”, “a replace puts each page where the file has it, whatever was imported before” |
+| F3 | In another order | In the order the last import left | One stands: the file’s order, in the places that those it has hold here | `import-order.test.ts` “a new order in the bundle is taken, in the places those it carries hold” |
+| F4 | In any order | Put in order by somebody since | One stands: the order here, but for a replace | `import-order.test.ts` “an order only the site changed stays, but for a replace, whose undo puts it back” |
+| F5 | There | In the recycle bin | One stands: it stays in the bin and is named. A replace takes it out | `imports-land-in-place.test.ts` “staged, a page in the bin stays there, and is named with the change that waits”, `site-replace.test.ts` “a replace takes back the pages its file carries that are in the recycle bin here” |
+| F6 | In something the file lacks | That is here, or nowhere | Both stand: it goes in that where it is here, and at the top, named, where it is nowhere | `imports-land-in-place.test.ts` “a new page goes below its parent here, which the file lacks”, “one whose parent is nowhere goes to the top level, and is said to” |
+| F7 | In, or to go in, something | That is in the recycle bin | Asked: refused until that is restored, or another place is named | `import-into-the-bin.test.ts` “nor is it staged into a workspace”, `content-import-three-way.test.ts` “a move beneath a page left in the recycle bin stops the import, and nothing is written” |
+| F8 | Not there | There | Both stand: it stays, as the file says nothing of it. A replace bins it | `import-leaves-the-rest.test.ts`, `site-replace.test.ts` “--replace makes the site the file’s, recycling what it lacks, and reverts” |
+
+## If a workspace had one *Delete*
+
+Not decided. A workspace would have no recycle bin of its own: one *Delete*, which puts the item in Main’s bin at the publish. Nothing would be deleted for good by a publish, and undoing it in the workspace would bring the item back with the workspace’s own edits. Of the 114 rows of two that meet:
+
+- **5 go:** U11, W4, W6, W9 and M11. Each is there only because deleting for good comes out otherwise than binning. U11 still holds for the changes published before, for as long as they can be undone.
+- **2 come out otherwise:** T2, where the edits come back too, and U12, as only Main would delete from the bin.
+- **18 say the same with one word fewer,** “binned or deleted”: U15, U16, U32, U34, W5, W10, W11, W12, W13, T4, T6, M8, M9, M12, M24, M25, S6 and S7.
+
+Of the 20 rows of the first table none goes. `delete` keeps its half in the recycle bin, and `bin` is what *Delete* does.
+
+## For the maintainer
+
+**To be decided:** M6, M8 and M31, each with what can be chosen.
+
+**The three differ for no reason of their own.** A binned branch is undone after one item of it was moved out, or binned by itself, since. For pages and media the undo goes on, leaves that item and names it (U30). For a Library folder it is refused (U31). It comes of how each is kept: what goes to the bin with a page has no row of its own in the change, and an item of
+a Library folder has one, so its later change counts as one in the way. Either can be made as the other:
+
+- **The Library as pages and media:** the undo passes over the later change of an item that only went with its folder, where that change moved it, and leaves and names it as it does a page. One that was changed there still stops it, as it stops a page’s.
+- **Pages and media as the Library:** the undo asks of each item that went along whether it was moved or binned since, and is refused if one was. The person then has to undo that first, though it is in nobody’s way.
