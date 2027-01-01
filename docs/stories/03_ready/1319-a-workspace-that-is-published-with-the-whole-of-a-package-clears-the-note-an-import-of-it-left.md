@@ -17,7 +17,7 @@ As someone who hosts a site that was upgraded, I want an import that was cut sho
 
 **What is left:** replacing the whole site, which takes everything else on it too.
 
-**Undoing the import** doesn't clear its note either, by reading: only the import's own finish deletes it. This is being tried, on 0.117.1 too, with the folder gone, there, and back after the undo. Where a server then puts in files of an import that was undone, this story mends that as well, and its priority changes.
+**Undoing the import** doesn't clear its note either, and can have its files put in place later. That half is story 1322, in 0.118.0.
 
 **Read with story 1295.** Its part D is undecided: a command that clears such a note, if the maintainer takes it. That would be one more way out, for someone who doesn't want to import again. The two are to be read together.
 

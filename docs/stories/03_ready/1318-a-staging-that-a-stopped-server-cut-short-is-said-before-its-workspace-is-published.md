@@ -13,7 +13,7 @@ Found with story 1314. Staging into a workspace that is there already writes its
 
 **What is left:** the workspace has the rows it had, and the new file in the earlier one's place.
 
-- Staging the same again puts it right, as nothing of it counts as staged yet (`site-staging-again`).
+- Staging the same again puts it right, as nothing of it counts as staged yet. Tried on 0.117.1 and on 0.118.0's code (`site-staging-again`).
 - Where nobody does, publishing the workspace puts the new file live with the old change, and nothing says so.
 
 **Tried on 0.117.1 and on 0.118.0's code,** on SQLite: an image was staged into a workspace, then another file for it from a second source, and the server was stopped once that file was in place. The publish was answered as any other, naming the image, and the file live was the second one.
