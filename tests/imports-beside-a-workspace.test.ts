@@ -66,15 +66,12 @@ describe(`a package that waits in a workspace (story 1016, ${dialectUnderTest})`
     if (tree === 'library') continue
     test(`${tree} are not put in Main under what only a workspace has`, async () => {
       await start()
-      const { workspace } = await into(s.keys.item as string, 'staged')
+      await into(s.keys.item as string, 'staged')
       const only = s.brings(kind)[0]?.key as string
-      const { name } = (await new WorkspaceRepository(s.db).byKey(workspace as string)) as {
-        name: string
-      }
       const { answer } = await s.importInto(kind, only)
       expect(answer.status).toBe(409)
       expect(((await answer.json()) as { message: string }).message).toContain(
-        `is only in the workspace "${name}". Publish that first`,
+        'What it is imported into isn’t here.',
       )
       expect(await inMain()).toEqual([])
     })

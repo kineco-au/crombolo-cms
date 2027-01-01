@@ -2,9 +2,12 @@
  * Two copies of one site, each change of the first taken by the second as a person's site takes
  * it. The bundle may be rewritten on its way, as an older release would have made it.
  */
+import { ChangeRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { type ChangeBundle, revertRun } from '@crombolo/transfer'
+import { besideRevert, placesBack, readUndo } from '../../packages/server/src/change-undo.ts'
 import { packChange } from '../../packages/server/src/remote-changes.ts'
+import { someone } from './content-site.ts'
 import { type Harness, ORIGIN } from './harness.ts'
 import { DA, EN, startOn } from './operation-mixed.ts'
 import {
@@ -234,14 +237,29 @@ export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) 
     },
     /** Undoes its last change in one step, as a release before 0.118.0 did: with the draft beside it. */
     async undoneAtOnce() {
-      const change = (await changesOf(first))[0] as string
-      const { runId, check } = await revertRun(first.db, change)
-      if (!runId) throw new Error(check.outstanding.map(({ message }) => message).join(' '))
-      await first.db.q
-        .updateTable('content_transfer_run')
-        .set({ change_kind: 'revert', name: 'Revert', change_key: runId })
-        .where('id', '=', runId)
-        .execute()
+      const key = (await changesOf(first))[0] as string
+      const { id } = await first.read<{ id: string }>('/user/current')
+      await first.db.transaction(async (tx) => {
+        const record = new ChangeRepository(tx)
+        const change = await record.byId(key)
+        if (!change) throw new Error(`There is no change ${key}`)
+        const undo = await readUndo(
+          tx,
+          change,
+          { ...someone({ id }), isAdmin: true },
+          async () => true,
+        )
+        const places = placesBack(tx, undo)
+        await places.out()
+        const { runId, check } = await revertRun(tx, key, { beside: besideRevert(undo) })
+        if (!runId) throw new Error(check.outstanding.map(({ message }) => message).join(' '))
+        await tx.q
+          .updateTable('content_transfer_run')
+          .set({ change_kind: 'revert', name: 'Revert', change_key: runId })
+          .where('id', '=', runId)
+          .execute()
+        await record.items(runId, await places.rest(runId))
+      })
       await first.h.server.poll()
     },
     async close() {

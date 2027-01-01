@@ -91,7 +91,12 @@ function trying(s: SequenceSite, tree: Tree, here: string) {
       out: (name: string, to: string | null) => takenOut(s.db, of, key(name), to && key(to), here),
       remove: (name: string) => deletedOut(s.db, of, key(name), here),
     },
-    main: places(),
+    main: {
+      ...places(),
+      /** Deletes one that is in Main's bin, which no workspace has. */
+      removeBinned: (name: string) =>
+        done(s.send('DELETE', `/recycle-bin/${at(name)}/${key(name)}`)),
+    },
     isIn,
     changes,
     restore: (name: string, to: string | null) =>

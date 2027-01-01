@@ -15,8 +15,8 @@ describe(`what lost its place (story 1039, ${dialectUnderTest})`, () => {
       test(`${tree}: kept at the top level once Main has ${goes === 'bin' ? 'binned' : 'deleted'} what it was in`, () =>
         using(tree, async ({ there, main, refusal, changes, publish, isIn, here }) => {
           const made = await there.make('Made', 'spare')
-          if (goes === 'remove') await main.bin('spare')
-          await main[goes]('spare')
+          await main.bin('spare')
+          if (goes === 'remove') await main.removeBinned('spare')
           expect(await isIn(made, here)).toBe('top')
           expect(await refusal()).toContain('Move it to the top level to keep it there.')
           await there.move(made, null)
