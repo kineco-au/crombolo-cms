@@ -4385,6 +4385,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       await here.sort(
         parentKey,
         places.map(({ key, at }) => ({ key, sortOrder: at })),
+        { exact: true },
       )
   }
   const inThisOrder = (

@@ -8,7 +8,13 @@ import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } fr
 import { ContentBusyError } from './busy.ts'
 import { ConnectionQueue } from './connection-queue.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
-import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager, locksHeld } from './locks.ts'
+import {
+  assertLocksStand,
+  createLockManager,
+  DEFAULT_LOCK_TIMEOUT_MS,
+  type LockManager,
+  locksHeld,
+} from './locks.ts'
 import { asLook, type Look, lookNow } from './looking.ts'
 import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
@@ -590,6 +596,8 @@ class PostgresDb implements Db {
           )
           committed = done.committed
           after = store.after
+          // Last before the commit: what was read under a lock lost since may be another's by now.
+          if (!lockOnly && !reading.getStore()?.only) await assertLocksStand()
           return done.value
         } finally {
           store.tx = undefined

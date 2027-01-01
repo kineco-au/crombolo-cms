@@ -80,8 +80,8 @@ Only an administrator may, or whoever has the site's folder. It is refused where
 - `place` writes the path and level each item has by what it is under, and of all below it.
 - `recycle-bin` marks as deleted what is in the recycle bin, and as not deleted what isn't. An item is left alone where it or something below it is marked as
   published, as taking the mark away could show it to visitors.
-- `order` numbers all that is below what holds the items afresh, in the order they are shown now: by number, then by id. In a workspace nothing is changed;
-  putting them in order there does it. `packages/data/src/repositories/shared-places.ts` (story `1146`).
+- `order` numbers all that is below what holds the items afresh, in the order they are shown now: by number, then by id. In a workspace nothing is changed:
+  its publish numbers them, in the order they are shown (story `1301`), and putting them in order there chooses another. `packages/data/src/repositories/shared-places.ts` (story `1146`).
 
 A hosted site takes the backup itself, where its server can: a SQLite file, or a Postgres database with `pg_dump` beside the server. Where it can't, the repair is
 refused and nothing is changed; run it in the site's folder with `--backup-taken` once you have a backup.

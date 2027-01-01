@@ -2166,17 +2166,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         ...sorting.map((item) => ({ key: item.key, does: 'move' as const })),
       )
       if (covered) return covered
-      if (sortOptions.dryRun) {
-        const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
-        const children = await nodes.byKeys(sorting.map((item) => item.key))
-        const fits =
-          parentId !== undefined &&
-          children.length === sorting.length &&
-          children.every((node) => repo.sees(node) && node.parentId === parentId)
-        return fits
+      if (sortOptions.dryRun)
+        return (await repo.maySort(parentKey, sorting))
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
-      }
       try {
         const before = await options.redirects?.captureChildren(parentKey)
         const order = await childOrder(parentKey)

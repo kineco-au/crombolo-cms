@@ -16,6 +16,7 @@ import {
 import { LEVEL_WORDS, levelOf, USER_DELEGATE } from '@crombolo/backoffice-host/registry'
 import {
   AccessPageError,
+  classifyContention,
   type Db,
   ExtensionJobRepository,
   type ExtensionJobRow,
@@ -322,6 +323,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
         return `Its content could not be put back: ${reverted.check.findings.map((finding) => finding.message).join('; ')}.`
       return keptLine(reverted.files) || undefined
     } catch (error) {
+      if (classifyContention(error) === 'heldTooLong') return (error as Error).message
       return `Its content could not be put back: ${error instanceof Error ? error.message : String(error)}`
     }
   }
