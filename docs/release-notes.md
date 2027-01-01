@@ -485,14 +485,7 @@ point at `docs/stories/`.
 
   **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.
 
-- **A Library folder is deleted in one step where nothing in it is in use (1273).** *Delete* on a folder with items in it moves the folder and all in it to the recycle bin together, as one change, *Delete* and the folder's name. Undoing it puts everything back.
-  - It is refused where something outside the folder uses an item in it: *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* Items that only use one another are not in the way.
-  - Where a workflow covers the Library, the change waits for approval and nothing is deleted until then.
-  - It needs the right to delete, for the folder and each item in it. Deleting a single item that is in use is still allowed.
-  - `crombolo content delete library:/<folder>` does the same, and `--dry-run` says whether the folder is in use. With `--workspace` a folder with items in it is refused, as no workspace holds a Library folder. The Management API answers with the change.
-  - The undo of a deleted folder is a change to publish while the folder is in the recycle bin. Before, only an administrator could undo it, at once. A draft of an item that was newer than what was live is named and not put back, and is kept among the item's versions.
-
-  No migration and no new command. `docs/changes.md`, "Deleting a Library folder is a change".
+- **Delete a Library folder and everything in it in one step (1273).** It works when nothing in the folder is used outside it. Everything goes to the recycle bin together, as one change you can revert. If something is in use, you're told what, and nothing is deleted.
 
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298). An order you make in a workspace counts what the workspace restores or moves there, and a publish no longer leaves two items at one place in the order (1301).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
