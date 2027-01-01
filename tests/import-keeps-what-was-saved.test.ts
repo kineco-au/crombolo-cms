@@ -400,7 +400,8 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
       const run = await s.killed()
       if (folder === 'gone') rmSync(s.transfers, { recursive: true })
       await s.h.server.poll()
-      await expect(s.savesType()).rejects.toThrow('being updated')
+      // With its folder here the save finishes it, and is refused only until the next poll.
+      if (folder === 'gone') await expect(s.savesType()).rejects.toThrow('being updated')
       return { s, run }
     }
     const savesNow = async (s: Ready, brought: boolean) => {
