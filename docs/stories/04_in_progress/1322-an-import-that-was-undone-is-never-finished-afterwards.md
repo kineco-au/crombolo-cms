@@ -34,7 +34,16 @@ The undo put the content back each time, and its answer said nothing of the file
    - **A finish goes on without the lock** for code and site data, as installing packages takes minutes. An undo that comes then waits for it or is answered as busy, rather than clear the note under it.
 4. Which of these an undo does is a function of the note, the import's plan and who is at work on it, in a file of its own and tried with a table of cases.
 
-**To be settled as the story starts:** undoing that undo brings the import's content back, and its files never went in. Today the note is still there, so a server puts them in where it has the folder. Proposed: the answer says that its files never went in and that the package is to be imported again, as the staged files are gone by then.
+**Settled as it was built:**
+
+- Undoing that undo brings the content back. Its answer says that not all files of the import went in and to import the package again (`filesMissing`), as the staged files are gone by then.
+- An undo that meets a finish still installing waits for it as long as a write waits for a lock, and is then answered as busy, with the words there are.
+
+**Found while building it, and put in:**
+
+- An import stopped while the site's folders were being swapped has some of them empty. It is swapped through first and then taken out, as its undo puts back only a swap that is done.
+- A finish that failed in a running server kept its mark on the import, so nobody else could take the import up until that server ended. It lets go now.
+- An import that 0.117 undid while its note stood is ended by the next start, and puts nothing in. 0.117 set the run's state in the undo's own transaction, as now, so it is told from one that stands for certain.
 
 ## Acceptance criteria
 
@@ -45,7 +54,9 @@ The undo put the content back each time, and its answer said nothing of the file
 - [ ] An import whose files were put in already is undone as now: its files are taken out, and nothing is left to finish.
 - [ ] An undo that is refused leaves the import's note, and a server finishes the import.
 - [ ] Undoing the undo says what becomes of the files.
+- [ ] An import undone on 0.117 is ended by the next start, and one that was not undone, or whose undo was undone, is still finished.
+- [ ] An import stopped at any step of its files is undone whole.
 - [ ] `crombolo site revert` and `crombolo health` show it, here and on a hosted site.
-- [ ] An undo of an import that was cut short is among the pairs of operations.
+- [ ] An undo of an import that was cut short is among the sequences of operations.
 - [ ] `docs/content-transfer.md`, "Cut short", says so. The release notes name the fault and its releases.
 - [ ] SQLite and Postgres.

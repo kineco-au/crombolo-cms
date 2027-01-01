@@ -1,10 +1,10 @@
 /** Story 1322: an import undone before its files were all in is never finished afterwards. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, writeKeyValue } from '@crombolo/data'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
 import { revertImport } from '../packages/server/src/revert-import.ts'
@@ -202,18 +202,46 @@ describe(`an import undone before its files are in (${dialectUnderTest}, story 1
     expect(await s.stands()).toEqual({ ...theirs, page: 'Since' })
   })
 
-  test('one an earlier release undid is cleared by the next start', async () => {
-    const s = await ready()
-    const run = await s.killed()
-    await s.db.q
-      .updateTable('content_transfer_run')
-      .set({ status: 'reverted' })
-      .where('id', '=', run)
-      .execute()
-    expect(await s.starts()).toEqual([])
-    expect(await s.waiting()).toEqual([])
-    expect((await s.stands()).files).toEqual(NONE_IN)
-  })
+  /** Undoes runs as 0.117 did: the content goes back, and the import's note and folder stay. */
+  const undoneBefore = async (s: Awaited<ReturnType<typeof ready>>, run: string, times: number) => {
+    const ours = () =>
+      s.db.q.selectFrom('key_value').selectAll().where('key', 'like', 'Crombolo.Import%').execute()
+    const [note, ...more] = await ours()
+    if (!note || more.length > 0) throw new Error('It is to have one note.')
+    const kept = `${s.transfers}-kept`
+    closing.push(() => rmSync(kept, { recursive: true, force: true }))
+    cpSync(s.transfers, kept, { recursive: true })
+    let of = run
+    for (let n = 0; n < times; n++) of = (await s.undo(of)).runId as string
+    for (const { key } of await ours())
+      await s.db.q.deleteFrom('key_value').where('key', '=', key).execute()
+    await writeKeyValue(s.db, note.key, note.value as string)
+    rmSync(s.transfers, { recursive: true, force: true })
+    renameSync(kept, s.transfers)
+    expect(await s.waiting()).toEqual([run])
+  }
+
+  for (const folder of ['here', 'gone'] as const)
+    test(`one undone on 0.117, its folder ${folder}, is cleared by the next start, which puts nothing in`, async () => {
+      const s = await ready()
+      const run = await s.killed()
+      await undoneBefore(s, run, 1)
+      if (folder === 'gone') rmSync(s.transfers, { recursive: true, force: true })
+      expect(await s.starts()).toEqual([])
+      expect([await s.stands(), await s.waiting(), await s.said()]).toEqual([ours, [], []])
+    })
+
+  for (const [name, times] of [
+    ['not undone', 0],
+    ['undone, and that undone since', 2],
+  ] as const)
+    test(`one cut short on 0.117 and ${name} is still finished`, async () => {
+      const s = await ready()
+      const run = await s.killed()
+      await undoneBefore(s, run, times)
+      expect(await s.starts()).toEqual([run])
+      expect([await s.stands(), await s.waiting()]).toEqual([theirs, []])
+    })
 
   test('one that can’t be finished is left for the next to try, and can be undone', async () => {
     const s = await ready()
