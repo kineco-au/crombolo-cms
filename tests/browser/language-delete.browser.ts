@@ -80,7 +80,7 @@ test('a language that was added is open as it was saved, and is left without a q
   try {
     expect((await made).status()).toBe(201)
     await expect(page).toHaveURL(/\/workspace\/language\/edit\/nl-NL$/)
-    await expect(page.getByTestId('input:entity-name').locator('input')).toHaveValue(name)
+    await expect(page.locator('umb-workspace-header-name-editable input')).toHaveValue(name)
     await page.getByRole('link', { name: 'Translation', exact: true }).first().click()
     await expect(page).toHaveURL(/\/section\/content\/translation/)
     await expect(page.getByRole('button', { name: 'Discard changes' })).toHaveCount(0)
