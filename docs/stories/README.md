@@ -268,7 +268,6 @@ files kept as the committed record nobody has to open.
 | `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | ready | 1264 |
 | `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | ready | 1267 |
-| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | in progress | — |
 | `1278` | A command on a site that was never started says so (0.118.0) | should | S | ready | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 
