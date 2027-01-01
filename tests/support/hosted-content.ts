@@ -18,6 +18,7 @@ import { type CromboloConfig, GITHUB_ISSUER, REMOTE_API_PATH } from '@crombolo/s
 import type { Ran } from './command.ts'
 import { contentSite } from './content-site.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup } from './harness.ts'
+import { inMain, publishedAsMade } from './in-main.ts'
 import { commandBesideLive } from './published.ts'
 
 export const SITE = 'Riverside'
@@ -146,6 +147,22 @@ export async function hostedContent(
     if (!answer.ok) throw new Error(`${path}: ${answer.status} ${await answer.text()}`)
     return (await answer.json()) as T
   }
+  /** `done` in a workspace that is then published, so what it makes is in Main. */
+  const live = async <T = Record<string, never>>(path: string, body: object): Promise<T> => {
+    // Media names its workspace by a header, which is open already.
+    if (path.startsWith('media-items/'))
+      return inMain(h, async (main) => {
+        const made = await main.post(`${REMOTE_API_PATH}/environments/production/${path}`, body)
+        if (!made.ok) throw new Error(`${path}: ${made.status} ${await made.text()}`)
+        return (await made.json()) as T
+      })
+    const workspace = `Set up ${randomUUID()}`
+    const made = await done<T>(path, { ...body, workspace, new: true })
+    const opened = (await new WorkspaceRepository(db).all()).find((w) => w.name === workspace)
+    if (!opened) throw new Error(`${path} changed nothing.`)
+    await publishedAsMade(h, opened.key)
+    return made
+  }
 
   const runAs = (as: string, ...args: string[]): Promise<Ran> =>
     commandBesideLive([...args, '--profile', 'prod'], {
@@ -168,6 +185,7 @@ export async function hostedContent(
     ci,
     ask,
     done,
+    live,
     run,
     runAs,
     ok,

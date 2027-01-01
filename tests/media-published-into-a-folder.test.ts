@@ -225,7 +225,11 @@ test(`staged from another site, it is what a file uploaded where it goes is (${d
   await from.one.close()
   for (const stage of [true, false]) {
     const to = await site()
-    const answer = await to.remote(`changes?stage=${stage}`, { method: 'PUT', body, headers })
+    const answer = await to.remote(`changes?${stage ? 'stage' : 'publish'}=true`, {
+      method: 'PUT',
+      body,
+      headers,
+    })
     const { workspace: into } = (await answer.json()) as { workspace?: string }
     if (stage) await to.one.publishing(into as string)
     expect(await inMain(key, to.one)).toMatchObject(AS_UPLOADED)

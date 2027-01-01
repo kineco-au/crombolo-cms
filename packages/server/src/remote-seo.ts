@@ -38,7 +38,7 @@ export function createRemoteSeo(options: {
   actorOf(request: Request, principal: Principal): MediaActor
   clientAddress(request: Request): Partial<Pick<AuditEntryInput, 'ipAddress' | 'forwardedFor'>>
   tell: TellOptions
-  gated: boolean
+  gated(): boolean
   /** Saved here, so this server reads them again. */
   changed(): void
 }): RemoteSeoHost {
@@ -73,7 +73,7 @@ export function createRemoteSeo(options: {
           : {}),
       },
       actor: options.actorOf(request, principal),
-      gated: options.gated,
+      gated: options.gated(),
       tell: options.tell,
     }
     const done = await changeSeo(db, config, asked, field, value)

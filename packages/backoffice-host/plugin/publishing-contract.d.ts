@@ -10,15 +10,15 @@ export interface PublishedPage {
   changed: boolean
 }
 
-/** It is in Main, or saved where asked. */
+/** It is saved in a workspace, or live as one was published (`to-main`). */
 export interface PublishingDone {
   outcome: 'done'
-  route: 'main' | 'to-main' | 'workspace'
+  route: 'to-main' | 'workspace'
   name: string
   pages: PublishedPage[]
   workspace: PublishingPlace | null
   changeId: string | null
-  /** Pages below whose drafts in Main the publish takes with it. */
+  /** Drafts an earlier release left in Main that the publish takes with it. */
   takes: PublishingPlace[]
   warnings: string[]
   dryRun?: true
@@ -90,6 +90,7 @@ export const EDITOR_VALUES: 'crombolo:editor-values'
 export const PUBLISHED: 'crombolo:published'
 export const PUBLISHING_WORDS: Readonly<Record<'signedOut' | 'noAnswer', string>>
 
+/** Saves the page in the tab's workspace, or `into` one: refused with none. */
 export function saveDraft(
   page: string,
   options?: PublishingOptions & {
@@ -97,6 +98,7 @@ export function saveDraft(
     into?: { key: string } | { name: string }
   },
 ): Promise<PublishingAnswer>
+/** Refused since 0.118.0: save the page in a workspace, and publish that with `publishWorkspace`. */
 export function publish(
   page: string,
   options?: PublishingOptions & { cultures?: string[]; below?: boolean },

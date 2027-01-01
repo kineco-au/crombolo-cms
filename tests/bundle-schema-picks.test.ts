@@ -288,6 +288,7 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
         const installed = await installBundleContent(b.server.db, b.server.config, {
           bundle: dir,
           backupTaken: true,
+          firstContent: true,
           // A form is code, as a template is.
           installTemplates: true,
         })

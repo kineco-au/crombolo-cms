@@ -1174,6 +1174,7 @@ export function createReleases(options: ReleasesOptions) {
         before,
         setter,
         accepted,
+        null,
       )
       if (after) {
         const { reason, about } = await reasonOf(after, members)
@@ -1535,6 +1536,7 @@ export function createReleases(options: ReleasesOptions) {
       before,
       setter,
       accepted,
+      reader,
     )
     if (together)
       throw new RequestRefused(

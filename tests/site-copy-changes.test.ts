@@ -17,6 +17,7 @@ import { replacedDirectly } from './support/direct-import.ts'
 import { ownSettings } from './support/own-settings.ts'
 import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let root: string
@@ -158,7 +159,16 @@ describe('a copy of a site and the changes its source holds', () => {
     expect(offered.out).toContain('One')
     expect(offered.out).toContain('Two')
     expect(offered.out).toContain('Nothing was brought')
-    const pulled = cli(at('old'), ['workspace', 'pull', '--from', 'a', '--yes', '-o', 'json'])
+    const pulled = cli(at('old'), [
+      'workspace',
+      'pull',
+      '--from',
+      'a',
+      '--publish',
+      '--yes',
+      '-o',
+      'json',
+    ])
     const said = JSON.parse(pulled.out) as Pulled
     // The first, older than what the copy has, is a conflict, and nothing after it is brought.
     expect(said.applied).toEqual([])
@@ -193,7 +203,15 @@ describe('a copy of a site and the changes its source holds', () => {
     const offered = ok(at('copy'), 'workspace', 'pull', '--from', 'a').out
     expect(offered).toContain('Three')
     expect(offered).not.toContain('One')
-    const pulled = json<Pulled>(at('copy'), 'workspace', 'pull', '--from', 'a', '--yes')
+    const pulled = json<Pulled>(
+      at('copy'),
+      'workspace',
+      'pull',
+      '--from',
+      'a',
+      '--publish',
+      '--yes',
+    )
     expect(pulled.applied).toEqual([three])
     expect(await valueIn(at('copy'), 'title')).toBe('Three')
     expect(ok(at('copy'), 'workspace', 'pull', '--from', 'a').out).toContain('Nothing to bring')
@@ -369,8 +387,10 @@ describe('a copy of a site that has undone a change it took from elsewhere (stor
     }
     const words = taken('Words', 'content', 'update', '/Home', '--set', 'title=Undone')
     const code = taken('Code', 'components', 'new', 'actions/gift')
-    ok(at('a'), 'revert', code, '--yes')
-    ok(at('a'), 'revert', words, '--yes')
+    const undo = (change: string, ...accept: string[]) =>
+      undoneByCommand((args) => cli(at('a'), [...args]), change, accept)
+    await undo(code, 'file-removed:components/actions/gift.ts')
+    await undo(words)
 
     const copied = () => {
       siteFolder('old')
@@ -382,11 +402,11 @@ describe('a copy of a site that has undone a change it took from elsewhere (stor
     ]
     copied()
     for (const said of offered()) expect(said).toContain('Nothing to bring')
-    const undo = json<{ items: Array<{ id: string; kind: string }> }>(
+    const undoing = json<{ items: Array<{ id: string; name: string | null }> }>(
       at('a'),
       'changes',
-    ).items.find((c) => c.kind === 'revert')
-    ok(at('a'), 'revert', undo?.id as string, '--yes')
+    ).items.find((c) => c.name === 'Undo Words')
+    await undo(undoing?.id as string)
     copied()
     for (const said of offered()) expect(said).toContain('Nothing to bring')
     expect(await valueIn(at('old'), 'title')).toBe('Undone')

@@ -215,10 +215,9 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
     expect(await status(made.key as string, sale.key)).toBe(200)
     expect(await status(made.key as string)).toBe(404)
 
-    // With none named, as before, it is Main's.
+    // With none named it is Main's, which the person's own writes don't reach either.
     const shared = await make(h, 'Main page')
-    expect(shared.status, shared.body).toBe(201)
-    expect(await status(shared.key as string)).toBe(200)
+    expect(shared.status, shared.body).toBe(409)
   }, 90_000)
 
   test('it copies a type there, which Main then has no copy of (story 906)', async () => {

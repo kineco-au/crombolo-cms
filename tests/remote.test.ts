@@ -259,6 +259,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin-empty-library',
         // Story 1120: a workspace opened only where the request says to.
         'workspace-new',
+        // Story 1273: a Library folder deleted with no workspace.
+        'library-folder-delete',
         // Story 943: deleted media files gone at once.
         'recycle-bin-permanently',
         'content-inspect',
@@ -386,6 +388,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'import-keeps-edits',
         // Story 1221: a change that holds public files.
         'change-public-files',
+        // Story 1119: a change taken is published where the request says so.
+        'changes-published',
         'workspace-links',
         // Story 1257: a change made, published or undone as a job.
         'change-jobs',

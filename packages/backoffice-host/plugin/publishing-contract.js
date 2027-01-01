@@ -106,8 +106,8 @@ async function onPage(action, page, body, values) {
 }
 
 /**
- * Saves the page as a draft, in Main, by a merge, or in the tab's workspace; `into` a workspace
- * by `{ key }`, or a new one by `{ name }`.
+ * Saves the page in the tab's workspace, or `into` one by `{ key }` or a new one by `{ name }`.
+ * Refused with none: Main takes a change only as a workspace is published.
  */
 export const saveDraft = (page, options = {}) =>
   onPage(
@@ -117,10 +117,7 @@ export const saveDraft = (page, options = {}) =>
     options.values,
   )
 
-/**
- * Publishes the page in Main, `below` with the pages below it, in `cultures` or all of them.
- * Refused in a workspace, whose pages go live with it.
- */
+/** Refused since 0.118.0: save the page in a workspace, and publish that with `publishWorkspace`. */
 export const publish = (page, options = {}) =>
   onPage('publish', page, {
     ...(options.cultures ? { cultures: options.cultures } : {}),
@@ -137,7 +134,7 @@ export const schedule = (page, options = {}) =>
     ...common(options),
   })
 
-/** Takes the page down, in `cultures` or all of them, as last saved: nothing typed is saved. */
+/** Takes the page down in the tab's workspace, in `cultures` or all of them: nothing typed is saved. */
 export const unpublish = (page, options = {}) =>
   ask('unpublish', String(page), {
     page: String(page),

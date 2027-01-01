@@ -256,7 +256,7 @@ async function sites() {
     },
   })
   /** This site's newest change (or the one `back` before it), sent to the live site and applied there. */
-  const send = async (query = '', back = 0) => {
+  const send = async (query = '?publish=true', back = 0) => {
     const changes = (await (await copy.remote('production', 'changes')).json()) as {
       items: Array<{ id: string; key: string; name: string | null }>
     }

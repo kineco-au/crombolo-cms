@@ -327,6 +327,27 @@ describe('what a workspace event is posted', () => {
     expect(
       webhookPayload(
         {
+          alias: 'Crombolo.WorkspacePublished',
+          key: 'w1',
+          workspace,
+          change: {
+            key: 'c1',
+            name: 'Spring sale',
+            needs: [{ key: 'c0', name: null, items: [{ kind: 'template', alias: 'event' }] }],
+            approvedBy: { key: 'u2', name: 'Ana' },
+          },
+        },
+        'minimal',
+      ),
+    ).toMatchObject({
+      Change: {
+        Needs: [{ Key: 'c0', Name: null, Items: [{ Kind: 'template', Alias: 'event' }] }],
+        ApprovedBy: { Key: 'u2', Name: 'Ana' },
+      },
+    })
+    expect(
+      webhookPayload(
+        {
           alias: 'Crombolo.WorkspaceConflicted',
           key: 'w1',
           workspace: { ...workspace, state: 'open' },

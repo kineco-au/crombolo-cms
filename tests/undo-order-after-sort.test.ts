@@ -5,6 +5,7 @@ import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undo } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -35,11 +36,9 @@ const TAKEN: Record<string, (kind: Kind, key: string, workspace: string) => Prom
 }
 
 const UNDONE: Record<string, (change: string) => Promise<void>> = {
-  'in Main': async (change) => void (await s.ok('POST', `${CHANGES}/${change}/revert`, {})),
-  'in a workspace': async (change) => {
-    const answer = await s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
-    const { undoWorkspace } = (await answer.json()) as { undoWorkspace: { key: string } }
-    await s.publishing(undoWorkspace.key, ['in-recycle-bin'])
+  'and published': async (change) => {
+    const undoing = await undo(s.h, change)
+    await s.publishing(undoing.change?.key as string, ['in-recycle-bin'])
   },
   'by `crombolo site revert`': async (change) => {
     const { nodeId, backOfficePath } = s.h.server.config
@@ -52,7 +51,7 @@ const UNDONE: Record<string, (change: string) => Promise<void>> = {
 describe(`what an undo puts back after a later sort (${dialectUnderTest}, story 1059)`, () => {
   for (const kind of ['document', 'media'] as const)
     for (const [taken, take] of Object.entries(TAKEN))
-      for (const [where, undo] of Object.entries(UNDONE))
+      for (const [where, undoes] of Object.entries(UNDONE))
         for (const sortedIn of ['Main', 'a workspace']) {
           // A revert from the command line makes nothing again that was deleted for good.
           if (taken === 'deleted' && where.includes('site revert')) continue
@@ -84,7 +83,7 @@ describe(`what an undo puts back after a later sort (${dialectUnderTest}, story 
             if (sorter) await s.publishing(sorter, [])
             expect(await shown()).toBe('BDAE')
 
-            await undo(change)
+            await undoes(change)
             expect(await shown()).toBe('BDCAE')
           })
         }
@@ -110,7 +109,7 @@ const CAME: Record<string, (kind: Kind, parent: string, elsewhere: string) => Pr
 describe(`an undo undone after another came there (${dialectUnderTest}, story 1070)`, () => {
   for (const kind of ['document', 'media'] as const)
     for (const [came, come] of Object.entries(CAME))
-      for (const [first, undo] of Object.entries(UNDONE))
+      for (const [first, undoes] of Object.entries(UNDONE))
         for (const [second, redo] of Object.entries(UNDONE)) {
           // What was undone from the command line of the site is undone there alone.
           if (first.includes('site revert') && first !== second) continue
@@ -128,7 +127,7 @@ describe(`an undo undone after another came there (${dialectUnderTest}, story 10
             }
             await come(kind, parent, elsewhere)
             expect(await shown()).toBe('ABX')
-            await undo(await newest())
+            await undoes(await newest())
             expect(await shown()).toBe('AB')
             const undone = await newest()
             await s.ok('PUT', `/${kind}/${last}/move`, { target: { id: parent } })

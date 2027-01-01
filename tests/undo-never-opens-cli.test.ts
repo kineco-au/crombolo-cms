@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -57,10 +58,7 @@ for (const [where, start] of WAYS)
       expect(run.err.replace(/\s+/g, ' ')).toContain(says)
       expect((await s.standing())[page]?.served?.name).toBe(now)
 
-      for (const id of [deletion, change]) {
-        const done = await way.run(['revert', id, '--yes'])
-        expect(done.code, done.err).toBe(0)
-      }
+      for (const id of [deletion, change]) await undoneByCommand(way.run, id)
       expect((await s.standing())[page]?.served?.name).toBe(name)
       expect(await s.read(`/document/${page}/public-access`)).toMatchObject({
         groups: [{ name: group }],

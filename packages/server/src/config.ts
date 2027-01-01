@@ -282,14 +282,18 @@ export function retiredSettings(config: object): string[] {
   if (Bun.env.CROMBOLO_WORKSPACES_REQUIRED !== undefined) out.push('CROMBOLO_WORKSPACES_REQUIRED')
   if ('workspacesRequired' in config) out.push('workspacesRequired (crombolo.config.ts)')
   if ('mergeChoices' in config) out.push('mergeChoices (crombolo.config.ts)')
+  // Story 1119: it is the rule on every site, by this name and the one before.
+  if (Bun.env.CROMBOLO_MAIN_WORKSPACE_ONLY !== undefined) out.push('CROMBOLO_MAIN_WORKSPACE_ONLY')
+  if (Bun.env.CROMBOLO_MAIN_MERGE_ONLY !== undefined) out.push('CROMBOLO_MAIN_MERGE_ONLY')
+  for (const key of ['mainWorkspaceOnly', 'mainMergeOnly'])
+    if (key in config) out.push(`${key} (crombolo.config.ts)`)
   return out
 }
 
 /** What a site still setting a retired setting does instead, said beside its name. */
 export function retiredSettingAdvice(name: string): string {
-  if (name === 'CROMBOLO_WORKSPACES_REQUIRED')
-    return 'set CROMBOLO_MAIN_WORKSPACE_ONLY in its place'
-  if (name.startsWith('workspacesRequired')) return 'set mainWorkspaceOnly in its place'
+  if (/WORKSPACES_REQUIRED|^workspacesRequired|MAIN_|^main/.test(name))
+    return 'remove it, as Main takes changes only from a workspace on every site now'
   if (name.startsWith('mergeChoices'))
     return "remove it, as publishing a workspace asks no questions of the site's own now"
   return 'remove it'
@@ -678,11 +682,6 @@ export interface CromboloConfig {
    * workflows covering a change. `CROMBOLO_PUBLISH_WITHOUT_APPROVAL`, on unless set to `false`.
    */
   publishWithoutApproval: boolean
-  /**
-   * Whether Main takes changes only from a workspace: every direct write to Main is refused, as if a
-   * workflow covered it, administrators included. `CROMBOLO_MAIN_WORKSPACE_ONLY`, off unless `true`.
-   */
-  mainWorkspaceOnly: boolean
   /**
    * Story 687: workflows on or off for the whole site, winning over the toggle on the
    * Workflows card, which then shows it read only. `CROMBOLO_WORKFLOWS`; unset, the toggle decides.
@@ -1375,11 +1374,9 @@ export async function loadSiteConfig(
 
 /** Settings story 794 renamed, in `crombolo.config.ts` and in the environment. */
 const RENAMED_KEYS: ReadonlyArray<readonly [string, string]> = [
-  ['mainMergeOnly', 'mainWorkspaceOnly'],
   ['mergeWithoutApproval', 'publishWithoutApproval'],
 ]
 const RENAMED_ENV: ReadonlyArray<readonly [string, string]> = [
-  ['CROMBOLO_MAIN_MERGE_ONLY', 'CROMBOLO_MAIN_WORKSPACE_ONLY'],
   ['CROMBOLO_MERGE_WITHOUT_APPROVAL', 'CROMBOLO_PUBLISH_WITHOUT_APPROVAL'],
 ]
 
@@ -1529,7 +1526,6 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
     cliTokenMaxDays: Math.floor(numberSetting('CROMBOLO_CLI_TOKEN_MAX_DAYS') ?? 90),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     publishWithoutApproval: setting('CROMBOLO_PUBLISH_WITHOUT_APPROVAL') !== 'false',
-    mainWorkspaceOnly: envFlag(setting('CROMBOLO_MAIN_WORKSPACE_ONLY')) === true,
     ...(setting('CROMBOLO_WORKFLOWS')
       ? { workflows: setting('CROMBOLO_WORKFLOWS') !== 'false' }
       : {}),

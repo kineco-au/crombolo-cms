@@ -2,6 +2,7 @@
  * Story 1149: the list of changes at *Changes*, waiting, scheduled and published: what each row
  * says, its tag, its time and where it goes. Pure. docs/changes.md, "In the back office".
  */
+import { undoLinks } from './change-undo-model.js'
 import { clock, dayMoment, GO_LIVE_TAGS } from './workspace-go-live-model.js'
 
 export const CHANGES_WORDS = {
@@ -100,7 +101,12 @@ export function changeRow(change, at = {}) {
     }
   return {
     name: changeName(change),
-    about: joined([kind, change.does, whoseOf(change, at.me)]),
+    about: joined([
+      kind,
+      change.does,
+      whoseOf(change, at.me),
+      ...undoLinks(change).map(({ says, name }) => `${says} “${name}”`),
+    ]),
     opens: ofWorkspace ? { workspace: change.workspaceKey } : { change: change.id },
     ...(ofWorkspace ? { colourOf: change.workspaceKey } : {}),
     ...row,

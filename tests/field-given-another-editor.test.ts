@@ -19,8 +19,9 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, runFix, runUpgrade, syncSchema } from '@crombolo/schema'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import { ACCEPT, type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -599,8 +600,7 @@ describe(`a data type’s editor in the back office (${dialectUnderTest}, story 
     })
     expect(await heldIn()).toBe(9)
     await closeChanges(s)
-    const undone = await reverted(s, (await changesOf(s))[0] as string)
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(s.h, (await changesOf(s))[0] as string)
     expect(await heldIn()).toBe('5')
   })
 

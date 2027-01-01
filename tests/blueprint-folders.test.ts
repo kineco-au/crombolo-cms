@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { importStager } from '@crombolo/cli'
 import { ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -12,7 +13,7 @@ import {
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
-import { exportSite, REMOTE_API_PATH } from '@crombolo/server'
+import { exportSite, installBundleContent, REMOTE_API_PATH } from '@crombolo/server'
 import {
   type ChangeBundle,
   exportBundle,
@@ -240,6 +241,30 @@ const options = (roots: NodeRow[]) => ({
 })
 
 describe(`blueprint folders in a bundle (${dialectUnderTest})`, () => {
+  test('an import published makes those with nothing in them, each in the one it was in (story 1293)', async () => {
+    const source = await site()
+    const later = await source.folder('Later')
+    const inside = await source.folder('Autumn', later)
+    const { bytes } = await source.packed()
+    await source.close()
+
+    const here = await site()
+    const stager = importStager(here.h.server.config, { server: here.h.server, publishes: true })
+    const done = await installBundleContent(here.db, here.h.server.config, {
+      bundle: await unpacked(bytes),
+      withoutSchema: true,
+      withoutFiles: true,
+      backupTaken: true,
+      publish: true,
+      allowMissingBlobs: true,
+      stage: stager.stage,
+    })
+    await stager.close()
+    expect(done.problems).toEqual([])
+    expect((await here.row(later))?.objectType).toBe(ObjectTypes.DocumentBlueprintContainer)
+    expect(await here.parentOf(inside)).toBe(later)
+  })
+
   test('a whole-site export carries them, and an import makes them once, keys kept', async () => {
     const source = await site()
     const { outer, inner, sale, plain } = await filled(source)
@@ -432,9 +457,10 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       await source.close()
       const here = await site()
       const staged = await here.put('changes/from-site?source=ci&into=CI&base=now', bytes)
-      expect(staged.leftOut).toEqual([`nodes/${empty}.json`])
+      expect(staged.leftOut).toEqual([])
       await here.merged(staged.workspace)
       expect(await here.parentOf(sale)).toBe(outer)
+      expect(Boolean((await here.row(empty))?.trashed ?? true)).toBe(false)
     }, 60_000)
   })
 }

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import {
   ChangeRepository,
   ContentTypeRepository,
@@ -35,7 +36,6 @@ import {
   unstatedSkipLine,
   unstatedSkips,
 } from '../packages/cli/src/support/upgrade-skips.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -133,7 +133,7 @@ async function site() {
   files['components/workflows/unsaid.ts'] = workflow('unsaid', 'Unsaid', 'memo', '')
   writeFiles(root, files)
   const admin = await signedInServer({
-    eachPublished: true,
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -481,76 +481,20 @@ describe(`skipping a workflow when a workspace is sent (${dialectUnderTest}, sto
   })
 })
 
-describe(`Publish without approval in Main (${dialectUnderTest}, story 671)`, () => {
-  const SKIP = { 'crombolo-without-approval': 'true' }
-
-  test('the refusal says who may skip it; with the header it saves and publishes, recorded', async () => {
-    aboutMain('1123')
+describe(`skipping a workflow in Main (${dialectUnderTest}, stories 671, 1119)`, () => {
+  test('is refused as any change there is, whoever asks, and makes nothing', async () => {
     const s = await site()
-    const refused = await s.call(
-      s.people.editor,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('policy', 'Cookies'),
-    )
-    expect(refused.status).toBe(409)
-    const body = (await refused.json()) as { covered: { workflow: string; maySkip?: boolean } }
-    expect(body.covered).toMatchObject({ workflow: 'Editorial', maySkip: true })
-    const made = await s.ok(
-      await s.call(
-        s.people.editor,
-        'POST',
-        `${V1}/document`,
-        await s.newPage('policy', 'Cookies'),
-        SKIP,
-      ),
-      201,
-    )
-    const key = made.headers.get('umb-generated-resource') as string
-    await s.ok(
-      await s.call(
-        s.people.editor,
-        'PUT',
-        `${V1}/document/${key}/publish`,
-        { publishSchedules: [{ culture: null }] },
-        SKIP,
-      ),
-    )
-    expect(await s.published(key)).toBe('Published')
-    const audited = await s.audit(key)
-    expect(audited.length).toBeGreaterThan(0)
-    expect(audited.every((a) => a.detail === 'Skipped "Editorial"')).toBe(true)
-    const change = (await new ChangeRepository(s.db).list(0, 20)).items.find((c) =>
-      c.approvals?.some((a) => a.workflow === 'Editorial'),
-    )
-    expect(change?.approvals?.[0]?.skippedBy?.name).toBeTruthy()
-  })
-
-  test('refused, naming why, where the skip is not allowed', async () => {
-    aboutMain('1123')
-    const s = await site()
-    const plain = await s.call(
-      s.people.editor,
-      'POST',
-      `${V1}/document`,
-      await s.newPage('notice', 'Hours'),
-    )
-    expect(
-      ((await plain.json()) as { covered: { maySkip?: boolean } }).covered.maySkip,
-    ).toBeUndefined()
-    const asked = async (who: Harness, typeAlias: string) => {
-      const answer = await s.call(
-        who,
-        'POST',
-        `${V1}/document`,
-        await s.newPage(typeAlias, 'X'),
-        SKIP,
-      )
+    for (const [who, type] of [
+      [s.people.editor, 'policy'],
+      [s.people.editor, 'notice'],
+      [s.people.writer, 'policy'],
+    ] as const) {
+      const answer = await s.call(who, 'POST', `${V1}/document`, await s.newPage(type, 'Cookies'), {
+        'crombolo-without-approval': 'true',
+      })
       expect(answer.status).toBe(409)
-      return ((await answer.json()) as { detail: string }).detail
+      expect(((await answer.json()) as { detail: string }).detail).toBe(MAIN_MERGE_ONLY_WORDS)
     }
-    expect(await asked(s.people.editor, 'notice')).toBe(SKIP_WORDS.notAllowed('Legal'))
-    expect(await asked(s.people.editor, 'leaflet')).toBe(SKIP_WORDS.kinds('Media review'))
-    expect(await asked(s.people.writer, 'policy')).toBe(SKIP_WORDS.mayNotPublish('Editorial'))
+    expect((await new ChangeRepository(s.db).list(0, 20)).items).toEqual([])
   })
 })

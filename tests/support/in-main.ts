@@ -77,12 +77,22 @@ const taken = async (h: Harness): Promise<void> => {
   await h.server.poll()
 }
 
+/** A publish that waits on a scheduled one, which whoever asked is to say yes to (story 789). */
+class InTheWay extends Error {
+  constructor(readonly answer: Response) {
+    super('A scheduled workspace changes the same')
+  }
+}
+
 /** Publishes it as it is, and where that is refused, with what it takes away accepted or a reason. */
 async function published(h: Harness, key: string, { accept, all, reason }: SetUp): Promise<void> {
   const at = `${WORKSPACES}/${key}`
   const first = await h.post(`${at}/publish`, { accept })
   if (first.ok) return taken(h)
+  const answer = first.clone()
   const said = await first.text()
+  if (first.status === 409 && said.includes('"operationStatus":"ScheduledChange"'))
+    throw new InTheWay(answer)
   if (first.status !== 409 || (!all && reason === undefined))
     throw new Error(
       `Publishing the workspace of a set-up was refused with ${first.status}: ${said}`,
@@ -131,7 +141,31 @@ export async function inMain<T>(
   return made
 }
 
-const PUBLISH = /^(.*\/(?:document|element)\/([0-9a-f-]{36}))\/publish$/i
+const UNDO = /\/crombolo\/api\/changes\/[0-9a-f-]{36}\/revert$/i
+
+/**
+ * Publishes what an undo made, for whoever undid it, on a site made with `undoesPublished`. One
+ * that names its workspace is left; one a workflow covers, or not theirs to publish, throws.
+ */
+export async function undoPublished(
+  h: Harness,
+  path: string,
+  init: RequestInit,
+  answer: Response,
+): Promise<'published' | undefined> {
+  if (!answer.ok || !UNDO.test(path) || /"inWorkspace"/.test(String(init.body ?? '')))
+    return undefined
+  const { change } = (await answer.clone().json()) as { change?: { key: string } }
+  if (!change) return undefined
+  await publishedAsMade(h, change.key)
+  return 'published'
+}
+
+/** Publishes a workspace as it is, with what it takes away accepted; a refusal throws, with its words. */
+export const publishedAsMade = (h: Harness, key: string, reason?: string): Promise<void> =>
+  published(h, key, { server: h.server, workspace: key, accept: [], all: true, reason })
+
+const PUBLISH = /^(.*\/(?:document|element)\/([^/]+))\/publish$/i
 
 /**
  * A publish by itself, as a workspace knows it: nothing where the page is live already, as what a
@@ -190,7 +224,7 @@ export async function publishedAlone(
   // A save that also publishes is a save there: it goes live with the workspace.
   const change = back ?? {
     path: path.replace(
-      /\/(document|element)\/(?:create-and-publish|([0-9a-f-]{36})\/update-and-publish)$/i,
+      /\/(document|element)\/(?:create-and-publish|([^/]+)\/update-and-publish)$/i,
       (_, kind, key) => (key ? `/${kind}/${key}` : `/${kind}`),
     ),
     init,
@@ -199,7 +233,12 @@ export async function publishedAlone(
   const workspace = await opened(h)
   const answer = await inWorkspace(h, workspace).call(change.path, change.init)
   // Its status is the test's to look at.
-  if (Reflect.get(Response.prototype, 'ok', answer) as boolean)
+  const discarded = async (refused: Response) => {
+    await done(await h.del(`${WORKSPACES}/${workspace}`), 'Discarding the workspace of a set-up')
+    return refused
+  }
+  if (!(Reflect.get(Response.prototype, 'ok', answer) as boolean)) return discarded(answer)
+  try {
     await published(h, workspace, {
       server: h.server,
       workspace,
@@ -207,7 +246,10 @@ export async function publishedAlone(
       all: true,
       reason: 'Set up',
     })
-  else await done(await h.del(`${WORKSPACES}/${workspace}`), 'Discarding the workspace of a set-up')
+  } catch (error) {
+    if (error instanceof InTheWay) return discarded(error.answer)
+    throw error
+  }
   return answer
 }
 

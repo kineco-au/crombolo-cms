@@ -104,7 +104,20 @@ export const stars = dataType({
 })
 `
 
+const CUSTOMER = `// Someone who buys.
+import { memberType, textstring } from '@crombolo/crombolo/schema'
+
+export const customer = memberType({
+  key: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+  name: 'Customer',
+  properties: { company: { type: textstring, name: 'Company' } },
+})
+`
+const CUSTOMER_KEY = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d'
+const CUSTOMER_FILE = 'schema/member-types/customer.type.ts'
+
 const SITE = {
+  [CUSTOMER_FILE]: CUSTOMER,
   'schema/schema.ts': SCHEMA_TS,
   'components/media-types/photo.type.ts': PHOTO,
   'components/data-types/stars.type.ts': STARS,
@@ -197,7 +210,7 @@ describe('a type’s files, read', () => {
         language: 'typescript',
         content: BLOG_POST,
       },
-      editable: { template: true, type: true, source: true },
+      editable: { template: true, type: true, source: false },
     })
     const byline = await read('byline')
     expect(byline.kind).toBe('compositions')
@@ -235,8 +248,8 @@ describe('what a type’s editor offers beside its files', () => {
 })
 
 describe('a media, member or data type’s Source', () => {
-  test('is its file, read and saved by its key, with Code', async () => {
-    const { h, at } = await site()
+  test('is its file, read by its key, with Code; only a member type’s is saved from there', async () => {
+    const { h } = await site()
     const read = async (path: string) =>
       (await (await h.call(`${TYPES}/${path}/files`)).json()) as Read & { name: string }
     const photo = '5b0c8f7e-2d1a-4c3b-9e8f-7a6b5c4d3e21'
@@ -248,29 +261,10 @@ describe('a media, member or data type’s Source', () => {
         language: 'typescript',
         content: PHOTO,
       },
-      editable: { template: false, source: true },
+      editable: { template: false, source: false },
     })
     expect((await read(`data/${stars}`)).source?.content).toBe(STARS)
-
-    const save = (path: string, content: string) =>
-      h.call(`${TYPES}/${path}/source`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ content }),
-      })
-    const renamed = STARS.replace("name: 'Stars'", "name: 'Star rating'")
-    expect((await save(`data/${stars}`, `// Five at most.\n${renamed}`)).status).toBe(200)
-    expect(readFileSync(at('components/data-types/stars.type.ts'), 'utf8')).toStartWith(
-      '// Five at most.',
-    )
-    expect((await h.json<{ name: string }>(`${V1}/data-type/${stars}`)).name).toBe('Star rating')
-
-    const refused = await save(
-      `media/${photo}`,
-      PHOTO.replace("name: 'Photo',", "name: 'Photo',\n  icon: pick(),"),
-    )
-    expect(refused.status).toBe(400)
-    expect(readFileSync(at('components/media-types/photo.type.ts'), 'utf8')).toBe(PHOTO)
+    expect((await read(`member/${CUSTOMER_KEY}`)).editable.source).toBe(true)
   })
 })
 
@@ -322,45 +316,47 @@ describe('a template', () => {
   })
 })
 
-describe('the file a type is defined in', () => {
+describe('the file a member type is defined in', () => {
+  const sent = (h: Harness, content: string) =>
+    h.put(`${TYPES}/member/${CUSTOMER_KEY}/source`, { content })
+
   test('a property added there reaches the type, and the file is kept as written', async () => {
-    const { h, send, at, keyOf } = await site()
-    const next = BLOG_POST.replace(
-      "  properties: { title: { type: textstring, name: 'Title' } },",
-      "  properties: {\n    title: { type: textstring, name: 'Title' }, // the heading\n    subtitle: { type: textstring, name: 'Subtitle' },\n  },",
+    const { h, at } = await site()
+    const next = CUSTOMER.replace(
+      "  properties: { company: { type: textstring, name: 'Company' } },",
+      "  properties: {\n    company: { type: textstring, name: 'Company' }, // the heading\n    role: { type: textstring, name: 'Role' },\n  },",
     )
-    const saved = await send('PUT', 'blogPost', 'source', { content: next })
+    const saved = await sent(h, next)
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(next)
-    const type = await new ContentTypeRepository(h.server.db).byKey(await keyOf('blogPost'))
-    expect(type?.properties.map((p) => p.alias)).toEqual(['title', 'subtitle'])
+    expect(readFileSync(at(CUSTOMER_FILE), 'utf8')).toBe(next)
+    const types = new ContentTypeRepository(h.server.db, { kind: 'member' })
+    const type = await types.byKey(CUSTOMER_KEY)
+    expect(type?.properties.map((p) => p.alias)).toEqual(['company', 'role'])
 
     // A save from Design afterwards keeps the comment written there.
-    const model = await h.json<Record<string, unknown>>(`${V1}/document-type/${type?.key}`)
-    expect(
-      (await h.put(`${V1}/document-type/${type?.key}`, { ...model, name: 'Post' })).status,
-    ).toBe(200)
-    const after = readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')
+    const model = await h.json<Record<string, unknown>>(`${V1}/member-type/${CUSTOMER_KEY}`)
+    const named = await h.put(`${V1}/member-type/${CUSTOMER_KEY}`, { ...model, name: 'Buyer' })
+    expect(named.status, await named.clone().text()).toBe(200)
+    const after = readFileSync(at(CUSTOMER_FILE), 'utf8')
     expect(after).toContain('// the heading')
-    expect(after).toContain("name: 'Post'")
+    expect(after).toContain("name: 'Buyer'")
   })
 
   test('a file outside the form is refused with its line, and left as it was', async () => {
-    const { send, at } = await site()
-    const next = BLOG_POST.replace("name: 'Blog Post',", "name: 'Blog Post',\n  icon: pick(),")
-    const refused = await send('PUT', 'blogPost', 'source', { content: next })
+    const { h, at } = await site()
+    const next = CUSTOMER.replace("name: 'Customer',", "name: 'Customer',\n  icon: pick(),")
+    const refused = await sent(h, next)
     expect(refused.status).toBe(400)
     const body = (await refused.json()) as { message: string; line: number }
     expect(body.line).toBe(7)
-    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    expect(readFileSync(at(CUSTOMER_FILE), 'utf8')).toBe(CUSTOMER)
   })
 
   test('an alias is not changed from here', async () => {
-    const { send, at } = await site()
-    const next = HERO.replace('export const heroBlock', 'export const older')
-    const refused = await send('PUT', 'heroBlock', 'source', { content: next })
+    const { h, at } = await site()
+    const refused = await sent(h, CUSTOMER.replace('export const customer', 'export const older'))
     expect(refused.status).toBe(400)
-    expect(readFileSync(at('components/content-types/heroBlock.type.ts'), 'utf8')).toBe(HERO)
+    expect(readFileSync(at(CUSTOMER_FILE), 'utf8')).toBe(CUSTOMER)
   })
 })
 

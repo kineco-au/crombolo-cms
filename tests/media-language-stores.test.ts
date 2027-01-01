@@ -15,6 +15,7 @@ import {
   s3StoreOn,
   stopStores,
 } from './support/media-stores.ts'
+import { undone } from './support/undone.ts'
 
 const open: MediaLanguageSite[] = []
 afterEach(async () => {
@@ -99,7 +100,7 @@ describe(`each language’s file in a store (${dialectUnderTest})`, () => {
       const kept = keys()
       expect(kept.map((each) => /^\.deleted\/[0-9a-f-]{36}\//.test(each))).toEqual([true, true])
       expect([await s.served(en), await s.served(`/media/${kept[0]}`)]).toEqual([404, 404])
-      await s.done(await s.h.post(`${changes}/${(await newest())?.id}/revert`, {}))
+      await undone(s.h, (await newest())?.id as string)
       expect([en, newer].map(holds)).toEqual([true, true])
       expect(await s.served(en)).toBe(200)
     },

@@ -26,6 +26,7 @@ import {
 } from '@crombolo/core'
 import {
   ChangeRepository,
+  ChangeSourceRepository,
   type Db,
   isWorkspaceMember,
   type Workspace,
@@ -36,6 +37,7 @@ import {
 import {
   CHANGE_FILE,
   CHANGE_PUBLIC_FILES,
+  CHANGES_PUBLISHED,
   type ChangeBundle,
   ChangeBundleError,
   NewerChangeFormat,
@@ -59,6 +61,7 @@ import {
   type ChangeTransfer,
   SENT_BACK,
   stagedName,
+  undoneHereSaid,
 } from './change-transfer.ts'
 import { closedSince } from './changed-since-access.ts'
 import type { CromboloConfig } from './config.ts'
@@ -627,9 +630,28 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     ),
     read(
       'changes/held',
-      taking(async (_, { url }) => {
+      taking(async (_, { url, principal }) => {
         const keys = (url.searchParams.get('keys') ?? '').split(',').filter((k) => UUID.test(k))
-        return Response.json({ held: [...(await new ChangeRepository(options.db).held(keys))] })
+        const held = [...(await new ChangeRepository(options.db).held(keys))]
+        const waiting = await new WorkspaceRepository(options.db).waitingWith(
+          keys.filter((key) => !held.includes(normaliseUuid(key))),
+        )
+        const undone = await new ChangeSourceRepository(options.db).undoneHere(held)
+        return Response.json({
+          held,
+          // Named only to whoever is in it.
+          waiting: [...waiting].map(([key, workspace]) => ({
+            key,
+            workspace: isWorkspaceMember(workspace, principal.id, principal.groupKeys ?? [])
+              ? workspace.key
+              : null,
+            // Worked in since, it holds more than the change.
+            ...(workspace.stagedAsCame ? {} : { opened: true }),
+          })),
+          ...(undone.length > 0
+            ? { undone: undone.map((one) => ({ ...one, says: undoneHereSaid(one) })) }
+            : {}),
+        })
       }),
     ),
     read(
@@ -1021,7 +1043,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             { status: outcome.conflicts.length > 0 ? 409 : 200 },
           )
         }
-        const outcome = await transfer.apply([received], principal, { accepted })
+        const publishes = url.searchParams.get('publish') === 'true'
+        const outcome = await transfer.apply([received], principal, { accepted, publishes })
         return Response.json({ ...outcome, ...leftOut }, { status: outcome.ok ? 200 : 409 })
       }),
     ),
@@ -1080,6 +1103,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         'import-keeps-edits',
         // Story 1221: a change may hold public files, whose bytes are moved beside it.
         CHANGE_PUBLIC_FILES,
+        // Story 1119: a change is published as it is taken with `publish`, and waits without it.
+        CHANGES_PUBLISHED,
         // Story 730: a workspace's change updates the one it is linked to.
         ...(options.linked?.() && options.atLeast('content') ? ['workspace-links'] : []),
       ]

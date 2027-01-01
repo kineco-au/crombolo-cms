@@ -30,7 +30,7 @@ import { chosenKey, madeBefore, madeIn, makeOnce } from './made.ts'
 import { languageNamed, languagesPublished, variantsNamed, withValuesSet } from './pages.ts'
 import { type BroughtBack, type PublishContent, type Published, standingOf } from './publish.ts'
 import { needTop, resolveWithin } from './reach.ts'
-import type { Copied, CopyContent, Moved, NodeNamed, Selected } from './tree.ts'
+import type { Copied, CopyContent, DeleteContent, Moved, NodeNamed, Selected } from './tree.ts'
 
 const ELEMENT = { objectType: ObjectTypes.Element }
 
@@ -148,14 +148,20 @@ function selected(
   }
 }
 
+/** Why anything but a folder isn't deleted where no workspace is named; a command names one instead. */
+export const ONLY_FOLDERS = 'Only a Library folder is deleted without a workspace.'
+
+const waitsWords = (name: string) => `"${name}" is waiting for approval.`
+
 /** Elements and folders moved to the Library's recycle bin. */
 export function trashLibrary(
   asked: ContentAsked,
-  { refs, dryRun }: { refs: readonly string[]; dryRun: boolean },
+  { refs, dryRun, foldersOnly }: DeleteContent,
 ): Promise<Selected> {
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
     const items = await libraryItems(site, refs)
+    if (foldersOnly && !items.every(isFolder)) throw new CommandRefusal('usage', ONLY_FOLDERS)
     for (const node of items)
       needLibraryVerb(asked.person, isFolder(node) ? 'trashFolder' : 'trash')
     if (site.workspace)
@@ -171,16 +177,28 @@ export function trashLibrary(
         if (!node.trashed && isFolder(node) && (await folders.holdsItems(node.key)))
           throw new CommandRefusal('refused', FOLDER_HOLDS_ITEMS)
     const out: Selected['items'] = []
+    const waiting: string[] = []
     for (const node of items) {
-      if (!node.trashed && !dryRun) {
-        const trashed = isFolder(node)
-          ? await site.items.trashFolder(asked.libraryActor(), node.key)
-          : await site.items.trash(asked.libraryActor(), node.key)
+      let waits = false
+      if (!node.trashed && isFolder(node)) {
+        const operations = dryRun ? (await site.place.tried()).library : site.items
+        const trashed = await operations.trashFolder(asked.libraryActor(), node.key)
+        if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
+        waits = trashed.waits === true
+        if (waits) waiting.push(waitsWords(trashed.change?.name ?? nameOf(node)))
+      } else if (!node.trashed && !dryRun) {
+        const trashed = await site.items.trash(asked.libraryActor(), node.key)
         if (!trashed.ok) throw refusedAfter(trashed, selected(out, dryRun, site, items))
       }
-      out.push({ key: node.key, name: nameOf(node), changed: !node.trashed })
+      out.push({
+        key: node.key,
+        name: nameOf(node),
+        changed: !node.trashed && !waits,
+        ...(waits ? { waits } : {}),
+      })
     }
-    return selected(out, dryRun, site, items)
+    const done = selected(out, dryRun, site, items)
+    return { ...done, warnings: [...done.warnings, ...waiting] }
   })
 }
 

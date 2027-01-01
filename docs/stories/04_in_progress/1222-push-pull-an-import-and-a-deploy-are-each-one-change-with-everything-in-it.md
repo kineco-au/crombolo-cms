@@ -138,6 +138,8 @@ A replace written to Main of a site that has a member or a page leaves its membe
 
 **For `1119`'s row "a whole-site replace":** it can go when a replace is made as a change and published within its call. Until then `installBundleContent` in `bundle-install.ts` calls `pruneSite`, and nothing else does. So a test may look for `pruneSite(` there: while it is found the row has to be in the table, and once it isn't the row has to be gone.
 
+**Its undo is done at once by an administrator until then** (`WHOLE_SITE` in `cannotHold`, `change-undo.ts`), for two things that were lost in an undo made as a change: who may see a media item, and the folders of blueprints. The first no longer needs it. Without the line, `undo-gives-back.test.ts` passes for who may see an item and fails for the folders, which `1302` puts back. The line is one for the whole replace, so it stays until `1302` is in, and then goes with this row or before it.
+
 **Still so until a replace is a change:** a file in `components/`, `css/` or `scripts/` that a site file doesn't carry is taken away by a replace. A line for the release notes goes in with that.
 
 **`tests/extension-with-site-code.test.ts` passes** with `1220`'s install and `1259`: an extension that comes with the site's code is in its change and live at its publish.

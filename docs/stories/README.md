@@ -403,7 +403,12 @@ it.
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
-| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
+| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | in progress | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
+| `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
+| `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | ready | 1119 |
+| `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | in progress | 1119 |
+| `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
+| `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
@@ -471,6 +476,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
+| `1307` | A type’s groups keep the ids they were made with when the workspace is published (0.120.0) | should | M | ready | — |
 | `1285` | A type that is broken in Main can be mended, and stops no other type being saved (0.118.0) | must | — | backlog | 1119 |
 
 ### Epic U — The Components tab

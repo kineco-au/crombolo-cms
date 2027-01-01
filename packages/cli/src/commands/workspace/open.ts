@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import type { Brought, WaitingHere } from '../../support/bring-changes.ts'
 import type { WorkSite } from '../../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
@@ -7,11 +8,11 @@ export default class WorkspaceOpen extends BaseCommand {
   static override summary =
     'open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main'
   static override description =
-    'With --from it first brings the changes published on that site that this one lacks, as `crombolo workspace pull --from` does, then opens the workspace here and an empty one of the same name there, and links the two: `crombolo workspace push` then needs no --to. A name taken at either site, or no right to stage changes there, refuses it before anything is brought. A change that meets a conflict here stops it, and nothing is opened.'
+    'With --from it first takes the changes published on that site that this one lacks, as `crombolo workspace pull --from` does. With --publish they are published here too; without it they wait, and nothing is opened until they are published. Then it opens the workspace here and an empty one of the same name there, and links the two: `crombolo workspace push` then needs no --to. A name taken at either site, or no right to stage changes there, refuses it before anything is brought. A change that meets a conflict here stops it, and nothing is opened.'
   static override examples = [
     '<%= config.bin %> workspace open "Spring sale"',
     '<%= config.bin %> workspace open "Spring sale" --profile riverside --env production',
-    '<%= config.bin %> workspace open "Spring sale" --from riverside --from-env production --yes',
+    '<%= config.bin %> workspace open "Spring sale" --from riverside --from-env production --publish --yes',
   ]
   static override args = { name: Args.string({ required: true, description: 'what to call it' }) }
   static override flags = {
@@ -24,6 +25,10 @@ export default class WorkspaceOpen extends BaseCommand {
     'from-env': Flags.string({
       summary: 'its environment',
       helpValue: '<id>',
+      dependsOn: ['from'],
+    }),
+    publish: Flags.boolean({
+      summary: 'with --from: publish the changes it takes here, rather than leaving them to wait',
       dependsOn: ['from'],
     }),
     yes: Flags.boolean({
@@ -45,6 +50,18 @@ export default class WorkspaceOpen extends BaseCommand {
       { name: 'from', type: 'string', description: 'with --from, as are those below' },
       { name: 'changes', type: 'array', items: { type: 'object' } },
       { name: 'applied', type: 'array', items: { type: 'string' } },
+      {
+        name: 'waiting',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'the changes taken that are not published here yet',
+      },
+      {
+        name: 'behind',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'those not taken, as they follow what waits',
+      },
       { name: 'workspace', type: 'string', nullable: true },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
       { name: 'linked', type: 'boolean' },
@@ -69,12 +86,19 @@ export default class WorkspaceOpen extends BaseCommand {
   /** Story 732: this site brought level with another's Main, then the two workspaces, linked. */
   async #from(
     given: string,
-    flags: { profile?: string; env?: string; from: string; 'from-env'?: string; yes: boolean },
+    flags: {
+      profile?: string
+      env?: string
+      from: string
+      'from-env'?: string
+      yes: boolean
+      publish: boolean
+    },
   ) {
     const { mayOpenFrom, notOpened, openLinked, workspaceName } = await import(
       '../../support/open-from.ts'
     )
-    const { bringChanges, changesLacked, sayLacked } = await import(
+    const { bringChanges, changesLacked, sayBehind, sayLacked, sayWaiting } = await import(
       '../../support/bring-changes.ts'
     )
     const { refuseOneSite, workSite } = await import('../../support/work-site.ts')
@@ -101,6 +125,8 @@ export default class WorkspaceOpen extends BaseCommand {
             name: called,
           })),
           applied: [] as string[],
+          waiting: [] as WaitingHere[],
+          behind: [] as Brought['behind'],
           workspace: null as string | null,
           conflicts: [] as Array<{ says: string }>,
           linked: false,
@@ -114,10 +140,21 @@ export default class WorkspaceOpen extends BaseCommand {
           this.changedNothing = true
           return answer
         }
-        const brought = await bringChanges(this, here, there, lacked.changes)
-        const { applied, workspace, conflicts } = brought
+        const brought = await bringChanges(this, here, there, lacked, {
+          publish: flags.publish,
+        })
+        const { applied, waiting, behind, workspace, conflicts } = brought
         if (brought.error) throw notOpened(brought.error, name, there, applied)
         if (applied.length > 0) this.say(`  brought ${applied.length} change(s)`)
+        sayWaiting(this, waiting, flags)
+        sayBehind(this, behind)
+        if (waiting.length > 0)
+          this.fail(
+            'refused',
+            `"${name}" was not opened: ${waiting.length + behind.length} change(s) from ${there.link.name} are not published here yet.`,
+            'Publish them, then open it, or run this again with --publish.',
+            { waiting, behind, applied },
+          )
         if (brought.stopped) {
           if (workspace)
             this.say(`  left in "${await nameOf(here, workspace)}" here to settle (${workspace})`)

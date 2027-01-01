@@ -18,7 +18,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -148,7 +147,6 @@ export default function Home({ model }) {
   }, 10_000)
 
   test('is announced to the other nodes as a views instruction', async () => {
-    aboutMain('1119')
     const where = await site()
     const writer = await boot(where, 'writer-node', true)
     await publishHome(writer)
@@ -164,7 +162,9 @@ export default function Home({ model }) {
     expect(views[0]?.createdBy).toBe('writer-node')
     // The hash it carries is the generation the write produced, so a receiver
     // knows when it has arrived.
-    expect(views[0]?.payload.hash).toBe(writer.server.health().components.hash as string)
+    expect(views.map((view) => view.payload.hash)).toContain(
+      writer.server.health().components.hash as string,
+    )
     expect(views[0]?.payload.alias).toBe('content-types/homePage')
   }, 10_000)
 

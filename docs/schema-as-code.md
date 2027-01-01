@@ -1472,7 +1472,8 @@ at a workspace's publish, or with its file at a sync.
   them, the data types that offer it as a block or let it be picked; an open workspace's own types composed of it; the items made of it, those in the recycle
   bin too; and the items with a block of it in what is edited or published now. The refusal names five of each and counts the rest. Of what the person asking may not
   open it says only that something uses the type. A block in an old version alone doesn't keep the type.
-  In a workspace it is asked of the workspace's own view. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
+  In a workspace it is asked of the workspace's own view. A type that another workspace's type is composed of can be deleted in one and
+  published; the publish of the other is then refused (409), naming the file. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
   counts the items and doesn't name them. A sync, a deploy and a publish still go by the items made of a type alone.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
@@ -1728,6 +1729,14 @@ together, through the remote protocol's `schema-files` and `schema-edit`
      version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
+- **What `--to` still changes (story `1119`):** member types. The site refuses a page, media, element or data type, as Main there takes changes only from a workspace, and nothing here is
+  written: change it here and deploy it. With `--all` the site's other set-up files go too. Where a site allows it, a type can go as a change instead: made here with `--workspace`, sent with
+  `crombolo workspace push <workspace> --to <site> --editable`, and published there with `crombolo workspace publish`, which writes its files on that site. The site has to take changes
+  (`CROMBOLO_REMOTE_ACCESS` `content` or `all`), and who sends it needs "Install code on this site", which even an administrator has only from a group.
+  - Without that permission nothing is sent, and the refusal names it.
+  - Nothing is sent either where a workspace of that name is open there; rename yours (`crombolo workspace rename`) and send it again.
+  - Another type of that alias there is a conflict when it is published.
+  - A workflow there that covers types has to approve it first.
 - **Several types with a problem each are changed one after the other** (story `954`): a change is
   refused while the definitions have any problem, also one it didn't make, unless it is given
   `--no-apply`. Then only a problem it adds refuses it, and the last change, without the flag, applies them all.
@@ -1798,7 +1807,7 @@ bunx crombolo types sync             # apply (a deploy step, or leave it to boot
 bunx crombolo types export           # database → files (adopting an existing site)
 bunx crombolo types check --against production    # where a hosted site's definitions differ
 bunx crombolo types export --from production      # a hosted site's definitions → the files
-bunx crombolo types update article --name News --to production   # the files, then the site
+bunx crombolo types update memberProfile --name Profile --to production   # a member type: the files, then the site
 bunx crombolo generate --delivery --out ../app/src/cms-types.ts   # the Delivery API's JSON, for an app
 ```
 

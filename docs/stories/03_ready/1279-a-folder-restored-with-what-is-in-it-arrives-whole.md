@@ -47,6 +47,8 @@ An empty Library folder is still not made on a site that no longer has it, and i
 
 **A site that took such a change before the mend** is not put right by taking it again: it is skipped, as the site holds it already (tried, for a page and a media folder). What should do it once the mend is in is to move the item to the recycle bin on the first site, restore it, and take both changes on the second. That is to be tried by a test.
 
+**Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
+
 ## Acceptance criteria
 
 - [ ] A page with pages below it, a media folder and a Library folder, each with what is in it, arrive whole on a site that had deleted them for good, open to the same people as on the first. (`tests/put-back-in-main.test.ts`, “is made again, with what is below it, where it was deleted”: two of these fail today, for media and the Library. The test for a page is added.)

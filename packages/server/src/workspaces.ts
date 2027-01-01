@@ -22,7 +22,6 @@ import {
   WORKSPACE_REFUSALS,
 } from '@crombolo/api-management/domain'
 import {
-  type CoveredWrite,
   type DocumentOperations,
   deniedBlockLanguage,
   deniedPropertyWrite,
@@ -57,7 +56,6 @@ import {
   reached,
   saidOnce,
   sameValue,
-  type WorkflowKind,
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
@@ -69,6 +67,7 @@ import {
   BASELINE_NODE_STATE,
   type ChangeItem,
   ChangeRepository,
+  ChangeSourceRepository,
   ContentTypeRepository,
   cannotUndo,
   changeKeyOf,
@@ -134,6 +133,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
+import { emptyFolderSaid, foldersLeftEmpty } from './change-folders.ts'
 import { holdsAnything, inOneStep, type OneStep } from './change-only.ts'
 import { packedWhole } from './change-public-files.ts'
 import type { ChangeTransfer, StageOutcome } from './change-transfer.ts'
@@ -142,7 +142,6 @@ import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { typeKept } from './file-merge-refused.ts'
 import { stagedByImport } from './import-source.ts'
-import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
 import { LIBRARY_FOLDER } from './library-folder-change.ts'
 import {
@@ -185,12 +184,7 @@ import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import { standsOf, timeOf } from './waiting-changes.ts'
-import {
-  mayDraftInMain,
-  type TellOptions,
-  type Told,
-  withoutApprovalRefused,
-} from './without-approval.ts'
+import type { TellOptions, Told } from './without-approval.ts'
 import { acceptedWith, agreedNow, lossesOf, shownLoss } from './workspace-acceptance.ts'
 import { approverIn, inAWorkflow } from './workspace-approvers.ts'
 import {
@@ -237,12 +231,9 @@ import {
   type ApprovedActs,
   approvedActs,
   asRequestRefused,
-  coveredInMain,
   createWorkspaceRequests,
   RequestRefused,
-  skipInMain,
   type WorkspaceRequests,
-  withoutApprovalInMain,
   workflowApproves,
   workspaceCoverage,
 } from './workspace-requests.ts'
@@ -1249,6 +1240,22 @@ export async function mayOpenAmong(
   return new Set(keys.filter((key) => stands.get(key)?.every((at) => mayOpenAt(principal, at))))
 }
 
+/** Whether somebody may open each of these items, where its workspace has it; nobody asked, none. */
+export async function mayOpenWithin(
+  db: Db,
+  principal: Principal | null,
+  held: readonly { keys: readonly string[]; workspace: number }[],
+): Promise<(key: string, workspace: number) => boolean> {
+  const may = new Set<string>()
+  if (principal)
+    for (const [workspace, some] of Map.groupBy(held, (one) => one.workspace)) {
+      const keys = some.flatMap((one) => one.keys.map(normaliseUuid))
+      for (const [key, places] of await standsIn(db, keys, [workspace]))
+        if (places.every((place) => mayOpenAt(principal, place))) may.add(`${workspace}|${key}`)
+    }
+  return (key, workspace) => may.has(`${workspace}|${normaliseUuid(key)}`)
+}
+
 /** Story 908: those of these items that someone may not open where they stand in Main, by name. */
 export async function closedAmong(
   db: Db,
@@ -1679,6 +1686,7 @@ export async function mergeRefusals(
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
   const drafts = (workspace?.stagedChanges ?? []).flatMap((c) => c.drafts ?? [])
   const binned = (workspace?.stagedChanges ?? []).flatMap((c) => c.foldersBinned ?? [])
+  const foldersMade = (workspace?.stagedChanges ?? []).flatMap((c) => c.foldersMade ?? [])
   const byKey = new Map<
     string,
     { id: number; objectType: string | null; name: string; trashed: boolean }
@@ -1687,6 +1695,7 @@ export async function mergeRefusals(
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
     ...drafts.map((d) => normaliseUuid(d.key)),
     ...binned.map((f) => normaliseUuid(f.key)),
+    ...foldersMade.flatMap((f) => [f.key, f.parentKey ?? f.key].map(normaliseUuid)),
   ])) {
     const node = await nodes.byKey(key)
     if (node)
@@ -1706,6 +1715,11 @@ export async function mergeRefusals(
   const may = (kind: ChangeKind, nodeId: number, acts: readonly ChangeAct[]) =>
     mayChangeAt(principal, kind, chainOf(nodeId), acts)
 
+  // Story 1119: an undo puts back who could see a page, which asks nothing while it is just that.
+  const { rules, binned: toBin } = workspace
+    ? await new ChangeSourceRepository(db).givenBackBy(workspace.id)
+    : { rules: [], binned: [] }
+  const ruleKept = new Map(rules.map(({ key, access }) => [normaliseUuid(key), access]))
   // Story 793: publishing a workspace publishes each page that goes live with it.
   const unpublishable: string[] = []
   for (const { page, name, take, publish, unpublish } of plan.pages) {
@@ -1718,7 +1732,9 @@ export async function mergeRefusals(
     else if (fields.length > 0) acts.push('update')
     // A copy may keep the rule it was copied with (story 1010).
     const asCopied = page.made && sameValue(access?.mine ?? null, page.ruleCopied ?? null)
-    if (access && !asCopied) acts.push('access')
+    const kept = ruleKept.get(normaliseUuid(page.key))
+    const same = access ? kept && sameValue(access.mine, kept) : !(kept && page.made)
+    if (!same && !(access && !kept && asCopied)) acts.push('access')
     if (publish && !approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       unpublishable.push(name)
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')
@@ -1734,6 +1750,14 @@ export async function mergeRefusals(
       out.push(`"${name}" changes a language you do not work in.`)
   }
   if (unpublishable.length > 0) out.unshift(cannotPublish(unpublishable))
+  for (const { kind: of, name, chain, cultures } of toBin) {
+    const kind = asKind(of)
+    if (!kind) continue
+    if (!mayChangeAt(principal, kind, chain, ['create', 'delete']))
+      out.push(`You may not make these changes to the ${KIND_WORDS[kind]} "${name}".`)
+    if (!hasCultureAccess(principal, cultures))
+      out.push(`"${name}" changes a language you do not work in.`)
+  }
 
   const ACT = { move: 'move', sort: 'sort', trash: 'delete', delete: 'delete' } as const
   for (const { pending } of plan.pending) {
@@ -1769,6 +1793,15 @@ export async function mergeRefusals(
     const node = byKey.get(normaliseUuid(folder.key))
     if (node && !node.trashed && !may('element', node.id, ['delete']))
       out.push(`You may not delete the folder "${node.name}".`)
+  }
+
+  for (const { key, kind, name, parentKey } of foldersMade) {
+    if (byKey.has(normaliseUuid(key))) continue
+    const into = parentKey === null ? undefined : byKey.get(normaliseUuid(parentKey))
+    // One going in another that is made is judged with that one.
+    if (parentKey !== null && !into) continue
+    if (!(into ? may(kind, into.id, ['create']) : mayChangeAt(principal, kind, [], ['create'])))
+      out.push(`You may not make the folder "${name}".`)
   }
 
   // Story 616: the folders a staged change files its items in, made where Main lacks them.
@@ -2100,8 +2133,6 @@ export function createWorkspacesApi(
       /** Its importer publishes it at once, as it is imported. */
       publishesOwn?: boolean,
     ) => Promise<string | undefined>
-    /** Story 703: whether Main takes changes only from a workspace. */
-    workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
     documents?: (workspace?: Workspace, toAsk?: boolean) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
@@ -2341,6 +2372,7 @@ export function createWorkspacesApi(
     const ending = endingAsks(chosen, principal, noteAsked(asked.note))
     const outcome = await publishing(async () =>
       merging.run(chosen, principal, {
+        seesAll,
         ...ending.run,
         accepted,
         rehearse: asked.rehearse === true,
@@ -2369,7 +2401,7 @@ export function createWorkspacesApi(
       const error = asRequestRefused(thrown)
       // Main's definitions refused the merged ones as it ran: nothing was written.
       if (!(error instanceof FileMergeRefused || error instanceof RequestRefused)) throw error
-      const plan = await merging.preview(chosen[0] as Workspace, principal)
+      const plan = await merging.preview(chosen[0] as Workspace, principal, seesAll)
       return { ok: false as const, blockers: [error.message], plan }
     })
     if (!outcome.ok)
@@ -2468,6 +2500,7 @@ export function createWorkspacesApi(
     const ending = endingAsks([one], principal)
     const outcome = await merging
       .run(one, principal, {
+        seesAll,
         accepted: run.accepted,
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
@@ -2739,11 +2772,13 @@ export function createWorkspacesApi(
       changed: async (those) => (await mergingHere().packages?.changed(those)) === true,
       refused: async (those) => mergingHere().packages?.refused(those),
     },
-    rehearseAfter: async (before, those, principal, accepted) => {
+    rehearseAfter: async (before, those, principal, accepted, told) => {
       const outcome = await goingAhead(() =>
         mergingHere().run([...before, ...those.map((t) => t.workspace)], principal, {
+          seesAll,
           accepted,
           rehearse: true,
+          ...(told === undefined ? {} : { told }),
           approved: true,
           answers: new Map(those.map((t) => [t.workspace.id, t.answers])),
         }),
@@ -2938,6 +2973,7 @@ export function createWorkspacesApi(
       const appliedChanges = appliedWith(staged)
       const publish = async () =>
         mergingHere().run(chosen, principal, {
+          seesAll,
           ...run,
           release: { id: release.id, name: release.name },
           approved: true,
@@ -4431,46 +4467,14 @@ export function createWorkspacesApi(
     return out
   }
 
-  /**
-   * Story 716: the page a bottom bar is about, as coverage reads its save and its publish: one
-   * Main holds, by its key, or one being made, by its parent and type.
-   */
-  const pageWriteOf = async (
-    asked: URLSearchParams,
-  ): Promise<{ change: CoveredWrite; publish: CoveredWrite; key: string | null } | undefined> => {
+  /** The page a bottom bar is about: its key, null for one being made; undefined where none is named. */
+  const pageAsked = (asked: URLSearchParams): string | null | undefined => {
     const page = asked.get('page')
-    if (page) {
-      if (!UUID.test(page)) return undefined
-      const key = normaliseUuid(page)
-      return { change: { key, does: 'change' }, publish: { key, does: 'publish' }, key }
-    }
+    if (page) return UUID.test(page) ? normaliseUuid(page) : undefined
     const parent = asked.get('parent') ?? ''
-    const type = asked.get('type') ?? ''
-    if ((parent !== '' && !UUID.test(parent)) || !UUID.test(type)) return undefined
-    const made: CoveredWrite = {
-      parentKey: parent === '' ? null : normaliseUuid(parent),
-      contentTypeKey: normaliseUuid(type),
-      name: asked.get('name') ?? '',
-      does: 'make',
-    }
-    return { change: made, publish: made, key: null }
-  }
-
-  /**
-   * Story 716: the publish button a covered page shows this person: *Publish without approval*
-   * where every covering workflow lets them skip it (`skip`, story 671) or, an administrator's,
-   * with a reason (`reason`, story 672); else none.
-   */
-  const publishShown = async (principal: Principal, write: CoveredWrite) => {
-    const skip = await skipInMain(db, principal, [write])
-    if ('workflows' in skip) return 'skip'
-    const over = await withoutApprovalInMain(
-      db,
-      principal,
-      [write],
-      options.withoutApproval?.() !== false,
-    )
-    return 'workflows' in over ? 'reason' : 'none'
+    if ((parent !== '' && !UUID.test(parent)) || !UUID.test(asked.get('type') ?? ''))
+      return undefined
+    return null
   }
 
   /** Story 716: the workspaces this person could save into from Main: open, theirs to change and not waiting for approval. */
@@ -4525,46 +4529,20 @@ export function createWorkspacesApi(
     return { into: found.length > 0, workspaces: found }
   }
 
-  /** Story 777: the bar of an item nothing covers, offered the two saves where a workspace may be opened. */
-  const uncoveredChoices = async (
+  /** The bar of an item open in Main: nothing is saved there, and it is told of workspaces to save into. */
+  const saveChoices = async (
     principal: Principal,
     list: boolean,
     page: string | null,
     item?: string,
-  ) => {
-    const bar = { covered: false, saveInMain: false, withoutApproval: false, publish: 'keep' }
-    if (options.locked?.()) return json({ ...bar, offered: false, into: false })
-    return json({ ...bar, offered: true, ...(await intoShown(principal, list, page, item)) })
-  }
-
-  /**
-   * Story 720: the bar of an item of a kind (story 684) open in Main. Only a Library item has a
-   * draft, so only there does an administrator keep a plain Save, and publish without approval
-   * with a reason; elsewhere a save is live, and an administrator saves without approval.
-   */
-  const kindChoices = async (principal: Principal, kind: string, item: string, list: boolean) => {
-    if (!KINDS_SAVED.has(kind)) return refused('Name media, library, types or settings.', 400)
-    const workspaceOnly = options.workspaceOnly?.() === true
-    const covered =
-      workspaceOnly ||
-      workflowsCovering(
-        (await readWorkflows(db)).map((s) => s.workflow),
-        kind as WorkflowKind,
-      ).length > 0
-    if (!covered) return uncoveredChoices(principal, list, null, item)
-    const may =
-      !workspaceOnly &&
-      (await withoutApprovalRefused(db, principal, options.withoutApproval?.() !== false)) ===
-        undefined
-    const library = kind === 'library'
-    return json({
-      covered,
-      saveInMain: library && !workspaceOnly && (await mayDraftInMain(db, principal)),
-      withoutApproval: !library && may,
-      publish: library ? (may ? 'reason' : 'none') : 'keep',
-      ...(await intoShown(principal, list, null, item)),
+  ) =>
+    json({
+      covered: true,
+      saveInMain: false,
+      withoutApproval: false,
+      publish: 'keep',
+      ...(await intoShown(principal, list, page, item)),
     })
-  }
 
   /**
    * Stories 784 and 1118: the workspaces and changes that change an item Main holds, as `touched`
@@ -4708,8 +4686,6 @@ export function createWorkspacesApi(
       },
       documents: (workspace, toAsk) => options.documents?.(workspace, toAsk),
       elements: (workspace) => options.elements?.(workspace),
-      workspaceOnly: () => options.workspaceOnly?.() === true,
-      withoutApprovalOn: () => options.withoutApproval?.() === true,
       workspacesRefusal: (principal) =>
         hasSection(principal, 'site')
           ? undefined
@@ -4841,8 +4817,8 @@ export function createWorkspacesApi(
         // Story 388: what the back office shows each item as, and where it links.
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
-        // Story 703: Publish in Main goes there in one step where it may.
-        mainWorkspaceOnly: options.workspaceOnly?.() === true,
+        // Read by a command line of 0.117.0.
+        mainWorkspaceOnly: true,
       })
     }),
 
@@ -4900,33 +4876,6 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 703: whether Save and publish of this page in Main goes there in one step: Main
-    // takes changes only from a workspace, no workflow covers it and the person could publish it
-    // directly. With its name, for its workspace, and (story 778) whether they may take it
-    // down too.
-    read(
-      'publish-to-main/*page',
-      guarded(async ({ principal, parts }) => {
-        const page = parts()[1]
-        if (!page || !UUID.test(page)) return undefined
-        const node = await new NodeRepository(db).byKey(normaliseUuid(page))
-        if (!node || node.objectType !== ObjectTypes.Document) return json({ direct: false })
-        const chain = (await chainsOf(db, [node.id])).get(node.id) ?? []
-        if (!mayChangeAt(principal, 'document', chain, ['read'], node.trashed))
-          return json({ direct: false })
-        const direct =
-          options.workspaceOnly?.() === true &&
-          !principal.ci &&
-          mayChangeAt(principal, 'document', chain, ['update', 'publish']) &&
-          !(await coveredInMain(db, [{ key: node.key, does: 'publish' }]))
-        return json({
-          direct,
-          unpublish: direct && mayChangeAt(principal, 'document', chain, ['unpublish']),
-          page: node.text ?? node.key,
-        })
-      }),
-    ),
-
     // Story 1118: how pages stand in Main: `?page=<key>&page=<key>`, a hundred at most.
     read(
       'in-main',
@@ -4938,30 +4887,22 @@ export function createWorkspacesApi(
       }),
     ),
 
-    // Story 716: the bottom bar of a page open in Main: whether a workflow covers its save (or
-    // Main takes changes only from a workspace), whether this person keeps a plain Save, which publish
-    // button they see, and whether there is a workspace to save it into. `?page=<key>` for a page
-    // Main holds, `?parent=<key>&type=<key>` for one being made. Story 777: `workspaces=true`
-    // lists those workspaces, and a page nothing covers is offered them too.
+    // Story 716: an item open in Main, and the workspaces it could be saved into, which
+    // `workspaces=true` lists (story 777). `?page=<key>` for a page Main holds,
+    // `?parent=<key>&type=<key>` for one being made, `?kind=` and `item=` for the rest.
     read(
       'save-choices',
       guarded(async ({ request, principal }) => {
         const asked = new URL(request.url).searchParams
         const kind = asked.get('kind')
         const list = asked.get('workspaces') === 'true'
-        if (kind !== null) return kindChoices(principal, kind, asked.get('item') ?? '', list)
-        const write = await pageWriteOf(asked)
-        if (!write) return refused('Name the page, or its parent and type.', 400)
-        const workspaceOnly = options.workspaceOnly?.() === true
-        const by = await coveredInMain(db, [write.change])
-        const covered = workspaceOnly || by !== undefined
-        if (!covered) return uncoveredChoices(principal, list, write.key)
-        return json({
-          covered,
-          saveInMain: !workspaceOnly && (await mayDraftInMain(db, principal)),
-          publish: workspaceOnly ? 'keep' : await publishShown(principal, write.publish),
-          ...(await intoShown(principal, list, write.key)),
-        })
+        if (kind !== null)
+          return KINDS_SAVED.has(kind)
+            ? saveChoices(principal, list, null, asked.get('item') ?? '')
+            : refused('Name media, library, types or settings.', 400)
+        const page = pageAsked(asked)
+        if (page === undefined) return refused('Name the page, or its parent and type.', 400)
+        return saveChoices(principal, list, page)
       }),
     ),
 
@@ -6163,7 +6104,7 @@ export function createWorkspacesApi(
         if (member) return undefined
         if (request.method === 'GET') {
           const schema = options.schema?.()
-          const whole = await merging.preview(found, principal)
+          const whole = await merging.preview(found, principal, seesAll)
           // Story 787: one approved and waiting is merged on its approvals.
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
           // Story 893: what someone looking round may not open is in none of what is said.
@@ -6187,6 +6128,13 @@ export function createWorkspacesApi(
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
             ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
+            ...(found.stagedChanges ?? []).flatMap((change) =>
+              foldersLeftEmpty(change).map(({ key, name }) => ({
+                key,
+                name,
+                says: emptyFolderSaid(name),
+              })),
+            ),
             // Story 1076: only of what the person may see goes live.
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.drafts ?? []).flatMap((draft) => {
@@ -6360,7 +6308,7 @@ export function createWorkspacesApi(
             if (side === 'mine' || side === 'theirs') answers[field] = side
         // Story 730: one with its copy on another site, rather than with Main.
         if (asked.linked === true) {
-          const apart = ((await merging.preview(found, principal)).linked ?? []).filter(
+          const apart = ((await merging.preview(found, principal, seesAll)).linked ?? []).filter(
             (c) => c.kind === 'page' && sameKey(c.key, page) && c.field && answers[c.field],
           )
           for (const c of apart) {
@@ -6389,7 +6337,7 @@ export function createWorkspacesApi(
           }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            answer(planView(await merging.preview(found, principal)))
+            answer(planView(await merging.preview(found, principal, seesAll)))
           )
         }
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
@@ -6417,7 +6365,7 @@ export function createWorkspacesApi(
             return refused(error.message, 409)
           throw error
         }
-        const plan = await merging.preview(found, principal)
+        const plan = await merging.preview(found, principal, seesAll)
         if (!plan.conflicts.some((c) => sameKey(c.key, page)))
           await workspaces.settled(found.id, { key: page })
         return answer(planView(plan))

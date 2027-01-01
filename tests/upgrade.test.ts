@@ -36,9 +36,9 @@ import {
   runUpgrade,
   type ValueMigration,
 } from '@crombolo/schema'
-import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Db[] = []
@@ -644,7 +644,6 @@ describe('an old instance through an upgrade (sqlite)', () => {
   test.skipIf(dialectUnderTest !== 'sqlite')(
     'serves reads throughout, then reports 503 and refuses writes after the cut-over',
     async () => {
-      aboutMain('1119')
       const root = mkdtempSync(join(process.cwd(), 'output', 'upgrade-site-'))
       dirs.push(root)
       const v1 = schemaDir('1.0.0', {
@@ -681,6 +680,10 @@ describe('an old instance through an upgrade (sqlite)', () => {
       )
       expect((await a.call('/health')).status).toBe(200)
 
+      const { key: changes } = (await (
+        await a.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Changes' })
+      ).json()) as { key: string }
+
       // The operator upgrades from the new artifact, against the same database
       const cli = await connect({ dialect: 'sqlite', file: sqliteFile })
       open.push(cli)
@@ -697,7 +700,7 @@ describe('an old instance through an upgrade (sqlite)', () => {
       expect(a.server.health()).toMatchObject({ ok: false, readOnly: true, version: '1.0.0' })
       expect((await a.call('/health')).status).toBe(503)
       expect((await a.call(`${V1}/document/${key}`)).status).toBe(200)
-      const write = await a.put(`${V1}/document/${key}`, {
+      const write = await inWorkspace(a, changes).put(`${V1}/document/${key}`, {
         template: null,
         values: [{ alias: 'title', culture: null, segment: null, value: 'Changed' }],
         variants: [{ culture: null, segment: null, name: 'Hello' }],

@@ -531,11 +531,13 @@ describe('a bundle (story 644)', () => {
     const unasked = await installBundleContent(h.server.db, h.server.config, {
       bundle: out,
       backupTaken: true,
+      firstContent: true,
     })
     expect(unasked.problems).toContain('components/actions/notes.ts')
     const installed = await installBundleContent(h.server.db, h.server.config, {
       bundle: out,
       backupTaken: true,
+      firstContent: true,
       installTemplates: true,
     })
     expect(installed.problems).toEqual([])

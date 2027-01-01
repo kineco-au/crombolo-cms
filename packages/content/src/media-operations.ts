@@ -476,7 +476,7 @@ const MEDIA_WRITES: KindWriteTable = {
   move: (key: string) => ({ key, does: 'move' }),
   moveMany: (keys: readonly string[]) => ({ key: keys[0] ?? null, does: 'move' }),
   rollback: (key: string) => ({ key, does: 'change' }),
-  deleteVersion: (key: string) => ({ key, does: 'delete' }),
+  deleteVersion: (key: string) => ({ key, does: 'delete', mainOnly: true }),
   sort: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
   sortChildrenBy: (parentKey: string | null) => ({ key: parentKey, does: 'move' }),
 }

@@ -1,6 +1,6 @@
 /**
  * Story 981: an import publishes what its file has live and nothing else. A draft nobody has
- * finished, here or where the file was made, stays a draft.
+ * finished, here or where the file was made, is not live.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
@@ -22,44 +22,44 @@ const said = (result: {
 
 for (const type of ['plain', 'quote'] as const)
   describe(`an import and an unfinished draft (${type}, story 981, ${dialectUnderTest})`, () => {
+    test('a draft of a field the file lacks stays a draft', async () => {
+      const s = await importingSite('staged and published')
+      const [club, other] = [
+        await s.make(type, { name: 'Club', title: 'Live' }),
+        await s.make(type, { name: 'Other', title: 'From the file' }),
+      ]
+      const file = await s.file()
+      await s.save(club, { intro: 'Unfinished' })
+      await s.save(other, { title: 'Edited' })
+      await s.publish(other)
+      const result = await s.take(file)
+      expect(await s.served(club)).toEqual({ name: 'Club', title: 'Live' })
+      expect(await s.draft(club)).toEqual({ name: 'Club', title: 'Live', intro: 'Unfinished' })
+      expect(said(result)).toContain('"Club" has a newer draft here')
+      expect(said(result)).not.toContain('"Other" has')
+      expect(await s.served(other)).toEqual({ name: 'Other', title: 'From the file' })
+    })
+
+    test('nor is it published with a field the file changes', async () => {
+      const s = await importingSite('staged and published')
+      const [club, other] = [
+        await s.make(type, { name: 'Club', title: 'From the file' }),
+        await s.make(type, { name: 'Other', title: 'From the file' }),
+      ]
+      const file = await s.file()
+      for (const key of [club, other]) {
+        await s.save(key, { title: 'Here' })
+        await s.publish(key)
+      }
+      await s.save(club, { intro: 'Unfinished' })
+      const result = await s.take(file)
+      expect(await s.served(club)).toEqual({ name: 'Club', title: 'Here' })
+      expect((await s.draft(club))?.intro).toBe('Unfinished')
+      expect(said(result)).toContain('"Club" has a newer draft here')
+      expect((await s.served(other))?.title).toBe('From the file')
+    })
+
     for (const way of WAYS) {
-      test(`a draft of a field the file lacks stays a draft, ${way}`, async () => {
-        const s = await importingSite(way)
-        const [club, other] = [
-          await s.make(type, { name: 'Club', title: 'Live' }),
-          await s.make(type, { name: 'Other', title: 'From the file' }),
-        ]
-        const file = await s.file()
-        await s.save(club, { intro: 'Unfinished' })
-        await s.save(other, { title: 'Edited' })
-        await s.publish(other)
-        const result = await s.take(file)
-        expect(await s.served(club)).toEqual({ name: 'Club', title: 'Live' })
-        expect(await s.draft(club)).toEqual({ name: 'Club', title: 'Live', intro: 'Unfinished' })
-        expect(said(result)).toContain('"Club" has a newer draft here')
-        expect(said(result)).not.toContain('"Other" has')
-        expect(await s.served(other)).toEqual({ name: 'Other', title: 'From the file' })
-      })
-
-      test(`nor is it published with a field the file changes, ${way}`, async () => {
-        const s = await importingSite(way)
-        const [club, other] = [
-          await s.make(type, { name: 'Club', title: 'From the file' }),
-          await s.make(type, { name: 'Other', title: 'From the file' }),
-        ]
-        const file = await s.file()
-        for (const key of [club, other]) {
-          await s.save(key, { title: 'Here' })
-          await s.publish(key)
-        }
-        await s.save(club, { intro: 'Unfinished' })
-        const result = await s.take(file)
-        expect(await s.served(club)).toEqual({ name: 'Club', title: 'Here' })
-        expect((await s.draft(club))?.intro).toBe('Unfinished')
-        expect(said(result)).toContain('"Club" has a newer draft here')
-        expect((await s.served(other))?.title).toBe('From the file')
-      })
-
       test(`a draft never live here, with more than the file has, stays one, ${way}`, async () => {
         const s = await importingSite(way)
         const club = await s.make(type, { name: 'Club', title: 'Live' })
@@ -103,19 +103,6 @@ for (const type of ['plain', 'quote'] as const)
       })
     }
 
-    test('an edit an import keeps is not published by it', async () => {
-      const s = await importingSite('straight to Main')
-      const club = await s.make(type, { name: 'Club', title: 'Live' })
-      const file = await s.file()
-      await s.take(file)
-      await s.save(club, { title: 'Unfinished' })
-      const result = await s.take(file, { resolveAll: undefined })
-      expect(await s.served(club)).toEqual({ name: 'Club', title: 'Live' })
-      expect(await s.draft(club)).toEqual({ name: 'Club', title: 'Unfinished' })
-      expect(result.published).toBe(0)
-      expect(said(result)).toContain('"Club" has a newer draft here')
-    })
-
     test('an edit published here since goes on being live', async () => {
       const s = await importingSite('straight to Main')
       const club = await s.make(type, { name: 'Club', title: 'Live', intro: 'One' })
@@ -143,7 +130,7 @@ for (const type of ['plain', 'quote'] as const)
     })
 
     for (const how of ['imported', 'as a replace'] as const)
-      test(`from a file of drafts, what was live is live and the draft is a draft, ${how}`, async () => {
+      test(`from a file of drafts, what was live is live and no draft is left in Main, ${how}`, async () => {
         const s = await importingSite('straight to Main')
         const options = how === 'imported' ? {} : { replace: 'replace' as const }
         const [club, plain] = [
@@ -155,17 +142,16 @@ for (const type of ['plain', 'quote'] as const)
         await s.save(club, { name: 'Club', title: 'Older', intro: '' })
         await s.publish(club)
         await s.take(file, options)
-        const draft = { name: 'Club soon', title: 'Unfinished', intro: 'More' }
         expect(await s.served(club)).toEqual({ name: 'Club', title: 'Live' })
-        expect(await s.draft(club)).toEqual(draft)
+        expect(await s.draft(club)).toEqual({ name: 'Club', title: 'Live' })
         expect(await s.live(plain)).toEqual([])
         // The same file again finds both as they are.
         await s.take(file, options)
         expect(await s.served(club)).toEqual({ name: 'Club', title: 'Live' })
-        expect(await s.draft(club)).toEqual(draft)
+        expect(await s.draft(club)).toEqual({ name: 'Club', title: 'Live' })
       })
 
-    test('from a file of drafts, a new item arrives live as it was, with its draft', async () => {
+    test('from a file of drafts, a new item arrives live as it was', async () => {
       const from = await importingSite('straight to Main')
       const club = await from.make(type, { name: 'Club', title: 'Live' })
       await from.save(club, { title: 'Unfinished' })
@@ -173,7 +159,7 @@ for (const type of ['plain', 'quote'] as const)
       await from.remove(club)
       await from.take(file)
       expect(await from.served(club)).toEqual({ name: 'Club', title: 'Live' })
-      expect(await from.draft(club)).toEqual({ name: 'Club', title: 'Unfinished' })
+      expect(await from.draft(club)).toEqual({ name: 'Club', title: 'Live' })
     })
   })
 
@@ -192,7 +178,7 @@ for (const type of ['localised', 'banner'] as const)
       expect((await s.served(key))?.[`title@${EN}`]).toBe('From the file')
     })
 
-    test('from a file of drafts, one language’s draft stays beside what is live in both', async () => {
+    test('from a file of drafts, one language’s draft is not live, nor left in Main', async () => {
       const s = await importingSite('straight to Main')
       const key = await s.make(type, { name: 'Item', title: 'Live' })
       await s.save(key, { name: 'Objet', title: 'En ligne' }, FR)
@@ -208,7 +194,7 @@ for (const type of ['localised', 'banner'] as const)
       })
       expect(await s.draft(key)).toMatchObject({
         [`title@${EN}`]: 'Live',
-        [`title@${FR}`]: 'Pas fini',
+        [`title@${FR}`]: 'En ligne',
       })
     })
   })

@@ -282,6 +282,7 @@ describe(`content export of a site whose types are in TypeScript (${dialectUnder
     dirs.push(dir)
     writeSeedPackage(source.build, dir)
     await installBundleContent(source.h.server.db, source.h.server.config, {
+      firstContent: true,
       bundle: dir,
       withoutSchema: true,
       withoutFiles: true,

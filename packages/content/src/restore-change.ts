@@ -45,6 +45,16 @@ export type RestoreAsChange = (
 ) => Promise<Result<Restored>>
 
 /**
+ * Story 1273: deletes a Library folder with the items in it by a change of its own, published
+ * unless it `waits` for a workflow's approval. `check`: says only whether it is in use.
+ */
+export type DeleteFolderAsChange = (
+  actor: MediaActor,
+  key: string,
+  run?: { check?: boolean },
+) => Promise<Result<{ change?: MadeChange; waits?: true; warnings?: string[] }>>
+
+/**
  * What putting a page back asks of where it goes, besides the right to restore: asked by every
  * way of restoring, and as its change is published. `_back`: to where it was.
  */

@@ -120,7 +120,7 @@ describe(`a site whose code its host delivers (${dialectUnderTest})`, () => {
     expect(site.text('crombolo.config.ts')).toContain('As it was')
   })
 
-  test('undoing a change published before that holds some is refused', async () => {
+  test('undoing a change published before that holds some is not published', async () => {
     config().codeFromHost = false
     const key = await opened('Published before')
     await site.ok(await put(key, 'routes/before.ts', ROUTE))
@@ -128,11 +128,14 @@ describe(`a site whose code its host delivers (${dialectUnderTest})`, () => {
     const { changeId } = (await published.json()) as { changeId: string }
     expect(published.status).toBe(200)
     config().codeFromHost = true
-    const refused = await site.send(
+    const undo = await site.send(
       'POST',
       `${site.workspaces.replace(/workspaces$/, 'changes')}/${changeId}/revert`,
       {},
     )
+    expect(undo.status).toBe(200)
+    const { change } = (await undo.json()) as { change: { key: string } }
+    const refused = await site.send('POST', `${site.workspaces}/${change.key}/publish`, {})
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain(ELSEWHERE)
     expect(site.text('routes/before.ts')).toBe(ROUTE)
@@ -158,23 +161,28 @@ describe('a site that installs no packages while it runs', () => {
     expect(published.status, published.says).toBe(200)
   })
 
-  test('publishes nothing of a deploy whose packages it can’t install, which waits', async () => {
+  test('refuses a deploy with code in it at its check, and leaves nothing waiting', async () => {
     const bytes = await sent({
       [CARD]: NEW_CARD,
       'code/crombolo.config.ts': CONFIG('Deployed'),
       'code/package.json': '{ "name": "site", "dependencies": { "ky": "^1.0.0" } }\n',
     })
+    const waiting = async () => {
+      const { items } = (await (await site.send('GET', site.workspaces)).json()) as {
+        items: Array<{ key: string }>
+      }
+      return items.length
+    }
+    const before = await waiting()
     const { status, body } = await site.apply(bytes, {
       workspace: undefined,
       new: undefined,
       deploys: true,
       publish: true,
     })
-    expect(status, JSON.stringify(body)).toBe(200)
-    expect(body.notSent?.items).toEqual([
-      'This site doesn’t install packages while it runs, so a change to package.json can’t be published here.',
-    ])
-    expect(body.workspace).not.toBeNull()
+    expect(status).toBe(409)
+    expect((body as unknown as { code: string }).code).toBe('installs-elsewhere')
+    expect(await waiting()).toBe(before)
     expect(site.text('package.json')).toBe(PACKAGES)
     expect(site.text(CARD)).not.toBe(NEW_CARD)
   })

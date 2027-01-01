@@ -1048,6 +1048,7 @@ for (const name of ['harbourstone-next', 'harbourstone-spa'])
     expect(build.findings).toEqual([])
     writeSeedPackage(build, join(root, 'seed-package'))
     await installBundleContent(h.server.db, h.server.config, {
+      firstContent: true,
       bundle: join(root, 'seed-package'),
       withoutSchema: true,
       withoutFiles: true,

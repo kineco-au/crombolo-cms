@@ -11,6 +11,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  settledWhere,
   takesDownAgain,
   untilWrong,
 } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
@@ -359,5 +360,18 @@ describe('a time to unpublish (story 1117)', () => {
     expect(passedOverWords([])).toBe('')
     expect(passedOverWords(['Offer'])).toBe('Offer was passed over')
     expect(passedOverWords(['Offer', 'Terms'])).toBe('Offer, Terms were passed over')
+  })
+})
+
+describe('where a conflict is settled', () => {
+  test.each([
+    ['a workspace: here', {}, 'here'],
+    ['a change made in one step: in a workspace', { changeOnly: true, member: true }, 'workspace'],
+    ['one of somebody else’s: not by this reader', { changeOnly: true }, 'no'],
+    ['one from another site: by whoever may apply it', { staged: true, mayPublish: true }, 'here'],
+    ['or whose workflow covers it', { staged: true, changeOnly: true, covered: true }, 'here'],
+    ['and nobody else', { staged: true, member: true }, 'no'],
+  ] as const)('%s', (_, workspace, where) => {
+    expect(settledWhere(workspace)).toBe(where)
   })
 })

@@ -13,7 +13,7 @@ import { JOB_BEAT_SECONDS, type WhatStops } from './stops.ts'
 const what = JSON.parse(readFileSync(process.argv[2] as string, 'utf8')) as WhatStops
 const h = await signedInServer({
   // Each request is killed part of the way through its change to Main.
-  writesMain: '1119',
+  eachPublished: true,
   keepDatabase: true,
   config: what.config,
   server: { jobBeatSeconds: JOB_BEAT_SECONDS },

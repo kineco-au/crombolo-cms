@@ -60,7 +60,6 @@ export const pageCheck = workflow({
 async function site(
   name: string,
   config: {
-    mainWorkspaceOnly?: boolean
     workflow?: boolean
     files?: Record<string, string>
   } = {},
@@ -86,7 +85,6 @@ async function site(
   } as unknown as ServerBundle
   const h = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -96,7 +94,6 @@ async function site(
       sqliteFile: join(root, 'site.sqlite'),
       workspaces: true,
       bundles: [releases],
-      ...(config.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
     },
     keepDatabase: false,
   })
@@ -163,7 +160,7 @@ async function imported(
 describe(`an import merged at once under Main merge-only (story 700, ${dialectUnderTest})`, () => {
   test('nothing covered: merged as its importer', async () => {
     const out = await bundle()
-    const h = await site('import-merge', { mainWorkspaceOnly: true })
+    const h = await site('import-merge')
     const result = await imported(h, out, { publishes: true })
     expect(result.staged).toBeTruthy()
     const staged = result.staged as NonNullable<typeof result.staged>
@@ -187,7 +184,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
 
   test('anything covered: sent for approval as without it', async () => {
     const out = await bundle()
-    const h = await site('import-merge-covered', { mainWorkspaceOnly: true, workflow: true })
+    const h = await site('import-merge-covered', { workflow: true })
     const result = await imported(h, out, { server: h.server, publishes: true })
     expect(result.staged).toMatchObject({ request: { workflows: ['Page check'] } })
     expect(result.staged?.publishedToMain).toBeUndefined()
@@ -196,7 +193,7 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
 
   test('an importer without the import’s rights: left in its workspace, saying why', async () => {
     const out = await bundle()
-    const h = await site('import-merge-refused', { mainWorkspaceOnly: true })
+    const h = await site('import-merge-refused')
     open.push(await signInAsGroup(h, 'editor', 'editor@example.com'))
     const result = await imported(h, out, {
       server: h.server,
@@ -216,15 +213,6 @@ describe(`an import merged at once under Main merge-only (story 700, ${dialectUn
     expect(workspace?.state).toBe('open')
     // Opened to work in once it was left, as asked.
     expect(workspace?.stagedAsCame).toBe(false)
-  }, 90_000)
-
-  test('without merge-only it changes nothing: written to Main as always', async () => {
-    const out = await bundle()
-    const h = await site('import-merge-off')
-    const result = await imported(h, out, { server: h.server, publishes: true })
-    expect(result.staged).toBeUndefined()
-    expect(result.runId).toBeTruthy()
-    expect(await roots(h)).toContain('Home')
   }, 90_000)
 })
 
@@ -254,22 +242,17 @@ async function databasesHeldBy<T>(work: () => Promise<T>): Promise<{ result: T; 
 }
 
 describe(`a staged import's one database pool (story 707, ${dialectUnderTest})`, () => {
-  test('a staged import holds no more databases at once than an unstaged one', async () => {
+  test('a staged import holds one database at once', async () => {
     const out = await bundle()
-    const plain = await site('import-pool-plain')
-    const unstaged = await databasesHeldBy(() => imported(plain, out, { publishes: true }))
-    expect(unstaged.result.staged).toBeUndefined()
-    expect(unstaged.most).toBe(1)
-
-    const h = await site('import-pool-staged', { mainWorkspaceOnly: true })
+    const h = await site('import-pool-staged')
     const staged = await databasesHeldBy(() => imported(h, out, { publishes: true }))
     expect(staged.result.staged?.publishedToMain?.changeId).toBeTruthy()
-    expect(staged.most).toBeLessThanOrEqual(unstaged.most)
+    expect(staged.most).toBe(1)
   }, 120_000)
 
   test('a host sharing its server with the import and its stager opens no other, and it stays open', async () => {
     const out = await bundle()
-    const h = await site('import-pool-shared', { mainWorkspaceOnly: true })
+    const h = await site('import-pool-shared')
     const close = spyOn(h.server, 'close')
     const shared = await databasesHeldBy(() => imported(h, out, { publishes: true }, h.server))
     expect(shared.result.staged?.publishedToMain?.changeId).toBeTruthy()
@@ -375,7 +358,7 @@ export const section = pageType({
 
   test('staged into a workspace and merged at once, the pages are in their places and order', async () => {
     const { out, p } = await sectionFile()
-    const h = await site('import-merge-section', { mainWorkspaceOnly: true })
+    const h = await site('import-merge-section')
     await giveAdminsInstallCode(h)
     const stager = importStager(h.server.config, { publishes: true })
     try {
