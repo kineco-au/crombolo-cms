@@ -20,7 +20,7 @@ const ON: Record<
   media: ['Item', 'media', 'Above'],
   library: ['Deep', 'element', 'Down'],
 }
-const PUBLISHED = 'Main, undo step 2: published: done'
+const PUBLISHED = 'published, undo step 2: published: done'
 
 async function held(tree: Tree, steps: readonly string[]): Promise<string[]> {
   const sequence = { tree, steps: fromWords(steps) }
@@ -35,11 +35,11 @@ describe(`between asking for an undo and publishing it (${dialectUnderTest}, sto
     [Tree, (typeof ON)[Tree]]
   >) {
     const changed = [`one workspace: change ${item}`, 'one workspace: go live']
-    const [ask, publish] = [`Main: ${LEAVE_UNDO} step 2`, `Main: ${PUBLISH_UNDO} step 2`]
+    const [ask, publish] = [`published: ${LEAVE_UNDO} step 2`, `published: ${PUBLISH_UNDO} step 2`]
 
     test(`${tree}: nothing`, async () => {
       const did = await held(tree, [...changed, ask, publish])
-      expect(did).toContain('Main, undo step 2: done, and waits')
+      expect(did).toContain('published, undo step 2: done, and waits')
       expect(did).toContain(PUBLISHED)
     })
 
@@ -53,23 +53,23 @@ describe(`between asking for an undo and publishing it (${dialectUnderTest}, sto
         `another: change ${other}`,
         'another: go live',
         ask,
-        `Main: ${LEAVE_UNDO} step 4`,
-        `Main: ${PUBLISH_UNDO} step 4`,
+        `published: ${LEAVE_UNDO} step 4`,
+        `published: ${PUBLISH_UNDO} step 4`,
         publish,
       ])
-      expect(did).toContain('Main, undo step 4: published: done')
+      expect(did).toContain('published, undo step 4: published: done')
       expect(did).toContain(PUBLISHED)
     })
 
     for (const [name, { not }] of Object.entries(OPERATIONS))
       for (const [place, where] of [
-        ['Main', 'Main'],
+        ['published', 'published'],
         ['another', 'a workspace'],
       ] as const) {
         if (name === 'undo' || name === 'import' || RESTORES.has(name)) continue
         if (not?.(kind, where, true)) continue
         test(`${tree}: ${name} in ${where}`, async () => {
-          const live = place === 'Main' ? [] : ['another: go live']
+          const live = place === 'published' ? [] : ['another: go live']
           await held(tree, [...changed, ask, `${place}: ${name} ${item}`, ...live, publish])
         })
       }

@@ -20,7 +20,7 @@ interface Undoing {
 
 /** The first undo in Main asked for where it was, and published `later` steps after it. */
 export function withUndoLeft<S extends { steps: Undoing[] }>(sequence: S, later: number): S {
-  const at = sequence.steps.findIndex((s) => s.operation === 'undo' && s.place === 'Main')
+  const at = sequence.steps.findIndex((s) => s.operation === 'undo' && s.place === 'published')
   if (at < 0) return sequence
   const undo = sequence.steps[at] as Undoing
   const steps = sequence.steps.with(at, { ...undo, operation: LEAVE_UNDO })

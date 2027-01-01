@@ -1,5 +1,5 @@
 /**
- * Story 938: sequences of operations chosen by a seed, across Main and two workspaces, held to the
+ * Story 938: sequences of operations chosen by a seed, some published at once and some in two workspaces, held to the
  * rules pairs are held to; and what fails cut down to the fewest steps that still do.
  */
 import type { DialectName } from '@crombolo/data'
@@ -11,6 +11,8 @@ import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import {
   goLive,
+  PLACES,
+  placesOf,
   plain,
   type Run,
   type Step,
@@ -52,7 +54,7 @@ import { notRecorded, OPERATIONS, type Operation, RESTORES } from './operations.
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 
-export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
+export const SEQUENCE_PLACES = ['published', 'one workspace', 'another'] as const
 export type SequencePlace = (typeof SEQUENCE_PLACES)[number]
 
 /** One step, naming what it is done to so that it stands when steps before it are taken out. */
@@ -104,7 +106,7 @@ export const onceOf = (seed: number) => seed % 4 === 1
 export const daysOf = (seed: number) => seed % 5 === 3
 export function withDays(sequence: Sequence): Sequence {
   const { steps } = sequence
-  const days = (id: number): Planned => ({ id, place: 'Main', operation: DAYS_PASS })
+  const days = (id: number): Planned => ({ id, place: 'published', operation: DAYS_PASS })
   const half = Math.ceil(steps.length / 2)
   return {
     ...sequence,
@@ -214,7 +216,7 @@ export function sequenceOf(seed: number): Sequence {
   const things: Thing[] = Object.entries(NAMED[tree]).map(([on, kind]) => ({
     on,
     kind,
-    place: 'Main',
+    place: 'published',
   }))
   const touched: Thing[] = [one(things.slice(0, 3))]
   const steps: Planned[] = []
@@ -224,15 +226,15 @@ export function sequenceOf(seed: number): Sequence {
   const length = 5 + Math.floor(next() * 6)
   while (steps.length < length) {
     const id = steps.length + 1
-    const place = one([...SEQUENCE_PLACES, 'Main', 'one workspace'] as const)
-    const inWorkspace = place !== 'Main'
+    const place = one([...SEQUENCE_PLACES, 'published', 'one workspace'] as const)
+    const inWorkspace = place !== 'published'
     const worked = steps.some((s) => s.place === place)
     if (inWorkspace && worked && next() < 0.15) {
       steps.push({ id, place, operation: 'go live' })
-      for (const thing of things) if (thing.place === place) thing.place = 'Main'
+      for (const thing of things) if (thing.place === place) thing.place = 'published'
       continue
     }
-    const found = (thing: Thing) => thing.place === 'Main' || thing.place === place
+    const found = (thing: Thing) => thing.place === 'published' || thing.place === place
     const near = touched.filter(found)
     const thing = near.length > 0 && next() < 0.65 ? one(near) : one(things.filter(found))
     let operation = one(Object.keys(OPERATIONS))
@@ -240,7 +242,7 @@ export function sequenceOf(seed: number): Sequence {
       const can = steps.filter(
         (s) =>
           !undone.has(s.id) &&
-          (s.operation === 'go live' || (s.place === 'Main' && !recordless.has(s.id))),
+          (s.operation === 'go live' || (s.place === 'published' && !recordless.has(s.id))),
       )
       if (can.length === 0) continue
       const { id: undoes } = can.at(next() < 0.6 ? -1 : Math.floor(next() * can.length)) as Planned
@@ -254,7 +256,7 @@ export function sequenceOf(seed: number): Sequence {
     const held = tree === 'media' && PICTURES.includes(String(to.on))
     if (held && (operation === 'make' || operation === 'import')) continue
     const doing = OPERATIONS[operation] as Operation
-    if (doing.not?.(to.kind, inWorkspace ? 'a workspace' : 'Main', !worked)) continue
+    if (doing.not?.(to.kind, inWorkspace ? 'a workspace' : 'published', !worked)) continue
     steps.push({ id, place, operation, on: to.on })
     if (operation !== 'make' && notRecorded(operation, to.kind)) recordless.add(id)
     if (!touched.includes(to)) touched.push(to)
@@ -591,7 +593,7 @@ export async function played(
       lastDone = id
       return
     }
-    const inWorkspace = place !== 'Main'
+    const inWorkspace = place !== 'published'
     const changed = undoes === undefined ? undefined : done.get(undoes)?.changed
     if (undoes !== undefined && !changed?.change) return void skip('there is nothing to undo')
     const waits = undoes === undefined ? undefined : undos.get(undoes)
@@ -633,7 +635,6 @@ export async function played(
     for (let n = from; n < shared.steps.length; n++)
       shared.steps[n] = String(shared.steps[n])
         .replace('in the workspace', place)
-        .replace('in Main', 'Main')
         .replace(`undo Item`, undoes === undefined ? 'undo Item' : `undo step ${nth.get(undoes)}`)
     if (importing) {
       run.s.staged = s.staged as string
@@ -752,16 +753,15 @@ export const besideIt = (s: SequenceSite, dialect?: DialectName) =>
     dialect,
   )
 
-const placeOf = (place: SequencePlace) => (place === 'Main' ? 'Main' : 'a workspace')
+const placeOf = (place: SequencePlace) => (place === 'published' ? place : 'a workspace')
 
 /** Whether a sequence holds the two operations of a pair, in its order and places. */
 function holds({ tree, steps }: Sequence, id: string): boolean {
-  const pair =
-    /^(\w+) in (Main|a workspace)(?: then in (Main|a workspace))?: (?:leaf: )?(\w+), then (\w+)/.exec(
-      id,
-    )
-  if (pair?.[1] !== tree) return false
-  const [, , one, two = one, first, then] = pair
+  const where = PLACES.find((each) => id.startsWith(`${tree} ${each}: `))
+  const pair = /: (?:leaf: )?(\w+), then (\w+)/.exec(id)
+  if (!where || !pair) return false
+  const [one, two] = placesOf(where)
+  const [, first, then] = pair
   return steps.some(
     (a, n) =>
       a.operation === first &&
@@ -783,7 +783,7 @@ const said = ({ rule, says }: Fault) => `${rule}: ${says}`
 const after = ({ tree, steps, ahead }: Sequence, which: RegExp) =>
   steps.some(({ place, operation }) =>
     which.test(
-      `${tree} in ${placeOf(place)}: ${operation}${ahead && place !== 'Main' ? ', taken while open' : ''}`,
+      `${tree} ${place === 'published' ? place : 'in a workspace'}: ${operation}${ahead && place !== 'published' ? ', taken while open' : ''}`,
     ),
   )
 

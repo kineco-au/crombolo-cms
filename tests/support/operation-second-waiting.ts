@@ -54,14 +54,14 @@ export const CARRIED: readonly Carried[] = [
       {
         name: 'carried: changed and binned by a workspace, what it is in binned in Main',
         trees: ['media'],
-        steps: ['one workspace: change Deep', 'one workspace: bin Deep', 'Main: bin Below'],
+        steps: ['one workspace: change Deep', 'one workspace: bin Deep', 'published: bin Below'],
       },
       {
         name: 'carried: its file replaced and binned by a workspace, what uses it deleted in Main',
         trees: ['mixed'],
         steps: [
           'one workspace: replaceFile Photo',
-          'Main: delete Uses',
+          'published: delete Uses',
           'one workspace: bin Photo',
         ],
       },
@@ -77,13 +77,17 @@ export const CARRIED: readonly Carried[] = [
     story: 1081,
     fault: /^carried: it has a conflict: .* was made here too, as ".*", at the same address/,
     follows: ITS,
-    after: [/^(library|mixed) in .*: copy/],
+    after: [/^(library|mixed) .*: copy/],
     kept: [
-      { name: 'carried: a Library item copied', trees: ['mixed'], steps: ['Main: copy Saying'] },
+      {
+        name: 'carried: a Library item copied',
+        trees: ['mixed'],
+        steps: ['published: copy Saying'],
+      },
       {
         name: 'carried: copied by a workspace and in Main',
         trees: ['library'],
-        steps: ['one workspace: copy Never', 'Main: copy Never'],
+        steps: ['one workspace: copy Never', 'published: copy Never'],
       },
     ],
   },
@@ -158,17 +162,17 @@ export const CARRIED: readonly Carried[] = [
     // The same: what the undo couldn't put back here, a workspace having it, comes out of the bin there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
-    after: [/ in Main: import/, / in Main: (bin|delete)/, / in Main: undo/],
+    after: [/ published: import/, / published: (bin|delete)/, / published: undo/],
     kept: [
       {
         name: 'carried: an import deleted, and that undone after a workspace imported',
         trees: ['pages'],
         asked: true,
         steps: [
-          'Main: import Deep',
-          'Main: delete Deep',
+          'published: import Deep',
+          'published: delete Deep',
           'another: import Down',
-          'Main: undo step 2',
+          'published: undo step 2',
         ],
       },
     ],
@@ -177,7 +181,7 @@ export const CARRIED: readonly Carried[] = [
     // What was deleted before what it was in comes out of the bin with it there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
-    after: [/ in a workspace: (bin|delete)/, / in Main: (bin|delete)/, / in Main: restore/],
+    after: [/ in a workspace: (bin|delete)/, / published: (bin|delete)/, / published: restore/],
     kept: [
       {
         name: 'carried: deleted by a workspace, what it was in binned in Main and restored',
@@ -185,9 +189,9 @@ export const CARRIED: readonly Carried[] = [
         once: true,
         steps: [
           'one workspace: delete Below',
-          'Main: bin Item',
+          'published: bin Item',
           'one workspace: go live',
-          'Main: restoreTo Item',
+          'published: restoreTo Item',
         ],
       },
     ],

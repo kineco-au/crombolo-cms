@@ -16,7 +16,8 @@ import {
 import { publishedForPage, reverted, type SequenceSite } from './operation-site.ts'
 import type { ContentKind } from './workspace-operations.ts'
 
-export type Place = 'Main' | 'a workspace'
+/** Published at once, by itself; or in a workspace that is open. */
+export type Place = 'published' | 'a workspace'
 
 /** What an operation is about to be done to. */
 export interface Aim {

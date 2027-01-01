@@ -8,7 +8,7 @@ import type { OperationsSite } from './workspace-operations.ts'
 
 const DAY = 86_400_000
 
-/** The step, as it is printed and kept: `Main: the days pass`. */
+/** The step, as it is printed and kept: `published: the days pass`. */
 export const DAYS_PASS = 'the days pass'
 
 /** What is in the bin with something an open workspace has edited, all of it (story 1329), by key. */

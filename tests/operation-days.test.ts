@@ -9,39 +9,43 @@ import { fromWords, newIn, played, type SequenceTree } from './support/operation
 
 setDefaultTimeout(40_000)
 
-const PASS = `Main: ${DAYS_PASS}`
+const PASS = `published: ${DAYS_PASS}`
 const AMONG: Readonly<Record<string, readonly string[]>> = {
-  'binned, and its deletion undone': ['Main: bin Item', PASS, 'Main: undo step 1'],
+  'binned, and its deletion undone': ['published: bin Item', PASS, 'published: undo step 1'],
   'binned, restored and binned again': [
-    'Main: bin Item',
-    'Main: restore Item',
-    'Main: bin Item',
+    'published: bin Item',
+    'published: restore Item',
+    'published: bin Item',
     PASS,
-    'Main: undo step 3',
+    'published: undo step 3',
   ],
   'changed in a workspace, and gone once that is published': [
     'one workspace: change Below',
-    'Main: bin Below',
+    'published: bin Below',
     PASS,
     'one workspace: go live',
     PASS,
   ],
-  'moved into in a workspace': ['one workspace: move Spare', 'Main: bin Target', PASS],
+  'moved into in a workspace': ['one workspace: move Spare', 'published: bin Target', PASS],
   'one thing in it by itself, and what it was in after': [
-    'Main: bin Below',
-    'Main: bin Item',
+    'published: bin Below',
+    'published: bin Item',
     PASS,
-    'Main: undo step 2',
-    'Main: undo step 1',
+    'published: undo step 2',
+    'published: undo step 1',
   ],
-  'made, binned, and made again since': ['Main: make Item', 'Main: bin what step 1 made', PASS],
+  'made, binned, and made again since': [
+    'published: make Item',
+    'published: bin what step 1 made',
+    PASS,
+  ],
   'twice, with what was brought back binned again': [
-    'Main: bin Item',
+    'published: bin Item',
     PASS,
-    'Main: undo step 1',
-    'Main: bin Item',
+    'published: undo step 1',
+    'published: bin Item',
     PASS,
-    'Main: undo step 4',
+    'published: undo step 4',
   ],
 }
 /** Folders of the Library, as all of these are, are changed in Main only. */

@@ -81,7 +81,7 @@ async function whilePaused(s: OperationsSite, does: () => Promise<Response>): Pr
   ]
 }
 
-const PLACES: readonly Place[] = ['Main', 'a workspace']
+const PLACES: readonly Place[] = ['published', 'a workspace']
 
 for (const tree of TREES)
   for (const place of PLACES)
@@ -111,7 +111,7 @@ for (const tree of TREES)
         noteBinned(s, before, await stateOf(s))
         change = (await changesOf(s))[0] as string
         await closeChanges(s)
-        if (place === 'Main') {
+        if (place === 'published') {
           // Down, for what is published there.
           if (tree !== 'media')
             await s.ok('PUT', `/${kindOf(tree, 'leaf')}/${deep}/unpublish`, { cultures: null })
@@ -129,8 +129,8 @@ for (const tree of TREES)
         for (const [name, operation] of Object.entries(OPERATIONS)) {
           const kind = kindOf(tree, subject)
           if (operation.not?.(kind, place, true)) continue
-          if (name === 'undo' && tree === 'media' && place === 'Main') continue
-          if (name === 'undo' && subject === 'leaf' && place === 'Main') continue
+          if (name === 'undo' && tree === 'media' && place === 'published') continue
+          if (name === 'undo' && subject === 'leaf' && place === 'published') continue
           if (RESTORES.has(name) && subject === 'leaf') continue
           test(`${kind}: ${operation.says}`, async () => {
             const { item, spare, deep, below } = s.keys
@@ -157,7 +157,7 @@ for (const tree of TREES)
           }, 60_000)
         }
 
-      if (place === 'Main')
+      if (place === 'published')
         for (const [says, path] of [
           ['one deleted from the bin', () => `/${s.keys.spare}`],
           ['the bin emptied', () => ''],
@@ -182,7 +182,7 @@ for (const place of PLACES)
         const t: TypeSite = await typeSite(of)
         const { s } = t
         try {
-          const workspace = place === 'Main' ? undefined : await s.opened('Here')
+          const workspace = place === 'published' ? undefined : await s.opened('Here')
           const first = name === 'undo' ? 'rename' : operation.needs
           if (first) {
             const before = await linesOf(t, workspace)
@@ -233,7 +233,7 @@ for (const place of PLACES)
     beforeAll(async () => {
       t = await typeSite('with a template')
       const { s } = t
-      workspace = place === 'Main' ? undefined : await s.opened('Here')
+      workspace = place === 'published' ? undefined : await s.opened('Here')
       for (const [, path, name, content] of FILES)
         await s.ok('POST', `/${path}`, { name, content, parent: null }, workspace)
       word = s.keyOf(
