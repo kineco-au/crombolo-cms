@@ -55,8 +55,6 @@ bunx crombolo changes publish "Revert of Winter hours" --yes
 
 > The home page reads as it did before.
 
-> **Changed again since?** If someone has changed one of the same pages after the workspace was published, nothing is reverted and the page is named. Go back on that page alone with `content rollback`.
-
 > **Want the work back?** Revert the revert, by its id: it is in `crombolo changes` too, as *Revert of Winter hours*. To carry on with it before it goes live, make that change a workspace with `crombolo changes edit`, and publish the workspace when it is ready.
 
 ### Where next

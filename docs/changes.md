@@ -603,7 +603,7 @@ A revert is a change of its own, and can itself be reverted. Its pages go back t
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
 files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
-them; a later change since reverted no longer stands in the way, and neither does a change's own revert that was reverted. It is refused too where a file is not as the change left
+them; a later change since reverted no longer stands in the way, and neither does a change's own revert that was reverted. The refusal names the page, and nothing is reverted: to go back on that page alone, restore an earlier version from its *History*, or with `crombolo content rollback`. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same.
 An import a command makes is a change too, reverted here (story `1120`); one written straight into Main, by a release before 0.118.0 or as a new site's first content, is reverted with `crombolo site revert`.

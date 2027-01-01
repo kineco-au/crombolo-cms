@@ -36,8 +36,6 @@ Choose **Publish**.
 
 > **Does an approval workflow cover it?** Choose **Send for approval** in place of **Publish**, as for any change.
 
-> **"Can't be reverted"?** Someone has changed one of the same pages since. The page is named: open its **History** to go back on that page alone.
-
 ### Where next
 
 [Go back, and plan ahead](/docs/walkthroughs/go-back-and-plan-ahead-in-the-back-office/) covers one page's history.

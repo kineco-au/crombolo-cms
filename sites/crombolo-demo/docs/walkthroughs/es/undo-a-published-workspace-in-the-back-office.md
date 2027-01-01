@@ -31,8 +31,6 @@ Elige **Publish**.
 
 > **¿Lo cubre un flujo de aprobación?** Elige **Send for approval** en lugar de **Publish**, como con cualquier cambio.
 
-> **¿«Can't be reverted»?** Alguien ha cambiado una de esas páginas desde entonces. Se nombra la página: abre su **History** para devolver solo esa página a una versión anterior.
-
 ### Y ahora qué
 
 [Volver atrás y planificar](/docs/walkthroughs/go-back-and-plan-ahead-in-the-back-office/) trata el historial de una página.

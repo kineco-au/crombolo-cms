@@ -50,8 +50,6 @@ bunx crombolo changes publish "Revert of Winter hours" --yes
 
 > La página de inicio dice lo mismo que antes.
 
-> **¿Ha vuelto a cambiar desde entonces?** Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se revierte nada y se nombra la página. Devuelve solo esa página a una versión anterior con `content rollback`.
-
 > **¿Quieres recuperar el trabajo?** Revierte la reversión, por su identificador: también está en `crombolo changes`, como *Revert of Winter hours*. Para seguir con ella antes de publicarla, convierte ese cambio en un espacio de trabajo con `crombolo changes edit`, y publica ese espacio cuando esté listo.
 
 ### Y ahora qué
