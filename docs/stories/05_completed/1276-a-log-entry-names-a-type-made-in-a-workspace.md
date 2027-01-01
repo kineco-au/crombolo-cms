@@ -52,3 +52,5 @@ Built as A, and put to the maintainer as a ruling they can overturn.
 - **A page, media, Library item or blueprint renamed in a workspace** has its name there (`AuditLog.describeIn`, asked by the two workspace sinks; a blueprint's through `itemNames`).
 - **A language** made had no key and no name in the log, in Main as well: the answer to making one carries no key. It is known by its code now (`PostLanguage`, `packages/api-management/src/audit.ts`).
 - **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`).
+
+**One key in two workspaces** (found as it landed, by `tests/keys-per-workspace.test.ts`): an item can be made under the same key in two workspaces, or stand in Main and in a workspace that made its own. The log looked its name up by the key alone, so an entry could name another workspace's item. `AuditLog.describe` now answers Main's alone and `describeIn` the workspace's own, then Main's; neither answers another workspace's. Tried for pages, media, Library items, blueprints and Library folders.
