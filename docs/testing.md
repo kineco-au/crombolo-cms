@@ -1570,7 +1570,6 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
-
 - `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
   to a publish, an undo and a staging that are waited for as jobs (story 1257).
 - A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
