@@ -635,8 +635,8 @@ Its place is its number among them. Where they were sorted since, it goes back a
 the third again, whatever is beside it now. It is the same for pages and media, and by `crombolo site revert`; in a change to publish the others are given a place only where they have to give way. The Library is listed by name.
 An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
 Items the change put in order take back the order they had in the places they hold now (`inTheirPlaces`, story `1133`), so what was put first or among them since stays there: C, A, B with D put first is D, A, B, C again.
-It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
-or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page (story `1039`).
+It is refused, 409, where one of its pages was moved, deleted or restored since, or what one goes back under is inside it now.
+What an undo does to an item's place, whatever was done since, is in [places](places.md#an-undo-and-what-was-done-before-it). A move the undo needs and can't make stops it, naming the page (story `1039`).
 
 Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
 the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
