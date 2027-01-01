@@ -178,7 +178,7 @@ rather than the running server. Secret ones are never printed or logged.
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
 | `CROMBOLO_COMPONENTS_DIR` | string | `components` | Where the site's page views and components live. |
-| `CROMBOLO_COMPONENTS_CACHE_DIR` | string | `.crombolo/components` | Where components are copied so that an edit is picked up without a restart. Inside the site, and cleared when the server starts. |
+| `CROMBOLO_COMPONENTS_CACHE_DIR` | string | `.crombolo/components` | Where components are copied so that an edit is picked up without a restart. Inside the site. Copies that no server has used for an hour are cleared when one starts. |
 | `CROMBOLO_COMPONENTS_GATE_MS` | number | 5000, 500 in development | How often a node looks for changed components, in milliseconds. |
 | `CROMBOLO_COMPONENTS_SWAP_MS` | number | 10000, 0 in development | The least time between two changes being picked up, in milliseconds. A save made in the back office is never held back by it. |
 | `CROMBOLO_COMPONENTS_GENERATION_LIMIT` | number | `250` | How many changes a node picks up before it stops taking more and keeps serving the last. |
