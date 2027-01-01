@@ -1,6 +1,6 @@
 import { LanguageRepository, type LanguageUse } from '@crombolo/data'
 import { removeLanguage } from '@crombolo/schema'
-import { MediaFileStore, mediaStoreFor } from '@crombolo/server'
+import { MediaFileStore, mediaStoreFor, refuseWhereLocked } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -73,6 +73,7 @@ export default class LanguagesRemove extends BaseCommand {
       return this.#deleted(args.iso, flags, how)
     }
     const { config, loaded } = await siteDefinitions()
+    refuseWhereLocked(config)
     const result = removeLanguage(loaded.set.languages, args.iso)
     if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
     const used = await withExisting(config, async (db) => {

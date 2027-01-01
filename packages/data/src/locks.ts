@@ -14,6 +14,11 @@ export const DEFAULT_LOCK_TIMEOUT_MS = 15_000
 /** How long a request may hold a content lock before its work is undone (story 559). */
 export const DEFAULT_LOCK_HOLD_MS = 120_000
 
+/** How long Postgres lets a lock's transaction say nothing before it closes it, and frees the lock. */
+const LOCK_IDLE_MS = 60_000
+/** How long a lock is held before the log says so, once (story 1290). */
+const LONG_HELD_MS = 10 * 60_000
+
 /** Mirrors Umbraco's Constants.Locks. */
 export const Locks = {
   Servers: -331,
@@ -36,9 +41,19 @@ export type LockId = (typeof Locks)[keyof typeof Locks]
 const lockName = (id: number): string =>
   Object.entries(Locks).find(([, value]) => value === id)?.[0] ?? String(id)
 
-/** A request that held a content lock past its bound, for the warning a node logs. */
+/** Work cut off as it held a content lock past its bound, or lost it, for the warning a node logs. */
 export interface HeldTooLong {
   route: string
+  lock: string
+  heldMs: number
+  /** The database let go of it: its connection closed. */
+  lost?: true
+}
+
+/** A lock held for ten minutes, by whatever holds it still. */
+export interface HeldLong {
+  /** A request's route, a job, or neither. */
+  by: string
   lock: string
   heldMs: number
 }
@@ -48,6 +63,8 @@ export interface LockManager {
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T>
   /** Calls `listener` each time a request holds a lock past its bound; returns the way to stop. */
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void
+  /** The same for one held for ten minutes, told in the chain that holds it. */
+  onHeldLong(listener: (held: HeldLong) => void): () => void
 }
 
 interface RequestHold {
@@ -65,20 +82,55 @@ export function inRequest<T>(route: string, fn: () => T, holdMs = DEFAULT_LOCK_H
   return requests.run({ route, holdMs }, fn)
 }
 
-/** The listeners on one lock manager's locks held too long. */
+const jobs = new AsyncLocalStorage<string>()
+
+/** Runs a job under its name, which the log gives as what holds a lock (story 1290). */
+export const inJob = <T>(name: string, fn: () => T): T => jobs.run(jobs.getStore() ?? name, fn)
+
+const whose = (): string =>
+  requests.getStore()?.route ?? jobs.getStore() ?? 'Work of the server’s own'
+
+/** What listens to one lock manager's locks. */
 class HeldWatch {
-  #listeners = new Set<(held: HeldTooLong) => void>()
+  #tooLong = new Set<(held: HeldTooLong) => void>()
+  #long = new Set<(held: HeldLong) => void>()
+
+  constructor(readonly longMs = LONG_HELD_MS) {}
 
   on(listener: (held: HeldTooLong) => void): () => void {
-    this.#listeners.add(listener)
-    return () => {
-      this.#listeners.delete(listener)
-    }
+    this.#tooLong.add(listener)
+    return () => void this.#tooLong.delete(listener)
+  }
+
+  onLong(listener: (held: HeldLong) => void): () => void {
+    this.#long.add(listener)
+    return () => void this.#long.delete(listener)
   }
 
   tell(held: HeldTooLong): void {
-    for (const listener of this.#listeners) listener(held)
+    for (const listener of this.#tooLong) listener(held)
   }
+
+  /** Tells of a lock held from now on, once it has been for long; returns the way to stop. */
+  holds(id: number): () => void {
+    const started = performance.now()
+    const timer = setTimeout(() => {
+      const held = {
+        by: whose(),
+        lock: lockName(id),
+        heldMs: Math.round(performance.now() - started),
+      }
+      for (const listener of this.#long) listener(held)
+    }, this.longMs)
+    timer.unref?.()
+    return () => clearTimeout(timer)
+  }
+}
+
+/** `signal`, and what cuts this chain off already. */
+function alsoCutOff(signal: AbortSignal): AbortSignal {
+  const already = cutOffs.getStore()
+  return already ? AbortSignal.any([already, signal]) : signal
 }
 
 /** Calls `over` once `ms` have gone by, the time that it was stopped for not counted (story 1263). */
@@ -135,8 +187,85 @@ function heldAtMost<T>(
       reject(error)
     })
     const held = () => holdClock.run(clock.stop, run)
-    cutOffs.run(controller.signal, held).finally(clock.end).then(resolve, reject)
+    cutOffs.run(alsoCutOff(controller.signal), held).finally(clock.end).then(resolve, reject)
   })
+}
+
+/** A lock's own transaction, asked whether the database has it still; fails where it hasn't. */
+interface OwnLock {
+  stands(): Promise<void>
+}
+const ownLock = new AsyncLocalStorage<OwnLock>()
+
+/**
+ * Fails where a lock this chain holds was lost, so that another server may have it (story 1290).
+ * Asked before every commit, and by work that puts files in place, or takes them away, just before.
+ */
+export async function assertLocksStand(): Promise<void> {
+  await ownLock.getStore()?.stands()
+}
+
+/** Cuts the work under a lock off once: its transactions are rolled back, and it begins no more. */
+class Lost {
+  readonly #controller = new AbortController()
+  readonly signal = alsoCutOff(this.#controller.signal)
+  readonly #started = performance.now()
+
+  constructor(
+    readonly id: number,
+    readonly watch: HeldWatch,
+  ) {}
+
+  now(): void {
+    if (this.#controller.signal.aborted) return
+    this.#controller.abort(new ContentBusyError('heldTooLong'))
+    this.watch.tell({
+      route: whose(),
+      lock: lockName(this.id),
+      heldMs: Math.round(performance.now() - this.#started),
+      lost: true,
+    })
+  }
+}
+
+/**
+ * Runs work under the lock `tx` holds, saying something on its connection often enough that Postgres
+ * doesn't take it for gone. A server that stood still for too long, or lost the connection, has lost
+ * the lock.
+ */
+async function keptAlive<T>(
+  tx: Db,
+  lost: Lost,
+  { everyMs, answerMs }: { everyMs: number; answerMs: number },
+  run: () => Promise<T>,
+): Promise<T> {
+  const within = ownLock.getStore()
+  let over = false
+  const ask = async () => {
+    let timer: Timer | undefined
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('The lock did not answer.')), answerMs)
+    })
+    try {
+      await Promise.race([tx.query('SELECT 1'), late])
+    } catch {
+      if (!over) lost.now()
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  const stands = async () => {
+    await within?.stands()
+    if (!over) await ask()
+    lost.signal.throwIfAborted()
+  }
+  const alive = setInterval(() => void ask(), everyMs)
+  try {
+    return await ownLock.run({ stands }, () => cutOffs.run(lost.signal, run))
+  } finally {
+    over = true
+    clearInterval(alive)
+  }
 }
 
 /**
@@ -168,6 +297,7 @@ async function reentrant<T>(
   return acquire(async () => {
     const holding = new Set(current)
     holding.add(id)
+    const told = current?.size ? undefined : watch.holds(id)
     try {
       const run = () =>
         held.run(holding, async () => {
@@ -177,6 +307,7 @@ async function reentrant<T>(
         })
       return await (bounded ? heldAtMost(request, id, watch, run) : run())
     } finally {
+      told?.()
       holding.clear()
     }
   })
@@ -186,6 +317,10 @@ export interface LockOptions {
   /** How long to wait for the lock before answering busy. */
   timeoutMs?: number
   retry?: RetryPolicy
+  /** How long a lock may say nothing on Postgres before it is freed. */
+  idleMs?: number
+  /** How long one is held before it is told of. */
+  longMs?: number
 }
 
 /**
@@ -240,9 +375,10 @@ class SqliteLockManager implements LockManager {
   #queue = new LockQueue()
   #timeoutMs: number
   #retry: RetryPolicy
-  #watch = new HeldWatch()
+  #watch: HeldWatch
 
   constructor(options: LockOptions) {
+    this.#watch = new HeldWatch(options.longMs)
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.#retry = options.retry ?? DEFAULT_RETRY
   }
@@ -258,6 +394,10 @@ class SqliteLockManager implements LockManager {
 
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
     return this.#watch.on(listener)
+  }
+
+  onHeldLong(listener: (held: HeldLong) => void): () => void {
+    return this.#watch.onLong(listener)
   }
 }
 
@@ -280,9 +420,13 @@ class PostgresLockManager implements LockManager {
   #queue = new LockQueue()
   #timeoutMs: number
   #retry: RetryPolicy
-  #watch = new HeldWatch()
+  #watch: HeldWatch
+
+  #idleMs: number
 
   constructor(db: Db, options: LockOptions) {
+    this.#watch = new HeldWatch(options.longMs)
+    this.#idleMs = options.idleMs ?? LOCK_IDLE_MS
     this.#db = db
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.#retry = options.retry ?? DEFAULT_RETRY
@@ -295,6 +439,35 @@ class PostgresLockManager implements LockManager {
     return store.tx as Db
   }
 
+  /** Runs work under a lock in a transaction of the lock's own. How it ends is how the work ended. */
+  async #inOwn<T>(id: LockId, timeout: number, run: () => Promise<T>): Promise<T> {
+    const lost = new Lost(id, this.#watch)
+    let working: Promise<T> | undefined
+    let ended = false
+    try {
+      // Its limits are set with the transaction's own, in one statement.
+      return await (this.#db as unknown as PostgresTransactions).transactionWith(
+        {
+          lock_timeout: String(timeout),
+          idle_in_transaction_session_timeout: String(this.#idleMs),
+        },
+        async (tx) => {
+          await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
+          const every = { everyMs: this.#idleMs / 4, answerMs: this.#timeoutMs + 5000 }
+          working = keptAlive(tx, lost, every, run).finally(() => {
+            ended = true
+          })
+          return working
+        },
+      )
+    } catch (error) {
+      if (!working) throw error
+      // Its connection closed, and the work under it may go on still.
+      if (!ended) lost.now()
+      return working
+    }
+  }
+
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T> {
     const timeout = Math.max(1, Math.round(this.#timeoutMs))
     const take = async (tx: Db) => {
@@ -303,17 +476,7 @@ class PostgresLockManager implements LockManager {
     }
     const acquire = (run: () => Promise<T>) => {
       const joined = this.#joined()
-      if (!joined)
-        return this.#queue.hold(id, this.#timeoutMs, () =>
-          // Its lock timeout is set with the transaction's limits, in one statement.
-          (this.#db as unknown as PostgresTransactions).transactionWith(
-            { lock_timeout: String(timeout) },
-            async (tx) => {
-              await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
-              return run()
-            },
-          ),
-        )
+      if (!joined) return this.#queue.hold(id, this.#timeoutMs, () => this.#inOwn(id, timeout, run))
       return this.#queue.hold(id, this.#timeoutMs, async () => {
         // The enclosing transaction keeps its own lock timeout for the rest of its work.
         const [was] = await joined.query<{ timeout: string }>(
@@ -329,6 +492,10 @@ class PostgresLockManager implements LockManager {
 
   onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
     return this.#watch.on(listener)
+  }
+
+  onHeldLong(listener: (held: HeldLong) => void): () => void {
+    return this.#watch.onLong(listener)
   }
 }
 

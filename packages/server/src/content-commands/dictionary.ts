@@ -5,6 +5,7 @@ import {
   type DictionaryWriteResult,
   LanguageRepository,
 } from '@crombolo/data'
+import { refuseWhereLocked } from '../command-place.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import { announceFinished } from '../content-events.ts'
 import { readDictionaryFile } from '../dictionary-file.ts'
@@ -46,6 +47,13 @@ function languageOf(languages: readonly Language[], isoCode: string): Language {
     )
   return found
 }
+
+/** Runs `work` on a site that may change its dictionary. */
+const changing = <T>(asked: ContentAsked, work: (site: CommandSite) => Promise<T>): Promise<T> =>
+  asked.withSite((site) => {
+    refuseWhereLocked(site.config)
+    return work(site)
+  })
 
 /** Runs `change` on the item named, in one transaction that tells every server; a dry run writes nothing. */
 async function changeItem<T>(
@@ -121,7 +129,7 @@ export const setDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; culture: string; value: string; parent?: string; dryRun: boolean },
 ): Promise<DictionarySetDone> =>
-  asked.withSite(async ({ db, by }) => {
+  changing(asked, async ({ db, by }) => {
     const { name, dryRun } = input
     const { isoCode } = languageOf(await new LanguageRepository(db).all(), input.culture)
     const repo = new DictionaryRepository(db)
@@ -148,7 +156,7 @@ export const renameDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; to: string; dryRun: boolean },
 ): Promise<{ key: string; name: string; changed: boolean; change: string | null }> =>
-  asked.withSite(async (site) => {
+  changing(asked, async (site) => {
     const { name, to, dryRun } = input
     const same = name === to
     const { item, change } = await changeItem(
@@ -179,7 +187,7 @@ export const moveDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; parent?: string; dryRun: boolean },
 ): Promise<DictionaryMoved> =>
-  asked.withSite(async (site) => {
+  changing(asked, async (site) => {
     const { name, dryRun } = input
     const parent = input.parent
       ? await itemNamed(new DictionaryRepository(site.db), input.parent)
@@ -209,7 +217,7 @@ export const removeDictionaryItem = (
   asked: ContentAsked,
   input: { name: string; children: boolean; dryRun: boolean },
 ): Promise<{ key: string; removed: string[]; changed: boolean; change: string | null }> =>
-  asked.withSite(async (site) => {
+  changing(asked, async (site) => {
     const { name, dryRun } = input
     const {
       item,
@@ -249,7 +257,7 @@ export async function importDictionary(
 ): Promise<DictionaryImported> {
   const { file, text, dryRun } = input
   const format = dictionaryFormat(file)
-  return asked.withSite(async ({ db, config, by }) => {
+  return changing(asked, async ({ db, config, by }) => {
     const webhooks = createWebhookService({
       db,
       secretKey: config.secretKey,

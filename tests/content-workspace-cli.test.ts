@@ -21,13 +21,13 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
@@ -387,7 +387,7 @@ describe('content commands in a named workspace', () => {
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
           workspaceUntilMigration.to,
-          publicBlobsMigration.to,
+          keptPlacesMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

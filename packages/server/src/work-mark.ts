@@ -21,6 +21,9 @@ export const workMark = (): WorkMark => ({
   at: Date.now(),
 })
 
+export const isThisProcess = (mark: WorkMark): boolean =>
+  mark.host === hostname() && mark.pid === process.pid && mark.since === since
+
 const HOUR = 60 * 60_000
 
 function runs(pid: number): boolean {

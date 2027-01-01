@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { reached, type StopPoint } from '@crombolo/core'
-import { type Db, deleteKeyValue, writeKeyValue } from '@crombolo/data'
+import { assertLocksStand, type Db, deleteKeyValue, writeKeyValue } from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
 import type { WorkMark } from './work-mark.ts'
 import type { FilesTold } from './written-files.ts'
@@ -83,9 +83,13 @@ export class RevertProgress {
     return this.#progress.done.includes(step)
   }
 
-  /** Does a step not done yet, and notes it. What it does must bear being done twice. */
+  /**
+   * Does a step not done yet, and notes it. What it does must bear being done twice. It fails where
+   * the lock it is done under was lost: another server may be at it.
+   */
   async step(name: string, work: () => unknown): Promise<void> {
     if (this.has(name)) return
+    await assertLocksStand()
     await work()
     await reached(this.#point)
     this.#progress.done.push(name)

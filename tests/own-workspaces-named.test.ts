@@ -19,6 +19,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
@@ -27,7 +28,6 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
@@ -154,7 +154,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        publicBlobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     await db.q

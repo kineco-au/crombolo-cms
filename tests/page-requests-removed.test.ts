@@ -15,6 +15,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   migrate,
   NodeRepository,
@@ -23,7 +24,6 @@ import {
   pageRequestsOpen,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -164,7 +164,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        publicBlobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     return { db, requests, page, part, step }

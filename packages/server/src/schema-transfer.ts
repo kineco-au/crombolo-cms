@@ -22,6 +22,7 @@ import {
   type AnswersLost,
   ApprovalRepository,
   answersLostWords,
+  assertLocksStand,
   compareStates,
   currentSchemaState,
   type Db,
@@ -627,6 +628,7 @@ export function createSchemaTransfer(
           return { path: keyOf(path), before: textAt(path) ?? null, after }
         }),
       )
+      await assertLocksStand()
       for (const [path, text] of Object.entries(writes)) {
         const target = fileAt(path)
         before.set(path, textAt(path))
@@ -641,6 +643,7 @@ export function createSchemaTransfer(
     if (moved.length > 0) return changedHere(moved)
     const putBack = () =>
       db.locks.withLock(Locks.Schema, async () => {
+        await assertLocksStand()
         for (const [path, text] of before) {
           const target = fileAt(path)
           if (text === undefined) rmSync(target, { force: true })

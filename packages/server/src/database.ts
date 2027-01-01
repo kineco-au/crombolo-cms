@@ -5,6 +5,7 @@
  * the wizard is story 080. Both are idempotent, so restarting is safe.
  */
 
+import { existsSync } from 'node:fs'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
   blockMinimumMessage,
@@ -75,6 +76,23 @@ export class DatabaseNotReadyError extends Error {
       `This node runs as 'web' and does not migrate, but the database has ${steps.length} ` +
         'migration(s) pending. Start the `api` node first, or run `crombolo upgrade`.',
     )
+  }
+}
+
+/**
+ * Whether the site has no database yet, or one with nothing in it: no server and no command
+ * that makes one has run on it. Asking makes none.
+ */
+export async function neverStarted(
+  config: Pick<CromboloConfig, 'dialect' | 'sqliteFile'>,
+): Promise<boolean> {
+  const { dialect, sqliteFile: file } = config
+  if (dialect === 'sqlite' && (file === ':memory:' || !existsSync(file))) return true
+  const db = await connect({ dialect, file })
+  try {
+    return (await readState(db)) === INITIAL_STATE
+  } finally {
+    await db.close()
   }
 }
 

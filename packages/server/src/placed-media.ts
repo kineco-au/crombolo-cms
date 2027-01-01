@@ -2,7 +2,13 @@
  * Media files placed for a save a server stopped in, which nothing came to name (story 952). Each is
  * noted beside its upload before it is placed, and the note goes with the upload once it is saved.
  */
-import { type Db, filesNotNeeded, Locks, MediaAccessRepository } from '@crombolo/data'
+import {
+  assertLocksStand,
+  type Db,
+  filesNotNeeded,
+  Locks,
+  MediaAccessRepository,
+} from '@crombolo/data'
 import type { MediaFileStore } from './media-files.ts'
 import { stillAtWork } from './work-mark.ts'
 
@@ -26,6 +32,7 @@ export async function removeUnsavedMedia(db: Db, files: MediaFileStore): Promise
       db.transaction(async (tx) => {
         let removed = 0
         for (const { note, src } of left) {
+          await assertLocksStand()
           const [unneeded] = await filesNotNeeded(tx, [src])
           if (
             unneeded &&
