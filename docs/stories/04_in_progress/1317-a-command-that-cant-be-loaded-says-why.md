@@ -22,6 +22,14 @@ A file that parses and then fails as it runs is another case: oclif warns with t
 - The first error, with the file it is about, in place of the one from setting its name. It ends as it does now, with `exit_code` 1, and the JSON error has the same message.
 - The mend is ours, around where the commands are loaded (`packages/cli/src/load.ts`). oclif isn't patched.
 
+## Implementation
+
+- **Test first:** `tests/command-not-loaded.test.ts`, with a plugin of the command line whose command, or a file it imports, is cut short.
+- **`CommandsPlugin`** (`packages/cli/src/load.ts`) is oclif's plugin with the first such error kept as its commands are loaded. The load ends with that one, whatever oclif makes of it. oclif isn't patched, and any other error is its to tell, as before.
+- **`unloadable`** (`packages/cli/src/unloadable.ts`) makes the words: *A command can’t be loaded.*, the file with its line where the error has one, and what is wrong. An error that can't read a file names it in its own words.
+- **A file that can't be read** is in the same test as a table, since a test in the container may read any file. It was tried in a checkout: *A command can’t be loaded. EACCES reading "…/commands/types/list.ts"*.
+- **The pairs and sequences of `938`** try what is done to items, and this does nothing to one.
+
 ## Acceptance criteria
 
 - [ ] With a command's file cut short so that it can't be parsed, `crombolo` says what is wrong in it and names the file.

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { unloadable, unreadIn } from '../packages/cli/src/unloadable.ts'
 import { command } from './support/command.ts'
 
 const made: string[] = []
@@ -62,5 +63,34 @@ describe('a command that can’t be loaded', () => {
         kind: 'internal',
         message,
       })
+    })
+})
+
+describe('which error it is, and what is said of it', () => {
+  const cut = {
+    name: 'BuildMessage',
+    message: 'Unterminated string literal',
+    position: { file: '/cli/list.ts', line: 3 },
+  } as const
+  const unreadable = {
+    name: 'BuildMessage',
+    message: 'EACCES reading "/cli/list.ts"',
+    position: null,
+  } as const
+  const CASES = [
+    ['a file cut short', cut, '/cli/list.ts, line 3: Unterminated string literal'],
+    ['one that can’t be read', unreadable, 'EACCES reading "/cli/list.ts"'],
+    [
+      'the first of several',
+      new AggregateError([cut, unreadable]),
+      '/cli/list.ts, line 3: Unterminated string literal',
+    ],
+    ['an error of its own', new Error('Not here'), undefined],
+    ['nothing', undefined, undefined],
+  ] as const
+  for (const [says, error, said] of CASES)
+    test(says, () => {
+      const found = unreadIn(error)
+      expect(found && unloadable(found).message).toBe(said && `A command can’t be loaded. ${said}`)
     })
 })
