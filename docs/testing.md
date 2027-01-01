@@ -1604,6 +1604,19 @@ those files. What the site is afterwards is the work done, or not begun.
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
 night for ten minutes on each database, after the sequences.
 
+## A file store asked inside a transaction
+
+A store may take minutes, and whoever needs what the transaction holds waits with it: on SQLite everybody, and on Postgres the transaction is ended after 60
+seconds without a statement (story 1314). So a test fails where the store of files on disk is asked for anything while a transaction is open. It is told what was
+asked, where, and where the transaction began (`tests/support/store-in-transaction.ts`). A lock alone is no transaction. Servers and commands a test starts as
+processes of their own aren't watched.
+
+Ask the store before the transaction, or after the commit (`doAfter`). Where only the write itself learns what it needs, ask with `beforehand`
+(`packages/data/src/beforehand.ts`): the write is undone, the work is done with no lock held, and the write runs again from its start. It runs four times at
+most, and is then answered as busy.
+
+What does so still is in that file's `KNOWN`, by the function that asks, with the story that will mend it.
+
 ## A connection waited for
 
 On SQLite a transaction has the one connection from its beginning to its end, and what anybody else asks waits (story 1263,
@@ -1917,6 +1930,8 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/definitions-edit-whole.test.ts` | whose files can’t be kept, its rows all written, changes nothing and says why | the store refuses the files on purpose, to see nothing left of the edit |
 | `tests/restore-is-a-change.test.ts` | stopped halfway, nothing is left of it, and it can be restored after: … | the publish is stopped on purpose, to see nothing left of the change |
 | `tests/version-once-committed.test.ts` | nobody else is told of it before the commit, nor after a publish that fails | the publish is stopped on purpose, to see what the server says of its types afterwards |
+| `tests/site-staging-again.test.ts` | a server stopped as another’s file is in place leaves the new one, and staging again is whole (story 1314) | the staging is stopped on purpose, to see what it leaves |
+| `tests/type-refused-whole.test.ts` | in a store that is away saves nothing, asked with no transaction open (story 1314) | the store of definitions fails on purpose, to see nothing saved |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
 | `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |
 | `tests/users.test.ts` | invitations: without a way to send them, nobody can be invited | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |

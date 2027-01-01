@@ -45,11 +45,11 @@ for (const [where, place] of [
         const { recycleBin } = await json('upgrade', 'check')
         expect(recycleBin).toEqual({ items: 1, changed: 0, from: expect.any(String) })
         expect(await ok('upgrade', 'check')).toContain('1 item is in the recycle bin')
-        expect(await ok('upgrade', 'check')).not.toContain('changed in the recycle bin')
+        expect(await ok('upgrade', 'check')).not.toContain('changed while in the recycle bin')
         await at.inDb((db) => changedInTheBin(db, 'document', key, 'Newer'))
         expect((await json('upgrade', 'check')).recycleBin).toMatchObject({ items: 1, changed: 1 })
         expect(await ok('upgrade', 'check')).toContain(
-          '1 item was changed in the recycle bin: it is restored with the newest text',
+          '1 item was changed while in the recycle bin. If you restore it, you get the changed version.',
         )
         expect(await at.inDb(binExpiresFrom)).toBeUndefined()
       }

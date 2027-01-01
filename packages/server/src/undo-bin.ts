@@ -49,6 +49,24 @@ export async function undoneFiles(
   return [...out]
 }
 
+/**
+ * Asks the store, before the publish's transaction, for what `putBackInBin` asks of it in there:
+ * `holds` keeps each answer.
+ */
+export async function askOfBinned(
+  db: Db,
+  workspaces: ReadonlyArray<{ id: number }>,
+  principal: Principal,
+  holds: HoldsFile,
+): Promise<void> {
+  const sources = new ChangeSourceRepository(db)
+  for (const { id } of workspaces) {
+    const undoes = (await sources.binnedBy(id))?.undoes
+    const undone = undoes && (await new ChangeRepository(db).byId(undoes))
+    if (undone) await readUndo(db, undone, principal, holds)
+  }
+}
+
 /** Puts them there on the publish's transaction, as part of its change; answers what is said. */
 export async function putBackInBin(
   tx: Db,

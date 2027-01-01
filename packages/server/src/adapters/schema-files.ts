@@ -549,6 +549,11 @@ export async function savedWhole<T extends { ok: true }>(
       const { dirs, changed, overtaken } = copy
       await reached('definitions:copied')
       let sends = false
+      // Asked before the transaction, which nothing may wait in (story 1314).
+      const away = await keepingFiles(() => files.store?.list()).then(
+        () => undefined,
+        (error: unknown) => error,
+      )
       const on: SchemaFiles = {
         ...files,
         ...dirs,
@@ -577,7 +582,7 @@ export async function savedWhole<T extends { ok: true }>(
         mayWrite(site, changes)
         // In this order: a change writes its files, and only then forgets that they waited.
         if ((await filesWaiting(tx)) || overtaken()) throw new FilesChanging()
-        if (sends) await keepingFiles(() => files.store?.list())
+        if (sends && away) throw away
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
         return done

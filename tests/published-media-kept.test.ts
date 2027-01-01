@@ -212,17 +212,21 @@ describe(`a published change's media files (${dialectUnderTest}, story 960)`, ()
         : { dialect: 'sqlite', file: all.file, lockTimeoutMs: 300 },
     )
     try {
-      const opened = await s.db.locks.withLock(Locks.MediaTree, () =>
-        s.db.transaction(async (tx) => {
+      const ownerKey = await s.keyOf(s.people.editor)
+      const opened = await s.db.locks.withLock(Locks.MediaTree, async () => {
+        // As a staging does: its files are held before its transaction (story 1314).
+        const key = crypto.randomUUID()
+        await holdStaged(store, key, 'bb000001/new.png', new TextEncoder().encode('new'))
+        return s.db.transaction(async (tx) => {
           const made = await new WorkspaceRepository(tx).open({
             name: 'Staged again',
-            ownerKey: await s.keyOf(s.people.editor),
+            ownerKey,
+            key,
           })
-          await holdStaged(store, made.key, 'bb000001/new.png', new TextEncoder().encode('new'))
           await outside(() => sweepStaged(beside, store))
           return made
-        }),
-      )
+        })
+      })
       expect(await stagedKeys(store, opened.key)).toEqual(['bb000001/new.png'])
     } finally {
       await beside.close()

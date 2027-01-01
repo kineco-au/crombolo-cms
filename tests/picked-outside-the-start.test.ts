@@ -10,9 +10,9 @@ setDefaultTimeout(120_000)
 closeSites()
 
 const PICKED = [
-  ['document', 'A page you may not open', 'documentType'],
-  ['media', 'An item you may not open', 'mediaType'],
-  ['element', 'An item you may not open', 'documentType'],
+  ['document', 'A page you can’t open', 'documentType'],
+  ['media', 'An item you can’t open', 'mediaType'],
+  ['element', 'An item you can’t open', 'documentType'],
 ] as const
 /** What tells of an item beside its name: where it is, and what it is under. */
 const BESIDE: Record<string, readonly string[]> = {
@@ -140,7 +140,7 @@ test(`a Library folder outside them isn’t named either (${dialectUnderTest}, s
   expect(new Map(folders.map(({ id, name }) => [id, name]))).toEqual(
     new Map([
       [s.home, 'Home'],
-      [s.away, 'An item you may not open'],
+      [s.away, 'An item you can’t open'],
     ]),
   )
 })
@@ -157,7 +157,7 @@ test(`a page inside them with Read refused is named, as its tree names it (${dia
       },
     ],
   })
-  expect(await s.names(closed, [s.mine, s.theirs])).toEqual(['Mine', 'A page you may not open'])
+  expect(await s.names(closed, [s.mine, s.theirs])).toEqual(['Mine', 'A page you can’t open'])
 })
 
 describe('the kinds a picker names whatever the start folders', () => {

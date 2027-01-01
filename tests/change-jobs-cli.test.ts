@@ -210,7 +210,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     }
     const ran = await s.run('workspace', 'publish', 'Spring', '--yes', ...json)
     expect(ran.code, ran.err).toBe(0)
-    expect(ran.err).toContain('The connection was lost. Asking the site how it went…')
+    expect(ran.err).toContain('The connection was lost. Trying to reconnect…')
     expect(begun).toBe(2)
     expect(looks).toBeGreaterThan(2)
     expect(JSON.parse(ran.out)).toMatchObject({
@@ -228,7 +228,7 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     const ran = await s.run('workspace', 'publish', 'Spring', '--yes', '--timeout', '1')
     expect(ran.code).toBe(ERROR_KINDS.timeout.exitCode)
     const id = /crombolo jobs show ([0-9a-f]{8}) --profile prod/.exec(ran.err)?.[1] as string
-    expect(ran.err).toContain('It is still going on at prod › production (main).')
+    expect(ran.err).toContain('Still running on prod › production (main).')
     const running = await s.ok('jobs', 'show', id, ...json)
     expect(JSON.parse(running.out)).toMatchObject({ name: 'changes.publish', state: 'running' })
     while (JSON.parse((await s.ok('jobs', 'show', id, ...json)).out).state === 'running')

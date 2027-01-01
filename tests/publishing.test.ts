@@ -791,7 +791,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
   }, 120_000)
 })
 
-const CLOSED = 'A page you may not open'
+const CLOSED = 'A page you can’t open'
 
 /** Team with Secret below it, and somebody who has all but *Read* at Secret. */
 async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
@@ -913,7 +913,7 @@ describe('with the pages below, one of them closed to the person (story 1272)', 
       values: s.values('', 'Secret'),
     })
     await s.joins(workspace.key)
-    const untold = '“Secret” isn’t ready to be published. Someone who may open it can see why.'
+    const untold = '“Secret” isn’t ready to be published. Ask someone who can open it to see why.'
     const whole = `"Secret": Required: 'Body' must have a value before publishing.`
     const publishAt = new Date(Date.now() + 3_600_000).toISOString()
     for (const [who, says] of [
@@ -958,7 +958,7 @@ describe('with the pages below, one of them closed to the person (story 1272)', 
     await s.gone(login)
     await s.joins(work.key)
     const says = {
-      narrow: '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+      narrow: '“Secret” isn’t ready to be published. Ask someone who can open it to see why.',
       admin: '"Secret": who may see it names its error page, which is in the recycle bin in Main.',
     }
     for (const who of ['narrow', 'admin'] as const) {
@@ -1017,7 +1017,7 @@ describe('with the pages below, one of them closed to the person (story 1272)', 
     expect(blockers).toHaveLength(1)
     expect(blockers[0]).toStartWith('In "Then": ')
     expect(blockers[0]).toEndWith(
-      '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+      '“Secret” isn’t ready to be published. Ask someone who can open it to see why.',
     )
     expect(blockers[0]).not.toContain('Body')
   }, 60_000)

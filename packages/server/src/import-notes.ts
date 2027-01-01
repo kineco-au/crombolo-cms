@@ -1,0 +1,58 @@
+/**
+ * What the database remembers of an import beside its run: that it isn't whole, that it was cleared,
+ * and that it was undone before it was whole. docs/content-transfer.md, "Cut short".
+ */
+import { type Db, writeKeyValue } from '@crombolo/data'
+import type { NotedImport } from './import-overtaken.ts'
+
+export const NOTE = 'Crombolo.ImportToFinish:'
+export const CLEARED = 'Crombolo.ImportCleared:'
+/** An import undone before all of its files were in: undoing that doesn't bring them (story 1322). */
+export const LEFT_OUT = 'Crombolo.ImportLeftOut:'
+
+export interface ImportToFinish extends NotedImport {
+  /** Its folder's name until the run's own takes its place. */
+  dir: string
+  /** Cleared as it was undone, not by a later import. */
+  undone?: true
+}
+
+/** Notes it in the transaction of its content, as later than each noted already. */
+export async function noteImport(tx: Db, noted: Omit<ImportToFinish, 'at'>): Promise<void> {
+  const last = Date.parse((await importsToFinish(tx)).at(-1)?.at ?? '') || 0
+  const at = new Date(Math.max(Date.now(), last + 1)).toISOString()
+  await writeKeyValue(tx, NOTE + noted.run, JSON.stringify({ ...noted, at }))
+}
+
+/** The imports whose files, code or site data are not all in place yet, oldest first. */
+export const importsToFinish = (db: Db): Promise<ImportToFinish[]> => notesUnder(db, NOTE)
+
+export async function notesUnder(db: Db, prefix: string): Promise<ImportToFinish[]> {
+  const rows = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', 'like', `${prefix}%`)
+    .execute()
+  return rows
+    .map(({ value }) => JSON.parse(String(value)) as ImportToFinish)
+    .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+export const notedFor = async (db: Db, run: string) =>
+  (await importsToFinish(db)).find((one) => one.run === run)
+
+export const isToFinish = async (db: Db, run: string): Promise<boolean> =>
+  (await notedFor(db, run)) !== undefined
+
+export const importNeverWhole = (run: string): string =>
+  `Not all files of the import ${run} went in before it was reverted. Import the package again to put them in.`
+
+/** What to say as an import is brought back by undoing its undo, where not all of it was in. */
+export async function neverWhole(db: Db, run: string): Promise<string | undefined> {
+  const row = await db.q
+    .selectFrom('key_value')
+    .select('key')
+    .where('key', '=', LEFT_OUT + run)
+    .executeTakeFirst()
+  return row ? importNeverWhole(run) : undefined
+}
