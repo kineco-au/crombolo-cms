@@ -1490,7 +1490,11 @@ One seed in four of the sequences below publishes each of its workspaces as such
 **Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
 One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
 
-**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, but for what an open workspace has edited (story `1329`), nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+
+**An undo that waits** (story `1119`). An undo in Main is two operations: asking for it, which leaves Main as it is, and publishing the change that makes. A step `undo` does both, one after the other, and holds Main to what it was in between.
+`tests/operation-undo.test.ts` does every operation between the two, and has two undos wait at once. One seed in three of the sequences below leaves its first undo to be published one or two steps later (`leavesUndoIn`, `withUndoLeft`,
+`tests/support/operation-undo.ts`), as the steps `Main: ask to undo step 2` and `Main: publish the undo of step 2`.
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
@@ -1523,6 +1527,7 @@ FOUND seed 604, 3 of 5 steps:
   - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
   conflict answered at a publish that was then refused isn't expected again while Main has what was chosen over (`1248`).
+- **A move into the page it is already in** is no move, in Main as in a workspace (story `627`): the item keeps its place in the order.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
@@ -1537,6 +1542,16 @@ FOUND seed 604, 3 of 5 steps:
     seed may do other steps, where an operation was added. A stop depends on the machine too, so run it a few times.
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
+
+## The recycle bin's contract
+
+`tests/bin-contract.test.ts` (story `1155`) makes each request of the recycle bin that 0.117.1's back office and command line make, for pages, media,
+Library items and Library folders, and holds that what 0.117.1 answered is answered still: the status, and each field with the same kind of value. A new
+field is no fault, nor is what a restore answers now where it answered nothing. It holds the webhooks raised, the capabilities, the commands with their flags and output, and the rights in the same way.
+
+`tests/fixtures/bin-contract.json` was written by that release, not by hand: the test was copied into a checkout of `v0.117.1` and run with
+`CROMBOLO_RECORD_BIN_CONTRACT=1`. It is not written again from a newer release. `tests/bin-after-upgrade.test.ts` has what 0.117 could leave in the bin and
+nothing can since.
 
 ## A server stopped at a point
 
@@ -1557,13 +1572,22 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/server-stopped-halfway.test.ts` does it to a page's publish and move, a workspace's publish and its undo, an upload, media deleted, each background job on
   media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
-- `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
-  And to a publish's files, its undo's and a release's (story 1098). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
+- `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, and what follows a publish.
+  And to a publish's files, its undo's and a release's (story 1098), and to a publish of a type's search fields (story 1119). The journal itself, with its cases, is `tests/journal.test.ts`, and the files under other names `tests/prepared-files.test.ts`.
 - `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
 - `tests/commands-partly-restored.test.ts` (story 1230) kills a restore at each step, and holds that no command but the five that help reads or changes the site: every row and file is compared.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
+
+- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
+  to a publish, an undo and a staging that are waited for as jobs (story 1257).
+- A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
+  "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
+  gives its site a `sqliteFile`, as `change-jobs-look` does.
+
+**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
+(`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
 
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
 those files. What the site is afterwards is the work done, or not begun.
@@ -1572,6 +1596,23 @@ those files. What the site is afterwards is the work done, or not begun.
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
 night for ten minutes on each database, after the sequences.
+
+## A connection waited for
+
+On SQLite a transaction has the one connection from its beginning to its end, and what anybody else asks waits (story 1263,
+`docs/architecture.md`, "One queue for SQLite"). Work that a transaction waits for, and that isn't of its own chain, then waits for the transaction: neither
+goes on. In a test this fails within two seconds of the transaction's last statement, and the test is told of three places: where what waited was
+asked, where the transaction began, and where it last ran a statement (`tests/support/stalled-waits.ts`).
+
+It is one of these:
+
+- **a test that holds a transaction open and awaits a request from outside it,** with `meanwhile` at a point inside a transaction. Nobody else can be
+  answered there on SQLite. Start the request and don't await it, do the write in the transaction's own chain, or ask it on Postgres alone;
+- **code that begins work in a transaction on another chain,** from a timer, an event or a promise made before it, and awaits it there. Hand it the
+  transaction, or run it after the commit (`doAfter`);
+- **a transaction that waits for something slow,** such as another service. Ask that before it begins.
+
+`CROMBOLO_TEST_LONG_SECONDS=60 bun run docker:test tests/beside-a-long-transaction.test.ts` holds a transaction for as long as a real one takes.
 
 ## When a test may read source
 
@@ -1715,8 +1756,8 @@ is a change like any other, so a test that counts changes, versions, audit entri
 the count after it, or leaves out those named "Set up".
 
 **A site left by an earlier release,** with what Main no longer holds, is made with
-`leftByAnEarlierRelease`. At most three files may use it, and it goes when upgrades from before
-0.118.0 are no longer supported.
+`leftByAnEarlierRelease` or `asAnEarlierRelease`. `tests/main-writes.test.ts` lists the files that use them, each with why.
+They go when upgrades from before 0.118.0 are no longer supported.
 
 ### Tests that write to Main
 
@@ -1866,6 +1907,7 @@ harness's own calls, which is held to server errors but not to refusals.
 | --- | --- | --- |
 | `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
 | `tests/restore-is-a-change.test.ts` | stopped halfway, nothing is left of it, and it can be restored after: … | the publish is stopped on purpose, to see nothing left of the change |
+| `tests/version-once-committed.test.ts` | nobody else is told of it before the commit, nor after a publish that fails | the publish is stopped on purpose, to see what the server says of its types afterwards |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
 | `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |
 | `tests/users.test.ts` | invitations: without a way to send them, nobody can be invited | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |
@@ -1943,6 +1985,8 @@ files, where the database plays no part.
 | `tests/back-office-nodes.test.ts` | a node that crashed, and is still listed until it ages out, is not live | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/back-office-nodes.test.ts` | crombolo status names them, and /health stays 200 | postgres | roles split across processes sharing one database, which the suite's in-memory SQLite, one per process, cannot be; the words and the counting are proven on both, without a database |
 | `tests/site-replace.test.ts` | goes through though a type is saved while it does, which waits for it (story 1069) | postgres | a replace has a connection of its own, and SQLite takes one write at a time: the save would keep the one process both run in from going on |
+| `tests/postgres-in-config-cli.test.ts` | the dialect said in the config alone | postgres | a site on SQLite says nothing in its config: that is the default (story 1289) |
+| `tests/workspace-while-published.test.ts` | two people write to one workspace side by side, and a publish waits for both | postgres | one transaction is held open beside another’s, which SQLite’s one queue never allows: there each waits for the one before it (story 1330) |
 | `tests/cache-notify.test.ts` | SQLite (sqlite) | sqlite | SQLite has nothing to listen on: this proves appending notifies nobody, where Postgres's twin below proves it notifies |
 | `tests/cache-notify.test.ts` | two nodes over one database (postgres) | postgres | LISTEN/NOTIFY between two nodes is Postgres's; SQLite's nodes poll, which the row above covers |
 | `tests/concurrency.test.ts` | another node holding the lock times the wait out through Postgres itself | postgres | the wait is Postgres's `lock_timeout` on an advisory lock; SQLite's locks are in-process, proven by the rest of the file on both |
@@ -1951,6 +1995,16 @@ files, where the database plays no part.
 | `tests/concurrency.test.ts` | a read-only connection still reads in a transaction | sqlite | a read-only SQLite handle cannot take the write lock, so its transactions begin deferred; Postgres's read-only connections are proven by the held-locks tests |
 | `tests/content-checkpoint.test.ts` | it never waits for a writer, and never sees what a writer has not committed | sqlite | the reader is a SQLite snapshot of the file under WAL; Postgres's reads are MVCC, with nothing to wait for |
 | `tests/content-export-moved.test.ts` | says what it took away and what it left, in words and in -o json | sqlite | the command opens the site's own SQLite file. What it says is the same on both, and what goes and stays is tried on both |
+| `tests/locks-lost.test.ts` | work longer than the database waits for a silent one keeps its lock | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | lost before the commit, nothing is written, and it is said and logged | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | a server that stood still for longer than the database waits writes nothing | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | found lost while the work goes on, it begins nothing more | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost.test.ts` | lost after the commit, what was written stands and is answered as done | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an import whose content is in takes the lock again, puts them in and is done | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an import that can’t have it again puts none, says its content is in, and keeps all a finish needs | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | an undo of an import puts none back, says its content is, and is finished later | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | a published media file isn’t put over what another server put there | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
+| `tests/locks-lost-files.test.ts` | the first loses its lock: it is refused, and the second is published | postgres | a lock is a transaction of its own, which can be lost under its work, only on Postgres; SQLite's locks are in-process |
 | `tests/held-locks.test.ts` | with the pool exhausted, a statement answers busy in bounded time and runs once one is free | postgres | only Postgres has a connection pool to exhaust; SQLite's one connection is the in-process queue the rest of the file proves on both |
 | `tests/held-locks.test.ts` | with the pool exhausted, the token route answers busy, and answers again once it is free | postgres | the same pool, through the server |
 | `tests/held-locks.test.ts` | a merge holds two connections, not one for each lock it takes | postgres | it counts Postgres's pooled connections; SQLite has one |

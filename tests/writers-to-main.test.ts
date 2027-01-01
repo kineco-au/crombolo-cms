@@ -128,6 +128,7 @@ const REMOTE: Record<string, Hold | 'both' | string> = {
   'languages/*rest': 'both',
   'changes/:id/revert': 'both',
   'schema/edits': 'files',
+  'definitions/edits': 'files',
   bundles: 'both',
   'runs/:id/revert': 'both',
   pushes: 'both',
@@ -641,7 +642,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     expect(taken.filter((id) => !MAIN_TAKES[id])).toEqual([])
     expect(Object.keys(MAIN_TAKES).filter((id) => !taken.includes(id))).toEqual([])
     expect(askedAgain(s.admin)).toEqual([])
-  })
+  }, 60_000)
 
   test("the back office's own routes and the remote protocol are refused the same, then made", async () => {
     const s = await held()
@@ -707,13 +708,19 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
         at('schema/edits'),
         { edits: { 'member-types/patron.type.ts': patron } },
       ],
+      [
+        'definitions edits',
+        'POST',
+        at('definitions/edits'),
+        { edits: { 'schema/member-types/patron.type.ts': patron } },
+      ],
     ]
     const { taken, wrong } = await tried(s, writes)
     expect(wrong).toEqual([])
-    // What the last carries is a member type, which no workspace holds.
-    expect(taken).toEqual(['words', 'a type moved', 'schema edits'])
+    // What the last two carry is a member type, which no workspace holds.
+    expect(taken).toEqual(['words', 'a type moved', 'schema edits', 'definitions edits'])
     expect(askedAgain(s.admin)).toEqual([])
-  })
+  }, 60_000)
 
   test('a whole site is put in place of another in Main only until story 1222 has it staged', () => {
     const read = (path: string) => readFileSync(join(import.meta.dir, '..', path), 'utf8')

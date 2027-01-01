@@ -56,8 +56,8 @@ export default class WorkflowsStageAdd extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsStageAdd)
-    refuseWorkflowChange(flags)
-    const found = await findWorkflow(args.workflow)
+    await refuseWorkflowChange(flags)
+    const found = await findWorkflow(args.workflow, flags)
     const result = addStage(found.workflow, {
       alias: args.stage,
       name: flags.name,

@@ -23,7 +23,7 @@ From `1222`: no push, pull, replace or deploy brings them and no change holds th
 - **At once,** for an administrator, in the audit log, with `--dry-run`.
 - **Older remotes:** capabilities `workflow-edits` and `member-type-edits`, and a sentence for a site without one.
 - **`types purge`** stays where the site runs.
-- **A site where `schemaWritable` is false,** which is what production is without a schema store unless set, refuses, as today. Such a site can be set only by its own code, as `crombolo site deploy` stops bringing these. The words today are "This site's schema changes only with a deploy", which would no longer be true. For the maintainer to approve: "This site takes its workflows and member types from its own code. Change them there and release it."
+- **A site where `schemaWritable` is false,** which is what production is without a schema store unless set, refuses, as today. Such a site can be set only by its own code, as `crombolo site deploy` stops bringing these. The words today are "This site's schema changes only with a deploy", which would no longer be true. It says, in the maintainer's words (2027-01-01): "Workflows can't be changed here, as this site's code sets them. Change them in components/workflows/ then restart the server." Member types say the same of `schema/member-types/`.
 
 ### For people who host Crombolo
 
@@ -62,16 +62,26 @@ What they asked for, 2026-12-31:
 
 **The pairs of `938`:** a member type and a workflow aren't among the kinds tried there. Proposed: a workflow set while a request waits, and a member type's field removed while a member is saved, each as a race of its own.
 
+## As built
+
+- **What members lose** is counted in the sync's own transaction (`packages/data/src/repositories/member-answers.ts`), a composition's fields under each type that has them. `answersAccepted` refuses the sync where more goes; a deployment doesn't pass it and is asked nothing. Members can't be saved meanwhile.
+- **One edit for all three who make it** (`edit` in `packages/server/src/schema-transfer.ts`): whoever changes the schema, an administrator, and the host. What each may hold and whether it goes ahead are `editProblem` and `editDecided`, tried in `tests/definition-edit-decisions.test.ts`.
+- **Workflow files older than Settings** are brought level first (`1228`), so an edit never puts an older workflow back.
+- **`--profile`** lays the site's definitions out in a temporary folder and makes the change there as in a site's own (`packages/cli/src/support/definitions-there.ts`). Only `schema/…` and `components/…` files are taken from the site. Only the flag names the site: `CROMBOLO_PROFILE` doesn't move these commands, as a change made in a folder would then go to a live site.
+- **The host's calls** (`packages/server/src/host-definitions.ts`) run under a node name of their own, so no server passes over what they tell the others.
+- **No command for the host's calls:** they are the functions of a process, and `types`, `workflows` and `languages` are the commands of the same operations.
+- **A branch** that a workflow covers is named by its page's id with `--profile`.
+
 ## Acceptance criteria
 
-- [ ] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
-- [ ] Removing a field says the type, the field and how many members have filled it in; more by then is refused, and nothing is written.
-- [ ] Two servers, one with files of its own: both take each change with no restart, and that one starts again in production.
-- [ ] The host's function sets and removes member types by name with `runtimeInstalls` off and content locked, before a replace and after, whole or nothing. It is in the audit log as the host's. A workflow's file is refused by name.
-- [ ] Called from a process beside a running server, on SQLite and on Postgres: that server shows the new field, and no longer a removed one, within 5 seconds (`1066`) and with no restart.
-- [ ] `check` names the type, the field, its type and how many members have an answer. The call made later takes what was shown, and is refused where more would go.
-- [ ] A call that only adds needs neither `check` nor `accept`.
-- [ ] Tried on a site whose version of the definitions was lowered by a replace (`1261`): a required field set there is required.
-- [ ] Refused for anyone but an administrator. Each is in the audit log. A dry run changes nothing.
-- [ ] An older remote, and a site where `schemaWritable` is false, are each said in words that are true.
-- [ ] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/api.md` and the release notes say it.
+- [x] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
+- [x] Removing a field says the type, the field and how many members have filled it in; more by then is refused, and nothing is written.
+- [x] Two servers, one with files of its own: both take each change with no restart, and that one starts again in production.
+- [x] The host's function sets and removes member types by name with `runtimeInstalls` off and content locked, before a replace and after, whole or nothing. It is in the audit log as the host's. A workflow's file is refused by name.
+- [x] Called from a process beside a running server, on SQLite and on Postgres: that server shows the new field, and no longer a removed one, within 5 seconds (`1066`) and with no restart.
+- [x] `check` names the type, the field, its type and how many members have an answer. The call made later takes what was shown, and is refused where more would go.
+- [x] A call that only adds needs neither `check` nor `accept`.
+- [x] Tried on a site whose version of the definitions was lowered by a replace (`1261`): a required field set there is required.
+- [x] Refused for anyone but an administrator. Each is in the audit log. A dry run changes nothing.
+- [x] An older remote, and a site where `schemaWritable` is false, are each said in words that are true.
+- [x] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/api.md` and the release notes say it.

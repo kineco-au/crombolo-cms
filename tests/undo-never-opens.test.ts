@@ -10,6 +10,7 @@ import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombol
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { undo as undoing } from './support/undone.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -17,32 +18,24 @@ setDefaultTimeout(60_000)
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const MEDIA_ACCESS = `${BACKOFFICE}/crombolo/api/media-access`
-const WHERE = ['in Main', 'in a workspace'] as const
-type Where = (typeof WHERE)[number]
 
 let s: OperationsSite
 
 const lastChange = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-const asked = (where: Where) => (where === 'in Main' ? {} : { inWorkspace: true })
-const preview = (id: string, where: Where = 'in Main') =>
-  s.read<{ says: string[]; left: string[] }>(
-    `${CHANGES}/${id}/revert${where === 'in Main' ? '' : '?inWorkspace=true'}`,
-  )
-async function undo(id: string, where: Where = 'in Main') {
-  const done = (await (await s.ok('POST', `${CHANGES}/${id}/revert`, asked(where))).json()) as {
-    undoWorkspace?: { key: string }
-    left: string[]
-  }
-  if (done.undoWorkspace) await s.publishing(done.undoWorkspace.key)
+const preview = (id: string) =>
+  s.read<{ says: string[]; left: string[] }>(`${CHANGES}/${id}/revert`)
+async function undo(id: string) {
+  const done = await undoing(s.h, id)
+  await s.publishing(done.change?.key as string)
   return done
 }
 /** Refused in the same words before and when asked, with nothing changed. */
-async function refusedUndo(id: string, where: Where, says: string) {
+async function refusedUndo(id: string, says: string) {
   const before = await s.standing()
-  const answer = await s.send('POST', `${CHANGES}/${id}/revert`, asked(where))
+  const answer = await s.send('POST', `${CHANGES}/${id}/revert`, {})
   expect([answer.status, await answer.json()]).toMatchObject([409, { message: says }])
-  expect((await preview(id, where)).says).toEqual([says])
+  expect((await preview(id)).says).toEqual([says])
   expect(await s.standing()).toEqual(before)
   expect(await s.read(`${CHANGES}/${id}`)).toMatchObject({ status: 'applied' })
 }
@@ -108,132 +101,132 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
   })
   afterAll(() => s.close())
 
-  for (const where of WHERE) {
-    test(`its sign-in and no-access pages are both gone: refused until they are back, ${where}`, async () => {
-      const top = await closed()
-      const now = s.fresh('Public')
-      const change = await published(async (here) => {
-        await open(top.key, here)
-        await s.change('document', top.key, now, here)
+  test(`its sign-in and no-access pages are both gone: refused until they are back`, async () => {
+    const top = await closed()
+    const now = s.fresh('Public')
+    const change = await published(async (here) => {
+      await open(top.key, here)
+      await s.change('document', top.key, now, here)
+    })
+    const pages = await deleted(top.login.key, top.denied.key)
+    await refusedUndo(change, gone(now))
+    await refusedRun(change, gone(now))
+    await undo(pages)
+    await undo(change)
+    expect(await served(top.key)).toBe(top.name)
+    expect(await groupsOver(top.key)).toEqual([top.group])
+  })
+
+  test(`only the rule was changed, and both its pages are gone: refused too`, async () => {
+    const top = await closed()
+    const change = await published((here) => open(top.key, here))
+    await deleted(top.login.key, top.denied.key)
+    await refusedUndo(change, gone(top.name))
+  })
+
+  test(`the same publish deleted the sign-in page: the rule is back with it`, async () => {
+    const top = await closed()
+    const change = await published(async (here) => {
+      await open(top.key, here)
+      await s.change('document', top.key, s.fresh('Public'), here)
+      for (const { key } of [top.login, top.denied])
+        await s.ok('DELETE', `/document/${key}`, undefined, here)
+    })
+    await undo(change)
+    expect(await served(top.key)).toBe(top.name)
+    expect(await groupsOver(top.key)).toEqual([top.group])
+  })
+
+  test(`the rule on a page above was taken off since: refused until it is back`, async () => {
+    const top = await closed()
+    const below = await page('Below', top.key)
+    const now = s.fresh('Public')
+    const change = await published((here) => s.change('document', below.key, now, here))
+    const rules = await published((here) => open(top.key, here))
+    await refusedUndo(change, opened(now, top.name))
+    await refusedRun(change, opened(now, top.name))
+    await undo(rules)
+    await undo(change)
+    expect(await served(below.key)).toBe(below.name)
+    expect(await groupsOver(below.key)).toEqual([top.group])
+  })
+
+  test(`a page above was moved out from under the rule since: refused`, async () => {
+    const top = await closed()
+    const mid = await page('Mid', top.key)
+    const below = await page('Below', mid.key)
+    const now = s.fresh('Public')
+    const change = await published((here) => s.change('document', below.key, now, here))
+    await s.ok('PUT', `/document/${mid.key}/move`, { target: null })
+    await refusedUndo(
+      change,
+      `"${now}" would be open to more people than it was, as it is no longer below "${top.name}". Put it back there first.`,
+    )
+  })
+
+  test(`a page taken down, and the rule above it taken off since: refused`, async () => {
+    const top = await closed()
+    const below = await page('Below', top.key)
+    await s.ok('PUT', `/document/${below.key}/unpublish`, { cultures: null })
+    const change = await lastChange()
+    await open(top.key)
+    await refusedUndo(change, opened(below.name, top.name))
+  })
+
+  test(`a file’s folder lost its rule since: the file before isn’t shown again`, async () => {
+    const some = await group()
+    const folderName = s.fresh('Folder')
+    const folder = await s.make('media', folderName)
+    const [picture, other] = [
+      await pictureOf(s, 'untouched', ''),
+      await pictureOf(s, 'untouched', ''),
+    ]
+    await s.ok('PUT', `/media/${picture.key}/move`, { target: { id: folder } })
+    const guard = (groups: string[] | null) =>
+      s.ok('PUT', `${MEDIA_ACCESS}/${folder}`, {
+        rule: groups && {
+          publicRead: false,
+          groups: groups.map((name) => ({ name, read: true, write: false })),
+          newRead: null,
+          newWrite: null,
+        },
       })
-      const pages = await deleted(top.login.key, top.denied.key)
-      await refusedUndo(change, where, gone(now))
-      await refusedRun(change, gone(now))
-      await undo(pages)
-      await undo(change, where)
-      expect(await served(top.key)).toBe(top.name)
-      expect(await groupsOver(top.key)).toEqual([top.group])
+    await guard([some])
+    const change = await published(async (here) => {
+      const { values } = await s.read<{ values: unknown[] }>(`/media/${other.key}`)
+      const now = await s.read(`/media/${picture.key}`, here)
+      await s.ok('PUT', `/media/${picture.key}`, { ...now, values }, here)
     })
+    await guard(null)
+    const { variants } = await s.read<{ variants: Array<{ name: string }> }>(
+      `/media/${picture.key}`,
+    )
+    await refusedUndo(change, opened(variants[0]?.name as string, folderName))
+    expect(await mayRead(picture.src)).toBe(false)
+    await guard([some])
+    await undo(change)
+    expect(await mayRead(picture.src)).toBe(false)
+  })
 
-    test(`only the rule was changed, and both its pages are gone: refused too, ${where}`, async () => {
-      const top = await closed()
-      const change = await published((here) => open(top.key, here))
-      await deleted(top.login.key, top.denied.key)
-      await refusedUndo(change, where, gone(top.name))
+  test(`a rule changed since by the site’s own code is left, and said`, async () => {
+    const top = await closed()
+    const change = await published((here) => open(top.key, here))
+    const [other, access] = [await group(), new PublicAccessRepository(s.db)]
+    await access.save({
+      nodeKey: top.key,
+      loginNodeKey: top.login.key,
+      errorNodeKey: top.denied.key,
+      memberGroupNames: [other],
+      memberUserNames: [],
     })
-
-    test(`the same publish deleted the sign-in page: the rule is back with it, ${where}`, async () => {
-      const top = await closed()
-      const change = await published(async (here) => {
-        await open(top.key, here)
-        await s.change('document', top.key, s.fresh('Public'), here)
-        for (const { key } of [top.login, top.denied])
-          await s.ok('DELETE', `/document/${key}`, undefined, here)
-      })
-      await undo(change, where)
-      expect(await served(top.key)).toBe(top.name)
-      expect(await groupsOver(top.key)).toEqual([top.group])
-    })
-
-    test(`the rule on a page above was taken off since: refused until it is back, ${where}`, async () => {
-      const top = await closed()
-      const below = await page('Below', top.key)
-      const now = s.fresh('Public')
-      const change = await published((here) => s.change('document', below.key, now, here))
-      const rules = await published((here) => open(top.key, here))
-      await refusedUndo(change, where, opened(now, top.name))
-      await refusedRun(change, opened(now, top.name))
-      await undo(rules)
-      await undo(change, where)
-      expect(await served(below.key)).toBe(below.name)
-      expect(await groupsOver(below.key)).toEqual([top.group])
-    })
-
-    test(`a page above was moved out from under the rule since: refused, ${where}`, async () => {
-      const top = await closed()
-      const mid = await page('Mid', top.key)
-      const below = await page('Below', mid.key)
-      const now = s.fresh('Public')
-      const change = await published((here) => s.change('document', below.key, now, here))
-      await s.ok('PUT', `/document/${mid.key}/move`, { target: null })
-      await refusedUndo(
-        change,
-        where,
-        `"${now}" would be open to more people than it was, as it is no longer below "${top.name}". Put it back there first.`,
-      )
-    })
-
-    test(`a page taken down, and the rule above it taken off since: refused, ${where}`, async () => {
-      const top = await closed()
-      const below = await page('Below', top.key)
-      await s.ok('PUT', `/document/${below.key}/unpublish`, { cultures: null })
-      const change = await lastChange()
-      await open(top.key)
-      await refusedUndo(change, where, opened(below.name, top.name))
-    })
-
-    test(`a file’s folder lost its rule since: the file before isn’t shown again, ${where}`, async () => {
-      const some = await group()
-      const folderName = s.fresh('Folder')
-      const folder = await s.make('media', folderName)
-      const [picture, other] = [
-        await pictureOf(s, 'untouched', ''),
-        await pictureOf(s, 'untouched', ''),
-      ]
-      await s.ok('PUT', `/media/${picture.key}/move`, { target: { id: folder } })
-      const guard = (groups: string[] | null) =>
-        s.ok('PUT', `${MEDIA_ACCESS}/${folder}`, {
-          rule: groups && {
-            publicRead: false,
-            groups: groups.map((name) => ({ name, read: true, write: false })),
-            newRead: null,
-            newWrite: null,
-          },
-        })
-      await guard([some])
-      const change = await published(async (here) => {
-        const { values } = await s.read<{ values: unknown[] }>(`/media/${other.key}`)
-        const now = await s.read(`/media/${picture.key}`, here)
-        await s.ok('PUT', `/media/${picture.key}`, { ...now, values }, here)
-      })
-      await guard(null)
-      const { variants } = await s.read<{ variants: Array<{ name: string }> }>(
-        `/media/${picture.key}`,
-      )
-      await refusedUndo(change, where, opened(variants[0]?.name as string, folderName))
-      expect(await mayRead(picture.src)).toBe(false)
-      await guard([some])
-      await undo(change, where)
-      expect(await mayRead(picture.src)).toBe(false)
-    })
-
-    test(`a rule changed since by the site’s own code is left, and said, ${where}`, async () => {
-      const top = await closed()
-      const change = await published((here) => open(top.key, here))
-      const [other, access] = [await group(), new PublicAccessRepository(s.db)]
-      await access.save({
-        nodeKey: top.key,
-        loginNodeKey: top.login.key,
-        errorNodeKey: top.denied.key,
-        memberGroupNames: [other],
-        memberUserNames: [],
-      })
-      const says = `Left as it is, as it has been changed since: who may see "${top.name}".`
-      expect((await preview(change, where)).left).toEqual([says])
-      expect((await undo(change, where)).left).toEqual([says])
-      expect(await groupsOver(top.key)).toEqual([other])
-    })
-  }
+    const says = `Left as it is, as it has been changed since: who may see "${top.name}".`
+    expect((await preview(change)).left).toEqual([says])
+    // Nothing else is in it, so there is no change to publish.
+    const alone = await s.send('POST', `${CHANGES}/${change}/revert`, {})
+    expect(alone.status).toBe(409)
+    expect(await alone.text()).toContain('left to undo')
+    expect(await groupsOver(top.key)).toEqual([other])
+  })
 
   test('a draft goes back beneath no rule as before, as nobody is shown it', async () => {
     aboutMain('1123')

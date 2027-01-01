@@ -21,7 +21,7 @@ import {
 } from '@crombolo/server'
 import { CliError, ERROR_KINDS, type ErrorKind } from './errors.ts'
 import { RemoteError, TimedOut } from './remote/client.ts'
-import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './support/accept.ts'
+import { LOCKED_CODE, SCHEDULED_CHANGE, SCHEDULED_HINT } from './support/accept.ts'
 import { codeDetails } from './support/not-staged-now.ts'
 import { cliRefusal } from './support/refusals.ts'
 
@@ -32,7 +32,10 @@ const REMOTE_CODES: Record<string, ErrorKind> = {
   'ci-identity-unavailable': 'auth',
   'ci-sign-in-unsupported': 'auth',
   'host-refused': 'refused',
+  [LOCKED_CODE]: 'refused',
   'not-staged': 'refused',
+  'loses-answers': 'refused',
+  'unknown-group': 'refused',
   'server-behind': 'unavailable',
   'editing-paused': 'unavailable',
   'insecure-remote': 'usage',

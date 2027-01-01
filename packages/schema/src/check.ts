@@ -11,6 +11,8 @@ import {
   variesByCulture,
 } from '@crombolo/core'
 import {
+  type AnswersLost,
+  answersLostWords,
   blockMinimumMessage,
   blockMinimums,
   ContentTypeRepository,
@@ -72,6 +74,7 @@ const SAID_ONLY = new Set([
   'property-renamed',
   'property-languages-dropped',
   'kept-as-text',
+  'answers-removed',
 ])
 
 /** The four classes, now `@crombolo/core`'s (story 382). */
@@ -95,6 +98,8 @@ export interface CheckReport {
   /** The dry-run sync of the site diff. */
   sync: SyncReport
   frameworkPending: string[]
+  /** Story 1256: what members have filled in that goes. */
+  answers: readonly AnswersLost[]
   /** False when framework migrations are pending: the site part runs once they have. */
   siteChecked: boolean
 }
@@ -334,6 +339,7 @@ export async function runCheck(
         reason: 'framework migrations pending; the site schema is checked once they have run',
       }),
       frameworkPending,
+      answers: [],
       siteChecked: false,
     }
   }
@@ -362,6 +368,19 @@ export async function runCheck(
 
   const tried = sync.action === 'refused' ? undefined : await goingLive(db, loaded, node, options)
   if (tried?.groupsRefused) findings.push(syncRefused(tried))
+  const answers = tried?.answers ?? []
+  for (const lost of answers)
+    findings.push({
+      kind: 'auto',
+      code: 'answers-removed',
+      subjectType: lost.field === null ? 'member-type' : 'property',
+      subjectKey: lost.field === null ? lost.type : `${lost.type}.${lost.field}`,
+      subjectName: lost.type,
+      propertyAlias: lost.field,
+      culture: null,
+      message: answersLostWords(lost),
+      link: null,
+    })
 
   // ---- types removed while they have content; the shipped types need no file
   const shipped = new Set([
@@ -801,6 +820,7 @@ export async function runCheck(
     classification,
     sync,
     frameworkPending,
+    answers,
     siteChecked: true,
   }
 }

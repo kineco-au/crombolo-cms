@@ -144,7 +144,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     - the list beside an item's name takes the text colour, in every theme, and shows *Open in split
       view* after each language's name, where it covered it on hover;
     - its button says *Languages*, and side by side each names its language, cut short where the side is
-      narrow; the button's name to a screen reader starts with what it shows, and the one that closes a side has a name;
+      narrow; the button's name to a screen reader starts with what it shows, *Read-only*
+      included (story 1119), and the one that closes a side has a name;
     - the name field gives way to the tabs on a narrow side, which it ran under;
     - a shared field's tag always shows, not only on hover or focus;
     - a type's design tags each property that varies *Varies by language*, and the editor link's name has its tags;
@@ -1166,13 +1167,14 @@ critical finding. The last run, for 1.0, also found no moderate or minor ones.
 
 ### Findings not fixed
 
-Two, neither in Crombolo's code nor the fork's. The sweep lets them through by rule and place
+Three, none in Crombolo's code nor the fork's. The sweep lets them through by rule, place and, where one is named, screen
 (`KNOWN` in `tests/browser/accessibility.sweep.ts`):
 
 | Rule | Where | Why it is not fixed here | Fix to offer upstream |
 | --- | --- | --- | --- |
 | `color-contrast` | `uui-input-lock`, a locked alias | drawn at 55% opacity by UUI's own input, from npm, not the fork: 4.48:1 in Light | to UUI |
 | `color-contrast` | `umb-code-editor`, High contrast only | the code editor's own colours for markup, 3.99:1 | to Umbraco |
+| `color-contrast` | *Choose* in `umb-input-entity-data`, a picker that is read only | it is disabled, and what can't be pressed needs no contrast; UUI draws a disabled button that has an address as a link without one, which nothing says is inactive: 1.63:1 in Light. Let through on the recycle bin's screens alone | `aria-disabled` on it, to UUI |
 
 ## Boot sequence the server must satisfy
 

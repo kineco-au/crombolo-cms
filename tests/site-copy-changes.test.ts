@@ -14,6 +14,7 @@ import { extractTarball, loadConfig, seedKey } from '@crombolo/server'
 import { CHANGES_MANIFEST, loadBundle, MANIFEST_FILE } from '@crombolo/transfer'
 import { ROOT } from '../scripts/packages.ts'
 import { replacedDirectly } from './support/direct-import.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { undoneByCommand } from './support/undone.ts'
@@ -116,6 +117,7 @@ export const contentPage = pageType({
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   writeFileSync(join(at('a'), 'crombolo.config.ts'), 'export default {}\n')
+  writeFileSync(join(at('a'), '.env'), ownSettings(env()))
   writeFileSync(
     join(at('a'), 'tsconfig.json'),
     JSON.stringify({
@@ -387,7 +389,7 @@ describe('a copy of a site that has undone a change it took from elsewhere (stor
     const code = taken('Code', 'components', 'new', 'actions/gift')
     const undo = (change: string, ...accept: string[]) =>
       undoneByCommand((args) => cli(at('a'), [...args]), change, accept)
-    await undo(code)
+    await undo(code, 'file-removed:components/actions/gift.ts')
     await undo(words)
 
     const copied = () => {

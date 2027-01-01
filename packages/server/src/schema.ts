@@ -31,6 +31,7 @@ import {
   latestCacheInstructionId,
   latestCheckpoint,
   latestLedgerId,
+  movesOn,
   type NodeSchemaState,
   oldestCacheInstructionId,
   pauseEnded,
@@ -201,14 +202,12 @@ export function syncOptionsFor(config: CromboloConfig): SyncOptions {
 }
 
 /**
- * Story 1046: a server moved on to the types it is about to take in, before the database is, so
- * that nothing written meanwhile finds it behind. Answers how to put it back.
+ * Story 1046: a server that is about to take types in is moved on with the database, so that
+ * nothing written meanwhile finds it behind.
  */
 function movedOn(state: NodeSchemaState | undefined, version: string, revision: string) {
   if (!state || compareStates(state, { version, revision }) >= 0) return undefined
-  const was = { version: state.version, revision: state.revision }
-  Object.assign(state, { version, revision })
-  return () => Object.assign(state, was)
+  return movesOn(state, { version, revision })
 }
 
 /** One sync of the directory, with key write-back in development; `node.state` moves on with it. */
@@ -228,7 +227,9 @@ export async function syncSchemaDirectory(
     })
     for (const file of folderNameFindings(config).passedOver)
       logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
-    const back = options.dryRun ? undefined : movedOn(node.state, loaded.set.version, node.revision)
+    const moves = options.dryRun
+      ? undefined
+      : movedOn(node.state, loaded.set.version, node.revision)
     let report: SyncReport | undefined
     try {
       report = await syncSchema(
@@ -238,7 +239,8 @@ export async function syncSchemaDirectory(
         { ...syncOptionsFor(config), ...options },
       )
     } finally {
-      if (report?.action !== 'applied') back?.()
+      if (report?.action === 'applied') moves?.made()
+      else moves?.back()
     }
     if (
       report.action === 'applied' &&
@@ -925,7 +927,12 @@ export async function importSchema(
   db: Db,
   config: CromboloConfig,
   boot: { nodeId: string; nodeState: NodeSchemaState },
-  options: { dryRun?: boolean; materialise?: boolean; forceRetireTypes?: boolean } = {},
+  options: {
+    dryRun?: boolean
+    materialise?: boolean
+    forceRetireTypes?: boolean
+    answersAccepted?: readonly string[]
+  } = {},
 ): Promise<SchemaImportResult> {
   // A caller that has just written into the directory says not to, or the store's
   // older copy would be laid over its write.
@@ -953,6 +960,7 @@ export async function importSchema(
     running: true,
     redirects: true,
     ...(options.forceRetireTypes ? { forceRetireTypes: true } : {}),
+    ...(options.answersAccepted ? { answersAccepted: options.answersAccepted } : {}),
   })
   return {
     materialised,

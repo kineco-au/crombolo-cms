@@ -7,6 +7,7 @@
  * docs/configuration.md, "The live site".
  */
 import {
+  type ContentTypePort,
   hasSection,
   type MemberGroupItem,
   type MemberGroupPort,
@@ -27,6 +28,21 @@ import type { DeliveryMemberSecurity } from './delivery-members.ts'
 import type { MemberAuth } from './member-auth.ts'
 import { followLiveRename, type GroupRename } from './member-group-names.ts'
 import type { MemberLinkOutcome } from './member-links.ts'
+import {
+  fieldsFilled,
+  fieldsLackingAt,
+  type HeldMemberType,
+  lackingFields,
+  lackingFor,
+  lackingLines,
+  MEMBER_TYPES_HELD,
+  type MemberTypesHere,
+  maybeLackingAt,
+  memberTypesHere,
+  offeredHere,
+  typeLackingAt,
+  valuesFor,
+} from './member-types-held.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 
 /** The header a write carries, naming who it is for: `<id>|<name>`, each part URI-encoded. */
@@ -579,9 +595,54 @@ const membersHeld =
   (method: string, path: string, options?: CallOptions): Promise<Response> =>
     client.remote(MEMBERS_HELD, method, `${MEMBERS_HELD}/${path}`, options)
 
-/** The other site's members, each call naming who it is for. */
-export function remoteMembers(client: MembersClient) {
+/** Story 1282: the other site's member types; undefined where its release can't say. */
+export async function heldMemberTypes(
+  client: MembersClient,
+): Promise<HeldMemberType[] | undefined> {
+  if (!(await client.offers(MEMBER_TYPES_HELD))) return undefined
+  const answer = await membersHeld(client)('GET', 'member-types')
+  return (await json<{ items: HeldMemberType[] }>(answer)).items
+}
+
+/**
+ * The other site's members, each call naming who it is for. A save that uses a member type or
+ * a field that site lacks is refused by the name `types` has for it here (story 1282).
+ */
+export function remoteMembers(client: MembersClient, types?: MemberTypesHere) {
   const held = membersHeld(client)
+  const refused = (reason: string): PortFailure => ({ ok: false, reason, status: 400 })
+  const noSuchType = async (typeKey: string) =>
+    refused(typeLackingAt(client.source, (await types?.byKey(typeKey))?.name ?? typeKey))
+  /** Sends a save, unless it uses what that site lacks; `typeKey` is asked only where needed. */
+  const saving = async (
+    input: SaveMember,
+    creating: boolean,
+    typeKey: () => Promise<string | undefined>,
+    send: (input: SaveMember) => Promise<Response>,
+  ): Promise<Response | PortFailure> => {
+    const fields = fieldsFilled(input.values)
+    if (!creating && input.values.length === 0) return send(input)
+    const there = await heldMemberTypes(client)
+    const type = async (key: string | undefined) => (key ? types?.byKey(key) : undefined)
+    if (there) {
+      const key = await typeKey()
+      const lacking = key ? lackingFor(there, key, fields) : undefined
+      if (lacking && 'fields' in lacking)
+        return refused(fieldsLackingAt(client.source, await type(key), lacking.fields))
+      if (lacking && creating) return noSuchType(input.memberTypeKey)
+      return send({ ...input, values: valuesFor(there, key, input.values) })
+    }
+    try {
+      return await send(
+        creating ? { ...input, values: input.values.filter((v) => v.value !== null) } : input,
+      )
+    } catch (error) {
+      // Before 0.118.0 a field its type lacks failed there with no reason given.
+      if (!(error instanceof MembersSourceDown) || fields.length === 0) throw error
+      if ((await client.status()).state !== 'answering') throw error
+      return refused(maybeLackingAt(client.source, await type(await typeKey()), fields))
+    }
+  }
   return {
     async byKey(key: string): Promise<MemberResponse | undefined> {
       const response = await held('GET', `members/${encodeURIComponent(key)}`)
@@ -592,10 +653,14 @@ export function remoteMembers(client: MembersClient) {
       input: SaveMember,
       actingFor: ActingFor | undefined,
     ): Promise<{ ok: true; key: string } | PortFailure> {
-      const response = await held('POST', 'members', {
-        body: memberBody(input, true),
-        actingFor,
-      })
+      const response = await saving(
+        input,
+        true,
+        async () => input.memberTypeKey,
+        (sent) => held('POST', 'members', { body: memberBody(sent, true), actingFor }),
+      )
+      if (!(response instanceof Response)) return response
+      if (response.status === 404) return noSuchType(input.memberTypeKey)
       if (response.status === 201) return { ok: true, key: createdKey(response, input.key) }
       return failureOf(response, 'The member could not be created.')
     },
@@ -604,10 +669,17 @@ export function remoteMembers(client: MembersClient) {
       input: SaveMember,
       actingFor: ActingFor | undefined,
     ): Promise<{ ok: true } | PortFailure> {
-      const response = await held('PUT', `members/${encodeURIComponent(key)}`, {
-        body: memberBody(input, false),
-        actingFor,
-      })
+      const response = await saving(
+        input,
+        false,
+        async () => input.memberTypeKey || (await this.byKey(key))?.memberType.id,
+        (sent) =>
+          held('PUT', `members/${encodeURIComponent(key)}`, {
+            body: memberBody(sent, false),
+            actingFor,
+          }),
+      )
+      if (!(response instanceof Response)) return response
       if (response.ok) return { ok: true }
       return failureOf(response, 'The member could not be saved.')
     },
@@ -696,15 +768,15 @@ export function remoteMembers(client: MembersClient) {
 export type RemoteMembers = ReturnType<typeof remoteMembers>
 
 /**
- * The member port over the other site. Validation is this site's, because member types
- * are schema and the same on both; the other site checks again, and its refusals,
- * `ManagedOutside` included, come back in its words.
+ * The member port over the other site. Validation is this site's; what its member types have
+ * that the other site's lack is refused before it is sent (story 1282). The other site checks
+ * again, and its refusals, `ManagedOutside` included, come back in its words.
  */
 export function createRemoteMemberPort(
   client: MembersClient,
-  options: { validate: MemberPort['validate'] },
+  options: { validate: MemberPort['validate']; types?: MemberTypesHere },
 ): MemberPort {
-  const remote = remoteMembers(client)
+  const remote = remoteMembers(client, options.types)
   return {
     byKey: (key) => remote.byKey(key),
     validate: options.validate,
@@ -733,6 +805,18 @@ export function createRemoteMemberPort(
       }),
   }
 }
+
+/** The member types, those offered for a new member being the ones the other site has too. */
+export const offeringHeld = (port: ContentTypePort, client: MembersClient): ContentTypePort => ({
+  ...port,
+  async allowedAtRoot(paging) {
+    const there = await heldMemberTypes(client)
+    if (!there) return port.allowedAtRoot(paging)
+    const all = await port.allowedAtRoot({ skip: 0, take: 10_000 })
+    const items = offeredHere(all.items, there)
+    return { total: items.length, items: items.slice(paging.skip, paging.skip + paging.take) }
+  },
+})
 
 export interface NamedGroup {
   key: string
@@ -893,7 +977,10 @@ export interface MembersSource {
 
 export function createMembersSource(
   client: MembersClient,
-  options: { now?: () => number; onGroups?: ((groups: NamedGroup[]) => void) | undefined } = {},
+  options: {
+    now?: () => number
+    onGroups?: ((groups: NamedGroup[]) => void) | undefined
+  } = {},
 ): MembersSource {
   const now = options.now ?? Date.now
   let kept: { groups: NamedGroup[]; until: number } | undefined
@@ -1032,10 +1119,20 @@ export function createMembersSourceApi(
       if (!source || !hasSection(principal, 'members'))
         return Response.json({ source: null }, { headers: noStore })
       const answer = await source.answering()
+      const there = answer.ok
+        ? await heldMemberTypes(source.client).catch(() => undefined)
+        : undefined
+      const here = there ? await memberTypesHere(db).all() : []
       return Response.json(
         {
           source: source.source,
           answering: answer.ok,
+          ...(there
+            ? {
+                lacking: lackingLines(source.source, here, there),
+                lackingFields: lackingFields(source.source, here, there),
+              }
+            : {}),
           ...(answer.ok ? {} : { message: answer.message }),
         },
         { headers: noStore },

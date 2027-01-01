@@ -25,8 +25,8 @@ export default class WorkflowsRemove extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkflowsRemove)
-    refuseWorkflowChange(flags)
-    const found = await findWorkflow(args.alias)
+    await refuseWorkflowChange(flags)
+    const found = await findWorkflow(args.alias, flags)
     const waiting = (await openRequests(found.config, found.workflow)) ?? 0
     return commitWorkflowEdit(
       this,

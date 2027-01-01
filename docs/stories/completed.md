@@ -121,6 +121,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | done | 874 |
 | `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | done | 911 |
 | `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | done | — |
+| `1332` | The links on Home and on a workspace's approval can be read in Dark (0.118.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -159,6 +160,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | done | 908 |
 | `1086` | What a workspace made in something it deleted doesn't stop its publish (0.117.0) | should | S | done | 1054 |
 | `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | done | 1069 |
+| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | done | 444 |
 
 ### Epic E — Cross-cutting
 
@@ -367,7 +369,15 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 | `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 | `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
+| `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
+| `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
+| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
+| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
+| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
+| `1309` | Four answers say what a person can use (0.118.0) | should | S | done | 1119 |
+| `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | done | — |
+| `1317` | A command that can't be loaded says why (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -456,6 +466,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | done | — |
 | `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | done | — |
+| `1295` | An import left to finish can be finished, or cleared (0.118.0) | must | M | done | 1290 |
 
 ### Epic L — Routing
 
@@ -643,6 +654,12 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | done | 581 |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | done | — |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | done | — |
+| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | done | — |
+| `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | done | — |
+| `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
+| `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
+| `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | done | — |
+| `1278` | A command on a site that was never started says so (0.118.0) | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 
@@ -690,6 +707,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | done | 1136 |
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
+| `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
+| `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
+| `1339` | A restart leaves the running site whole until the new server takes over (0.118.0) | must | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -1010,7 +1030,18 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
 | `1275` | A branch undone in a workspace goes to the recycle bin whole (0.118.0) | must | S | done | — |
 | `1286` | Words published in a workspace are shown by every server (0.118.0) | must | S | done | — |
-
+| `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
+| `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
+| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
+| `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
+| `1311` | A blueprint that is published is not announced as a page (0.118.0) | must | S | done | — |
+| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | done | 1098, 1260 |
+| `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | done | — |
+| `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | done | 1257 |
+| `1329` | The recycle bin doesn't clear what an open workspace has edited (0.118.0) | must | S | done | 1152 |
+| `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | done | — |
+| `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | done | — |
+| `1330` | A workspace that has been published takes nothing more (0.118.0) | must | S | done | — |
 
 ### Epic T — Types and templates
 

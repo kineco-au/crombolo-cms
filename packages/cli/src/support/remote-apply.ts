@@ -306,6 +306,7 @@ export async function applyToRemote(
     notInstalled: report.notInstalled,
     /** How many files of the site's code it left out. */
     codeLeft: left?.files.length ?? 0,
+    problems: report.problems ?? [],
     dryRun: report.dryRun,
     blocked: report.dryRun && report.outstanding > 0 && !staging,
   }

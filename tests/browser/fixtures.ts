@@ -5,7 +5,16 @@
  * that we have not built). Those are exactly the failures that leave the
  * backoffice showing a spinner with nothing logged on the server.
  */
-import { test as base, expect, type Frame, type Page, type Request } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import {
+  type APIRequestContext,
+  type APIResponse,
+  test as base,
+  expect,
+  type Frame,
+  type Page,
+  type Request,
+} from '@playwright/test'
 
 /** The editor's own paths and the API's, which do not move with it. */
 const OURS = /^\/(crombolo|umbraco)\//
@@ -191,7 +200,30 @@ async function deleteWorkflows(page: Page): Promise<void> {
     })
 }
 
-export const test = base.extend<{ diagnostics: Diagnostics }>({
+export const test = base.extend<{
+  diagnostics: Diagnostics
+  setUpPublished: boolean
+  askedOfMain: undefined
+}>({
+  /**
+   * A change `page.request` asks of Main, which refuses it, is made in a workspace of its own and
+   * published. For the tests there were before story 1119: a new test uses `inMain`.
+   */
+  setUpPublished: [false, { option: true }],
+  askedOfMain: [
+    async ({ browser, context, setUpPublished }, use) => {
+      asksAgain(context.request, setUpPublished)
+      const newContext = browser.newContext
+      browser.newContext = async (options) => {
+        const opened = await newContext.call(browser, options)
+        asksAgain(opened.request, setUpPublished)
+        return opened
+      }
+      await use(undefined)
+      browser.newContext = newContext
+    },
+    { auto: true },
+  ],
   diagnostics: [
     async ({ page }, use, testInfo) => {
       const diagnostics = new Diagnostics()
@@ -396,24 +428,6 @@ export async function expectEveryPropertyEditorRenders(page: Page): Promise<void
   expect((await scan()).editors.filter((tag) => tag.endsWith('-missing-ui'))).toEqual([])
 }
 
-/**
- * Save and publish through the editor's dialog, choosing exactly one language.
- * The dialog's container reads as hidden to Playwright, so its parts are found
- * on the page: its heading, its menu of languages and its confirm button.
- */
-export async function saveAndPublish(page: Page, culture: string): Promise<void> {
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toBeVisible()
-  for (const item of await page.getByRole('menu').last().getByRole('menuitem').all()) {
-    const wanted = (await item.textContent())?.includes(culture) ?? false
-    const selected = await item.evaluate((el) => el.hasAttribute('selected'))
-    const disabled = await item.evaluate((el) => el.hasAttribute('disabled'))
-    if (wanted !== selected && !disabled) await item.getByRole('button').first().click()
-  }
-  await page.getByRole('button', { name: 'Save and publish', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toHaveCount(0)
-}
-
 /** Story 793: a page's main button in a workspace. */
 export const saveInWorkspace = (page: Page) =>
   page.getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
@@ -464,14 +478,136 @@ export async function inMain<T>(
 }
 
 /** Publishes a workspace through the API, agreeing to whatever it asks about. */
-export async function publishWorkspace(page: Page, { key }: { key: string }) {
-  const { toAccept = [] } = (await (
-    await page.request.get(`${WORKSPACES}/${key}/publish`)
-  ).json()) as { toAccept?: Array<{ id: string }> }
-  const live = await page.request.post(`${WORKSPACES}/${key}/publish`, {
-    data: { accept: toAccept.map(({ id }) => id) },
-  })
+export const publishWorkspace = (page: Page, { key }: { key: string }) =>
+  publishedAt(page.request, `${WORKSPACES}/${key}`)
+
+/** With a reason, one a workflow covers is published without approval. */
+async function publishedAt(request: APIRequestContext, workspace: string, reason?: string) {
+  const { covered, toAccept = [] } = (await (await request.get(`${workspace}/publish`)).json()) as {
+    covered?: boolean
+    toAccept?: Array<{ id: string }>
+  }
+  const accept = toAccept.map(({ id }) => id)
+  const live =
+    covered && reason !== undefined
+      ? await request.post(`${workspace}/without-approval`, { data: { accept, reason } })
+      : await request.post(`${workspace}/publish`, { data: { accept } })
   expect(live.ok(), await live.text()).toBe(true)
+}
+
+/** On one request: asked of Main as it is, and answered by it (`tests/support/harness.ts`). */
+export const ASKS_MAIN = 'x-test-asks-main'
+
+type Asked = NonNullable<Parameters<APIRequestContext['fetch']>[1]>
+
+let mainRefuses: string | undefined
+/** Read by Bun: the package reaches `bun:sqlite`, which the Node Playwright runs on has not. */
+const mainRefusal = () =>
+  (mainRefuses ??= execFileSync(
+    'bun',
+    [
+      '-e',
+      "import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'; process.stdout.write(MAIN_MERGE_ONLY_WORDS)",
+    ],
+    { cwd: import.meta.dirname, encoding: 'utf8' },
+  ))
+
+/** With `CROMBOLO_COUNT_SECOND_ASKS`, each change Main refused is said in the run's log. */
+function asksAgain(request: APIRequestContext, published: boolean): void {
+  const send = request.fetch.bind(request)
+  request.fetch = async (asked, options = {}) => {
+    const headers = new Headers(options.headers)
+    if (headers.has(ASKS_MAIN)) {
+      headers.delete(ASKS_MAIN)
+      return send(asked, { ...options, headers: Object.fromEntries(headers) })
+    }
+    const answer = await send(asked, options)
+    if (typeof asked !== 'string' || headers.has('crombolo-workspace') || answer.status() !== 409)
+      return answer
+    if (!(await answer.text()).includes(mainRefusal())) return answer
+    if (process.env.CROMBOLO_COUNT_SECOND_ASKS)
+      console.log(`${published ? 'asked again' : 'refused by Main'}: ${options.method} ${asked}`)
+    return published ? publishedAlone(request, asked, options) : answer
+  }
+}
+
+/** As the unit tests' own does (`tests/support/in-main.ts`). */
+async function publishedAlone(
+  request: APIRequestContext,
+  url: string,
+  options: Asked,
+): Promise<APIResponse> {
+  const origin = /^https?:\/\/[^/]+/.exec(url)?.[0] ?? ''
+  const back = await asBroughtBack(request, origin, url, options)
+  if (back && 'live' in back) return back.live
+  // A save that also publishes is a save there: it goes live with the workspace.
+  const change = back ?? {
+    url: url.replace(
+      /\/(document|element)\/(?:create-and-publish|([^/]+)\/update-and-publish)$/i,
+      (_, kind, key) => (key ? `/${kind}/${key}` : `/${kind}`),
+    ),
+    options,
+  }
+  const opened = await request.post(`${origin}${WORKSPACES}`, { data: { name: 'Set up' } })
+  expect(opened.status(), await opened.text()).toBe(201)
+  const { key } = (await opened.json()) as { key: string }
+  const answer = await request.fetch(change.url, {
+    ...change.options,
+    headers: { ...change.options.headers, 'crombolo-workspace': key },
+  })
+  const workspace = `${origin}${WORKSPACES}/${key}`
+  if (answer.ok()) await publishedAt(request, workspace, 'Set up')
+  else {
+    const gone = await request.delete(workspace)
+    expect(gone.ok(), await gone.text()).toBe(true)
+  }
+  return answer
+}
+
+const PUBLISH = /^(.*\/(?:document|element)\/([0-9a-f-]{36}))\/publish$/i
+
+/**
+ * A publish by itself, as a workspace knows it: nothing where the page is live already, answered
+ * with the page as it is, and otherwise the page brought back.
+ */
+async function asBroughtBack(
+  request: APIRequestContext,
+  origin: string,
+  url: string,
+  { data }: Asked,
+): Promise<{ live: APIResponse } | { url: string; options: Asked } | undefined> {
+  const [, item, key] = PUBLISH.exec(url) ?? []
+  if (!item) return undefined
+  const { publishSchedules, cultures } = (
+    typeof data === 'string' ? JSON.parse(data) : (data ?? {})
+  ) as {
+    publishSchedules?: Array<{
+      culture: string | null
+      schedule?: { publishTime?: string | null; unpublishTime?: string | null } | null
+    }>
+    cultures?: string[] | null
+  }
+  if (publishSchedules?.some((s) => s.schedule?.publishTime || s.schedule?.unpublishTime))
+    return undefined
+  const read = await request.get(item)
+  if (!read.ok()) return undefined
+  const { variants } = (await read.json()) as {
+    variants: Array<{ culture: string | null; state: string }>
+  }
+  const named = publishSchedules?.map((s) => s.culture) ?? cultures ?? []
+  const asked = named.filter((culture) => culture !== null)
+  const down = variants.filter(
+    (v) =>
+      !v.state.startsWith('Published') && (asked.length === 0 || asked.includes(v.culture ?? '')),
+  )
+  if (down.length === 0) return { live: read }
+  return {
+    url: `${origin}/crombolo/crombolo/api/publishing/bring-back`,
+    options: {
+      method: 'POST',
+      data: { page: key, ...(asked.length > 0 ? { cultures: asked } : {}) },
+    },
+  }
 }
 
 /** *Scheduling*, where a workspace or a release is published or given a time (story 1116). */

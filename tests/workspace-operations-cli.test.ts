@@ -106,6 +106,28 @@ for (const [where, start] of WAYS)
         expect(await t.look()).toEqual(was)
       }, 60_000)
 
+      test(`content sort with what is moved there, on ${origin}`, async () => {
+        const t = await two('document')
+        const { s, here } = t
+        const [into, moved] = [
+          await s.item('document', 'untouched', here),
+          await s.item('document', origin, here),
+        ]
+        const [first, second] = [
+          await s.item('document', 'untouched', here, into),
+          await s.item('document', 'untouched', here, into),
+        ]
+        await t.command('content', 'move', moved, '--to', into)
+        const order = ['content', 'sort', into, second, moved, first]
+        expect(await t.command(...order, '--dry-run')).toMatchObject({ changed: false })
+        await t.command(...order)
+        await s.publish(here)
+        const { items } = await s.read<{ items: Array<{ id: string }> }>(
+          `/tree/document/children?parentId=${into}&skip=0&take=10`,
+        )
+        expect(items.map((i) => i.id)).toEqual([second, moved, first])
+      }, 60_000)
+
       test(`content copy of a Library item, on ${origin}`, async () => {
         const t = await two('element')
         const { s, here } = t

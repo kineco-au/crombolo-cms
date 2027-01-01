@@ -13,7 +13,7 @@ import {
 } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { mediaLanguageSite } from './support/media-languages.ts'
 import { CHANGES, changesOf } from './support/operation-site.ts'
 import { secondServer } from './support/second-server.ts'
@@ -34,6 +34,8 @@ afterEach(async () => {
 
 type Kind = 'document' | 'media' | 'element' | 'element/folder'
 const KINDS = ['document', 'media', 'element', 'element/folder'] as const
+const BIN = `${BACKOFFICE}/crombolo/api/recycle-bin`
+const LIST = { document: 'content', media: 'media', element: 'library' } as const
 const WORDS: Record<Kind, string> = {
   document: 'a page',
   media: 'a media folder',
@@ -66,10 +68,6 @@ const nodeOf = (s: OperationsSite, key: string) => new NodeRepository(s.db).byKe
 const there = async (s: OperationsSite, keys: readonly string[]) =>
   Promise.all(keys.map(async (key) => (await nodeOf(s, key)) !== undefined))
 
-/** Main refuses a Library folder with items in it, so only an earlier release left one in the bin. */
-const binWhole = (s: OperationsSite, kind: Kind, key: string) =>
-  kind === 'element/folder' ? folderBinnedWithItems(s.h, key) : bin(s, kind, key)
-
 /** One of a kind with what its kind may have below it, in the bin; `before` it was deleted. */
 async function binned(kind: Kind, s?: OperationsSite) {
   const its = s ?? (await site())
@@ -78,8 +76,19 @@ async function binned(kind: Kind, s?: OperationsSite) {
   if (kind !== 'element')
     keys.push(await make(its, kind === 'element/folder' ? 'element' : kind, 'Below', top))
   const before = await wholeSite(its)
-  await binWhole(its, kind, top)
+  await bin(its, kind, top)
   return { s: its, top, keys, before }
+}
+/** How many saved versions of an item a workspace has. */
+const editsIn = async (s: OperationsSite, workspace: string, key: string) => {
+  const rows = await s.db.q
+    .selectFrom('workspace_document as d')
+    .innerJoin('workspace as w', 'w.id', 'd.workspace_id')
+    .select('d.node_id')
+    .where('w.key', '=', workspace)
+    .where('d.node_id', '=', (await nodeOf(s, key))?.id as number)
+    .execute()
+  return rows.length
 }
 /** As something deleted by an earlier release, or by the site's own code: in no change. */
 const inNoChange = async (s: OperationsSite) => {
@@ -163,7 +172,7 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
         async () => {
           await s.ok('PUT', `/recycle-bin/${kind}/${top}/restore`, { target: null })
           await s.ok('PUT', `/recycle-bin/${kind}/${again.top}/restore`, { target: null })
-          await binWhole(s, kind, again.top)
+          await bin(s, kind, again.top)
           await binnedOn(s, again.top, 5)
         },
         () => run(s.h.server, 31),
@@ -191,7 +200,41 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
       await s.ok('DELETE', `${WORKSPACES}/${key}`)
       expect((await run(s.h.server, 41)).deleted).toEqual([top])
     })
+
+    const placed = { element: ['it'], 'element/folder': ['one below it'] } as const
+    for (const where of placed[kind as 'element'] ?? (['it', 'one below it'] as const))
+      test(`${WORDS[kind]} stays while an open workspace has edited ${where} (story 1329)`, async () => {
+        const s = await site()
+        const top = await make(s, kind, 'Old')
+        const its = kind === 'element/folder' ? 'element' : kind
+        const below = kind === 'element' ? top : await make(s, its, 'Below', top)
+        const edited = where === 'it' ? top : below
+        const [first, last] = [await s.opened('First'), await s.opened('Last')]
+        for (const workspace of [first, last]) await s.change(its, edited, 'Work', workspace)
+        await bin(s, kind, top)
+        expect(await run(s.h.server, 40)).toEqual({ deleted: [], passed: [top] })
+        expect(await there(s, [top, below])).toEqual([true, true])
+        expect(await editsIn(s, last, edited)).toBe(1)
+        const row = async () =>
+          (await s.read<{ items: Array<{ edited?: true }> }>(`${BIN}/${LIST[its]}`)).items[0]
+        expect((await row())?.edited).toBe(true)
+
+        await s.ok('DELETE', `${WORKSPACES}/${first}`)
+        expect((await run(s.h.server, 41)).passed).toEqual([top])
+        await s.ok('DELETE', `${WORKSPACES}/${last}`)
+        expect((await row())?.edited).toBeUndefined()
+        expect((await run(s.h.server, 42)).deleted).toEqual([top])
+      })
   }
+
+  test('one an open workspace only deletes goes', async () => {
+    const s = await site()
+    const key = await make(s, 'document', 'Old')
+    const workspace = await s.opened()
+    await bin(s, 'document', key, workspace)
+    await bin(s, 'document', key)
+    expect((await run(s.h.server, 40)).deleted).toEqual([key])
+  })
 
   test('what was there at the upgrade goes 30 days after it, whenever it was deleted', async () => {
     const { s, top: old } = await binned('document')
@@ -276,25 +319,22 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
       .execute()
   })
 
-  test('a workspace that had changed it is asked at its publish, as when the bin is emptied', async () => {
+  test('what a workspace had changed goes once its change is undone there, and one it published goes', async () => {
     const s = await site()
-    const asked: string[][] = []
-    for (const goes of [
-      async () => void (await s.ok('DELETE', '/recycle-bin/document')),
-      async () => void (await run(s.h.server, 31)),
-    ]) {
-      const key = await make(s, 'document', 'Worked on')
-      const workspace = await s.opened()
-      await s.change('document', key, 'Changed there', workspace)
-      await bin(s, 'document', key)
-      await goes()
-      const plan = await s.read<{ findings: Array<{ id: string; says: string }> }>(
-        `${WORKSPACES}/${workspace}/publish`,
-      )
-      asked.push(plan.findings.map(({ id, says }) => `${id.split(':')[0]}: ${says}`))
-    }
-    expect(asked[0]?.length).toBeGreaterThan(0)
-    expect(asked[1]).toEqual(asked[0] as string[])
+    const key = await make(s, 'document', 'Worked on')
+    const other = await make(s, 'document', 'Beside it')
+    const workspace = await s.opened()
+    await s.change('document', key, 'Changed there', workspace)
+    await s.change('document', other, 'Changed too', workspace)
+    const live = await make(s, 'document', 'Published from one')
+    const closed = await s.opened('Closed')
+    await s.change('document', live, 'Changed and published', closed)
+    await s.publishing(closed)
+    await bin(s, 'document', live)
+    await bin(s, 'document', key)
+    expect(await run(s.h.server, 31)).toEqual({ deleted: [live], passed: [key] })
+    await s.ok('DELETE', `${WORKSPACES}/${workspace}/changes/${key}`)
+    expect((await run(s.h.server, 32)).deleted).toEqual([key])
   })
 
   test('a server stopped partway: the one that stopped it at is whole, and another does the rest', async () => {

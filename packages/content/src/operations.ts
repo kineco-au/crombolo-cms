@@ -83,6 +83,7 @@ import {
   deniedPropertyWrites,
   environmentsApart,
   fieldsNamed,
+  givenWhole,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
@@ -91,7 +92,7 @@ import {
   type WriteKind,
   writesEveryProperty,
 } from './policy.ts'
-import { type MadeChange, type RestoreAsChange, restoringAsks } from './restore-change.ts'
+import { type MadeChange, NO_PLACE, type RestoreAsChange, restoringAsks } from './restore-change.ts'
 import { deletableInBin, lackedBelow, lackedSaid } from './rights-below.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
@@ -402,6 +403,9 @@ class AddressesMove extends Error {
   }
 }
 
+/** One of several is gone by the time they are written, so none is. */
+class PageGoneError extends Error {}
+
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
@@ -608,6 +612,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return true
   }
 
+  /** Whether this actor is refused what isn't there, as what is closed to them is (story 1292). */
+  const hiddenFrom = (actor: Actor, kind: WriteKind) =>
+    actor.kind === 'user' &&
+    !givenWhole(actor.principal.startNodes.document, actor.principal, WRITE_VERBS[kind])
+
   /** How many pages below one this actor may not read or copy (story 990). */
   const notTheirsToCopy = async (actor: Actor, key: string): Promise<number> => {
     if (actor.kind !== 'user') return 0
@@ -695,6 +704,58 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           : forbidden()
     }
     return undefined
+  }
+
+  /** Why the actor may not bring these back in a workspace. */
+  const bringBackBarred = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Refusal | undefined> => {
+    if (workspace === undefined)
+      return refuse('conflict', 409, 'A page is brought back in a workspace. In Main, publish it.')
+    for (const key of keys) if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
+    for (const key of keys) if (!(await permits(actor, 'publish', key))) return forbidden()
+    return (
+      (await binRefusal(actor, keys)) ?? (await languagesRefused(actor, keys, 'publish', cultures))
+    )
+  }
+
+  /**
+   * Why pages that are to be brought back as one are not, before any is: each has to be the
+   * actor's to publish and to open (story 1271). It names none of them.
+   */
+  const bringBackRefusal = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Refusal | undefined> => {
+    const mayOpen = mayOpenPage(db, actor, workspace)
+    for (const key of keys) if (!(await mayOpen(key))) return forbidden()
+    return bringBackBarred(actor, keys, cultures)
+  }
+
+  const putUpAgain = async (
+    actor: Actor,
+    keys: readonly string[],
+    cultures: string[] | null,
+  ): Promise<Result> => {
+    try {
+      await commit(
+        actor,
+        async (tx) => {
+          for (const key of keys)
+            if (!(await tx.bringBack(key, cultures))) throw new PageGoneError()
+        },
+        () => keys.map((key): DocumentEvent => ({ type: 'broughtBack', key, cultures })),
+        keys,
+      )
+      changed()
+      return { ok: true }
+    } catch (error) {
+      if (error instanceof PageGoneError) return refuse('notFound', 404, NOT_FOUND)
+      return refusalFrom(error, options.refusalReason)
+    }
   }
 
   /** A page being made, as coverage reads it. */
@@ -834,10 +895,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   /** Where a page of this type may go; the system acts on what was already decided. */
-  const placement = async (actor: Actor, typeKey: string, parentKey: string | null) =>
-    actor.kind === 'system' || repo.kind === 'blueprint'
-      ? undefined
-      : (await types()).placementRefusal(typeKey, parentKey)
+  const placement = async (
+    actor: Actor,
+    typeKey: string,
+    parentKey: string | null,
+  ): Promise<Refusal | undefined> => {
+    if (actor.kind === 'system' || repo.kind === 'blueprint') return undefined
+    // What is no page here is left to be told of as not there, and not named (story 1292).
+    if (parentKey && !(await placeOf(parentKey))) return undefined
+    const why = await (await types()).placementRefusal(typeKey, parentKey)
+    if (!why) return undefined
+    return parentKey && !(await mayOpenPage(db, actor, workspace)(parentKey))
+      ? forbidden()
+      : refuse('invalid', 400, why)
+  }
   const typeOf = async (key: string): Promise<string | undefined> => {
     const rows = await db.q
       .selectFrom('node as n')
@@ -951,7 +1022,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const why = target && (await repo.whyNotInto(target, node))
       if (why) reasons.push(NOT_INTO[why])
       const misplaced = await misplacedAt(actor, node.key, targetKey)
-      if (misplaced) reasons.push(misplaced)
+      if (misplaced?.kind === 'forbidden') return misplaced
+      if (misplaced) reasons.push(misplaced.reason)
       if (reasons.length > 0) blocked.push({ key: node.key, reasons })
     }
     if (blocked.length > 0)
@@ -1235,7 +1307,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const blocked = await repo.validate(input, null, 'blocks')
       if (blocked.length > 0) return validationRefusal(blocked)
       const check = await checked(input, input.key, input.contentTypeKey, input.parentKey)
@@ -1347,7 +1419,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const twice = duplicateBlockAlias(input.values)
       if (twice) return refuse('invalid', 400, sharedAlias(twice))
       const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const check = await checked(input, input.key, input.contentTypeKey, input.parentKey)
       if (isRefusal(check)) return check
       const gate = gateFor(actor)
@@ -1527,31 +1599,18 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     /** Story 793: a page taken down is live again when the workspace is published. */
     async bringBack(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
-      if (workspace === undefined)
-        return refuse(
-          'conflict',
-          409,
-          'A page is brought back in a workspace. In Main, publish it.',
-        )
-      if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
-      if (!(await permits(actor, 'publish', key))) return forbidden()
-      const binned = await binRefusal(actor, [key])
-      if (binned) return binned
-      const barred = await languagesRefused(actor, [key], 'publish', cultures)
-      if (barred) return barred
-      try {
-        const done = await commit(
-          actor,
-          (tx) => tx.bringBack(key, cultures),
-          (page) => (page ? [{ type: 'broughtBack', key, cultures }] : []),
-          [key],
-        )
-        if (!done) return refuse('notFound', 404, NOT_FOUND)
-        changed()
-        return { ok: true }
-      } catch (error) {
-        return refusalFrom(error, options.refusalReason)
-      }
+      return (await bringBackBarred(actor, [key], cultures)) ?? putUpAgain(actor, [key], cultures)
+    },
+
+    bringBackRefusal,
+
+    /** Several pages brought back as one change, parents first: all of them or none. */
+    async bringBackMany(
+      actor: Actor,
+      keys: readonly string[],
+      cultures: string[] | null,
+    ): Promise<Result> {
+      return (await bringBackRefusal(actor, keys, cultures)) ?? putUpAgain(actor, keys, cultures)
     },
 
     async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
@@ -1908,6 +1967,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const asks = restoringAsks(targetKey === undefined || backWhereItWas)
       const into = targetKey === undefined ? original : targetKey
       if (!(await permits(actor, asks, into ?? 'root'))) return forbidden()
+      if (targetKey && !(await placeOf(targetKey)))
+        return hiddenFrom(actor, asks) ? forbidden() : refuse('invalid', 400, NO_PLACE)
       const nested = await binRefusal(actor, [key], 'remove')
       if (nested) return nested
       const binned = await nodes.byKey(key)
@@ -1915,7 +1976,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined && !backWhereItWas) {
         const misplaced = await misplacedAt(actor, key, targetKey)
-        if (misplaced) return refuse('invalid', 400, misplaced)
+        if (misplaced) return misplaced
       }
       try {
         if (options.restoring) {
@@ -1941,12 +2002,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           [],
         )
         if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
-        if (result === 'invalid')
-          return refuse(
-            'invalid',
-            400,
-            'The restore target does not exist or is in the recycle bin.',
-          )
+        if (result === 'invalid') return refuse('invalid', 400, NO_PLACE)
         changed()
         return { ok: true, ...names.answer() }
       } catch (error) {
@@ -1987,7 +2043,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       // Only the top page is placed anew: the pages below it keep the parents they had.
       const misplaced = await misplacedAt(actor, key, targetKey)
-      if (misplaced) return refuse('invalid', 400, misplaced)
+      if (misplaced) return misplaced
       const source = await nodes.byKey(key)
       const typeKey = await typeOf(key)
       if (source && typeKey) {
@@ -2042,17 +2098,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         ...sorting.map((item) => ({ key: item.key, does: 'move' as const })),
       )
       if (covered) return covered
-      if (sortOptions.dryRun) {
-        const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
-        const children = await nodes.byKeys(sorting.map((item) => item.key))
-        const fits =
-          parentId !== undefined &&
-          children.length === sorting.length &&
-          children.every((node) => repo.sees(node) && node.parentId === parentId)
-        return fits
+      if (sortOptions.dryRun)
+        return (await repo.maySort(parentKey, sorting))
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
-      }
       try {
         const before = await options.redirects?.captureChildren(parentKey)
         const order = await childOrder(parentKey)
@@ -2393,7 +2442,7 @@ export function createWorkspaceOperations(
   return createDocumentOperations({
     db: options.db,
     repository: { ...options.repository, workspace: workspace.id },
-    events: workspaceAuditSink(workspace.name),
+    events: workspaceAuditSink(workspace),
     refusalReason: options.refusalReason,
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
@@ -2404,7 +2453,10 @@ export function createWorkspaceOperations(
 }
 
 /** Each write's audit entry, saying which workspace it was made in. */
-export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink {
+export function workspaceAuditSink(
+  { id, name }: { id: number; name: string },
+  kind?: ContentKind,
+): EventSink {
   return {
     async record(tx, event, actor) {
       const entry = auditEntryFor(event, actor, kind)
@@ -2413,7 +2465,7 @@ export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink 
         event.type === 'deleted'
           ? { entityType: entry.entityType, entityKey: event.key, entityName: event.name }
           : entry.entityKey
-            ? await audit.describe(entry.entityType, entry.entityKey)
+            ? await audit.describeIn(id, entry.entityType, entry.entityKey)
             : undefined
       const where = `In the workspace "${name}"`
       await audit.record({

@@ -132,6 +132,10 @@ down notices (story 365).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
+  - `member-type-edits` and `workflow-edits` mean an administrator can read the site's definitions and
+    change its member types and workflows (story 1256, see "Member types and workflows" below).
+    `host-definitions` means the code that runs the site can set member types and languages while it
+    is in use ([api](api.md)).
   - `workspace-publish` means a workspace can be published into what the site serves
     (see below).
   - `changes` means the site's changes can be listed, taken as change bundles, and
@@ -144,7 +148,8 @@ down notices (story 365).
     can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
     changed there (story 877); `import-into-change` that a bundle can go into a workspace or a change of its own whatever covers
     it, and that a deploy is published there (story 1120); `change-public-files` that a change may hold public files, and that the routes
-    for their bytes are there (story 1221).
+    for their bytes are there (story 1221); `change-jobs` that making, publishing and undoing a change can be waited for as
+    jobs (story 1257, "Jobs for changes" below).
   - `workspace-new` means a request that changes content, media, synonyms, the menus or the blueprints takes `new`, and that what
     could not be done in a workspace before 0.118.0 can be (story 1120, see below).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
@@ -391,6 +396,12 @@ told. An earlier site ignores the header.
 A push, which answers with a job, sends the header too: without it the job ends `refused`, its `problem` the same `409`. As
 others read the site's jobs, a job names no workspace.
 
+### On a site whose content is locked
+
+A request that would change content is refused and writes nothing: 409, with the `title` "This site takes its content by
+change", a `detail` that says where it is edited, and that address as `editedAt` where the site knows it. From 0.118.0
+(story 1277) its `code` is `content-locked`, for opening or publishing a workspace too.
+
 ## Jobs
 
 Pulls and pushes are **jobs**. Starting one answers `202` with the job.
@@ -415,7 +426,64 @@ it's also visible to whoever may approve it. Anyone else gets 404.
   an approval that expired.
 
 A job whose worker stopped is reported `failed` with `interrupted`; it never
-stays running forever.
+stays running forever. A server says every 10 seconds that a job is alive, and one
+not heard of for 60 seconds has stopped. A job begun by a server before 0.118.0 keeps
+10 minutes, as that server says nothing between two steps.
+
+### Jobs for changes
+
+Capability `change-jobs`, story 1257. Making, publishing and undoing a change can take longer
+than a proxy keeps a silent connection. Asked with `Prefer: respond-async`, each of these is
+answered with a job, and without it as it always was:
+
+| Request | `kind` |
+| --- | --- |
+| `PUT changes/from-site`, `PUT changes?stage=true` or `?check=true` | `stage` |
+| `PUT changes` | `publish` |
+| `POST workspaces/{key}/publish`, `workspaces/publish`, `workspaces/{key}/without-approval`, `releases/{key}/publish` | `publish` |
+| `POST workspaces/{key}/send`, `approvals/workspaces/{ref}/approve` (story 1262) | `publish` |
+| `POST changes/{id}/revert` | `undo` |
+
+- **What can be refused at once is,** with the status it always had: rights, a wrong name, a file cut
+  short. So is a publish for a later time. A job begins once a file is received and its hash is right.
+- **Then 202** with the job, `Preference-Applied: respond-async`, and `Location`, the path of the job.
+- **A send or an approval publishes only where nothing is left to approve.** One that is over within a second is answered
+  as it would be without the header. It has a job all the same, so that sent again with its key it approves nothing more.
+- **`Crombolo-Job: <key>`** is the client's own name for the job: 8 to 64 letters, digits, `-` or `_`. The same
+  request sent again with it, by the same person, is answered with the job there is and starts nothing. So a client
+  whose connection closed before the 202 sends it again. Another request with a key that is taken answers
+  409 `job-key-used`.
+
+`GET <api>/environments/{id}/changes/jobs/{job}` answers it, and `changes/jobs` lists the caller's as `{ items }`,
+without `answer`:
+
+| Field | |
+| --- | --- |
+| `id`, `kind`, `requestedBy`, `createdAt`, `key` | |
+| `state` | `running`, `done`, `refused`, `failed` |
+| `stage` | `staging`, `publishing`, `undoing`; `finishing` with `done`, where the change is in Main and its server stopped before what follows was finished; else `null` |
+| `pollAfter` | seconds until it is worth asking again, while it runs |
+| `change`, `workspace` | the change it published or made, the workspace it staged or undid into |
+| `answer` | once it has ended, `{ status, body }`: what the request would have been answered. A refusal or a question is here, with `refused` |
+| `problem` | a failed one: `code`, `title` |
+
+- **`failed` changed nothing.** The last write of the work's own transaction marks the job, only while it is still
+  called running. A server that was only slow, and whose job was called failed meanwhile, rolls its work back.
+- **A content lock is held for at most two minutes** by a job too, as by any request
+  ([`architecture.md`](architecture.md), "Bounded holds and waits"). Past that nothing is changed, and the job ends
+  `refused` with a 503 in its `answer`.
+- **`done` with no `answer`** is one whose server stopped after its commit. Read the change, or the workspace, instead.
+- **A send or an approval whose server stopped** is `finishing` until the next server has published the workspace. Then its
+  `answer` is the request as it stands: `published`, or `sent-back` with why.
+- **Only whoever started it reads it.** Anyone else, an administrator too, is answered 404.
+- **It is kept for a day** after it ended.
+- **While servers of two versions run,** an older one answers 404 for a job. A client asks on for a minute before it
+  believes that.
+- **A host that passes requests on** lets `Prefer`, `Crombolo-Job`, `Location`, `Preference-Applied` and
+  `changes/jobs/*` through.
+
+The Management API takes the same headers for the same requests, and answers `changes/jobs` and
+`changes/jobs/{id}` under `/umbraco/management/api/v1/crombolo/api`.
 
 ## Pulling
 
@@ -465,18 +533,21 @@ A push to a protected environment needs the protected-push permission (403
 
 **Checking a push first** (`push-check`, optional). `POST
 <api>/environments/{id}/pushes/check` takes `{ "nodes": [keys], "files":
-[paths], "live": { key: [languages] }, "saysNoRule": { key: kind } }`: the file's node keys, the bundle paths
+[paths], "live": { key: [languages] }, "saysNoRule": { key: kind },
+"sitesOwn": { path: text } }`: the file's node keys, the bundle paths
 of the sections it carries, and the languages each of its pages and Library
 items is live in: `[null]` for one that has no languages, `[]` for one that is
 unpublished. `saysNoRule` has the pages (`document`) and media items (`media`) the file
-carries without saying who may see them. Nothing is uploaded, and nothing is written. The answer says what
+carries without saying who may see them. `sitesOwn` has the text of the file's member types, user groups and
+workflows. Nothing is uploaded, and nothing is written. The answer says what
 the push would do here:
 
 ```json
 { "environment": "production", "recycles": { "document": 3, "media": 1 },
   "removesFiles": ["styles/old.css"], "keepsPeople": true,
   "takesDown": [{ "key": "…", "kind": "document", "name": "News", "cultures": ["fr-FR"] }],
-  "rulesLeft": [{ "key": "…", "kind": "document", "name": "Club" }] }
+  "rulesLeft": [{ "key": "…", "kind": "document", "name": "Club" }],
+  "left": [{ "kind": "member-type", "name": "customer", "how": "differs" }] }
 ```
 
 `takesDown` names what is live here and unpublished in the file, which the push
@@ -488,6 +559,11 @@ pages live; a client says so before it sends.
 `rulesLeft` names what the push leaves for the people it is for here, as the file doesn't
 say who may see it (story 978). It is left out where the request has no `saysNoRule`, and by a
 remote from before 0.117.0. The name is the key here too for one the caller may not open.
+
+`left` names the member types, user groups and workflows (`member-type`, `user-group`, `workflow`) that
+stay as they are here and that the file has otherwise (story 1222): `differs`, `only-here` or `only-in-file`.
+It is empty for a site nobody has used, which takes them from the file. It is left out where the request has
+no `sitesOwn`, and by a remote from before 0.118.0, whose member types and user groups a push replaces.
 
 `removesFiles` is named by section, never by the remote's own paths. It needs
 the same permissions as the push. A client without it can only describe what
@@ -777,7 +853,7 @@ the workspace header.
 - `GET …/synonyms/check` → `{ provider, same, missing, extra }`: the groups the search service does not
   hold as they are, and how many it has besides.
 - **Errors:** 400 `bad-query` or `no-synonyms`; 409 `word-taken`, saying which group has the word, or
-  that the site's content is locked; 503 `search-unavailable` from `check`.
+  `content-locked`; 503 `search-unavailable` from `check`.
 
 ## Webhooks (`webhooks`, optional)
 
@@ -1150,6 +1226,9 @@ and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, r
 delete). Bodies and answers are the Management API's member and member group shapes; writes
 need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
 above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
+`member-types-held` beside it (story 1282) says that `GET members-held/member-types` answers
+`{ items: [{ key, properties }] }`: each member type here by its key, and the aliases of its
+fields, its compositions' included.
 `member-groups-followed` beside it (story 850) says that a group renamed here is renamed in
 this site's own rules too.
 
@@ -1285,7 +1364,7 @@ Library items as well as pages.
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |
-| `GET <api>/environments/{id}/recycle-bin[?kind=content\|media][&olderThan=<days>]` | `{ items }`, newest first |
+| `GET <api>/environments/{id}/recycle-bin[?kind=content\|media\|library][&olderThan=<days>]` | `{ items, hidden }`, newest first. From 0.118.0 on each item has `goesAt`, when it is deleted by itself, null where nothing is, and `hidden` counts those the person may not open |
 | `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level. Answers `{ item, restored, warnings?, change? }`, `change` the `{ id, key, name }` of the change it made (0.118.0 on). `409` naming what to restore for one that was deleted with it (0.118.0 on) |
 | `GET <api>/environments/{id}/recycle-bin/jobs/{job}` | a restore handed to the background: `{ state, progress, error }` |
 
@@ -1805,7 +1884,7 @@ the same.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/schema` | `{ version, files }`: every file in the schema folder's layout (story 505), by its `/`-separated path |
-| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
+| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, accept?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
@@ -1821,6 +1900,10 @@ the same.
   `problems`; a change that would alter the site's content is 409 `blocked`, or
   `removed-with-content` for a type with items, which `retire: true` retires
   anyway, keeping them.
+- **What members have filled in** (story 1256): an edit that takes away a member type's field that
+  members have an answer in is 409 `loses-answers`. `lost` names each: `{ id, type, typeName, field,
+  fieldName, fieldType, members }`. `accept` takes those `id`s. Each holds its count, so more by then is
+  refused again.
 - **A definition an open workspace changed** is not removed: 409 `in-workspace`,
   naming the file in `items` and no workspace, as a delete of it in the back office
   is refused. `force: true` from an administrator removes it anyway; from anyone
@@ -1834,6 +1917,26 @@ the same.
   nothing.
 - **The audit log** records a `Save` of the schema, naming each file written and
   removed.
+
+## Member types and workflows (`member-type-edits`, `workflow-edits`, optional)
+
+They belong to the whole site, so no push, pull or change brings them (story 1222). An administrator sets
+them here (story 1256); `crombolo types … --profile` and `crombolo workflows … --profile` do.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/definitions` | `{ version, files }`: every definition by its path in the site, `schema/…` and `components/…`, for one of them to be read and edited with what it names |
+| `GET <api>/environments/{id}/definitions/workflows` | `{ waiting, stages }`: how many requests wait on each workflow by its alias, and each stage nobody could approve |
+| `POST <api>/environments/{id}/definitions/edits` `{ edits, base?, accept?, retire?, dryRun? }` | writes and removes those named; answers `{ changed, action?, version, findings, lost, withdraws }` |
+
+- **An administrator, signed in as themselves:** anyone else, CI, an API client and a tool acting for a
+  person included, is 403 `needs-administrator`. Reading needs `read`, changing `content`.
+- **Only `schema/member-types/…` and `components/workflows/…`:** another path is 400, named in `items`.
+- **`base`, `accept`, `retire` and `dryRun`** are those of `schema/edits`, by the paths above.
+- **A workflow that names a user group the site lacks** is 409 `unknown-group`.
+- **`withdraws`** names each workflow that goes, with how many requests waiting on it are withdrawn.
+- **At once,** and in the audit log. A site where `schemaWritable` is false is 409 `not-writable`; one whose files are
+  behind its definitions, 409 `files-behind` or `server-behind`.
 
 ## Workspaces (`workspace-publish`, optional)
 
@@ -2200,11 +2303,18 @@ names it, administrators included, and no group has it until someone gives it.
   to production by forgetting where they are. With nothing chosen and no
   `default`, a hosted-only command is refused, listing the profiles there are.
 - **A folder profile** on a single-site command runs the command as it would
-  run in that folder. A hosted-only command refuses one.
+  run in that folder, with the settings in that folder's `.env` and none of this
+  folder's (story 1264). What the shell itself sets holds for both, but for what only
+  one site can have: `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`,
+  `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Where the shell sets one of those
+  and that folder's `.env` doesn't say the same, the command is refused before either
+  site is read: unset it for that command, or run the command in that folder. A
+  hosted-only command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder
-  to folder is an export applied here, checked and backed up; folder and
+  to folder is an export applied here, checked and backed up, refused where the two
+  keep their content in one database; folder and
   hosted is a push or a pull as above; hosted to hosted is a pull into a
   temporary folder, then a push from it, everything passing through this
   machine. The receiving site's own rules hold either way.

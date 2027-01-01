@@ -54,6 +54,7 @@ import {
   ISLANDS_PATH,
   inScratch,
   islandTransform,
+  MARK_MS,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
   outsideLines,
@@ -144,6 +145,7 @@ import { quiet } from './extension-offers.ts'
 import type { ExtensionProcess } from './extension-process.ts'
 import { createSettingsTrials, type NotStarted } from './extension-settings-tried.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
+import { FILLING, fillingHands } from './filling-workspaces.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
@@ -152,7 +154,7 @@ import {
 } from './identity-provider-overrides.ts'
 import { finishImports } from './import-finish.ts'
 import { siteInterception } from './intercepted.ts'
-import { inBuildTurn } from './island-builds.ts'
+import { firstBuildHere, inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
@@ -286,6 +288,8 @@ export interface CoreHooks {
   onExtensionsChanged?: () => void
   /** A job the site's host carries out moved, on another server (story 824). */
   onExtensionJobs?: () => void
+  /** How many changes this server makes, publishes or undoes with no request open (story 1257). */
+  changesInHand?: () => number
   /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
   memory?: MemoryHooks
 }
@@ -650,6 +654,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       store: config.schemaStore,
       bytes: publicBytesFor(db, config),
     })
+    journal.register(FILLING, fillingHands(db))
     // One that is starting reads the settings its code imports as they are now. Its config it has
     // read already, so the code it puts in place itself waits for the next start.
     const putHere = new WeakSet<object>()
@@ -798,7 +803,6 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
     limits: { ...(config.development ? DEVELOPMENT_LIMITS : {}), ...config.componentsSnapshot },
-    beside: hooks.besideSite,
     onProblem: (message) => renderLog.error('{message}', { message }),
     // Only a change: every boot takes a generation, and saying so each time is
     // noise. The start banner names the one a node came up on.
@@ -836,7 +840,12 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       if (viteIslandsAddress(config)) return
       try {
         await inBuildTurn(
-          () => buildIslands({ ...generation, development: config.development }),
+          () =>
+            buildIslands({
+              ...generation,
+              development: config.development,
+              again: firstBuildHere(generation.dir),
+            }),
           true,
         )
       } catch (error) {
@@ -1430,6 +1439,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
    * One running with other settings than are stored is started again (story 825).
    */
   const reconcile = async (id: string): Promise<ExtensionRunning> => {
+    if (closing) return { running: false }
     // The site's own code, imported the old way, runs in this process from boot to boot.
     if (wiredByImport.has(id)) return { running: true, restart: true }
     extensions.invalidate()
@@ -1454,8 +1464,10 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     if (current && current.pkg.version !== pkg.version) return { running: true, restart: true }
     if (current && Bun.deepEquals(current.settings, settingsNow(pkg, stored)))
       return { running: true }
-    return startLive(pkg, stored)
+    return closing ? { running: false } : startLive(pkg, stored)
   }
+  /** Set as this node closes: what it is told of an extension from then on is for the next start. */
+  let closing = false
   /** One at a time for each extension, so a change and the instruction it sends cannot race. */
   const settling = new Map<string, Promise<ExtensionRunning>>()
   const settle = (id: string): Promise<ExtensionRunning> => {
@@ -1682,6 +1694,9 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   await poller.start(config.development ? 2_000 : 5_000)
+  // Story 1339: also where no page is asked for, so that no other server takes its views for left over.
+  const marking = setInterval(() => snapshots.mark(), MARK_MS)
+  marking.unref()
 
   const claimProblems = await unknownClaimProperties(
     new ContentTypeRepository(db, { kind: 'member' }),
@@ -1995,7 +2010,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     config,
     nodeId: schema.nodeId,
     holding: () => poller.holding,
-    busy: () => diagnostics.busy(),
+    busy: () => diagnostics.busy() || (hooks.changesInHand?.() ?? 0) > 0,
     extensions: () => extensionProcesses,
     dropCaches: () => mediaCache.clear(),
     resumeJobs: () => {
@@ -2204,6 +2219,10 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       listening = undefined
       await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
+      // One starting as this node closes would be missed below, and run on (story 1287).
+      closing = true
+      clearInterval(marking)
+      await Promise.all(settling.values())
       await Promise.all([...extensionProcesses, ...retiring].map((process) => process.stop()))
       await activity.stop()
       await commerceFailures?.stop()

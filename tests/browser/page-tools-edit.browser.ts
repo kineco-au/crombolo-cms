@@ -5,6 +5,8 @@
  */
 import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const PLUGIN = '/crombolo/crombolo/api'
 

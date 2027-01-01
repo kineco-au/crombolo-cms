@@ -7,7 +7,16 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, settle } from './fixtures.ts'
+import { contentSiteAccount, onContentSite, signInToContentSite } from './content-site.ts'
+import {
+  BLOCK_ONLY_ELEMENT_TYPE,
+  CONTENT_SITE_URL,
+  expect,
+  inMain,
+  settle,
+  workInMain,
+  workInWorkspace,
+} from './fixtures.ts'
 
 export const API = '/umbraco/management/api/v1'
 
@@ -44,8 +53,8 @@ export class Lookups {
     return (await response.json()) as T
   }
 
-  async #made(path: string, data: unknown): Promise<string> {
-    const response = await this.page.request.post(`${API}${path}`, { data })
+  async #made(path: string, data: unknown, headers?: Record<string, string>): Promise<string> {
+    const response = await this.page.request.post(`${API}${path}`, { headers, data })
     if (response.status() !== 201)
       throw new Error(`${path}: ${response.status()} ${await response.text()}`)
     return response.headers()['umb-generated-resource'] as string
@@ -58,62 +67,68 @@ export class Lookups {
     })
   }
 
-  /** A page with one block on it, and what draws them. */
+  /** A live page with one block on it, and what draws them. */
   blocksPage(): Promise<string> {
     return this.#once('blocks-page', async () => {
       const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
         '/document-type/allowed-at-root?skip=0&take=100',
       )
-      for (const [name, content] of [
-        [
-          'aliasedBlocksPage.tsx',
-          `import { Blocks } from '@crombolo/crombolo'
+      return inMain(this.page, async (headers) => {
+        for (const [name, content] of [
+          [
+            'aliasedBlocksPage.tsx',
+            `import { Blocks } from '@crombolo/crombolo'
 export default ({ model }) => (
   <html lang="en"><body><main><Blocks items={model.value('blocks')} /></main></body></html>
 )
 `,
-        ],
-        ['blockOnly.tsx', "export default ({ content }) => <h2>{content.text('text')}</h2>\n"],
-      ] as const) {
-        const data = { name, parent: { path: '/content-types' }, content }
-        const written = await this.page.request.post(`${API}/partial-view`, { data })
-        // Each theme goes over the one site: written once.
-        if (!written.ok() && !(await written.text()).includes('AlreadyExists'))
-          throw new Error(`${name}: ${written.status()}`)
-      }
-      const block = crypto.randomUUID()
-      return this.#made('/document', {
-        documentType: { id: types.items.find((t) => t.name === 'Aliased blocks page')?.id },
-        template: null,
-        parent: null,
-        values: [
+          ],
+          ['blockOnly.tsx', "export default ({ content }) => <h2>{content.text('text')}</h2>\n"],
+        ] as const) {
+          const data = { name, parent: { path: '/content-types' }, content }
+          const written = await this.page.request.post(`${API}/partial-view`, { headers, data })
+          // Each theme goes over the one site: written once.
+          if (!written.ok() && !(await written.text()).includes('AlreadyExists'))
+            throw new Error(`${name}: ${written.status()}`)
+        }
+        const block = crypto.randomUUID()
+        return this.#made(
+          '/document',
           {
-            alias: 'blocks',
-            culture: null,
-            segment: null,
-            value: {
-              layout: { 'Umbraco.BlockList': [{ contentKey: block }] },
-              contentData: [
-                {
-                  key: block,
-                  contentTypeKey: BLOCK_ONLY_ELEMENT_TYPE,
-                  values: [
+            documentType: { id: types.items.find((t) => t.name === 'Aliased blocks page')?.id },
+            template: null,
+            parent: null,
+            values: [
+              {
+                alias: 'blocks',
+                culture: null,
+                segment: null,
+                value: {
+                  layout: { 'Umbraco.BlockList': [{ contentKey: block }] },
+                  contentData: [
                     {
-                      alias: 'text',
-                      culture: null,
-                      segment: null,
-                      value: 'Rye',
-                      editorAlias: 'Umbraco.TextBox',
+                      key: block,
+                      contentTypeKey: BLOCK_ONLY_ELEMENT_TYPE,
+                      values: [
+                        {
+                          alias: 'text',
+                          culture: null,
+                          segment: null,
+                          value: 'Rye',
+                          editorAlias: 'Umbraco.TextBox',
+                        },
+                      ],
                     },
                   ],
+                  settingsData: [],
+                  expose: [{ contentKey: block, culture: null, segment: null }],
                 },
-              ],
-              settingsData: [],
-              expose: [{ contentKey: block, culture: null, segment: null }],
-            },
+              },
+            ],
+            variants: [{ culture: null, segment: null, name: 'Sweep blocks' }],
           },
-        ],
-        variants: [{ culture: null, segment: null, name: 'Sweep blocks' }],
+          headers,
+        )
       })
     })
   }
@@ -210,19 +225,25 @@ export default ({ model }) => (
         '/tree/media-type/root?take=100',
       )
       const image = types.items.find((t) => t.name === 'Image')?.id
-      return this.#made('/media', {
-        mediaType: { id: image },
-        parent: null,
-        values: [
+      return inMain(this.page, (headers) =>
+        this.#made(
+          '/media',
           {
-            alias: 'umbracoFile',
-            culture: null,
-            segment: null,
-            value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+            mediaType: { id: image },
+            parent: null,
+            values: [
+              {
+                alias: 'umbracoFile',
+                culture: null,
+                segment: null,
+                value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+              },
+            ],
+            variants: [{ culture: null, segment: null, name: 'Sweep photo' }],
           },
-        ],
-        variants: [{ culture: null, segment: null, name: 'Sweep photo' }],
-      })
+          headers,
+        ),
+      )
     })
   }
 
@@ -269,32 +290,42 @@ export default ({ model }) => (
         validation: { mandatory: false, mandatoryMessage: null, regEx: null, regExMessage: null },
         appearance: { labelOnTop: false },
       })
-      await this.#made('/media-type', {
-        id: type,
-        alias: 'sweepLeaflet',
-        name: 'Sweep leaflet',
-        description: null,
-        icon: 'icon-document',
-        allowedAsRoot: true,
-        variesByCulture: true,
-        variesBySegment: false,
-        isElement: false,
-        leaveOutWhereMissing: true,
-        parent: null,
-        collection: null,
-        allowedMediaTypes: [],
-        compositions: [],
-        containers: [{ id: group, parent: null, name: 'Leaflet', type: 'Group', sortOrder: 0 }],
-        properties: [
-          property('alternativeText', 'Alternative text', true),
-          property('credit', 'Credit', false),
-        ],
-      })
-      const made = await this.#made('/media', {
-        parent: null,
-        mediaType: { id: type },
-        values: [],
-        variants: [{ culture: 'en-US', segment: null, name: 'Sweep leaflet' }],
+      const made = await inMain(this.page, async (headers) => {
+        await this.#made(
+          '/media-type',
+          {
+            id: type,
+            alias: 'sweepLeaflet',
+            name: 'Sweep leaflet',
+            description: null,
+            icon: 'icon-document',
+            allowedAsRoot: true,
+            variesByCulture: true,
+            variesBySegment: false,
+            isElement: false,
+            leaveOutWhereMissing: true,
+            parent: null,
+            collection: null,
+            allowedMediaTypes: [],
+            compositions: [],
+            containers: [{ id: group, parent: null, name: 'Leaflet', type: 'Group', sortOrder: 0 }],
+            properties: [
+              property('alternativeText', 'Alternative text', true),
+              property('credit', 'Credit', false),
+            ],
+          },
+          headers,
+        )
+        return this.#made(
+          '/media',
+          {
+            parent: null,
+            mediaType: { id: type },
+            values: [],
+            variants: [{ culture: 'en-US', segment: null, name: 'Sweep leaflet' }],
+          },
+          headers,
+        )
       })
       return JSON.stringify({ type, item: made })
     }).then((found) => JSON.parse(found) as { type: string; item: string })
@@ -349,6 +380,97 @@ export default ({ model }) => (
     })
   }
 
+  /** The theme the person chose, as `theme-sync.js` keeps it; undefined for none. */
+  async theme(): Promise<string | undefined> {
+    const kept = await this.#json<{ items: Array<{ value: string }> }>(
+      '/user-data?groups=crombolo&identifiers=theme&take=1',
+    )
+    return kept.items[0]?.value
+  }
+
+  /** A member of a type the content site has with one field more than the suite's server, which holds them. */
+  memberFieldLacking(): Promise<string> {
+    return this.#once('member-field-lacking', async () => {
+      const type = 'b0d3a5c2-61f7-4c1e-9a48-2e7c5f90d1a6'
+      const box = {
+        id: crypto.randomUUID(),
+        parent: null,
+        name: 'Sweep',
+        type: 'Group',
+        sortOrder: 0,
+      }
+      const typeWith = (fields: unknown[]) => ({
+        id: type,
+        alias: 'sweepMember',
+        name: 'Sweep member type',
+        description: null,
+        icon: 'icon-user',
+        allowedAsRoot: false,
+        variesByCulture: false,
+        variesBySegment: false,
+        isElement: false,
+        containers: [box],
+        compositions: [],
+        properties: fields,
+      })
+      const held = await this.page.request.get(`${API}/member-type/${type}`)
+      if (!held.ok()) await this.#made('/member-type', typeWith([]))
+      // Listed, not asked for by its id: a 404 in the page is a problem the sweep fails on.
+      const there = await onContentSite(this.page, 'GET', '/tree/member-type/root?skip=0&take=100')
+      const { items } = JSON.parse(there.text) as { items: Array<{ id: string }> }
+      if (!items.some((one) => one.id === type)) {
+        const texts = await onContentSite(
+          this.page,
+          'GET',
+          '/item/data-type/search?query=Textstring&take=1',
+        )
+        const made = await onContentSite(
+          this.page,
+          'POST',
+          '/member-type',
+          typeWith([
+            {
+              id: crypto.randomUUID(),
+              container: { id: box.id },
+              sortOrder: 0,
+              alias: 'berth',
+              name: 'Berth',
+              description: null,
+              dataType: { id: JSON.parse(texts.text).items[0]?.id },
+              variesByCulture: false,
+              variesBySegment: false,
+              validation: {
+                mandatory: false,
+                mandatoryMessage: null,
+                regEx: null,
+                regExMessage: null,
+              },
+              appearance: { labelOnTop: false },
+              isSensitive: false,
+              visibility: { memberCanView: false, memberCanEdit: false },
+            },
+          ]),
+        )
+        if (made.status !== 201) throw new Error(`the content site's type: ${made.text}`)
+      }
+      const found = await this.#json<{ items: Array<{ id: string }> }>(
+        '/filter/member?filter=sweep-berth%40example.com&skip=0&take=1',
+      )
+      return (
+        found.items[0]?.id ??
+        this.#made('/member', {
+          email: 'sweep-berth@example.com',
+          username: 'sweep-berth@example.com',
+          password: 'a-long-sweep-password-1',
+          memberType: { id: type },
+          isApproved: true,
+          values: [],
+          variants: [{ culture: null, segment: null, name: 'Sweep berth' }],
+        })
+      )
+    })
+  }
+
   webhook(): Promise<string> {
     return this.#once('webhook', async () => {
       const found = await this.#json<{ items: Array<{ id: string }> }>('/webhook?skip=0&take=1')
@@ -360,6 +482,43 @@ export default ({ model }) => (
         headers: {},
         enabled: true,
       })
+    })
+  }
+
+  /** Puts something made for the sweep in the recycle bin. */
+  async #binned(path: string, key: string, headers?: Record<string, string>): Promise<string> {
+    const gone = await this.page.request.put(`${API}${path}/${key}/move-to-recycle-bin`, {
+      headers,
+      data: {},
+    })
+    if (!gone.ok()) throw new Error(`${path}: ${gone.status()} ${await gone.text()}`)
+    return key
+  }
+
+  /** Story 1154: a page in the recycle bin. */
+  binnedPage(): Promise<string> {
+    return this.#once('binned-page', async () => {
+      const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/document-type/allowed-at-root?skip=0&take=100',
+      )
+      const page = {
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        template: null,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Sweep deleted page' }],
+        variants: [{ culture: null, segment: null, name: 'Sweep deleted page' }],
+      }
+      const key = await inMain(this.page, (headers) => this.#made('/document', page, headers))
+      return inMain(this.page, (headers) => this.#binned('/document', key, headers))
+    })
+  }
+
+  /** Story 1154: a Library folder in the recycle bin. */
+  binnedFolder(): Promise<string> {
+    return this.#once('binned-folder', async () => {
+      const id = crypto.randomUUID()
+      await this.#made('/element/folder', { id, name: 'Sweep deleted folder', parent: null })
+      return this.#binned('/element/folder', id)
     })
   }
 
@@ -734,11 +893,11 @@ export const SCREENS: Screen[] = [
     covers: ['Crombolo.WorkspaceView.Document.Analytics'],
     open: async (page, find) => {
       await counted(page)
-      const key = await find.document()
-      await page.request.put(`${API}/document/${key}/publish`, {
-        data: { publishSchedules: [{ culture: null }] },
-      })
-      return at(page, `${DOCUMENT}/${key}/invariant/view/analytics`, 'crombolo-analytics-tab')
+      return at(
+        page,
+        `${DOCUMENT}/${await find.blocksPage()}/invariant/view/analytics`,
+        'crombolo-analytics-tab',
+      )
     },
     close: uncounted,
   },
@@ -783,6 +942,24 @@ export const SCREENS: Screen[] = [
         `/crombolo/section/member-management/workspace/member/edit/${await find.member()}`,
         'umb-workspace-editor',
       ),
+  },
+  {
+    name: "A member's fields the live site lacks",
+    covers: ['Crombolo.WorkspaceFooterApp.MemberFieldsLacking'],
+    open: async (page, find) => {
+      const theme = await find.theme()
+      await contentSiteAccount(page)
+      await signInToContentSite(page)
+      const member = await find.memberFieldLacking()
+      await page.evaluate((alias) => {
+        if (alias) localStorage.setItem('umb-theme-alias', alias)
+      }, theme)
+      await page.goto(
+        `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member/edit/${member}`,
+      )
+      await expect(page.locator('crombolo-members-lacking-line')).toContainText('"Berth"')
+      return 'umb-workspace-editor'
+    },
   },
   {
     name: 'A member group',
@@ -888,10 +1065,12 @@ export const SCREENS: Screen[] = [
     name: "A form's field",
     covers: ['Crombolo.Modal.FormField'],
     open: async (page) => {
+      await workInWorkspace(page)
       await page.goto(NEW_FORM_TYPE)
       await page.getByRole('button', { name: 'Add a field' }).click()
       return 'crombolo-form-field-modal'
     },
+    close: workInMain,
   },
   {
     name: 'A picture',
@@ -1019,11 +1198,15 @@ export const SCREENS: Screen[] = [
           json: { takes: true, answering: true, locked: false, languages: ['en-US'], items: [] },
         }),
       )
+      await workInWorkspace(page)
       await page.goto(`${SETTINGS}/search/synonyms`)
       await page.locator('crombolo-synonyms').getByRole('button', { name: 'Add synonyms' }).click()
       return 'crombolo-synonyms-modal'
     },
-    close: (page) => page.unroute('**/crombolo/api/synonyms**'),
+    close: async (page) => {
+      await page.unroute('**/crombolo/api/synonyms**')
+      await workInMain(page)
+    },
   },
   {
     name: 'View as a group',
@@ -1066,6 +1249,7 @@ export const SCREENS: Screen[] = [
     name: 'A personalised part',
     covers: ['Crombolo.Modal.PersonalisedPart'],
     open: async (page) => {
+      await workInWorkspace(page)
       await page.goto(
         '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null',
       )
@@ -1074,6 +1258,7 @@ export const SCREENS: Screen[] = [
       await page.getByText('A personalised part', { exact: true }).filter({ visible: true }).click()
       return 'crombolo-personalised-part-modal'
     },
+    close: workInMain,
   },
   {
     name: "Page tools, on a block's own fields",
@@ -1119,6 +1304,49 @@ export const SCREENS: Screen[] = [
       )
       await page.getByText('Varies by language').first().waitFor()
       return 'umb-content-type-design-editor-property'
+    },
+  },
+  {
+    name: 'The recycle bin',
+    covers: ['Crombolo.MenuItem.*.RecycleBin', 'Crombolo.Workspace.*.RecycleBin'],
+    open: async (page, find) => {
+      await find.binnedPage()
+      await page.goto('/crombolo/section/content/workspace/document-recycle-bin-root')
+      await page.locator('crombolo-recycle-bin-list').getByRole('listitem').first().waitFor()
+      return 'crombolo-recycle-bin-list'
+    },
+  },
+  {
+    name: 'A page in the recycle bin',
+    covers: ['Crombolo.WorkspaceFooterApp.BackToBin'],
+    open: async (page, find) => {
+      await page.goto(`${DOCUMENT}/${await find.binnedPage()}`)
+      await page.locator('crombolo-back-to-bin').getByRole('link').waitFor()
+      return 'umb-workspace-editor'
+    },
+  },
+  {
+    name: 'A Library folder in the recycle bin',
+    covers: ['Crombolo.WorkspaceView.ElementFolder.InBin'],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/content/library/workspace/element-folder/edit/${await find.binnedFolder()}`,
+      )
+      await page.locator('crombolo-bin-folder').waitFor({ state: 'attached' })
+      return 'umb-workspace-editor'
+    },
+  },
+  {
+    name: 'Where a deleted page is restored to',
+    covers: ['Crombolo.Modal.RestoreFromBin'],
+    open: async (page, find) => {
+      await page.goto(`${DOCUMENT}/${await find.binnedPage()}`)
+      await page
+        .locator('umb-workspace-footer')
+        .getByRole('button', { name: 'Restore', exact: true })
+        .click()
+      await page.locator('crombolo-restore-from-bin-modal').getByRole('radio').first().waitFor()
+      return 'crombolo-restore-from-bin-modal'
     },
   },
   {

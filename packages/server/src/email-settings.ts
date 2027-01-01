@@ -17,7 +17,13 @@ import {
   resolveEmailPort,
 } from './email.ts'
 import { logger } from './logging.ts'
-import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
+import {
+  openSecret,
+  opensWith,
+  SECRET_KEY_VARIABLE,
+  sealSecret,
+  usableSecretKey,
+} from './secrets.ts'
 
 const KEY = 'crombolo:email'
 /** How stale another node's copy may be before it reads again. */
@@ -95,24 +101,49 @@ async function write(db: Db, stored: Stored | undefined): Promise<void> {
       .execute()
 }
 
-function keyOf(stored: Stored, secretKey: string | undefined): string {
-  const key = usableSecretKey(secretKey)
-  if (!stored.keySealed || !key || stored.keyFor !== targetOf(stored)) return ''
-  try {
-    return openSecret(stored.keySealed, key)
-  } catch {
-    return ''
-  }
+const WITH_ANOTHER =
+  "key can't be opened with this site's secret key. Enter the key again in Settings."
+const WITH_NONE = `key can't be opened without ${SECRET_KEY_VARIABLE}, which is not set on this server.`
+
+/** The key kept for where these settings send, or why it can't be opened; '' where none is kept. Pure. */
+export function openedKey(
+  stored: Stored,
+  secretKey: string | undefined,
+): { key: string } | { unusable: string } {
+  if (!stored.keySealed || stored.keyFor !== targetOf(stored)) return { key: '' }
+  const secret = usableSecretKey(secretKey)
+  if (!secret) return { unusable: WITH_NONE }
+  return opensWith(stored.keySealed, secret)
+    ? { key: openSecret(stored.keySealed, secret) }
+    : { unusable: WITH_ANOTHER }
 }
+
+/** The kept key as sealed, where the site sends with it: not where its configuration sets e-mail. */
+export async function keptEmailKey(
+  db: Db,
+  config: Site,
+  env: Env = Bun.env,
+): Promise<string | undefined> {
+  const stored = configuredEmail(config, env) ? undefined : await read(db)
+  return stored && stored.keyFor === targetOf(stored) ? stored.keySealed : undefined
+}
+
+/** Settings whose key can't be opened: nothing goes without it, and each send says why. */
+const unusablePort = (stored: Stored, unusable: string): EmailPort => ({
+  description: stored.provider,
+  provider: stored.provider,
+  from: { email: stored.from, name: stored.fromName },
+  unusable: `The e-mail ${unusable}`,
+  send: async () => ({ ok: false, error: `The e-mail wasn't sent: its ${unusable}` }),
+})
 
 /** The adapter stored settings describe, through the same checks as the environment's. */
 function portOf(
   stored: Stored | undefined,
-  secretKey: string | undefined,
+  key: string,
   log: { warning(message: string, properties?: Record<string, unknown>): void } = logger('email'),
 ): EmailPort | undefined {
   if (!stored) return undefined
-  const key = keyOf(stored, secretKey)
   return emailFromEnvironment(
     {
       CROMBOLO_EMAIL_PROVIDER: stored.provider,
@@ -157,7 +188,12 @@ export async function siteEmail(
   const load = () => {
     reading ??= read(db)
       .then((stored) => {
-        current = portOf(stored, config.secretKey) ?? fallback
+        const opened = stored ? openedKey(stored, config.secretKey) : { key: '' }
+        // In development a provider that takes nothing without its key is the console, as before.
+        current =
+          stored && 'unusable' in opened && (!fallback || portOf(stored, ''))
+            ? unusablePort(stored, opened.unusable)
+            : (portOf(stored, 'key' in opened ? opened.key : '') ?? fallback)
         readAt = Date.now()
       })
       .catch(() => {})
@@ -186,6 +222,9 @@ export async function siteEmail(
     },
     get from() {
       return fresh()?.from
+    },
+    get unusable() {
+      return fresh()?.unusable
     },
     async send(message: EmailMessage) {
       if (Date.now() - readAt >= ttl) await reload()
@@ -282,6 +321,7 @@ export function createEmailSettings(
         }
       }
       const stored = await read(db)
+      const opened = stored && openedKey(stored, config.secretKey)
       return {
         source: stored ? 'settings' : 'none',
         provider: stored?.provider ?? null,
@@ -291,7 +331,7 @@ export function createEmailSettings(
         postmarkStream: stored?.postmarkStream ?? null,
         sesRegion: stored?.sesRegion ?? null,
         sesAccessKeyId: stored?.sesAccessKeyId ?? null,
-        keyKept: Boolean(stored && keyOf(stored, config.secretKey)),
+        keyKept: Boolean(opened && 'key' in opened && opened.key),
         canKeepKeys,
         status,
       }
@@ -356,8 +396,15 @@ export function createEmailSettings(
           }
       }
 
+      const opened = openedKey(next, config.secretKey)
+      if ('unusable' in opened)
+        return {
+          ok: false,
+          status: 400,
+          message: "Enter the key again: the one kept here can't be opened.",
+        }
       const problems: string[] = []
-      const built = portOf(next, config.secretKey, {
+      const built = portOf(next, opened.key, {
         warning: (_message, properties) => problems.push(String(properties?.detail ?? '')),
       })
       if (!built)
@@ -394,8 +441,9 @@ export function createEmailSettings(
         subject: 'A test e-mail from your site',
         text: 'This message shows that your site can send e-mail.',
       })
-      return result.ok
-        ? { ok: true }
+      if (result.ok) return { ok: true }
+      return port.unusable
+        ? { ok: false, status: 409, message: result.error }
         : { ok: false, status: 502, message: `The test e-mail was not sent: ${result.error}` }
     },
   }

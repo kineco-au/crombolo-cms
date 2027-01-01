@@ -9,8 +9,8 @@ import {
   giveHandles,
   handlesIn,
   isHandle,
+  keptPlacesMigration,
   migrate,
-  publicBlobsMigration,
   readState,
   UserRepository,
   userHandlesMigration,
@@ -121,7 +121,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      publicBlobsMigration.to,
+      keptPlacesMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
@@ -137,8 +137,10 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
+      'AddKeptPlaces',
     ])
-    expect(await readState(db)).toBe(publicBlobsMigration.to)
+    expect(await readState(db)).toBe(keptPlacesMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

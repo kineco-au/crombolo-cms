@@ -319,3 +319,51 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect(((await removed.json()) as { code?: string }).code).not.toBe('groups-need-administrator')
   }, 30_000)
 })
+
+describe(`member types and workflows set by an administrator (${dialectUnderTest})`, () => {
+  const set = (client: Harness, body: unknown) =>
+    api(client, 'environments/production/definitions/edits', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const body = { edits: { [`schema/${DIAGRAM}`]: hook('diagram', DIAGRAM_URL) } }
+  const offered = async (h: Harness) =>
+    (
+      (await (await h.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))).json()) as {
+        capabilities: string[]
+      }
+    ).capabilities
+
+  test('a site that takes them from its own code says so, and keeps what it has', async () => {
+    const { h, schemaDir } = await site({ writable: false })
+    const refused = await set(h, body)
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({
+      code: 'not-writable',
+      title:
+        "Member types can't be changed here, as this site's code sets them. Change them in schema/member-types/ then restart the server.",
+    })
+    expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
+  }, 30_000)
+
+  test('a site only read from offers neither, and refuses both', async () => {
+    const { h, schemaDir } = await site({ remote: { access: 'read' } })
+    const capabilities = await offered(h)
+    expect(capabilities).not.toContain('member-type-edits')
+    expect(capabilities).not.toContain('workflow-edits')
+    expect((await set(h, body)).status).toBe(403)
+    expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
+  }, 30_000)
+
+  test('nobody else reads or changes them', async () => {
+    const { h, schemaDir } = await site()
+    const editor = await signInAsGroup(h, 'editor')
+    open.push(editor)
+    expect((await set(editor, body)).status).toBe(403)
+    expect((await api(editor, 'environments/production/definitions')).status).toBe(403)
+    expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
+    expect((await set(h, body)).status).toBe(200)
+    expect(existsSync(join(schemaDir, DIAGRAM))).toBe(true)
+  }, 30_000)
+})

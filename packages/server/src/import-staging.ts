@@ -6,7 +6,7 @@
  */
 
 import type { Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, saidOnce } from '@crombolo/core'
 import {
   ChangeSourceRepository,
   ContentAppliedRepository,
@@ -398,7 +398,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       throw await refusal(
         input,
         staged.detail
-          ? `${staged.title}. ${staged.detail}`
+          ? saidOnce(staged.title, staged.detail)
           : staged.items
             ? `${staged.title}.`
             : staged.title,

@@ -1,7 +1,7 @@
 # 1119 — Main takes changes only from a workspace that is published
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222
+**Depends on:** 1114, 1120, 1121, 1122, 1126, 1149, 1151, and the part of 1222 that is built: what a replace leaves of the whole site. The rest of 1222 comes after it
 
 ## Story
 
@@ -91,16 +91,16 @@ Each of these is a test in `tests/host-import.test.ts` (or where the host API's 
 - [x] The list of `1096` in `docs/architecture.md` loses each writer this takes away. *`docs/architecture.md`, beside the list: what a workspace can hold is written by its publish alone.*
 - [x] What a host's own import relies on, as listed in the plan, holds: `contentImport` with `publish: true` makes and publishes in one act, with public files for first content and a replace and templates for a replace, waits for nobody, restarts nothing, and its answer says what was left out. A test for each. *`tests/host-import.test.ts`: the three calls, and a test for each of the rest.*
 - [x] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why. *“What may write to Main”.*
-- [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why.
+- [x] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why. *`tests/change-undo.test.ts`, `tests/change-undo-cli.test.ts`, `tests/undo-of-an-undo.test.ts` and `tests/change-jobs.test.ts`.*
 - [x] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500. *`tests/main-merge-only.test.ts` asks each write of the Management API, the back office and the remote protocol, and `tests/extension-permissions.test.ts` an extension’s.*
 - [x] `tests/writers-to-main.test.ts` holds the code to that table, and fails for a writer that isn't in it. *It asks each route, and is tied to the row that waits for `1222`.*
 - [x] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now. *`tests/main-merge-only.test.ts`, “the setting it was”, and `tests/settings-list.test.ts`. The name is left where a site that still has it is told so, and in the answer older command lines read.*
 - [x] The `save-draft` of the publishing request in Main is refused the same way (`packages/server/src/publishing.ts`). *`tests/publishing.test.ts`, “Main takes none of a page’s, tried out or done”.*
 - [x] What no workspace holds is written to Main as before. *`tests/writers-to-main.test.ts`, `NOT_HELD` and `MAIN_TAKES`, and `tests/main-merge-only.test.ts`.*
-- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass.
-- [ ] Tested on SQLite and Postgres.
+- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass. The `beside` jobs run in CI on the release commit only, so the story stays in progress with this one open until they have passed there; it doesn't hold the landing.
+- [x] Tested on SQLite and Postgres. *What still fails is another story’s: `1279`, `1285`, `1302` and `1340`.*
 - [x] No new `crombolo` command: it refuses, and the commands are `1120`'s. No operation added: those that were done in Main are moved in `1124`. *None was added. The pairs and sequences are `1124`’s.*
-- [ ] Release notes, and `bun run generate`.
+- [x] Release notes, and `bun run generate`.
 
 **What follows from it:** each change recorded keeps the version it put in place, and none of those versions is cleaned up (`1158`). As every change is recorded now, a media file that is replaced stays on disk from 0.118.0 on.
 

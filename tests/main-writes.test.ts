@@ -132,20 +132,38 @@ test('the ways a test has round the rule are used by no more files than they wer
   const all = texts(['tests', 'tests/load', 'tests/support', 'tests/integration', 'tests/browser'])
   const uses = (pattern: RegExp) => all.filter(({ text }) => pattern.test(text)).length
   for (const [what, pattern, most, ends] of [
-    ['eachPublished', /eachPublished: true/, 337, 'story 1126'],
+    ['eachPublished', /eachPublished: true/, 330, 'story 1126'],
     ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
-    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 90, 'stories 1123 and 1124'],
-    [
-      'leftByAnEarlierRelease',
-      /leftByAnEarlierRelease\(|folderBinnedWithItems\(/,
-      3,
-      'the end of support for upgrades from before 0.118.0',
-    ],
+    ['setUpPublished', /setUpPublished: true/, 49, 'story 1126'],
+    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 88, 'stories 1123 and 1124'],
   ] as const)
     expect(
       uses(pattern),
       `${what} goes with ${ends}: a new test uses inMain (docs/testing.md), and the number here only falls`,
     ).toBeLessThanOrEqual(most)
+})
+
+/** What only a release before 0.118.0 could do in Main, which goes with the end of upgrades from before it. */
+const BY_AN_EARLIER_RELEASE: Record<string, string> = {
+  'change-transfer': 'media moved by hand in Main is in no change, so another site is told of it',
+  'import-leaves-what-changed':
+    'a page or media moved by hand in Main since an import is asked about',
+  'library-folder-recycle-bin': 'a draft in Main beside what is live is kept through a deletion',
+  'types-moved-in-main': 'a type a workspace changes was deleted in Main',
+  'undo-beside-a-draft': 'a draft in Main beside what is live, and an undo of a later change',
+  'undo-deletion-whole-branch': 'a draft in Main of one language comes back with what was deleted',
+  'undo-leaves-nothing-out': 'one edit in Main made a page and deleted it',
+  'undo-one-after-another':
+    'two people saved a page of Main by turns, each in an edit of their own',
+  'undo-recycling-whole-branch': 'a draft in Main of one language comes back out of the bin',
+}
+test('a test that works as an earlier release did says why, and no new one does', () => {
+  expect(
+    texts(['tests', 'tests/load', 'tests/integration', 'tests/browser'])
+      .filter(({ text }) => /(?:leftBy|as)AnEarlierRelease\(/.test(text))
+      .map(({ file }) => file.replace(/^tests\/|\.test\.ts$/g, ''))
+      .sort(),
+  ).toEqual(Object.keys(BY_AN_EARLIER_RELEASE).sort())
 })
 
 test('a test about what Main refuses asks it itself, and never through a workspace', () => {
@@ -179,16 +197,26 @@ test('a test about undoing publishes the undo itself', () => {
 test('nothing a site sets lets Main be written: only the server a test makes', () => {
   const named: string[] = []
   for (const file of new Bun.Glob('packages/*/{src,plugin}/**/*.{ts,js}').scanSync(ROOT))
-    if (readFileSync(join(ROOT, file), 'utf8').includes('mainWritten')) named.push(file)
+    if (/mainWritten|main-written/.test(readFileSync(join(ROOT, file), 'utf8'))) named.push(file)
   expect(named.sort()).toEqual([
     'packages/server/src/core.ts',
+    'packages/server/src/main-written.ts',
     'packages/server/src/node-operations.ts',
     'packages/server/src/server.ts',
   ])
 })
 
-test('nor does a config that names it', async () => {
-  const h = await site({ asksMain: true, config: { mainWritten: () => true } as never })
+test('nor does a package give it to whoever imports one', async () => {
+  for (const from of ['@crombolo/server', '@crombolo/crombolo', '@crombolo/crombolo/host'])
+    expect(Object.keys(await import(from))).not.toContain('writeMainDirectly')
+  const { exports } = await Bun.file(join(ROOT, 'packages/server/package.json')).json()
+  expect(JSON.stringify(exports)).not.toContain('main-written')
+  expect(JSON.stringify(exports)).not.toContain('*')
+})
+
+test('nor does a config that names it, or what a host starts its server with', async () => {
+  const named = { mainWritten: () => true } as never
+  const h = await site({ asksMain: true, config: named, server: named })
   const refused = await h.put(`${BACKOFFICE}/crombolo/api/seo/settings`, { siteName: 'Harbour' })
   expect(refused.status).toBe(409)
   expect(await refused.text()).toContain(MAIN_MERGE_ONLY_WORDS)

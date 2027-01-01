@@ -837,6 +837,42 @@ providers exchange.
   so. A host whose tools find the site through their own discovery names
   `REMOTE_API_PATH` from `@crombolo/crombolo`.
 
+## A secret key that was changed
+
+`CROMBOLO_SECRET_KEY` seals what a site keeps secret in its database. What was sealed with one
+key can't be opened with another. A site comes to that when its key is changed, or when a command
+was run on it with another site's key, as one given a site's folder did before 0.118.0.
+
+`crombolo status`, `health` and `upgrade check` name each thing that can't be opened with the
+site's key, and what to do about it (story 1267, `server/src/sealed-here.ts`). `health` also
+counts each as an error, so it ends with 20.
+
+| What | What happens until it is put right | What to do |
+| --- | --- | --- |
+| The signing key | `site key`, `site export` and the rest that sign are refused | `crombolo site key --reseal` or `--new`, below |
+| A webhook's typed-in headers | Its deliveries fail, saying why | Type every such header again |
+| An extension's secret setting | The extension runs without it | Type it again |
+| The e-mail key | No e-mail is sent, and each send says why | Enter it again in Settings → E-mail |
+| A sign-in provider's client secret | The provider can't be used, or uses the config's | Enter it again |
+| Two-factor sign-in | The app's codes are refused; recovery codes still work | `crombolo users reset-2fa` or `members reset-2fa`, then they set it up again |
+| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They sign in again |
+
+What is short-lived is left out: a waiting job, a send, a half-filled form. A site with no
+`CROMBOLO_SECRET_KEY` at all has nothing to try, so nothing is listed.
+
+**The signing key** has two ways out:
+
+- **`crombolo site key --reseal`**, where you know the secret it was sealed with. That secret is
+  typed without echo, piped in, or read from the variable that `--from-env <NAME>` names; it is
+  never an argument. The key is sealed again with the site's own secret. It is the same key, so
+  the sites that trust it still do. A secret that doesn't open it changes nothing.
+- **`crombolo site key --new`**, where you don't. It asks first, or takes `--yes`. Sites that
+  trusted the old key refuse this site's files until each is given the new one. The command names
+  the sites it knows, from your profiles and from linked workspaces, with what to run on each. A
+  site isn't told who trusts it, so there may be others. Files signed before are still taken.
+
+Both are for administrators, and are in the audit log.
+
 ## Two-factor sign-in
 
 Backoffice users and members can turn on a second factor: an authenticator app
@@ -903,9 +939,27 @@ what each of them would do send nothing until they are done. The server doesn't 
 first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
 for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
 seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
-seconds: raise it where changes are large. When a connection closes first, the work goes on at the
-site, whatever the screen or the command says of it: look at *Changes*, `crombolo workspace list` or
-`crombolo changes` before trying again.
+seconds: raise it where changes are large.
+
+**Making, publishing and undoing a change don't depend on that limit** (story 1257). The back office and
+`crombolo` ask for a job and then how it went, every two seconds, so no connection is silent for long.
+
+- In the back office a line says that it goes on, and the page may be left. The command shows what it is doing,
+  asks on through a restart of the site, and stops waiting after 30 minutes (`--timeout`). The work goes on.
+- `crombolo jobs list --profile <name>` lists yours of the last day, and `crombolo jobs show <id> --profile <name>` how one went.
+- One whose server stopped is called failed within a minute, and then nothing was changed. One that was
+  committed is done, whatever became of its server.
+- A last approval, and a send past every approval, is approved first and published next (story 1262). Where the server
+  stopped between the two, the next one publishes the workspace within minutes, or sends it back saying why.
+- A server that is stopped finishes the changes it has in hand first. Give it time before it is killed.
+- On SQLite, a site still serves the pages it has drawn already while a publish that is a job runs. What needs the
+  database, a save among it, waits until the publish is done.
+- A proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. Without them the request is answered on
+  its own connection, as before.
+
+Importing and deleting, a site before 0.118.0 and a client that doesn't ask for a job still wait on the connection. When
+that closes first, the work goes on at the site, whatever the screen or the command says of it: look at *Changes*,
+`crombolo workspace list` or `crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
@@ -947,7 +1001,8 @@ crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--
   folder's site to the default, `pull` from the default to this folder's site,
   and `--from` and `--to` name either side, a folder or hosted, so
   `crombolo push --from copy --to staging` works from any folder. Between two
-  folders the copy is checked and backed up as `site apply` is; between two
+  folders the copy is checked and backed up as `site apply` is, each side with
+  the settings in its own `.env` (story 1264); between two
   hosted sites it passes through this machine, media included.
 - **`pull`:**
   - In an empty folder it starts the site, as `start --from` does. In a
@@ -1421,8 +1476,8 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   entry, so it is blank once retention has removed that.
 - **Each item goes by itself** once it has been in the bin for `CROMBOLO_RECYCLE_BIN_DAYS`, 30 unless
   the site says otherwise (story `1152`). `recycle-bin list` says when, as `goesAt`: null where that is
-  off, or on a site before 0.118.0. A day that has passed is of something an open change restores or
-  the site protects. No command starts it: the server does it every hour, not while editing is paused.
+  off, or on a site before 0.118.0. A day that has passed is of something an open change restores, an
+  open workspace has edited (story `1329`) or the site protects. No command starts it: the server does it every hour, not while editing is paused.
   Before an upgrade, `crombolo upgrade check` says how many items are there and from when they go
 - **An item in the bin** is named by its key, by the path it was at
   (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.
@@ -1622,6 +1677,16 @@ as a child process, and a restart is a new child rather than an outage:
 3. A new server that fails to boot, or is not up within two minutes, is
    stopped. The old one keeps serving, and the failure says why: the last lines
    the new server wrote.
+
+The new server deletes nothing that the old one uses, so the old one answers every page as before until
+it is replaced, and goes on doing so when the new one fails (story 1339; [`rendering.md`](rendering.md)).
+
+**What that takes on disk.** `.crombolo/components` holds a copy of `components/` for each version of it
+taken in the last hour, and the three newest (`CROMBOLO_COMPONENTS_KEEP`) whatever their age. A restart
+with the same components adds none. A copy is 20 MB at the most by default, with its islands' browser code beside it, so ten restarts in an hour,
+each with changed components of that size, would hold about 200 MB. What is older goes when a server
+starts or takes a new version. If no server starts again, nothing clears it: the folder is safe to delete
+by hand with no server of the site running.
 
 **On an instance of 1 GB or less** (story 718) there is no room for two servers. The size is the
 container's limit, else `CROMBOLO_MEMORY_LIMIT_MB`. There:

@@ -236,3 +236,43 @@ describe('saving e-mail settings (story 340)', () => {
     expect(emailReady(other)).toBe(true)
   })
 })
+
+describe('a key sealed with another secret (story 1267)', () => {
+  const WHY =
+    "The e-mail wasn't sent: its key can't be opened with this site's secret key. Enter the key again in Settings."
+
+  test.each([
+    ['custom', {}],
+    ['resend', {}],
+    ['ses', { sesRegion: 'ap-southeast-2', sesAccessKeyId: 'AKIA' }],
+  ] as const)('%s: nothing is sent, and it is said', async (provider, more) => {
+    const to = endpoint()
+    const { db, settings } = await site()
+    expect(
+      await settings.save(ADMIN, {
+        provider,
+        from: 'a@example.org',
+        url: to.url,
+        key: 'k',
+        ...more,
+      }),
+    ).toEqual({ ok: true })
+    const other = { secretKey: 'another-secret-key-than-it-was-sealed-with' }
+    const port = await siteEmail(db, other, { env: NO_ENV })
+    expect(
+      await port?.send({ to: [{ email: 'b@example.org' }], subject: 'Hello', text: 'x' }),
+    ).toEqual({ ok: false, error: WHY })
+    expect(to.received).toHaveLength(0)
+    expect(emailAvailability(port)).toMatchObject({ available: false, provider })
+    expect(emailAvailability(port).reason).toContain("can't be opened")
+
+    const theirs = createEmailSettings(db, other, { port: () => port, env: NO_ENV })
+    expect(await theirs.test(ADMIN)).toMatchObject({ ok: false, message: WHY })
+    const kept = await theirs.save(ADMIN, { provider, from: 'c@example.org', url: to.url, ...more })
+    expect(kept).toMatchObject({ ok: false, status: 400 })
+    expect(
+      await theirs.save(ADMIN, { provider, from: 'c@example.org', url: to.url, key: 'k', ...more }),
+    ).toEqual({ ok: true })
+    expect(emailAvailability(port).available).toBe(true)
+  })
+})

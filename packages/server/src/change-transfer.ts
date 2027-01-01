@@ -85,6 +85,7 @@ import {
   NodeRepository,
   type NodeRow,
   nameIn,
+  namesWorkspace,
   nameTakenWords,
   ORDER_PREFIX,
   orderedUnder,
@@ -121,6 +122,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
   WriteRejectedError,
+  workHappened,
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
@@ -203,6 +205,7 @@ import {
   itemsCarried,
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
+import { fillingWorkspaces, openToFill } from './filling-workspaces.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { mayHoldCode, saidOfCode } from './held-code.ts'
 import {
@@ -226,6 +229,7 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
+import { numbersAround } from './place-restored.ts'
 import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import { CODE_LEFT_OUT, type CodeLeftOut, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { revertsToFinish } from './revert-progress.ts'
@@ -467,6 +471,10 @@ export function siteFileKey(path: string): string | undefined {
 
 /** Where a whole site's bundle carries its dictionary. */
 export const SITE_DICTIONARY = 'dictionary.udt'
+
+/** Story 1309: why a site with templates or code in it isn't staged for somebody. */
+export const CODE_IN_SITE_REFUSED =
+  'It contains templates or site code. You need the permission "Install code on this site" to bring it in. Ask an administrator.'
 
 /** A bundle's dictionary as a workspace keeps it, an item a line; undefined when it is not one. Pure. */
 export function siteDictionaryLines(udt: string): string | undefined {
@@ -2620,6 +2628,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    */
   async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
     const [bundles, , into, , , , linking] = asked
+    if (into) namesWorkspace(into.id)
     if (into && !options.within && linking !== 'again')
       return wholly((transfer) => transfer.stage(...asked))
     await assertWritable()
@@ -2665,6 +2674,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
             if (done.refused) throw new StagedNothing(done)
             await reached('staging:files-held')
+            const filled = (done as { workspace?: Workspace }).workspace
+            if (filled) await workHappened(tx, { workspace: filled.key })
             return done
           }),
         ),
@@ -2864,7 +2875,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
           })),
         }
-      workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
+      workspace = await openToFill(db, (on) => on.open({ name, ownerKey: principal.id, quiet }), {
+        quiet,
+      })
       await options
         .schema()
         ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
@@ -3077,6 +3090,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
+        await reached('staging:part-written')
         const page = ordered[at]
         if (!page) break
         const step: { at: StagingStep } = { at: 'read' }
@@ -3775,7 +3789,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (!held.includes(key)) held.push(key)
           return held
         }
-        const found = (await inTheirOrder(here, page.parentKey)).map((n) => normaliseUuid(n.key))
+        const found = await inTheirOrder(here, page.parentKey)
         orders.set(slot(page), found)
         return found
       },
@@ -3844,11 +3858,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
                 )
                 done++
               }
-              for (const [parentKey, keys] of sorted)
-                await pages.sort(
-                  parentKey,
-                  keys.map((key, sortOrder) => ({ key, sortOrder })),
-                )
+              for (const [parentKey, keys] of sorted) await inThisOrder(pages, parentKey, keys)
             },
           ),
         )
@@ -4406,18 +4416,56 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
-  /** A parent's children, each at the place an order staged before gives it (story 1164). */
-  async function inTheirOrder(
+  /** A parent's children as what was staged before leaves them, by key, in order (stories 1164, 1298). */
+  const inTheirOrder = async (here: DocumentRepository, parentKey: string | null) =>
+    (await here.leftBelow(parentKey)).map(({ node }) => normaliseUuid(node.key))
+
+  /** Gives a parent's children numbers in the workspace: one it moves there has its own with the move. */
+  async function numbered(
     here: DocumentRepository,
     parentKey: string | null,
-  ): Promise<NodeRow[]> {
-    const items = await here.everyChild(parentKey)
-    const placed = await here.placedChildren(parentKey)
-    const at = new Map(placed.map(({ id, sortOrder }) => [id, sortOrder]))
-    return items
-      .map((item) => ({ ...item, sortOrder: at.get(item.id) ?? item.sortOrder }))
-      .sort((a, b) => a.treeGroup - b.treeGroup || a.sortOrder - b.sortOrder)
+    numbers: ReadonlyArray<{ key: string; at: number }>,
+  ) {
+    const left = await here.leftBelow(parentKey)
+    const moved = new Set(
+      left.flatMap(({ node, as }) => (as === 'moved' ? [normaliseUuid(node.key)] : [])),
+    )
+    for (const { key, at } of numbers)
+      if (moved.has(key)) await here.move(key, parentKey, { keepNames: true, sortOrder: at })
+    const places = numbers.filter(({ key }) => !moved.has(key))
+    // The number of one it made is part of an order of them all (`allPlaces`).
+    const makes = left.some(
+      ({ node, as }) => as === 'made' && places.some(({ key }) => key === normaliseUuid(node.key)),
+    )
+    if (makes) {
+      const named = new Set(places.map(({ key }) => key))
+      for (const { node, as, at } of left) {
+        const key = normaliseUuid(node.key)
+        if (as !== 'moved' && at !== null && !named.has(key)) places.push({ key, at })
+      }
+      // One it moves away is named too, after the rest, or they would all be numbered afresh.
+      const listed = new Set(left.map(({ node }) => node.id))
+      let after = Math.max(...places.map(({ at }) => at))
+      for (const node of await here.everyChild(parentKey))
+        if (!listed.has(node.id)) places.push({ key: normaliseUuid(node.key), at: ++after })
+    }
+    if (places.length > 0)
+      await here.sort(
+        parentKey,
+        places.map(({ key, at }) => ({ key, sortOrder: at })),
+        { exact: true },
+      )
   }
+  const inThisOrder = (
+    here: DocumentRepository,
+    parentKey: string | null,
+    keys: readonly string[],
+  ) =>
+    numbered(
+      here,
+      parentKey,
+      keys.map((key, at) => ({ key, at })),
+    )
 
   /**
    * Story 425: a page a change made or moved, put where it stood among its parent's
@@ -4442,21 +4490,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const next = placedIn(now, key, wanted)
     if (!next) return
     if (leavesBin) {
-      const after = next[next.indexOf(key) + 1]
-      if (after === undefined) return
-      const beside = await inTheirOrder(here, page.parentKey)
-      const sortOrder = beside.find((n) => normaliseUuid(n.key) === after)?.sortOrder
-      if (sortOrder === undefined) return
-      await here.move(page.key, page.parentKey, { keepNames: true, sortOrder })
+      const left = new Map(
+        (await here.leftBelow(page.parentKey)).map((one) => [normaliseUuid(one.node.key), one]),
+      )
+      const group = left.get(key)?.node.treeGroup
+      const standing = next.flatMap((k) => {
+        const one = left.get(k)
+        return one
+          ? [{ key: k, given: one.as !== 'main', at: one.at, group: one.node.treeGroup }]
+          : []
+      })
+      const apart = standing.filter((one) => one.group !== group && one.given)
+      await numbered(
+        here,
+        page.parentKey,
+        numbersAround(
+          standing.filter((one) => one.group === group),
+          key,
+          new Set(apart.flatMap((one) => one.at ?? [])),
+        ),
+      )
       return job.sorted(page, next)
     }
     if (next.join() === now.join()) return
     if (sorted) sorted.set(page.parentKey, next)
-    else
-      await here.sort(
-        page.parentKey,
-        next.map((k, sortOrder) => ({ key: k, sortOrder })),
-      )
+    else await inThisOrder(here, page.parentKey, next)
     job.sorted(page, next)
   }
 
@@ -4477,13 +4535,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const here = repo(kind, workspace.id)
     const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
     if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
-    const now = (await inTheirOrder(here, parentKey)).map((n) => normaliseUuid(n.key))
+    const left = await here.leftBelow(parentKey)
+    const now = left.map(({ node }) => normaliseUuid(node.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
-    const both = new Set(now.filter((k) => found.has(k)))
-    const seq = (keys: readonly string[]) => keys.filter((k) => both.has(k)).join()
-    if (seq(now) === seq(wanted)) return
-    if (!options.locked?.() && seq(now) !== seq(order.before.map(normaliseUuid))) {
+    const both = now.filter((k) => found.has(k))
+    // One the workspace brings there without a place has no order here yet: it is no reorder of this site's.
+    const placed = new Set(
+      left.flatMap(({ node, at }) => (at === null ? [] : [normaliseUuid(node.key)])),
+    )
+    const seq = (keys: readonly string[], of: readonly string[]) => {
+      const among = new Set(of)
+      return keys.filter((k) => among.has(k)).join()
+    }
+    if (seq(now, both) === seq(wanted, both)) return
+    const ordered = both.filter((k) => placed.has(k))
+    if (
+      !options.locked?.() &&
+      seq(now, ordered) !== seq(order.before.map(normaliseUuid), ordered)
+    ) {
       const above = kind === 'document' && parentKey ? await here.byKey(parentKey) : undefined
       const name =
         (above?.variants.find((v) => v.culture === null) ?? above?.variants[0])?.name ??
@@ -4499,10 +4569,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...wanted.filter((k) => present.has(k)),
       ...now.filter((k) => !wanted.includes(k)),
     ]
-    await here.sort(
-      parentKey,
-      next.map((key, sortOrder) => ({ key, sortOrder })),
-    )
+    await inThisOrder(here, parentKey, next)
   }
 
   /** Whether the workspace takes the page, or one above it, out of the bin. */
@@ -5982,12 +6049,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
     })
     if (!mayStage(change))
-      return refused(
-        403,
-        'forbidden',
-        'You may not stage this site here',
-        'It carries templates or the site\'s own code, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
-      )
+      return refused(403, 'forbidden', 'You may not stage this site here', CODE_IN_SITE_REFUSED)
     const media = new Map<string, () => Promise<Uint8Array>>()
     for (const url of change.media) {
       const stripped = url.replace(/^\/media\//, '')
@@ -6505,9 +6567,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     assertWritable,
     heldElsewhere,
     wholly,
-    stage,
-    stageSite,
-    apply,
+    // Each opens a workspace and fills it in several transactions, unless it is in the caller's.
+    stage: (...asked: Parameters<typeof stage>) =>
+      fillingWorkspaces(db, asked[1].id, () => stage(...asked)),
+    stageSite: (...asked: Parameters<typeof stageSite>) =>
+      fillingWorkspaces(db, asked[1].id, () => stageSite(...asked)),
+    apply: (...asked: Parameters<typeof apply>) =>
+      fillingWorkspaces(db, asked[1].id, () => apply(...asked), { leaves: true }),
     mergeStaged,
     sendBack,
     lastChanges,

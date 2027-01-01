@@ -4,6 +4,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ChangeRepository, DbDate, TransferRunRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 const open: Harness[] = []
@@ -49,8 +50,32 @@ async function site() {
     expect(answer.status, await answer.clone().text()).toBe(201)
     return answer.headers.get('umb-generated-resource') as string
   }
-  const word = (name: string, translation: string) =>
-    made('dictionary', { name, translations: [{ isoCode: 'en-US', translation }] })
+  const changes = new ChangeRepository(db)
+  const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
+  let words = ''
+  /** A word in the administrator's edit in Main, as one of an earlier release may still be open. */
+  const word = (name: string, translation: string) => {
+    const before = words
+    words += `${JSON.stringify({ name, translation })}\n`
+    return changes.recordEdit(me, {
+      path: 'content/dictionary.jsonl',
+      kind: 'file-changed',
+      class: 'none',
+      before,
+      after: words,
+    })
+  }
+  /** A page's draft in an edit. */
+  const drafted = (runId: string, nodeKey: string) =>
+    new TransferRunRepository(db).record({
+      runId,
+      nodeKey,
+      kind: 'document',
+      action: 'update',
+      beforeEventId: null,
+      beforePublishedEventId: null,
+      eventId: null,
+    })
   const file = (words: Record<string, string>) =>
     `<DictionaryItems>${Object.entries(words)
       .map(
@@ -70,7 +95,7 @@ async function site() {
     })
   }
   const bin = (key: string) => h.put(`${V1}/element/folder/${key}/move-to-recycle-bin`, {})
-  return { h, announced, edits, made, word, file, bring, bin }
+  return { h, announced, edits, made, me, word, drafted, file, bring, bin }
 }
 
 describe(`a change finished in Main is announced (${dialectUnderTest}, story 1025)`, () => {
@@ -195,19 +220,11 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     test('of a page and a file, once another change takes the page', async () => {
       const s = await site()
       const key = await page(s, 'Draft')
-      await s.word('Nav', 'Menu')
+      await s.drafted(await s.word('Nav', 'Menu'), key)
       const { db } = s.h.server
       const changes = new ChangeRepository(db)
       const other = await changes.begin({ kind: 'merge', name: 'Theirs', madeBy: OTHER })
-      await new TransferRunRepository(db).record({
-        runId: other,
-        nodeKey: key,
-        kind: 'document',
-        action: 'update',
-        beforeEventId: null,
-        beforePublishedEventId: null,
-        eventId: null,
-      })
+      await s.drafted(other, key)
       await db
         .transaction(async (tx) => {
           await new ChangeRepository(tx).closeEditsHolding(other)
@@ -226,14 +243,16 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       const { db } = s.h.server
       const changes = new ChangeRepository(db)
       const key = await page(s, 'Draft')
+      const draftsAlone = async () => {
+        const id = await changes.recordEdit(s.me, file('styles/none.css', 'a', 'a'))
+        await db.q.deleteFrom('change_item').where('run_id', '=', id).execute()
+        await s.drafted(id, key)
+      }
+      await draftsAlone()
       await later(s)
       await s.word('Nav', 'Menu')
       await later(s)
-      const saved = await s.h.put(`${V1}/document/${key}`, {
-        variants: [{ culture: null, segment: null, name: 'Draft again' }],
-        values: [],
-      })
-      expect(saved.status, await saved.clone().text()).toBe(200)
+      await draftsAlone()
       const before = (await s.announced()).length
       expect(before).toBe(1)
       await later(s)
@@ -245,17 +264,15 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       expect((await s.edits()).filter((e) => e.finished).length).toBe(4)
       expect((await s.announced()).length).toBe(before)
     })
+  })
 
-    test('not by its own undo, as an undo is not announced', async () => {
-      const s = await site()
-      await s.word('Nav', 'Menu')
-      const { items } = (await (await s.h.call('/crombolo/crombolo/api/changes')).json()) as {
-        items: Array<{ id: string }>
-      }
-      const undone = await s.h.post(`/crombolo/crombolo/api/changes/${items[0]?.id}/revert`, {})
-      expect(undone.status, await undone.clone().text()).toBeLessThan(300)
-      expect((await s.edits())[0]?.finished).toBe(true)
-      expect(await s.announced()).toEqual([])
-    })
+  test('undone, by a workspace that is published: it is still announced once', async () => {
+    const s = await site()
+    await s.bring(s.file({ Hello: 'Hello' }))
+    const [edit] = await s.edits()
+    await undone(s.h, edit?.key as string)
+    const { items } = await s.h.json<{ items: unknown[] }>(`${V1}/dictionary?skip=0&take=10`)
+    expect(items).toEqual([])
+    expect((await s.announced()).map((c) => c.key)).toEqual([edit?.key as string])
   })
 })

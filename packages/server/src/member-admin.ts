@@ -42,6 +42,7 @@ import type { EmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { managedMemberPort } from './managed-members.ts'
 import { createMemberResetLinks } from './member-reset.ts'
+import { memberTypesHere } from './member-types-held.ts'
 import {
   actingForPrincipal,
   createRemoteMemberGroupPort,
@@ -163,7 +164,10 @@ export async function siteMemberPorts(
   if (source)
     return {
       ...shared,
-      members: createRemoteMemberPort(source.client, { validate: own.validate }),
+      members: createRemoteMemberPort(source.client, {
+        validate: own.validate,
+        types: memberTypesHere(db),
+      }),
       groups: createRemoteMemberGroupPort(source.client, {
         renames: rulesFollowRenames(db, options.onChange),
         onChange: () => source.forgetGroups(),

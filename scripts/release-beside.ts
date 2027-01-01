@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { compareVersions } from '@crombolo/data'
 import {
   BESIDE,
   type Beside,
@@ -26,6 +27,7 @@ import {
   serverRestarts,
 } from './beside-versions.ts'
 import { freshDatabase, type Node, PASSWORD, Release, serves } from './installed-release.ts'
+import { findsLeftInBin, leaveInBin } from './left-in-bin.ts'
 import { administrator, answered, NPM, packAll, packedRegistry } from './packed-registry.ts'
 import { declaredCompatibility, UMBRELLA_MANIFEST } from './release-compatibility.ts'
 
@@ -196,12 +198,13 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
       after.crombolo('upgrade', 'check', '--fix'),
     )
 
+    /** In production a command needs somebody signed in, and nobody is on this site. */
+    const unguarded = (version: string, registry: string) =>
+      new Release(work, version, registry, { ...database.env, CROMBOLO_CLI_ACCESS: 'open' })
     await step(
       `${candidate} names the two of ${older} as still running, and nothing else`,
       async () => {
-        // In production a command needs somebody signed in, and nobody is on this site.
-        const env = { ...database.env, CROMBOLO_CLI_ACCESS: 'open' }
-        const asked = new Release(work, candidate, (packed as { url: string }).url, env)
+        const asked = unguarded(candidate, (packed as { url: string }).url)
         // It exits with a problem where there is one, as these are.
         const { code, out, err } = await asked.tried('status', '-o', 'json')
         const said = `crombolo status exited with ${code}:\n${out}${err}`
@@ -224,6 +227,15 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
       await old.change(home, 'Changed after')
       await serves(oldRenderer, '/', 'Changed after')
     })
+    // From 0.118.0 on, nothing in the bin can be changed.
+    if (compareVersions(older, '0.118.0') < 0)
+      await step(
+        `${candidate} lists, restores and deletes what ${older}, still running, left in the recycle bins`,
+        async () => {
+          const left = await leaveInBin(unguarded(older, NPM), oldServer)
+          await findsLeftInBin(unguarded(candidate, (packed as { url: string }).url), left)
+        },
+      )
     await step(`${older} serves what ${candidate} publishes beside it`, async () => {
       const newServer = await started(after.start('api'))
       await (await editor(newServer)).add(home, 'Beside', 'Published beside')

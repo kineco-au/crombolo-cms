@@ -1,6 +1,6 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1049, 1119, 1123, 1124
 
 ## Story
@@ -94,6 +94,10 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 
 **A third, from the same runs, traced in `1082`.** Seed 341260014, pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. Main's undo puts back *Deep* alone, as a workspace has the imported pages by then. On the second site they were binned with *Deep*, and come out of the bin with it. It is on this story's list.
 
+**From `1119` on,** the kept sequence *a restore undone* passes, and is off the waiting list, kept as a test. By reading, what mended it is `7b8e5c29a`, or `1a988fb0a`, which had an undo's publish give back all it had. It was not run commit by commit.
+
+**Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
+
 ## Acceptance criteria
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.
@@ -118,7 +122,8 @@ None is ticked by step 5 alone: each is of all the steps. Step 5 is built, as be
 - **The bundle** has `foldersBinned` and `foldersRestored` (`foldersMoved` in `packages/server/src/change-folders.ts`), read from the rows and kept items of `930`, so a change of 0.117.0 has them too.
 - **Binned:** kept as `foldersBinned` with `stagedChanges`. The publish bins them after its items, and puts each item back in its folder in the bin (`packages/content/src/folders-binned.ts`; `foldersGoing` and `binnedOutOf` decide, and are tried with cases). Each has a row of its own and its kept item, so an undo there has it.
 - **With something else in it** a folder stays and is named, as the change is staged and by the publish, as that can come later.
-- **Taken out:** staged as a restore of `1151` is, before the items. One that isn't there any more is named and not made, unless the change has items to put in it. A restore names no item below the folder yet: that is `1153`'s first step, so nothing in such a folder comes back either.
+- **Taken out:** staged as a restore of `1151` is, before the items. One that isn't there any more is named and not made, unless the change has items to put in it. A restore names no item below the folder yet: that is `1279`, so nothing in such a folder comes back either.
+- **An empty folder** that isn't there any more is still not made once `1279` is built, as no item asks for it. Whether it should be is to be decided here.
 - **Two staged together,** a folder binned and then taken out: it stays where it is.
 - An open workspace passes on what it holds (`foldersStaged`).
 

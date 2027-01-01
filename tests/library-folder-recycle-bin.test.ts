@@ -13,8 +13,12 @@ import {
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
+import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
+import { inVersions } from './support/in-versions.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
+import { undo, undone } from './support/undone.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -268,6 +272,8 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
   test('what uses an item in it is said again once it is out', async () => {
     const s = await library()
     const { box, winter } = await s.stocked()
+    // Main refuses to bin a folder with something in it in use, so it is used once it is there.
+    await s.binFolder(box)
     const page = await s.make('document', winter)
     const users = async () =>
       (
@@ -281,8 +287,6 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
           `${FOLDER}/${box}/referenced-descendants?${PAGE}`,
         )
       ).items.map((i) => i.id)
-    expect([await users(), await below()]).toEqual([[page], [winter]])
-    await s.binFolder(box)
     await s.restoreFolder(box)
     expect([await users(), await below()]).toEqual([[page], [winter]])
   })
@@ -374,6 +378,8 @@ test(`the upgrade puts right a folder an earlier release moved out (${dialectUnd
     'AddUnfinishedWork',
     'AddServerPlace',
     'AddPublicBlobs',
+    'AddChangeJobs',
+    'AddKeptPlaces',
   ])
   expect(await s.inFolder(shelf)).toEqual([box])
   expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())
@@ -409,8 +415,8 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
           kind: 'element',
         })),
       )
-      await s.ok(await s.undo((await s.changes())[0]?.id))
-      await s.ok(await s.undo(made?.id))
+      await undone(s.admin, (await s.changes())[0]?.id as string)
+      await undone(s.admin, made?.id as string)
       expect(await s.stands(winter)).toEqual(await s.stands(page, 'document'))
       expect(await s.stands(winter)).toEqual(['out', 'Published'])
       expect(await s.inFolder(inner)).toEqual([winter])
@@ -427,7 +433,9 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
         const key = await s.make(kind, 'Winter')
         const read = await s.read<{ values: object[] }>(`${V1}/${kind}/${key}`)
         const values = read.values.map((v) => ({ ...v, value: 'Newer' }))
-        await s.call('PUT', `${V1}/${kind}/${key}`, { ...read, template: null, values })
+        await leftByAnEarlierRelease(s.admin, (earlier) =>
+          earlier.put(`${V1}/${kind}/${key}`, { ...read, template: null, values }),
+        )
         // A page's save is in the person's open change, which would then be undone with the delete.
         await s.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
         const held = async () => {
@@ -443,13 +451,14 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
         )
           .filter((i) => i.path === `pages/${key}`)
           .map((i) => JSON.parse(i.before as string))
-        await s.ok(await s.undo(made?.id))
+        await undone(s.admin, made?.id as string)
+        expect(await inVersions(s.db, key, kind)).toContain('Newer')
         return { kept: items.map((i) => i.live?.values[0]?.value), after: await held() }
       }
       const item = await has('element')
       expect(item.after).toEqual((await has('document')).after)
       expect(item.kept).toEqual(['Winter'])
-      expect(item.after).toEqual(['Newer', 'Winter', 'out', 'PublishedPendingChanges'])
+      expect(item.after).toEqual(['Winter', 'Winter', 'out', 'Published'])
     })
 
   test('a folder comes back where it was, with what was live in it live', async () => {
@@ -464,14 +473,14 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     expect(said.items.map((i) => [i.key, i.becomes]).sort()).toEqual(
       [box, inner, winter, autumn].map((key) => [key, 'back']).sort(),
     )
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
     expect(await s.inFolder(box)).toEqual([inner, autumn])
     expect(await s.stands(winter)).toEqual(['out', 'Published'])
     expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
     expect(await s.binnedKeys()).toEqual([old])
-    const [undone] = await s.changes()
-    await s.ok(await s.undo(undone?.id))
+    const [undoing] = await s.changes()
+    await undone(s.admin, undoing?.id as string)
     expect(await s.inFolder(shelf)).toEqual([])
     expect(await s.stands(winter)).toEqual(['bin', 'Trashed'])
   })
@@ -480,13 +489,13 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     const s = await library()
     const bare = await s.folder('Bare')
     await s.binFolder(bare)
-    await s.ok(await s.undo((await s.changes())[0]?.id))
+    await undone(s.admin, (await s.changes())[0]?.id as string)
     expect(await s.inFolder(null)).toEqual([bare])
     const { shelf, box, inner, winter } = await s.stocked()
     await s.binFolder(box)
     const [made] = await s.changes()
     await s.call('DELETE', BIN)
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
     expect(await s.inFolder(inner)).toEqual([winter])
     expect(await s.stands(winter)).toEqual(['out', 'Published'])
@@ -507,11 +516,11 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     ])
     expect(await s.binnedKeys(shelf)).toEqual([])
     await s.restoreFolder(shelf)
-    await s.ok(await s.undo(made?.id))
+    await undone(s.admin, made?.id as string)
     expect(await s.inFolder(shelf)).toEqual([box])
   })
 
-  test('one restored by hand since is in the way, and an editor may undo it', async () => {
+  test('one restored by hand since is in the way, and an editor may undo it once it is not', async () => {
     const s = await library()
     const { box, winter } = await s.stocked()
     await s.binFolder(box)
@@ -519,7 +528,10 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     await s.restoreFolder(box)
     expect((await s.undo(made?.id)).status).toBe(409)
     await s.binFolder(box)
-    await s.ok(await s.undo((await s.changes())[0]?.id, s.people.editor))
+    const [again] = await s.changes()
+    const { change } = await undo(s.people.editor, again?.id as string)
+    expect((await s.stands(winter))[0]).toBe('bin')
+    await publishedAsMade(s.people.editor, change?.key as string)
     expect((await s.stands(winter))[0]).toBe('out')
   })
 })

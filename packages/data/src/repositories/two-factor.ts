@@ -33,6 +33,19 @@ export class TwoFactorRepository {
     return rows.map((row) => String(row.provider_name))
   }
 
+  /** Every authenticator, for what was sealed with another secret (story 1267). */
+  async all(): Promise<Pick<TwoFactorLogin, 'ownerKey' | 'sealedSecret'>[]> {
+    const rows = await this.#db.q
+      .selectFrom('two_factor_login')
+      .select(['owner_key', 'secret'])
+      .orderBy('owner_key')
+      .execute()
+    return rows.map((row) => ({
+      ownerKey: normaliseUuid(String(row.owner_key)),
+      sealedSecret: String(row.secret),
+    }))
+  }
+
   /** Which of these owners have any provider on, for list views. */
   async enabledAmong(ownerKeys: readonly string[]): Promise<Set<string>> {
     if (ownerKeys.length === 0) return new Set()

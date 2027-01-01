@@ -54,6 +54,7 @@ import {
   problemResponse,
   RemotePermissions,
   reached,
+  saidOnce,
   sameValue,
 } from '@crombolo/core'
 import {
@@ -77,6 +78,7 @@ import {
   DocumentRepository,
   describeRefFailure,
   draftLanguages,
+  evenPublished,
   goingAhead,
   inChunks,
   isPlainKey,
@@ -97,6 +99,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  PUBLISHED_ALREADY,
   placesIn,
   readWorkflows,
   type StagedDraft,
@@ -120,6 +123,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   type WorkspaceUntil,
+  workBegins,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
@@ -349,7 +353,7 @@ export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}
     principal: Principal | undefined,
   ): Promise<Workspace | undefined> => {
     const key = workspaceHeaderOf(request)
-    const found = key && principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const found = key && principal && UUID.test(key) ? await workspaces.asked(key) : undefined
     if (!found || !principal) return undefined
     if (mayUse(found, principal)) return found
     if (request.method !== 'GET') return undefined
@@ -780,7 +784,7 @@ export const STAGED_READ_ONLY =
 
 /** Story 1148: why what was done in one step is not edited. */
 export const CHANGE_READ_ONLY =
-  'This change was made in one step, so it can’t be edited as it is. Make it a workspace to go on with it.'
+  'This change can’t be edited as it is. Use "Edit in workspace" to go on with it.'
 
 /** Why one that is read only as it was made takes no edit. Pure. */
 export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -918,6 +922,14 @@ export const STAGED_WHOLE =
 export const takenWhole = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
   workspace.stagedChanges ? STAGED_WHOLE : CHANGE_READ_ONLY
 
+/** The same as the command line is told it, which has no such button. Pure. */
+export const takenWholeByCommand = (
+  workspace: Pick<Workspace, 'stagedChanges' | 'name'>,
+): string =>
+  workspace.stagedChanges
+    ? STAGED_WHOLE
+    : `This change can’t be edited as it is. Run \`crombolo changes edit "${workspace.name}"\` to make it a workspace.`
+
 /** What a locked site says of a write it refuses (story 388), in the API and the back office. */
 /**
  * Story 410: whether a path names a place on a workspace's own site and nothing else:
@@ -983,9 +995,18 @@ export const CONTENT_LOCKED = {
     'Its pages, media, types and code are changed where they are made, and arrive here when that change is applied.',
 }
 
+/** What a locked site's refusal is told apart by. */
+export const LOCKED_CODE = 'content-locked'
+
 /** What a locked site's refusal says where it knows where content is edited (story 412). Pure. */
 export const editedAtDetail = (editedAt: string) =>
   `This site's content is edited at ${editedAt}. Changes reach it from there.`
+
+/** The same in one line, for what is not answered as a problem. Pure. */
+export const lockedSays = (editedAt: string | null | undefined): string => {
+  const at = editedAt?.trim()
+  return `${CONTENT_LOCKED.title}. ${at ? editedAtDetail(at) : CONTENT_LOCKED.detail}`
+}
 
 /**
  * A locked site's refusal of a write (story 412): naming where content is edited, and
@@ -999,6 +1020,7 @@ export function lockedRefusal(editedAt: string | null | undefined, status = 409)
       status,
       detail: at ? editedAtDetail(at) : CONTENT_LOCKED.detail,
     }),
+    code: LOCKED_CODE,
     ...(at ? { editedAt: at } : {}),
   } as ReturnType<typeof problemDetails>)
 }
@@ -1216,6 +1238,22 @@ export async function mayOpenAmong(
   if (principal.isAdmin || keys.length === 0) return new Set(keys)
   const stands = await standsIn(db, keys, [undefined])
   return new Set(keys.filter((key) => stands.get(key)?.every((at) => mayOpenAt(principal, at))))
+}
+
+/** Whether somebody may open each of these items, where its workspace has it; nobody asked, none. */
+export async function mayOpenWithin(
+  db: Db,
+  principal: Principal | null,
+  held: readonly { keys: readonly string[]; workspace: number }[],
+): Promise<(key: string, workspace: number) => boolean> {
+  const may = new Set<string>()
+  if (principal)
+    for (const [workspace, some] of Map.groupBy(held, (one) => one.workspace)) {
+      const keys = some.flatMap((one) => one.keys.map(normaliseUuid))
+      for (const [key, places] of await standsIn(db, keys, [workspace]))
+        if (places.every((place) => mayOpenAt(principal, place))) may.add(`${workspace}|${key}`)
+    }
+  return (key, workspace) => may.has(`${workspace}|${normaliseUuid(key)}`)
 }
 
 /** Story 908: those of these items that someone may not open where they stand in Main, by name. */
@@ -2334,6 +2372,7 @@ export function createWorkspacesApi(
     const ending = endingAsks(chosen, principal, noteAsked(asked.note))
     const outcome = await publishing(async () =>
       merging.run(chosen, principal, {
+        seesAll,
         ...ending.run,
         accepted,
         rehearse: asked.rehearse === true,
@@ -2362,7 +2401,7 @@ export function createWorkspacesApi(
       const error = asRequestRefused(thrown)
       // Main's definitions refused the merged ones as it ran: nothing was written.
       if (!(error instanceof FileMergeRefused || error instanceof RequestRefused)) throw error
-      const plan = await merging.preview(chosen[0] as Workspace, principal)
+      const plan = await merging.preview(chosen[0] as Workspace, principal, seesAll)
       return { ok: false as const, blockers: [error.message], plan }
     })
     if (!outcome.ok)
@@ -2461,6 +2500,7 @@ export function createWorkspacesApi(
     const ending = endingAsks([one], principal)
     const outcome = await merging
       .run(one, principal, {
+        seesAll,
         accepted: run.accepted,
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
@@ -2732,11 +2772,13 @@ export function createWorkspacesApi(
       changed: async (those) => (await mergingHere().packages?.changed(those)) === true,
       refused: async (those) => mergingHere().packages?.refused(those),
     },
-    rehearseAfter: async (before, those, principal, accepted) => {
+    rehearseAfter: async (before, those, principal, accepted, told) => {
       const outcome = await goingAhead(() =>
         mergingHere().run([...before, ...those.map((t) => t.workspace)], principal, {
+          seesAll,
           accepted,
           rehearse: true,
+          ...(told === undefined ? {} : { told }),
           approved: true,
           answers: new Map(those.map((t) => [t.workspace.id, t.answers])),
         }),
@@ -2815,7 +2857,7 @@ export function createWorkspacesApi(
   ): Promise<string | undefined> => {
     if (!mayUse(one, principal)) return 'Only its members change a workspace.'
     if (one.stagedAsCame || one.changeOnly) return takenWhole(one)
-    if (options.locked?.() && !one.stagedChanges) return `${CONTENT_LOCKED.title}.`
+    if (options.locked?.() && !one.stagedChanges) return lockedSays(options.editedAt?.())
     if (kind === 'member') return `You may not change "${name}".`
     if (kind === 'file') {
       if (options.schema?.()?.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
@@ -2888,7 +2930,7 @@ export function createWorkspacesApi(
     const closed = await closedIn(db, principal, one, options.personal?.mayWrite)
     if (closed.length === 0) return undefined
     const { title, detail } = takeRefused(`"${one.name}"`, closed)
-    return json({ message: `${title}. ${detail}`, refusals: closed }, 403)
+    return json({ message: saidOnce(title, detail), refusals: closed }, 403)
   }
 
   /** Story 893: those of these items whose values someone is not given in a workspace. */
@@ -2931,6 +2973,7 @@ export function createWorkspacesApi(
       const appliedChanges = appliedWith(staged)
       const publish = async () =>
         mergingHere().run(chosen, principal, {
+          seesAll,
           ...run,
           release: { id: release.id, name: release.name },
           approved: true,
@@ -3459,7 +3502,7 @@ export function createWorkspacesApi(
     parts: string[],
   ): Promise<Opened | Response> => {
     const [key, sub, member] = parts as [string, string | undefined, string | undefined]
-    const named = UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const named = UUID.test(key) ? await workspaces.asked(key) : undefined
     const found = named && (await acting(named, principal))
     // An administrator may list and discard any, to clear one left behind, and read one
     // only when they ask to (story 401).
@@ -3567,7 +3610,15 @@ export function createWorkspacesApi(
         )
       )
         return refused(sentReadOnly(w.found), 409)
-      return handle(call, w, sub, member)
+      const answer = await handle(call, w, sub, member)
+      // Published meanwhile, it holds nothing more, and what it lacks is not the reason.
+      const refusal = answer && answer.status >= 400 && answer.status < 500
+      return refusal &&
+        writes(call.request.method) &&
+        w.found.state === 'open' &&
+        (await workspaces.byId(w.found.id))?.state === 'merged'
+        ? refused(PUBLISHED_ALREADY, 409)
+        : answer
     })
 
   /**
@@ -3961,7 +4012,7 @@ export function createWorkspacesApi(
     const toKey = typeof asked.to === 'string' ? asked.to.trim() : ''
     if (toKey.toLowerCase() === MAIN_WORKSPACE_KEY) return refused(COPY_MAIN, 400)
     if (!toKey) return refused('Choose the workspace to copy it to.', 400)
-    const to = UUID.test(toKey) ? await workspaces.byKey(toKey) : undefined
+    const to = UUID.test(toKey) ? await workspaces.asked(toKey) : undefined
     if (!to || (!mayUse(to, principal) && to.visibility !== 'editors'))
       return refused('There is no such workspace.', 404)
     if (!mayUse(to, principal)) return refused('Only its members change a workspace.', 403)
@@ -4640,7 +4691,7 @@ export function createWorkspacesApi(
           ? undefined
           : 'Workspaces are for people who look after content.',
       usable: async (key, principal, whole) => {
-        const named = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
+        const named = UUID.test(key) ? await workspaces.asked(key) : undefined
         const found = named && (await acting(named, principal))
         if (!found || !(mayUse(found, principal) || principal.isAdmin))
           return 'There is no such workspace.'
@@ -4936,12 +4987,16 @@ export function createWorkspacesApi(
       guarded(async ({ principal, client, body }) => {
         if (options.locked?.()) {
           const at = options.editedAt?.()?.trim()
-          return at
-            ? json({ message: editedAtDetail(at), editedAt: at }, 409)
-            : refused(
-                `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
-                409,
-              )
+          return json(
+            {
+              message: at
+                ? editedAtDetail(at)
+                : `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
+              code: LOCKED_CODE,
+              ...(at ? { editedAt: at } : {}),
+            },
+            409,
+          )
         }
         const asked = await body()
         const given = nameOf(asked)
@@ -5006,7 +5061,7 @@ export function createWorkspacesApi(
           : []
         const chosen: Workspace[] = []
         for (const k of new Set(keys.map(normaliseUuid))) {
-          const named = await workspaces.byKey(k)
+          const named = await workspaces.asked(k)
           const one = named && (await acting(named, principal))
           if (!one || !(mayUse(one, principal) || principal.isAdmin || one.askedOf))
             return refused('There is no such workspace.', 404)
@@ -5036,9 +5091,12 @@ export function createWorkspacesApi(
         if (at && chosen.length > 1) return refused('Schedule each workspace on its own.', 400)
         const until = only?.asks ? await untilAsked(only, principal, given, at) : undefined
         if (until instanceof Response) return until
-        if (at && only) return lockedMerge(chosen) ?? scheduleOne(only, principal, given, at, until)
-        if (only?.approvedAt) return lockedMerge(chosen) ?? mergeApproved(only, principal, asked)
-        return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, given, client, until)
+        const locked = lockedMerge(chosen)
+        if (locked) return locked
+        if (at && only) return scheduleOne(only, principal, given, at, until)
+        await workBegins()
+        if (only?.approvedAt) return mergeApproved(only, principal, asked)
+        return mergeNow(merging, chosen, principal, given, client, until)
       }),
     ),
 
@@ -5284,7 +5342,8 @@ export function createWorkspacesApi(
           if (w instanceof Response) return w
           if (!w.usable) return refused('Only its members change a workspace.', 403)
         }
-        await linked.remove(key)
+        // The other end asks it once this one is published too.
+        await evenPublished(() => linked.remove(key))
         return new Response(null, { status: 204 })
       }),
     ),
@@ -5908,6 +5967,7 @@ export function createWorkspacesApi(
           : []
         const until = await untilAsked(found, principal, asked, null, { past: true })
         if (until instanceof Response) return until
+        await workBegins()
         try {
           return json(
             await requests.mergeWithoutApproval(principal, found, {
@@ -6044,7 +6104,7 @@ export function createWorkspacesApi(
         if (member) return undefined
         if (request.method === 'GET') {
           const schema = options.schema?.()
-          const whole = await merging.preview(found, principal)
+          const whole = await merging.preview(found, principal, seesAll)
           // Story 787: one approved and waiting is merged on its approvals.
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
           // Story 893: what someone looking round may not open is in none of what is said.
@@ -6161,6 +6221,7 @@ export function createWorkspacesApi(
         const until = await untilAsked(found, principal, asked, at)
         if (until instanceof Response) return until
         if (at) return scheduleOne(found, principal, asked, at, until)
+        await workBegins()
         return found.approvedAt
           ? mergeApproved(found, principal, asked, until)
           : mergeNow(merging, [found], principal, asked, client, until)
@@ -6247,7 +6308,7 @@ export function createWorkspacesApi(
             if (side === 'mine' || side === 'theirs') answers[field] = side
         // Story 730: one with its copy on another site, rather than with Main.
         if (asked.linked === true) {
-          const apart = ((await merging.preview(found, principal)).linked ?? []).filter(
+          const apart = ((await merging.preview(found, principal, seesAll)).linked ?? []).filter(
             (c) => c.kind === 'page' && sameKey(c.key, page) && c.field && answers[c.field],
           )
           for (const c of apart) {
@@ -6276,7 +6337,7 @@ export function createWorkspacesApi(
           }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            answer(planView(await merging.preview(found, principal)))
+            answer(planView(await merging.preview(found, principal, seesAll)))
           )
         }
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
@@ -6304,7 +6365,7 @@ export function createWorkspacesApi(
             return refused(error.message, 409)
           throw error
         }
-        const plan = await merging.preview(found, principal)
+        const plan = await merging.preview(found, principal, seesAll)
         if (!plan.conflicts.some((c) => sameKey(c.key, page)))
           await workspaces.settled(found.id, { key: page })
         return answer(planView(plan))

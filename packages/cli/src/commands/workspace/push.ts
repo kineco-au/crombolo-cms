@@ -20,7 +20,7 @@ import {
 } from '../../support/linked-workspaces.ts'
 import { notStagedNow } from '../../support/not-staged-now.ts'
 import type { Io } from '../../support/site.ts'
-import { type WorkSite, workSite } from '../../support/work-site.ts'
+import { refuseOneSite, type WorkSite, workSite } from '../../support/work-site.ts'
 import {
   onSite,
   sayActions,
@@ -53,6 +53,7 @@ export default class WorkspacePush extends BaseCommand {
     }),
     yes: Flags.boolean({ summary: 'send it, rather than only saying what it holds' }),
   }
+  static override otherSite = 'to'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -105,6 +106,7 @@ export default class WorkspacePush extends BaseCommand {
           }
           const other = await linkedSite('push', chosen, link, given, flags)
           try {
+            refuseOneSite(site, other.site)
             // Closed here, it has nothing to send a site besides the one it was linked to.
             if (other.another)
               this.fail('refused', `"${chosen.name}" was ${own.ended.how} here. Nothing was sent.`)
@@ -123,6 +125,7 @@ export default class WorkspacePush extends BaseCommand {
         if (own?.link) {
           const other = await linkedSite('push', chosen, own.link, given, flags)
           try {
+            refuseOneSite(site, other.site)
             if (other.another)
               return await this.#first(site, chosen, other.site, editable, flags, own.link)
             return await this.#update(site, chosen, own.link, other, editable, flags.yes)
@@ -138,6 +141,7 @@ export default class WorkspacePush extends BaseCommand {
           )
         const there = await workSite({ profile: flags.to, env: flags['to-env'] })
         try {
+          refuseOneSite(site, there)
           return await this.#first(site, chosen, there, editable, flags)
         } finally {
           await there.close()

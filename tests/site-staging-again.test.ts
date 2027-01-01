@@ -1499,10 +1499,9 @@ describe(`a source staged again where nobody has opened its workspace (story 843
         c.files.set(TYPE, typeText("\n    broken: { type: 'nothing', name: 'Broken' },"))
       }),
     )
-    expect(
-      (await s.workspaces.forUser((await s.workspaces.byKey(workspace))?.ownerKey as string))
-        .length,
-    ).toBe(1)
+    const owner = (await s.workspaces.byKey(workspace))?.ownerKey as string
+    const open = (await s.workspaces.forUser(owner)).filter((w) => w.state === 'open')
+    expect(open.map((w) => w.key)).toEqual([workspace])
   }, 60_000)
 
   test('one staged before 0.114.0 is replaced where it holds only what was staged', async () => {

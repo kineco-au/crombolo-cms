@@ -117,6 +117,7 @@ approval, where a workflow covered it.
 **A publish says what a direct change says** (story 1171): each page, media item and Library item a
 workspace's publish makes, changes, moves, bins or deletes raises the event of its own kind, with the same
 fields as one changed straight in Main. An undo held in a workspace is a publish too.
+A blueprint has no events: nothing is raised when one is made, changed or deleted (story 1311).
 
 **Every event is `Crombolo.` and Umbraco's word for it** (story 440), whatever names it: a
 webhook, the site's `events` in `crombolo.config.ts`, an extension's handlers. An old name,
@@ -205,9 +206,11 @@ A header is kept in one of two ways:
 - **A typed-in value**, which is a secret. It is sealed with AES-256-GCM using
   `CROMBOLO_SECRET_KEY` (32+ characters), which lives only in the environment, so a
   database dump alone reveals nothing. Without that key a typed-in value is refused, the
-  refusal naming the setting. A webhook whose typed-in headers were sealed with a key this
-  server has not got is kept as it is: it cannot be changed here, and its deliveries fail
-  saying why.
+  refusal naming the setting. A webhook whose typed-in headers a server with no key can't
+  open is kept as it is: it cannot be changed there, and its deliveries fail saying why.
+  Where the key is set and isn't the one they were sealed with, the deliveries say that, and
+  a header typed in again takes the place of all that can't be opened (story 1267), so type
+  each of them. An edit that types none is refused.
 
 A typed-in secret never comes back from the server: the back office and the command line
 see `********`, and sending that back keeps what is stored.

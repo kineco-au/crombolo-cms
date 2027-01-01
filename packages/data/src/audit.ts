@@ -4,14 +4,14 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { sql } from './query.ts'
 import { inChunks, type ReadAhead } from './read-ahead.ts'
 import { type MovedFrom, withFrom, withoutFrom } from './repositories/binned-from.ts'
-import { NodeRepository } from './repositories/nodes.ts'
+import { NodeRepository, type NodeRow, type NodeScope } from './repositories/nodes.ts'
 import { escapeLike } from './search-text.ts'
 import type { CoreTables } from './tables.gen.ts'
 
@@ -519,13 +519,21 @@ export class AuditLog {
   }
 
   /**
-   * What a key names. A version answers for the item it belongs to, so a
+   * What a key names in Main. A version answers for the item it belongs to, so a
    * rollback is filed under the page it rolled back.
    */
-  async describe(entityType: string, key: string, pages?: ReadAhead): Promise<AuditSubject> {
+  describe(entityType: string, key: string, pages?: ReadAhead): Promise<AuditSubject> {
+    return this.#described(entityType, key, { ...(pages ? { pages } : {}) })
+  }
+
+  async #described(
+    entityType: string,
+    key: string,
+    { pages, workspace }: { pages?: ReadAhead; workspace?: number },
+  ): Promise<AuditSubject> {
     if (pages && entityType === 'Document' && UUID.test(key)) {
       const uuid = normaliseUuid(key)
-      const node = await new NodeRepository(this.#db, { pages }).byKey(uuid)
+      const node = await this.#node(uuid, { pages })
       return { entityType, entityKey: uuid, entityName: node?.text ?? null }
     }
     const named = (entityName: unknown, type = entityType, entityKey = key): AuditSubject => ({
@@ -554,14 +562,39 @@ export class AuditLog {
     if (!UUID.test(key)) return named(null)
     const uuid = normaliseUuid(key)
     const q = this.#db.q
-    const row = await (entityType === 'User'
-      ? q.selectFrom('user_account').select('user_name as name').where('key', '=', uuid)
-      : entityType === 'UserGroup'
-        ? q.selectFrom('user_group').select('name').where('key', '=', uuid)
-        : entityType === 'DictionaryItem'
-          ? q.selectFrom('dictionary_item').select('item_key as name').where('key', '=', uuid)
-          : q.selectFrom('node').select('text as name').where('unique_id', '=', uuid)
-    ).executeTakeFirst()
-    return named(row?.name ?? null, entityType, uuid)
+    const table =
+      entityType === 'User'
+        ? q.selectFrom('user_account').select('user_name as name').where('key', '=', uuid)
+        : entityType === 'UserGroup'
+          ? q.selectFrom('user_group').select('name').where('key', '=', uuid)
+          : entityType === 'DictionaryItem'
+            ? q.selectFrom('dictionary_item').select('item_key as name').where('key', '=', uuid)
+            : undefined
+    if (table) return named((await table.executeTakeFirst())?.name ?? null, entityType, uuid)
+    const node = await this.#node(uuid, { ...(workspace === undefined ? {} : { workspace }) })
+    const folder = entityType === 'Element' && node?.objectType === ObjectTypes.ElementContainer
+    return named(node?.text ?? null, folder ? 'ElementFolder' : entityType, uuid)
+  }
+
+  /** The workspace's own item under a key, else Main's, and never another workspace's. */
+  async #node(key: string, scope: NodeScope): Promise<NodeRow | undefined> {
+    const node = await new NodeRepository(this.#db, scope).byKey(key)
+    return node?.workspaceId == null || node.workspaceId === scope.workspace ? node : undefined
+  }
+
+  /** A page, media, Library item or blueprint by the name a workspace has for it (story 1276). */
+  async describeIn(workspace: number, entityType: string, key: string): Promise<AuditSubject> {
+    const subject = await this.#described(entityType, key, { workspace })
+    if (!subject.entityKey || !UUID.test(subject.entityKey)) return subject
+    const own = await this.#db.q
+      .selectFrom('content_version as cv')
+      .innerJoin('node as n', 'n.id', 'cv.node_id')
+      .select('cv.text')
+      .where('n.unique_id', '=', subject.entityKey)
+      .where('cv.workspace_id', '=', workspace)
+      .orderBy('cv.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return own?.text ? { ...subject, entityName: own.text } : subject
   }
 }

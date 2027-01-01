@@ -1,6 +1,7 @@
 import { WORKFLOW_KIND_WORDS } from '@crombolo/core'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { thereFlags } from '../../support/site-flags.ts'
 import {
   findWorkflow,
   inProgressLine,
@@ -18,13 +19,14 @@ export default class WorkflowsShow extends BaseCommand {
   static override args = {
     alias: Args.string({ required: true, description: "the workflow's alias" }),
   }
+  static override flags = { ...thereFlags }
   static override access = 'site' as const
   static override section = 'settings' as const
   static override spec = { effects: 'read_only', cardinality: 'single', stdoutSchema: {} } as const
 
   async run() {
-    const { args } = await this.parse(WorkflowsShow)
-    const { config, workflow } = await findWorkflow(args.alias)
+    const { args, flags } = await this.parse(WorkflowsShow)
+    const { config, workflow } = await findWorkflow(args.alias, flags)
     const waiting = (await openRequests(config, workflow)) ?? null
     const workspaces = await inProgressOf(config, workflow)
     this.say(`Approval workflow "${workflow.name}" (${workflow.alias})`)

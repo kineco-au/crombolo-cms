@@ -54,7 +54,7 @@ export const signOff = workflow({
 `
 
 type Answer = {
-  outcome: 'done' | 'sent' | 'needs-approval' | 'refused'
+  outcome: 'done' | 'scheduled' | 'sent' | 'needs-approval' | 'refused'
   route?: string
   name?: string
   pages?: Array<{ key: string; name: string; changed: boolean }>
@@ -64,6 +64,7 @@ type Answer = {
   stage?: string
   kind?: string
   workflow?: { name: string }
+  takes?: Array<{ key: string; name: string }>
   changeId?: string | null
   dryRun?: true
 }
@@ -788,4 +789,236 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     }
     expect(await s.openWorkspaces()).toEqual([])
   }, 120_000)
+})
+
+const CLOSED = 'A page you may not open'
+
+/** Team with Secret below it, and somebody who has all but *Read* at Secret. */
+async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
+  const s = await site()
+  const team = await s.page('Team')
+  const secret = await s.page('Secret', s[type], team)
+  const groups = new UserGroupRepository(s.db)
+  const like = await groups.byAlias('editor')
+  if (!like) throw new Error('There is no editor group.')
+  const { id: _, ...editors } = like
+  const saved = await groups.save({
+    ...editors,
+    key: crypto.randomUUID(),
+    alias: 'narrow',
+    name: 'narrow',
+    granular: ['Umb.Document.Update', 'Umb.Document.Publish', 'Umb.Document.Unpublish'].map(
+      (permission) => ({ key: secret, permission, context: 'Document' as const }),
+    ),
+  })
+  expect(saved).toBe('saved')
+  const narrow = await signInAsGroup(s.admin, 'narrow')
+  expect((await narrow.call(`${V1}/document/${secret}`)).status).toBe(403)
+  /** What this person is answered, once nothing in it names the page. */
+  const asked = async (
+    action: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) => {
+    const answer = await s.ask(narrow, action, { page: team, below: true, ...body }, headers)
+    expect(JSON.stringify(answer)).not.toContain('Secret')
+    return answer
+  }
+  /** The closed-out person made a member of a workspace. */
+  const joins = async (workspace: string) => {
+    const answer = await s.admin.post(`${WORKSPACES}/${workspace}/members`, {
+      email: 'narrow@example.com',
+    })
+    expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+  }
+  /** A page moved to Main's recycle bin, by a workspace of its own. */
+  const gone = async (page: string) => {
+    const bin = await s.workspace('Bin')
+    const answer = await s.admin.call(`${V1}/document/${page}/move-to-recycle-bin`, {
+      method: 'PUT',
+      headers: { 'crombolo-workspace': bin.key },
+    })
+    expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+    const done = await s.ask(s.admin, 'workspace', { workspace: bin.key, accept: ['page-deleted'] })
+    expect(done.outcome, JSON.stringify(done)).toBe('done')
+  }
+  return { ...s, team, secret, narrow, asked, joins, gone }
+}
+
+describe('with the pages below, one of them closed to the person (story 1272)', () => {
+  test('unpublish in a workspace: done as before, and the page isn’t named', async () => {
+    const s = await closedBelow()
+    const spring = await s.workspace('Spring', s.narrow)
+    const inside = { 'crombolo-workspace': spring.key }
+    for (const dryRun of [true, false]) {
+      const answer = await s.asked('unpublish', { dryRun }, inside)
+      expect(answer).toMatchObject({ outcome: 'done', route: 'workspace' })
+      expect(answer.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+    }
+    const own = await s.workspace('Summer')
+    const told = await s.ask(
+      s.admin,
+      'unpublish',
+      { page: s.team, below: true, dryRun: true },
+      { 'crombolo-workspace': own.key },
+    )
+    expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
+  }, 60_000)
+
+  for (const type of ['noteType', 'policyType'] as const)
+    test(`in Main nothing is done with them, and no page is named: ${type} (story 1119)`, async () => {
+      const s = await closedBelow(type)
+      const before = await s.counts()
+      for (const action of ['publish', 'unpublish'] as const)
+        for (const dryRun of [true, false])
+          for (const more of [{}, { ifCovered: 'refuse' }, { includeUnpublished: true }])
+            expect(await s.asked(action, { dryRun, ...more }), action).toMatchObject({
+              outcome: 'refused',
+              reasons: [MAIN_MERGE_ONLY_WORDS],
+            })
+      const at = `${V1}/document/${s.team}`
+      for (const [path, body] of [
+        ['publish-with-descendants', { includeUnpublishedDescendants: true, cultures: [] }],
+        ['unpublish', { cultures: null }],
+      ] as const) {
+        const answer = await s.narrow.put(`${at}/${path}`, body)
+        expect(answer.status, path).toBe(409)
+        const said = await answer.text()
+        expect(said).toContain('Main takes changes only from a workspace')
+        expect(said).not.toContain('Secret')
+      }
+      const timed = await s.narrow.post(`${PUBLISHING}/schedule`, {
+        page: s.team,
+        below: true,
+        publishAt: new Date(Date.now() + 3_600_000).toISOString(),
+      })
+      expect(timed.status).toBe(409)
+      expect(await timed.json()).toEqual({
+        message: 'A page has no time of its own. Schedule the workspace.',
+      })
+      expect(await s.counts()).toEqual(before)
+    }, 60_000)
+
+  test('taken down from Main as a change of its own: done, and the page isn’t named', async () => {
+    const s = await closedBelow()
+    const made = await s.asked('unpublish', { asChange: true })
+    expect(made).toMatchObject({ outcome: 'done', workspace: null })
+    expect(made.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+  }, 60_000)
+
+  test('its workspace can’t be published for an empty field: the page is named, and not the field', async () => {
+    const s = await closedBelow()
+    const { workspace } = await s.drafted(s.admin, 'Spring', {
+      page: s.secret,
+      values: s.values('', 'Secret'),
+    })
+    await s.joins(workspace.key)
+    const untold = '“Secret” isn’t ready to be published. Someone who may open it can see why.'
+    const whole = `"Secret": Required: 'Body' must have a value before publishing.`
+    const publishAt = new Date(Date.now() + 3_600_000).toISOString()
+    for (const [who, says] of [
+      [s.narrow, untold],
+      [s.admin, whole],
+    ] as const) {
+      for (const body of [{ dryRun: true }, { publishAt, dryRun: true }, { publishAt }, {}]) {
+        const answer = await s.ask(who, 'workspace', { workspace: workspace.key, ...body })
+        expect(answer, JSON.stringify(body)).toMatchObject({ outcome: 'refused', reasons: [says] })
+        if (who === s.narrow) expect(JSON.stringify(answer)).not.toContain('Body')
+      }
+      for (const body of [
+        { rehearse: true },
+        { rehearse: false },
+        { rehearse: true, at: publishAt },
+      ]) {
+        const answer = await who.post(`${WORKSPACES}/${workspace.key}/publish`, body)
+        expect(answer.status, JSON.stringify(body)).toBe(409)
+        const { blockers } = (await answer.json()) as { blockers: string[] }
+        expect(blockers, JSON.stringify(body)).toEqual([says])
+      }
+    }
+  }, 60_000)
+
+  test('who may see it names a page that is gone: the page is named, and not why', async () => {
+    const s = await closedBelow()
+    const login = await s.page('Login')
+    const group = await s.admin.post(`${V1}/member-group`, { name: 'Friends' })
+    expect(group.status).toBeLessThan(300)
+    const work = await s.workspace('Spring')
+    const limited = await s.admin.call(`${V1}/document/${s.secret}/public-access`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': work.key },
+      body: JSON.stringify({
+        loginDocument: { id: login },
+        errorDocument: { id: login },
+        memberUserNames: [],
+        memberGroupNames: ['Friends'],
+      }),
+    })
+    expect(limited.status, await limited.clone().text()).toBeLessThan(300)
+    await s.gone(login)
+    await s.joins(work.key)
+    const says = {
+      narrow: '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+      admin: '"Secret": who may see it names its error page, which is in the recycle bin in Main.',
+    }
+    for (const who of ['narrow', 'admin'] as const) {
+      const shown = await s[who].json<{ findings: Array<{ says: string }> }>(
+        `${WORKSPACES}/${work.key}/publish`,
+      )
+      expect(shown.findings.map((f) => f.says)).toEqual([says[who]])
+      expect(JSON.stringify(shown)).not.toContain('untold')
+      const stopped = await s[who].post(`${WORKSPACES}/${work.key}/publish`, {})
+      const answer = (await stopped.json()) as { blockers?: string[] }
+      // Who may not open the page may not change who sees it, and is refused before it is tried.
+      if (who === 'narrow') {
+        expect(stopped.status).toBe(403)
+        expect(JSON.stringify(answer)).not.toMatch(/sign-in|error page|Login/)
+      } else {
+        expect(stopped.status).toBe(409)
+        expect(answer.blockers).toEqual([says.admin])
+      }
+    }
+  }, 60_000)
+
+  test('a page made under one Main has binned since: the page it is under isn’t named', async () => {
+    const s = await closedBelow()
+    const { workspace } = await s.drafted(s.admin, 'Spring', {
+      values: s.newPage('Note', s.noteType, s.secret),
+    })
+    await s.gone(s.secret)
+    await s.joins(workspace.key)
+    const says =
+      'Its parent is in the recycle bin in Main: move "Note" somewhere in the workspace first. Move it to the top level to keep it there.'
+    for (const who of [s.narrow, s.admin]) {
+      const answer = await who.post(`${WORKSPACES}/${workspace.key}/publish`, { rehearse: true })
+      expect(answer.status).toBe(409)
+      const { blockers } = (await answer.json()) as { blockers: string[] }
+      expect(blockers).toEqual([says])
+    }
+  }, 60_000)
+
+  test('two published as one: what stops the page is said in its workspace’s name', async () => {
+    const s = await closedBelow()
+    const { workspace: first } = await s.drafted(s.admin, 'First', {
+      page: s.team,
+      values: s.values('Us', 'Team'),
+    })
+    const { workspace: then } = await s.drafted(s.admin, 'Then', {
+      page: s.secret,
+      values: s.values('', 'Secret'),
+    })
+    for (const { key } of [first, then]) await s.joins(key)
+    const answer = await s.narrow.post(`${WORKSPACES}/publish`, {
+      workspaces: [first.key, then.key],
+      rehearse: true,
+    })
+    expect(answer.status).toBe(409)
+    const { blockers } = (await answer.json()) as { blockers: string[] }
+    expect(blockers).toHaveLength(1)
+    expect(blockers[0]).toStartWith('In "Then": ')
+    expect(blockers[0]).toEndWith(
+      '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+    )
+    expect(blockers[0]).not.toContain('Body')
+  }, 60_000)
 })

@@ -1,5 +1,7 @@
+export * from './change-work.ts'
 export * from './child-order.ts'
 export * from './conflict-shown.ts'
+export { tellingHeld } from './giving-way.ts'
 export * from './groups-losing.ts'
 export {
   eachHandle,
@@ -9,6 +11,7 @@ export {
   handleTyped,
   isHandle,
 } from './handles.ts'
+export { besideLook, lookNow } from './looking.ts'
 export * from './repositories/binned-from.ts'
 export * from './repositories/changed-since.ts'
 export * from './repositories/keys-deleted.ts'
@@ -31,6 +34,7 @@ export * from './schema/bundle-schema-picks.ts'
 export * from './schema/bundles-disabled.ts'
 export * from './schema/bundles-in-settings.ts'
 export * from './schema/bundles-rename.ts'
+export * from './schema/change-jobs.ts'
 export * from './schema/change-published-before.ts'
 export * from './schema/change-report.ts'
 export * from './schema/change-sources.ts'
@@ -86,6 +90,7 @@ export * from './schema/image-alt-text.ts'
 export * from './schema/job-places.ts'
 export * from './schema/jobs.ts'
 export * from './schema/kept-bases.ts'
+export * from './schema/kept-places.ts'
 export * from './schema/keys-per-workspace.ts'
 export * from './schema/linked-workspaces.ts'
 export * from './schema/log-viewer.ts'

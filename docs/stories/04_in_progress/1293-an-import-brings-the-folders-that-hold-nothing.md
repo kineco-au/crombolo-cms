@@ -29,7 +29,7 @@ An import written straight to Main made every folder its file had. One staged as
 - [x] Undoing the change puts those of the Library in the recycle bin, and undoing that brings them back. One with something put in it since stays, and is named. (`import-empty-folders`)
 - [x] One in the recycle bin here stays there, and is named. (`import-empty-folders`)
 - [x] Another site that takes the change makes them. (`import-empty-folders`)
-- [ ] `docs/changes.md` and `docs/bundles.md` say it, and 1078's doc which story does what. The two docs do; 1078's and 1279's docs are given their line when `land-118` is next merged.
+- [x] `docs/changes.md` and `docs/bundles.md` say it, and 1078's and 1279's docs which story does what.
 
 ## Implementation
 

@@ -253,7 +253,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
     const s = await site()
     const key = await s.page('policy', 'Terms', 'first words')
     await s.save(key, 'Terms', 'second words')
-    const [, first] = await s.mainVersions(key)
+    const first = (await s.mainVersions(key)).at(-1)
     const rollback = `${V1}/document-version/${first?.id}/rollback`
     for (const who of [s.admin, s.editor]) {
       const refused = await s.call(who, 'POST', rollback, undefined, { [ASKS_MAIN]: '1' })

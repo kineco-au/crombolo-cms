@@ -1,6 +1,7 @@
 /** Work left until the transaction it is asked for in has committed (story 924). */
 import { writingIn } from './ambient.ts'
 import type { Db } from './database.ts'
+import { evenPublished } from './workspace-open.ts'
 
 /**
  * Runs `work` on the site's database once the transaction this chain is in has committed, before
@@ -19,5 +20,5 @@ export async function doAfter(
   db: Db,
   after: ReadonlySet<(db: unknown) => Promise<void>> | undefined,
 ): Promise<void> {
-  for (const work of after ?? []) await work(db).catch(() => {})
+  for (const work of after ?? []) await evenPublished(() => work(db)).catch(() => {})
 }

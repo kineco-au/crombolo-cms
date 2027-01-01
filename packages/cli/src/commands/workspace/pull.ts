@@ -22,7 +22,7 @@ import {
   sayExchanged,
   waitingRefusal,
 } from '../../support/linked-workspaces.ts'
-import { type WorkSite, workSite, workspaceNamed } from '../../support/work-site.ts'
+import { refuseOneSite, type WorkSite, workSite, workspaceNamed } from '../../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
 const gz = (sha: string) => ({ 'content-type': 'application/gzip', 'crombolo-sha256': sha })
@@ -55,6 +55,7 @@ export default class WorkspacePull extends BaseCommand {
         'with no workspace named: publish each change here too, rather than leaving it to wait',
     }),
   }
+  static override otherSite = 'from'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -116,6 +117,7 @@ export default class WorkspacePull extends BaseCommand {
           const link = { site: own.ended.site, name: own.ended.name ?? mine.name }
           const other = await linkedSite('pull', mine, link, given, flags)
           try {
+            refuseOneSite(here, other.site)
             return await linkEnded(
               'pull',
               here,
@@ -131,6 +133,7 @@ export default class WorkspacePull extends BaseCommand {
         if (mine && own?.link) {
           const other = await linkedSite('pull', mine, own.link, given, flags)
           try {
+            refuseOneSite(here, other.site)
             return await this.#update(here, mine, own.link, other, flags)
           } finally {
             await other.site.close()
@@ -147,6 +150,7 @@ export default class WorkspacePull extends BaseCommand {
         )
       const there = await workSite({ profile: flags.from, env: flags['from-env'] })
       try {
+        refuseOneSite(here, there)
         if (args.workspace) {
           const chosen = await workspaceNamed(there, args.workspace)
           const theirs = (await linkAt(there, chosen.key))?.link

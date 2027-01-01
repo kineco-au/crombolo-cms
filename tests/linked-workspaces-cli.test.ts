@@ -18,6 +18,7 @@ import {
   waitingRefusal,
 } from '../packages/cli/src/support/linked-workspaces.ts'
 import { command } from './support/command.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -128,6 +129,7 @@ export const contentPage = pageType({
 `,
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'crombolo.config.ts': "export default { siteName: 'a.example' }\n",
+    '.env': ownSettings(env()),
     'tsconfig.json': JSON.stringify({
       compilerOptions: { jsx: 'react-jsx', jsxImportSource: '@crombolo/crombolo' },
     }),

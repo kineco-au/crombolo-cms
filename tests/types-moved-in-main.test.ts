@@ -7,10 +7,12 @@ import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { asAnEarlierRelease } from './support/earlier-release.ts'
 import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undone } from './support/undone.ts'
 import {
   API,
   closeSites,
@@ -154,10 +156,9 @@ const published = async (s: OperationsSite, workspace: string, accept: readonly 
       accept: [...ACCEPT, 'data-type-removed', ...accept],
     })
   ).json()) as { nothingToDo?: true }
-const undone = async (s: OperationsSite) => {
+const lastUndone = async (s: OperationsSite) => {
   await closeChanges(s)
-  const back = await reverted(s, (await changesOf(s))[0] as string)
-  expect(back.status, await back.clone().text()).toBe(200)
+  await undone(s.h, (await changesOf(s))[0] as string)
 }
 
 for (const when of WHEN)
@@ -192,7 +193,7 @@ for (const when of WHEN)
           ])
           expect((await published(s, here)).nothingToDo).toBeUndefined()
           expect(filesNamed(s, kind, 'kept')).toEqual([])
-          await undone(s)
+          await lastUndone(s)
           expect(fileOf(s, kind, folder)).toBeDefined()
           expect(await s.status(`/${pathOf(kind)}/${key}`)).toBe(200)
           await expectUndamaged(s.h)
@@ -208,7 +209,7 @@ for (const when of WHEN)
           await published(s, here)
           expect(filesNamed(s, kind, 'kept')).toEqual([`${folder}/kept.type.ts`])
           expect(await changed(s, kind, key, 'more')).toBe(true)
-          await undone(s)
+          await lastUndone(s)
           expect(filesNamed(s, kind, 'kept')).toEqual([`${folder}/kept.type.ts`])
           expect(await changed(s, kind, key, 'more')).toBe(false)
           await expectUndamaged(s.h)
@@ -240,7 +241,7 @@ for (const when of WHEN)
               'utf8',
             )
             expect(text).toContain(`/${folder}/kept.type.ts'`)
-            await undone(s)
+            await lastUndone(s)
             await expectUndamaged(s.h)
           })
       }
@@ -266,7 +267,7 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
       await published(s, here)
       expect(filesNamed(s, kind, 'kept')).toEqual(['There/kept.type.ts'])
       expect(await changed(s, kind, key, 'more')).toBe(true)
-      await undone(s)
+      await lastUndone(s)
       expect(filesNamed(s, kind, 'kept')).toEqual(['kept.type.ts'])
       expect(await changed(s, kind, key, 'more')).toBe(true)
       await expectUndamaged(s.h)
@@ -384,7 +385,8 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
       here,
     )
     await s.ok('PUT', `/document-type/${key}/move`, { target: { id: shop } })
-    await s.ok('DELETE', `/document-type/${key}?force=true`)
+    // Main keeps a type a workspace changes: only an earlier release deleted one.
+    await asAnEarlierRelease(s.h, () => s.ok('DELETE', `/document-type/${key}?force=true`))
     await closeChanges(s)
     expect((await asked(s, here)).conflicts).toHaveLength(1)
     const answer = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: ACCEPT })
@@ -396,7 +398,8 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
     const { key } = await kept(s, KINDS[0], 'moved')
     const here = await s.opened()
     await s.ok('DELETE', `/document-type/${key}`, undefined, here)
-    await s.ok('DELETE', `/document-type/${key}?force=true`)
+    // Main keeps a type a workspace changes: only an earlier release deleted one.
+    await asAnEarlierRelease(s.h, () => s.ok('DELETE', `/document-type/${key}?force=true`))
     await closeChanges(s)
     const { items } = await asked(s, here)
     expect(items).toEqual([expect.stringMatching(/^gone-from-main:/)])

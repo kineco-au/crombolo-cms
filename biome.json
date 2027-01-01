@@ -9,6 +9,7 @@
     "includes": [
       "**",
       "!packages/contracts/OpenApi.json",
+      "!docs/cli/clispec.json",
       "!packages/backoffice-dist/dist",
       "!packages/backoffice-dist/upstream-static",
       "!**/*.gen.ts",

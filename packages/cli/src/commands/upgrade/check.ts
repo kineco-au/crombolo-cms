@@ -16,6 +16,7 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { cwd, type Io, refusePartlyRestored } from '../../support/site.ts'
+import { unopenedField } from '../../support/site-flags.ts'
 import {
   loadTypes,
   parseSet,
@@ -71,7 +72,7 @@ export default class UpgradeCheck extends BaseCommand {
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
     "Back-office code of the site's that publishes or schedules a page by itself is named with what to call in its place: a page goes live with its workspace.",
-    'How many items are in the recycle bin is said, with the day from which they go by themselves.',
+    'How many items are in the recycle bin is said, with how many were changed there and the day from which they go by themselves.',
     'Drafts in Main are counted, with how many workspaces the upgrade moves them into, one for each person.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
@@ -367,6 +368,14 @@ export default class UpgradeCheck extends BaseCommand {
           ],
         },
       },
+      unopenedField,
+      {
+        name: 'filesLeft',
+        type: 'array',
+        description:
+          'the number of each workspace that is gone and left its files, which nothing uses (story 1263)',
+        items: { type: 'integer' },
+      },
       {
         name: 'recycleBin',
         type: 'object',
@@ -375,6 +384,12 @@ export default class UpgradeCheck extends BaseCommand {
           'what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)',
         fields: [
           { name: 'items', type: 'integer' },
+          {
+            name: 'changed',
+            type: 'integer',
+            description:
+              'those of them changed, or with something changed, since they were deleted (story 1155)',
+          },
           { name: 'from', type: 'string' },
         ],
       },
@@ -596,6 +611,8 @@ export default class UpgradeCheck extends BaseCommand {
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,
+        filesLeft: report.filesLeft,
+        unopened: report.unopened,
         recycleBin: report.recycleBin,
         refusedPublishing: publishing,
         unstatedSkip,

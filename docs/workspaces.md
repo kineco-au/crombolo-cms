@@ -34,7 +34,7 @@ workspace](#upgrading-from-an-own-workspace-story-670)).
   made in one is found in it and nowhere else.
 - **Moves, reorders and deletes of Main pages** are recorded as pending and done at
   publish. What the workspace deletes is gone from it at once ([How it is stored](#how-it-is-stored)).
-  Its tree does not show moves, orders and moves to the recycle bin yet. A page made in the
+  Its tree does not show moves, orders and moves to the recycle bin (story `1304`). A page made in the
   workspace moves and goes for real.
 - **Types and data types,** content and media types alike (`376`): a copy of the
   site's schema files, each it has not changed following Main's (story 558), and the
@@ -131,7 +131,7 @@ keeps its id, its versions, the order of what is below it and its comments, and 
 
 Content, Media and the Library each have one *Recycle bin* in their tree. It opens a list, newest first, and nothing opens out below it.
 
-- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where its place is gone, and where its type is.
+- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where an open workspace has edited it or something below it (story 1329), so that it doesn't go by itself, where its place is gone, and where its type is.
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
@@ -205,6 +205,8 @@ wrote it.
   orders, then moves, outermost first, then what is binned, then what is deleted.
 - **An order is of what was below one parent when it was given** (story `1071`). An item Main has since moved elsewhere stays where Main put it, in its place there, and the rest are put in the order given. Moved back since, it is in the order again.
   One Main has put in the recycle bin since, by itself or with what it is in, stays there and is left out of the order too (story `1141`): nothing is asked, unless the workspace changed it in another way.
+- **What the workspace moves or restores there is part of that order** (story `1301`), though its tree doesn't show it there. An order may name it, from the back office's API or by `crombolo content sort`. One that doesn't keeps it after the item it follows, or first or last where it was. All that will be below the parent is then numbered afresh (`orderWithMovedIn` in `order-with-moved-in.ts`), and the number of what is moved goes with its move.
+- **A publish leaves each a number of its own** (story `1301`): where a workspace gives two items one number, as one from before 0.118.0 may, they keep the order they are shown in (`givingWay` in `child-order.ts`).
 - **What both moved to one place keeps the place Main gave it** (story `1141`), as nothing is moved: the publish says of no move, and its change has none. Where the workspace also gave it a place in the order, it takes that one.
 - **What was made there and undone, and is in Main since, is Main's** (story `1071`): a package imported in a workspace, undone, and then imported in Main has the same items. Binned in the workspace after that, they are shown until the publish and go to the recycle bin with it, as any of Main's do.
 - **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
@@ -224,8 +226,8 @@ wrote it.
 - **What a workspace moved into something Main then bins or deletes** (story `1247`) is worked on where Main has it, which is where the workspace shows it: it can be changed, moved
   and deleted there, and so can what is below it (`standing`, `workspace-places.ts`). The publish is refused until it is moved somewhere else or deleted, or what it was moved into is back.
   Deleting it ends its move. Who may open or change it there is asked of both its places, Main's and where the workspace had put it, as if that weren't in the recycle bin (`nodePlaces`):
-  a start folder or page has to hold both, and the page permissions of where it was put still count. So nobody reaches more of it than before. Once what it was put in is deleted for good
-  that place can't be read, and only a start at the top, or at the item or below it, will do.
+  a start folder or page has to hold both, and the page permissions of where it was put still count. So nobody reaches more of it than before. That holds once what it was put in is deleted for good too:
+  the move keeps the keys of what it was in (`workspace_pending.target_keys`, story `1272`), until the item is moved again or the move is undone. An item *made* in it, which goes to the top level, keeps them in the same way from when Main bins what it was in.
 - **What a workspace of 0.117.0 took out of Main's bin, binned again, takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
   it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
   The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.
@@ -1362,8 +1364,8 @@ chosen is on the right: its actions at the top (*Update from Main* where Main ch
 *Copy to workspace…*, *Undo change*), then what it changed, a card per field or block of lines,
 Main's and mine side by side or combined (`GET /{key}/changes/diff?page=|path=`, which answers
 `{ item, code, changedInMain, cards, clashes }`). It replaced the row-per-change panel of 677
-and 678. An item the person may not open there is listed by name, with what was done to it, and
-its comparison is refused (story 893).
+and 678. An item the person may not open there is listed by name, with the names of what it is in and what was
+done to it, and its comparison is refused (story 893).
 
 ## Temporary records (story 734)
 
@@ -1931,6 +1933,7 @@ hands its work to a job asks before it does (`askAhead`), and one of two steps b
   request, then workspace.
 - **Not asked, only told:** the site's own code writing outside a person's request, and files changed on disk or by a deploy. The scheduler is told on the timer's next look.
 - **Not held,** as no workspace holds them: hostnames, blueprints, users and groups, webhooks, and workflows.
+  A change from another site can still hold a user group's file. Whether it goes on doing so waits for question 4 of `1258`.
 - **Kept** in `workspace.go_live_main`, `go_live_answers` and `go_live_about` (migration 167).
 
 ### Releases (story 790)
@@ -2059,6 +2062,29 @@ A note 0.117.0 or before left in `.crombolo/publishing` is finished after the up
 
 The media files a published change brings are finished the same way, from a note of their own (story 960,
 [changes.md](changes.md), "A change's media").
+
+### Once it is published (story 1330)
+
+A workspace that has been published takes nothing more. Every request that names one looks at it as it begins, and a publish can
+be made between that look and the write. So it is looked at again where it writes, in one place:
+
+- **The request names it.** `WorkspaceRepository.asked(key)` finds a workspace a request names, and notes it for the rest of the
+  request; `namesWorkspace(id)` does the same for one found another way. A new route finds its workspace so.
+- **The database looks.** Before the first statement of a transaction that writes to what workspaces are or hold
+  (`OF_WORKSPACES`, `packages/data/src/workspace-open.ts`), the row of each one noted is held. Published, the write is refused with
+  "This workspace was published already." (409), and its transaction goes: nothing is written, recorded or sent. A statement
+  outside any transaction is given one.
+- **Deleting one** looks too, whoever asks (`WorkspaceRepository.discard`).
+
+The row is held shared (`FOR KEY SHARE`), so people write to one workspace side by side as before. A publish and a deletion hold
+it alone. While a publish runs, a save waits for it as it does for a lock, `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s), and then is
+answered 503 "Someone else is changing this content right now. Try again in a moment." On SQLite the one queue does both.
+
+Two things are still done to a published one: the other site of a linked pair says that the link is over, and a person clears
+their own temporary records. What a server does by itself, as its timer does, names none: it looks under the row's lock.
+
+`tests/workspace-while-published.test.ts` publishes a workspace just after each route has read it, and compares every row. It
+fails for a route on a workspace that it doesn't list.
 
 ### All live or not at all (story 1000)
 

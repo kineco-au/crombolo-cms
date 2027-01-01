@@ -371,7 +371,9 @@ describe(`what else a host’s import relies on (story 1119, ${dialectUnderTest}
     const before = await s.whole()
     const result = await imports(s, { bundle: file, ...REPLACE })
     expect(result.runId).toBeUndefined()
-    expect(result.problems.join()).toContain('article.type.ts, which this site does not have')
+    expect(result.problems.join()).toContain(
+      'uses the page type "article" (components/content-types/article.type.ts), which the file doesn\'t have',
+    )
     expect(await s.whole()).toEqual(before)
   }, 60_000)
 

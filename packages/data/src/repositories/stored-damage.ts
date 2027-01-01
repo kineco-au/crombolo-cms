@@ -40,6 +40,7 @@ import {
   sharedPlaceSaid,
   standingAt,
 } from './shared-places.ts'
+import { filesOfNoWorkspace } from './workspace-files.ts'
 import { markedByWorkspace } from './workspace-lost-places.ts'
 
 /** Each kind of damage `content check` tells apart, blocks aside. */
@@ -881,6 +882,19 @@ async function workspaceDamage(db: Db): Promise<Found[]> {
         'Nothing uses it. Restore a backup to have it back.',
       ),
     )
+  for (const number of await filesOfNoWorkspace(db))
+    out.push(
+      found(
+        0,
+        'workspace-change-gone',
+        'It is gone and its files are left.',
+        'Nothing uses them. They go when a workspace is opened under its number.',
+        {
+          workspaceId: number,
+          item: { type: 'workspace', key: '', name: `number ${number}` },
+        },
+      ),
+    )
   const seen = new Set<string>()
   return out.filter((each) => {
     const id = `${each.workspaceId}|${each.nodeId}|${each.problem}`
@@ -957,7 +971,11 @@ async function described(db: Db, all: readonly Found[]): Promise<StoredDamage[]>
     const workspace = (at === undefined ? undefined : workspaces.get(at)) ?? null
     const item =
       given?.type === 'workspace'
-        ? { type: 'workspace' as const, key: workspace?.key ?? '', name: workspace?.name ?? '' }
+        ? {
+            type: 'workspace' as const,
+            key: workspace?.key ?? '',
+            name: workspace?.name ?? given.name,
+          }
         : (given ?? (node && { type: node.type, key: node.key, name: node.name }))
     return item ? { ...rest, item, workspace } : []
   })

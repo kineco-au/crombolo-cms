@@ -100,7 +100,7 @@ export interface EventSink {
     actor: Actor,
     merging: readonly number[],
   ): Promise<void>
-  afterCommit?(event: DocumentEvent, actor: Actor): void
+  afterCommit?(event: DocumentEvent, actor: Actor, kind?: ContentKind): void
 }
 
 /** A sink that hears nothing: for tests and tools that announce nothing. */
@@ -111,8 +111,8 @@ export const both = (...sinks: EventSink[]): EventSink => ({
   async record(tx, event, actor) {
     for (const sink of sinks) await sink.record(tx, event, actor)
   },
-  afterCommit(event, actor) {
-    for (const sink of sinks) sink.afterCommit?.(event, actor)
+  afterCommit(event, actor, kind) {
+    for (const sink of sinks) sink.afterCommit?.(event, actor, kind)
   },
 })
 
@@ -277,14 +277,17 @@ export function notificationFor(event: DocumentEvent):
 
 /**
  * The live events an open backoffice drops its cached copy on, by Umbraco's
- * names: one per page the change touched. Pure.
+ * names: one per page the change touched, or of a blueprint's own. Pure.
  */
-export function liveEventsFor(event: DocumentEvent): Array<{
+export function liveEventsFor(
+  event: DocumentEvent,
+  kind?: ContentKind,
+): Array<{
   eventSource: string
   eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed'
   key: string
 }> {
-  const source = 'Umbraco:CMS:Document'
+  const source = kind === 'blueprint' ? 'Umbraco:CMS:DocumentBlueprint' : 'Umbraco:CMS:Document'
   const one = (eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed', key: string) => [
     { eventSource: source, eventType, key },
   ]
@@ -313,13 +316,15 @@ export function liveEventsFor(event: DocumentEvent): Array<{
   }
 }
 
-/** Story 1165: media and Library items are in the audit log as what they are. */
+/** Media, Library items (story 1165) and blueprints (1276) are in the audit log as what they are. */
 const loggedAs = (kind?: ContentKind): { category?: 'media'; entityType?: string } =>
   kind === 'media'
     ? { category: 'media', entityType: 'Media' }
     : kind === 'element'
       ? { entityType: 'Element' }
-      : {}
+      : kind === 'blueprint'
+        ? { entityType: 'DocumentBlueprint' }
+        : {}
 
 /**
  * The whole audit entry an event writes, as every transport writes it: the
@@ -385,6 +390,8 @@ export type ElementEvent =
       key: string
       name?: string | null
       was?: readonly LibraryStood[] | undefined
+      /** A folder of the Library, deleted from the bin. */
+      folder?: boolean
     }
   /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
   | {
@@ -468,7 +475,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'copied':
       return element('Copy')
     case 'deleted':
-      return element('Delete')
+      return event.folder ? folder('Delete') : element('Delete')
     case 'restored':
       return element('Restore')
     case 'binEmptied':

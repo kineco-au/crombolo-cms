@@ -4,6 +4,7 @@
  * every place naming the old alias either listed and refused, or, with
  * --everywhere, rewritten in the same step. Nothing is half renamed.
  */
+
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -34,6 +35,7 @@ import {
   type FileEdit,
 } from './type-edit.ts'
 import { loadTypes, needSchemaDir, refuseProblems, serversField } from './types.ts'
+import type { TypesConfig } from './workspace-types.ts'
 
 export const renameFlags = {
   everywhere: Flags.boolean({
@@ -127,7 +129,7 @@ export interface RenameOutcome extends EditOutcome {
  */
 export async function commitRename(
   io: Io,
-  config: CromboloConfig,
+  config: TypesConfig,
   rename: Rename,
   renamed: (set: SchemaSet) => RenameResult,
   change: string,
@@ -171,7 +173,7 @@ export async function commitRename(
     ...site.notes.map((n) => `note     ${n}`),
   ]
   const outcome = await commitFileEdits(io, { config, alias: rename.from, edits }, lines, flags)
-  if (outcome.applied) await regenerateModelTypes(io, config)
+  if (outcome.applied && !config.there) await regenerateModelTypes(io, config)
   return { ...outcome, renamed: { from: rename.from, to: rename.to }, alsoIn: elsewhere.map(said) }
 }
 

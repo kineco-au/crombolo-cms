@@ -10,6 +10,7 @@ import {
   externalLoginProvider,
   MemberRepository,
 } from '@crombolo/data'
+import { CommandRefusal } from './command-refusal.ts'
 import type { CromboloConfig, MemberEmail } from './config.ts'
 import type { EmailPort } from './email.ts'
 import { logger } from './logging.ts'
@@ -44,7 +45,8 @@ export function createMemberResetLinks(
     if (port.provider === 'log' && config.development) return log
     return async (to, mail) => {
       const result = await port.send({ to: [to], ...mail })
-      if (!result.ok) throw new Error(result.error)
+      if (!result.ok)
+        throw port.unusable ? new CommandRefusal('refused', result.error) : new Error(result.error)
     }
   }
 

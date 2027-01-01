@@ -4,8 +4,11 @@
  * uploads and media — under a sign-in kept in the keychain and refreshed as it
  * runs out.
  */
+
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
+import { saidOnce } from '@crombolo/core'
+import type { AnswersLost } from '@crombolo/data'
 import {
   freshAccessToken,
   type Keychain,
@@ -87,12 +90,14 @@ export interface Problem {
   hint?: string
   /** Each scheduled workspace a change is in the way of, and what (story 789). */
   scheduled?: unknown[]
+  /** What members have filled in that a change would take away (story 1256). */
+  lost?: AnswersLost[]
 }
 
 export class RemoteError extends Error {
   constructor(readonly problem: Problem) {
     const { title, detail } = problem
-    super(detail ? (detail.startsWith(title) ? detail : `${title}: ${detail}`) : title)
+    super(saidOnce(title, detail, ': '))
   }
 }
 
@@ -515,6 +520,7 @@ export async function problemOf(response: Response): Promise<RemoteError> {
     ...(body.items ? { items: body.items } : {}),
     ...(typeof body.hint === 'string' ? { hint: body.hint } : {}),
     ...(body.scheduled ? { scheduled: body.scheduled } : {}),
+    ...(Array.isArray(body.lost) ? { lost: body.lost } : {}),
   })
 }
 

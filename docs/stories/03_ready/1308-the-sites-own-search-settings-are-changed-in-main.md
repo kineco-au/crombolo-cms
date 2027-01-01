@@ -1,6 +1,6 @@
 # 1308 — The site's own search settings are changed in Main
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S to M, by the option · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S to M, by the option · **Release:** 0.119.0
 **Depends on:** 1119
 
 ## Story
