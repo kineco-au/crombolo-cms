@@ -26,7 +26,7 @@ Choose **Found nothing**.
 
 ### Add a synonym
 
-Beside a search, choose **Add synonym**. Add the words your pages use for the same thing, and choose **Save**.
+Beside a search, choose **Add synonym**, then **Edit in workspace**. Add the words your pages use for the same thing, and choose **Save**. Open **Site**, choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
 
 > You'll see the words under **Synonyms**. In **Site searches**, **Edit synonyms** is in its place. A search for one word now finds pages with the others.
 
@@ -36,4 +36,4 @@ Beside a search, choose **Add synonym**. Add the words your pages use for the sa
 
 Open **Settings**, then **Search**, then **Synonyms**.
 
-> You'll see every group of words, to edit or remove.
+> You'll see every group of words. Choose **Edit in workspace** to change or remove one.

@@ -117,9 +117,9 @@ bunx crombolo workspace publish "Reopening" --yes
 - **`content bring-back`** vuelve a publicar una página que retiraste.
 - **`content rollback`** devuelve una página a una versión anterior.
 - **`workspace undo`** descarta un cambio de un espacio de trabajo que no has publicado.
-- **`revert`** deshace un espacio de trabajo que has publicado.
+- **`revert`** retira un espacio de trabajo que has publicado.
 - **`recycle-bin restore`** recupera una página que eliminaste.
 
 ### Y ahora qué
 
-[Deshacer un espacio de trabajo publicado](/docs/walkthroughs/undo-a-published-workspace/) retira de una vez todo un conjunto de cambios.
+[Revertir un espacio de trabajo publicado](/docs/walkthroughs/undo-a-published-workspace/) retira de una vez todo un conjunto de cambios.

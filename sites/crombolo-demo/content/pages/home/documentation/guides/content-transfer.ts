@@ -81,7 +81,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign
 </code></pre>
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/documentation/guides/operations">Operations</a>.</p>
-<p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
+<p>An import is a change, media with it, and nothing is live until that is published. With <code>--workspace</code> it goes into a workspace, to look over first. Pages that were live where the bundle came from go live when it is published:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
 bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 </code></pre>
@@ -91,12 +91,12 @@ bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
-<p>Every import is recorded as a run, and every run can be undone:</p>
+<p>Every import is a change, and can be reverted:</p>
 <pre><code class="language-sh">bunx crombolo changes
 bunx crombolo revert 5192ca80-…
 </code></pre>
-<p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
-<p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
+<p><code>site revert --last</code> is only for imports made before 0.118.0. It reverts the newest that still stands, naming it first.</p>
+<p><code>crombolo revert &lt;change&gt;</code> makes a change that puts the site back as it was, and nothing is different until that is published. Pages the import made go to the recycle bin. If someone has changed one of the same pages since, nothing is reverted and the page is named.</p>
 <h2 id="the-dictionary">The dictionary</h2>
 <p>The dictionary stays in each environment&#39;s database, because translators work on the live site. Move it on its own:</p>
 <pre><code class="language-sh">bunx crombolo dictionary export --out dictionary.udt
@@ -188,7 +188,7 @@ bunx crombolo site apply bundles/campaign --dry-run --resolve-all take-bundle --
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign
 </code></pre>
 <p>The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. <code>crombolo restore</code> puts that backup back; see <a href="/es/documentacion/guias/operations">Operations</a>.</p>
-<p>Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:</p>
+<p>An import is a change, media with it, and nothing is live until that is published. With <code>--workspace</code> it goes into a workspace, to look over first. Pages that were live where the bundle came from go live when it is published:</p>
 <pre><code class="language-sh">bunx crombolo site apply bundles/campaign --label &quot;autumn campaign&quot; --workspace &quot;Autumn campaign&quot; --new
 bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 </code></pre>
@@ -198,12 +198,12 @@ bunx crombolo workspace publish &quot;Autumn campaign&quot; --yes
 bunx crombolo workspace publish &quot;My changes&quot; --yes
 </code></pre>
 <h2 id="putting-it-back">Putting it back</h2>
-<p>Every import is recorded as a run, and every run can be undone:</p>
+<p>Every import is a change, and can be reverted:</p>
 <pre><code class="language-sh">bunx crombolo changes
 bunx crombolo revert 5192ca80-…
 </code></pre>
-<p><code>site revert --last</code> undoes the newest import that still stands, naming it first.</p>
-<p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
+<p><code>site revert --last</code> is only for imports made before 0.118.0. It reverts the newest that still stands, naming it first.</p>
+<p><code>crombolo revert &lt;change&gt;</code> makes a change that puts the site back as it was, and nothing is different until that is published. Pages the import made go to the recycle bin. If someone has changed one of the same pages since, nothing is reverted and the page is named.</p>
 <h2 id="the-dictionary">The dictionary</h2>
 <p>The dictionary stays in each environment&#39;s database, because translators work on the live site. Move it on its own:</p>
 <pre><code class="language-sh">bunx crombolo dictionary export --out dictionary.udt

@@ -1,11 +1,11 @@
 ---
-title: Deshacer un espacio de trabajo publicado en el panel
+title: Revertir un espacio de trabajo publicado en el panel
 summary: Retira en un solo paso todo lo que publicó un espacio de trabajo.
 ---
 
-Desharás un espacio de trabajo que publicaste en [Trabajar en un espacio de trabajo](/docs/walkthroughs/work-in-a-workspace-in-the-back-office/).
+Retirarás un espacio de trabajo que publicaste en [Trabajar en un espacio de trabajo](/docs/walkthroughs/work-in-a-workspace-in-the-back-office/).
 
-## Deshazlo
+## Retíralo
 
 ### Encuéntralo
 
@@ -13,19 +13,23 @@ En **Site**, elige **Changes** y después tu espacio de trabajo debajo de **Publ
 
 > Verás cuándo se publicó y las páginas que cambió.
 
-### Deshaz el cambio
+### Revierte el cambio
 
-Elige **Undo**.
+Elige **Revert**.
 
 > Verás cada página y qué pasa con ella: *Goes back*, *Unpublished*, *Removed* o *To the recycle bin*.
 
-Elige **Undo** otra vez.
+Elige **Revert** otra vez.
 
-> Verás el sitio como estaba antes. El espacio de trabajo queda marcado como *Undone*, con quién lo deshizo.
+> Verás un cambio nuevo, *Revert of* y el nombre de tu espacio de trabajo. Nada cambia en el sitio hasta que lo publiques.
 
-> **¿Lo cubre un flujo de aprobación?** Verás **Undo in a workspace**, para enviarlo a aprobación como cualquier otro cambio. Si puedes publicar sin aprobación, verás también **Undo now**.
+### Publícalo
 
-> **¿«Can't be undone»?** Alguien ha cambiado una de esas páginas desde entonces. Se nombra la página: abre su **History** para devolver solo esa página a una versión anterior.
+Elige **Publish**.
+
+> Verás el sitio como estaba antes. Tu primer cambio dice *Reverted by*, con un enlace a este.
+
+> **¿Lo cubre un flujo de aprobación?** Elige **Send for approval** en lugar de **Publish**, como con cualquier cambio.
 
 ### Y ahora qué
 

@@ -1,9 +1,9 @@
 ---
-title: Deshacer un espacio de trabajo publicado
+title: Revertir un espacio de trabajo publicado
 summary: Retira en un solo paso todo lo que publicó un espacio de trabajo.
 ---
 
-Publicarás un espacio de trabajo y después lo desharás.
+Publicarás un espacio de trabajo y después lo retirarás.
 
 ## Publica algo
 
@@ -16,7 +16,7 @@ bunx crombolo workspace publish "Winter hours" --yes
 
 > Verás `goes live   Home` y después `published`. La página de inicio en <http://localhost:8080/> dice *Winter hours*.
 
-## Deshazlo
+## Retíralo
 
 ### Encuentra el cambio
 
@@ -26,7 +26,7 @@ bunx crombolo changes
 
 > Verás lo que se ha publicado, lo más reciente primero, cada cosa con su identificador. *Winter hours* está arriba.
 
-### Mira qué haría deshacerlo
+### Mira qué haría revertirlo
 
 ```sh
 bunx crombolo revert <the id>
@@ -34,25 +34,23 @@ bunx crombolo revert <the id>
 
 > Verás `Home  goes back` y después `Nothing was reverted: --yes reverts it.`
 
-### Deshaz el cambio
+### Revierte el cambio
 
 ```sh
 bunx crombolo revert <the id> --yes
 ```
 
-> Verás `made the change "Undo Winter hours"` y el comando que lo publica. La página de inicio no cambia hasta entonces.
+> Verás `made the change "Revert of Winter hours"` y el comando que lo publica. La página de inicio no cambia hasta entonces.
 
-### Publica lo deshecho
+### Publica la reversión
 
 ```sh
-bunx crombolo changes publish "Undo Winter hours" --yes
+bunx crombolo changes publish "Revert of Winter hours" --yes
 ```
 
 > La página de inicio dice lo mismo que antes.
 
-> **¿Ha vuelto a cambiar desde entonces?** Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se deshace nada y se nombra la página. Devuelve solo esa página a una versión anterior con `content rollback`.
-
-> **¿Quieres recuperar el trabajo?** Deshaz lo que deshizo: también está en `crombolo changes`, como *Undo Winter hours*. Para seguir con él antes de publicarlo, conviértelo en un espacio de trabajo con `crombolo changes edit`, y publícalo cuando esté listo.
+> **¿Quieres recuperar el trabajo?** Revierte la reversión, por su identificador: también está en `crombolo changes`, como *Revert of Winter hours*. Para seguir con ella antes de publicarla, convierte ese cambio en un espacio de trabajo con `crombolo changes edit`, y publica ese espacio cuando esté listo.
 
 ### Y ahora qué
 

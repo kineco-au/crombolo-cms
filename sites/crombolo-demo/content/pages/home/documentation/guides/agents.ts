@@ -73,6 +73,7 @@ claude mcp add crombolo -- bunx crombolo mcp
 <td>also content types, settings, users and workspaces</td>
 </tr>
 </tbody></table>
+<p>An agent changes things in a workspace, and nothing it does is live until that is published. With <em>Pages and media</em> it can send the workspace for approval or ask for it to be published; publishing it is in <em>Everything you can do</em>.</p>
 <p>On your machine, choose with <code>--tools</code>: <code>read</code>, <code>content</code> or <code>all</code>.</p>
 <pre><code class="language-sh">claude mcp add crombolo -- bunx crombolo mcp --tools read
 </code></pre>
@@ -145,6 +146,7 @@ claude mcp add crombolo -- bunx crombolo mcp
 <td>also content types, settings, users and workspaces</td>
 </tr>
 </tbody></table>
+<p>An agent changes things in a workspace, and nothing it does is live until that is published. With <em>Pages and media</em> it can send the workspace for approval or ask for it to be published; publishing it is in <em>Everything you can do</em>.</p>
 <p>On your machine, choose with <code>--tools</code>: <code>read</code>, <code>content</code> or <code>all</code>.</p>
 <pre><code class="language-sh">claude mcp add crombolo -- bunx crombolo mcp --tools read
 </code></pre>

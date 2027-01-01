@@ -2,11 +2,12 @@
  * Story 581: the file of a media item that varies by language, one for each: its name, kind and
  * size, *Replace* and *Clear file*, or *Download* for whoever may only read the language. Any
  * other upload field is Umbraco's own. Registered by `media-languages.js` in its place.
+ * Story 1355: it tells the item's workspace while a file is on its way, so that *Save* waits.
  */
 
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event'
 import { css, html, ifDefined, nothing } from '@umbraco-cms/backoffice/external/lit'
-import { ensureMediaNameFromFile } from '@umbraco-cms/backoffice/media'
+import { ensureMediaNameFromFile, UMB_MEDIA_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/media'
 import {
   UMB_PROPERTY_CONTEXT,
   UMB_PROPERTY_DATASET_CONTEXT,
@@ -23,10 +24,14 @@ export const languageFile = (Base) =>
     }
 
     #controlled = false
+    #uploads
 
     constructor() {
       super()
       this.readonly = false
+      this.consumeContext(UMB_MEDIA_WORKSPACE_CONTEXT, (workspace) => {
+        this.#uploads = workspace?.uploads
+      })
       this.consumeContext(UMB_PROPERTY_DATASET_CONTEXT, (dataset) => {
         void this.#readBytes(dataset)
         this.consumeContext(UMB_PROPERTY_CONTEXT, (property) => {
@@ -53,6 +58,13 @@ export const languageFile = (Base) =>
         'crombolo-file-bytes',
       )
     }
+
+    disconnectedCallback() {
+      super.disconnectedCallback()
+      this.#uploads?.tell(this, false)
+    }
+
+    #onProgress = ({ loaded, total }) => this.#uploads?.tell(this, loaded < total)
 
     firstUpdated() {}
 
@@ -93,6 +105,7 @@ export const languageFile = (Base) =>
         disable-folder-upload
         accept=${ifDefined(this._fileExtensions?.join(',') || undefined)}
         @change=${this.#onUpload}
+        @progress=${this.#onProgress}
       >
         <div class="drop">
           <span>Drop a file here</span>

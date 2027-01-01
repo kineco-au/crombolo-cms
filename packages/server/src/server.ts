@@ -7138,7 +7138,7 @@ export async function createServer(
   const apiEditorTypes: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: the declarations the view editor type-checks a
     // template against — `@crombolo/render`'s own sources and the schema's
-    // generated content types.
+    // generated content types; in a workspace, its own (story 1357).
     //
     // Signed in and not Settings, although only Settings can open a template:
     // this is the same vocabulary of type and property aliases that the content
@@ -7147,23 +7147,27 @@ export async function createServer(
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
-      const body = JSON.stringify({
-        libs: await editorTypeLibs({
-          schemaDir: config.schemaDir,
-          componentsDir: config.componentsDir,
-        }),
-        jsxImportSource: siteJsxImportSource(config.siteDir),
-      })
-      // Revalidated on every open rather than kept: the generated types follow
-      // the schema, which a colleague may have changed since this tab was
-      // opened. The tag spares the megabyte of React and CSS types when nothing
-      // has.
-      const etag = `"${Bun.hash(body).toString(36)}"`
-      const headers = { 'cache-control': 'private, no-cache', etag }
-      if (request.headers.get('if-none-match') === etag)
-        return new Response(null, { status: 304, headers })
-      return new Response(body, {
-        headers: { ...headers, 'content-type': 'application/json' },
+      const shared = { schemaDir: config.schemaDir, writable: false }
+      return inDesignerPlace(request, principal, 'GetPartialViewByPath', shared, async (place) => {
+        const body = JSON.stringify({
+          libs: await editorTypeLibs({
+            schemaDir: place.schemaDir,
+            componentsDir: place.componentsDir,
+            ...(place.inWorkspace ? { components: await componentFilesOf(place) } : {}),
+          }),
+          jsxImportSource: siteJsxImportSource(config.siteDir),
+        })
+        // Revalidated on every open rather than kept: the generated types follow
+        // the schema, which a colleague may have changed since this tab was
+        // opened. The tag spares the megabyte of React and CSS types when nothing
+        // has.
+        const etag = `"${Bun.hash(body).toString(36)}"`
+        const headers = { 'cache-control': 'private, no-cache', etag }
+        if (request.headers.get('if-none-match') === etag)
+          return new Response(null, { status: 304, headers })
+        return new Response(body, {
+          headers: { ...headers, 'content-type': 'application/json' },
+        })
       })
     }
     return undefined

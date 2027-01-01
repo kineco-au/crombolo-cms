@@ -128,13 +128,15 @@ export function siteJsxImportSource(siteDir: string): JsxImportSource {
     : '@crombolo/crombolo'
 }
 
+const isView = (file: string) => /\.tsx?$/.test(file)
+
 /** The site's views, where a view's relative imports land: `../shared/layout.tsx`. */
 async function viewLibs(componentsDir: string): Promise<EditorTypeLib[]> {
   if (!existsSync(componentsDir)) return []
   const files = await readdir(componentsDir, { recursive: true })
   return Promise.all(
     files
-      .filter((file) => /\.tsx?$/.test(file))
+      .filter(isView)
       .sort()
       .map(async (file) => ({
         path: `${EDITOR_COMPONENTS}/${file.split(sep).join('/')}`,
@@ -143,14 +145,24 @@ async function viewLibs(componentsDir: string): Promise<EditorTypeLib[]> {
   )
 }
 
+/** The same of a workspace's views, by path under `components/`. */
+const heldViewLibs = (held: ReadonlyMap<string, string>): EditorTypeLib[] =>
+  [...held]
+    .filter(([file]) => isView(file))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([file, content]) => ({ path: `${EDITOR_COMPONENTS}/${file}`, content }))
+
 export async function editorTypeLibs(options: {
   schemaDir: string
   componentsDir?: string
+  /** A workspace's components, by path under `components/`, in place of those on disk. */
+  components?: ReadonlyMap<string, string>
 }): Promise<EditorTypeLib[]> {
-  const libs = [
-    ...(await moduleLibs()),
-    ...(options.componentsDir ? await viewLibs(options.componentsDir) : []),
-  ]
+  const views = async () => {
+    if (options.components) return heldViewLibs(options.components)
+    return options.componentsDir ? viewLibs(options.componentsDir) : []
+  }
+  const libs = [...(await moduleLibs()), ...(await views())]
   const intended = intendedTypes(options.schemaDir, options.componentsDir)
   // Left out rather than stubbed when the schema does not generate: a view that
   // imports it then says the file is missing, which is true, instead of being

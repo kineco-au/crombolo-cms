@@ -37,14 +37,14 @@ bunx crombolo workspace send "Opening hours" --without-approval signOff
 
 ### Import a site
 
-An import carrying pages a workflow covers goes into a workspace and is sent for approval. To write it straight to Main:
+An import goes into a workspace, to be sent for approval where a workflow covers its pages. An administrator can publish it without waiting:
 
 ```sh
 bunx crombolo site apply site.tgz --workspace "My changes" --new
 bunx crombolo workspace publish "My changes" --without-approval --reason "The spring menu starts today" --yes
 ```
 
-> You'll see the pages a workflow covers, then `Everything is written to Main without approval.`
+> You'll see the pages a workflow covers, then `published without the approval of "Sign off"`.
 
 ### Hand work over
 

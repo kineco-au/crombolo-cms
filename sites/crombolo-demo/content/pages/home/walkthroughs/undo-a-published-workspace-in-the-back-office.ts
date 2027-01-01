@@ -4,8 +4,8 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: {
-    'en-US': 'Undo a published workspace in the back office',
-    'es-ES': 'Deshacer un espacio de trabajo publicado en el panel',
+    'en-US': 'Revert a published workspace in the back office',
+    'es-ES': 'Revertir un espacio de trabajo publicado en el panel',
   },
   order: 40,
   values: {
@@ -16,7 +16,7 @@ export default page(walkthroughPage, {
     pair: '/home/walkthroughs/undo-a-published-workspace',
     features: ['/home/features/workspaces'],
     'en-US': {
-      title: 'Undo a published workspace in the back office',
+      title: 'Revert a published workspace in the back office',
       intro: 'Take back everything a workspace published, in one step.',
       body: html`<p>You will take back a workspace you published in <a href="/walkthroughs/work-in-a-workspace-in-the-back-office">Work in a workspace</a>.</p>
 <h2 id="take-it-back">Take it back</h2>
@@ -25,53 +25,57 @@ export default page(walkthroughPage, {
 <blockquote>
 <p>You&#39;ll see when it was published, and the pages it changed.</p>
 </blockquote>
-<h3 id="undo-it">Undo it</h3>
-<p>Choose <strong>Undo</strong>.</p>
+<h3 id="revert-it">Revert it</h3>
+<p>Choose <strong>Revert</strong>.</p>
 <blockquote>
 <p>You&#39;ll see each page and what happens to it: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> or <em>To the recycle bin</em>.</p>
 </blockquote>
-<p>Choose <strong>Undo</strong> again.</p>
+<p>Choose <strong>Revert</strong> again.</p>
 <blockquote>
-<p>You&#39;ll see the site as it was before. The workspace is marked <em>Undone</em>, with who did it.</p>
+<p>You&#39;ll see a new change, <em>Revert of</em> and your workspace&#39;s name. Nothing changes on the site until you publish it.</p>
+</blockquote>
+<h3 id="publish-it">Publish it</h3>
+<p>Choose <strong>Publish</strong>.</p>
+<blockquote>
+<p>You&#39;ll see the site as it was before. Your first change says <em>Reverted by</em>, with a link to this one.</p>
 </blockquote>
 <blockquote>
-<p><strong>Does an approval workflow cover it?</strong> You&#39;ll see <strong>Undo in a workspace</strong>, to send for approval as any change is. If you can publish without approval, you&#39;ll see <strong>Undo now</strong> too.</p>
-</blockquote>
-<blockquote>
-<p><strong>&quot;Can&#39;t be undone&quot;?</strong> Someone has changed one of the same pages since. The page is named: open its <strong>History</strong> to go back on that page alone.</p>
+<p><strong>Does an approval workflow cover it?</strong> Choose <strong>Send for approval</strong> in place of <strong>Publish</strong>, as for any change.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/walkthroughs/go-back-and-plan-ahead-in-the-back-office">Go back, and plan ahead</a> covers one page&#39;s history.</p>`,
-      walkthrough: `{"intro":"<p>You will take back a workspace you published in <a href=\\"/walkthroughs/work-in-a-workspace-in-the-back-office\\">Work in a workspace</a>.</p>","stages":[{"id":"take-it-back","title":"Take it back","steps":[{"id":"find-it","title":"Find it","text":"<p>Under <strong>Site</strong>, choose <strong>Changes</strong>, then your workspace under <strong>Published</strong>.</p>","code":[],"see":"<p>You&#39;ll see when it was published, and the pages it changed.</p>"},{"id":"undo-it","title":"Undo it","text":"<p>Choose <strong>Undo</strong>.</p>\\n<p>Choose <strong>Undo</strong> again.</p>","code":[],"see":"<p>You&#39;ll see each page and what happens to it: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> or <em>To the recycle bin</em>.</p>\\n<p>You&#39;ll see the site as it was before. The workspace is marked <em>Undone</em>, with who did it.</p>","note":"<p><strong>Does an approval workflow cover it?</strong> You&#39;ll see <strong>Undo in a workspace</strong>, to send for approval as any change is. If you can publish without approval, you&#39;ll see <strong>Undo now</strong> too.</p>\\n<p><strong>&quot;Can&#39;t be undone&quot;?</strong> Someone has changed one of the same pages since. The page is named: open its <strong>History</strong> to go back on that page alone.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/go-back-and-plan-ahead-in-the-back-office\\">Go back, and plan ahead</a> covers one page&#39;s history.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>You will take back a workspace you published in <a href=\\"/walkthroughs/work-in-a-workspace-in-the-back-office\\">Work in a workspace</a>.</p>","stages":[{"id":"take-it-back","title":"Take it back","steps":[{"id":"find-it","title":"Find it","text":"<p>Under <strong>Site</strong>, choose <strong>Changes</strong>, then your workspace under <strong>Published</strong>.</p>","code":[],"see":"<p>You&#39;ll see when it was published, and the pages it changed.</p>"},{"id":"revert-it","title":"Revert it","text":"<p>Choose <strong>Revert</strong>.</p>\\n<p>Choose <strong>Revert</strong> again.</p>","code":[],"see":"<p>You&#39;ll see each page and what happens to it: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> or <em>To the recycle bin</em>.</p>\\n<p>You&#39;ll see a new change, <em>Revert of</em> and your workspace&#39;s name. Nothing changes on the site until you publish it.</p>"},{"id":"publish-it","title":"Publish it","text":"<p>Choose <strong>Publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the site as it was before. Your first change says <em>Reverted by</em>, with a link to this one.</p>","note":"<p><strong>Does an approval workflow cover it?</strong> Choose <strong>Send for approval</strong> in place of <strong>Publish</strong>, as for any change.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/go-back-and-plan-ahead-in-the-back-office\\">Go back, and plan ahead</a> covers one page&#39;s history.</p>","code":[]}]}]}`,
     },
     'es-ES': {
-      title: 'Deshacer un espacio de trabajo publicado en el panel',
+      title: 'Revertir un espacio de trabajo publicado en el panel',
       intro: 'Retira en un solo paso todo lo que publicó un espacio de trabajo.',
-      body: html`<p>Desharás un espacio de trabajo que publicaste en <a href="/es/tutoriales/work-in-a-workspace-in-the-back-office">Trabajar en un espacio de trabajo</a>.</p>
-<h2 id="deshazlo">Deshazlo</h2>
+      body: html`<p>Retirarás un espacio de trabajo que publicaste en <a href="/es/tutoriales/work-in-a-workspace-in-the-back-office">Trabajar en un espacio de trabajo</a>.</p>
+<h2 id="retiralo">Retíralo</h2>
 <h3 id="encuentralo">Encuéntralo</h3>
 <p>En <strong>Site</strong>, elige <strong>Changes</strong> y después tu espacio de trabajo debajo de <strong>Published</strong>.</p>
 <blockquote>
 <p>Verás cuándo se publicó y las páginas que cambió.</p>
 </blockquote>
-<h3 id="deshaz-el-cambio">Deshaz el cambio</h3>
-<p>Elige <strong>Undo</strong>.</p>
+<h3 id="revierte-el-cambio">Revierte el cambio</h3>
+<p>Elige <strong>Revert</strong>.</p>
 <blockquote>
 <p>Verás cada página y qué pasa con ella: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> o <em>To the recycle bin</em>.</p>
 </blockquote>
-<p>Elige <strong>Undo</strong> otra vez.</p>
+<p>Elige <strong>Revert</strong> otra vez.</p>
 <blockquote>
-<p>Verás el sitio como estaba antes. El espacio de trabajo queda marcado como <em>Undone</em>, con quién lo deshizo.</p>
+<p>Verás un cambio nuevo, <em>Revert of</em> y el nombre de tu espacio de trabajo. Nada cambia en el sitio hasta que lo publiques.</p>
+</blockquote>
+<h3 id="publicalo">Publícalo</h3>
+<p>Elige <strong>Publish</strong>.</p>
+<blockquote>
+<p>Verás el sitio como estaba antes. Tu primer cambio dice <em>Reverted by</em>, con un enlace a este.</p>
 </blockquote>
 <blockquote>
-<p><strong>¿Lo cubre un flujo de aprobación?</strong> Verás <strong>Undo in a workspace</strong>, para enviarlo a aprobación como cualquier otro cambio. Si puedes publicar sin aprobación, verás también <strong>Undo now</strong>.</p>
-</blockquote>
-<blockquote>
-<p><strong>¿«Can&#39;t be undone»?</strong> Alguien ha cambiado una de esas páginas desde entonces. Se nombra la página: abre su <strong>History</strong> para devolver solo esa página a una versión anterior.</p>
+<p><strong>¿Lo cubre un flujo de aprobación?</strong> Elige <strong>Send for approval</strong> en lugar de <strong>Publish</strong>, como con cualquier cambio.</p>
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
 <p><a href="/es/tutoriales/go-back-and-plan-ahead-in-the-back-office">Volver atrás y planificar</a> trata el historial de una página.</p>`,
-      walkthrough: `{"intro":"<p>Desharás un espacio de trabajo que publicaste en <a href=\\"/es/tutoriales/work-in-a-workspace-in-the-back-office\\">Trabajar en un espacio de trabajo</a>.</p>","stages":[{"id":"deshazlo","title":"Deshazlo","steps":[{"id":"encuentralo","title":"Encuéntralo","text":"<p>En <strong>Site</strong>, elige <strong>Changes</strong> y después tu espacio de trabajo debajo de <strong>Published</strong>.</p>","code":[],"see":"<p>Verás cuándo se publicó y las páginas que cambió.</p>"},{"id":"deshaz-el-cambio","title":"Deshaz el cambio","text":"<p>Elige <strong>Undo</strong>.</p>\\n<p>Elige <strong>Undo</strong> otra vez.</p>","code":[],"see":"<p>Verás cada página y qué pasa con ella: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> o <em>To the recycle bin</em>.</p>\\n<p>Verás el sitio como estaba antes. El espacio de trabajo queda marcado como <em>Undone</em>, con quién lo deshizo.</p>","note":"<p><strong>¿Lo cubre un flujo de aprobación?</strong> Verás <strong>Undo in a workspace</strong>, para enviarlo a aprobación como cualquier otro cambio. Si puedes publicar sin aprobación, verás también <strong>Undo now</strong>.</p>\\n<p><strong>¿«Can&#39;t be undone»?</strong> Alguien ha cambiado una de esas páginas desde entonces. Se nombra la página: abre su <strong>History</strong> para devolver solo esa página a una versión anterior.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/go-back-and-plan-ahead-in-the-back-office\\">Volver atrás y planificar</a> trata el historial de una página.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Retirarás un espacio de trabajo que publicaste en <a href=\\"/es/tutoriales/work-in-a-workspace-in-the-back-office\\">Trabajar en un espacio de trabajo</a>.</p>","stages":[{"id":"retiralo","title":"Retíralo","steps":[{"id":"encuentralo","title":"Encuéntralo","text":"<p>En <strong>Site</strong>, elige <strong>Changes</strong> y después tu espacio de trabajo debajo de <strong>Published</strong>.</p>","code":[],"see":"<p>Verás cuándo se publicó y las páginas que cambió.</p>"},{"id":"revierte-el-cambio","title":"Revierte el cambio","text":"<p>Elige <strong>Revert</strong>.</p>\\n<p>Elige <strong>Revert</strong> otra vez.</p>","code":[],"see":"<p>Verás cada página y qué pasa con ella: <em>Goes back</em>, <em>Unpublished</em>, <em>Removed</em> o <em>To the recycle bin</em>.</p>\\n<p>Verás un cambio nuevo, <em>Revert of</em> y el nombre de tu espacio de trabajo. Nada cambia en el sitio hasta que lo publiques.</p>"},{"id":"publicalo","title":"Publícalo","text":"<p>Elige <strong>Publish</strong>.</p>","code":[],"see":"<p>Verás el sitio como estaba antes. Tu primer cambio dice <em>Reverted by</em>, con un enlace a este.</p>","note":"<p><strong>¿Lo cubre un flujo de aprobación?</strong> Elige <strong>Send for approval</strong> en lugar de <strong>Publish</strong>, como con cualquier cambio.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/go-back-and-plan-ahead-in-the-back-office\\">Volver atrás y planificar</a> trata el historial de una página.</p>","code":[]}]}]}`,
     },
   },
 })

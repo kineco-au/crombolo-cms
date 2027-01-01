@@ -92,7 +92,7 @@ bunx crombolo site apply bundles/campaign
 
 The import checks again, takes a backup, and writes everything in one transaction, so a failure leaves nothing behind. `crombolo restore` puts that backup back; see [Operations](/docs/guides/operations/).
 
-Pages arrive as drafts, for someone to review and publish. Media is live as soon as it lands. To publish what was live where the bundle came from:
+An import is a change, media with it, and nothing is live until that is published. With `--workspace` it goes into a workspace, to look over first. Pages that were live where the bundle came from go live when it is published:
 
 ```sh
 bunx crombolo site apply bundles/campaign --label "autumn campaign" --workspace "Autumn campaign" --new
@@ -110,16 +110,16 @@ bunx crombolo workspace publish "My changes" --yes
 
 ## Putting it back
 
-Every import is recorded as a run, and every run can be undone:
+Every import is a change, and can be reverted:
 
 ```sh
 bunx crombolo changes
 bunx crombolo revert 5192ca80-…
 ```
 
-`site revert --last` undoes the newest import that still stands, naming it first.
+`site revert --last` is only for imports made before 0.118.0. It reverts the newest that still stands, naming it first.
 
-A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; `--resolve-all discard` goes ahead. A revert is a run too, so it can itself be reverted.
+`crombolo revert <change>` makes a change that puts the site back as it was, and nothing is different until that is published. Pages the import made go to the recycle bin. If someone has changed one of the same pages since, nothing is reverted and the page is named.
 
 ## The dictionary
 

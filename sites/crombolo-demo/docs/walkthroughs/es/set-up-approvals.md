@@ -54,7 +54,7 @@ bunx crombolo users invite maya@example.com --name "Maya Ortiz" --group editors 
 
 ### Qué cambia
 
-A partir de ahora, un cambio en una página se hace en un espacio de trabajo y se envía a aprobación. Un cambio hecho en Main se rechaza, con `Nothing was changed: Sign off covers "Home": make the change in a workspace.`
+A partir de ahora, un espacio de trabajo que cambia una página se envía a aprobación. `crombolo workspace publish` se detiene con `A workflow covers this workspace: send it for approval.`
 
 ### Y ahora qué
 

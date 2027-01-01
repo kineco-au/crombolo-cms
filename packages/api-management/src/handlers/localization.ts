@@ -12,6 +12,7 @@ import {
 } from '@crombolo/core'
 import type { LanguageInput, LocalizationPort } from '../ports.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
+import { created } from './content-type.ts'
 
 /** Applies Umbraco's paging contract, including the skip-multiple-of-take rule. */
 function pageOf<T>(ctx: RequestContext, items: readonly T[]): Response {
@@ -70,13 +71,10 @@ export function registerLocalizationHandlers(
           operationStatus: 'DuplicateIsoCode',
         }),
       )
-    const created = await localization.saveLanguage(readLanguage(isoCode, body), ctx.principal?.id)
-    if (created) return refusedResponse(created.refused)
+    const saved = await localization.saveLanguage(readLanguage(isoCode, body), ctx.principal?.id)
+    if (saved) return refusedResponse(saved.refused)
     ctx.notifications.push({ message: 'Language created', category: 'Language', type: 'Success' })
-    return new Response(null, {
-      status: 201,
-      headers: { location: `${ctx.url.origin}/umbraco/management/api/v1/language/${isoCode}` },
-    })
+    return created(`${ctx.url.origin}/umbraco/management/api/v1/language/${isoCode}`, isoCode)
   })
   router.handle('PutLanguageByIsoCode', async (ctx) => {
     const isoCode = ctx.params.isoCode as string

@@ -99,9 +99,10 @@ A change is known for a restore by what it holds, so nothing more is stored. A s
 *Delete* on a Library folder with items in it, `PUT element/folder/{id}/move-to-recycle-bin` and `crombolo content delete library:/<folder>` make such a change, named *Delete* and the folder's name, and publish it at once. The folder and all that is in it are in the recycle bin as they stood in the
 Library, and restoring the folder brings all of it back. An empty folder is deleted in Main as it was, with no such change. In a workspace a folder with items in it is still refused.
 
-- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows: the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
-  and neither is what only another workspace uses. What the reader may not open is counted and not named.
-- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between refuses the publish in the same words.
+- **Refused where an item in it is in use,** at any depth, in one sentence that names the first three and one thing that uses each. In use is what *Used by* shows, but for what is in the recycle bin (story `1354`): the values Main has now, or, for a change made a workspace, that workspace's over Main's. What is used only by others in the same folder is not in use,
+  and neither is what only another workspace uses, nor what only something that the change itself deletes does.
+  So a page restored later, when the folder is gone, lacks what it used, as it does where a single item was deleted. What the reader may not open is counted and not named.
+- **Asked twice:** before the change is made, and in its publish's transaction (`folder-in-use`, which can't be accepted). An item that starts to be used in between, by something restored from the recycle bin too, refuses the publish in the same words.
 - **It asks for the right to delete** the folder and each item in it. The change of somebody who lacks one is refused and nothing is left of it.
 - **It waits where a workflow covers the Library.** The answer has `waits: true` beside `change`, nothing in Main differs, and the change is sent, published without approval or discarded as any other. A second deletion of the folder is refused meanwhile, naming the first to somebody who may open it.
 - **The folder stays, and is named,** where something else was put in it before the publish. What the change deletes goes to the bin by itself.
@@ -603,7 +604,7 @@ A revert is a change of its own, and can itself be reverted. Its pages go back t
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
 files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
-them; a later change since reverted no longer stands in the way, and neither does a change's own revert that was reverted. It is refused too where a file is not as the change left
+them; a later change since reverted no longer stands in the way, and neither does a change's own revert that was reverted. The refusal names the page, and nothing is reverted: to go back on that page alone, restore an earlier version from its *History*, or with `crombolo content rollback`. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same.
 An import a command makes is a change too, reverted here (story `1120`); one written straight into Main, by a release before 0.118.0 or as a new site's first content, is reverted with `crombolo site revert`.

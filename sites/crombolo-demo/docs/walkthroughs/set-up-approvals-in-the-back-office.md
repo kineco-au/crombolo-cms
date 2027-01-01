@@ -38,7 +38,7 @@ Nobody approves a change they sent, so add someone to approve with you. Open **S
 
 ### What changes
 
-From now on, a change to a page is made in a workspace and sent for approval. On a page the workflow covers, **Save** holds **Save as new workspace** and, once there is one to save into, **Save into workspace**.
+From now on, a workspace that changes a page is sent for approval: its button says **Send for approval** in place of **Publish**.
 
 ### Where next
 

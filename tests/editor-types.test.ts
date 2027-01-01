@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
+import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { EDITOR_CONTENT_TYPES, editorTypeLibs, siteJsxImportSource } from '@crombolo/server'
 import { propertyMissing } from '../packages/backoffice-host/plugin/type-tabs.js'
 import {
@@ -23,7 +24,7 @@ import {
   folderOf,
   modelExtension,
 } from '../packages/backoffice-host/plugin/view-parts.js'
-import { type Harness, signedInServer } from './support/harness.ts'
+import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const EDITOR_TYPES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/editor-types`
@@ -273,6 +274,107 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
     const quoted = `Argument of type '"subtitle"' is not assignable to parameter of type '"title" | { readonly description: "The site's landing page"; }'.`
     expect(propertyMissing(quoted, 'Home Page')).toBe("Home Page has no property 'subtitle'.")
   }, 60_000)
+})
+
+describe('in a workspace (story 1357)', () => {
+  const RECIPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const recipe = pageType({
+  name: 'Recipe',
+  properties: { serves: { type: textstring, name: 'Serves' } },
+})
+`
+  const HOME_WITH_INTRO = HOME.replace(
+    "name: 'Title' } }",
+    "name: 'Title' }, intro: { type: textstring, name: 'Intro' } }",
+  )
+  const BADGE = `export const Badge = ({ text }: { text: string }) => <b>{text}</b>
+`
+  const TEMPLATES = {
+    'components/content-types/recipe.tsx': `import type { PageProps } from '@crombolo/crombolo'
+import { Badge } from '../shared/badge.tsx'
+import type { recipe } from './recipe.type.ts'
+
+export default function Recipe({ model }: PageProps<typeof recipe>) {
+  return <p>{model.value('serves')}<Badge text="New" /></p>
+}
+`,
+    'components/content-types/homePage.tsx': `import type { PageProps } from '@crombolo/crombolo'
+import type { homePage } from './homePage.type.ts'
+
+export default function HomePage({ model }: PageProps<typeof homePage>) {
+  return <p>{model.value('intro')}</p>
+}
+`,
+  }
+
+  async function workspaceSite() {
+    const schemaDir = schemaFiles()
+    const h = await signedInServer({
+      config: {
+        schemaDir,
+        componentsDir: join(schemaDir, '..', 'components'),
+        schemaWritable: true,
+        workspaces: true,
+      },
+    })
+    open.push(h)
+    const opened = await h.post(`${DEFAULT_BACKOFFICE_PATH}/crombolo/api/workspaces`, {
+      name: 'Recipes',
+    })
+    const { key } = (await opened.json()) as { key: string }
+    const workspace = await new WorkspaceRepository(h.server.db).byKey(key)
+    const files = new WorkspaceFileRepository(h.server.db)
+    for (const [path, text] of [
+      ['content-types/recipe.type.ts', RECIPE],
+      ['content-types/homePage.type.ts', HOME_WITH_INTRO],
+      ['shared/badge.tsx', BADGE],
+    ] as const)
+      await files.write(workspace?.id as number, `components/${path}`, text, 'additive')
+    const headers = { 'crombolo-workspace': key }
+    return { h, headers }
+  }
+
+  const libsOf = async (response: Response) => ((await response.json()) as { libs: Lib[] }).libs
+
+  test('a view is checked against the types and components made there, and in Main against Main’s', async () => {
+    const { h, headers } = await workspaceSite()
+    const there = await libsOf(await h.call(EDITOR_TYPES, { headers }))
+    expect(await checkedAsServed(there, TEMPLATES)).toEqual([])
+
+    const main = await libsOf(await h.call(EDITOR_TYPES))
+    expect(main.filter((lib) => /recipe|badge/.test(lib.path))).toEqual([])
+    const refused = (await checkedAsServed(main, TEMPLATES)).join('\n')
+    expect(refused).toContain('recipe.type.ts')
+    expect(refused).toContain('badge.tsx')
+    expect(refused).toContain('"intro"')
+  }, 60_000)
+
+  test('somebody who may not use it is answered as the forms screen answers them', async () => {
+    const { h, headers } = await workspaceSite()
+    const made = await h.post(`${V1}/user-group`, {
+      name: 'Developers',
+      alias: 'developers',
+      icon: 'icon-users',
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Code'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: true,
+      mediaRootAccess: true,
+      elementRootAccess: true,
+      fallbackPermissions: [],
+      permissions: [],
+    })
+    expect(made.status).toBe(201)
+    const other = await signInAsGroup(h, 'developers')
+    const forms = await other.call(`${DEFAULT_BACKOFFICE_PATH}/crombolo/api/site-forms/new`, {
+      headers,
+    })
+    const types = await other.call(EDITOR_TYPES, { headers })
+    expect(types.status).toBe(404)
+    expect([types.status, await types.json()]).toEqual([forms.status, await forms.json()])
+    expect((await other.call(EDITOR_TYPES)).status).toBe(200)
+  })
 })
 
 describe('what a site’s code imports besides the views’ module', () => {

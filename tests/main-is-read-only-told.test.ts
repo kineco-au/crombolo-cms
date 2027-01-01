@@ -16,21 +16,6 @@ const PAST = new Set(['release-notes.md'])
 
 const GUIDES = 'sites/crombolo-demo/docs'
 
-/** Pages whose new words the maintainer has still to approve. */
-const TO_REWORD = new Set(
-  [
-    'a-contact-form-in-the-back-office',
-    'a-site-in-several-languages-in-the-back-office',
-    'go-back-and-plan-ahead-in-the-back-office',
-    'members-only-pages-in-the-back-office',
-    'pages-and-blocks',
-    'send-for-approval-in-the-back-office',
-    'set-up-approvals-in-the-back-office',
-    'when-the-usual-way-wont-do-in-the-back-office',
-    'work-in-a-workspace-in-the-back-office',
-  ].flatMap((name) => [`walkthroughs/${name}.md`, `walkthroughs/es/${name}.md`]),
-)
-
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
 
 const markdownIn = (dir: string) =>
@@ -53,10 +38,10 @@ describe('what people read', () => {
     expect(rootDocs.flatMap((f) => goneIn(read(`docs/${f}`)).map((p) => `${f}: ${p}`))).toEqual([])
   })
 
-  test('a guide or walkthrough names none, but for those waiting for their words', () => {
-    const named = markdownIn(GUIDES).filter((f) => goneIn(read(`${GUIDES}/${f}`)).length > 0)
-    expect(named.filter((f) => !TO_REWORD.has(f))).toEqual([])
-    expect([...TO_REWORD].filter((f) => !named.includes(f))).toEqual([])
+  test('a guide or walkthrough names none', () => {
+    expect(
+      markdownIn(GUIDES).flatMap((f) => goneIn(read(`${GUIDES}/${f}`)).map((p) => `${f}: ${p}`)),
+    ).toEqual([])
   })
 
   test('workspaces.md opens with the rule, then which place takes what', () => {
