@@ -32,7 +32,7 @@ the Settings section.
 | Site | Routes and pages | a route in the site's code answering at an address a published page also has, which hides the page |
 | Site | Site settings | each site has at most one settings page, directly below its top page |
 | Site | Type files | each file of the site's definitions that would stop its next start, while it still runs: a Warning with the file and its problem, or why it would take none of them. Info where a start reads no such files (story 1285, below) |
-| Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used |
+| Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used; while packages of a published change aren't installed, that the site isn't to be restarted yet, in place of the code waiting for a restart (story 1328) |
 
 The Servers check reads `server.crombolo_version` (migration 034), written by
 every node at boot and on each poll beside the schema version it already wrote.

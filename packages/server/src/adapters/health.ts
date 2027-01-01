@@ -48,6 +48,7 @@ import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
 import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
+import { packagesMissing } from '../packages-wait.ts'
 import { restartPending, restartPendingSays } from '../restart-pending.ts'
 import { type NextStart, nextStart } from '../schema.ts'
 import { unopenedHere, unopenedSays } from '../sealed-here.ts'
@@ -753,7 +754,9 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
             `The extension ${failed.id} is granted but could not start: ${failed.reason}`,
           ),
         )
-      const pending = restartPending(config.siteDir)
+      const missing = packagesMissing(config.siteDir)
+      const pending = missing ? undefined : restartPending(config.siteDir)
+      if (missing) results.push(result('Warning', missing))
       if (pending) results.push(result('Warning', restartPendingSays(pending)))
       return results
     },

@@ -104,6 +104,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
+| `1328` | Health Check says when a change's packages aren't installed (0.118.0) | must | S | in progress | 1285 |
 
 ### Epic D — Members and identity
 

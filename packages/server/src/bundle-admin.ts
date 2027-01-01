@@ -84,6 +84,7 @@ import {
   type PackageInstaller,
   staysOff,
 } from './marketplace.ts'
+import { packagesMissing } from './packages-wait.ts'
 import { describeProvenance, type ProvenancePolicy } from './provenance.ts'
 import { markRestartPending, type RestartPending, restartPending } from './restart-pending.ts'
 import { keptLine, revertImport } from './revert-import.ts'
@@ -634,7 +635,10 @@ export function createBundleAdmin(options: {
         installsElsewhere:
           config.runtimeInstalls || host ? null : (config.installsElsewhere ?? null),
         ...(host ? { jobs: await jobsIn(db, silentMs) } : {}),
-        restartPending: restartPending(config.siteDir) ?? null,
+        // Story 1328: none is asked for while it would start the site without its packages.
+        restartPending: packagesMissing(config.siteDir)
+          ? null
+          : (restartPending(config.siteDir) ?? null),
         policy: config.bundlePolicy,
         left: await leftData(),
         items: await Promise.all(
