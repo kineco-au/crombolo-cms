@@ -369,8 +369,7 @@ describe('changing a route in the back office', () => {
   test('a route broken in Main stops a publish of code, the site answering as it did (story 1283)', async () => {
     const s = await site()
     writeFileSync(s.at('helpers.ts'), 'export const format = String\n')
-    const refused = await s.make('b.ts', one('/b', 'b'))
-    expect(refused.status).toBe(409)
+    await expect(s.make('b.ts', one('/b', 'b'))).rejects.toThrow('helpers.ts is broken')
     expect(existsSync(s.at('b.ts'))).toBe(false)
     // The site keeps answering as it did until that file is put right, which a delete does.
     expect((await s.get('/api/records')).body).toBe('all')

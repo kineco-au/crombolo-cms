@@ -248,7 +248,7 @@ export async function workSite(
   const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },
-    { watchSiteFiles: false, besideSite: true },
+    { watchSiteFiles: false, besideSite: true, showsNothing: true },
   )
   const person = await localPerson(server)
   const env = config.remote.environment
