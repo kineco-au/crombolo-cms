@@ -623,6 +623,7 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 - what was changed there has that undone there, unless it was changed again since;
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
 - what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it;
+- a page that its restore named anew, as another had its name by then, goes back to the bin under the name it had, and `left` says so (story `1312`). Changed again since, it is in the way as any later change is, and keeps its name;
 - what was restored and has gone to the bin again since, with what it is in, can't go there by itself: undoing the restore is refused and names it, for pages, media and Library items (story `1060`).
 
 A Library item keeps its own row in the change that binned its folder, so one moved out or binned by itself since is a later change to the same item. That undo is refused, where a page's

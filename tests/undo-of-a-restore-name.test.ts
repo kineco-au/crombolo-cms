@@ -1,6 +1,7 @@
 /** Story 1312: an undo of a restore gives the page back the name the restore changed, and says so. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
+import { namesBack } from '../packages/server/src/names-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { CHANGES, reverted } from './support/operation-site.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
@@ -99,4 +100,34 @@ describe(`the undo of a restore (${dialectUnderTest}, story 1312)`, () => {
     })
     expect(await nodeOf(s, key)).toEqual({ name: 'Members', trashed: true })
   })
+})
+
+describe('the names a page goes back with', () => {
+  const [EN, DA] = ['en-US', 'da-DK']
+  const plain = (name: string) => [{ culture: null, name }]
+  const named = (en: string, da: string) => [
+    { culture: EN, name: en },
+    { culture: DA, name: da },
+  ]
+  const CASES = [
+    ['one it was given', plain('Team'), plain('Team (1)'), plain('Team')],
+    ['none where it kept its own', plain('Team'), plain('Team'), undefined],
+    ['one language’s', named('Team', 'Hold'), named('Team (1)', 'Hold'), named('Team', 'Hold')],
+    [
+      'a language it had no name in keeps the one it has',
+      [{ culture: EN, name: 'Team' }],
+      named('Team (1)', 'Hold'),
+      named('Team', 'Hold'),
+    ],
+    [
+      'a language’s code in other letters',
+      [{ culture: 'EN-us', name: 'Team' }],
+      [{ culture: EN, name: 'Team (1)' }],
+      [{ culture: EN, name: 'Team' }],
+    ],
+  ] as const
+  for (const [says, before, now, back] of CASES)
+    test(says, () => {
+      expect(namesBack(before, now)).toEqual(back as never)
+    })
 })

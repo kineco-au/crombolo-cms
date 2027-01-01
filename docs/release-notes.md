@@ -608,6 +608,7 @@ point at `docs/stories/`.
 - **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
   No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
 
+- **Undoing a restore gives the page its name back (1312).** A page restored beside another of its name is given a free one: *Members* becomes *Members (1)*. Undoing that restore put it back in the recycle bin as *Members (1)* and said nothing of it. It is *Members* again, and the undo says so, in the back office and by `crombolo revert`. A page renamed since keeps its name: the undo is refused and names it, as before. No migration and no new command.
 - **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
   In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
 
