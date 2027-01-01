@@ -789,7 +789,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>
-                <span class="quiet">Settled: ${one.side === 'mine' ? this.#sideWords().kept : `kept ${one.site ?? 'Main'}'s`}.</span>
+                <span class="quiet">Resolved: ${one.side === 'mine' ? this.#sideWords().kept : `kept ${one.site ?? 'Main'}'s`}.</span>
               </div>`,
             )}
           </div>`
