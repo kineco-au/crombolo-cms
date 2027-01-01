@@ -632,7 +632,10 @@ describe('a new generation (story 528)', () => {
     const first = taken.directory() as string
 
     writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
-    const second = (await look(taken, time, UNUSED_MS + 60_000)) as string
+    const second = (await look(taken, time)) as string
+    time.advance(UNUSED_MS + 60_000)
+    taken.mark()
+    await snapshots(where, { keep: 0 }, time)
 
     expect(existsSync(first)).toBe(false)
     expect(readFileSync(join(second, 'layout.tsx'), 'utf8')).toContain('kept')
