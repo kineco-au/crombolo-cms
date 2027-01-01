@@ -1975,6 +1975,16 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'moved into what Main then deletes for good, and put in order where Main has it (1247)',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Item',
+      'one workspace: move Item',
+      'published: delete Spare',
+      'one workspace: sort Item',
+    ],
+  },
+  {
     name: 'carried: deleted for good from the bin beside another change, and that undone (1018)',
     trees: ['mixed'],
     carried: true,
