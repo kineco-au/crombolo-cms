@@ -65,6 +65,7 @@ import {
   PLACE_PREFIX,
   PublicAccessRepository,
   PublishBlockedError,
+  putBackSince,
   putLimits,
   putOwnMediaLimits,
   type RemovedTop,
@@ -527,20 +528,21 @@ export async function checkRevert(
   const madeHere = changes.filter(
     (c) => c.action === 'create' && c.kind !== 'document' && !isPersonKind(c.kind),
   )
-  const moved = new Map(
+  const movedHere =
     run.changeKind === 'edit' || madeHere.length === 0
-      ? []
-      : (
-          await docs.nodes.byKeys([
-            ...(await movedSince(
-              db,
-              madeHere.map((c) => c.nodeKey),
-              run.finishedAt ?? run.startedAt,
-            )),
-          ])
+      ? new Set<string>()
+      : await movedSince(
+          db,
+          madeHere.map((c) => c.nodeKey),
+          run.finishedAt ?? run.startedAt,
         )
-          .filter((node) => !node.trashed)
-          .map((node) => [String(node.id), node] as const),
+  // Binned and brought back where it was, as by an undo that was undone, it was not moved.
+  for (const key of movedHere)
+    if (await putBackSince(db, runId, key, pagesOf, { placed: true })) movedHere.delete(key)
+  const moved = new Map(
+    (await docs.nodes.byKeys([...movedHere]))
+      .filter((node) => !node.trashed)
+      .map((node) => [String(node.id), node] as const),
   )
   /** Of what it made and somebody moved, the topmost an item is in, itself if none is above it. */
   const movedWith = (node: NodeRow | undefined) =>

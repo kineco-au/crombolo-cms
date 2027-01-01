@@ -30,14 +30,14 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 
 ## Acceptance criteria
 
-- [ ] With a route, action or middleware file already broken in Main, a workspace that brings no code is published, and the answer names the broken file as a warning.
-- [ ] With such a file broken, one that brings code is refused with nothing changed, naming the file, its problem and how to go on. Once the workspace mends that file, both are published.
-- [ ] With any other component broken, a workspace that brings code is published, and the answer names it.
-- [ ] A publish that breaks a file, or makes a broken one worse, is refused as now.
-- [ ] A publish that only mends the broken file is published.
-- [ ] `routes-backoffice.test.ts`' case says what a publish does beside a broken route.
-- [ ] A `crombolo` command: `crombolo workspace publish` shows the same, in its dry run too, with a test.
-- [ ] The pairs of `938`: a publish beside a broken file in Main, or the doc says why not.
+- [x] With a route, action or middleware file already broken in Main, a workspace that brings no code is published, and the answer names the broken file as a warning.
+- [x] With such a file broken, one that brings code is refused with nothing changed, naming the file, its problem and how to go on. Once the workspace mends that file, both are published.
+- [x] With any other component broken, a workspace that brings code is published, and the answer names it.
+- [x] A publish that breaks a file, or makes a broken one worse, is refused as now.
+- [x] A publish that only mends the broken file is published.
+- [x] `routes-backoffice.test.ts`' case says what a publish does beside a broken route.
+- [x] A `crombolo` command: `crombolo workspace publish` shows the same, in its dry run too, with a test.
+- [x] The pairs of `938`: a publish beside a broken file in Main, or the doc says why not.
 
 **As first written,** the first criterion was "With a file already broken in Main, a workspace with a sound new route is published, and the answer names the broken file as a warning", and the fourth of the rest turned the test back to what it said of a save in Main. Both would have published half of a workspace (5 above).
 

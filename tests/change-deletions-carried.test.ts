@@ -97,8 +97,19 @@ describe(`a Library folder binned, taken by another site (${dialectUnderTest}, s
     expect(elsewhere.there).toMatchObject({ Below: 'out: Target', Deep: 'out: Below' })
   })
 
-  test('one deleted there for good since is named', async () => {
-    const { second, key, carried, at, bin, restore, both } = await begun()
+  test('one deleted there for good since is made again with what is in it (story 1279)', async () => {
+    const { first, second, key, carried, places, bin, restore, both } = await begun()
+    await both(() => bin('Below'))
+    await second.ok('DELETE', `/recycle-bin/element/folder/${key('Below')}`)
+    const [taken] = await carried(() => restore('Below'))
+    expect(taken).toMatchObject({ status: 200, conflicts: [], warnings: [] })
+    expect(taken?.notes).toEqual(['1 arrives not live: Deep'])
+    expect(await places(second)).toEqual(await places(first))
+  })
+
+  test('one with nothing in it, deleted there for good since, is named', async () => {
+    const { first, second, key, carried, at, bin, restore, both } = await begun()
+    await both(() => first.ok('PUT', `/element/${key('Deep')}/move-to-recycle-bin`))
     await both(() => bin('Below'))
     await second.ok('DELETE', `/recycle-bin/element/folder/${key('Below')}`)
     const [taken] = await carried(() => restore('Below'))

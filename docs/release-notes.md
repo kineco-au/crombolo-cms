@@ -149,6 +149,8 @@ point at `docs/stories/`.
   - **If you run `crombolo-remote-conformance` against your own site,** use the one of this release: it takes a refused change to Main as an answer. An older one reports the media library and media access checks as failed.
   - **`CROMBOLO_MAIN_WORKSPACE_ONLY` and `mainWorkspaceOnly`** can be removed. A site that still has one starts, and says once that it is no longer read.
 
+- **An undo leaves the recycle bin and the order as they were (1302).** What was in the recycle bin before a change is there after its undo, and so is what the change itself made; the answer names both. Items deleted or put in order, and then binned with what they were in, come back in their order. An undo takes blueprints' folders that the change made, as it takes the Library's. An undo that only puts things back within the recycle bin is done at once. A change that is undone offers no *Undo* until that undo is undone, and a refusal no longer asks you to revert a change that is undone already: it says what is different, which is who can see the item, its name, its place, whether it is published, or its text. For example: *Can't be reverted: "Offers" has been moved since. Move it back first, then revert.* No new command: `crombolo revert` does the same.
+- **Deleting what somebody else has moved asks first (1302).** Where a workspace deleted a page, media item or Library item that another has moved since, its publish deleted it from there and didn't say so. It now asks, and says where the item went: *Offers was moved to Shop. Delete it anyway?* `workspace publish --accept-lossy page-deleted` still says yes to every deletion. A Library folder moved or renamed while its deletion waits goes as before, and that is now said: *The folder "Testimonials" was moved to Marketing. It will still be deleted.*
 - **An import brings folders with nothing in them (1293).** A folder of the Library or of blueprints with nothing in it was left out of an import that goes into a change, and named only by its key. It is now made when the change is published, in its place and in the file's order, and undoing the change puts it in the recycle bin. The workspace names the folders that will be empty. A folder that is in the recycle bin here stays there, and is named. No migration and no new command. `docs/changes.md`, “Library folders”.
 
   *Upgrading:* nothing to do.
@@ -504,6 +506,8 @@ point at `docs/stories/`.
   - Where no place is named, an item whose place has gone is refused through the Management API, as it was from the command line. It went to the top level.
   - A webhook hears of a restore as its change is published.
   - A server on an earlier release beside this one still restores straight into Main.
+- **What was restored on one site arrives whole on another that had deleted it for good (1279).** A page restored with pages below it was made again there alone, and nothing said that the rest was missing. Now all that came out of the recycle bin with it is made again too. Whatever a change holds and can't read is named where the change is taken, rather than left out without a word.
+  **Affected:** people who take changes from one site to another, on 0.117.1 and before. Where pages are missing below one that was restored, delete that page on the site that has them all, restore it, and take both changes on the other. No migration and no new command. `docs/changes.md`.
 
 - **A workspace is published, or given a time, on its own page (1116).** The page has a section named *Scheduling*, which says what publishing does, such as *3 pages go live, 1 comes down*, and offers *Now* or *At a time*. The dialog *Publish <name>?* is gone, for a release too.
   - Conflicts, what must be accepted and clashes with another scheduled workspace are answered in the section. An address nothing will answer any more is now ticked there; it was only said before.
@@ -542,6 +546,10 @@ point at `docs/stories/`.
   No migration and no new command.
 
   *Upgrading:* nothing to do. A change made before the upgrade still holds the first 10,000 alone.
+
+- **A field in a group or tab its type doesn't have is refused by name (1337).** Sent over the Management API, it was saved in no group, and nothing said so. Now nothing is saved, and the answer, a 400, names the field and the id. The back office and `crombolo types` never send one.
+
+  *Upgrading:* a program that changes types and is refused should read the type again and use an id it has, or send the group with the field. No migration.
 
 ### Content files and imports
 
@@ -620,6 +628,7 @@ point at `docs/stories/`.
 ### The back office
 
 - **The link to GitHub on *Home* can be read in Dark (1332).** It was dark blue on dark brown. The links on a workspace's approval have the same colour as the others there. No migration.
+- **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
 
 ### Hosting and upgrades
 

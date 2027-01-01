@@ -44,17 +44,17 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
 
 ## Acceptance criteria
 
-- [ ] A site with a type that has no file starts on this release, and a type can be saved in a workspace there. One whose definitions have a problem does not start, and `crombolo upgrade check` names the file and what to take out of it.
-- [ ] Each broken type is named by `crombolo upgrade check` with what to do, and then mended in a workspace and published.
-- [ ] A type's file broken on disk in Main stops no other type being saved in a workspace, or published, and the answer names the broken file.
-- [ ] A save that breaks a type is refused as now, and so is one that makes Main's broken file worse.
-- [ ] A type with no file that nothing uses is not retired by a publish of something else.
-- [ ] A type taken away by a deployment is not brought back by a start.
-- [ ] `upgrade check --fix` writes the file of a type that has none only where files and database are otherwise in step.
-- [ ] A `crombolo` command for each: `crombolo types` commands with `--workspace`, and `upgrade check`, with tests.
-- [ ] `crombolo health`, `-o json` too, and *Settings → Health Check* name a file that would stop the next start, with its problem and what to do, as a warning, and change nothing. The command exits 0 and `/health` answers 200. Tried on a hosted site, and on one with `CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`, where such a file stops nothing and isn't named.
-- [ ] A save that writes over a file that can't be read says that its comments are lost.
-- [ ] The upgrade notes say what a site with such a type sees and does.
+- [x] A site with a type that has no file starts on this release, and a type can be saved in a workspace there. One whose definitions have a problem does not start, and `crombolo upgrade check` names the file and what to take out of it.
+- [x] Each broken type is named by `crombolo upgrade check` with what to do, and then mended in a workspace and published.
+- [x] A type's file broken on disk in Main stops no other type being saved in a workspace, or published, and the answer names the broken file.
+- [x] A save that breaks a type is refused as now, and so is one that makes Main's broken file worse.
+- [x] A type with no file that nothing uses is not retired by a publish of something else.
+- [x] A type taken away by a deployment is not brought back by a start.
+- [x] `upgrade check --fix` writes the file of a type that has none only where files and database are otherwise in step.
+- [x] A `crombolo` command for each: `crombolo types` commands with `--workspace`, and `upgrade check`, with tests.
+- [x] `crombolo health`, `-o json` too, and *Settings → Health Check* name a file that would stop the next start, with its problem and what to do, as a warning, and change nothing. The command exits 0 and `/health` answers 200. Tried on a hosted site, and on one with `CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`, where such a file stops nothing and isn't named.
+- [x] A save that writes over a file that can't be read says that its comments are lost.
+- [x] The upgrade notes say what a site with such a type sees and does.
 
 **As first written,** the first two criteria were: "A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there", and "Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published". They were changed because a problem in the definitions stops a start on purpose, and because a file written at a start could bring back a type that was deleted (2 and 3 above).
 
