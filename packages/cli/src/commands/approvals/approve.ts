@@ -9,6 +9,7 @@ import {
   onApprovals,
   workspaceDecisionFlags,
 } from '../../support/approvals.ts'
+import { jobTimeoutFlag } from '../../support/change-jobs.ts'
 import { whereField } from '../../support/site-flags.ts'
 
 /** Approves a workspace waiting for approval (stories 240, 676). */
@@ -28,13 +29,14 @@ export default class ApprovalsApprove extends BaseCommand {
     ...approvalSiteFlags,
     ...workspaceDecisionFlags,
     hold: Flags.boolean({ summary: 'hold it once approved, rather than publish it' }),
+    ...jobTimeoutFlag,
   }
   static override access = 'site' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
     outputFields: [whereField, ...decisionFields],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'unavailable'],
+    errors: ['usage', 'auth', 'not_found', 'conflict', 'refused', 'timeout', 'unavailable'],
   } as const
 
   async run() {

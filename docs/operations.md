@@ -956,6 +956,8 @@ seconds: raise it where changes are large.
 - `crombolo jobs list --profile <name>` lists yours of the last day, and `crombolo jobs show <id> --profile <name>` how one went.
 - One whose server stopped is called failed within a minute, and then nothing was changed. One that was
   committed is done, whatever became of its server.
+- A last approval, and a send past every approval, is approved first and published next (story 1262). Where the server
+  stopped between the two, the next one publishes the workspace within minutes, or sends it back saying why.
 - A server that is stopped finishes the changes it has in hand first. Give it time before it is killed.
 - On SQLite, a site still serves the pages it has drawn already while a publish that is a job runs. What needs the
   database, a save among it, waits until the publish is done.

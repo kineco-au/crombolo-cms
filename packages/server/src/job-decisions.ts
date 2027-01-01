@@ -37,7 +37,7 @@ export function jobStands(
 
 const KEY = '[0-9a-f-]{36}'
 const PUBLISH = new RegExp(
-  `^(workspaces/publish|(workspaces|releases)/${KEY}/publish|workspaces/${KEY}/without-approval)$`,
+  `^(workspaces/publish|(workspaces|releases)/${KEY}/publish|workspaces/${KEY}/(without-approval|send)|approvals/workspaces?/[^/]+/approve)$`,
   'i',
 )
 const UNDO = new RegExp(`^changes/${KEY}/revert$`, 'i')
