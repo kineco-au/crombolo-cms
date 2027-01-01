@@ -57,6 +57,7 @@ With nothing in the shell the named site's `.env` decides. Where that says nothi
 - **Whose the shell's are** is `shellFor` (`packages/cli/src/support/site-env.ts`): all of the shell's for the site the command is run in, or for any where it is run in none, and all but those five for another. A folder is a site's where it, or one above it, has a `crombolo.config.ts`, so a shell in a site's `components/` is at work on that site.
 - **`pull --from` in an empty folder** starts a site there, so the shell's are the new site's, as they are for `start --from`, and the named one uses its own. The two are compared as any two are, which they were not before: with one database in the shell and in the named site's `.env`, the site would have been copied over itself.
 - **Two site folders named from a folder that is no site's** (`push --from a --to b`) both have the shell's. With one database there they are refused.
+- **Limit: a secret key in the shell is then for both**, over what each one's `.env` says. What either seals during that command opens with the shell's key alone. Where the two have keys of their own, run `push --to` in the first one's folder.
 - **A deploy folder's own `.env`** isn't the shell's. Nothing in it reaches the site that is named.
 
 **Known limit:** what a site goes on doing after a call to it has answered may read the other's settings, if the other has been asked meanwhile: a webhook's `env:` header or a site's own action, during those three commands. Nothing in the trial did, and it can't be told cheaply when it would. It is story 1266.

@@ -420,6 +420,25 @@ describe('a database or a secret key that the shell names', () => {
       expect(await sites.holds('a')).toEqual(before)
     })
 
+    test('a secret key is for both of two that are named, over each one’s own', async () => {
+      const shell = { CROMBOLO_SECRET_KEY: secret('the-shell') }
+      // What a site is copied from makes the key it signs with, sealed as it is then.
+      for (const [from, to] of [
+        ['a', 'b'],
+        ['b', 'a'],
+      ] as const) {
+        const args = ['push', '--from', from, '--to', to, '--yes', '--backup-taken']
+        const ran = await run('deploy', args, shell)
+        expect(ran.code, ran.all).toBe(0)
+      }
+      for (const site of ['a', 'b'] as const) {
+        const out = ['site', 'export', '--out', sites.at(`${site}.tgz`)]
+        expect((await run(site, out, {})).code).not.toBe(0)
+        const ran = await run(site, out, shell)
+        expect(ran.code, ran.all).toBe(0)
+      }
+    })
+
     test('where a site is to start, is the new one’s, and not one that is there', async () => {
       const pull = ['pull', '--from', 'b', '--dry-run']
       const fresh = await run('deploy', pull, shellOf('a'))
