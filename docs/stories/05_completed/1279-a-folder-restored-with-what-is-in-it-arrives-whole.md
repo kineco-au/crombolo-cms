@@ -70,10 +70,10 @@ An empty Library folder is still not made on a site that no longer has it, and i
 
 ## Acceptance criteria
 
-- [ ] A page with pages below it, a media folder and a Library folder, each with what is in it, arrive whole on a site that had deleted them for good, open to the same people as on the first. (`tests/put-back-in-main.test.ts`, “is made again, with what is below it, where it was deleted”: two of these fail today, for media and the Library. The test for a page is added.)
-- [ ] Packing a change never skips an item without saying so.
-- [ ] A site that took such a change before the mend is put right by binning and restoring the item again on the first site and taking both changes, with a test.
-- [ ] A restore is undone as before, on both sites.
-- [ ] No new `crombolo` command: `crombolo recycle-bin restore` restores (`tests/restore-is-a-change-cli.test.ts`), and `crombolo workspace pull --from` brings another site's changes. A test does one after the other, for a folder with something in it.
-- [ ] The pairs of `938` have one more, for pages, media and the Library: restored, and taken by a second site that had deleted it for good.
-- [ ] Tested on SQLite and Postgres. `docs/changes.md` says what a restore carries.
+- [x] A page with pages below it, a media folder and a Library folder, each with what is in it, arrive whole on a site that had deleted them for good, open to the same people as on the first. (`tests/put-back-in-main.test.ts`, “is made again, with what is below it, where it was deleted”: two of these failed before, for media and the Library. The test for a page is added.)
+- [x] Packing a change never skips an item without saying so.
+- [x] A site that took such a change before the mend is put right by binning and restoring the item again on the first site and taking both changes, with a test.
+- [x] A restore is undone as before, on both sites.
+- [x] No new `crombolo` command: `crombolo recycle-bin restore` restores (`tests/restore-is-a-change-cli.test.ts`), and `crombolo workspace pull --from` brings another site's changes. A test does one after the other, for a folder with something in it.
+- [x] The pairs of `938` have one more, for pages, media and the Library: restored, and taken by a second site that had deleted it for good.
+- [x] Tested on SQLite and Postgres. `docs/changes.md` says what a restore carries.
