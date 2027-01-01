@@ -115,7 +115,7 @@ test('a page live in Main is read only there, and is changed in a workspace name
   expect(titleOf(main)).toBe('Before')
   expect(main.variants[0]?.state).toBe('Published')
 
-  // Story 1125: five presses beside the change itself, these two after *Edit in workspace*, *New workspace* and *Save*.
+  // Story 1125: four presses beside the change itself, these two after *Edit in workspace* and *Save*.
   await (await expectSavedIn(page, name)).getByRole('button', { name: 'Publish…' }).click()
   await publishNow(page)
   await expect.poll(async () => titleOf(await read(page, key)), { timeout: 30_000 }).toBe('After')
