@@ -372,6 +372,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
 | `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
 | `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
+| `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 
 ### Epic J — Forms
 
@@ -1018,6 +1019,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
 | `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
+| `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
+| `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
 
 ### Epic T — Types and templates
 
