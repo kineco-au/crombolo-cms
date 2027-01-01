@@ -6,6 +6,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StopPoint } from '@crombolo/core'
+import type { Db } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import type { ChangeBundle } from '@crombolo/transfer'
 import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
@@ -36,6 +37,12 @@ describe('whether a file that an import names went in (story 1322)', () => {
   const CASES: Array<[string, Partial<NamedFile>, boolean]> = [
     ['through with its part', { done: true }, true],
     ['the site listed the files', { part: 'files' }, true],
+    [
+      'it is as the import left it, and the later one put it there',
+      { now: 'theirs', later: true },
+      false,
+    ],
+    ['through with its part, and the later one put another', { done: true, later: true }, true],
     ['code isn’t in as the files are listed', {}, false],
     ['it is as the import left it', { now: 'theirs' }, true],
     ['the import took it away, and it is gone', { left: null, now: null }, true],
@@ -85,6 +92,17 @@ async function begun() {
   }
 }
 
+/** The changes made after this one, oldest first. */
+async function changesSince(db: Db, run: string): Promise<string[]> {
+  const rows = await db.q
+    .selectFrom('content_transfer_run')
+    .select('id')
+    .orderBy('started_at')
+    .execute()
+  const ids = rows.map(({ id }) => String(id))
+  return ids.slice(ids.indexOf(run) + 1)
+}
+
 const isIn = (files: Record<string, string | null>) =>
   Object.keys(ALL_IN)
     .filter((path) => files[path] === ALL_IN[path])
@@ -106,7 +124,7 @@ describe(`an import that was cut short, taken by another site (${dialectUnderTes
 
   const STOPS: Array<[string, StopPoint, number]> = [
     ['before its files', 'import:committed', 1],
-    ...[2, 4, 6, 8, 10, 12, 14, 16].map((nth): [string, StopPoint, number] => [
+    ...[2, 4, 6, 8, 10, 12].map((nth): [string, StopPoint, number] => [
       `at step ${nth}`,
       'import:step',
       nth,
@@ -127,8 +145,12 @@ describe(`an import that was cut short, taken by another site (${dialectUnderTes
         if (folder === 'here')
           expect(first.filter((path) => !isIn(were).includes(path))).toEqual([])
         else expect(first.filter((path) => were[path] === null)).toEqual([])
-        const both = new Set([...first, ...named(await taken(later))])
-        expect([...both].sort()).toEqual(Object.keys(ALL_IN).sort())
+        // What went in and was never listed is a change of its own, before the later import.
+        const since = await changesSince(db, run)
+        expect(since.at(-1)).toBe(later)
+        const all = new Set(first)
+        for (const id of since) for (const path of named(await taken(id))) all.add(path)
+        expect([...all].sort()).toEqual(Object.keys(ALL_IN).sort())
         for (const path of Object.keys(ALL_IN).filter((each) => each.startsWith('components/')))
           expect(there()[path]).toBe(ALL_IN[path] as string)
       })

@@ -238,7 +238,7 @@ async function closeImport(db: Db, config: CromboloConfig, run: string): Promise
     const cleared = await db.transaction(async (tx) => {
       const over = await overtaken(tx)
       for (const one of over) {
-        await endUnfinished(tx, config, one)
+        await endUnfinished(tx, config, one, run)
       }
       await deleteKeyValue(tx, NOTE + run)
       return over.map((one) => one.run)
@@ -309,15 +309,21 @@ export async function readyToUndo(db: Db, config: CromboloConfig, run: string): 
 
 /**
  * Ends an import that isn't whole and never will be. Its change then names no file that it didn't
- * put here, so another site can take it.
+ * put here, so another site can take it. `by` is the later import that ends it, if one does.
  */
-async function endUnfinished(tx: Db, config: CromboloConfig, one: ImportToFinish): Promise<void> {
+async function endUnfinished(
+  tx: Db,
+  config: CromboloConfig,
+  one: ImportToFinish,
+  by?: string,
+): Promise<void> {
   const { run } = one
   const dir = folderOf(config, one)
   const files = new SiteFileRepository(tx)
   const listed = (await files.treeOf(run)) !== undefined
   const changes = new ChangeRepository(tx)
   const progress = new RevertProgress(dir ?? '', dir ? run : undefined)
+  const later = new Set(by ? (await changes.itemsOf(by)).map(({ path }) => path) : [])
   const swapped = swappedSections(config, run).length > 0
   const never = (await changes.itemsOf(run, { pages: true })).filter(({ path }) => {
     const at = path.startsWith(LEFT_OUT_PREFIX)
@@ -332,6 +338,7 @@ async function endUnfinished(tx: Db, config: CromboloConfig, one: ImportToFinish
         done: at.part === 'code' ? progress.has('put code') : swapped,
         left: dir ? writtenBy(dir, at.part)?.[at.path]?.after : undefined,
         now: fileHash(join(config.siteDir, at.path)),
+        later: later.has(path),
       })
     )
   })

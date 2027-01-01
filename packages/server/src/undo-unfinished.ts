@@ -43,11 +43,14 @@ export interface NamedFile {
   /** The file as the import would leave it, where it got so far as to note that, and as it is. */
   left: string | null | undefined
   now: string | null
+  /** Whether the later import that ended this one put it in itself. */
+  later?: boolean
 }
 
 /** Whether a file that an import's change names did go in, where the import ended unfinished. Pure. */
-export function wentIn({ part, folder, listed, done, left, now }: NamedFile): boolean {
+export function wentIn({ part, folder, listed, done, left, now, later }: NamedFile): boolean {
   if (done || (part === 'files' && listed)) return true
+  if (later) return false
   if (folder) return left !== undefined && now === left
   // Nothing says how far its code got: one that isn't here isn't named.
   return listed && now !== null
