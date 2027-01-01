@@ -182,7 +182,7 @@ describe(`a change published and undone as a job (${dialectUnderTest}, story 125
     const { items } = await s.h.json<{ items: Array<{ key: string; name: string }> }>(
       `${API}/workspaces`,
     )
-    expect(held.workspace).toBe(items.find(({ name }) => name === 'Undo Spring')?.key as string)
+    expect(held.workspace).toBe(items.find(({ name }) => name === 'Revert of Spring')?.key as string)
     expect(await s.title()).toBe('Spring')
 
     const undone = await s.over(await s.begun(await s.ask(`changes/${change}/revert`)))
