@@ -173,6 +173,7 @@ requests, only server-side and build-time front ends can call it.
 | `1091` | Every route says what it asks of the person (0.119.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.119.0) | must | M | backlog | — |
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
+| `1316` | Applying or importing a package of pages says what it will do to the pages (0.119.0) | should | S | ready | — |
 
 ### Epic J — Forms
 
@@ -438,7 +439,6 @@ it.
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.119.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1258` | A new site is set up from a file of its own (0.119.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
-| `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
 | `1345` | A workspace’s page lists everything it changes (0.119.0) | should | M | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |

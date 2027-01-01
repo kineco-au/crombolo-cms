@@ -1658,14 +1658,23 @@ async function fileInFolders(
 }
 
 /** Story 1151: what came out of the recycle bin with what it was in, as its change keeps it. */
-const cameOut = (node: NodeRow, kind: ContentKind): PageChange => ({
-  key: normaliseUuid(node.key),
-  kind: node.objectType === ObjectTypes.ElementContainer ? 'element-folder' : kind,
-  action: 'unrecycle',
-  beforeEventId: null,
-  beforePublishedEventId: null,
-  eventId: null,
-})
+const cameOut = (
+  node: NodeRow,
+  kind: ContentKind,
+  versions: ReadonlyMap<string, number>,
+): PageChange => {
+  const key = normaliseUuid(node.key)
+  // As it is, for another site that has to make it again (story 1279).
+  const head = versions.get(key) ?? null
+  return {
+    key,
+    kind: node.objectType === ObjectTypes.ElementContainer ? 'element-folder' : kind,
+    action: 'unrecycle',
+    beforeEventId: head,
+    beforePublishedEventId: null,
+    eventId: head,
+  }
+}
 
 /** Story 460: the rule a page's plan takes, when it takes one: `null` removes Main's. */
 function takenAccess(plan: PageMergePlan): PageAccess | null | undefined {
@@ -1914,15 +1923,16 @@ async function apply(
     else if (out.restores)
       await record({ type: 'restored', key: pending.key, binnedFrom: from.binnedFrom }, kind)
     else await record({ type: 'moved', key: pending.key, from }, pending.objectKind)
+    const cameWith = kind !== 'document' && (out.restores || pending.folder)
+    const versions = cameWith
+      ? await new ChangeRepository(tx).newestVersions(below.map((one) => one.key))
+      : new Map<string, number>()
     outOfBin.set(pending.nodeId, {
       from,
       along: below.map((one) => normaliseUuid(one.key)),
       before,
       back: found?.back === true,
-      with:
-        kind === 'document' || !(out.restores || pending.folder)
-          ? []
-          : [...below].reverse().map((one) => cameOut(one, kind)),
+      with: cameWith ? [...below].reverse().map((one) => cameOut(one, kind, versions)) : [],
     })
   }
   const keys = plan.pages.map(({ page }) => normaliseUuid(page.key))

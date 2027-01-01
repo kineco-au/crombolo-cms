@@ -1044,6 +1044,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | done | — |
 | `1330` | A workspace that has been published takes nothing more (0.118.0) | must | S | done | — |
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | done | 1119 |
+| `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | done | — |
 
 ### Epic T — Types and templates
 

@@ -76,6 +76,8 @@ all that was deleted with it. What else the same change deleted stays in the bin
 - **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
 - **On another site,** the change is staged with what is restored straight after the item that comes before it on the site it is from, whatever else the same workspace brings: an order, another item restored or one made, staged before it or after (story `1298`).
   What the workspace gives a number makes way for it only by another number of the workspace's, and only where it is in the way; what is Main's makes way at the publish. `numbersAround` (`packages/server/src/place-restored.ts`) decides it from the order that is wanted and the numbers there are.
+- **On another site that had deleted it for good,** it is made again with all that came out of the bin with it: the pages below a page, and what is in a media or Library folder (story `1279`). Media and Library items below are in the change with the version each has; pages below are named beside the page’s place (`along`), and packed as the version each had when the change was finished (`change-brought-along.ts`).
+  A Library folder with nothing in it is named there and not made. A site that took such a change while this left out what was below is put right by deleting the item and restoring it again on the first site, and taking both changes.
 - **Which place,** on the Management API: with no `target`, or a null one, it is where it was, and the top level where that is gone. `"target": null, "top": true` is the top level itself, for pages and media (story 1154). For a Library item a null `target` is the top level.
 - **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
 - **Open to nobody it was closed to:** see [who may see what comes back](#who-may-see-what-comes-back). In another place it keeps a rule of its own, and is under that place's rules.
@@ -1199,6 +1201,7 @@ Management API's (above, "Moving a change without the remote").
   each end's publish is a change of its own the other may take. Asked for with `linked=true`, an
   open workspace's change names in `asAgreed` what stands as the two agreed though it is not
   among its items.
+- **What can't be read is named** (story `1279`): an item that a change, or an open workspace, says it changed and whose state then or now the site no longer has. It is in `leftOut`, its name in quotes, and in `notes` where it arrives.
 - **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
   in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
@@ -1543,7 +1546,8 @@ way, with `Change.Kind` saying which (story `411`):
   `page-deleted` is accepted; the parent's children it has are put in the change's order, the rest after.
   A parent reordered there since the change began is a conflict, as a moved page is.
 - **A delete of a page only the workspace has waits for the publish** (story `606`), its branch
-  with it, as the change that deletes or restores a branch names only its top page. See
+  with it, as the change that deletes a branch names only its top page. One that restores a
+  branch is sent with every page of it (story `1279`). See
   [workspaces](workspaces.md).
 - **A delete arrives in the recycle bin** (story `430`), with the page's history and the
   branch below it, whether it was moved to the bin or deleted for good where it was made. A
