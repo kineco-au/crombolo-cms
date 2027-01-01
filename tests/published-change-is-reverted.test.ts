@@ -61,6 +61,14 @@ const NOT_A_PUBLISHED_CHANGE: Record<string, Record<string, string[]>> = {
       "The changes to … can't be undone: …",
     ],
   },
+  'all an extension does, in the words the maintainer gave its level (story 324)': {
+    'backoffice-host/plugin/bundles-level-words.js': [
+      'Works through the site with only the access below. You can see everything it does and undo it.',
+    ],
+    'backoffice-host/src/bundle-permissions.ts': [
+      'Works through the site with only the access below. You can see everything it does and undo it.',
+    ],
+  },
   'a deletion that is for good': {
     'backoffice-host/plugin/inbox-item.js': ['It cannot be undone.'],
     'backoffice-host/plugin/trash-note.js': [

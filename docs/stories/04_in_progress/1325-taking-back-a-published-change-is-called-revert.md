@@ -42,6 +42,6 @@ Asked for by the maintainer, 2027-01-01: "maybe we need to rename the publish un
 - **The change a revert makes** is named *Revert of <name>* (`undoName`). One of a revert is *Revert of Revert of <name>*, as *Undo Undo <name>* was. Nothing reads the name, so those kept before stay as they are.
 - **The command line:** `crombolo changes` says *reverted*, *reverts* and *reverted by* in its lines, and `state` in the JSON is still `undone`.
 - **An import taken back** with `crombolo site revert` is a published change too, and is reverted. **Left as they were:** a members or users file (`crombolo members revert`, `users revert`), `domains undo`, a restore, *This can't be undone* of a deletion for good, and a workspace's own *Undo change* until `1324`.
-- **What an agent may do** is described in Settings as *You can see everything it does and take it back*, as it is of both a workspace and what is published.
+- **What an extension at the level *Limited* may do** is still described as *You can see everything it does and undo it*: the maintainer's own words, of more than a published change.
 - **The docs** at the root of `docs/` say *revert*, and the test counts where each still says *undo*. The guides and the walkthroughs wait for the maintainer's approval, with `1125`'s.
 - **Left for when `1119` lands:** `tests/browser/change-undo.browser.ts` looks for *Undo*, *Undone by* and *can't be undone*. It is changed on `story-1119-browser` too, so it is mended after that is merged.
