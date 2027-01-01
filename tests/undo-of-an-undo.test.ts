@@ -119,4 +119,19 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
         },
       )
     })
+
+  test('a Library folder deleted from the bin: in the bin again, and out of it', async () => {
+    const answer = await s.ok('POST', '/element/folder', { name: s.fresh('Folder'), parent: null })
+    const folder = decodeURIComponent(answer.headers.get('umb-generated-resource') as string)
+    const inside = await s.make('element', s.fresh('Inside'), folder)
+    await s.ok('PUT', `/element/folder/${folder}/move-to-recycle-bin`, {})
+    await closeChanges(s)
+    await thereAndBack(
+      async () => [(await at(folder))?.trashed, (await at(inside))?.trashed],
+      async () => {
+        await s.ok('DELETE', `/recycle-bin/element/folder/${folder}`)
+        return newest()
+      },
+    )
+  })
 })
