@@ -19,6 +19,7 @@ import { grouped, inChunks } from '../read-ahead.ts'
 import { RelationRepository } from '../relations.ts'
 import { doingIn } from './affected-items.ts'
 import { NodeRepository, type NodeScope, WORKSPACE_OBJECT_TYPES } from './nodes.ts'
+import { placeInMain, placesIn } from './workspace-places.ts'
 
 const KIND_OF_OWN = new Map(
   Object.entries(WORKSPACE_OBJECT_TYPES).map(([kind, own]) => [own, kind]),
@@ -289,13 +290,30 @@ export class ReferenceRepository {
     return keys.filter((key) => out.has(key))
   }
 
-  /** What refers to each of these from outside them, in name order; only those something does. */
+  /** Of these, those that are in no recycle bin and not deleted, as Main or the workspace has them. */
+  async #outOfBin(ids: readonly number[]): Promise<number[]> {
+    const placeOf =
+      this.#workspace === undefined
+        ? placeInMain
+        : (await placesIn(this.#db, this.#workspace)).standing
+    return (await this.#nodes.byIds(ids)).flatMap((node) => {
+      const { binned, gone } = placeOf(node)
+      return binned || gone ? [] : [node.id]
+    })
+  }
+
+  /**
+   * What refers to each of these from outside them, in name order; only those something does. What
+   * is in the recycle bin doesn't count (story 1354).
+   */
   async referencedFromOutside(
     keys: readonly string[],
   ): Promise<Array<{ key: string; by: ReferencingNode[] }>> {
     const own = keys.map(normaliseUuid)
     const found = await this.#referencingIds(await this.#mentioned(own))
-    const users = await this.#describe([...new Set([...found.values()].flat())])
+    const users = await this.#describe(
+      await this.#outOfBin([...new Set([...found.values()].flat())]),
+    )
     const inside = new Set(own)
     return own.flatMap((key) => {
       const ids = new Set(found.get(key))

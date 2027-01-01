@@ -35,3 +35,12 @@ No new words.
 - [ ] The folder after each thing done to what uses it, in `tests/library-folder-in-use.test.ts`, held to the rules of the pairs of `938`. No operation is added.
 - [ ] On SQLite and Postgres.
 - [ ] The release note of `1273` says so.
+
+## Implementation
+
+- **`ReferenceRepository.referencedFromOutside`**, which only the folder asks, leaves out what is in the recycle bin. Main's place is read from the item's path (`placeInMain`), a workspace's from `placesIn(…).standing`: one the workspace moved into what Main has deleted since stays where Main has it, and holds the folder. `referencedBy`, which *Used by* asks, is as it was.
+- **The check is one,** so the one before the change, the one in its publish and `crombolo content delete` all follow it.
+- **The sentence** is made from what is in use, as before, so its table of cases is the same.
+- **The pairs** say nothing of use: each thing done to what uses an item is in `tests/library-folder-in-use.test.ts`.
+
+**The first tests,** before the change: a folder whose one user was in the recycle bin was refused, naming it, or counting it beside one that wasn't: *… is used by "Contact" and 1 more* where only "Footer" was out of the bin.
