@@ -343,7 +343,7 @@ export default function HomePage({ model }: PageProps<typeof homePage>) {
     expect(await checkedAsServed(there, TEMPLATES)).toEqual([])
 
     const main = await libsOf(await h.call(EDITOR_TYPES))
-    expect(JSON.stringify(main)).not.toContain('serves')
+    expect(main.filter((lib) => /recipe|badge/.test(lib.path))).toEqual([])
     const refused = (await checkedAsServed(main, TEMPLATES)).join('\n')
     expect(refused).toContain('recipe.type.ts')
     expect(refused).toContain('badge.tsx')
