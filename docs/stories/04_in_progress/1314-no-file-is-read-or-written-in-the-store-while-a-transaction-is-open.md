@@ -68,19 +68,28 @@ An extension's own transaction is held open from the extension's process, so it 
 
 ## Acceptance criteria
 
-- [ ] With a store made slow, a save with an upload on SQLite leaves another request answered meanwhile: a page read, and a save of another page. It fails today.
-- [ ] The same for a file of `crombolo media import` to a hosted site, and for an upload on a page and on a Library item.
-- [ ] The same for a staging into a workspace that is there (`crombolo workspace push`, `crombolo changes stage`, an import into it), and for the undo of a change that deleted media (`crombolo revert`).
-- [ ] On Postgres each of them, with files that take longer than 60 seconds in all, goes through. Those that are undone today are shown first.
-- [ ] A save that is refused or fails leaves no file in the store that nothing names, and the upload can be used again. A server stopped between the two leaves one that is cleared as such files are today.
-- [ ] What has changed while a file was copied is seen: a place that is gone, and a right the person no longer has there, refuse the save.
-- [ ] A save runs four times at most, and is then answered as busy.
-- [ ] Nothing reads the number in the address of a page's uploaded file, two files of one item don't meet, and files stored before keep their address.
-- [ ] A staging that fails leaves the workspace's files as they were, also where one of them was to be replaced.
-- [ ] An undo whose files changed between its two looks does what it does today.
-- [ ] A publish and a save of definitions make no call of a store inside a transaction.
-- [ ] What decides each is a function of what was read, with a table of cases.
-- [ ] The docs say what an extension's own transaction holds up while it is open.
-- [ ] No command is added. `crombolo media import` and the commands that save an item with a file go the same way.
-- [ ] SQLite and Postgres.
-- [ ] A test fails where a store is asked inside an open transaction. It names the call and who opened the transaction, and lists what story 1315 has still to mend.
+- [x] With a store made slow, a save with an upload on SQLite leaves another request answered meanwhile: a page read, and a save of another page. It fails today.
+- [x] The same for a file of `crombolo media import` to a hosted site, and for an upload on a page and on a Library item.
+- [x] The same for a staging into a workspace that is there (`crombolo workspace push`, `crombolo changes stage`, an import into it), and for the undo of a change that deleted media (`crombolo revert`).
+- [x] On Postgres each of them, with files that take longer than 60 seconds in all, goes through. Those that are undone today are shown first.
+- [x] A save that is refused or fails leaves no file in the store that nothing names, and the upload can be used again. A server stopped between the two leaves one that is cleared as such files are today.
+- [x] What has changed while a file was copied is seen: a place that is gone, and a right the person no longer has there, refuse the save.
+- [x] A save runs four times at most, and is then answered as busy.
+- [x] Nothing reads the number in the address of a page's uploaded file, two files of one item don't meet, and files stored before keep their address.
+- [x] A staging that fails leaves the workspace's files as they were, also where one of them was to be replaced.
+- [x] An undo whose files changed between its two looks does what it does today.
+- [x] A publish and a save of definitions make no call of a store inside a transaction.
+- [x] What decides each is a function of what was read, with a table of cases.
+- [x] The docs say what an extension's own transaction holds up while it is open.
+- [x] No command is added. `crombolo media import` and the commands that save an item with a file go the same way.
+- [x] SQLite and Postgres.
+- [x] A test fails where a store is asked inside an open transaction. It names the call and who opened the transaction, and lists what story 1315 has still to mend.
+
+**Shown by,** on SQLite and Postgres:
+
+- **Others are answered meanwhile:** `tests/store-outside-transactions.test.ts` for a media item, a page and a Library item, which is also how `crombolo media import` saves each file on a hosted site (`tests/media-import-hosted.test.ts`); `tests/site-staging-again.test.ts` for a staging; `tests/media-deleted-for-good.test.ts` for an undo, whose files are put back with no transaction open.
+- **Over 60 seconds on Postgres,** tried once by hand with a store that waits: a save on a media item, a page and a Library item (65 seconds each, a list read and a folder made meanwhile), the undo of deleted media (65 seconds), and the stagings above. Only the staging was shown to be undone before the change; the saves and the undo were not tried that long without it.
+- **Nothing left behind, and what changed meanwhile:** `tests/store-outside-transactions.test.ts`, `tests/type-refused-whole.test.ts`, `tests/server-stopped-halfway.test.ts`.
+- **A staging that fails:** `tests/staging-files.test.ts`, `tests/site-staging-again.test.ts`.
+- **A store asked inside a transaction** fails any test (`tests/store-in-transaction.test.ts`, `docs/testing.md`). It names the call and who opened the transaction. The two left to story 1315 are listed there.
+- **An extension's own transaction:** `docs/operations.md`.
