@@ -49,6 +49,8 @@ The undo put the content back each time, and its answer said nothing of the file
 - Components and definitions that went in before the site listed them are in a change between the two imports, "Changed outside the back office", so no file that went in is named nowhere.
 - An import made while an earlier one was stopped halfway through swapping the site's folders took them as it found them, without the site's own files. It swaps the earlier one's in first now. Where that import's folder is deleted too, the files are gone, and another site refuses the change that removes them, saying what it removes.
 
+**Left to story 1325,** which says "revert" of these: "Undoing the import <run> was cut short: …" in `packages/server/src/revert-import.ts` with its test in `tests/locks-lost-files.test.ts`, and the paragraphs of this story in `docs/content-transfer.md`, "Cut short".
+
 ## Acceptance criteria
 
 - [ ] An import is killed once its content is in, its folder gone, and undone: `crombolo health` no longer names it. The test fails first.
