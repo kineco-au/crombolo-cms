@@ -399,6 +399,8 @@ point at `docs/stories/`.
   - Where no place is named, an item whose place has gone is refused through the Management API, as it was from the command line. It went to the top level.
   - A webhook hears of a restore as its change is published.
   - A server on an earlier release beside this one still restores straight into Main.
+- **What was restored on one site arrives whole on another that had deleted it for good (1279).** A page restored with pages below it was made again there alone, and nothing said that the rest was missing. Now all that came out of the recycle bin with it is made again too. Whatever a change holds and can't read is named where the change is taken, rather than left out without a word.
+  **Affected:** people who take changes from one site to another, on 0.117.1 and before. Where pages are missing below one that was restored, delete that page on the site that has them all, restore it, and take both changes on the other. No migration and no new command. `docs/changes.md`.
 
 - **A workspace is published, or given a time, on its own page (1116).** The page has a section named *Scheduling*, which says what publishing does, such as *3 pages go live, 1 comes down*, and offers *Now* or *At a time*. The dialog *Publish <name>?* is gone, for a release too.
   - Conflicts, what must be accepted and clashes with another scheduled workspace are answered in the section. An address nothing will answer any more is now ticked there; it was only said before.

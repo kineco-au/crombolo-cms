@@ -55,6 +55,17 @@ An empty Library folder is still not made on a site that no longer has it, and i
 
 **A site that took such a change before the mend** is not put right by taking it again: it is skipped, as the site holds it already (tried, for a page and a media folder). What should do it once the mend is in is to move the item to the recycle bin on the first site, restore it, and take both changes on the second. That is to be tried by a test.
 
+**Before the mend** (SQLite, 2027-01-01): a page, a media folder and a Library folder each arrived without what was in them, in `tests/put-back-in-main.test.ts` and in the pairs, and an item that couldn't be read was named nowhere.
+
+## How it was built
+
+- **Media and Library items below** have a row in the change, as before. It now keeps the version each has (`cameOut`, `newestVersions`).
+- **Pages below** still have no row. A row for each was tried first: undoing the restore then put every page in the bin by itself, and the order below the page came out backwards on the other site. So the change keeps the one page, with what came out with it named beside its place, as before. Packing it adds each of those after the page, as the version it had when the change was finished (`packages/server/src/change-brought-along.ts`, with a table of cases). What a change says it does, and its undo, are untouched.
+- **A change made before this release** that names what came out with an item is packed whole by it too, for a site that has not taken it yet.
+- **An item that can't be read** is named in `leftOut` by what packs a change and by what packs an open workspace.
+
+**Not in it:** an open workspace that holds an item taken out of Main's bin still names the top item alone where it is sent to another site. That is left to `1153`.
+
 ## Acceptance criteria
 
 - [ ] A page with pages below it, a media folder and a Library folder, each with what is in it, arrive whole on a site that had deleted them for good, open to the same people as on the first. (`tests/put-back-in-main.test.ts`, “is made again, with what is below it, where it was deleted”: two of these fail today, for media and the Library. The test for a page is added.)
