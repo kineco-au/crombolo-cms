@@ -77,7 +77,7 @@ Users, groups, members, member types, languages, the dictionary, hostnames, webh
 
 **Old sites and old packages**
 
-- **A site older than 0.116.0 should upgrade to this release before a later one.** From 0.119.0 only sites on 0.116.0 or later upgrade straight, and a package or change file written by an older release is refused. Import an old one you want to keep into a site on this release, and export it again (1172).
+- **A site older than 0.116.0 should upgrade to this release before a later one.** From 0.120.0 only sites on 0.116.0 or later upgrade straight, and a package or change file written by an older release is refused. Import an old one you want to keep into a site on this release, and export it again (1172).
 
 ### Migrations
 
@@ -206,7 +206,7 @@ Smaller fixes: an export of content files leaves one file for each item (1110), 
 
 ### Between sites
 
-- **`crombolo workspace pull --from` and `workspace open --from` take the other site's changes without publishing them (1119).** `--publish` publishes each. One that the other site has reverted is left out (1170).
+- **`crombolo workspace pull --from` and `workspace open --from` take the other site's changes without publishing them (1119).** `--publish` publishes each. One that the other site has reverted is left out (1170). `PUT changes` leaves the change waiting to be published. Add `?publish=true` to publish it.
 - **A change that holds a member type or a workflow reaches another site without it (1204).** The other site refused it whole, and later changes with it.
 - **What was restored on one site arrives whole on another that had deleted it for good (1279).** The pages below were missing, unsaid.
 - **A language unpublished in Main comes down on the other site too (1216),** where that takes edits since a time.
@@ -278,12 +278,13 @@ For people who host or work on Crombolo: `setDefinitions`, `setLanguage` and `re
 
 ### Known faults, not fixed in this release
 
-- **Some imports can still stop halfway (1350):** a site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy. `crombolo health` says so and what to do. From 0.119.0 every import goes in completely or not at all.
+- **Some imports can still stop halfway (1350):** a site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy. `crombolo health` says so and what to do. From 0.120.0 every import goes in completely or not at all.
   - If a new site's first content stops and the import's files are lost, start again with a new, empty database, or run `crombolo site revert <run>`. The revert is refused on a hosted site that takes its types only from its deployed files.
   - An import with the site's own code, such as `routes/`, that is finished later replaces what was published to those files meanwhile.
 - **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
+- **Reverting a revert of a deletion can change how the recycle bin lists it (1371).** Items that were listed by themselves can be inside the page or folder deleted with them. Nothing is lost.
 - **A change taken by a second site can differ there.** After you carry one of these, look at the other site:
-  - **Deletions (1078).** What was moved into something that the same change deletes stays live there at its old place. Something deleted for good can be there again once what it was in is restored. Something changed and deleted by one change has its old name or file in that recycle bin. Delete or put right by hand.
+  - **Deletions (1078).** What was moved into something that the same change deletes stays live there at its old place. Something deleted for good can be there again once what it was in is restored. Something changed and deleted by one change has its old name or file in that recycle bin. An empty Library folder that was deleted for good there isn't made again when its deletion is reverted. A Library item whose folder was deleted after it can come back at the top level there. Delete or put right by hand.
   - **Order (1079).** An order given in a workspace taken while open isn't sent, and one given in the change that makes an item there is refused.
   - **Something put in order, or no longer used, and deleted by the same change is refused (1078, 1080).** Publish and carry the first, then delete it in another change.
   - **A copied Library item, or a page copied or moved beside one of its name, can be refused (1081).** Rename it before you carry it.
