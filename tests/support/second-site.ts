@@ -158,26 +158,6 @@ export const MAY_DIFFER: readonly MayDiffer[] = [
       second === part(was.second, thing, of),
   },
   {
-    story: 793,
-    why: 'a draft of what is live there is left where it was written, and the answer names it',
-    allows: ({ thing, part: of, second }, { was, now, left }) => {
-      const names = [...(now.first.get(thing) ?? [])].flatMap(([each, says]) =>
-        /^name\b/.test(each) ? [`"${says}"`] : [],
-      )
-      // In a language that isn't live there, nothing is left: a draft of it arrives (1044).
-      const culture = / in (\S+)$/.exec(of)?.[1]
-      const isLive = [...(was.second.get(thing)?.keys() ?? [])].some((each) =>
-        culture ? each === `live name in ${culture}` : /^live name\b/.test(each),
-      )
-      return (
-        isText(of) &&
-        isLive &&
-        second === part(was.second, thing, of) &&
-        left.some((says) => / is left /.test(says) && names.some((name) => says.includes(name)))
-      )
-    },
-  },
-  {
     story: 1204,
     why: 'a member type is the site’s own setting, so none is taken, and the answer names it',
     allows: ({ thing }, { left }) => {

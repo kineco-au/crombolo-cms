@@ -10,6 +10,7 @@ import {
   changesOf,
   closeChanges,
   noteBinned,
+  publishedAtOnce,
   reverted,
   type SequenceSite,
   sequenceSite,
@@ -22,12 +23,12 @@ import {
   type TypeSite,
   typeSite,
 } from './support/operation-type-pairs.ts'
-import { OPERATIONS, type Place, RESTORES } from './support/operations.ts'
+import { inItsOwnWorkspace, OPERATIONS, type Place, RESTORES } from './support/operations.ts'
 import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
 import { until } from './support/workspace-routes.ts'
 
-/** What a server writes of itself, whether or not anybody edits. */
-const OWN = /^(server|audit_log|.*_fts.*|.*search.*|.*session.*|.*token.*)$/
+/** What a server writes of itself, whether or not anybody edits, and the last number a row was given. */
+const OWN = /^(sqlite_sequence|server|audit_log|.*_fts.*|.*search.*|.*session.*|.*token.*)$/
 
 /** Every row there is, by table. */
 async function rowsOf(db: Db): Promise<Map<string, string>> {
@@ -110,7 +111,12 @@ for (const tree of TREES)
         noteBinned(s, before, await stateOf(s))
         change = (await changesOf(s))[0] as string
         await closeChanges(s)
-        if (place === 'Main') return
+        if (place === 'Main') {
+          // Down, for what is published there.
+          if (tree !== 'media')
+            await s.ok('PUT', `/${kindOf(tree, 'leaf')}/${deep}/unpublish`, { cultures: null })
+          return closeChanges(s)
+        }
         workspace = await s.opened('Here')
         const own = tree === 'library' ? 'element' : kind
         await run('change', tree === 'library' ? deep : below, own)
@@ -128,7 +134,7 @@ for (const tree of TREES)
           if (RESTORES.has(name) && subject === 'leaf') continue
           test(`${kind}: ${operation.says}`, async () => {
             const { item, spare, deep, below } = s.keys
-            const leaf = subject === 'leaf' || (name === 'publish' && place === 'a workspace')
+            const leaf = subject === 'leaf' || name === 'publish'
             const key = RESTORES.has(name)
               ? spare
               : leaf
@@ -139,20 +145,13 @@ for (const tree of TREES)
             const main = await stateOf(s)
             const now = workspace ? await stateOf(s, workspace) : main
             await pauseWrites(s.db, { reason: 'a restore' })
-            const wrong = await whilePaused(
-              s,
-              async () =>
-                (
-                  await operation.run({
-                    s,
-                    key,
-                    kind,
-                    now,
-                    change,
-                    ...(workspace ? { workspace, main } : {}),
-                  })
-                ).answer,
-            )
+            const wrong = await whilePaused(s, async () => {
+              const aim = { s, key, kind, now, change, ...(workspace ? { main } : {}) }
+              const does = (there = workspace) =>
+                operation.run({ ...aim, ...(there ? { workspace: there } : {}) })
+              const own = !workspace && inItsOwnWorkspace(name, kind, now.get(key))
+              return (await (own ? publishedAtOnce(s, does) : does())).answer
+            })
             await resumeWrites(s.db)
             expect(wrong).toEqual([])
           }, 60_000)

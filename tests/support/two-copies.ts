@@ -7,13 +7,23 @@ import type { ChangeBundle } from '@crombolo/transfer'
 import { packChange } from '../../packages/server/src/remote-changes.ts'
 import { type Harness, ORIGIN } from './harness.ts'
 import { DA, EN, startOn } from './operation-mixed.ts'
-import { CHANGES, CONFIG, changesOf, closeChanges, startOf } from './operation-site.ts'
+import {
+  CONFIG,
+  changesOf,
+  closeChanges,
+  reverted,
+  savedStart,
+  startOf,
+  waitingPublished,
+  waitingUndo,
+} from './operation-site.ts'
 import { untar } from './tar.ts'
 import {
   ACCEPT,
   type ContentKind,
   type OperationsSite,
   operationsSite,
+  type SavedSite,
   WORKSPACES,
 } from './workspace-operations.ts'
 
@@ -79,7 +89,23 @@ export async function publishedThere(s: OperationsSite, workspace: string) {
   return s.send('POST', at, { accept: [...ACCEPT, ...plan.findings.map(({ id }) => id)] })
 }
 
-export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
+type Start = 'mixed' | 'pages' | 'library'
+
+/** The same site as an earlier release left it, on `pages` with a newer draft and a page never published. */
+const withDrafts = (site: Start, saved: SavedSite, keys: ReadonlyMap<string, string>) =>
+  savedStart(`${site} with drafts in Main`, async () => {
+    const s = await operationsSite({ writesMain: '1123', from: saved, config: CONFIG })
+    const more = new Map(keys)
+    if (site === 'pages') {
+      await s.change('document', keys.get('Newer') as string, 'Newer draft')
+      more.set('Never', await s.make('document', 'Never made', keys.get('Item') as string))
+    }
+    await closeChanges(s)
+    return { s, more }
+  })
+
+/** With `drafts`, what is asked of either's Main is written there and may be left unpublished. */
+export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) {
   const begun = async () => {
     if (site === 'mixed') {
       const { saved, more } = await startOn()
@@ -88,9 +114,12 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     const { saved, more } = await startOf(site)
     return { saved, keys: new Map([...more.labels].map(([key, name]) => [name, key])) }
   }
-  const { saved, keys } = await begun()
-  const first = await operationsSite({ from: saved, config: CONFIG })
-  const second = await operationsSite({ from: saved, config: CONFIG })
+  const start = await begun()
+  const left = drafts ? await withDrafts(site, start.saved, start.keys) : undefined
+  const { saved, keys } = left ? { saved: left.saved, keys: left.more } : start
+  const writes = drafts ? { writesMain: '1123' } : {}
+  const first = await operationsSite({ ...writes, from: saved, config: CONFIG })
+  const second = await operationsSite({ ...writes, from: saved, config: CONFIG })
 
   const given = async (from: string) => {
     const response = await remote(first, from)
@@ -197,9 +226,11 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
         out.push((await given(`changes/${id}/bundle`)).change)
       return out
     },
+    /** Undoes one of the first site's changes, and publishes what that makes. */
     async undone(n = 0) {
-      const id = (await changesOf(first))[n]
-      return first.send('POST', `${CHANGES}/${id}/revert`, {})
+      const undone = await reverted(first, (await changesOf(first))[n] as string)
+      const waits = await waitingUndo(undone)
+      return waits ? waitingPublished(first, waits) : undone
     },
     async close() {
       await first.close()

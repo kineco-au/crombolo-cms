@@ -1856,6 +1856,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/workspace-rollback.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/workspace-schema-api.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
 | `tests/workspace-shared-every-language.test.ts` | `1123` | A draft in Main beside what is live, or never published (8 tests) |
+| `tests/support/two-copies.ts` | `1123` | Two sites an earlier release left with drafts in Main, for `tests/change-same-live.test.ts` |
 
 ## Refusals and server errors
 

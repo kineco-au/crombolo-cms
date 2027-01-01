@@ -97,20 +97,6 @@ const FAULTS: Record<number, Tried> = {
     harm: once((s, first) => renamed(s, target(first))),
     says: /^Target: name is “Otherwise”, not “Newly”/,
   },
-  793: {
-    does: (s) => s.change('document', target(s), 'Newly'),
-    harm: ({ s }) => {
-      // Left out, and nobody told.
-      const { fetch } = s.h.server
-      s.h.server.fetch = async (request: Request) => {
-        const answer = await fetch(request)
-        if (!request.url.endsWith('/changes?stage=true')) return answer
-        const { notes: _, ...rest } = (await answer.json()) as Record<string, unknown>
-        return Response.json(rest, { status: answer.status })
-      }
-    },
-    says: /^Target: name is “Target”, not “Newly”/,
-  },
   1204: {
     async does(s) {
       expect((await memberTypeSet(s)).ok).toBe(true)

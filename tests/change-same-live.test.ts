@@ -30,6 +30,8 @@ const sites = async (...args: Parameters<typeof twoCopies>) => {
   open.push(both)
   return both
 }
+/** As a site an earlier release left, with drafts in Main. */
+const DRAFTS = { drafts: true }
 const BRING_BACK = `${BACKOFFICE}/crombolo/api/publishing/bring-back`
 const conflictsOf = (taken: ReadonlyArray<{ conflicts: string[] }>) =>
   taken.flatMap(({ conflicts }) => conflicts)
@@ -68,7 +70,7 @@ describe(`taken down on one site, down on the other (${dialectUnderTest}, story 
   }, 30_000)
 
   test('a publish undone is undone there: one never live is down, and one live before is as it was', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first, second } = both
     for (const name of ['Never', 'Newer']) {
       const page = both.key(name)
@@ -137,7 +139,7 @@ describe(`taken down on one site, down on the other (${dialectUnderTest}, story 
   }, 30_000)
 
   test('a change of an older release, which has no draft beside what is live, is taken', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first, second } = both
     const page = both.key('Newer')
     await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(null)))
@@ -165,7 +167,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
   }
 
   test('a draft both languages and what they share have, then published, goes live there', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { first } = both
     const page = both.key('Section')
     await both.carried(() => edited(first, 'document', page, { title: 'Text' }, { culture: EN }))
@@ -186,7 +188,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
   }, 30_000)
 
   test('published, then saved again, what was published goes live there', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { first } = both
     const page = both.key('Section')
     const taken = await both.carried(async () => {
@@ -202,7 +204,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
   for (const ahead of [false, true])
     test(`a page with a draft both sites have, changed in a workspace${ahead ? ' taken while open' : ''}, is no conflict`, async () => {
-      const both = await sites('pages')
+      const both = await sites('pages', DRAFTS)
       const { first } = both
       const page = both.key('Newer')
       const work = (w: string) => first.change('document', page, 'By the workspace', w)
@@ -214,7 +216,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     }, 30_000)
 
   test('a draft only the other site has is a conflict still', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first, second } = both
     const page = both.key('Newer')
     await second.change('document', page, 'Written there')
@@ -226,7 +228,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
   }, 30_000)
 
   test('with an edit left where it was written, it is put in the bin and changed there too', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first, second } = both
     const page = both.key('Within')
     await both.carried(() => first.change('document', page, 'Not published'))
@@ -248,7 +250,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
   for (const how of ['bin', 'delete', 'unpublish'] as const)
     test(`a page live with a newer draft, ${how === 'unpublish' ? 'taken down' : how === 'bin' ? 'binned' : 'deleted'} and brought back by an undo, is live there with its draft`, async () => {
-      const both = await sites('pages')
+      const both = await sites('pages', DRAFTS)
       const { first, second } = both
       const page = both.key('Newer')
       const was = await stands(first, 'document', page)
@@ -289,7 +291,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
   for (const down of [false, true])
     test(`a page with an edit left where it was written${down ? ', then taken down,' : ''} is deleted there by a workspace taken while open`, async () => {
-      const both = await sites('pages')
+      const both = await sites('pages', DRAFTS)
       const { first, second } = both
       const page = both.key('Spare')
       await both.carried(() => first.change('document', page, 'Not published'))
@@ -304,7 +306,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
   test('with an edit left where it was written, then taken down, it is binned and published there too', async () => {
     for (const next of ['bin', 'delete', 'publish'] as const) {
-      const both = await sites('pages')
+      const both = await sites('pages', DRAFTS)
       const { first, second } = both
       const page = both.key('Spare')
       await both.carried(() => first.change('document', page, 'Not published'))
@@ -324,7 +326,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
   for (const next of ['a workspace', 'the bin', 'a deletion', 'an undo'] as const)
     test(`a draft both sites have, written over here and left there, is not in the way of ${next}`, async () => {
-      const both = await sites('pages')
+      const both = await sites('pages', DRAFTS)
       const { first, second } = both
       const page = both.key('Newer')
       const steps = {
@@ -350,7 +352,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     }, 30_000)
 
   test('edits since a time carry a draft written before it and published after', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first } = both
     const page = both.key('Newer')
     await Bun.sleep(1100)
@@ -363,7 +365,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
   }, 30_000)
 
   test('a change of an older release is taken as it was', async () => {
-    const both = await sites('pages')
+    const both = await sites('pages', DRAFTS)
     const { first } = both
     const page = both.key('Newer')
     const taken = await both.carried(
@@ -519,7 +521,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
   }
 
   test('somebody who may not edit the page may not publish a draft for it', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { refusals, status, notes } = await asked(
       both,
       { title: 'Draft', culture: EN },
@@ -531,7 +533,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
   }, 30_000)
 
   test('nor in a language they don’t work in', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { refusals } = await asked(
       both,
       { title: 'Kladde', culture: DA },
@@ -543,7 +545,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
   }, 30_000)
 
   test('somebody who may edit it publishes both', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { refusals, status } = await asked(
       both,
       { title: 'Draft', culture: EN },
@@ -557,7 +559,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
   }, 30_000)
 
   test('a file only the draft has goes with it', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const file = 'media/7f3a9c1e/plan.txt'
     mkdirSync(join(both.first.root, 'media/7f3a9c1e'), { recursive: true })
     writeFileSync(join(both.first.root, file), 'The plan')
@@ -570,7 +572,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
   }, 30_000)
 
   test('a language deleted there before it is published takes only its own of the draft', async () => {
-    const both = await sites()
+    const both = await sites('mixed', DRAFTS)
     const { second } = both
     const page = await withDraft(both, 'Draft', EN)
     const taken = await both.carried(() => both.undone(), {
