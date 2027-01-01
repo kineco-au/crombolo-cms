@@ -355,8 +355,9 @@ describe('on a hosted site, with --profile', () => {
 
     const refused = await run(['jobs', 'retry', jobs.running])
     expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.err).toContain('Only a job that has failed can be run again.')
-    expect(refused.err).toContain('imports.run is running.')
+    expect(refused.err).toContain(
+      'Only a job that has failed can be run again: imports.run is running.',
+    )
     const retried = json<Job>(await run(['jobs', 'retry', jobs.failed, '-o', 'json']))
     expect(retried).toMatchObject({ id: jobs.failed, state: 'queued', attempts: 0 })
     const entries = await retries(site.h.server.db)

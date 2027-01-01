@@ -1,3 +1,17 @@
+## The model
+
+Crombolo in six sentences. Every story rests on them:
+
+1. **Main is the live site. The only way to change it is to publish a workspace.**
+2. **A workspace is the site with a set of edits on top:** to pages, media, types, templates or code. Only those edits are held back.
+3. **Publishing applies all of a workspace's edits together, or none of them.**
+4. **If Main has changed the same thing since, you resolve that first.**
+5. **Once published, it's a change.** It's listed, and can be reverted as a whole.
+6. **Settings, such as users, languages and hostnames, are set directly and apply at once.** They're in no workspace and no change, and they stay on this site.
+
+- A story's doc says which sentence it rests on, or names the exception it adds, in a line. An exception that can't be said in a line is a fault in the design: raise it before building
+- From 0.119.0 "a change" means only what was published. Before publishing it is a workspace, whatever made it (`docs/proposals/a-model-in-six-sentences.md`)
+
 ## Definition of Done
 
 - Run formatting checks and unit tests - all warnings and errors must be fixed

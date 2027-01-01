@@ -23,7 +23,7 @@ import {
   WORKFLOW_KIND_WORDS,
   type WorkflowKind,
 } from '@crombolo/core'
-import { type Db, NodeRepository, readWorkflows } from '@crombolo/data'
+import { type Db, NodeRepository, RedirectRepository, readWorkflows } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { isMemberTypeKey, isWorkflowKey } from './definition-tree.ts'
 import {
@@ -42,7 +42,7 @@ export interface KindItem {
   does: KindDoing
   /** Story 906: it only arranges things, as a folder or a move in a tree does: Main takes it. */
   arranges?: boolean
-  /** What no workspace holds, a member type (story 540) or an earlier version of media, so Main alone may take it. */
+  /** What no workspace holds, a member type (story 540), an earlier version of media or a redirect the site recorded, so Main alone may take it. */
   mainOnly?: boolean
 }
 
@@ -310,6 +310,13 @@ export function kindOfOperation(
     ...(ARRANGES.test(operationId) ? { arranges: true } : {}),
     ...(/MemberType/.test(operationId) ? { mainOnly: true } : {}),
   }
+}
+
+/** A redirect as a write of it is held: a workspace holds one added by hand (story 544), and no other. */
+export async function redirectItem(db: Db, item: KindItem): Promise<KindItem> {
+  if (item.kind !== 'settings' || !item.key) return item
+  const found = await new RedirectRepository(db).byKey(item.key)
+  return found?.source === 'manual' ? item : { ...item, mainOnly: true }
 }
 
 /** What a request's gate answers: refused, as the problem the covered prompt reads, or let past. */

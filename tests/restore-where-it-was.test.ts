@@ -17,7 +17,7 @@ describe(`restoring to where it was (${dialectUnderTest})`, () => {
 
   const page = async (path: string) =>
     (
-      await site.done<{ key: string }>('content-changes/new', {
+      await site.live<{ key: string }>('content-changes/new', {
         path,
         type: 'contentPage',
         sets: [],

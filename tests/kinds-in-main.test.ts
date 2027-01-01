@@ -18,6 +18,7 @@ import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.
 import { inMain } from './support/in-main.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
+import { redirectByHand } from './support/redirects.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const made: string[] = []
@@ -257,10 +258,15 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
         !MAIN_TAKES.test(o.operationId),
     )
     expect(operations.length).toBeGreaterThan(20)
+    // One added by hand, which a workspace holds: those the site recorded are its own.
+    const redirect = await redirectByHand(s.admin.server.db)
     for (const operation of operations) {
       const path = operation.path
         .replace('/umbraco/management/api/v1', V1)
-        .replace(/\{id\}/g, crypto.randomUUID())
+        .replace(
+          /\{id\}/g,
+          operation.operationId.includes('Redirect') ? redirect : crypto.randomUUID(),
+        )
         .replace(/\{[^}]+\}/g, encodeURIComponent('/site.css'))
       const answer = await s.call(operation.method.toUpperCase(), path, { name: 'x' })
       const id = operation.operationId
@@ -271,6 +277,10 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
         id.includes('MemberType') ? 'Code review covers Types and code' : RULE,
       )
     }
+    // Main alone takes any other, as the workflow lets it.
+    const other = await s.call('DELETE', `${V1}/redirect-management/${crypto.randomUUID()}`)
+    expect(other.status).toBe(409)
+    expect(((await other.json()) as Problem).title).toBe('Settings review covers Settings')
     expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: black; }\n')
   })
 

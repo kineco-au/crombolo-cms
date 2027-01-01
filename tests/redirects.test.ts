@@ -13,7 +13,8 @@ import {
   createRedirectTracker,
   syncConfiguredRedirects,
 } from '@crombolo/server'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { ASKS_MAIN, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { redirectByHand } from './support/redirects.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -404,13 +405,14 @@ describe('configured redirects', () => {
     expect((await repo.all()).map((r) => r.pattern)).toEqual(['/two'])
   })
 
-  test('the API refuses to delete a configured rule but deletes a tracked one', async () => {
+  test('the API refuses to delete a configured rule or one added by hand, but deletes a tracked one', async () => {
     const { h, page, rename, at, listed } = await site({
       redirects: [redirect('/from-config', '/home')],
     })
     const home = await page({ '': 'Home' })
     const about = await page({ '': 'About' }, home)
     await rename(about, { '': 'Contact' })
+    const byHand = await redirectByHand(h.server.db)
 
     const rules = await listed()
     const configured = rules.items.find((i) => i.originalUrl === '/from-config')
@@ -422,6 +424,16 @@ describe('configured redirects', () => {
 
     const refused = await h.del(`${V1}/redirect-management/${configured?.id}`)
     expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('The redirect is defined in configuration')
+    const held = await h.call(`${V1}/redirect-management/${byHand}`, {
+      method: 'DELETE',
+      headers: { [ASKS_MAIN]: 'true' },
+    })
+    expect(held.status).toBe(409)
+    expect(await held.text()).toContain('Main takes changes only from a workspace')
+    expect((await listed()).items.map((i) => i.originalUrl)).toContain('/by-hand')
+
+    // No workspace holds what the site recorded, so it goes at once.
     expect((await h.del(`${V1}/redirect-management/${tracked?.id}`)).status).toBe(200)
     expect((await h.del(`${V1}/redirect-management/${crypto.randomUUID()}`)).status).toBe(404)
     expect((await at('http://localhost/about')).status).toBe(404)

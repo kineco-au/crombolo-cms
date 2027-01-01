@@ -665,6 +665,7 @@ import {
   gateKindRequest,
   type KindItem,
   kindOfOperation,
+  redirectItem,
   runGated,
   runGatedAny,
 } from './kinds-in-main.ts'
@@ -3324,11 +3325,11 @@ export async function createServer(
           db,
           requestActorOf(request, principal),
           [
-            {
+            await redirectItem(db, {
               ...ofKind,
               key: id ?? null,
               ...(typeof body?.name === 'string' && body.name ? { name: body.name } : {}),
-            },
+            }),
           ],
           {
             on: config.publishWithoutApproval !== false,

@@ -154,7 +154,7 @@ describe(`content check on a hosted site (story 940, ${dialectUnderTest})`, () =
   beforeAll(async () => {
     site = await hostedContent()
     for (const path of ['/About', '/About/Team', '/Home'])
-      await site.done('content-changes/new', { path, type: 'contentPage' })
+      await site.live('content-changes/new', { path, type: 'contentPage' })
     await damage(
       site.db,
       "UPDATE node SET path = '-1,7' WHERE text = 'Home'",

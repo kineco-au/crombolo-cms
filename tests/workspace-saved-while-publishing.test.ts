@@ -1,6 +1,6 @@
 /**
  * Story 901: a workspace's types are saved whatever another workspace is publishing: against
- * Main as the publish left it, or refused naming nothing of the other's.
+ * Main as the publish left it, naming nothing of the other's.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -12,6 +12,8 @@ import {
   Locks,
   WorkspaceFileRepository,
 } from '@crombolo/data'
+import { MainMovedOn } from '../packages/server/src/definition-tree.ts'
+import { definitionsRefusedResponse } from '../packages/server/src/definitions-refused.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   ADMIN,
@@ -323,7 +325,7 @@ describe(`a save while another workspace is published (${dialectUnderTest})`, ()
     await s.ok(await s.send('GET', `${V1}/document-type/${id}`, undefined, mine.key))
   }, 60_000)
 
-  test("where Main's types and the workspace's do not go together, it is a 409 that says to try again and names nothing", async () => {
+  test("where Main's types and the workspace's do not go together, it is saved without Main's new ones, which stay", async () => {
     const s = await site()
     const other = await s.opened('Other')
     const mine = await s.opened('Mine')
@@ -343,17 +345,35 @@ describe(`a save while another workspace is published (${dialectUnderTest})`, ()
     const saved = await s.whilePublishing(other.key, () =>
       s.send('POST', `${V1}/data-type`, s.dataType('Short'), mine.key),
     )
-    expect(saved.status).toBe(409)
     const text = await saved.text()
-    expect(JSON.parse(text)).toMatchObject({
+    expect(saved.status, text).toBe(201)
+    for (const name of ['t2', 't4', 'Secret plans']) expect(text).not.toContain(name)
+    const short = async () =>
+      (await new DataTypeRepository(s.db).filter({ name: 'Short' }, { skip: 0, take: 5 })).total
+    expect(await short()).toBe(0)
+
+    // Publishing it takes nothing of Main's away, whatever it answers.
+    const main = async () =>
+      (await new ContentTypeRepository(s.db).all())
+        .filter(({ alias }) => ['t2', 't4'].includes(alias))
+        .map(({ alias, key }) => [alias, key])
+        .sort()
+    const was = await main()
+    expect(was).toHaveLength(2)
+    const published = await s.send('POST', `${WORKSPACES}/${mine.key}/publish`, {})
+    expect(published.status, await published.clone().text()).toBe(409)
+    expect(await main()).toEqual(was)
+    expect(await short()).toBe(0)
+  }, 60_000)
+
+  test('one refused as Main has changed says to try again', async () => {
+    const answer = definitionsRefusedResponse(new MainMovedOn())
+    expect(answer?.status).toBe(409)
+    expect(await answer?.json()).toMatchObject({
+      operationStatus: 'MainChanged',
       detail: 'Main has changed. Update the workspace from Main, then try again.',
     })
-    for (const name of ['t2', 't4']) expect(text).not.toContain(name)
-    expect(text).not.toContain('Secret plans')
-    expect(
-      (await new DataTypeRepository(s.db).filter({ name: 'Short' }, { skip: 0, take: 5 })).total,
-    ).toBe(0)
-  }, 60_000)
+  })
 
   test("types that can't be used are refused with why, as an answer", async () => {
     const s = await site()

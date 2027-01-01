@@ -43,7 +43,9 @@ const files = filesIn('')
 const textOf = (file: string): string => {
   const text = readFileSync(join(ROOT, file), 'utf8')
   // A release's own notes say what it had; what is not released yet says what has gone.
-  return file === 'docs/release-notes.md' ? '' : text
+  if (file === 'docs/release-notes.md') return ''
+  // Its tables say what was typed before, then what is typed now.
+  return /^docs\/upgrading-[\d.]+\.md$/.test(file) ? text.replace(/^\| [^|]* \|/gm, '|') : text
 }
 
 describe('what tells somebody what to type', () => {

@@ -175,7 +175,7 @@ test('the words are read from strings, templates and markup, and not from commen
   ])
 })
 
-/** How often each doc says *undo* outside its code, each time of a workspace or of work cut off. */
+/** How often each doc says *undo* outside its code, each time of a workspace, of work cut off or of an earlier release. */
 const IN_DOCS: Record<string, number> = {
   'content-transfer.md': 3,
   'workflows.md': 3,
@@ -195,6 +195,8 @@ const IN_DOCS: Record<string, number> = {
   'data-model.md': 1,
   'changes.md': 6,
   'features.md': 1,
+  // What earlier releases called it, and what they left.
+  'upgrading-0.118.md': 8,
 }
 
 test('the docs say revert of a published change', () => {

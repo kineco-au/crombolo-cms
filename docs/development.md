@@ -364,7 +364,7 @@ Design documents, in reading order; planned work is in the stories:
 | [places](places.md) | where an item is after each operation, after a revert, and after two that meet on it, each with the test that holds it |
 | [changes](changes.md) | every change recorded: publishes, direct edits and reverts, each file's versions, and putting one back |
 | [environments](environments.md) | a property's value per environment: which copy a site is, the schema's list, editing, and moving them |
-| [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md) |
+| [packaging-and-upgrades](packaging-and-upgrades.md) | environments, the upgrade process, releasing to npm; what each release changed, and what to do on upgrading, in [release-notes](release-notes.md), with the details of one upgrade in [upgrading-0.118](upgrading-0.118.md) |
 | [schema-at-runtime](schema-at-runtime.md) | the shared schema store, and importing at runtime |
 | [content-transfer](content-transfer.md) | the bundle format, and moving content between environments; imports compare three ways against what was last applied |
 | [configuration](configuration.md) | every environment variable, and every script; the variable tables are generated from `packages/server/src/settings.ts` by `bun run generate` |

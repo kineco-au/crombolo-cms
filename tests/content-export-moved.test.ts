@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { importStager } from '@crombolo/cli'
 import { ObjectTypes } from '@crombolo/core'
 import { ContentTypeRepository, NodeRepository, type NodeRow } from '@crombolo/data'
 import { definitionPlaces, loadSchemaDirectory } from '@crombolo/schema'
@@ -129,13 +130,15 @@ async function site() {
     expect(build.findings).toEqual([])
     const bundle = mkdtempSync(join(root, 'bundle-'))
     writeSeedPackage(build, bundle)
+    const stager = importStager(config, { server: h.server, publishes: true })
     const result = await installBundleContent(db, config, {
       bundle,
       withoutSchema: true,
       withoutFiles: true,
       backupTaken: true,
       publish: true,
-    })
+      stage: stager.stage,
+    }).finally(() => stager.close())
     expect([result.problems, result.check.outstanding.map((f) => f.message)]).toEqual([[], []])
     return result.check.counts
   }

@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { systemActor } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import { currentSchemaState, type Db, NodeRepository } from '@crombolo/data'
 import {
@@ -240,9 +241,11 @@ export const note = blockType({
     const { config } = s.h.server
     const { operations } = await siteDocumentOperations(db, config)
     const elements = await siteElementOperations(db, config)
+    // The site's own code writes to Main; a person at the command line names a workspace.
+    const script = systemActor('script')
     const make = async (name: string) => {
       const key = crypto.randomUUID()
-      const made = await operations.create(commandActor(), {
+      const made = await operations.create(script, {
         key,
         contentTypeKey: await s.typeKey('plain'),
         parentKey: null,
@@ -254,10 +257,10 @@ export const note = blockType({
     const first = await make('First')
     await saveAType(s)
     const second = await make('Second')
-    expect((await operations.publish(commandActor(), first, { cultures: null })).ok).toBe(true)
+    expect((await operations.publish(script, first, { cultures: null })).ok).toBe(true)
     expect(await new NodeRepository(db).byKey(second)).toBeDefined()
     const block = async (name: string) =>
-      elements.create(commandActor(), {
+      elements.create(script, {
         key: crypto.randomUUID(),
         contentTypeKey: await s.typeKey('note'),
         parentKey: null,

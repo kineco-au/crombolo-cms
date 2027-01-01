@@ -405,42 +405,51 @@ describe(`the label a preview link's holder sees (${dialectUnderTest})`, () => {
 })
 
 describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
-  test('goes to the same page live, and ends the preview with what its visit kept', async () => {
-    aboutMain('1123')
-    const s = await site()
-    const holder = await linked(s, s.cottage)
-    expect(await holder.act('send', '/cottage')).toMatchObject({ sent: 'intercepted' })
-    await holder.act('reprice', '/cottage', { key: s.cottage, price: '80' })
-    await holder.act('add', '/cottage')
-    expect(await holder.text('/cottage')).toContain('Price: 80.')
-    const order = (
-      await holder.fetch(checkoutIn(await holder.text('/cottage')) as string)
-    ).headers.get('location') as string
-    expect(await holder.text(order)).toContain(LABEL)
-    await holder.act('add', '/cottage')
-    expect(await s.scratch()).toBeGreaterThan(1)
+  // An action's change to a page is kept for the visit in a workspace, and refused in Main.
+  for (const [of, price, before, records] of [
+    ['a workspace', '80', '90', 2],
+    ['Main', '90', '100', 1],
+  ] as const)
+    test(`goes to the same page live, and ends a preview of ${of} with what its visit kept`, async () => {
+      if (of === 'Main') aboutMain('1123')
+      const s = await site()
+      const holder = await linked(
+        s,
+        s.cottage,
+        of === 'Main' ? undefined : await s.opened('Spring'),
+      )
+      expect(await holder.act('send', '/cottage')).toMatchObject({ sent: 'intercepted' })
+      await holder.act('reprice', '/cottage', { key: s.cottage, price: '80' })
+      await holder.act('add', '/cottage')
+      expect(await holder.text('/cottage')).toContain(`Price: ${price}.`)
+      const order = (
+        await holder.fetch(checkoutIn(await holder.text('/cottage')) as string)
+      ).headers.get('location') as string
+      expect(await holder.text(order)).toContain(LABEL)
+      await holder.act('add', '/cottage')
+      expect(await s.scratch()).toBeGreaterThanOrEqual(records)
 
-    const left = await holder.leave('/cottage?room=2&bed=1')
-    expect(left.status).toBe(303)
-    expect(left.location).toBe('/cottage?room=2&bed=1')
-    expect(left.response.headers.get('cache-control')).toBe('private, no-store')
-    expect(holder.jar.has(PREVIEW_LINK_COOKIE)).toBe(false)
-    expect(holder.jar.has(SCRATCH_COOKIE)).toBe(false)
-    expect(await s.scratch()).toBe(0)
+      const left = await holder.leave('/cottage?room=2&bed=1')
+      expect(left.status).toBe(303)
+      expect(left.location).toBe('/cottage?room=2&bed=1')
+      expect(left.response.headers.get('cache-control')).toBe('private, no-store')
+      expect(holder.jar.has(PREVIEW_LINK_COOKIE)).toBe(false)
+      expect(holder.jar.has(SCRATCH_COOKIE)).toBe(false)
+      expect(await s.scratch()).toBe(0)
 
-    // The live site: its page, its forms and its checkout.
-    const live = await holder.text('/cottage')
-    expect(live).toContain('Price: 100.')
-    expect(live).not.toContain(LABEL)
-    expect(live).not.toContain(ACTION_PLACE_FIELD)
-    expect(checkoutIn(live)).toStartWith(SAMPLE_CHECKOUT)
-    expect(await holder.act('send', '/cottage')).toEqual({
-      sent: 'sent',
-      preview: false,
-      workspace: null,
-    })
-    expect((await holder.fetch(order)).status).toBe(404)
-  }, 60_000)
+      // The live site: its page, its forms and its checkout.
+      const live = await holder.text('/cottage')
+      expect(live).toContain(`Price: ${before}.`)
+      expect(live).not.toContain(LABEL)
+      expect(live).not.toContain(ACTION_PLACE_FIELD)
+      expect(checkoutIn(live)).toStartWith(SAMPLE_CHECKOUT)
+      expect(await holder.act('send', '/cottage')).toEqual({
+        sent: 'sent',
+        preview: false,
+        workspace: null,
+      })
+      expect((await holder.fetch(order)).status).toBe(404)
+    }, 60_000)
 
   test('is a post from the site itself: no address and no other site ends a preview', async () => {
     const s = await site()
