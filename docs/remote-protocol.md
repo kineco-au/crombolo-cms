@@ -2268,6 +2268,10 @@ The suite is read-only unless `--push` is given. It covers:
 - a refused tampered push;
 - with `--push`, a full push.
 
+A write to what the site serves may be refused instead of tried: with 403 `access-level` by a site that takes no
+changes, or with `covered` or `refused` by one that takes them only from a workspace (story `1119`). The check then
+passes on the refusal, and nothing is changed.
+
 The reference server passes it in `tests/remote-conformance.test.ts` on both
 database dialects.
 
