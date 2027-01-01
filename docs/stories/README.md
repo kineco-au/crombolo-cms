@@ -456,6 +456,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1183` | What a type’s change costs is worked out once (0.119.0) | should | S | backlog | 1190, 1194 |
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
 | `1307` | A type’s groups keep the ids they were made with when the workspace is published (0.120.0) | should | M | ready | — |
+| `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 
