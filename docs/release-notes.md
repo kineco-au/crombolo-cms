@@ -647,7 +647,6 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
 - **An import that was cut short is cleared by importing the same package again (1295).** An import killed once its content was in, with the folder that held its files gone, as in a container of its own, was named by `crombolo health` for good, even after the same package had been imported again. That import now clears it and says so, and so does one that replaces the whole site. An older import is never finished over it. An import run in a container of its own should still keep `.crombolo/transfer` until it has ended.
 - **An import that was cut short and then reverted stays reverted (1322).** If an import stopped halfway and you reverted it, a server could still put its files in place later, without saying so. Importing something else while the first was half done could also remove some of the site's own files. Neither happens now.
-  - Reverting such a revert brings the content back, and says that not all files of the import went in and to import the package again. With `-o json` it is `filesMissing`, in `files`.
 
   **Affected:** 0.117.0 and later. No migration and no new command. `docs/content-transfer.md`, "Cut short".
 
