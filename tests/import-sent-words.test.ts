@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  coveredSays,
+  COVERED_SAYS,
   heldSays,
   importButton,
   importWorkspaceName,
@@ -12,12 +12,10 @@ import {
 } from '../packages/backoffice-host/plugin/import-sent-words.js'
 
 describe('the import sent for approval (story 695)', () => {
-  test('before it: the workspace, or Main when an administrator skips the workflows', () => {
-    expect(coveredSays(false)).toBe('The import goes into a workspace and is sent for approval.')
-    expect(coveredSays(true)).toBe('Everything is written to Main without approval.')
-    expect(importButton(true, false)).toBe('Send for approval')
-    expect(importButton(true, true)).toBe('Import')
-    expect(importButton(false, false)).toBe('Import')
+  test('before it: where the import goes, and its button', () => {
+    expect(COVERED_SAYS).toBe('The import goes into a workspace and is sent for approval.')
+    expect(importButton(true)).toBe('Send for approval')
+    expect(importButton(false)).toBe('Import')
   })
 
   test('after it: where it waits, and on which workflows', () => {

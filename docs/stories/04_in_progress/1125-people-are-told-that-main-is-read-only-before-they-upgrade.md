@@ -1,7 +1,7 @@
 # 1125 — People are told that Main is read only before they upgrade
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1118, 1119, 1123, 1149
+**Depends on:** 1118, 1119, 1121, 1122, 1149
 
 ## Story
 
@@ -49,9 +49,9 @@ It takes things away, so it is said first and plainly. The words of guides and w
 
 ## Implementation
 
-Built on `story-1119` (6a33515fa), before `1123`, which has moved to 0.119.0.
+Built on `story-1119` (6a33515fa). It no longer depends on `1123`, which has moved to 0.119.0: it rests on `1119`, `1121` and `1122`.
 
-**Without `1123`.** Nothing here needs its code. Its rules for a draft in Main are still there, for a site that comes from 0.117 and for a server of 0.117 beside this one, so `docs/workspaces.md` and `docs/changes.md` still say what they do. They are `1123`'s to take out. What is said to people, that Main has no drafts, rests on `1119`, `1121` and `1122`.
+**Without `1123`.** Nothing here needs its code. Its rules for a draft in Main are still there, for a site that comes from 0.117 and for a server of 0.117 beside this one, so `docs/workspaces.md` and `docs/changes.md` still say what they do. They are `1123`'s to take out.
 
 **Built:**
 
@@ -59,6 +59,7 @@ Built on `story-1119` (6a33515fa), before `1123`, which has moved to 0.119.0.
 - The other docs at the root no longer say that Main is read only by a setting, and name no button that is gone. Much of `docs/changes.md`, “Direct edits”, is about what no person does any more. It now says at its start who still writes to Main.
 - `AGENTS.md` and the README of a new site, and the demo sites' READMEs, say that Main is read only and where a change is made. The words are provisional.
 - `tests/main-is-read-only-told.test.ts` holds the docs at the root, the guides, the walkthroughs and the scaffolds to it. It lists the 18 walkthrough files that wait for their words, and fails once one no longer needs to be listed.
+- *Skip the workflows* is gone from *Upgrades and imports*, with “Everything is written to Main without approval.” Nothing had shown it since `1119`, when the server stopped sending what it waited for (`maySkipWorkflows`). An older page that still asks to skip is sent for approval, as before.
 
 **Waiting for the maintainer,** sent as drafts and in no file: the opening of the release notes with its *Upgrading*, the note to people who host, the guides and walkthroughs, English and Spanish, and two pictures, `covered-prompt.jpg` and `publish-options.jpg`.
 

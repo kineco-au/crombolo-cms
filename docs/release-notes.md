@@ -422,7 +422,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **A new site says where a change is made (1125).** The README and `AGENTS.md` that `crombolo init` writes say that Main is read only and that a change is made in a workspace. `docs/workspaces.md` opens with the rule, and the other docs say the same. No migration and no new command.
+- **A new site says where a change is made (1125).** The README and `AGENTS.md` that `crombolo init` writes say that Main is read only and that a change is made in a workspace. `docs/workspaces.md` opens with the rule, and the other docs say the same. *Skip the workflows*, which no longer appeared in *Upgrades and imports*, is taken out of the code. No migration and no new command.
 
   *Upgrading:* `crombolo agents refresh` brings a site's `AGENTS.md` up to date.
 
