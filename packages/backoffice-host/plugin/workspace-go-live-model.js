@@ -15,7 +15,7 @@ export const GO_LIVE_WORDS = {
   cancel: 'Cancel',
   past: 'Pick a time in the future.',
   readOnly: 'Scheduled, so it can’t be changed.',
-  settle: 'Settle',
+  settle: 'Resolve',
 }
 
 /** How it stands, by the state the server says, with its tag's colours. */
