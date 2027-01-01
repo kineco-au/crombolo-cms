@@ -40,6 +40,11 @@ Migrations: none.
 
 ### Known faults, not fixed in this release
 
+- **A restart that fails can take a site's pages down (1339).** `crombolo restart` starts the new server beside the old one, where the machine has over 1 GB of memory. The new one empties a folder that the old one draws its pages from. If a component was changed and the new server then can't start, say because a route needs a package that isn't installed, the old server goes on running and `/health` answers 200, but its pages answer 404 until somebody mends it. Meant for 0.118.0.
+  *Before you restart:* run `crombolo components check`. It names a file that would stop the start. Restart once it finds nothing.
+  *If pages answer 404 after a failed restart:* put right what the restart named, then run `crombolo restart` again. Taking the change back does not help without another restart.
+  A restart that works has a gap too: pages answered 404 for about 4 milliseconds, or a tenth of a second where components had just been changed, on a small site. Seen on SQLite. A site on 1 GB or less stops its old server first and doesn't have this fault.
+
 - **A language or a Library item unpublished in Main can stay live on another site (1216).** This touches a site that takes from another what was done there since a time, rather than its changes one by one: `changes/since` in the remote protocol, which no command uses. Meant for 0.118.0.
   What stays live there: a page’s language unpublished while another stayed live, and a Library item unpublished in one language or in all, edited as well or not. A page unpublished whole comes down. By the code, 0.116.0 had this too, and for a page unpublished whole as well.
   After taking changes this way, look on the receiving site at each language and Library item that was unpublished in Main on the first, and unpublish by hand what should be down.
