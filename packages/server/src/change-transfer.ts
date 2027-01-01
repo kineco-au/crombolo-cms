@@ -120,6 +120,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
   WriteRejectedError,
+  workHappened,
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
@@ -200,6 +201,7 @@ import {
   itemsCarried,
 } from './extension-versions.ts'
 import type { TypeInUse } from './file-merge-refused.ts'
+import { fillingWorkspaces, openToFill } from './filling-workspaces.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { mayHoldCode, saidOfCode } from './held-code.ts'
 import {
@@ -2633,6 +2635,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
             if (done.refused) throw new StagedNothing(done)
             await reached('staging:files-held')
+            const filled = (done as { workspace?: Workspace }).workspace
+            if (filled) await workHappened(tx, { workspace: filled.key })
             return done
           }),
         ),
@@ -2821,7 +2825,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
           })),
         }
-      workspace = await workspaces.open({ name, ownerKey: principal.id, quiet })
+      workspace = await openToFill(db, (on) => on.open({ name, ownerKey: principal.id, quiet }), {
+        quiet,
+      })
       await options
         .schema()
         ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
@@ -3033,6 +3039,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       for (let at = 0; at < ordered.length; at++) {
         at += await stageTogether(workspace, await job.together(ordered, at, filing), job, says)
+        await reached('staging:part-written')
         const page = ordered[at]
         if (!page) break
         const step: { at: StagingStep } = { at: 'read' }
@@ -6478,9 +6485,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     assertWritable,
     heldElsewhere,
     wholly,
-    stage,
-    stageSite,
-    apply,
+    // Each opens a workspace and fills it in several transactions, unless it is in the caller's.
+    stage: (...asked: Parameters<typeof stage>) =>
+      fillingWorkspaces(db, asked[1].id, () => stage(...asked)),
+    stageSite: (...asked: Parameters<typeof stageSite>) =>
+      fillingWorkspaces(db, asked[1].id, () => stageSite(...asked)),
+    apply: (...asked: Parameters<typeof apply>) =>
+      fillingWorkspaces(db, asked[1].id, () => apply(...asked), { leaves: true }),
     mergeStaged,
     sendBack,
     lastChanges,

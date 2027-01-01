@@ -28,13 +28,6 @@ export const EXCEPTED: readonly Excepted[] = []
 
 export const WAITING: readonly Waits[] = [
   {
-    // A page restored under another name keeps it once the restore is undone.
-    story: 1312,
-    fault: /^undone: .* has “(.*) \(\d+\): .*”, not “\1: .*”$/,
-    pairs: ['sequence restored under another name, and that undone (1312) (pages)'],
-    after: [/ in Main: restoreTo/, / in Main: undo/],
-  },
-  {
     // Put back among others, one that the workspace binned isn't counted.
     story: 1313,
     fault: /^undone: in .* the order is /,

@@ -34,6 +34,8 @@ import {
   UserRepository,
   WorkspaceRefusedError,
   WorkspaceRepository,
+  workBegins,
+  workHappened,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -64,6 +66,7 @@ import {
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
 import type { DeletedMedia } from './deleted-media.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
+import { fillingWorkspaces } from './filling-workspaces.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { mediaHands } from './main-files.ts'
 import { openPageSaid } from './members-remote.ts'
@@ -502,6 +505,8 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
+    // Reading a large one takes a while itself.
+    await workBegins()
     const undo = await readUndo(db, change, principal, holds)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
@@ -609,7 +614,9 @@ export function createChangesApi(
     const files = filesBack(undo)
     try {
       await options.media?.bringBack(files)
-      held = await undoInWorkspace(db, undo, principal, options.schema())
+      held = await fillingWorkspaces(db, principal.id, () =>
+        undoInWorkspace(db, undo, principal, options.schema()),
+      )
       // Again, now that something names them, in case they were cleared away meanwhile.
       await options.media?.bringBack(files)
     } catch (error) {
@@ -897,6 +904,7 @@ export function createChangesApi(
           reopened = await (applied ? applied.withFiles(open) : open())
         }
         await reached('publish:all-written')
+        await workHappened(tx, { change: reverting })
         written = true
       }
       const undoing = (ready?: ReadyPublicFiles) => {

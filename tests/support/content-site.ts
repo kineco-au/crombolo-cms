@@ -15,6 +15,7 @@ import {
 import {
   type CromboloConfig,
   openNamed,
+  type ServerOptions,
   siteDocumentOperations,
   siteElementOperations,
   siteMediaOperations,
@@ -57,12 +58,14 @@ export const note = pageType({ name: 'Note' })
 export async function contentSite(
   config: Partial<CromboloConfig> = {},
   files: Record<string, string> = {},
+  server: ServerOptions = {},
 ): Promise<{ h: Harness; root: string; close(): Promise<void> }> {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-site-'))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...CONTENT_SITE, ...files })
   const h = await signedInServer({
     eachPublished: true,
+    server,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

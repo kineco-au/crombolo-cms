@@ -6,6 +6,7 @@
 
 import { saidOnce } from '@crombolo/core'
 import { CliError } from '../errors.ts'
+import type { ProfileFlagValues } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
 import { LOCKED_CODE, SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
 import type { Io } from './site.ts'
@@ -22,7 +23,7 @@ export { siteFlags, whereField, workspaceArg, workspaceOrEnvironmentArg } from '
 /** Opens the site, says where it acts, runs `work`, and closes the site whatever happens. */
 export async function onSite<T>(
   io: Io,
-  flags: { profile?: string; env?: string; 'include-private'?: boolean },
+  flags: ProfileFlagValues & { 'include-private'?: boolean },
   workspace: string | undefined,
   work: (site: WorkSite, chosen: { key: string; name: string } | undefined) => Promise<T>,
   /** Finds a workspace no open one is, before it is refused as not there (story 730). */
@@ -34,6 +35,7 @@ export async function onSite<T>(
   // Loaded as the command runs, so declaring one loads no site package.
   const { workSite, workspaceNamed } = await import('./work-site.ts')
   const opened = await workSite(flags)
+  opened.tellsTo?.(io)
   const site = flags['include-private'] ? includingPrivate(opened) : opened
   try {
     const chosen = workspace
@@ -690,7 +692,7 @@ export async function publishWithoutApproval(
     )
     return { published: false, blockers: [], changeId: null, changedNothing: true, ...goes }
   }
-  io.say(`  published without the approval of ${without}`)
+  io.say(`  published without ${without ? `the approval of ${without}` : 'approval'}`)
   for (const warning of answer.warnings ?? []) io.say(`  ${warning}`)
   return {
     published: true,

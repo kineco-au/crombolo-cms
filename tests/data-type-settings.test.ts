@@ -372,6 +372,7 @@ describe('the upgrade of a site from before', () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     expect(result.blockMinimums).toHaveLength(1)
