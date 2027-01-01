@@ -43,7 +43,7 @@ Decided:
 4. An undo of an undo that put something back in the bin deletes it again.
 5. An undo takes the blueprints' folders the change made, as it takes Library folders. They have no recycle bin, so the undo's workspace holds their deletion. Today they stay (`foldersTaken` in `library-folder-change.ts` passes over them), and an import of nothing but such folders answers “Nothing it changed is left to undo.”
 6. Where a later change stands in the way that is undone already, the refusal says so and names its undo, in place of asking for it to be reverted. Provisional: “Nothing to undo: “Work 64” changed “First” after this, and “Undo Work 64” has undone that already.”
-7. A change whose undo is published offers no *Undo*, in the back office and in what `crombolo changes` lists as undoable. Its page says “Undone by Undo Hours …” and still offers *Undo*, which answers only “Changed again since”. `mayUndo` (`packages/server/src/changes-api.ts`) asks what somebody may do, and not whether an undo stands. The same is missed where changes are brought from another site: one undone there, and undone here by a published undo, is still named “still here”, with *crombolo revert* to undo it (`changesLacked` in `packages/cli/src/support/bring-changes.ts`).
+7. A change whose undo is published offers no *Undo*, in the back office and in what `crombolo changes` lists as undoable. Its page says “Undone by Undo Hours …” and still offers *Undo*, which answers only “Changed again since”. `mayUndo` (`packages/server/src/changes-api.ts`) asks what somebody may do, and not whether an undo stands. `1119` mended the same where changes are brought from another site: one undone there, and undone here by a published undo, was named “still here” (`changesLacked` in `packages/cli/src/support/bring-changes.ts`).
 8. `docs/changes.md` says one thing of folders: an undo takes those the change made. It also says today that an undo in a workspace leaves them.
 9. What an undo sends to another site accounts for a draft that was beside what is live.
 
@@ -59,7 +59,7 @@ Decided:
 - [ ] The blueprints' folders a change made are gone after its undo. One with something else in it stays, and is named.
 - [ ] A refusal never asks for a change to be reverted that is undone already.
 - [ ] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes.
-- [ ] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
+- [x] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
 - [ ] `docs/changes.md` says one thing of the folders a change made.
 - [ ] Tested on SQLite and Postgres.
 - [ ] A second site that took a deletion takes its undo with no conflict, where the page had a draft beside it. (The two sequences “with a newer draft” deleted “and that undone”.)
