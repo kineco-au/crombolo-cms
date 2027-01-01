@@ -1168,41 +1168,46 @@ export class WorkspaceRepository {
    * is lost there as it is deleted for good. One it deletes, and hasn't edited, isn't.
    */
   async worksOn({ id, path }: Pick<NodeRow, 'id' | 'path'>): Promise<boolean> {
-    const open = this.#db.q.selectFrom('workspace').select('id').where('state', '=', 'open')
-    const among = this.#db.q
-      .selectFrom('node')
-      .select('id')
-      .where((eb) => eb.or([eb('id', '=', id), eb('path', 'like', `${path},%`)]))
-      .where('workspace_id', 'is', null)
-    const edited = await this.#db.q
-      .selectFrom('workspace_document')
-      .select('node_id')
-      .where('workspace_id', 'in', open)
-      .where('node_id', 'in', among)
-      .limit(1)
-      .executeTakeFirst()
-    if (edited) return true
-    const moved = await this.#db.q
-      .selectFrom('workspace_pending as p')
-      .select('p.node_id')
-      .where('p.kind', '=', 'move')
-      .where('p.workspace_id', 'in', open)
-      .where('p.node_id', 'in', among)
+    const open = () => this.#db.q.selectFrom('workspace').select('id').where('state', '=', 'open')
+    const found = await this.#db.q
+      .selectFrom('node as n')
+      .select('n.id')
+      .where((eb) => eb.or([eb('n.id', '=', id), eb('n.path', 'like', `${path},%`)]))
+      .where('n.workspace_id', 'is', null)
       .where((eb) =>
-        eb.not(
+        eb.or([
           eb.exists(
             eb
-              .selectFrom('workspace_pending as d')
-              .select('d.id')
-              .whereRef('d.workspace_id', '=', 'p.workspace_id')
-              .whereRef('d.node_id', '=', 'p.node_id')
-              .where('d.kind', 'in', ['trash', 'delete']),
+              .selectFrom('workspace_document as e')
+              .select('e.node_id')
+              .whereRef('e.node_id', '=', 'n.id')
+              .where('e.workspace_id', 'in', open()),
           ),
-        ),
+          eb.exists(
+            eb
+              .selectFrom('workspace_pending as m')
+              .select('m.id')
+              .whereRef('m.node_id', '=', 'n.id')
+              .where('m.kind', '=', 'move')
+              .where('m.workspace_id', 'in', open())
+              .where((each) =>
+                each.not(
+                  each.exists(
+                    each
+                      .selectFrom('workspace_pending as d')
+                      .select('d.id')
+                      .whereRef('d.workspace_id', '=', 'm.workspace_id')
+                      .whereRef('d.node_id', '=', 'm.node_id')
+                      .where('d.kind', 'in', ['trash', 'delete']),
+                  ),
+                ),
+              ),
+          ),
+        ]),
       )
       .limit(1)
       .executeTakeFirst()
-    return moved !== undefined
+    return found !== undefined
   }
 
   /** Story 1151: a Library folder of Main's bin to come out of it, into another or to the top level. */
