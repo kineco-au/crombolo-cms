@@ -50,8 +50,8 @@ Taking `Schema` before the copy instead was weighed. The lock would be held whil
 5. **An unfinished import is finished first.** By reading: between its content and its files the import's types are in the database and not in the files. A publish or a save of a type works from the files, so it would take the import's types for removed or changed back, and comparing files at the swap comes too late for that.
    So a publish, a save of a definition and a sync finish such an import before they read any file, under `Schema`, where its folder is here.
 
-   **Where it can't be finished from here** they are to be refused, as they are for a change of Main that waits (`filesWaiting`, `1097`). **That refusal waits for `1295`.** Some hosts run an import in a container of its own, whose site folder is gone with it, `.crombolo/transfer` too: only `components/`, `css/`, `scripts/` and `public/` are shared, and the schema and media are in a store.
-   No server could finish such an import, and the refusal would stop every publish with no way out. `1295` settles where what is left to do is kept, or how a note is cleared. Until then the rest of this story is built without it.
+   **Where it can't be finished from here** they are to be refused, as they are for a change of Main that waits (`filesWaiting`, `1097`). Some hosts run an import in a container of its own, whose site folder is gone with it, `.crombolo/transfer` too: only `components/`, `css/`, `scripts/` and `public/` are shared, and the schema and media are in a store.
+   No server could finish such an import. `1295` and `1322` decided the two ways out: importing the same package again, and undoing the import. So the refusal names both, and holds back only what would change the definitions.
 
 **`previous/` stays.** Undoing an import reads the site's old files from it (`swapFolders` and `swapBack` in `packages/server/src/bundle-sections.ts`; `docs/bundles.md`, “Undoing one”), so an import could not be undone with its files once it was cleared. Nothing is removed by this story.
 
@@ -61,23 +61,39 @@ Taking `Schema` before the copy instead was weighed. The lock would be held whil
 
 While it runs, on SQLite and Postgres, with no timing (at the point `import:staged`):
 
-- [ ] A language added meanwhile is in the database and in `schema/languages.ts` afterwards. The failing test first.
-- [ ] So is a file of `components/` that the bundle doesn't have, with its text.
-- [ ] Folders that never stop changing refuse the import, with no content, file or media file of it left.
+- [x] A language added meanwhile is in the database and in `schema/languages.ts` afterwards. The failing test first.
+- [x] So is a file of `components/` that the bundle doesn't have, with its text.
+- [x] Folders that never stop changing refuse the import, with no content, file or media file of it left.
 
 Cut short, and finished later:
 
-- [ ] An import stopped after its content committed, and a page type or a template saved or published before it is finished: the later one is there afterwards, in the files and in the database, and so are the import's own types.
-- [ ] The same where the import lost its lock and its server went on (`1290`).
-- [ ] A publish, a type saved and a sync, each while an import is unfinished and its folder is here: the import is finished first, and its types stay.
-- [ ] Each where its folder isn't here: as `1295` decides, and never a site that can't be published to with no way out.
-- [ ] An import noted by an earlier release, with nothing to compare with, is finished as that release would have.
-- [ ] One stopped after it made its copies again is finished, or taken back whole.
+- [x] An import stopped after its content committed, and a page type or a template saved or published before it is finished: the later one is there afterwards, in the files and in the database, and so are the import's own types.
+- [x] The same where the import lost its lock and its server went on (`1290`).
+- [x] A publish, a type saved and a sync, each while an import is unfinished and its folder is here: the import is finished first, and its types stay.
+- [x] Each where its folder isn't here: refused, with the two ways out that `1295` decided, and never a site that can't be published to with no way out.
+- [x] An import noted by an earlier release, with nothing to compare with, is finished as that release would have.
+- [x] One stopped after it made its copies again is finished, or taken back whole.
 
 Both:
 
-- [ ] A file added since stays, and one deleted since stays deleted. One changed since stays as it was changed, though the bundle has it.
-- [ ] A file not changed since is the import's, for a merge and for a whole replace.
-- [ ] What stayed is named in the log and on the import's change, and `crombolo changes show` names it. No new command.
-- [ ] Undoing the import afterwards leaves what was changed since, as it does today.
-- [ ] `docs/content-transfer.md`, “Cut short”, says what is kept. A release note, with what was wrong and in which releases.
+- [x] A file added since stays, and one deleted since stays deleted. One changed since stays as it was changed, though the bundle has it.
+- [x] A file not changed since is the import's, for a merge and for a whole replace.
+- [x] What stayed is named in the log and on the import's change, and `crombolo changes <id>` names it. No new command.
+- [x] Undoing the import afterwards leaves what was changed since, as it does today.
+- [x] `docs/content-transfer.md`, “Cut short”, says what is kept. A release note, with what was wrong and in which releases.
+
+## Implementation
+
+Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed first: its row was there and its file gone.
+
+- **Which text a file has afterwards** is `sinceCopied` (`since-copied.ts`), a function of three hashes. `settleStaged` and `settleDefinitions` (`bundle-sections.ts`) use it, before the content goes in and at the swap.
+- **Whether the files may be read while an import is unfinished** is `beforeFilesRead` (`import-first.ts`). `wholeFolders` (`import-finish.ts`, with `1322`) asks it and is the one way an earlier import is finished.
+- **The import's note holds the state its definitions replaced** (`definitionsOut`, `import-notes.ts`) until its files are in. So a server that has moved on to the import's version can tell that its files are the earlier ones, and importing again, undoing and finishing aren't refused there.
+- **An undo of an import whose types never got to the files** takes them out of the database, in `filesAndWordsBack`. Before that, both ways out of `1295` left such a server refusing every change of a type.
+- **A type that something made since uses** refuses the undo, `--force` or not, and names it. Going on without would leave the type in the database alone, and the server held back.
+- **A workspace's types built from Main's files meanwhile** lack the import's. Where that makes it refuse, it says why and no longer that the type can't be removed.
+
+### Limits
+
+- The dashboard's page of a change doesn't show what stayed. `crombolo changes <id>`, the answer and the log do.
+- An import noted by an earlier release has no hashes to compare with: what is finished of it goes in as it was staged.

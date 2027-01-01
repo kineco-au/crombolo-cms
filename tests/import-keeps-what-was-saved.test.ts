@@ -295,6 +295,23 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     expect((await s.types()).files.brought).toBe(false)
   })
 
+  test('one that made its copies again, and was then killed, is finished with what was saved', async () => {
+    const s = await ready()
+    const run = await meanwhile(
+      'import:staged',
+      async () => {
+        await s.addsSwedish()
+        s.writes('changed')
+      },
+      s.killed,
+    )
+    await finishImports(s.db, s.config)
+    expect(await s.swedish()).toEqual({ row: true, file: true })
+    expect(['changed', 'same'].map(s.by)).toEqual(['Mine', 'Theirs'])
+    expect((await s.types()).files.brought).toBe(true)
+    expect(await s.stayed(run)).toEqual(['changed'])
+  })
+
   test('one of an earlier release, which noted nothing to compare with, goes in as it was staged', async () => {
     const s = await ready()
     await s.killed()
