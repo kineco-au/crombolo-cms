@@ -22,13 +22,7 @@ import {
   type StartNodes,
   typeTemplateKey,
 } from '@crombolo/core'
-import {
-  AuditLog,
-  ContentTypeRepository,
-  DocumentRepository,
-  NodeRepository,
-  RedirectRepository,
-} from '@crombolo/data'
+import { AuditLog, ContentTypeRepository, DocumentRepository, NodeRepository } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
 import { codeActor, codeAs } from './support/code-actor.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -106,11 +100,14 @@ async function site() {
     h.server.cache.invalidate()
     return doc.key
   }
+  /** One that isn't live: of pages in Main, the site's code changes only those. */
+  const draft = (name: string, parentKey: string | null, type?: string) =>
+    page(name, parentKey, type, false)
   const { operations } = await siteDocumentOperations(db, h.server.config)
   const parentOf = async (key: string) => (await docs.byKey(key))?.parentKey ?? null
   const audit = async (key: string) =>
     (await new AuditLog(db).query({ entityKey: key }, { skip: 0, take: 50 })).items
-  return { h, db, docs, input, page, operations, parentOf, audit, typeKey }
+  return { h, db, docs, input, page, draft, operations, parentOf, audit, typeKey }
 }
 
 const group = (defaults: string[]) => ({
@@ -186,7 +183,7 @@ describe('an item goes only where its parent allows it', () => {
 
 describe('a selection is checked whole, then written in one go', () => {
   test('one page that cannot move stops them all, and says which and why', async () => {
-    const { page, operations, parentOf } = await site()
+    const { draft: page, operations, parentOf } = await site()
     const home = await page('Home', null)
     const blog = await page('Blog', home)
     const about = await page('About', home)
@@ -202,8 +199,8 @@ describe('a selection is checked whole, then written in one go', () => {
     expect(await parentOf(about)).toBe(home)
   })
 
-  test('moves them in the order named, leaves one already there, and records each redirect', async () => {
-    const { h, db, page, operations, parentOf, audit } = await site()
+  test('moves them in the order named, leaves one already there', async () => {
+    const { db, draft: page, operations, parentOf, audit } = await site()
     const home = await page('Home', null)
     const archive = await page('Archive', home)
     const old = await page('Old', home)
@@ -225,9 +222,6 @@ describe('a selection is checked whole, then written in one go', () => {
       10,
     )
     expect(children.items.map((n) => n.text)).toEqual(['Kept', 'Older', 'Old'])
-    h.server.cache.invalidate()
-    const redirects = await new RedirectRepository(db).byDocument(old, { take: 10 })
-    expect(redirects.items.map((r) => r.pattern)).toContain('/old')
     expect((await audit(old)).find((e) => e.action === 'Move')).toMatchObject({
       source: 'request',
       userName: 'ci',
@@ -269,7 +263,7 @@ describe('a selection is checked whole, then written in one go', () => {
   })
 
   test('a dry run of a copy or a sort writes nothing', async () => {
-    const { db, page, operations } = await site()
+    const { db, draft: page, operations } = await site()
     const home = await page('Home', null)
     const a = await page('A', home)
     const b = await page('B', home)
@@ -301,14 +295,14 @@ describe('a selection is checked whole, then written in one go', () => {
 })
 
 test('a copy in Main takes all that is below the page, in order', async () => {
-  const { db, page, operations } = await site()
+  const { db, draft: page, operations } = await site()
   const home = await page('Home', null)
   const about = await page('About', home)
   const [first, second] = [await page('First', about), await page('Second', about)]
   await page('Deep', first)
   const sorting = [second, first].map((key, sortOrder) => ({ key, sortOrder }))
-  expect((await operations.sort(operatorActor('ci'), about, sorting)).ok).toBe(true)
-  const copied = await operations.copy(operatorActor('ci'), about, home, {
+  expect((await operations.sort(codeAs('ci'), about, sorting)).ok).toBe(true)
+  const copied = await operations.copy(codeAs('ci'), about, home, {
     includeDescendants: true,
   })
   if (!copied.ok) throw new Error('The copy was refused.')

@@ -14,6 +14,7 @@ import {
   type WorkspacePageMerge,
   type WorkspacePending,
 } from '@crombolo/data'
+import type { Tells } from './blockers-told.ts'
 import type { ItemInUse } from './folder-in-use.ts'
 import { valueHash } from './scheduled-clash.ts'
 
@@ -50,6 +51,8 @@ export interface MergeFinding {
   key: string | null
   name: string
   says: string
+  /** What `says` tells that not everybody may be told (`findingsTold`, `blockersTold`). */
+  tells?: Tells
   /** Named, but not accepted: it stands in the way until the workspace settles it. */
   blocking?: boolean
   /** Story 913: how many items go with it, by kind: what is accepted, and asked again once there are more. */
@@ -737,6 +740,7 @@ export interface MergeBlocker {
   says: string
   key: string | null
   nodeId?: number
+  tells?: Tells
 }
 
 /** What stands in a plan's way: conflicts, what is pending and cannot go, blocking findings, and every other not accepted. */
@@ -761,6 +765,7 @@ export function mergeBlockersOf(plan: MergePlan, accepted: readonly string[]): M
       .map((f) => ({
         key: f.key,
         says: f.says,
+        ...(f.tells ? { tells: f.tells } : {}),
         ...(f.id.startsWith('gone:') ? { nodeId: Number(f.id.slice('gone:'.length)) } : {}),
       })),
   ]

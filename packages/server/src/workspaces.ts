@@ -1230,6 +1230,22 @@ export async function mayOpenAmong(
   return new Set(keys.filter((key) => stands.get(key)?.every((at) => mayOpenAt(principal, at))))
 }
 
+/** Whether somebody may open each of these items, where its workspace has it; nobody asked, none. */
+export async function mayOpenWithin(
+  db: Db,
+  principal: Principal | null,
+  held: readonly { keys: readonly string[]; workspace: number }[],
+): Promise<(key: string, workspace: number) => boolean> {
+  const may = new Set<string>()
+  if (principal)
+    for (const [workspace, some] of Map.groupBy(held, (one) => one.workspace)) {
+      const keys = some.flatMap((one) => one.keys.map(normaliseUuid))
+      for (const [key, places] of await standsIn(db, keys, [workspace]))
+        if (places.every((place) => mayOpenAt(principal, place))) may.add(`${workspace}|${key}`)
+    }
+  return (key, workspace) => may.has(`${workspace}|${normaliseUuid(key)}`)
+}
+
 /** Story 908: those of these items that someone may not open where they stand in Main, by name. */
 export async function closedAmong(
   db: Db,
@@ -2346,6 +2362,7 @@ export function createWorkspacesApi(
     const ending = endingAsks(chosen, principal, noteAsked(asked.note))
     const outcome = await publishing(async () =>
       merging.run(chosen, principal, {
+        seesAll,
         ...ending.run,
         accepted,
         rehearse: asked.rehearse === true,
@@ -2374,7 +2391,7 @@ export function createWorkspacesApi(
       const error = asRequestRefused(thrown)
       // Main's definitions refused the merged ones as it ran: nothing was written.
       if (!(error instanceof FileMergeRefused || error instanceof RequestRefused)) throw error
-      const plan = await merging.preview(chosen[0] as Workspace, principal)
+      const plan = await merging.preview(chosen[0] as Workspace, principal, seesAll)
       return { ok: false as const, blockers: [error.message], plan }
     })
     if (!outcome.ok)
@@ -2473,6 +2490,7 @@ export function createWorkspacesApi(
     const ending = endingAsks([one], principal)
     const outcome = await merging
       .run(one, principal, {
+        seesAll,
         accepted: run.accepted,
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
@@ -2744,11 +2762,13 @@ export function createWorkspacesApi(
       changed: async (those) => (await mergingHere().packages?.changed(those)) === true,
       refused: async (those) => mergingHere().packages?.refused(those),
     },
-    rehearseAfter: async (before, those, principal, accepted) => {
+    rehearseAfter: async (before, those, principal, accepted, told) => {
       const outcome = await goingAhead(() =>
         mergingHere().run([...before, ...those.map((t) => t.workspace)], principal, {
+          seesAll,
           accepted,
           rehearse: true,
+          ...(told === undefined ? {} : { told }),
           approved: true,
           answers: new Map(those.map((t) => [t.workspace.id, t.answers])),
         }),
@@ -2943,6 +2963,7 @@ export function createWorkspacesApi(
       const appliedChanges = appliedWith(staged)
       const publish = async () =>
         mergingHere().run(chosen, principal, {
+          seesAll,
           ...run,
           release: { id: release.id, name: release.name },
           approved: true,
@@ -6064,7 +6085,7 @@ export function createWorkspacesApi(
         if (member) return undefined
         if (request.method === 'GET') {
           const schema = options.schema?.()
-          const whole = await merging.preview(found, principal)
+          const whole = await merging.preview(found, principal, seesAll)
           // Story 787: one approved and waiting is merged on its approvals.
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
           // Story 893: what someone looking round may not open is in none of what is said.
@@ -6268,7 +6289,7 @@ export function createWorkspacesApi(
             if (side === 'mine' || side === 'theirs') answers[field] = side
         // Story 730: one with its copy on another site, rather than with Main.
         if (asked.linked === true) {
-          const apart = ((await merging.preview(found, principal)).linked ?? []).filter(
+          const apart = ((await merging.preview(found, principal, seesAll)).linked ?? []).filter(
             (c) => c.kind === 'page' && sameKey(c.key, page) && c.field && answers[c.field],
           )
           for (const c of apart) {
@@ -6297,7 +6318,7 @@ export function createWorkspacesApi(
           }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            answer(planView(await merging.preview(found, principal)))
+            answer(planView(await merging.preview(found, principal, seesAll)))
           )
         }
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
@@ -6325,7 +6346,7 @@ export function createWorkspacesApi(
             return refused(error.message, 409)
           throw error
         }
-        const plan = await merging.preview(found, principal)
+        const plan = await merging.preview(found, principal, seesAll)
         if (!plan.conflicts.some((c) => sameKey(c.key, page)))
           await workspaces.settled(found.id, { key: page })
         return answer(planView(plan))

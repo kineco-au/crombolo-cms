@@ -169,24 +169,22 @@ describe(`a change published and undone as a job (${dialectUnderTest}, story 125
     expect(items[0]?.answer).toBeUndefined()
   })
 
-  test('so is an undo, and one made in a workspace', async () => {
+  test('so is an undo, and the publish of the change it makes', async () => {
     const s = await site()
     await s.over(
       await s.begun(await s.ask(`workspaces/${await s.workspace('Spring', 'Spring')}/publish`)),
     )
     const change = await changeNamed(s, 'Spring')
-    const held = await s.over(
-      await s.begun(await s.ask(`changes/${change}/revert`, { inWorkspace: true })),
-    )
-    expect(held).toMatchObject({ kind: 'undo', state: 'done' })
+    const held = await s.over(await s.begun(await s.ask(`changes/${change}/revert`)))
+    expect(held).toMatchObject({ kind: 'undo', state: 'done', answer: { status: 200 } })
     const { items } = await s.h.json<{ items: Array<{ key: string; name: string }> }>(
       `${API}/workspaces`,
     )
     expect(held.workspace).toBe(items.find(({ name }) => name === 'Undo Spring')?.key as string)
     expect(await s.title()).toBe('Spring')
 
-    const undone = await s.over(await s.begun(await s.ask(`changes/${change}/revert`)))
-    expect(undone).toMatchObject({ kind: 'undo', state: 'done', answer: { status: 200 } })
+    const undone = await s.over(await s.begun(await s.ask(`workspaces/${held.workspace}/publish`)))
+    expect(undone).toMatchObject({ kind: 'publish', state: 'done', answer: { status: 200 } })
     expect(await s.title()).toBe('Home')
   })
 

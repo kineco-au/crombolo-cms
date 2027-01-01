@@ -90,7 +90,10 @@ describe('the database a command acts on is the one its site names', () => {
   })
 
   test('`workspace open --from` brings what is published there', async () => {
-    await sites.ok('a', 'workspace', 'open', 'Only from b', '--from', 'b', '--yes')
+    const open = ['workspace', 'open', 'Only from b', '--from', 'b', '--yes']
+    const waits = await sites.run('a', open)
+    expect(waits.all).toContain('1 change(s) from b.example are not published here yet.')
+    await sites.ok('a', ...open, '--publish')
     expect((await sites.holds('a')).pages).toContain('Page b')
     expect((await sites.holds('b')).workspaces).toContain('Only from b')
   })
