@@ -346,7 +346,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
-| `1284` | What is saved to a site's files while an import runs is kept, with `1294` (0.118.0) | must | L | in progress | 1097, 1290, 1295, 1322 |
 | `1334` | A restart that would leave a small site down is refused (0.119.0) | should | M | ready | 1285, 1328, 1339 |
 | `1335` | A page keeps its old code until the package its new code needs is installed (0.119.0) | should | L | ready | 1328 |
 

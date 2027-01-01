@@ -973,7 +973,7 @@ was saved to the folder since it was copied stays (story `1284`; `packages/serve
 - **Before its content goes in** it looks at the folders again, under the schema lock, so the database takes in the definitions that will be in the files. Folders that are never still refuse it
   after five tries, with nothing imported.
 - **What stayed is named** in the import's answer, in the log and on its change: `crombolo changes <id>` says `left`.
-- **Undoing the import** leaves it too, as it does any file changed since.
+- **Reverting the import** leaves it too, as it does any file changed since.
 
 ### Cut short
 
@@ -1006,9 +1006,9 @@ does that too, before it looks for a run to revert.
 - **It is finished before anybody reads the site's definitions** (story `1284`): its types are in the database and not in the files until then. A publish, a save of a type, a language or a file, and
   `crombolo types sync` put its files in first, where its folder is on that server. `packages/server/src/import-first.ts` decides.
 - **With its folder gone, what would change the definitions is refused,** and says that the import was cut short and what to do. Pages, and workspaces without definitions, are published as before.
-  Importing the same package again, or undoing the import, ends that. It does so too on a running server that holds its files back because the import raised the version of the types, where they are otherwise as they were before the import.
-- **Undoing one whose types never got to the files** takes those types out of the database. Where something made since uses one, the undo is refused and names it: delete that, then try again.
-  A page of the import that the undo is told to leave (`skip`) keeps its type too. The undo's answer says so (`typesKept`), that its file is missing, and that importing the same package again puts it back.
+  Importing the same package again, or reverting the import, ends that. It does so too on a running server that holds its files back because the import raised the version of the types, where they are otherwise as they were before the import.
+- **Reverting one whose types never got to the files** takes those types out of the database. Where something made since uses one, the revert is refused and names it: delete that, then try again.
+  A page of the import that the revert is told to leave (`skip`) keeps its type too. The revert's answer says so (`typesKept`), that its file is missing, and that importing the same package again puts it back.
 - **An import that replaces the whole site clears what it left** (story `1295`). So does the same bundle again, where that goes straight into Main as a site's first content does. An ordinary import goes into a workspace since 0.118.0, and publishing that clears nothing. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
