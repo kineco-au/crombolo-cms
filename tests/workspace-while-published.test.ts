@@ -139,6 +139,7 @@ const asks =
   (s) =>
     on(s, method, path, body?.(s))
 const send: Ask = (s) => on(s, 'POST', 'send', { accept: [] })
+const withApprover = async (s: Site) => void (await signInAsGroup(s.h, 'admin'))
 let person = ''
 const withPerson = async (s: Site) => {
   await signInAsGroup(s.h, 'writer')
@@ -191,10 +192,10 @@ const ROUTES: Record<string, Case | Case[]> = {
     ask: (s) => on(s, 'DELETE', `links/${link}`),
   },
   'POST :key/send-back': { ask: asks('POST', 'send-back', () => ({})) },
-  'POST :key/send': { ask: send },
+  'POST :key/send': { first: withApprover, ask: send },
   'POST :key/withdraw': {
     first: async (s) => {
-      await signInAsGroup(s.h, 'admin')
+      await withApprover(s)
       await s.ok(await send(s))
     },
     ask: asks('POST', 'withdraw'),
@@ -370,9 +371,10 @@ describe(`asked while a workspace is half published (${dialectUnderTest}, story 
     ['POST :key/send', ROUTES['POST :key/send']],
     ['a save', BESIDE['saving a page it changed']],
   ] as Array<[string, Case]>
-  for (const [name, { ask }] of HALFWAY)
+  for (const [name, { first, ask }] of HALFWAY)
     test(`${name} waits for it and is refused, and the publish ends whole`, async () => {
       const s = await site()
+      await first?.(s)
       const outside = AsyncLocalStorage.snapshot()
       let asked: Promise<Response> | undefined
       closing.push(
