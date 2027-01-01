@@ -1055,9 +1055,13 @@ describe('story 668: sending a workspace from its bar', () => {
       count: '1 change',
       main: publish,
     })
-    // An empty one, and Main, have neither.
-    for (const at of [{ view, changes: 0, state: 'open' }, { view: undefined }])
-      expect(besideName(at)).toEqual({ count: '', main: undefined, others: [] })
+    // An empty one says so (story 1349), and Main has neither.
+    expect(besideName({ view, changes: 0, state: 'open' })).toEqual({
+      count: 'No changes yet',
+      main: undefined,
+      others: [],
+    })
+    expect(besideName({ view: undefined })).toEqual({ count: '', main: undefined, others: [] })
     // Someone who may not sees it off, and why; so does one in a release.
     const off = { enabled: false, why: 'You may not publish this workspace.' }
     expect(besideName({ view, changes: 2, state: 'open', publish: off }).main).toEqual({

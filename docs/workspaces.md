@@ -2782,11 +2782,17 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   readable, by a screen reader too, and passed with Tab (story `1167`).
 - **The bar.** *Save* and *Save and preview* have the condition `Crombolo.Condition.InWorkspace`, and
   *Save and publish*, *Schedule* and *Publish* are gone from both places. *Edit in workspace*
-  (`crombolo-edit-in-workspace`) lists the workspaces the person may work in that can still be
-  changed, those already changing the item first
-  ([workflows](workflows.md#the-workspaces-offered-for-an-item-stories-716-720-1114)), then *New
-  workspace*. The tab goes to the one chosen, at the same address.
-- **A new workspace** is named after the item, or *New page* and its like for one being made.
+  (`crombolo-edit-in-workspace`) makes a workspace named after the item in one click, whatever
+  workspaces change the item already, and the tab goes there at the same address (story `1349`).
+  Pressed again before it is done, it makes no second one.
+- **The arrow beside it** is there once the person has a workspace to work in, and lists *New
+  workspace*, which does the same, then under *Existing workspace* those that can still be
+  changed: first those that change the item, the person's own before others', each with *Edited* and whose
+  it is, as *In workspaces* on the item says it, then the rest
+  ([workflows](workflows.md#the-workspaces-offered-for-an-item-stories-716-720-1114)). A long name is
+  cut short, and is whole as its tooltip and read out.
+- **A new workspace** is named after the item, or *New page* and its like for one being made, and
+  renamed beside its name when its owner cares to ([below](#in-the-back-office-story-384)).
   `POST /` with `free: true` adds a number where an open workspace has the name (`freeName`); without
   it a name is taken as given, as before.
 - ***Unpublish…* and *Publish…* (story 1118)** are left of it on a page: the first where the page is
@@ -2879,11 +2885,14 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   opens (`POST /` `{ name, description }`) and changed by its owner (`PATCH /{key}`
   `{ description }`, empty to clear it), answered with it.
 - **At the end of the Content menu** (stories 428 and 1115), on Pages, Components, Media, Library and
-  Translation: the switch, with the workspace's colour as a dot beside its name, then how many changes
-  it holds and its one button, then icons with their words as tooltips: New workspace, Share and
+  Translation: the switch, with the workspace's colour as a dot beside its name, then *Rename this
+  workspace* for its owner, then how many changes it holds, or *No changes yet*, and its one button, then icons with their words as tooltips: New workspace, Share and
   Delete, the last two off in Main and saying why. The strip itself keeps the back office's own
   colour. The switch's list holds Main in a section of its own, then the workspaces, then what to do
   with the one the tab is in; a press outside it closes it.
+  - **Renaming** (`crombolo-workspace-rename`, story `1349`) puts a field where all of this is. Enter or *Rename* renames
+    the workspace, Escape or *Cancel* leaves it. A name that is taken or empty is refused below the
+    field, in the server's words. Nobody but the owner has the button. The workspace's own page has its title to type over as before.
   - **The button** (`besideName`, `workspace-request-model.js`) is *Publish*, with *Publish…* and
     *Schedule…* beneath it, or *Send for approval* where a workflow covers the workspace. Each leads
     to its *Scheduling*, *Schedule…* with *At a time* chosen (`&when=time`). It is off, saying why,
