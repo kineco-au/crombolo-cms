@@ -41,6 +41,8 @@ interface Case {
   what: string
   person: Principal
   says: string
+  /** What Main says instead, where it is asked before the permission. */
+  inMain?: string
   run(as: ReturnType<typeof askedOf>, dry: Dry): Promise<unknown>
   /** Refused in a workspace too, one there is and one still to be opened. */
   anywhere?: true
@@ -118,26 +120,28 @@ const CASES: Case[] = [
     what: 'a Library item made without Create',
     person: without(E.Create),
     says: NOT_THIS,
+    inMain: MAIN_MERGE_ONLY_WORDS,
     run: make('library:/New', 'highlight'),
     anywhere: true,
   },
   {
     what: 'a Library item made and published without Publish',
     person: without(E.Publish),
-    says: NOT_THIS,
+    says: MAIN_MERGE_ONLY_WORDS,
     run: make('library:/New', 'highlight', { publish: true }),
   },
   {
     what: 'a Library item changed without Update',
     person: without(E.Update),
     says: NOT_THIS,
+    inMain: MAIN_MERGE_ONLY_WORDS,
     run: change('library:/Shelf/Quote', { sets: [['heading', 'Changed']] }),
     anywhere: true,
   },
   {
     what: 'a Library item changed and published without Publish',
     person: without(E.Publish),
-    says: NOT_THIS,
+    says: MAIN_MERGE_ONLY_WORDS,
     run: change('library:/Shelf/Quote', { sets: [['heading', 'Changed']], publish: true }),
   },
   {
@@ -190,14 +194,14 @@ describe(`a dry run says what the command would (${dialectUnderTest})`, () => {
       },
     )
 
-  for (const { what, person, says, run, anywhere } of CASES)
+  for (const { what, person, says, inMain: saysInMain, run, anywhere } of CASES)
     test(what, async () => {
       for (const place of anywhere ? [undefined, 'Open', 'Spring'] : [undefined]) {
         const before = await held()
         const dry = await refusal(run(as(person, place), { dryRun: true }))
         expect({ place, held: await held() }).toEqual({ place, held: before })
         const real = await refusal(run(as(person, place), { dryRun: false }))
-        expect(JSON.stringify(real)).toContain(says)
+        expect(JSON.stringify(real)).toContain((!place && saysInMain) || says)
         expect({ place, dry }).toEqual({ place, dry: real })
       }
     })
