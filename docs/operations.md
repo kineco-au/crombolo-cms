@@ -1683,7 +1683,7 @@ it is replaced, and goes on doing so when the new one fails (story 1339; [`rende
 
 **What that takes on disk.** `.crombolo/components` holds a copy of `components/` for each version of it
 taken in the last hour, and the three newest (`CROMBOLO_COMPONENTS_KEEP`) whatever their age. A restart
-with the same components adds none. A copy is 20 MB at the most by default, so ten restarts in an hour,
+with the same components adds none. A copy is 20 MB at the most by default, with its islands' browser code beside it, so ten restarts in an hour,
 each with changed components of that size, would hold about 200 MB. What is older goes when a server
 starts or takes a new version. If no server starts again, nothing clears it: the folder is safe to delete
 by hand with no server of the site running.
