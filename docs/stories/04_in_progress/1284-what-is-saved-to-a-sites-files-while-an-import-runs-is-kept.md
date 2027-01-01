@@ -101,7 +101,12 @@ Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed
 - *Nothing was changed: the import <run> was cut short, and its files aren’t on this server. Import the same package again, or revert the import.*
 - *Can’t be reverted: "Since" uses the type "Brought", which came with this import. Delete "Since" and try the revert again.* Where several use it: *"A", "B", "C" and 2 more use the type … Delete them and try the revert again.*
 
-The second and third begin *Nothing was published:* for a publish. Two are provisional: *Changed while the import …*, of files that stayed, and *The type … stays …*.
+- *Changed while the import <run> wasn’t finished, and left as they are: <files>.*
+- *The type "Brought" was kept, as "Edited" uses it, but its file is missing. Import the same package again to put it back.* Where several use it: *as "A", "B" and "C" use it*.
+
+The second and third begin *Nothing was published:* for a publish. All six are decided.
+
+`1350` (0.119.0) follows: it makes the imports still written straight into Main all or nothing, and then takes this code out.
 
 ### Limits
 

@@ -16,6 +16,6 @@ const use = (items: readonly string[]) => (items.length === 1 ? 'uses' : 'use')
 export const keepsImport = ({ name, items }: Used): string =>
   `Can’t be reverted: ${namesOf(items)} ${use(items)} the type "${name}", which came with this import. Delete ${items.length === 1 ? namesOf(items) : 'them'} and try the revert again.`
 
-/** That it stays, where that was made as the import was being reverted. */
+/** That it was kept, where that was made as the import was being reverted. */
 export const staysAfter = ({ name, items }: Used): string =>
-  `The type "${name}" stays, as ${namesOf(items)} ${use(items)} it. Import the same package again before you change any types.`
+  `The type "${name}" was kept, as ${namesOf(items)} ${use(items)} it, but its file is missing. Import the same package again to put it back.`

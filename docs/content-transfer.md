@@ -999,7 +999,7 @@ does that too, before it looks for a run to undo.
 - **With its folder gone, what would change the definitions is refused,** and says that the import was cut short and what to do. Pages, and workspaces without definitions, are published as before.
   Importing the same package again, or undoing the import, ends that. It does so too on a running server that holds its files back because the import raised the version of the types, where they are otherwise as they were before the import.
 - **Undoing one whose types never got to the files** takes those types out of the database. Where something made since uses one, the undo is refused and names it: delete that, then try again.
-  A page of the import that the undo is told to leave (`skip`) keeps its type too. The undo's answer says so (`typesKept`), and that the package has to be imported again before any type is changed.
+  A page of the import that the undo is told to leave (`skip`) keeps its type too. The undo's answer says so (`typesKept`), that its file is missing, and that importing the same package again puts it back.
 - **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.

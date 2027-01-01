@@ -216,6 +216,17 @@ describe('what is said of a type that something made since uses (story 1284)', (
     test(`${items.length} of them`, () => {
       expect(keepsImport({ name: 'Brought', items })).toBe(`Can’t be reverted: ${said}`)
     })
+
+  const KEPT: Array<[string[], string]> = [
+    [['Edited'], '"Edited" uses it'],
+    [['A', 'B', 'C'], '"A", "B" and "C" use it'],
+  ]
+  for (const [items, used] of KEPT)
+    test(`kept for ${items.length} of them`, () => {
+      expect(staysAfter({ name: 'Brought', items })).toBe(
+        `The type "Brought" was kept, as ${used}, but its file is missing. Import the same package again to put it back.`,
+      )
+    })
 })
 
 describe(`saved while an import runs (${dialectUnderTest}, story 1284)`, () => {
