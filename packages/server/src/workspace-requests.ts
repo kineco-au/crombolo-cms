@@ -39,6 +39,7 @@ import {
   keptText,
   mainWriter,
   NodeRepository,
+  namesWorkspace,
   PublishRequestRepository,
   readWorkflows,
   requestOpen,
@@ -59,7 +60,9 @@ import {
   WorkspaceRequestRepository,
   type WorkspaceRequestState,
   type WorkspaceUntil,
+  workBegins,
   workflowsAreOn,
+  workHappened,
   workspaceHolds,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
@@ -76,6 +79,7 @@ import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { stagedByImport } from './import-source.ts'
+import { approvesWhole, leftApproved, PART_DONE } from './left-approved.ts'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { onlyRestores } from './restore-one.ts'
@@ -1097,8 +1101,6 @@ const MARKED = {
   none: { action: 'Unmarked', says: 'Took the mark off' },
 } as const
 
-const PART_DONE: ReadonlySet<string> = new Set(['approved', 'skipped', 'not-approved'])
-
 /** "Legal" and "Brand", for a list of names. Pure. */
 const listed = (names: readonly string[]) =>
   names.length <= 1
@@ -1819,6 +1821,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     (await new WorkspaceReleaseRepository(tx).openFor([workspaceId])).get(workspaceId)
 
   const waitingOf = async (workspace: Workspace): Promise<WorkspaceRequest> => {
+    namesWorkspace(workspace.id)
     const request = await records().openFor(workspace.id)
     if (request?.state !== 'waiting')
       throw new ApprovalRefused(request ? SAID.approved : SAID.notWaiting, 409)
@@ -2207,18 +2210,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     deciding: readonly RequestView[],
   ): Promise<void> {
     if (mainWriter()?.goesAhead !== false || request.heldBy || workspace.release) return
-    const last = parts.every((p) => {
-      if (p.state === 'approved' || p.state === 'skipped') return true
-      const left = p.stages.filter((s) => s.state === 'waiting' || s.state === 'pending')
-      const [stage] = left
-      return (
-        deciding.includes(p) &&
-        left.length === 1 &&
-        stage !== undefined &&
-        stage.approvals + 1 >= stage.needed
-      )
-    })
-    if (!last || !(await anythingScheduled(db))) return
+    if (!approvesWhole(parts, deciding) || !(await anythingScheduled(db))) return
     const at = request.publishAt
     if (at && at.getTime() <= Date.now()) return
     if (at) return options.clashesAt?.(workspace, at, principal)
@@ -2389,6 +2381,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
+      await workBegins(asking.length > 0 || Boolean(at || asked.hold || workspace.release))
       const { request, complete } = await db.transaction(async (tx) => {
         await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
         if (await new PublishRequestRepository(tx).waitingOn(workspace.id))
@@ -2417,6 +2410,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           },
           tx,
         )
+        await workHappened(tx, { request: request.id })
         return { request, complete }
       })
       for (const { workflow } of coverage.workflows)
@@ -3083,17 +3077,16 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     },
 
     /**
-     * Story 788: requests with a time, or (story 790) in a release, whose last approval was given on
-     * a server on 0.110.0 beside this one, which left them waiting: finished as that approval would have been here.
+     * Requests whose last approval was given on a server that stopped before it published them
+     * (story 1262), or on one on 0.110.0 beside this one (story 788): finished as that approval
+     * would have been here.
      */
     async finishLeft(before: Date): Promise<void> {
       for (const request of await records().waiting()) {
-        if (!request.publishAt && !(await releaseOf(request.workspaceId))) continue
         const repo = new ApprovalRepository(db)
         const parts = await repo.ofWorkspaceRequest(request.id)
-        if (parts.length === 0 || !parts.every((p) => PART_DONE.has(p.state))) continue
-        const last = parts.flatMap((p) => p.finishedAt ?? []).sort((a, b) => +b - +a)[0]
-        if (!last || last.getTime() > before.getTime()) continue
+        const inRelease = (await releaseOf(request.workspaceId)) !== undefined
+        if (!leftApproved(request, parts, { inRelease, before })) continue
         const decided = (await Promise.all(parts.map((p) => repo.history(p.id))))
           .flat()
           .filter((h) => h.kind === 'approved' && h.userKey)
@@ -3107,6 +3100,27 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     },
 
     senderOf,
+
+    /** Story 1262: how a request stands for its person, and whether its publish is still to come. */
+    async decided(person: string, id: number) {
+      const request = (await records().byId(id)) as WorkspaceRequest
+      const parts = await new ApprovalRepository(db).ofWorkspaceRequest(id)
+      const waits =
+        request.heldBy || request.publishAt || (await releaseOf(request.workspaceId)) !== undefined
+      const principal = await senderOf(person)
+      const shown =
+        principal &&
+        (await this.inFull(principal, request.key).catch((error) => {
+          // Theirs to read no longer.
+          if (error instanceof ApprovalRefused) return undefined
+          throw error
+        }))
+      return {
+        publishes:
+          request.state === 'waiting' && !waits && parts.every((p) => PART_DONE.has(p.state)),
+        answer: { status: 200, body: { ok: true, ...shown } },
+      }
+    },
 
     /** Story 787: what of a workspace approved and waiting this person may not change. */
     async refusedToMerge(principal: Principal, workspace: Workspace): Promise<string[]> {
@@ -3266,6 +3280,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         })
         if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
       }
+      const waits = asked.hold || request.heldBy || request.publishAt || workspace.release
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)
       const { part: decided, merge } = await engine().decideWorkspacePart(
@@ -3275,6 +3290,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         asked.stage,
         asked.note,
         asked.hold === true,
+        !waits && approvesWhole(parts, [part]),
       )
       // The stage decided: the newest of this person's decisions in its history.
       const stage = decided.history

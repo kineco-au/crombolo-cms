@@ -1,6 +1,6 @@
 # 1143 — A page a taken change brings out of this site’s bin goes live in the languages it is live in there
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1076, 1078, 1119, 1124
 
 ## Story

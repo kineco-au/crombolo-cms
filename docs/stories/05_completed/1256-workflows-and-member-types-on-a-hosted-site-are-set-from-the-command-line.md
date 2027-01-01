@@ -23,7 +23,7 @@ From `1222`: no push, pull, replace or deploy brings them and no change holds th
 - **At once,** for an administrator, in the audit log, with `--dry-run`.
 - **Older remotes:** capabilities `workflow-edits` and `member-type-edits`, and a sentence for a site without one.
 - **`types purge`** stays where the site runs.
-- **A site where `schemaWritable` is false,** which is what production is without a schema store unless set, refuses, as today. Such a site can be set only by its own code, as `crombolo site deploy` stops bringing these. The words today are "This site's schema changes only with a deploy", which would no longer be true. For the maintainer to approve: "This site takes its workflows and member types from its own code. Change them there and release it."
+- **A site where `schemaWritable` is false,** which is what production is without a schema store unless set, refuses, as today. Such a site can be set only by its own code, as `crombolo site deploy` stops bringing these. The words today are "This site's schema changes only with a deploy", which would no longer be true. It says, in the maintainer's words (2027-01-01): "Workflows can't be changed here, as this site's code sets them. Change them in components/workflows/ then restart the server." Member types say the same of `schema/member-types/`.
 
 ### For people who host Crombolo
 

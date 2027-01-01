@@ -4,6 +4,7 @@
  */
 import {
   expect,
+  inMain,
   publishWorkspace,
   settle,
   signIn,
@@ -59,7 +60,9 @@ export const stripe = route('/hooks/stripe', { POST: () => ok('taken') }, { csrf
     await publishWorkspace(page, workspace)
     expect(await (await page.request.post('/hooks/stripe')).json()).toBe('taken')
   } finally {
-    await page.request.delete(`${FILES}/${encodeURIComponent('/routes/hooks.ts')}`)
+    await inMain(page, (headers) =>
+      page.request.delete(`${FILES}/${encodeURIComponent('/routes/hooks.ts')}`, { headers }),
+    )
   }
   expect((await page.request.post('/hooks/stripe')).status()).toBe(404)
 })

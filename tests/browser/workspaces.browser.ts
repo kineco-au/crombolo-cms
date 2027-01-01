@@ -19,6 +19,8 @@ import {
   test,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const menuItem = (page: Page, name: RegExp | string) =>
   page.locator('crombolo-workspace-switch').getByRole('menuitem', { name })

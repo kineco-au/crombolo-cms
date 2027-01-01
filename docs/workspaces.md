@@ -2066,6 +2066,29 @@ A note 0.117.0 or before left in `.crombolo/publishing` is finished after the up
 The media files a published change brings are finished the same way, from a note of their own (story 960,
 [changes.md](changes.md), "A change's media").
 
+### Once it is published (story 1330)
+
+A workspace that has been published takes nothing more. Every request that names one looks at it as it begins, and a publish can
+be made between that look and the write. So it is looked at again where it writes, in one place:
+
+- **The request names it.** `WorkspaceRepository.asked(key)` finds a workspace a request names, and notes it for the rest of the
+  request; `namesWorkspace(id)` does the same for one found another way. A new route finds its workspace so.
+- **The database looks.** Before the first statement of a transaction that writes to what workspaces are or hold
+  (`OF_WORKSPACES`, `packages/data/src/workspace-open.ts`), the row of each one noted is held. Published, the write is refused with
+  "This workspace was published already." (409), and its transaction goes: nothing is written, recorded or sent. A statement
+  outside any transaction is given one.
+- **Deleting one** looks too, whoever asks (`WorkspaceRepository.discard`).
+
+The row is held shared (`FOR KEY SHARE`), so people write to one workspace side by side as before. A publish and a deletion hold
+it alone. While a publish runs, a save waits for it as it does for a lock, `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s), and then is
+answered 503 "Someone else is changing this content right now. Try again in a moment." On SQLite the one queue does both.
+
+Two things are still done to a published one: the other site of a linked pair says that the link is over, and a person clears
+their own temporary records. What a server does by itself, as its timer does, names none: it looks under the row's lock.
+
+`tests/workspace-while-published.test.ts` publishes a workspace just after each route has read it, and compares every row. It
+fails for a route on a workspace that it doesn't list.
+
 ### All live or not at all (story 1000)
 
 The same holds for a publish and for undoing a change.

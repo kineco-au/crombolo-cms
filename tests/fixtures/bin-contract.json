@@ -1,0 +1,1059 @@
+{
+  "answers": {
+    "document": {
+      "root": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": {
+                "collection": "null",
+                "icon": "string",
+                "id": "string"
+              },
+              "hasChildren": "boolean",
+              "id": "string",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "children": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": {
+                "collection": "null",
+                "icon": "string",
+                "id": "string"
+              },
+              "hasChildren": "boolean",
+              "id": "string",
+              "parent": {
+                "id": "string"
+              },
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "siblings": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": {
+                "collection": "null",
+                "icon": "string",
+                "id": "string"
+              },
+              "hasChildren": "boolean",
+              "id": "string",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "totalAfter": "number",
+          "totalBefore": "number"
+        }
+      },
+      "referenced-by": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      },
+      "original-parent": {
+        "status": 200,
+        "body": {
+          "id": "string"
+        }
+      },
+      "original-parent at the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: list": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            },
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "string",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of its kind": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            },
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "string",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of old ones": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "restore to where it was": {
+        "status": 200,
+        "body": "null"
+      },
+      "restore to the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: restore": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "protocol: restore to the top": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "delete one": {
+        "status": 200,
+        "body": "null"
+      },
+      "delete one that is gone": {
+        "status": 404,
+        "body": {
+          "operationStatus": "string",
+          "status": "number",
+          "title": "string",
+          "type": "string"
+        }
+      },
+      "protocol: what emptying would delete": {
+        "status": 200,
+        "body": {
+          "hidden": "number",
+          "items": [
+            {
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ],
+          "kept": "number"
+        }
+      },
+      "protocol: empty": {
+        "status": 200,
+        "body": {
+          "deleted": ["string"]
+        }
+      },
+      "empty": {
+        "status": 200,
+        "body": "null"
+      },
+      "root, emptied": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      }
+    },
+    "media": {
+      "root": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "hasChildren": "boolean",
+              "id": "string",
+              "mediaType": {
+                "collection": {
+                  "id": "string"
+                },
+                "icon": "string",
+                "id": "string"
+              },
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "name": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "children": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "hasChildren": "boolean",
+              "id": "string",
+              "mediaType": {
+                "collection": {
+                  "id": "string"
+                },
+                "icon": "string",
+                "id": "string"
+              },
+              "parent": {
+                "id": "string"
+              },
+              "variants": [
+                {
+                  "culture": "null",
+                  "name": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "siblings": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "hasChildren": "boolean",
+              "id": "string",
+              "mediaType": {
+                "collection": {
+                  "id": "string"
+                },
+                "icon": "string",
+                "id": "string"
+              },
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "name": "string"
+                }
+              ]
+            }
+          ],
+          "totalAfter": "number",
+          "totalBefore": "number"
+        }
+      },
+      "referenced-by": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      },
+      "original-parent": {
+        "status": 200,
+        "body": {
+          "id": "string"
+        }
+      },
+      "original-parent at the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: list": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            },
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "string",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of its kind": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            },
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "string",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of old ones": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "restore to where it was": {
+        "status": 200,
+        "body": "null"
+      },
+      "restore to the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: restore": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "protocol: restore to the top": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "delete one": {
+        "status": 200,
+        "body": "null"
+      },
+      "delete one that is gone": {
+        "status": 404,
+        "body": {
+          "operationStatus": "string",
+          "status": "number",
+          "title": "string",
+          "type": "string"
+        }
+      },
+      "protocol: what emptying would delete": {
+        "status": 200,
+        "body": {
+          "hidden": "number",
+          "items": [
+            {
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ],
+          "kept": "number"
+        }
+      },
+      "protocol: empty": {
+        "status": 200,
+        "body": {
+          "deleted": ["string"],
+          "files": "number"
+        }
+      },
+      "empty": {
+        "status": 200,
+        "body": "null"
+      },
+      "root, emptied": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      }
+    },
+    "element": {
+      "root": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": {
+                "collection": "null",
+                "icon": "string",
+                "id": "string"
+              },
+              "flags": [],
+              "hasChildren": "boolean",
+              "id": "string",
+              "isFolder": "boolean",
+              "name": "string",
+              "noAccess": "boolean",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "children": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      },
+      "siblings": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": {
+                "collection": "null",
+                "icon": "string",
+                "id": "string"
+              },
+              "flags": [],
+              "hasChildren": "boolean",
+              "id": "string",
+              "isFolder": "boolean",
+              "name": "string",
+              "noAccess": "boolean",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "totalAfter": "number",
+          "totalBefore": "number"
+        }
+      },
+      "referenced-by": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      },
+      "original-parent": {
+        "status": 200,
+        "body": "null"
+      },
+      "original-parent at the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: list": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "protocol: list of its kind": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of old ones": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "restore to where it was": {
+        "status": 200,
+        "body": "null"
+      },
+      "restore to the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: restore": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "protocol: restore to the top": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "delete one": {
+        "status": 200,
+        "body": "null"
+      },
+      "delete one that is gone": {
+        "status": 404,
+        "body": {
+          "operationStatus": "string",
+          "status": "number",
+          "title": "string",
+          "type": "string"
+        }
+      },
+      "protocol: what emptying would delete": {
+        "status": 200,
+        "body": {
+          "hidden": "number",
+          "items": [
+            {
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ],
+          "kept": "number"
+        }
+      },
+      "protocol: empty": {
+        "status": 200,
+        "body": {
+          "deleted": ["string"]
+        }
+      },
+      "empty": {
+        "status": 200,
+        "body": "null"
+      },
+      "root, emptied": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      }
+    },
+    "element/folder": {
+      "root": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": "null",
+              "flags": [],
+              "hasChildren": "boolean",
+              "id": "string",
+              "isFolder": "boolean",
+              "name": "string",
+              "noAccess": "boolean",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "children": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": "null",
+              "flags": [],
+              "hasChildren": "boolean",
+              "id": "string",
+              "isFolder": "boolean",
+              "name": "string",
+              "noAccess": "boolean",
+              "parent": {
+                "id": "string"
+              },
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "total": "number"
+        }
+      },
+      "siblings": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "createDate": "string",
+              "documentType": "null",
+              "flags": [],
+              "hasChildren": "boolean",
+              "id": "string",
+              "isFolder": "boolean",
+              "name": "string",
+              "noAccess": "boolean",
+              "parent": "null",
+              "variants": [
+                {
+                  "culture": "null",
+                  "flags": [],
+                  "id": "string",
+                  "name": "string",
+                  "state": "string"
+                }
+              ]
+            }
+          ],
+          "totalAfter": "number",
+          "totalBefore": "number"
+        }
+      },
+      "referenced-by": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      },
+      "original-parent": {
+        "status": 200,
+        "body": {
+          "id": "string"
+        }
+      },
+      "original-parent at the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: list": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "protocol: list of its kind": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "folder": "boolean",
+              "from": {
+                "gone": "boolean",
+                "key": "null",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            },
+            {
+              "by": {
+                "key": "string",
+                "name": "string"
+              },
+              "folder": "boolean",
+              "from": {
+                "gone": "boolean",
+                "key": "string",
+                "path": "string"
+              },
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ]
+        }
+      },
+      "protocol: list of old ones": {
+        "status": 200,
+        "body": {
+          "items": []
+        }
+      },
+      "restore to where it was": {
+        "status": 200,
+        "body": "null"
+      },
+      "restore to the top": {
+        "status": 200,
+        "body": "null"
+      },
+      "protocol: restore": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "protocol: restore to the top": {
+        "status": 200,
+        "body": {
+          "item": {
+            "key": "string",
+            "kind": "string",
+            "name": "string"
+          },
+          "restored": "boolean"
+        }
+      },
+      "delete one": {
+        "status": 200,
+        "body": "null"
+      },
+      "delete one that is gone": {
+        "status": 404,
+        "body": {
+          "operationStatus": "string",
+          "status": "number",
+          "title": "string",
+          "type": "string"
+        }
+      },
+      "protocol: what emptying would delete": {
+        "status": 200,
+        "body": {
+          "hidden": "number",
+          "items": [
+            {
+              "key": "string",
+              "kind": "string",
+              "name": "string",
+              "trashedAt": "string"
+            }
+          ],
+          "kept": "number"
+        }
+      },
+      "protocol: empty": {
+        "status": 200,
+        "body": {
+          "deleted": ["string"]
+        }
+      },
+      "empty": {
+        "status": 200,
+        "body": "null"
+      },
+      "root, emptied": {
+        "status": 200,
+        "body": {
+          "items": [],
+          "total": "number"
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "document": [
+      "Crombolo.ContentDelete {\"Id\":\"string\"}",
+      "Crombolo.ContentEmptiedRecycleBin {\"Keys\":[\"string\"]}",
+      "Crombolo.ContentMovedToRecycleBin {\"Id\":\"string\"}"
+    ],
+    "media": [
+      "Crombolo.MediaDelete {\"Id\":\"string\"}",
+      "Crombolo.MediaEmptiedRecycleBin {\"Keys\":[\"string\"]}",
+      "Crombolo.MediaMovedToRecycleBin {\"Id\":\"string\"}"
+    ],
+    "element": [
+      "Crombolo.ElementDelete {\"Id\":\"string\"}",
+      "Crombolo.ElementEmptiedRecycleBin {\"Keys\":[\"string\"]}",
+      "Crombolo.ElementMovedToRecycleBin {\"Id\":\"string\"}"
+    ],
+    "element/folder": [
+      "Crombolo.ElementDelete {\"Id\":\"string\"}",
+      "Crombolo.ElementEmptiedRecycleBin {\"Keys\":[\"string\"]}"
+    ]
+  },
+  "capabilities": [
+    "recycle-bin-empty",
+    "recycle-bin-empty-library",
+    "recycle-bin-permanently",
+    "recycle-bin",
+    "library-recycle-bin"
+  ],
+  "commands": {
+    "recycle-bin empty": {
+      "args": [
+        "--accept: string",
+        "--content: boolean",
+        "--media: boolean",
+        "--library: boolean",
+        "--older-than: string",
+        "--permanently: boolean",
+        "--yes: boolean",
+        "--dry-run: boolean",
+        "--profile: string",
+        "--env: string"
+      ],
+      "fields": [
+        "items: array",
+        "items.key: string",
+        "items.name: string",
+        "items.kind: string",
+        "items.trashedAt: string",
+        "kept: integer",
+        "hidden: integer",
+        "files: integer",
+        "left: array",
+        "changed: boolean"
+      ]
+    },
+    "recycle-bin list": {
+      "args": [
+        "--content: boolean",
+        "--media: boolean",
+        "--library: boolean",
+        "--older-than: string",
+        "--profile: string",
+        "--env: string"
+      ],
+      "fields": [
+        "items: array",
+        "items.key: string",
+        "items.name: string",
+        "items.kind: string",
+        "items.trashedAt: string",
+        "items.by: object",
+        "items.by.key: string",
+        "items.by.name: string",
+        "items.from: object",
+        "items.from.key: string",
+        "items.from.path: string",
+        "items.from.gone: boolean",
+        "items.lacks: object",
+        "items.lacks.types: array",
+        "items.lacks.uses: array"
+      ]
+    },
+    "recycle-bin restore": {
+      "args": [
+        "item: string",
+        "--accept: string",
+        "--to: string",
+        "--content: boolean",
+        "--media: boolean",
+        "--library: boolean",
+        "--profile: string",
+        "--env: string"
+      ],
+      "fields": [
+        "item: object",
+        "item.key: string",
+        "item.name: string",
+        "item.kind: string",
+        "to: object",
+        "to.key: string",
+        "to.name: string"
+      ]
+    }
+  },
+  "rights": ["Umb.DocumentRecycleBin.Restore"]
+}

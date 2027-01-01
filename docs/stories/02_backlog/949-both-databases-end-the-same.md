@@ -1,6 +1,6 @@
 # 949 — Both databases end the same
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.119.0
 **Depends on:** 938, 1124
 
 ## Story

@@ -6,7 +6,15 @@
  * changes asks first.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test, workInWorkspace, workspaceSwitch } from './fixtures.ts'
+import {
+  expect,
+  inMain,
+  settle,
+  signIn,
+  test,
+  workInWorkspace,
+  workspaceSwitch,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
@@ -135,15 +143,18 @@ test('an editor with unsaved changes asks before switching; staying leaves every
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
   const type = types.items.find((t) => t.name === 'Home Page') as { id: string }
-  const made = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: type.id },
-      template: null,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
-      variants: [{ culture: null, segment: null, name: 'Unsaved here' }],
-    },
-  })
+  const made = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: type.id },
+        template: null,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
+        variants: [{ culture: null, segment: null, name: 'Unsaved here' }],
+      },
+    }),
+  )
   const page_ = made.headers()['umb-generated-resource'] as string
   await page.goto(`/crombolo/section/content/workspace/document/edit/${page_}`)
   await settle(page)

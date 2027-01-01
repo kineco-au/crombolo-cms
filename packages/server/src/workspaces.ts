@@ -78,6 +78,7 @@ import {
   DocumentRepository,
   describeRefFailure,
   draftLanguages,
+  evenPublished,
   goingAhead,
   inChunks,
   isPlainKey,
@@ -98,6 +99,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  PUBLISHED_ALREADY,
   placesIn,
   readWorkflows,
   type StagedDraft,
@@ -351,7 +353,7 @@ export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}
     principal: Principal | undefined,
   ): Promise<Workspace | undefined> => {
     const key = workspaceHeaderOf(request)
-    const found = key && principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const found = key && principal && UUID.test(key) ? await workspaces.asked(key) : undefined
     if (!found || !principal) return undefined
     if (mayUse(found, principal)) return found
     if (request.method !== 'GET') return undefined
@@ -782,7 +784,7 @@ export const STAGED_READ_ONLY =
 
 /** Story 1148: why what was done in one step is not edited. */
 export const CHANGE_READ_ONLY =
-  'This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.'
+  'This change can’t be edited as it is. Use "Edit in workspace" to go on with it.'
 
 /** Why one that is read only as it was made takes no edit. Pure. */
 export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -919,6 +921,14 @@ export const STAGED_WHOLE =
 /** Why one that is read only as it was made is not settled a part at a time. Pure. */
 export const takenWhole = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
   workspace.stagedChanges ? STAGED_WHOLE : CHANGE_READ_ONLY
+
+/** The same as the command line is told it, which has no such button. Pure. */
+export const takenWholeByCommand = (
+  workspace: Pick<Workspace, 'stagedChanges' | 'name'>,
+): string =>
+  workspace.stagedChanges
+    ? STAGED_WHOLE
+    : `This change can’t be edited as it is. Run \`crombolo changes edit "${workspace.name}"\` to make it a workspace.`
 
 /** What a locked site says of a write it refuses (story 388), in the API and the back office. */
 /**
@@ -3492,7 +3502,7 @@ export function createWorkspacesApi(
     parts: string[],
   ): Promise<Opened | Response> => {
     const [key, sub, member] = parts as [string, string | undefined, string | undefined]
-    const named = UUID.test(key) ? await workspaces.byKey(key) : undefined
+    const named = UUID.test(key) ? await workspaces.asked(key) : undefined
     const found = named && (await acting(named, principal))
     // An administrator may list and discard any, to clear one left behind, and read one
     // only when they ask to (story 401).
@@ -3600,7 +3610,15 @@ export function createWorkspacesApi(
         )
       )
         return refused(sentReadOnly(w.found), 409)
-      return handle(call, w, sub, member)
+      const answer = await handle(call, w, sub, member)
+      // Published meanwhile, it holds nothing more, and what it lacks is not the reason.
+      const refusal = answer && answer.status >= 400 && answer.status < 500
+      return refusal &&
+        writes(call.request.method) &&
+        w.found.state === 'open' &&
+        (await workspaces.byId(w.found.id))?.state === 'merged'
+        ? refused(PUBLISHED_ALREADY, 409)
+        : answer
     })
 
   /**
@@ -3994,7 +4012,7 @@ export function createWorkspacesApi(
     const toKey = typeof asked.to === 'string' ? asked.to.trim() : ''
     if (toKey.toLowerCase() === MAIN_WORKSPACE_KEY) return refused(COPY_MAIN, 400)
     if (!toKey) return refused('Choose the workspace to copy it to.', 400)
-    const to = UUID.test(toKey) ? await workspaces.byKey(toKey) : undefined
+    const to = UUID.test(toKey) ? await workspaces.asked(toKey) : undefined
     if (!to || (!mayUse(to, principal) && to.visibility !== 'editors'))
       return refused('There is no such workspace.', 404)
     if (!mayUse(to, principal)) return refused('Only its members change a workspace.', 403)
@@ -4673,7 +4691,7 @@ export function createWorkspacesApi(
           ? undefined
           : 'Workspaces are for people who look after content.',
       usable: async (key, principal, whole) => {
-        const named = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
+        const named = UUID.test(key) ? await workspaces.asked(key) : undefined
         const found = named && (await acting(named, principal))
         if (!found || !(mayUse(found, principal) || principal.isAdmin))
           return 'There is no such workspace.'
@@ -5043,7 +5061,7 @@ export function createWorkspacesApi(
           : []
         const chosen: Workspace[] = []
         for (const k of new Set(keys.map(normaliseUuid))) {
-          const named = await workspaces.byKey(k)
+          const named = await workspaces.asked(k)
           const one = named && (await acting(named, principal))
           if (!one || !(mayUse(one, principal) || principal.isAdmin || one.askedOf))
             return refused('There is no such workspace.', 404)
@@ -5324,7 +5342,8 @@ export function createWorkspacesApi(
           if (w instanceof Response) return w
           if (!w.usable) return refused('Only its members change a workspace.', 403)
         }
-        await linked.remove(key)
+        // The other end asks it once this one is published too.
+        await evenPublished(() => linked.remove(key))
         return new Response(null, { status: 204 })
       }),
     ),

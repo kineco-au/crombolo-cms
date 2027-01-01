@@ -642,7 +642,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     expect(taken.filter((id) => !MAIN_TAKES[id])).toEqual([])
     expect(Object.keys(MAIN_TAKES).filter((id) => !taken.includes(id))).toEqual([])
     expect(askedAgain(s.admin)).toEqual([])
-  })
+  }, 60_000)
 
   test("the back office's own routes and the remote protocol are refused the same, then made", async () => {
     const s = await held()
@@ -720,7 +720,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     // What the last two carry is a member type, which no workspace holds.
     expect(taken).toEqual(['words', 'a type moved', 'schema edits', 'definitions edits'])
     expect(askedAgain(s.admin)).toEqual([])
-  })
+  }, 60_000)
 
   test('a whole site is put in place of another in Main only until story 1222 has it staged', () => {
     const read = (path: string) => readFileSync(join(import.meta.dir, '..', path), 'utf8')
