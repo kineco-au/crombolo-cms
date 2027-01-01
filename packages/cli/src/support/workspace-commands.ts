@@ -4,6 +4,7 @@
  * saying where it acts. Nothing asks a question: every command takes flags.
  */
 
+import { saidOnce } from '@crombolo/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
 import { LOCKED_CODE, SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
@@ -551,7 +552,7 @@ export async function publishWorkspaces(
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
   if (answer.code === LOCKED_CODE)
-    throw new CliError('refused', `${answer.title}. ${answer.detail}`)
+    throw new CliError('refused', saidOnce(answer.title, answer.detail))
   if (!response.ok) {
     const inTheWay = Array.isArray(answer.scheduled) ? answer.scheduled : []
     const scheduledConflicts = Array.isArray(answer.conflicts) ? answer.conflicts : []
