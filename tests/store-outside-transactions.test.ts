@@ -26,7 +26,7 @@ import {
 import { fileSystemMediaStore, type MediaStore, uploadsNamed } from '@crombolo/server'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 
 const closing: Array<() => unknown> = []
 afterEach(async () => {
@@ -125,7 +125,7 @@ async function site() {
       h.post(`${V1}/element`, made('Leaflet', await leaflet(), 'body', body)),
     tree: () => h.call(`${V1}/tree/media/root?skip=0&take=10`),
     /** What `write` answers, once `meanwhile` has been answered while the store copies. */
-    async while<T>(write: () => Promise<Response>, meanwhile: () => Promise<T>) {
+    async while<T>(write: () => Promise<Response>, meanwhile: () => Promise<T>, within = 1500) {
       let open = () => {}
       const came = new Promise<void>((resolve) => {
         gate.came = resolve
@@ -136,7 +136,7 @@ async function site() {
       const writing = write()
       try {
         await came
-        const late = Bun.sleep(1500).then(() => 'not answered meanwhile' as const)
+        const late = Bun.sleep(within).then(() => 'not answered meanwhile' as const)
         return { beside: await Promise.race([meanwhile(), late]), written: () => writing }
       } finally {
         open()
@@ -242,6 +242,52 @@ describe(`what has changed while the file was copied (${dialectUnderTest}, story
     expect((await done.written()).status).toBeGreaterThanOrEqual(400)
     expect(s.placed()).toEqual([])
   })
+
+  test('its workspace published refuses it, and no file stays (story 1330)', async () => {
+    const s = await site()
+    const call = async (path: string, body: unknown, workspace?: string) =>
+      s.h.call(path, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        },
+        body: JSON.stringify(body),
+      })
+    const at = `${BACKOFFICE}/crombolo/api/workspaces`
+    const opened = await call(at, { name: 'Spring' })
+    expect(opened.status, await opened.clone().text()).toBeLessThan(300)
+    const { key } = (await opened.json()) as { key: string }
+    const page = (type: string, name: string, values: unknown[]) => ({
+      documentType: { id: type },
+      template: null,
+      parent: null,
+      values,
+      variants: [{ culture: null, segment: null, name }],
+    })
+    const first = await call(
+      `${V1}/document`,
+      page(FILE_FOLDER_CONTENT_TYPE_KEY, 'downloads', []),
+      key,
+    )
+    expect(first.status, await first.clone().text()).toBe(201)
+    const value = await s.upload()
+    const body = { alias: 'body', culture: null, segment: null, value }
+    const done = await s.while(
+      () => call(`${V1}/document`, page(FILE_CONTENT_TYPE_KEY, 'notes.pdf', [body]), key),
+      async () => {
+        const published = await call(`${at}/${key}/publish`, { accept: [] })
+        return published.ok || (await published.text())
+      },
+      20_000,
+    )
+    expect(done.beside).toBe(true)
+    const written = await done.written()
+    const said = await written.text()
+    expect(written.status, said).toBe(409)
+    expect(said).toContain('This workspace was published')
+    expect(s.placed()).toEqual([])
+  }, 60_000)
 
   test('a folder moved out of where the person may work refuses it', async () => {
     const s = await site()
